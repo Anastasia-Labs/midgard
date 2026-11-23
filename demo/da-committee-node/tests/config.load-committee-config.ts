@@ -486,25 +486,6 @@ describe("loadCommitteeConfig", () => {
     ).rejects.toThrow(/dedicated midgard-public-retained-da process/u);
   });
 
-  it("allows contract deployment info raw SHA drift without changing identity", async () => {
-    const dir = await tempDir();
-    const member = "01".repeat(32);
-    const manifest = libp2pManifest(member);
-    (
-      manifest.deployment as Record<string, unknown>
-    ).contract_deployment_info_sha256 = "ef".repeat(32);
-    const { manifestPath, deploymentInfoPath } = await writeConfigFiles(
-      dir,
-      manifest,
-    );
-
-    const config = await loadCommitteeConfig(
-      libp2pConfigEnv(manifestPath, deploymentInfoPath),
-    );
-
-    expect(config.deploymentFingerprint).toBe(DEPLOYMENT_HUB_ORACLE_POLICY_ID);
-  });
-
   it("rejects DA URL environment overrides in libp2p mode", async () => {
     const dir = await tempDir();
     const { manifestPath, deploymentInfoPath } = await writeConfigFiles(
@@ -761,25 +742,11 @@ describe("loadCommitteeConfig", () => {
       },
       {
         mutate: (manifest) => {
-          (manifest.deployment as Record<string, unknown>).identity_source =
-            "contract_deployment_info_sha256";
-        },
-        error: /identity_source/,
-      },
-      {
-        mutate: (manifest) => {
           (manifest.deployment as Record<string, unknown>).fingerprint =
             "cd".repeat(28);
         },
         error:
           /deployment\.fingerprint does not match the contract deployment's hubOraclePolicyId/,
-      },
-      {
-        mutate: (manifest) => {
-          delete (manifest.deployment as Record<string, unknown>)
-            .contract_deployment_info_sha256;
-        },
-        error: /contract_deployment_info_sha256/,
       },
       {
         mutate: (manifest) => {

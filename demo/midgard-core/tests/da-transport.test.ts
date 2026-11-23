@@ -166,10 +166,6 @@ describe("DA libp2p transport protocol freeze", () => {
         error: /deployment\.contract_deployment_manifest_id is unexpected/u,
       },
       {
-        mutate: setDeployment("identity_source", "manifest_id"),
-        error: /identity_source must be hub_oracle_policy_id/u,
-      },
-      {
         mutate: (manifest) => {
           const gossip = (
             manifest.da_transport as Record<string, Record<string, unknown>>

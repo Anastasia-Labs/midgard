@@ -43,8 +43,6 @@ export const manifestFixture = (): Record<string, unknown> => ({
   network: "Preview",
   deployment: {
     fingerprint: DEPLOYMENT.toUpperCase(),
-    contract_deployment_info_sha256: "cd".repeat(32),
-    identity_source: "hub_oracle_policy_id",
   },
   runtime_topology: {
     target: "producer",

@@ -42,8 +42,6 @@ export const libp2pManifest = (
   network: "Preprod",
   deployment: {
     fingerprint: DEPLOYMENT_HUB_ORACLE_POLICY_ID.toUpperCase(),
-    contract_deployment_info_sha256: "cd".repeat(32),
-    identity_source: "hub_oracle_policy_id",
   },
   runtime_topology: {
     target: "committee",

@@ -3,7 +3,6 @@ import { ensureHash32 } from "./codec/hash.js";
 import {
   DA_DEPLOYMENT_FINGERPRINT_LENGTH,
   DA_HEADER_HASH_LENGTH,
-  DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE,
   type DaLibp2pRuntimeManifest,
 } from "./da-transport.da-libp2p-runtime-manifest.js";
 import {
@@ -170,37 +169,11 @@ export const parseDaLibp2pRuntimeManifestDeployment = (
   fieldName: string,
 ): DaLibp2pRuntimeManifest["deployment"] => {
   const deployment = recordValue(value, fieldName);
-  exactRecordKeys(
-    deployment,
-    ["fingerprint", "contract_deployment_info_sha256", "identity_source"],
-    fieldName,
-  );
-  if (
-    deployment.identity_source !== DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE
-  ) {
-    fail(
-      MidgardTxCodecErrorCodes.InvalidFieldType,
-      `${fieldName}.identity_source must be ${DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE}`,
-      String(deployment.identity_source),
-    );
-  }
-  const contractDeploymentInfoSha256 = nonEmptyStringValue(
-    deployment.contract_deployment_info_sha256,
-    `${fieldName}.contract_deployment_info_sha256`,
-  ).toLowerCase();
-  if (!/^[0-9a-f]{64}$/u.test(contractDeploymentInfoSha256)) {
-    fail(
-      MidgardTxCodecErrorCodes.InvalidFieldType,
-      `${fieldName}.contract_deployment_info_sha256 must be 32-byte hex`,
-      contractDeploymentInfoSha256,
-    );
-  }
+  exactRecordKeys(deployment, ["fingerprint"], fieldName);
   return {
     fingerprint: normalizeDaDeploymentFingerprintHex(
       nonEmptyStringValue(deployment.fingerprint, `${fieldName}.fingerprint`),
     ),
-    contract_deployment_info_sha256: contractDeploymentInfoSha256,
-    identity_source: DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE,
   };
 };
 

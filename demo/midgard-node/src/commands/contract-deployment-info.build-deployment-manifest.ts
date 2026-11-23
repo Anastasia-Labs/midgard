@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 
@@ -125,15 +124,12 @@ export const readFinalizedDeploymentIdentity = (
   outputPath: string,
 ): FinalizedDeploymentIdentity => {
   const resolvedOutputPath = normalizeOutputPath(outputPath);
-  const raw = readFileSync(resolvedOutputPath);
-  const parsed = JSON.parse(raw.toString("utf8"));
-  const manifest = parseDeploymentManifest(parsed);
+  const manifest = parseDeploymentManifest(
+    JSON.parse(readFileSync(resolvedOutputPath, "utf8")),
+  );
   return {
     path: resolvedOutputPath,
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
-    contractDeploymentInfoSha256: createHash("sha256")
-      .update(raw)
-      .digest("hex"),
     manifest,
   };
 };

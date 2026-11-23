@@ -352,8 +352,6 @@ const runtimeManifest = (
   network: "Preview",
   deployment: {
     fingerprint: manifest.deploymentFingerprint,
-    contract_deployment_info_sha256: "cd".repeat(32),
-    identity_source: "hub_oracle_policy_id",
   },
   runtime_topology: {
     target: "producer",

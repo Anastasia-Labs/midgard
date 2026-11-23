@@ -58,7 +58,6 @@ export type DeploymentManifestVerificationReport = {
 export type FinalizedDeploymentIdentity = {
   readonly path: string;
   readonly hubOraclePolicyId: string;
-  readonly contractDeploymentInfoSha256: string;
   readonly manifest: DeploymentManifest;
 };
 

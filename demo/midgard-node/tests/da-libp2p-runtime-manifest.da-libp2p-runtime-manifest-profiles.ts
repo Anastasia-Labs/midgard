@@ -53,8 +53,6 @@ describe("DA libp2p runtime manifest profiles", () => {
     );
     expect(manifest.deployment).toEqual({
       fingerprint: deploymentInfo.hubOraclePolicyId,
-      contract_deployment_info_sha256: deploymentInfo.sha256,
-      identity_source: "hub_oracle_policy_id",
     });
     const parsed = parseDaProducerPublicationManifest(manifest, {
       DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_KEY,
@@ -422,19 +420,5 @@ describe("DA libp2p runtime manifest profiles", () => {
         { DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_KEY },
       ),
     ).toThrow(/schemaVersion/);
-
-    const deploymentWithoutAuditSha = {
-      ...(manifest.deployment as Record<string, unknown>),
-    };
-    delete deploymentWithoutAuditSha.contract_deployment_info_sha256;
-    expect(() =>
-      parseDaProducerPublicationManifest(
-        {
-          ...manifest,
-          deployment: deploymentWithoutAuditSha,
-        },
-        { DA_LIBP2P_PRIVATE_KEY_SOURCE: PRODUCER_KEY },
-      ),
-    ).toThrow(/contract_deployment_info_sha256/);
   });
 });

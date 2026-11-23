@@ -146,7 +146,9 @@ it("publishes every role, initializes genesis and reopens the finalized deployme
             "emulator deployment, persisted finalized identity reload and reference authentication; no proof journey",
           blueprintSha256: installed.manifest.artifacts.blueprintHash,
           hubOraclePolicyId: restored.hubOraclePolicyId,
-          manifestFileSha256: restored.contractDeploymentInfoSha256,
+          manifestFileSha256: createHash("sha256")
+            .update(await readFile(restored.path))
+            .digest("hex"),
           sourceHashes,
           roleCount: expectedCount,
           publications: installed.receipts,

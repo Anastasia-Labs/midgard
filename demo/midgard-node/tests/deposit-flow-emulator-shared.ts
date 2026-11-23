@@ -400,8 +400,6 @@ beforeAll(async () => {
       network: "Preprod",
       deployment: {
         fingerprint: TEST_DA_DEPLOYMENT_ID,
-        contract_deployment_info_sha256: "cd".repeat(32),
-        identity_source: "hub_oracle_policy_id",
       },
       runtime_topology: producerTopology,
       da_transport: {
@@ -1306,15 +1304,13 @@ export const resetActiveRuntimePaths = async (): Promise<void> => {
 
 export const configureEmulatorDaRuntimeManifest = async (published?: {
   readonly manifest: DeploymentManifest;
-  readonly deploymentInfoSha256: string;
 }): Promise<void> => {
   if (
     published !== undefined &&
-    (published.manifest.da.committeeVkeys.length !== 2 ||
-      !/^[0-9a-f]{64}$/u.test(published.deploymentInfoSha256))
+    published.manifest.da.committeeVkeys.length !== 2
   )
     throw new Error(
-      "Published emulator DA fixture requires two committee keys and an exact deployment-info hash",
+      "Published emulator DA fixture requires two committee keys",
     );
   if (activeDaManifestDirectory !== null) {
     throw new Error("Emulator DA runtime manifest is already configured");
@@ -1332,9 +1328,6 @@ export const configureEmulatorDaRuntimeManifest = async (published?: {
     network: published?.manifest.network ?? "Preview",
     deployment: {
       fingerprint: deploymentFingerprint,
-      contract_deployment_info_sha256:
-        published?.deploymentInfoSha256 ?? "cd".repeat(32),
-      identity_source: "hub_oracle_policy_id",
     },
     runtime_topology: {
       target: "producer",

@@ -48,7 +48,7 @@ export const openPublishedLifecycle = async (
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(emulator.now());
   const deploymentInfoSha256 = hash(JSON.stringify(deployment.deploymentInfo));
-  await configureEmulatorDaRuntimeManifest({ manifest, deploymentInfoSha256 });
+  await configureEmulatorDaRuntimeManifest({ manifest });
   const identity = ContractDeploymentIdentity.make({
     kind: "manifest",
     manifest,

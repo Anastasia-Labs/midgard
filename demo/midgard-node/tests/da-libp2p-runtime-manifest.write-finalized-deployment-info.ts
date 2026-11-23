@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -97,7 +96,6 @@ export const writeFinalizedDeploymentInfo = async (
 ): Promise<{
   readonly path: string;
   readonly hubOraclePolicyId: string;
-  readonly sha256: string;
 }> => {
   const dir = await mkdtemp(join(tmpdir(), "midgard-da-runtime-manifest-"));
   tempDirs.push(dir);
@@ -170,6 +168,5 @@ export const writeFinalizedDeploymentInfo = async (
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
       manifest as unknown as DeploymentManifest,
     ),
-    sha256: createHash("sha256").update(raw).digest("hex"),
   };
 };

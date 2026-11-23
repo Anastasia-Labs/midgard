@@ -411,8 +411,8 @@ the finalized contract-deployment manifest.
 `peer_id`, `multiaddrs`, and `roles`. The configured packed keys and their order
 must agree with governed committee identity. `deployment.fingerprint` is the
 contract deployment's hub-oracle policy id (28 bytes, 56 lowercase hex
-characters), and `deployment.identity_source` is `hub_oracle_policy_id`; the
-contract manifest file digest is bound separately. `da_transport.retention_days` must match the verified
+characters) and the only field of `deployment`.
+`da_transport.retention_days` must match the verified
 contract manifest's `da.transportProfile.retentionDays` and be at least 15.
 For an adopted bounded runtime, the verified signed retention days govern
 whole-cohort retirement. The payload-only sweeper is disabled once the

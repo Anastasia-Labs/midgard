@@ -40,8 +40,6 @@ export const runtimeManifestFixture = (): Record<string, unknown> => ({
   network: "Preview",
   deployment: {
     fingerprint: h("AB", 28),
-    contract_deployment_info_sha256: h("cd", 32),
-    identity_source: "hub_oracle_policy_id",
   },
   runtime_topology: {
     target: "producer",

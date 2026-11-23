@@ -1,7 +1,6 @@
 import { writeJsonFileAtomic } from "@al-ft/midgard-core/atomic-write";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
-  DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE,
   DA_RUNTIME_MANIFEST_SCHEMA_VERSION,
   DA_TRANSPORT_LIMITS,
   type DaLibp2pRuntimeManifest,
@@ -208,9 +207,6 @@ export const generateDaLibp2pRuntimeManifest = async (
     network: options.network,
     deployment: {
       fingerprint: deploymentFingerprint,
-      contract_deployment_info_sha256:
-        deploymentIdentity.contractDeploymentInfoSha256,
-      identity_source: DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE,
     },
     runtime_topology: {
       target: options.target,

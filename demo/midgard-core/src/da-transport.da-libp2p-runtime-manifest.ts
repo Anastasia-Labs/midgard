@@ -19,9 +19,6 @@ export const DA_ON_CHAIN_WITNESS_LENGTH = 65;
 export const DA_RUNTIME_MANIFEST_SCHEMA_VERSION =
   "midgard-da-libp2p-runtime-manifest-v1";
 
-export const DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE =
-  "hub_oracle_policy_id";
-
 export const DA_PUBLIC_RETAINED_DA_PROFILE = "public-retained-da-v1" as const;
 
 export const DA_PUBLIC_RETAINED_DA_ACCESS_POLICY =
@@ -91,8 +88,6 @@ export type DaLibp2pRuntimeManifest = {
   readonly network: string;
   readonly deployment: {
     readonly fingerprint: string;
-    readonly contract_deployment_info_sha256: string;
-    readonly identity_source: typeof DA_LIBP2P_RUNTIME_MANIFEST_IDENTITY_SOURCE;
   };
   readonly runtime_topology:
     | {
