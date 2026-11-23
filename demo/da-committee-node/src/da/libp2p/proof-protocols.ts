@@ -4,7 +4,6 @@ import {
 } from "@al-ft/midgard-core/da-stream-codec";
 import {
   DA_TRANSPORT_LIMITS,
-  daDeploymentFingerprintFromHex,
   type DaEventToStepByEventResponse,
   type DaProofBundleByHeaderResponse,
   DaRequestResponseProtocol,
@@ -15,7 +14,6 @@ import {
   encodeDaEventToStepByEventResponseCbor,
   encodeDaProofBundleByHeaderResponseCbor,
   encodeDaTraceStepByIndexResponseCbor,
-  normalizeDaDeploymentFingerprintHex,
 } from "@al-ft/midgard-core/da-transport";
 
 import type { Libp2pDaRole, Libp2pDaTransportLimits } from "../../config.js";
@@ -60,20 +58,14 @@ export class DaLibp2pProofProtocolError extends Error {
 }
 
 export class DaLibp2pProofProtocolHandlers {
-  private readonly deploymentFingerprintBytes: Buffer;
   private readonly deriver: DaProofArtifactDeriver;
   private readonly limits: DaLibp2pProofProtocolLimits;
   private readonly accessPolicy: DaLibp2pProofAccessPolicy;
 
   constructor(options: DaLibp2pProofProtocolHandlersOptions) {
-    const deploymentFingerprint = normalizeDaDeploymentFingerprintHex(
-      options.deploymentFingerprint,
-    );
-    this.deploymentFingerprintBytes = daDeploymentFingerprintFromHex(
-      deploymentFingerprint,
-    );
+    // The deriver refuses a request for another deployment.
     this.deriver = new DaProofArtifactDeriver({
-      deploymentFingerprint,
+      deploymentFingerprint: options.deploymentFingerprint,
       store: options.store,
     });
     this.accessPolicy = options.accessPolicy;
@@ -95,13 +87,6 @@ export class DaLibp2pProofProtocolHandlers {
       () => decodeDaProofBundleByHeaderRequestCbor(requestCbor),
       "proof-bundle-by-header request",
     );
-    if (!this.matchesDeployment(request.deploymentFingerprint)) {
-      return encodeDaProofBundleByHeaderResponseCbor({
-        ...emptyProofBundleResponse(request.headerHash),
-        status: "rejected",
-        reasonCode: "deployment_fingerprint_mismatch",
-      });
-    }
     const authorizationError = this.authorizationError(context);
     if (authorizationError !== undefined) {
       return encodeDaProofBundleByHeaderResponseCbor({
@@ -129,15 +114,6 @@ export class DaLibp2pProofProtocolHandlers {
       () => decodeDaTraceStepByIndexRequestCbor(requestCbor),
       "trace-step-by-index request",
     );
-    if (!this.matchesDeployment(request.deploymentFingerprint)) {
-      return encodeDaTraceStepByIndexResponseCbor(
-        emptyTraceStepResponse(
-          request.headerHash,
-          request.stepIndex,
-          "rejected",
-        ),
-      );
-    }
     if (this.authorizationError(context) !== undefined) {
       return encodeDaTraceStepByIndexResponseCbor(
         emptyTraceStepResponse(
@@ -159,15 +135,6 @@ export class DaLibp2pProofProtocolHandlers {
       () => decodeDaEventToStepByEventRequestCbor(requestCbor),
       "event-to-step-by-event request",
     );
-    if (!this.matchesDeployment(request.deploymentFingerprint)) {
-      return encodeDaEventToStepByEventResponseCbor(
-        emptyEventToStepResponse(
-          request.headerHash,
-          request.eventKey,
-          "rejected",
-        ),
-      );
-    }
     if (this.authorizationError(context) !== undefined) {
       return encodeDaEventToStepByEventResponseCbor(
         emptyEventToStepResponse(
@@ -181,10 +148,6 @@ export class DaLibp2pProofProtocolHandlers {
     return encodeDaEventToStepByEventResponseCbor(
       eventToStepTransportResponse(response),
     );
-  }
-
-  private matchesDeployment(value: Buffer): boolean {
-    return value.equals(this.deploymentFingerprintBytes);
   }
 
   private authorizationError(
