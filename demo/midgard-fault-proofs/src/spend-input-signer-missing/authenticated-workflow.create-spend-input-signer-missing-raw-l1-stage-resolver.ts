@@ -44,11 +44,13 @@ export const createSpendInputSignerMissingRawL1StageResolver =
     const expectedStep =
       action === "submitStep01"
         ? 1
-        : action === "submitStep02"
+        : action === "submitStep01PreState"
           ? 2
-          : action === "submitScan"
+          : action === "submitStep02"
             ? 3
-            : 4;
+            : action === "submitScan"
+              ? 4
+              : 5;
     if (stage.kind !== "step" || stage.step !== expectedStep) {
       throw new Error(
         `spendInputSignerMissing ${action} differs from authenticated raw-L1 stage`,
@@ -60,6 +62,8 @@ export const createSpendInputSignerMissingRawL1StageResolver =
       nativeTxCompactCbor: source.nativeTxCompactCbor,
       witnessSetCompactCbor: source.witnessSetCompactCbor,
     };
+    if (action === "submitStep01PreState")
+      return { ...common, preState: source.preState };
     if (action !== "submitStep01") return common;
     if (evidence.subject.source_kind === PROOF_THREAD_SOURCE_KIND_FORCED) {
       return {

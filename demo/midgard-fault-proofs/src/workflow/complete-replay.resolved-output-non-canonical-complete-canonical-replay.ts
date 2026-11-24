@@ -21,13 +21,16 @@ import { detectProtectedOutputSignerMissingCompleteReplay } from "../protected-o
 import { protectedOutputSignerEvidenceIdentity } from "../protected-output-signer-missing/workflow.js";
 import { detectReceivePurposeLanguageReplay } from "../receive-purpose-language/replay.js";
 import {
-  detectResolvedOutputNonCanonicalCompleteReplay,
-  readResolvedOutputPriorLedger,
+  detectResolvedOutputNonCanonicalEvent,
   resolvedOutputEvidenceIdentity,
+  resolvedOutputReplayEvents,
 } from "../resolved-output-non-canonical/resolved-output-non-canonical.js";
 import { detectScriptIntegrityHashMismatchReplay } from "../script-integrity-hash-mismatch/replay.js";
 import { detectScriptIntegrityHashMissingFromCanonicalEvidence } from "../script-integrity-hash-missing/replay.js";
-import { detectSpendInputSignerMissingCompleteReplay } from "../spend-input-signer-missing/spend-input-signer-missing.js";
+import {
+  detectSpendInputSignerMissingEvent,
+  spendInputSignerReplayEvents,
+} from "../spend-input-signer-missing/spend-input-signer-missing.js";
 import { spendInputSignerWorkflowEvidenceIdentity } from "../spend-input-signer-missing/workflow.js";
 import { detectTransactionOutputNonCanonicalCompleteReplay } from "../transaction-output-non-canonical/workflow.detect-transaction-output-non-canonical-complete-replay.js";
 import { detectUnusedRedeemerReplay } from "../unused-redeemer/replay.js";
@@ -60,6 +63,7 @@ import {
   type FabricatedWithdrawalEvidenceAuthority,
   requireFabricatedWithdrawalEvidenceAuthority,
 } from "./fabricated-withdrawal-evidence.js";
+import { collectReplayFindingBatches } from "./replay-prerequisite.js";
 
 /** Complete Ed25519 verification of every committed address witness. */
 export const INVALID_SIGNATURE_COMPLETE_CANONICAL_REPLAY = completeReplayer(
@@ -351,29 +355,34 @@ export const TRANSACTION_OUTPUT_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY =
     detectTransactionOutputNonCanonicalCompleteReplay(evidence),
   );
 
-/** Complete resolved-input scan against the classifier-admitted predecessor ledger. */
+/** Complete resolved-input scan, each input against the ledger before its
+ * own event. */
 export const RESOLVED_OUTPUT_NON_CANONICAL_COMPLETE_CANONICAL_REPLAY =
   completeReplayer(
     ["resolvedOutputNonCanonical"],
     async (evidence, context) => {
-      const priorLedger = await readResolvedOutputPriorLedger({
-        block: evidence,
-        predecessor: completeCanonicalReplayPredecessorStoreLedger({
-          evidence,
-          context,
-        }),
+      const predecessor = completeCanonicalReplayPredecessorStoreLedger({
+        evidence,
+        context,
       });
-      return detectResolvedOutputNonCanonicalCompleteReplay({
-        block: evidence,
-        priorLedger,
-      }).map((finding) => ({
-        ...verdictDetectionSubject(finding.subject),
-        detectionId: `resolved-output-non-canonical:${resolvedOutputEvidenceIdentity(finding)}`,
-        headerHash: evidence.headerHash,
-        violationId: "resolved-output-non-canonical",
-        position: verdictSubjectReplayPosition(evidence, finding.subject),
-        diagnostic: "authenticated prior ledger output is non-canonical",
-      }));
+      return await collectReplayFindingBatches(
+        resolvedOutputReplayEvents(evidence),
+        async (event) =>
+          (
+            await detectResolvedOutputNonCanonicalEvent({
+              block: evidence,
+              predecessor,
+              event,
+            })
+          ).map((finding) => ({
+            ...verdictDetectionSubject(finding.subject),
+            detectionId: `resolved-output-non-canonical:${resolvedOutputEvidenceIdentity(finding)}`,
+            headerHash: evidence.headerHash,
+            violationId: "resolved-output-non-canonical",
+            position: verdictSubjectReplayPosition(evidence, finding.subject),
+            diagnostic: "authenticated resolved output is non-canonical",
+          })),
+      );
     },
   );
 
@@ -410,24 +419,29 @@ const verdictSubjectReplayPosition = (
 /** Complete spend-signature scan against the classifier-admitted predecessor ledger. */
 export const SPEND_INPUT_SIGNER_MISSING_COMPLETE_CANONICAL_REPLAY =
   completeReplayer(["spendInputSignerMissing"], async (evidence, context) => {
-    const priorLedger = await readResolvedOutputPriorLedger({
-      block: evidence,
-      predecessor: completeCanonicalReplayPredecessorStoreLedger({
-        evidence,
-        context,
-      }),
+    const predecessor = completeCanonicalReplayPredecessorStoreLedger({
+      evidence,
+      context,
     });
-    return detectSpendInputSignerMissingCompleteReplay({
-      block: evidence,
-      priorLedger,
-    }).map((finding) => ({
-      ...verdictDetectionSubject(finding.subject),
-      detectionId: `spend-input-signer-missing:${spendInputSignerWorkflowEvidenceIdentity(finding)}`,
-      headerHash: evidence.headerHash,
-      violationId: "spend-input-signer-missing",
-      position: verdictSubjectReplayPosition(evidence, finding.subject),
-      diagnostic: "authenticated spend input has no valid matching key witness",
-    }));
+    return await collectReplayFindingBatches(
+      spendInputSignerReplayEvents(evidence),
+      async (event) =>
+        (
+          await detectSpendInputSignerMissingEvent({
+            block: evidence,
+            predecessor,
+            event,
+          })
+        ).map((finding) => ({
+          ...verdictDetectionSubject(finding.subject),
+          detectionId: `spend-input-signer-missing:${spendInputSignerWorkflowEvidenceIdentity(finding)}`,
+          headerHash: evidence.headerHash,
+          violationId: "spend-input-signer-missing",
+          position: verdictSubjectReplayPosition(evidence, finding.subject),
+          diagnostic:
+            "authenticated spend input has no valid matching key witness",
+        })),
+    );
   });
 
 /** Complete protected-output signature scan over accepted and exact forced subjects. */

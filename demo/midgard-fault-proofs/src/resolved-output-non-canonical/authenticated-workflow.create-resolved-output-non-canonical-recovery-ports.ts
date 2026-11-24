@@ -41,7 +41,6 @@ import {
 } from "./authenticated-workflow.resolved-output-non-canonical-config-from-binding.js";
 import {
   detectResolvedOutputNonCanonicalCompleteReplay,
-  readResolvedOutputPriorLedger,
   resolvedOutputOpenedField,
 } from "./resolved-output-non-canonical.js";
 import { type ResolvedOutputStage } from "./workflow.js";
@@ -80,13 +79,14 @@ export const resolvedOutputStageFromL1 = (
       return "none";
     case "step":
       if (stage.step === 1) return "step01";
-      if (stage.step === 2) return "step02";
-      if (stage.step === 3) return "step03";
-      if (stage.step === 4) return "reconstructing";
-      if (stage.step === 5) return "step04Datum";
-      if (stage.step === 6) return "step05";
+      if (stage.step === 2) return "step01PreState";
+      if (stage.step === 3) return "step02";
+      if (stage.step === 4) return "step03";
+      if (stage.step === 5) return "reconstructing";
+      if (stage.step === 6) return "step04Datum";
+      if (stage.step === 7) return "step05";
       throw new Error(
-        "resolvedOutputNonCanonical L1 stage exceeds six-step topology",
+        "resolvedOutputNonCanonical L1 stage exceeds seven-step topology",
       );
     case "pending":
       throw new Error(
@@ -105,13 +105,9 @@ export const prepareResolvedOutputNonCanonicalRecoveryMaterial = async (
   detectionId: string,
   predecessor: Ledger | undefined,
 ) => {
-  const priorLedger = await readResolvedOutputPriorLedger({
+  const findings = await detectResolvedOutputNonCanonicalCompleteReplay({
     block: canonical,
     predecessor,
-  });
-  const findings = detectResolvedOutputNonCanonicalCompleteReplay({
-    block: canonical,
-    priorLedger,
   });
   if (findings.length !== 1)
     throw new Error(
@@ -173,11 +169,12 @@ export const createResolvedOutputNonCanonicalRecoveryPorts = (
       const actions = {
         init: "submitInit",
         step_01: "submitStep01",
-        step_02: "submitStep02",
-        step_03: "submitStep03",
-        step_04: "submitReconstruction",
-        step_05: "submitStep04Datum",
-        step_06: "submitStep05",
+        step_02: "submitStep01PreState",
+        step_03: "submitStep02",
+        step_04: "submitStep03",
+        step_05: "submitReconstruction",
+        step_06: "submitStep04Datum",
+        step_07: "submitStep05",
       } as const;
       const familyAction = actions[input.stage as keyof typeof actions];
       if (familyAction === undefined)
@@ -226,7 +223,7 @@ export const createResolvedOutputNonCanonicalRecoveryPorts = (
     action,
     artifact,
   }: LinearFamilyPrerequisiteInput): FieldCarriageRequirement | null => {
-    if (action.input.stage !== "step_02") return null;
+    if (action.input.stage !== "step_03") return null;
     const { evidence, source } = material.require(artifact);
     const opened = resolvedOutputOpenedField(evidence);
     if (opened === undefined) return null;
@@ -263,7 +260,7 @@ type Deployment = FamilyDeploymentContext<
   "resolvedOutputNonCanonical",
   (typeof WITNESS_ROLES)[number],
   true,
-  6
+  7
 >;
 
 export type RunContext = Readonly<{

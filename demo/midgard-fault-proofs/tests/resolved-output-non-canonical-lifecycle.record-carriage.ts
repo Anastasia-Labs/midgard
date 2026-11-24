@@ -1,3 +1,4 @@
+import type { Script } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import type { CompleteSignedTransactionMeasurement } from "./support/emulator/measurement.js";
@@ -8,6 +9,9 @@ import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js
 export const AUTHENTICATION_SEAMS = [
   "tx_membership",
   "prior_root",
+  "pre_state_header",
+  "pre_state_event",
+  "pre_state_step",
   "prior_output_descriptor",
   "prior_output_membership",
   "field_certificate",
@@ -32,6 +36,7 @@ export const DATUM_SEAMS = [
 
 export const CANCELLABLE_STEPS = [
   "step-01",
+  "step-01-pre-state",
   "step-02",
   "step-03",
   "step-04",
@@ -41,6 +46,7 @@ export const CANCELLABLE_STEPS = [
 /** The registered steps' publication rows, in chain order. */
 const PUBLICATION_NAMES = [
   "publish-step01",
+  "publish-step01-pre-state",
   "publish-step02",
   "publish-step03",
   "publish-step04",
@@ -100,6 +106,16 @@ export const recordCarriage = (
     );
   });
 };
+
+/** Logs the pre-state transaction's cost beside its script's compiled size. */
+export const reportPreState = (
+  direction: string,
+  context: { readonly steps: readonly { readonly spendingScript: Script }[] },
+  measurement: CompleteSignedTransactionMeasurement,
+) =>
+  console.info(
+    `[resolved-output-non-canonical-pre-state] ${direction} mem=${measurement.executionMemory.toString()} cpu=${measurement.executionSteps.toString()} txBytes=${measurement.completeSignedBytes.toString()} scriptBytes=${(context.steps[1]!.spendingScript.script.length / 2).toString()}`,
+  );
 
 export const progress = (message: string) =>
   console.info(`[resolved-output-non-canonical-progress] ${message}`);

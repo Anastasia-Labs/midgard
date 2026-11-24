@@ -405,6 +405,38 @@ pub fn event_pre_state_v1(
   }
 }
 
+/// The UTxO root the subject's own event starts from: the block-start ledger
+/// with every earlier event of the same block applied. `thread_name` binds
+/// `header` exactly as `open_forced_subject_v1` does, and the event is the
+/// subject's own, so no other step's root can be opened.
+pub fn subject_event_pre_root_v1(
+  thread_name: ByteArray,
+  subject: VerdictSubjectV1,
+  header: ledger_state.HeaderV1,
+  event_membership: transition_trace.RootMembershipProof<
+    ledger_state.EventKey,
+    ledger_state.EventToStepValue,
+  >,
+  step_membership: transition_trace.RootMembershipProof<
+    Int,
+    ledger_state.TransitionStep,
+  >,
+) -> ByteArray {
+  let header_data: Data = header
+  expect
+    utils.serialise_and_hash_28(header_data) == bytearray.drop(
+      thread_name,
+      fraud_proof_catalogue.id_byte_count,
+    )
+  expect event_key_matches_subject_v1(event_membership.key, subject)
+  event_pre_state_v1(
+    header,
+    event_membership.key,
+    event_membership,
+    step_membership,
+  ).pre_root
+}
+
 /// Physical event door. Source/header provenance was established by step01;
 /// the only returned authority is this event's authenticated transition index.
 pub fn subject_event_step_index_v1(

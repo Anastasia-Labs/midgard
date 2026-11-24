@@ -26,7 +26,10 @@ import {
   SignerWitnessScanRedeemerSchema,
 } from "../src/signer-witness-scan/schemas.js";
 import { SIGNER_WITNESS_SCAN_BATCH } from "../src/signer-witness-scan/signer-witness-scan.js";
-import { type SpendInputSignerMissingEvidence } from "../src/spend-input-signer-missing/index.js";
+import {
+  SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
+  type SpendInputSignerMissingEvidence,
+} from "../src/spend-input-signer-missing/index.js";
 import { computationThreadOutputPredicate } from "../src/tx-layout.js";
 import {
   FAMILY,
@@ -39,6 +42,8 @@ import {
   certifyFieldCarriage,
   publishFieldCarriage,
 } from "./support/submit-steps.js";
+
+const SCAN_STEP_INDEX = SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES.scan;
 
 /**
  * The opening scan turn over `threadOutRef` with a certificate and chunks
@@ -80,7 +85,7 @@ export const submitScanWithForeignCertificate = async ({
     contracts,
     categoryId: category.categoryId,
     family: FAMILY,
-    stepIndex: 2,
+    stepIndex: SCAN_STEP_INDEX,
     threadOutRef,
   });
   const own = planSignerWitnessOpening({
@@ -120,9 +125,9 @@ export const submitScanWithForeignCertificate = async ({
   });
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[2].spendingScriptHash,
+    expectedScriptHash: contracts.steps[SCAN_STEP_INDEX].spendingScriptHash,
     family: FAMILY,
-    stepIndex: 2,
+    stepIndex: SCAN_STEP_INDEX,
   });
   const referenceInputs = [...carriageUtxos, certificateUtxo, stepReference];
   const foreignOpening = faultProofFieldOpening({
@@ -164,7 +169,7 @@ export const submitScanWithForeignCertificate = async ({
     SignerWitnessScanDatumSchema as never,
   );
   const outputMatches = computationThreadOutputPredicate({
-    address: contracts.steps[2].spendingScriptAddress,
+    address: contracts.steps[SCAN_STEP_INDEX].spendingScriptAddress,
     datum: nextDatum,
     unit: threadToken.unit,
   });
@@ -198,9 +203,9 @@ export const submitScanWithForeignCertificate = async ({
     threadUtxo,
     threadUnit: threadToken.unit,
     stepReference,
-    stepScript: contracts.steps[2].spendingScript,
+    stepScript: contracts.steps[SCAN_STEP_INDEX].spendingScript,
     stepRole: "foreign-certificate scan",
-    nextAddress: contracts.steps[2].spendingScriptAddress,
+    nextAddress: contracts.steps[SCAN_STEP_INDEX].spendingScriptAddress,
     nextDatum,
     redeemer,
     carriageUtxos,

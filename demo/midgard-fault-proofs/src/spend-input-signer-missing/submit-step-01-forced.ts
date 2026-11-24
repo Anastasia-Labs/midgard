@@ -22,8 +22,8 @@ import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { SpendInputSignerMissingContracts } from "./contracts.js";
 import {
+  SpendInputSignerStep01PreStateDatumSchema,
   SpendInputSignerStep01RedeemerSchema,
-  SpendInputSignerStep02DatumSchema,
 } from "./schemas.js";
 import {
   classifySpendInputSignerMissingFinding,
@@ -73,11 +73,10 @@ export const buildSpendInputSignerMissingStep01Forced = async ({
       data: {
         subject: evidence.subject,
         input_index: evidence.inputIndex,
-        prior_root: evidence.priorRoot,
         witness_set_hash: evidence.witnessSetHashHex,
       },
     } as never,
-    SpendInputSignerStep02DatumSchema as never,
+    SpendInputSignerStep01PreStateDatumSchema as never,
   );
   const outputMatches = computationThreadOutputPredicate({
     address: contracts.steps[1].spendingScriptAddress,

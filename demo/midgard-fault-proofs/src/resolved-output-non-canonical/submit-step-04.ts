@@ -57,7 +57,7 @@ export const buildResolvedOutputNonCanonicalStep04 = async ({
   readonly evidence: ResolvedOutputEvidence;
   readonly referenceScriptUtxo: UTxO;
 }) => {
-  const stepIndex = 3;
+  const stepIndex = 4;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,
@@ -89,7 +89,7 @@ export const buildResolvedOutputNonCanonicalStep04 = async ({
   const next = transition.terminal
     ? {
         stage: "step05" as const,
-        stepIndex: 5,
+        stepIndex: 6,
         datum: Data.to(
           {
             fraud_prover: signer.paymentKeyHash,
@@ -104,7 +104,7 @@ export const buildResolvedOutputNonCanonicalStep04 = async ({
     : transition.kind === "finalize"
       ? {
           stage: "step04Datum" as const,
-          stepIndex: 4,
+          stepIndex: 5,
           datum: Data.to(
             {
               fraud_prover: signer.paymentKeyHash,
@@ -121,7 +121,7 @@ export const buildResolvedOutputNonCanonicalStep04 = async ({
         }
       : {
           stage: "reconstructing" as const,
-          stepIndex: 3,
+          stepIndex: 4,
           datum: Data.to(
             {
               fraud_prover: signer.paymentKeyHash,
@@ -178,11 +178,11 @@ export const buildResolvedOutputNonCanonicalStep04 = async ({
     threadUnit: threadToken.unit,
     stepReference: requireLinearFaultReferenceScript({
       utxo: referenceScriptUtxo,
-      expectedScriptHash: contracts.steps[3].spendingScriptHash,
+      expectedScriptHash: contracts.steps[4].spendingScriptHash,
       family: "resolved-output-non-canonical",
       stepIndex,
     }),
-    stepScript: contracts.steps[3].spendingScript,
+    stepScript: contracts.steps[4].spendingScript,
     stepRole: "resolved-output-non-canonical step-04",
     nextAddress: contracts.steps[nextStepIndex].spendingScriptAddress,
     nextDatum,

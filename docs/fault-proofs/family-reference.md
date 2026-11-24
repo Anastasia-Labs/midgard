@@ -216,6 +216,41 @@ ledger-absence family.
 [Validator sources](../../onchain/aiken/validators/fraud-proofs/input-no-idx),
 [reference input](../../onchain/aiken/validators/fraud-proofs/reference-input-no-idx).
 
+## Resolved-output non-canonical fault
+
+`resolvedOutputNonCanonical` proves that an accepted transaction resolved a
+spend or reference input to a ledger output that is not canonical, or that a
+forced transaction was rejected with `InputSpentOutputNonCanonical` although
+the named output is canonical. A coordinate naming no input of the transaction
+closes with the direct verdict.
+
+The output is proved by membership in the pre-state of the subject's own
+event: the block-start ledger with every earlier event of the same block
+applied. Step 01 authenticates the subject; the pre-state step opens the
+subject's event-to-step entry and its transition step under the thread's
+header and binds that step's `pre_utxos_root`. An output created earlier in
+the same block is therefore provable, and the block-start root or another
+event's step cannot stand in for it. An input absent from that pre-state is
+not this family's statement; the ledger-absence families own it.
+
+[Validator source](../../onchain/aiken/validators/fraud-proofs/resolved-output-non-canonical).
+
+## Spend-input signer-missing fault
+
+`spendInputSignerMissing` proves that an accepted transaction spends a
+key-locked output without an address witness for its payment credential, or
+that a forced transaction was rejected with `SpendInputSignerMissing` although
+that witness is present or the selected output needs no signer.
+`missingSignature` owns required signers named in committed field 4.
+
+The spent output is proved by membership in the pre-state of the subject's own
+event, bound by the same pre-state step as `resolvedOutputNonCanonical`. A
+spend of an output created by an earlier event of the same block convicts
+exactly as a spend of a predecessor output does. A cited input absent from
+that pre-state yields no finding here.
+
+[Validator source](../../onchain/aiken/validators/fraud-proofs/spend-input-signer-missing).
+
 ## Value-not-preserved fault
 
 An operator-accepted committed transaction fails value preservation for at

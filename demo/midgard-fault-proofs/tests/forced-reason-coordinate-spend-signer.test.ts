@@ -20,8 +20,8 @@ import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
+  SpendInputSignerStep01PreStateDatumSchema,
   SpendInputSignerStep01RedeemerSchema,
-  SpendInputSignerStep02DatumSchema,
 } from "../src/spend-input-signer-missing/schemas.js";
 import { SPEND_INPUT_SIGNER_MISSING_ID } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import {
@@ -176,10 +176,16 @@ describe("forced SpendInputSignerMissing coordinate the node writes", () => {
     });
     expect(evidence.signerPresent).toBe(true);
     const thread = await run.initThread(block.blockOutRef);
-    const step01 = await run.step01Forced(
-      thread.threadOutRef,
+    const step01 = await run.step01PreState(
+      (
+        await run.step01Forced(
+          thread.threadOutRef,
+          evidence,
+          block.forcedSource,
+        )
+      ).nextThreadOutRef,
       evidence,
-      block.forcedSource,
+      block.preState,
     );
     const step02 = await run.step02(
       step01.nextThreadOutRef,
@@ -233,11 +239,10 @@ describe("forced SpendInputSignerMissing coordinate the node writes", () => {
               data: {
                 subject: block.subject,
                 input_index: written,
-                prior_root: coordinates.priorRoot,
                 witness_set_hash: coordinates.witnessSetHashHex,
               },
             } as never,
-            SpendInputSignerStep02DatumSchema as never,
+            SpendInputSignerStep01PreStateDatumSchema as never,
           ),
           forcedSource: block.forcedSource,
           coordinate: { input_index: written },
@@ -273,10 +278,11 @@ describe("forced SpendInputSignerMissing coordinate the node writes", () => {
       ).toString("hex"),
     };
     const thread = await run.initThread(block.blockOutRef);
-    const step01 = await run.step01Forced(
-      thread.threadOutRef,
+    const step01 = await run.step01PreState(
+      (await run.step01Forced(thread.threadOutRef, honest, block.forcedSource))
+        .nextThreadOutRef,
       honest,
-      block.forcedSource,
+      block.preState,
     );
     const step02 = await run.step02(
       step01.nextThreadOutRef,

@@ -52,7 +52,7 @@ validator main(
         )
         expect Some(bound) = state
         // A coordinate that names no input of the transaction closes with the
-        // direct verdict. Only a rejection binds one (`bind_input_v1`).
+        // direct verdict. Only a rejection binds one (`pend_input_v1`).
         when opening is {
           None -> {
             let absent: Data = absent_input_verdict_v1(bound)

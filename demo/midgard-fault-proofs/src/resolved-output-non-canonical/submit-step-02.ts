@@ -81,7 +81,7 @@ export const buildResolvedOutputNonCanonicalStep02 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => {
-  const stepIndex = 1;
+  const stepIndex = 2;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,
@@ -172,13 +172,13 @@ export const buildResolvedOutputNonCanonicalStep02 = async ({
   if (isPrerequisiteTurn(certificateUtxo)) return certificateUtxo;
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[1].spendingScriptHash,
+    expectedScriptHash: contracts.steps[2].spendingScriptHash,
     family: "resolved-output-non-canonical",
     stepIndex,
   });
   // An absent input closes with the terminal verdict: the machine resolves
   // no output there, so none is non-canonical.
-  const nextStepIndex = absent ? 5 : 2;
+  const nextStepIndex = absent ? 6 : 3;
   const nextDatum = absent
     ? Data.to(
         {
@@ -247,7 +247,7 @@ export const buildResolvedOutputNonCanonicalStep02 = async ({
     threadUtxo,
     threadUnit: threadToken.unit,
     stepReference,
-    stepScript: contracts.steps[1].spendingScript,
+    stepScript: contracts.steps[2].spendingScript,
     stepRole: "resolved-output-non-canonical step-02",
     nextAddress: contracts.steps[nextStepIndex].spendingScriptAddress,
     nextDatum,

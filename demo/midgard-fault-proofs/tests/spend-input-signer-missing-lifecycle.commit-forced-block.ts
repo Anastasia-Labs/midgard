@@ -1,7 +1,5 @@
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,
-  encodeMidgardNativeTxCompact,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
 import {
@@ -10,32 +8,40 @@ import {
 } from "@al-ft/midgard-core/codec/forced";
 import {
   EMPTY_MERKLE_TREE_ROOT,
+  type EventKey,
   hashBlockHeader,
-  Proof,
+  type Header,
   type RejectionReason,
 } from "@al-ft/midgard-sdk/core";
 import { forcedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import { type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
+import type { SpendInputSignerPreStateSource } from "../src/spend-input-signer-missing/submit-step-01-pre-state.js";
+import type { TransitionTraceReconstruction } from "../src/transition-trace/reconstruct.transition-trace-reconstruction.js";
 import {
-  nativeTxFromCoreCompact,
-  type SubmitStep01TxInclusion,
-} from "../src/step-support.js";
-import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
+  buildEventToStepMembershipProof,
+  buildForcedTransactionLeafMembershipProof,
+  buildIndexedTraceProof,
+} from "../src/transition-trace/witnesses.build-source-membership-proof.js";
+import {
+  type ChainEvent,
+  seedLedgerRoot,
+  spendSignerEventChain,
+} from "./helpers/spend-input-signer-event-chain.js";
 import {
   type Family,
   type Harness,
+  PHYSICAL_STEPS,
   recordMeasurements,
   witnessSetCompactHex,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
 import {
-  makeHeader,
+  commitSlotForBlockTime,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
-import { l2TransactionSourceCbor } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
@@ -44,9 +50,29 @@ import {
   emulatorSuccessorHeaderStart,
   submitSuccessorBlockTx,
 } from "./support/submit-init/successor.js";
-import { countedTransactionsRoot } from "./support/submit-init/transaction-material.js";
 
-/** Publishes the four applied steps and the certificate mint as plain
+/** The openings of the event `eventKey` under `header`: its event-to-step
+ * entry and the transition step that applies it. */
+export const eventPreState = async (
+  reconstruction: TransitionTraceReconstruction,
+  header: Header,
+  eventKey: EventKey,
+): Promise<SpendInputSignerPreStateSource> => {
+  const eventMembership = await buildEventToStepMembershipProof({
+    reconstruction,
+    eventKey,
+  });
+  return {
+    header,
+    eventMembership,
+    stepMembership: await buildIndexedTraceProof({
+      reconstruction,
+      stepIndex: eventMembership.value.step_index,
+    }),
+  };
+};
+
+/** Publishes the five applied steps and the certificate mint as plain
  * reference scripts; checked only for the maximum run. */
 export const publishReferences = async (
   harness: Harness,
@@ -65,7 +91,7 @@ export const publishReferences = async (
     );
     if (measure)
       recordMeasurements(
-        `step0${(index + 1).toString()}-reference-publication`,
+        `${PHYSICAL_STEPS[index]!}-reference-publication`,
         captured,
       );
     references.push(captured.result.utxo);
@@ -91,7 +117,8 @@ export const publishReferences = async (
 };
 
 /** Commits `nativeTx` as the single transaction of an accepted successor block
- * whose header names `priorRoot` as its previous UTxO root. */
+ * whose header names `priorRoot` as its previous UTxO root and whose one
+ * transition step starts from it. */
 export const commitAcceptedBlock = async (
   harness: Harness,
   family: Family,
@@ -99,52 +126,34 @@ export const commitAcceptedBlock = async (
   priorRoot: string,
 ) => {
   const nativeTxId = computeMidgardNativeTxId(nativeTx).toString("hex");
-  const compactCbor = encodeMidgardNativeTxCompact(nativeTx.compact).toString(
-    "hex",
-  );
-  const sourceCbor = l2TransactionSourceCbor(nativeTx);
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  await trie.insert(
-    Buffer.from(nativeTxId, "hex"),
-    Buffer.from(sourceCbor, "hex"),
-  );
-  const txProof = await trie.prove(Buffer.from(nativeTxId, "hex"));
-  const transactionsRoot = Buffer.from(trie.hash).toString("hex");
-  const txInclusion: SubmitStep01TxInclusion = {
-    nativeTxId,
-    nativeTx: nativeTxFromCoreCompact(nativeTx.compact),
-    nativeTxCompactCbor: compactCbor,
-    l2TransactionSourceCbor: sourceCbor,
-    transactionsPhasRoot: transactionsRoot,
-    txMembershipProof: Data.from(txProof.toCBOR().toString("hex"), Proof),
-    txMembershipProofCbor: txProof.toCBOR().toString("hex"),
-  };
   const predecessor = await setupFraudulentBlock({
     funderLucid: harness.funderLucid,
     emulator: harness.emulator,
     contracts: harness.contracts,
     catalogue: family.catalogue,
     fixture: {
-      transactionsRoot,
-      l2TransactionCount: 1n,
+      transactionsRoot: EMPTY_MERKLE_TREE_ROOT,
+      l2TransactionCount: 0n,
       utxosRoot: priorRoot,
       headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
     },
   });
-  const header = {
-    ...makeHeader(
-      predecessor.header.operatorVkey,
+  const acceptedBlock = await buildDecodingBlockFixture({
+    operatorVkey: predecessor.header.operatorVkey,
+    startTime: BigInt(
       emulatorSuccessorHeaderStart({
         predecessorEndTime: predecessor.header.endTime,
         emulator: harness.emulator,
       }),
-      await countedTransactionsRoot(transactionsRoot, 1n),
-      1n,
     ),
-    prevHeaderHash: predecessor.headerHash,
+    priorLedgerRoot: priorRoot,
+    subject: { kind: "normal", nativeTx },
+  });
+  const header = {
+    ...acceptedBlock.header,
     prevUtxosRoot: priorRoot,
+    utxosRoot: priorRoot,
+    prevHeaderHash: predecessor.headerHash,
   };
   const target = await submitSuccessorBlockTx({
     lucid: harness.funderLucid,
@@ -157,11 +166,17 @@ export const commitAcceptedBlock = async (
     activeOperatorNode: predecessor.activeOperatorNode,
     activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
   });
+  const txInclusion = acceptedBlock.txInclusion;
+  if (txInclusion === null)
+    throw new Error("accepted block fixture has no subject inclusion");
   return {
     nativeTxId,
-    compactCbor,
+    compactCbor: acceptedBlock.nativeTxCompactCbor,
     witnessSetCompactCbor: witnessSetCompactHex(nativeTx),
     txInclusion,
+    preState: await eventPreState(acceptedBlock.reconstruction, target.header, {
+      L2TransactionEventKey: { tx_id: nativeTxId },
+    }),
     blockOutRef: target.successorOutRef,
     headerHash: target.successorHeaderHash,
   };
@@ -249,6 +264,71 @@ export const commitForcedBlock = async (
       membership,
     },
     membership,
+    preState: await eventPreState(forcedBlock.reconstruction, setup.header, {
+      ForcedTransactionEventKey: { tx_order_id: sourceKey },
+    }),
+    blockOutRef: setup.successorOutRef,
+    headerHash: setup.successorHeaderHash,
+  };
+};
+
+/** Commits the events of `chain`, in order, as one successor block whose
+ * transition trace steps the chronology seed ledger through each of them,
+ * and returns the block's authenticated evidence. */
+export const commitEventChainBlock = async (
+  harness: Harness,
+  family: Family,
+  chain: readonly ChainEvent[],
+) => {
+  const predecessor = await setupFraudulentBlock({
+    funderLucid: harness.funderLucid,
+    emulator: harness.emulator,
+    contracts: harness.contracts,
+    catalogue: family.catalogue,
+    fixture: {
+      transactionsRoot: EMPTY_MERKLE_TREE_ROOT,
+      l2TransactionCount: 0n,
+      utxosRoot: await seedLedgerRoot(),
+      headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
+    },
+  });
+  const startTime = BigInt(
+    emulatorSuccessorHeaderStart({
+      predecessorEndTime: predecessor.header.endTime,
+      emulator: harness.emulator,
+    }),
+  );
+  const block = await spendSignerEventChain(chain, {
+    operatorVkey: predecessor.header.operatorVkey,
+    startTime,
+    blockSlot: commitSlotForBlockTime(
+      harness.contracts.l1SlotConfig,
+      startTime + 1_000n,
+    ),
+    prevHeaderHash: predecessor.headerHash,
+  });
+  const setup = await submitSuccessorBlockTx({
+    lucid: harness.funderLucid,
+    emulator: harness.emulator,
+    contracts: harness.contracts,
+    anchorBlockUnit: predecessor.stateQueueBlockUnit,
+    header: block.evidence.header,
+    hubOracle: predecessor.hubOracle,
+    scheduler: predecessor.scheduler,
+    activeOperatorNode: predecessor.activeOperatorNode,
+    activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
+  });
+  // The queued header is the one the evidence authenticates.
+  expect(setup.successorHeaderHash).toBe(block.evidence.headerHash);
+  return {
+    ...block,
+    /** Event `index`'s openings under the queued header. */
+    preStateOf: (index: number) =>
+      eventPreState(
+        block.evidence.reconstruction,
+        setup.header,
+        block.keys[index]!,
+      ),
     blockOutRef: setup.successorOutRef,
     headerHash: setup.successorHeaderHash,
   };

@@ -32,7 +32,6 @@ import { prepareZeroInputFromTransactions } from "@al-ft/midgard-fault-proofs/pr
 import { prepareProtectedOutputSignerMissingEvidence } from "@al-ft/midgard-fault-proofs/protected-output-signer-missing";
 import {
   detectResolvedOutputNonCanonicalCompleteReplay,
-  readResolvedOutputPriorLedger,
   resolvedOutputEvidenceCloses,
 } from "@al-ft/midgard-fault-proofs/resolved-output-non-canonical";
 import { signerWitnessVerdictCloses } from "@al-ft/midgard-fault-proofs/signer-witness-scan";
@@ -129,30 +128,28 @@ export const prepareJourneyTransactionProof = async (input: {
     category === "spendInputSignerMissing" ||
     category === "resolvedOutputNonCanonical"
   ) {
-    // The prior ledger is the named predecessor's; the helper refuses an
-    // absent or substituted one for a non-genesis header.
-    const priorLedger = await readResolvedOutputPriorLedger({
-      block: evidence,
-      predecessor: await ledgerAfter(
-        await canonicalBlockEvidenceFromVerifiedPayload({
-          ...raw,
-          observation: authenticatedHeaderObservation(input.predecessor),
-          payloadEnvelopeCbor: input.predecessor.payloadEnvelopeCbor,
-        }),
-      ),
-    });
+    const predecessor = await ledgerAfter(
+      await canonicalBlockEvidenceFromVerifiedPayload({
+        ...raw,
+        observation: authenticatedHeaderObservation(input.predecessor),
+        payloadEnvelopeCbor: input.predecessor.payloadEnvelopeCbor,
+      }),
+    );
     if (category === "spendInputSignerMissing") {
-      const prepared = deriveSpendInputSignerMissingEvidenceFromCompleteReplay({
-        block: evidence,
-        priorLedger,
-      });
+      const prepared =
+        await deriveSpendInputSignerMissingEvidenceFromCompleteReplay({
+          block: evidence,
+          predecessor,
+        });
       if (!signerWitnessVerdictCloses(prepared))
         throw new Error("Spend-input signer proof does not close");
       return prepared;
     }
-    const prepared = detectResolvedOutputNonCanonicalCompleteReplay({
+    // Each input resolves against the ledger before its own event, walked
+    // from the named predecessor's ledger.
+    const prepared = await detectResolvedOutputNonCanonicalCompleteReplay({
       block: evidence,
-      priorLedger,
+      predecessor,
     });
     if (prepared.length !== 1 || !resolvedOutputEvidenceCloses(prepared[0]!))
       throw new Error("Resolved output proof does not close uniquely");

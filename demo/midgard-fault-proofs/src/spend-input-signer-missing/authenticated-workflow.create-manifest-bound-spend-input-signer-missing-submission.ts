@@ -16,9 +16,11 @@ import {
   required,
   type SpendInputSignerMissingRuntimeLoader,
 } from "./authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
+import { SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES } from "./contracts.js";
 import { type SpendInputSignerMissingEvidence } from "./spend-input-signer-missing.js";
 import { buildSpendInputSignerMissingStep01Accepted } from "./submit-step-01-accepted.js";
 import { buildSpendInputSignerMissingStep01Forced } from "./submit-step-01-forced.js";
+import { buildSpendInputSignerMissingStep01PreState } from "./submit-step-01-pre-state.js";
 import { buildSpendInputSignerMissingStep02 } from "./submit-step-02.js";
 import { type SpendInputSignerStage } from "./workflow.js";
 
@@ -41,6 +43,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
     action:
       | "submitInit"
       | "submitStep01"
+      | "submitStep01PreState"
       | "submitStep02"
       | "submitScan"
       | "submitTerminal"
@@ -93,7 +96,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
         });
         return {
           transaction: result.transaction,
-          stage: "step02" as const,
+          stage: "step01PreState" as const,
           txHash: result.transaction.txHash,
           outputReference: result.nextThreadOutRef,
         };
@@ -114,6 +117,24 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
           membership: required(stage.forcedMembership, "forced membership"),
         },
         referenceScriptUtxo: config.referenceScripts.step01,
+      });
+      return {
+        transaction: result.transaction,
+        stage: "step01PreState" as const,
+        txHash: result.transaction.txHash,
+        outputReference: result.nextThreadOutRef,
+      };
+    }
+    if (action === "submitStep01PreState") {
+      const result = await buildSpendInputSignerMissingStep01PreState({
+        lucid: config.lucid,
+        contracts: config.contracts,
+        categoryId: config.binding.resolvedContracts.category.categoryId,
+        signer: config.signer,
+        threadOutRef: required(stage.threadOutRef, "pre-state thread out-ref"),
+        evidence,
+        preState: required(stage.preState, "subject event pre-state openings"),
+        referenceScriptUtxo: config.referenceScripts.step01PreState,
       });
       return {
         transaction: result.transaction,
@@ -159,6 +180,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
         materials,
         lucid: config.lucid,
         family: "spend-input-signer-missing",
+        stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
         contracts: config.contracts,
         categoryId: config.binding.resolvedContracts.category.categoryId,
         signer: config.signer,
@@ -188,6 +210,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
       const result = await buildSignerWitnessTerminal({
         lucid: config.lucid,
         family: "spend-input-signer-missing",
+        stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
         contracts: config.contracts,
         categoryId: config.binding.resolvedContracts.category.categoryId,
         signer: config.signer,
@@ -235,11 +258,17 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
     };
   },
   cancel: async (
-    current: "step01" | "step02" | "scanning" | "terminal",
+    current: "step01" | "step01PreState" | "step02" | "scanning" | "terminal",
     evidence: SpendInputSignerMissingEvidence,
   ) => {
     const stage = await resolveStage({ action: "cancel", evidence });
-    const index = { step01: 0, step02: 1, scanning: 2, terminal: 3 }[current];
+    const index = {
+      step01: 0,
+      step01PreState: 1,
+      step02: 2,
+      scanning: 3,
+      terminal: 4,
+    }[current];
     const result = await buildLinearFaultCancel({
       lucid: config.lucid,
       family: "spend-input-signer-missing",
@@ -250,6 +279,7 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
       threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),
       referenceScriptUtxo: [
         config.referenceScripts.step01,
+        config.referenceScripts.step01PreState,
         config.referenceScripts.step02,
         config.referenceScripts.step03,
         config.referenceScripts.step04,

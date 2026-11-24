@@ -684,3 +684,134 @@ test proof_thread_subject_rejects_a_leaf_outside_the_header_forced_root() fail {
     substrate.ForcedSource { header, membership: other },
   ).direction == substrate.direction_wrongful_rejection
 }
+
+// ## The subject's own event pre-state root
+
+// The fixture header's block-start root differs from the event's pre-state
+// root, so a returned `event_pre_root` can only have come from the opened step.
+const event_pre_root =
+  #"7777777777777777777777777777777777777777777777777777777777777777"
+
+fn subject_pre_root_claim_v1() -> tf.ThreadClaimFixtureV1 {
+  tf.thread_claim_v1(
+    ledger_state.L2TransactionEventKey {
+      tx_id: fixture.challenged_block_v1().tx_id,
+    },
+    ledger_state.L2Transaction,
+    event_pre_root,
+    None,
+  )
+}
+
+fn subject_pre_root_v1(
+  thread_name: ByteArray,
+  subject: substrate.VerdictSubjectV1,
+  claim: tf.ThreadClaimFixtureV1,
+) -> ByteArray {
+  substrate.subject_event_pre_root_v1(
+    thread_name,
+    subject,
+    claim.header,
+    claim.event_to_step_membership,
+    claim.transition_step_membership,
+  )
+}
+
+test proof_thread_subject_pre_root_is_the_events_own_and_not_the_block_start() {
+  let claim = subject_pre_root_claim_v1()
+  and {
+    claim.header.prev_utxos_root != event_pre_root,
+    subject_pre_root_v1(
+      tf.header_asset_name_v1(claim.header),
+      event_door_subject_v1(),
+      claim,
+    ) == event_pre_root,
+  }
+}
+
+test proof_thread_subject_pre_root_opens_a_forced_subjects_event() {
+  let leaf = tf.forced_leaf_v1(fixture.valid_native_tx_v1(), ForcedTxValid)
+  let membership = tf.forced_leaf_membership_v1(tf.forced_order_key_v1(), leaf)
+  let claim = tf.thread_claim_v1(
+    ledger_state.ForcedTransactionEventKey {
+      tx_order_id: tf.forced_order_key_v1(),
+    },
+    ledger_state.ForcedTransaction,
+    event_pre_root,
+    Some(tf.forced_counted_root_v1(membership.phas_root, 1)),
+  )
+  subject_pre_root_v1(
+    tf.header_asset_name_v1(claim.header),
+    forced_accepted_subject_v1(),
+    claim,
+  ) == event_pre_root
+}
+
+test proof_thread_subject_pre_root_rejects_a_header_that_is_not_the_threads() fail {
+  let claim = subject_pre_root_claim_v1()
+  let other = ledger_state.HeaderV1 {
+    ..claim.header,
+    prev_utxos_root: event_pre_root,
+  }
+  subject_pre_root_v1(
+    tf.header_asset_name_v1(other),
+    event_door_subject_v1(),
+    claim,
+  ) == event_pre_root
+}
+
+test proof_thread_subject_pre_root_rejects_another_transactions_event() fail {
+  let claim = subject_pre_root_claim_v1()
+  subject_pre_root_v1(
+    tf.header_asset_name_v1(claim.header),
+    substrate.VerdictSubjectV1 {
+      ..event_door_subject_v1(),
+      transaction_id: event_pre_root,
+    },
+    claim,
+  ) == event_pre_root
+}
+
+test proof_thread_subject_pre_root_rejects_a_forced_subject_on_an_accepted_event() fail {
+  let claim = subject_pre_root_claim_v1()
+  subject_pre_root_v1(
+    tf.header_asset_name_v1(claim.header),
+    forced_accepted_subject_v1(),
+    claim,
+  ) == event_pre_root
+}
+
+test proof_thread_subject_pre_root_rejects_a_step_of_another_event() fail {
+  let claim = subject_pre_root_claim_v1()
+  let step = claim.transition_step_membership.value
+  let other_step = ledger_state.TransitionStep {
+    ..step,
+    event_key: ledger_state.L2TransactionEventKey { tx_id: event_pre_root },
+  }
+  let phas_root = mpf.root(
+    mpf.insert(mpf.empty, cbor.serialise(0), cbor.serialise(other_step), []),
+  )
+  let root = transition_trace.commit_counted_root(
+    transition_trace.TransitionTraceRootDomain,
+    phas_root,
+    1,
+  )
+  let header = ledger_state.HeaderV1 {
+    ..claim.header,
+    transition_trace_root: root,
+  }
+  subject_pre_root_v1(
+    tf.header_asset_name_v1(header),
+    event_door_subject_v1(),
+    tf.ThreadClaimFixtureV1 {
+      ..claim,
+      header,
+      transition_step_membership: transition_trace.RootMembershipProof {
+        ..claim.transition_step_membership,
+        root,
+        phas_root,
+        value: other_step,
+      },
+    },
+  ) == event_pre_root
+}

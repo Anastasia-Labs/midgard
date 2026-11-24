@@ -17,6 +17,7 @@ import {
   type SpendInputSignerMissingContracts,
 } from "./contracts.js";
 import { type SpendInputSignerMissingEvidence } from "./spend-input-signer-missing.js";
+import { type SpendInputSignerPreStateSource } from "./submit-step-01-pre-state.js";
 import { type SpendInputSignerStage } from "./workflow.js";
 
 export const SPEND_INPUT_SIGNER_MISSING_WORKFLOW =
@@ -24,6 +25,7 @@ export const SPEND_INPUT_SIGNER_MISSING_WORKFLOW =
 
 export const SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS = Object.freeze({
   step01: "fraudProofSpendInputSignerMissing",
+  step01PreState: "fraudProofSpendInputSignerMissingStep01PreState",
   step02: "fraudProofSpendInputSignerMissingStep02",
   step03: "fraudProofSpendInputSignerMissingStep03",
   step04: "fraudProofSpendInputSignerMissingStep04",
@@ -35,6 +37,7 @@ export const SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS = Object.freeze({
 
 export type SpendInputSignerMissingReferenceScripts = Readonly<{
   step01: UTxO;
+  step01PreState: UTxO;
   step02: UTxO;
   step03: UTxO;
   step04: UTxO;
@@ -102,6 +105,11 @@ export const bindSpendInputSignerMissingReferenceScripts = ({
       contractName: names.step01,
       utxo: referenceScripts.step01,
     }),
+    step01PreState: bindReference({
+      binding,
+      contractName: names.step01PreState,
+      utxo: referenceScripts.step01PreState,
+    }),
     step02: bindReference({
       binding,
       contractName: names.step02,
@@ -152,9 +160,9 @@ export const createSpendInputSignerMissingBoundConfig = (
   };
   const chain = localContracts.spendInputSignerMissing;
   const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 4) {
+  if (chain === undefined || chain.steps.length !== 5) {
     throw new Error(
-      "spendInputSignerMissing deployment changed its four-step topology",
+      "spendInputSignerMissing deployment changed its five-step topology",
     );
   }
   if (certificate === null) {
@@ -175,6 +183,7 @@ export const createSpendInputSignerMissingBoundConfig = (
       steps: chain.steps.map((step, index) => {
         const reference = [
           referenceScripts.step01,
+          referenceScripts.step01PreState,
           referenceScripts.step02,
           referenceScripts.step03,
           referenceScripts.step04,
@@ -206,6 +215,7 @@ export type SpendInputSignerMissingStage = Readonly<{
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
   forcedDirection?: bigint;
+  preState?: SpendInputSignerPreStateSource;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
   publishedCarriageUtxos?: readonly UTxO[];
@@ -222,6 +232,8 @@ export type SpendInputSignerMissingAuthenticatedSource = Readonly<{
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
   forcedDirection?: bigint;
+  /** The subject event's openings under the challenged header. */
+  preState: SpendInputSignerPreStateSource;
 }>;
 
 /** Complete replay member: scans every accepted field-2 output and exact forced reason. */
@@ -232,6 +244,7 @@ export type SpendInputSignerMissingRuntimeLoader = Readonly<{
     readonly action:
       | "submitInit"
       | "submitStep01"
+      | "submitStep01PreState"
       | "submitStep02"
       | "submitScan"
       | "submitTerminal"

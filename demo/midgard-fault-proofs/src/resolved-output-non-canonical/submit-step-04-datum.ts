@@ -43,8 +43,8 @@ import {
 } from "./schemas.js";
 
 const FAMILY = "resolved-output-non-canonical";
-const STEP_INDEX = 4;
-const TERMINAL_STEP_INDEX = 5;
+const STEP_INDEX = 5;
+const TERMINAL_STEP_INDEX = 6;
 
 type DatumVerdictState = {
   subject: unknown;

@@ -430,16 +430,3 @@ export const resolvedOutputEvidenceCloses = (
   >,
 ): boolean =>
   terminalVerdictContradiction(evidence.subject, evidence.outputIsNonCanonical);
-
-export type ResolvedOutputPriorLedgerReplay = Readonly<{
-  /** L1-authenticated predecessor root these entries reconstruct. */
-  priorRoot: string;
-  /** Every resolved input needed by the challenged block, keyed `txid#index`. */
-  outputs: ReadonlyMap<
-    string,
-    Omit<AuthenticatedPriorLedgerOutput, "priorRoot">
-  >;
-}>;
-
-export const outRefKey = (transactionId: string, outputIndex: number): string =>
-  `${transactionId}#${outputIndex.toString()}`;

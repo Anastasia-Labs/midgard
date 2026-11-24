@@ -1,22 +1,16 @@
 /** Complete replays that do no work the size of the predecessor ledger,
  * however many of its entries or events they visit: the ledger-relative
  * input scan walks the block's steps on the stored predecessor for every
- * event's pre-state, and the resolved-output prior view reads only the
- * outputs the block names, with their proofs from the ledger. Results are
- * those of a one-off reconstruction. Work is counted as in
- * `helpers/trie-leaves.ts`. */
-import { decodeMidgardSpendInputItem } from "@al-ft/midgard-core";
+ * event's pre-state. Results are those of a one-off reconstruction. Work is
+ * counted as in `helpers/trie-leaves.ts`. */
 import { describe, expect, it } from "vitest";
 
 import { ledgerBeforeStep } from "../src/event-ledger.ledger.js";
-import { readResolvedOutputPriorLedger } from "../src/resolved-output-non-canonical/resolved-output-non-canonical.js";
-import { keyValuePhasProof } from "../src/transition-trace/phas.js";
 import {
   completeCanonicalReplayPredecessorStoreLedger,
   detectLedgerRelativeMissingInputs,
   EVENT_PRE_STATE_UNAVAILABLE_VIOLATION_ID,
 } from "../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
-import { referenceLedgerOf } from "./helpers/event-ledger-reference.js";
 import { inputExistenceChronologyFixture } from "./helpers/input-existence-chronology-fixture.js";
 import { plutusExecutionEventsBlockFixture } from "./helpers/plutus-execution-events-fixture.js";
 import { filler, trieLeaves } from "./helpers/trie-leaves.js";
@@ -165,59 +159,5 @@ describe("complete replay: no work the size of the predecessor ledger", () => {
       diagnostic:
         "input classification event-pre-state hold: phase_order_changed",
     });
-  });
-
-  it("reads only the outputs the block names from the predecessor ledger", async () => {
-    const [small, large] = await Promise.all([
-      plutusExecutionEventsBlockFixture(["passing"], {
-        predecessorFiller: filler(8),
-      }),
-      plutusExecutionEventsBlockFixture(["passing"], {
-        predecessorFiller: filler(8 + FILLER),
-      }),
-    ]);
-    const read = async (block: Block) => {
-      const predecessor = completeCanonicalReplayPredecessorStoreLedger({
-        evidence: block.evidence,
-        context: block.context,
-      });
-      return await trieLeaves(() =>
-        readResolvedOutputPriorLedger({
-          block: block.evidence,
-          predecessor,
-        }),
-      );
-    };
-    const [smallView, largeView] = [await read(small), await read(large)];
-    // No trie the size of the predecessor is built, however large it is.
-    expect(smallView.leaves).toBe(0);
-    expect(largeView.leaves).toBe(0);
-
-    const predecessor = await referenceLedgerOf(predecessorOf(small));
-    const fillerKeys = new Set(
-      filler(8).map(({ outRef }) => outRef.toString("hex")),
-    );
-    const named = predecessor.trie.entries.filter(
-      ({ key }) => !fillerKeys.has(key.toString("hex")),
-    );
-    expect(named.length).toBeGreaterThan(0);
-    expect(smallView.result.priorRoot).toBe(predecessor.utxosRoot);
-    expect([...largeView.result.outputs.keys()]).toStrictEqual([
-      ...smallView.result.outputs.keys(),
-    ]);
-    expect(smallView.result.outputs.size).toBe(named.length);
-    for (const entry of named) {
-      const { txId, outputIndex } = decodeMidgardSpendInputItem(entry.key);
-      const output = smallView.result.outputs.get(
-        `${Buffer.from(txId).toString("hex")}#${outputIndex.toString()}`,
-      );
-      expect(output?.descriptorCborHex).toBe(entry.value.toString("hex"));
-      expect(output?.outputCborHex).toBe(
-        predecessor.outputs.get(entry.key.toString("hex"))?.toString("hex"),
-      );
-      expect(output?.membershipProof).toStrictEqual(
-        await keyValuePhasProof(predecessor.trie, entry.key, entry.value),
-      );
-    }
   });
 });

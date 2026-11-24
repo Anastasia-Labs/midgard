@@ -30,6 +30,7 @@ import {
   resolvedOutputNonCanonicalConfigFromBinding,
 } from "./authenticated-workflow.resolved-output-non-canonical-config-from-binding.js";
 import {
+  ResolvedOutputStep01PreStateDatumSchema,
   ResolvedOutputStep02DatumSchema,
   ResolvedOutputStep03DatumSchema,
   ResolvedOutputStep04DatumDatumSchema,
@@ -49,6 +50,7 @@ export const createManifestBoundResolvedOutputNonCanonicalWorkflow = async (
       referenceScripts: {
         steps: [
           input.referenceScripts.step01,
+          input.referenceScripts.step01PreState,
           input.referenceScripts.step02,
           input.referenceScripts.step03,
           input.referenceScripts.step04,
@@ -67,11 +69,12 @@ export const createManifestBoundResolvedOutputNonCanonicalWorkflow = async (
     signer: deployment.signer,
     referenceScripts: {
       step01: deployment.references.steps[0],
-      step02: deployment.references.steps[1],
-      step03: deployment.references.steps[2],
-      step04: deployment.references.steps[3],
-      step04Datum: deployment.references.steps[4],
-      step05: deployment.references.steps[5],
+      step01PreState: deployment.references.steps[1],
+      step02: deployment.references.steps[2],
+      step03: deployment.references.steps[3],
+      step04: deployment.references.steps[4],
+      step04Datum: deployment.references.steps[5],
+      step05: deployment.references.steps[6],
       witnesses: deployment.references.witnesses,
       fieldPreimageCertificateMint:
         deployment.references.fieldPreimageCertificateMint,
@@ -99,7 +102,7 @@ type BoundContext = FamilyAssemblyContext<
   "resolvedOutputNonCanonical",
   (typeof WITNESS_ROLES)[number],
   true,
-  6,
+  7,
   RunContext
 >;
 
@@ -122,12 +125,13 @@ export const RESOLVED_OUTPUT_NON_CANONICAL_FAMILY_DEFINITION = defineFamily<
   "resolvedOutputNonCanonical",
   (typeof WITNESS_ROLES)[number],
   true,
-  6,
+  7,
   RunContext
 >({
   category: "resolvedOutputNonCanonical",
   stepDatumSchemas: [
     FraudProofComputationThreadStepDatum,
+    ResolvedOutputStep01PreStateDatumSchema,
     ResolvedOutputStep02DatumSchema,
     ResolvedOutputStep03DatumSchema,
     ResolvedOutputStep04DatumSchema,

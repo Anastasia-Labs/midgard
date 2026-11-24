@@ -19,6 +19,9 @@ import {
 
 export const SPEND_INPUT_SIGNER_MISSING_FAULT_PROOF_TITLES = {
   step01: deployedTitle("fraudProofSpendInputSignerMissing"),
+  step01PreState: deployedTitle(
+    "fraudProofSpendInputSignerMissingStep01PreState",
+  ),
   step02: deployedTitle("fraudProofSpendInputSignerMissingStep02"),
 } as const;
 
@@ -28,6 +31,7 @@ export type SpendInputSignerMissingFaultProofContracts = {
   readonly fieldPreimageCertificate: MintingValidator;
   readonly spendInputSignerMissing: FraudProofChain & {
     readonly steps: readonly [
+      SpendingValidator,
       SpendingValidator,
       SpendingValidator,
       SpendingValidator,
@@ -72,11 +76,17 @@ export const buildSpendInputSignerMissingChain = ({
       ],
       "Failed to build spend-input-signer-missing step 02",
     );
+    const step01PreState = yield* buildFaultProofSpendingStep(
+      context,
+      SPEND_INPUT_SIGNER_MISSING_FAULT_PROOF_TITLES.step01PreState,
+      [step02.spendingScriptHash, computationThread.policyId],
+      "Failed to build spend-input-signer-missing step 01 pre-state",
+    );
     const step01 = yield* buildFaultProofSpendingStep(
       context,
       SPEND_INPUT_SIGNER_MISSING_FAULT_PROOF_TITLES.step01,
       [
-        step02.spendingScriptHash,
+        step01PreState.spendingScriptHash,
         computationThread.policyId,
         hubOraclePolicyId,
       ],
@@ -84,7 +94,7 @@ export const buildSpendInputSignerMissingChain = ({
     );
     return {
       firstStep: step01,
-      steps: [step01, step02, scan, terminal],
+      steps: [step01, step01PreState, step02, scan, terminal],
     };
   });
 

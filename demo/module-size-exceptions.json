@@ -230,6 +230,11 @@
     "reason": "Test registration “field-preimage-length-mismatch registered-chain lifecycle” (831 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
+    "file": "midgard-fault-proofs/tests/helpers/input-existence-chronology-fixture.ts",
+    "max": 505,
+    "reason": "inputExistenceChronologyFixture is the dominant indivisible declaration: one routine builds every chronology's events, transition steps, roots and target openings over shared local ledger state, so each scenario's ordering stays in one place. Dividing it requires a separately verified function-body refactor rather than a module move."
+  },
+  {
     "file": "midgard-fault-proofs/tests/ledger-delta-dense-trace-totality.test.ts",
     "max": 705,
     "reason": "Test registration “ledger-delta dense trace totality v1” (682 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
@@ -291,8 +296,8 @@
   },
   {
     "file": "midgard-fault-proofs/tests/resolved-output-non-canonical-lifecycle.test.ts",
-    "max": 805,
-    "reason": "Test registration “resolvedOutputNonCanonical registered-chain lifecycle” (705 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. The inline-datum step's cases are in resolved-output-non-canonical-datum-lifecycle.test.ts."
+    "max": 960,
+    "reason": "Retained test registration “resolvedOutputNonCanonical registered-chain lifecycle” (850 lines): callbacks share suite-local fixtures, hooks or mocks. Top-level fixture helpers were extracted where independent; dividing the registration changes fixture lifetime or requires a separate harness refactor. The inline-datum step's cases are in resolved-output-non-canonical-datum-lifecycle.test.ts."
   },
   {
     "file": "midgard-fault-proofs/tests/script-integrity-hash-missing-lifecycle.test.ts",
@@ -391,8 +396,8 @@
   },
   {
     "file": "midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.make-resolved-output-stages.ts",
-    "max": 814,
-    "reason": "makeResolvedOutputStages is the dominant indivisible declaration (735 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
+    "max": 870,
+    "reason": "makeResolvedOutputStages is the dominant indivisible declaration (783 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations were extracted. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/support/submit-init/operator-retirement.ts",

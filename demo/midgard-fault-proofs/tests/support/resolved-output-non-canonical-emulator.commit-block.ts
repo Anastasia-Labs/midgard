@@ -13,7 +13,9 @@ import {
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec/forced";
 import {
+  type EventKey,
   EventKeySchema,
+  type EventToStepValue,
   EventToStepValueSchema,
   type ForcedInclusionTxV1,
   ForcedInclusionTxV1Schema,
@@ -23,13 +25,16 @@ import {
   type RejectionReason,
   ROOT_DOMAINS,
   type RootMembershipProof,
+  type TransitionStep,
   TransitionStepSchema,
 } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
+import type { ResolvedOutputPreStateMaterial } from "../../src/resolved-output-non-canonical/authenticated-workflow.resolved-output-non-canonical-config-from-binding.js";
 import { buildResolvedOutputNonCanonicalStep01Accepted } from "../../src/resolved-output-non-canonical/submit-step-01-accepted.js";
 import { nativeTxFromCoreCompact } from "../../src/step-support.js";
 import { buildCountedRoot } from "../../src/transition-trace/phas.js";
+import { membershipProof } from "../../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
   makeHeader,
   transitionTraceDaEntry,
@@ -69,26 +74,148 @@ export type CommittedBlock = Readonly<{
     >;
     readonly reason: RejectionReason;
   };
+  /** The openings of the subject's own event and transition step. */
+  preState: ResolvedOutputPreStateMaterial;
+  /** The same openings for the forced creator applied before the subject. */
+  precedingPreState?: ResolvedOutputPreStateMaterial;
+}>;
+
+/** One event of the challenged block and the transition step applying it. */
+type BlockEvent = Readonly<{
+  eventKey: EventKey;
+  phase: TransitionStep["phase"];
+  preRoot: string;
+  postRoot: string;
 }>;
 
 /**
- * Commits a predecessor whose ledger root is the prior ledger, then the
- * challenged successor: an accepted block carrying `nativeTx` under its
- * transactions root, or a forced block whose counted forced-transactions
- * root carries the leaf rejected for `reason`.
+ * The transition-trace and event-to-step roots over `events`, in step order,
+ * with the openings of each event under them.
+ */
+const commitEvents = async (events: readonly BlockEvent[]) => {
+  const steps = events.map(
+    ({ eventKey, phase, preRoot, postRoot }, index): TransitionStep => ({
+      schema_version: 1n,
+      step_index: BigInt(index),
+      event_key: eventKey,
+      phase,
+      pre_utxos_root: preRoot,
+      post_utxos_root: postRoot,
+    }),
+  );
+  const values = events.map(
+    ({ phase }, index): EventToStepValue => ({
+      step_index: BigInt(index),
+      phase,
+    }),
+  );
+  const traceRows = steps.map((step) =>
+    transitionTraceDaEntry({
+      key: step.step_index,
+      keySchema: Data.Integer() as never,
+      value: step,
+      valueSchema: TransitionStepSchema,
+    }),
+  );
+  const eventRows = events.map(({ eventKey }, index) =>
+    transitionTraceDaEntry({
+      key: eventKey,
+      keySchema: EventKeySchema,
+      value: values[index]!,
+      valueSchema: EventToStepValueSchema,
+    }),
+  );
+  const counted = async (
+    domain: Parameters<typeof buildCountedRoot>[0],
+    rows: readonly (readonly [string, string])[],
+  ) =>
+    await buildCountedRoot(
+      domain,
+      rows.map(([key, value]) => ({
+        key: Buffer.from(key, "hex"),
+        value: Buffer.from(value, "hex"),
+      })),
+    );
+  const [transitionRoot, eventRoot] = await Promise.all([
+    counted(ROOT_DOMAINS.transitionTrace, traceRows),
+    counted(ROOT_DOMAINS.eventToStep, eventRows),
+  ]);
+  const openings = async (header: Header, index: number) => ({
+    header,
+    eventMembership: await membershipProof({
+      root: eventRoot,
+      entry: {
+        key: events[index]!.eventKey,
+        value: values[index]!,
+        keyBytes: Buffer.from(eventRows[index]![0], "hex"),
+        valueBytes: Buffer.from(eventRows[index]![1], "hex"),
+      },
+    }),
+    stepMembership: await membershipProof({
+      root: transitionRoot,
+      entry: {
+        key: BigInt(index),
+        value: steps[index]!,
+        keyBytes: Buffer.from(traceRows[index]![0], "hex"),
+        valueBytes: Buffer.from(traceRows[index]![1], "hex"),
+      },
+    }),
+  });
+  return {
+    transitionTraceRoot: transitionRoot.root,
+    eventToStepRoot: eventRoot.root,
+    openings,
+  };
+};
+
+const forcedLeafOf = (
+  nativeTx: MidgardNativeTxFull,
+  verdict: ForcedInclusionTxV1["verdict"],
+): ForcedInclusionTxV1 => {
+  const source = deriveMidgardForcedTxProofSource(
+    materializeMidgardForcedTxFromCanonical(nativeTx),
+  );
+  return {
+    tx_id: computeMidgardNativeTxId(nativeTx).toString("hex"),
+    submitted_source: {
+      compact_cbor: source.compactCbor.toString("hex"),
+      witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
+      field_preimage_lengths_cbor:
+        source.fieldPreimageLengthsCbor.toString("hex"),
+    },
+    verdict,
+  };
+};
+
+/**
+ * Commits a predecessor, then the challenged successor: an accepted block
+ * carrying `nativeTx` under its transactions root, or a forced block whose
+ * counted forced-transactions root carries the leaf rejected for `reason`.
+ * The subject's transition step starts from `priorRoot`. Without `preceding`
+ * that is the block-start ledger; with it, a valid forced creator applies
+ * first, moving the ledger from `preceding.blockStartRoot` to `priorRoot`.
  */
 export const commitBlock = async ({
   context,
   nativeTx,
   priorRoot,
   reason,
+  preceding,
 }: {
   readonly context: ResolvedOutputContext;
   readonly nativeTx: MidgardNativeTxFull;
   readonly priorRoot: string;
   /** Present for a forced (rejected) leaf, absent for an accepted transaction. */
   readonly reason?: RejectionReason;
+  /** A valid forced transaction the block applies before the subject. */
+  readonly preceding?: Readonly<{
+    nativeTx: MidgardNativeTxFull;
+    blockStartRoot: string;
+  }>;
 }): Promise<CommittedBlock> => {
+  if (preceding !== undefined && reason === undefined)
+    throw new Error("a preceding forced creator needs a forced subject");
+  const blockStartRoot = preceding?.blockStartRoot ?? priorRoot;
   const { harness, catalogue } = context;
   const nativeTxId = computeMidgardNativeTxId(nativeTx).toString("hex");
   const canonicalCbor = (
@@ -140,7 +267,7 @@ export const commitBlock = async ({
     fixture: {
       transactionsRoot,
       l2TransactionCount: 1n,
-      utxosRoot: priorRoot,
+      utxosRoot: blockStartRoot,
       headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
     },
   });
@@ -149,7 +276,17 @@ export const commitBlock = async ({
     emulator: harness.emulator,
   });
   let header: Header;
+  let events: Awaited<ReturnType<typeof commitEvents>>;
   if (reason === undefined) {
+    // An accepted transaction is the block's one event.
+    events = await commitEvents([
+      {
+        eventKey: { L2TransactionEventKey: { tx_id: nativeTxId } },
+        phase: "L2Transaction",
+        preRoot: priorRoot,
+        postRoot: priorRoot,
+      },
+    ]);
     header = {
       ...makeHeader(
         predecessor.header.operatorVkey,
@@ -159,35 +296,44 @@ export const commitBlock = async ({
       ),
       prevHeaderHash: predecessor.headerHash,
       prevUtxosRoot: priorRoot,
+      transitionTraceRoot: events.transitionTraceRoot,
+      eventToStepRoot: events.eventToStepRoot,
     };
   } else {
-    const source = deriveMidgardForcedTxProofSource(
-      materializeMidgardForcedTxFromCanonical(nativeTx),
-    );
-    const leaf: ForcedInclusionTxV1 = {
-      tx_id: nativeTxId,
-      submitted_source: {
-        compact_cbor: source.compactCbor.toString("hex"),
-        witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
-        field_preimage_lengths_cbor:
-          source.fieldPreimageLengthsCbor.toString("hex"),
-      },
-      verdict: { ForcedTxInvalid: { reason } },
-    };
+    const leaf = forcedLeafOf(nativeTx, { ForcedTxInvalid: { reason } });
     compactCborHex = leaf.submitted_source.compact_cbor;
     const key = transitionTraceOutRef("f1");
-    const keyBytes = Buffer.from(Data.to(key, OutputReference), "hex");
-    const valueBytes = Buffer.from(
-      Data.to(leaf as never, ForcedInclusionTxV1Schema as never),
-      "hex",
+    const leaves = [
+      ...(preceding === undefined
+        ? []
+        : [
+            {
+              key: transitionTraceOutRef("f0"),
+              leaf: forcedLeafOf(preceding.nativeTx, "ForcedTxValid"),
+            },
+          ]),
+      { key, leaf },
+    ].map((entry) => ({
+      ...entry,
+      keyBytes: Buffer.from(Data.to(entry.key, OutputReference), "hex"),
+      valueBytes: Buffer.from(
+        Data.to(entry.leaf as never, ForcedInclusionTxV1Schema as never),
+        "hex",
+      ),
+    }));
+    const counted = await buildCountedRoot(
+      ROOT_DOMAINS.forcedTransactionsV1,
+      leaves.map(({ keyBytes, valueBytes }) => ({
+        key: keyBytes,
+        value: valueBytes,
+      })),
     );
-    const counted = await buildCountedRoot(ROOT_DOMAINS.forcedTransactionsV1, [
-      { key: keyBytes, value: valueBytes },
-    ]);
     const forcedStore = new Store(undefined);
     await forcedStore.ready();
     const forcedTrie = new Trie(forcedStore);
-    await forcedTrie.insert(keyBytes, valueBytes);
+    for (const { keyBytes, valueBytes } of leaves)
+      await forcedTrie.insert(keyBytes, valueBytes);
+    const keyBytes = leaves[leaves.length - 1]!.keyBytes;
     const membership: RootMembershipProof<
       OutputReference,
       ForcedInclusionTxV1
@@ -204,57 +350,43 @@ export const commitBlock = async ({
       ),
     };
     forced = { leaf, membership, reason };
-    // The header's other event commitments must carry the one forced event
-    // too (`header_transition_commitments_v1_are_valid`): a rejected forced
-    // transaction leaves the ledger at the prior root.
-    const eventKey = { ForcedTransactionEventKey: { tx_order_id: key } };
-    const countedEntries = async (
-      domain: Parameters<typeof buildCountedRoot>[0],
-      entries: readonly (readonly [string, string])[],
-    ) =>
-      await buildCountedRoot(
-        domain,
-        entries.map(([entryKey, entryValue]) => ({
-          key: Buffer.from(entryKey, "hex"),
-          value: Buffer.from(entryValue, "hex"),
-        })),
-      );
-    const [transitionRoot, eventRoot] = await Promise.all([
-      countedEntries(ROOT_DOMAINS.transitionTrace, [
-        transitionTraceDaEntry({
-          key: 0n,
-          keySchema: Data.Integer() as never,
-          value: {
-            schema_version: 1n,
-            step_index: 0n,
-            event_key: eventKey,
-            phase: "ForcedTransaction",
-            pre_utxos_root: priorRoot,
-            post_utxos_root: priorRoot,
-          },
-          valueSchema: TransitionStepSchema,
-        }),
-      ]),
-      countedEntries(ROOT_DOMAINS.eventToStep, [
-        transitionTraceDaEntry({
-          key: eventKey,
-          keySchema: EventKeySchema,
-          value: { step_index: 0n, phase: "ForcedTransaction" },
-          valueSchema: EventToStepValueSchema,
-        }),
-      ]),
+    // The header's other event commitments carry every forced event too
+    // (`header_transition_commitments_v1_are_valid`). The creator moves the
+    // ledger to `priorRoot`; the rejected subject leaves it there.
+    events = await commitEvents([
+      ...(preceding === undefined
+        ? []
+        : [
+            {
+              eventKey: {
+                ForcedTransactionEventKey: {
+                  tx_order_id: transitionTraceOutRef("f0"),
+                },
+              },
+              phase: "ForcedTransaction" as const,
+              preRoot: blockStartRoot,
+              postRoot: priorRoot,
+            },
+          ]),
+      {
+        eventKey: { ForcedTransactionEventKey: { tx_order_id: key } },
+        phase: "ForcedTransaction",
+        preRoot: priorRoot,
+        postRoot: priorRoot,
+      },
     ]);
+    const eventCount = BigInt(leaves.length);
     header = {
       ...makeHeader(predecessor.header.operatorVkey, targetStart),
       prevHeaderHash: predecessor.headerHash,
-      prevUtxosRoot: priorRoot,
+      prevUtxosRoot: blockStartRoot,
       utxosRoot: priorRoot,
       forcedTransactionsRoot: counted.root,
-      transitionTraceRoot: transitionRoot.root,
-      eventToStepRoot: eventRoot.root,
-      forcedTransactionCount: 1n,
-      totalEventCount: 1n,
-      transitionStepCount: 1n,
+      transitionTraceRoot: events.transitionTraceRoot,
+      eventToStepRoot: events.eventToStepRoot,
+      forcedTransactionCount: eventCount,
+      totalEventCount: eventCount,
+      transitionStepCount: eventCount,
     };
   }
   const target = await submitSuccessorBlockTx({
@@ -268,7 +400,12 @@ export const commitBlock = async ({
     activeOperatorNode: predecessor.activeOperatorNode,
     activeOperatorNodeUnit: predecessor.activeOperatorNodeUnit,
   });
+  const subjectStep = preceding === undefined ? 0 : 1;
   return {
+    preState: await events.openings(target.header, subjectStep),
+    ...(preceding === undefined
+      ? {}
+      : { precedingPreState: await events.openings(target.header, 0) }),
     fraudulentBlockOutRef: target.successorOutRef,
     headerHash: target.successorHeaderHash,
     header: target.header,

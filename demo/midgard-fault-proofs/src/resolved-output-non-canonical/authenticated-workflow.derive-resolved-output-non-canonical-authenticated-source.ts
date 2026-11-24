@@ -20,16 +20,46 @@ import {
   transactionSourceTrieItem,
 } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
-import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
+import {
+  buildEventToStepMembershipProof,
+  buildForcedTransactionLeafMembershipProof,
+  buildIndexedTraceProof,
+} from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import {
   type LoadManifestBoundResolvedOutputNonCanonicalConfig,
   type ManifestBoundResolvedOutputNonCanonicalConfig,
   type ResolvedOutputNonCanonicalAuthenticatedSource,
   type ResolvedOutputNonCanonicalStage,
+  type ResolvedOutputPreStateMaterial,
 } from "./authenticated-workflow.resolved-output-non-canonical-config-from-binding.js";
-import { type ResolvedOutputWorkflowEvidence } from "./resolved-output-non-canonical.js";
+import {
+  resolvedOutputEventStep,
+  resolvedOutputSubjectEventKey,
+  type ResolvedOutputWorkflowEvidence,
+} from "./resolved-output-non-canonical.js";
 import { type ResolvedOutputStage } from "./workflow.js";
+
+/** Openings of the subject's event and the transition step that applies it,
+ * which bind the thread's input to the ledger before that event. */
+const deriveResolvedOutputPreState = async (
+  block: CanonicalBlockEvidence,
+  evidence: ResolvedOutputWorkflowEvidence,
+): Promise<ResolvedOutputPreStateMaterial> => {
+  const eventKey = resolvedOutputSubjectEventKey(block, evidence.subject);
+  const step = resolvedOutputEventStep(block, eventKey);
+  return {
+    header: block.header,
+    eventMembership: await buildEventToStepMembershipProof({
+      reconstruction: block.reconstruction,
+      eventKey,
+    }),
+    stepMembership: await buildIndexedTraceProof({
+      reconstruction: block.reconstruction,
+      stepIndex: step.step_index,
+    }),
+  };
+};
 
 /** Rebuilds all accepted/forced submitter material from the authenticated block. */
 export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
@@ -51,6 +81,7 @@ export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
         "resolvedOutputNonCanonical accepted subject disappeared from retained DA",
       );
     }
+    const preState = await deriveResolvedOutputPreState(block, evidence);
     const trie = await buildTrieView(decoded.map(transactionSourceTrieItem));
     if (
       trie.root !== block.reconstruction.rootData.transactions.phasRoot ||
@@ -79,6 +110,7 @@ export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
           "resolvedOutputNonCanonical accepted transaction",
         ),
       }),
+      preState,
     });
   }
   const forced = block.reconstruction.forcedTransactions.find(
@@ -120,6 +152,7 @@ export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
       "resolvedOutputNonCanonical forced source material differs from authenticated leaf",
     );
   }
+  const preState = await deriveResolvedOutputPreState(block, evidence);
   const eventKey = {
     ForcedTransactionEventKey: { tx_order_id: forced.key },
   } as const;
@@ -133,6 +166,7 @@ export const deriveResolvedOutputNonCanonicalAuthenticatedSource = async ({
       eventKey,
     }),
     forcedDirection: 1n,
+    preState,
   });
 };
 
@@ -144,6 +178,7 @@ export type ResolvedOutputNonCanonicalRuntimeLoader = Readonly<{
     readonly action:
       | "submitInit"
       | "submitStep01"
+      | "submitStep01PreState"
       | "submitStep02"
       | "submitStep03"
       | "submitReconstruction"
@@ -186,18 +221,16 @@ export const createResolvedOutputNonCanonicalRawL1StageResolver =
       }
       return { fraudulentBlockOutRef: stage.stateQueueBlockOutRef };
     }
-    const expectedStep =
-      action === "submitStep01"
-        ? 1
-        : action === "submitStep02"
-          ? 2
-          : action === "submitStep03"
-            ? 3
-            : action === "submitReconstruction"
-              ? 4
-              : action === "submitStep04Datum"
-                ? 5
-                : 6;
+    const expectedStep = {
+      submitStep01: 1,
+      submitStep01PreState: 2,
+      submitStep02: 3,
+      submitStep03: 4,
+      submitReconstruction: 5,
+      submitStep04Datum: 6,
+      submitStep05: 7,
+      cancel: 7,
+    }[action];
     if (stage.kind !== "step" || stage.step !== expectedStep) {
       throw new Error(
         `resolvedOutputNonCanonical ${action} differs from authenticated raw-L1 stage`,
@@ -209,6 +242,11 @@ export const createResolvedOutputNonCanonicalRawL1StageResolver =
       nativeTxCompactCbor: source.nativeTxCompactCbor,
       witnessSetCompactCbor: source.witnessSetCompactCbor,
     };
+    if (action === "submitStep01PreState")
+      return {
+        ...common,
+        preState: required(source.preState, "event pre-state material"),
+      };
     if (action !== "submitStep01") return common;
     if (evidence.subject.source_kind === PROOF_THREAD_SOURCE_KIND_FORCED) {
       return {
