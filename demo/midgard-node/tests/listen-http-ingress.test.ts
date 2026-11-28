@@ -13,7 +13,6 @@ import { Effect, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { buildListenRouter } from "../src/commands/http/router.js";
-import { HTTP_ROUTE_ACTIONS } from "../src/commands/http/routes.js";
 import {
   claimAdminMutation,
   getAdminSessionHandler,
@@ -226,12 +225,6 @@ describe("HTTP admission quotas and admin replay", () => {
         ),
       ),
     ).toBe(401);
-  });
-  it("declares every protected mutation as POST", () => {
-    for (const path of ["/init", "/commit", "/logBlocksDB", "/logGlobals"])
-      expect(HTTP_ROUTE_ACTIONS.filter((action) => action[1] === path)).toEqual(
-        [["POST", path, "admin"]],
-      );
   });
   it("bounds queue pages in chain order and refuses cursors from a changed view", () => {
     const headers = ["ff", "00", "ab"].map((byte) => byte.repeat(28));

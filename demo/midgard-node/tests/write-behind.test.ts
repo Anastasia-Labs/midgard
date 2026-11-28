@@ -4,26 +4,13 @@ import {
   Duration,
   Effect,
   Fiber,
-  Metric,
   Option,
   Ref,
   TestClock,
 } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { addressHistoryInsertSqlDurationTimer } from "../src/database/addressHistory.js";
-import {
-  mempoolTxDeltasPreparationDurationTimer,
-  mempoolTxDeltasSqlDurationTimer,
-} from "../src/database/mempoolTxDeltas.js";
 import type { WriteBehindItem } from "../src/services/write-behind.js";
-import {
-  readWriteBehindTelemetry,
-  recordWriteBehindTransactionTelemetry,
-  summarizeWriteBehindTelemetry,
-  writeBehindFlushDurationTimer,
-  writeBehindInlineFallbackCounter,
-} from "../src/services/write-behind.summarize-write-behind-telemetry.js";
 import {
   persistWriteBehindInlineOverflowWithRetry,
   takeWriteBehindProjectionBatch,
@@ -110,65 +97,5 @@ describe("write-behind row batching", () => {
         expect(yield* Ref.get(attempts)).toBe(2);
         expect(yield* Ref.get(persisted)).toBe(true);
       }),
-  );
-});
-
-describe("write-behind telemetry", () => {
-  effectIt.effect(
-    "reports finite nonnegative component deltas including a final-tail flush",
-    () =>
-      Effect.gen(function* () {
-        const before = yield* readWriteBehindTelemetry;
-
-        yield* writeBehindFlushDurationTimer(
-          Effect.succeed(Duration.millis(7)),
-        );
-        yield* mempoolTxDeltasPreparationDurationTimer(
-          Effect.succeed(Duration.millis(2)),
-        );
-        yield* mempoolTxDeltasSqlDurationTimer(
-          Effect.succeed(Duration.millis(3)),
-        );
-        yield* addressHistoryInsertSqlDurationTimer(
-          Effect.succeed(Duration.millis(1)),
-        );
-        yield* recordWriteBehindTransactionTelemetry(4, 10);
-
-        // Mirrors the benchmark's explicit tail flush before its final metric
-        // snapshot. Both successful transactions and all rows must be present.
-        yield* writeBehindFlushDurationTimer(
-          Effect.succeed(Duration.millis(5)),
-        );
-        yield* mempoolTxDeltasPreparationDurationTimer(
-          Effect.succeed(Duration.millis(1)),
-        );
-        yield* mempoolTxDeltasSqlDurationTimer(
-          Effect.succeed(Duration.millis(2)),
-        );
-        yield* addressHistoryInsertSqlDurationTimer(
-          Effect.succeed(Duration.millis(1)),
-        );
-        yield* recordWriteBehindTransactionTelemetry(2, 8);
-        yield* Metric.increment(writeBehindInlineFallbackCounter);
-
-        const after = yield* readWriteBehindTelemetry;
-        const report = summarizeWriteBehindTelemetry(before, after);
-
-        expect(report).toStrictEqual({
-          writeBehindFlushMs: 12,
-          writeBehindFlushCount: 2,
-          writeBehindFlushRows: 6,
-          writeBehindTxDeltaPreparationCborMs: 3,
-          writeBehindDeltaSqlMs: 5,
-          writeBehindAddressSqlMs: 2,
-          writeBehindTransactionMs: 18,
-          writeBehindTransactionOverheadMs: 8,
-          writeBehindInlineFallbackCount: 1,
-        });
-        for (const value of Object.values(report)) {
-          expect(Number.isFinite(value)).toBe(true);
-          expect(value).toBeGreaterThanOrEqual(0);
-        }
-      }).pipe(Effect.tagMetrics("write_behind_test", "final_tail_telemetry")),
   );
 });

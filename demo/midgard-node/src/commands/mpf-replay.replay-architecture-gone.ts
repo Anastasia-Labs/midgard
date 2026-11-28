@@ -12,7 +12,6 @@ import type { MpfReplayCorpusBlock } from "../mpf/replay-corpus.js";
 import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { buildNativeRootProbe } from "../mpf/transition-trace.build-native-root-probe.js";
-import type { MpfBatchOp } from "../mpf/types.js";
 import { openNativeOwnerLedger } from "../services/mpf-native-owner/service.open-ledger.js";
 import { ProductionNativeMpfOwnerService } from "../services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import {
@@ -289,15 +288,3 @@ export const assertSeededAdversarialCoverage = (
     );
   }
 };
-
-export const h32 = (byte: number): string =>
-  byte.toString(16).padStart(2, "0").repeat(32);
-
-export const encodeCorpusOp = (op: MpfBatchOp) =>
-  op.type === "insert"
-    ? {
-        type: "insert" as const,
-        key: op.key.toString("hex"),
-        value: op.value.toString("hex"),
-      }
-    : { type: "delete" as const, key: op.key.toString("hex") };

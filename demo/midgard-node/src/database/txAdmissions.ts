@@ -19,10 +19,8 @@ import "./txAdmissions.claim-batch-lease.js";
 import "./txAdmissions.mark-accepted.js";
 import "./txAdmissions.mark-rejected.js";
 import "./txAdmissions.prune-terminal.js";
-export { admit, touchDuplicate, tryInsert } from "./txAdmissions.admit.js";
 export {
   admitReservedBatch,
-  claimBatch,
   getByTxId,
   requeueExpiredLeases,
 } from "./txAdmissions.admit-reserved-batch.js";

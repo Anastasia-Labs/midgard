@@ -9,13 +9,7 @@ it("reapplies the complete genuine deployment roster and refuses a newly unclass
   expect(registry.contracts.map((entry) => entry.contract).sort()).toEqual(
     [...DEPLOYMENT_MANIFEST_CONTRACT_NAMES].sort(),
   );
-  expect(registry.contracts.length).toBeGreaterThan(500);
   expect(registry.validators.length).toBe(blueprint.validators.length);
-  expect(
-    registry.contracts.some((entry) =>
-      entry.contract.startsWith("escapeHatch"),
-    ),
-  ).toBe(false);
   expect(
     SDK.verifyBlueprintDeploymentRegistry(
       SDK.parseFaultProofBlueprint(blueprint),

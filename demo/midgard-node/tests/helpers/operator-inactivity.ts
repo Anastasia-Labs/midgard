@@ -8,21 +8,6 @@
  * Both the inactivity-strike tests and the forced-retire tests build on this
  * module: `strikeOperatorToMaxStrikes` is the setup a forced retirement needs.
  */
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/operators";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/deployment";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../src/transactions/initialization.fetch-protocol-deployment-status.js";
-import "../../src/transactions/initialization.derive-operator-da-params.js";
-import "../../src/transactions/operators/takeover.js";
-import "../../src/transactions/reference-scripts.js";
-import "../../src/transactions/register-active-operator.activate-registered-operator-program.js";
-import "../../src/transactions/script-reward-registration.js";
-import "../../src/workers/utils/commit-end-time.js";
 import "./real-midgard-contracts.js";
 import "./operator-inactivity.build-deployment-snapshot.js";
 import "./operator-inactivity.prepare-inactivity-strike.js";

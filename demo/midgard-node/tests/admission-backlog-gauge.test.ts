@@ -1,6 +1,5 @@
 import { SqlClient } from "@effect/sql";
 import {
-  Cause,
   Deferred,
   Duration,
   Effect,
@@ -13,20 +12,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   admissionBacklogGaugeFiber,
-  admissionFailureDefinitelyDidNotInsert,
   beginAdmissionBacklogRefresh,
-  commitAdmissionBacklogSlot,
   completeAdmissionBacklogRefresh,
-  noteLocalAdmit,
-  readAdmissionBacklogGauge,
   readAdmissionBacklogSize,
-  releaseAdmissionBacklogSlot,
-  reserveAdmissionBacklogSlot,
+  settleAdmissionBacklogSlot,
+  tryReserveAdmissionBacklogSlot,
 } from "../src/fibers/admission-backlog-gauge.js";
-import {
-  AdmissionWriterFullError,
-  AdmissionWriterShutdownError,
-} from "../src/services/admission-writer.validate-options.js";
 import { Globals } from "../src/services/globals.globals.js";
 import type { AdmissionBacklogGaugeState } from "../src/services/globals.next-l1-provider-health-evidence.js";
 
@@ -63,11 +54,12 @@ describe("admission backlog gauge", () => {
     expect(completed.ADMISSION_BACKLOG_REFRESHED_AT).toBe(200);
   });
 
-  it("reports base plus every local admit", async () => {
+  it("reports base plus every written admission", async () => {
     const value = await Effect.runPromise(
       Effect.gen(function* () {
         const globals = yield* Globals;
-        MutableRef.set(globals.ADMISSION_BACKLOG_GAUGE, {
+        const gauge = globals.ADMISSION_BACKLOG_GAUGE;
+        MutableRef.set(gauge, {
           ADMISSION_BACKLOG_BASE: 5n,
           ADMISSION_BACKLOG_LOCAL_DELTA: 0n,
           ADMISSION_BACKLOG_IN_FLIGHT: 0n,
@@ -76,34 +68,41 @@ describe("admission backlog gauge", () => {
           ADMISSION_BACKLOG_BYTES_IN_FLIGHT: 0n,
           ADMISSION_BACKLOG_REFRESHED_AT: Date.now(),
         });
-        yield* noteLocalAdmit(100);
-        yield* noteLocalAdmit(100);
-        return yield* readAdmissionBacklogGauge;
+        for (let admitted = 0; admitted < 2; admitted += 1) {
+          const slot = tryReserveAdmissionBacklogSlot(gauge, {
+            maxRows: 100,
+            maxBytes: 1_000_000,
+            bytes: 100,
+          });
+          if (!slot.reserved) throw new Error("expected a reservation");
+          settleAdmissionBacklogSlot(gauge, slot, true);
+        }
+        return yield* readAdmissionBacklogSize;
       }).pipe(Effect.provide(Globals.Default)),
     );
 
-    expect(value).toBe(7n);
+    expect(value).toEqual({ rows: 7n, bytes: 200n });
   });
 
-  it("atomically bounds concurrent reservations and accounts for commit/release", async () => {
+  it("bounds reservations by rows and accounts for written and unwritten slots", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
-        const reservations = yield* Effect.all(
-          Array.from({ length: 12 }, () =>
-            reserveAdmissionBacklogSlot({
-              maxRows: 5,
-              maxBytes: 1_000_000,
-              bytes: 100,
-            }),
-          ),
-          { concurrency: "unbounded" },
+        const gauge = (yield* Globals).ADMISSION_BACKLOG_GAUGE;
+        const reservations = Array.from({ length: 12 }, () =>
+          tryReserveAdmissionBacklogSlot(gauge, {
+            maxRows: 5,
+            maxBytes: 1_000_000,
+            bytes: 100,
+          }),
         );
         const reserved = reservations.filter((entry) => entry.reserved);
-        yield* Effect.forEach(reserved.slice(0, 3), commitAdmissionBacklogSlot);
-        yield* Effect.forEach(reserved.slice(3), releaseAdmissionBacklogSlot);
+        for (const slot of reserved.slice(0, 3))
+          settleAdmissionBacklogSlot(gauge, slot, true);
+        for (const slot of reserved.slice(3))
+          settleAdmissionBacklogSlot(gauge, slot, false);
         return {
           reserved: reserved.length,
-          value: yield* readAdmissionBacklogGauge,
+          value: (yield* readAdmissionBacklogSize).rows,
         };
       }).pipe(Effect.provide(Globals.Default)),
     );
@@ -114,28 +113,29 @@ describe("admission backlog gauge", () => {
   it("refuses past the byte bound, names the bound that refused, and frees released bytes", async () => {
     const result = await Effect.runPromise(
       Effect.gen(function* () {
+        const gauge = (yield* Globals).ADMISSION_BACKLOG_GAUGE;
         const limits = { maxRows: 100, maxBytes: 1_000 };
-        const first = yield* reserveAdmissionBacklogSlot({
+        const first = tryReserveAdmissionBacklogSlot(gauge, {
           ...limits,
           bytes: 600,
         });
-        const overBytes = yield* reserveAdmissionBacklogSlot({
+        const overBytes = tryReserveAdmissionBacklogSlot(gauge, {
           ...limits,
           bytes: 401,
         });
-        const exactFit = yield* reserveAdmissionBacklogSlot({
+        const exactFit = tryReserveAdmissionBacklogSlot(gauge, {
           ...limits,
           bytes: 400,
         });
         if (!first.reserved || !exactFit.reserved)
           throw new Error("expected both fits to reserve");
-        yield* releaseAdmissionBacklogSlot(exactFit);
-        yield* commitAdmissionBacklogSlot(first);
-        const afterRelease = yield* reserveAdmissionBacklogSlot({
+        settleAdmissionBacklogSlot(gauge, exactFit, false);
+        settleAdmissionBacklogSlot(gauge, first, true);
+        const afterRelease = tryReserveAdmissionBacklogSlot(gauge, {
           ...limits,
           bytes: 400,
         });
-        const overRows = yield* reserveAdmissionBacklogSlot({
+        const overRows = tryReserveAdmissionBacklogSlot(gauge, {
           maxRows: 2,
           maxBytes: 1_000_000,
           bytes: 1,
@@ -218,21 +218,21 @@ describe("admission backlog gauge", () => {
       | "reserve"
       | "commit"
       | "release"
-      | "local-admit"
+      | "admit"
       | "begin-refresh"
       | "complete-refresh";
     const schedules: readonly (readonly Step[])[] = [
       [
         "reserve",
         "begin-refresh",
-        "local-admit",
+        "admit",
         "reserve",
         "complete-refresh",
         "commit",
         "release",
       ],
       [
-        "local-admit",
+        "admit",
         "reserve",
         "begin-refresh",
         "reserve",
@@ -246,12 +246,12 @@ describe("admission backlog gauge", () => {
         "begin-refresh",
         "complete-refresh",
         "release",
-        "local-admit",
+        "admit",
         "commit",
       ],
       [
         "reserve",
-        "local-admit",
+        "admit",
         "begin-refresh",
         "release",
         "reserve",
@@ -264,6 +264,7 @@ describe("admission backlog gauge", () => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const globals = yield* Globals;
+          const gauge = globals.ADMISSION_BACKLOG_GAUGE;
           const initialBase = 2n;
           let committedLocal = 0n;
           let inFlight = 0n;
@@ -281,7 +282,7 @@ describe("admission backlog gauge", () => {
           for (const step of steps) {
             switch (step) {
               case "reserve": {
-                const reservation = yield* reserveAdmissionBacklogSlot({
+                const reservation = tryReserveAdmissionBacklogSlot(gauge, {
                   maxRows: 100,
                   maxBytes: 1_000_000,
                   bytes: 10,
@@ -291,18 +292,25 @@ describe("admission backlog gauge", () => {
                 break;
               }
               case "commit":
-                yield* commitAdmissionBacklogSlot({ bytes: 10n });
+                settleAdmissionBacklogSlot(gauge, { bytes: 10n }, true);
                 inFlight -= 1n;
                 committedLocal += 1n;
                 break;
               case "release":
-                yield* releaseAdmissionBacklogSlot({ bytes: 10n });
+                settleAdmissionBacklogSlot(gauge, { bytes: 10n }, false);
                 inFlight -= 1n;
                 break;
-              case "local-admit":
-                yield* noteLocalAdmit(10);
+              case "admit": {
+                const slot = tryReserveAdmissionBacklogSlot(gauge, {
+                  maxRows: 100,
+                  maxBytes: 1_000_000,
+                  bytes: 10,
+                });
+                if (!slot.reserved) throw new Error("expected a reservation");
+                settleAdmissionBacklogSlot(gauge, slot, true);
                 committedLocal += 1n;
                 break;
+              }
               case "begin-refresh":
                 committedAtRefreshStart = committedLocal;
                 MutableRef.update(
@@ -334,65 +342,5 @@ describe("admission backlog gauge", () => {
         }).pipe(Effect.provide(Globals.Default)),
       );
     }
-  });
-
-  it("releases known-unstarted shutdown reservations and retains durability-unknown ones", async () => {
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const globals = yield* Globals;
-        const knownUnstarted = new AdmissionWriterShutdownError({
-          message: "queued during shutdown",
-          mayHaveCommitted: false,
-        });
-        const durabilityUnknown = new AdmissionWriterShutdownError({
-          message: "in flight during shutdown",
-          mayHaveCommitted: true,
-        });
-        expect(admissionFailureDefinitelyDidNotInsert(knownUnstarted)).toBe(
-          true,
-        );
-        expect(admissionFailureDefinitelyDidNotInsert(durabilityUnknown)).toBe(
-          false,
-        );
-        expect(
-          admissionFailureDefinitelyDidNotInsert(
-            new AdmissionWriterFullError({
-              message: "writer full",
-              unit: "rows",
-              used: 1,
-              capacity: 1,
-            }),
-          ),
-        ).toBe(true);
-
-        for (const error of [knownUnstarted, durabilityUnknown]) {
-          const limits = { maxRows: 10, maxBytes: 1_000, bytes: 10 };
-          expect((yield* reserveAdmissionBacklogSlot(limits)).reserved).toBe(
-            true,
-          );
-          yield* Effect.fail(error).pipe(
-            Effect.onExit((exit) => {
-              const failure = Exit.isFailure(exit)
-                ? Cause.failureOption(exit.cause)
-                : undefined;
-              const value =
-                failure !== undefined && failure._tag === "Some"
-                  ? failure.value
-                  : undefined;
-              return admissionFailureDefinitelyDidNotInsert(value)
-                ? releaseAdmissionBacklogSlot({ bytes: 10n })
-                : commitAdmissionBacklogSlot({ bytes: 10n });
-            }),
-            Effect.either,
-          );
-        }
-        expect(MutableRef.get(globals.ADMISSION_BACKLOG_GAUGE)).toMatchObject({
-          ADMISSION_BACKLOG_LOCAL_DELTA: 1n,
-          ADMISSION_BACKLOG_IN_FLIGHT: 0n,
-          ADMISSION_BACKLOG_BYTES_LOCAL_DELTA: 10n,
-          ADMISSION_BACKLOG_BYTES_IN_FLIGHT: 0n,
-        });
-      }).pipe(Effect.provide(Globals.Default)),
-    );
   });
 });

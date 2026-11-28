@@ -21,7 +21,7 @@ import { commitDaFrameStepDownPassBound } from "../workers/utils/commit-block-pl
  * result at the control-plane ceiling.
  *
  * The worker may build the block several times, stepping its transactions
- * down until the DA frame admits it (`stepDownCommitSelectionToDaFrame`).
+ * down until the DA frame admits it.
  * Every pass rebuilds the block's events, so they count once per pass the
  * step-down can take (`commitDaFrameStepDownPassBound`), and the
  * transactions all passes build together stay under

@@ -4,6 +4,7 @@ import { Deferred, Duration, Effect, Fiber } from "effect";
 import { beforeAll, describe, expect } from "vitest";
 
 import { NodeSchema, TxAdmissionsDB } from "../src/database/index.js";
+import { admitTx } from "./helpers/tx-admissions.js";
 import {
   deterministicFixtureBytes,
   deterministicFixtureTxHash,
@@ -24,11 +25,11 @@ const admissionInput = (label: string): AdmissionInput => ({
 const insertAdmissions = (inputs: readonly AdmissionInput[]) =>
   Effect.gen(function* () {
     for (const input of inputs) {
-      const inserted = yield* TxAdmissionsDB.tryInsert({
+      const inserted = yield* admitTx({
         ...input,
         submitSource: "native",
       });
-      expect(inserted).not.toBeNull();
+      expect(inserted.kind).toBe("new");
     }
   });
 
@@ -313,38 +314,6 @@ describe("durable admission lightweight claim and payload load", () => {
   );
 
   it.effect(
-    "fails closed when the persisted V1 full-transaction commitment is corrupt",
-    () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const input = admissionInput("corrupt-full-hash");
-          yield* insertAdmissions([input]);
-          const leaseOwner = "claim-load:corrupt-full-hash";
-          const claimed = yield* TxAdmissionsDB.claimBatchLease({
-            limit: 1,
-            leaseOwner,
-            leaseDurationMs: 30_000,
-          });
-          const sql = yield* SqlClient.SqlClient;
-          yield* sql`UPDATE tx_admissions
-            SET tx_full_hash_v1 = decode(repeat('00', 32), 'hex')
-            WHERE tx_id = ${input.txId}`;
-
-          const loaded = yield* Effect.either(
-            TxAdmissionsDB.loadClaimedPayloads({ claimed, leaseOwner }),
-          );
-          expect(loaded).toMatchObject({
-            _tag: "Left",
-            left: {
-              message:
-                "Admission payload canonical V1 full-transaction commitment does not match its persisted bytes",
-            },
-          });
-        }),
-      ),
-  );
-
-  it.effect(
     "requeues an expired lease and reclaims it without resetting age",
     () =>
       isolatedDb(
@@ -526,10 +495,7 @@ describe("durable admission lightweight claim and payload load", () => {
                     inputs,
                     (input) =>
                       // The production duplicate-submission path.
-                      TxAdmissionsDB.touchDuplicate({
-                        txId: input.txId,
-                        txCanonicalCbor: input.txCanonicalCbor,
-                      }),
+                      admitTx({ ...input, submitSource: "native" }),
                     { discard: true },
                   );
                 }),

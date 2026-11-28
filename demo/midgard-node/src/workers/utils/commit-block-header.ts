@@ -35,7 +35,7 @@ export type WorkerInput = {
      * Immutable, node-selected time mapping used by canonical V1 forced
      * validation. Plain data keeps candidate construction provider-free.
      */
-    forcedValidationSlotConfig?: SlotConfig;
+    forcedValidationSlotConfig: SlotConfig;
     mempoolTxsCountSoFar: number;
     sizeOfProcessedTxsSoFar: number;
     stateQueueLeaseToken?: string;

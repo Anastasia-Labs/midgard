@@ -63,7 +63,6 @@ export {
   computeLedgerMpfRootFromLedgerEntries,
   deleteMpfStore,
   encodeTransactionRootValue,
-  utxoToLedgerInsertMaterial,
 } from "./ledger-hydration.js";
 export {
   type DecodedMempoolTxForCommit,
@@ -96,7 +95,6 @@ export {
   buildNativeTransitionTraceResult,
   buildTransactionsSourceRoot,
   buildTransitionTraceResult,
-  indexTransitionTraceMembersByEventKey,
   type NativeMpfBuildContext,
   type NativeMpfReplayBuild,
   type NativeRootProbeResult,

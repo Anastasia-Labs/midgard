@@ -800,7 +800,7 @@ CREATE TABLE public.tx_admissions (
     CONSTRAINT tx_admissions_check3 CHECK ((((status = 'rejected'::public.tx_admission_status) AND (reject_code IS NOT NULL)) OR ((status <> 'rejected'::public.tx_admission_status) AND (reject_code IS NULL) AND (reject_detail IS NULL)))),
     CONSTRAINT tx_admissions_payload_bytes_check CHECK ((payload_bytes > 0)),
     CONSTRAINT tx_admissions_request_count_check CHECK ((request_count >= 1)),
-    CONSTRAINT tx_admissions_submit_source_check CHECK ((submit_source = ANY (ARRAY['native'::text, 'backfill'::text, 'peer'::text]))),
+    CONSTRAINT tx_admissions_submit_source_check CHECK ((submit_source = ANY (ARRAY['native'::text, 'peer'::text]))),
     CONSTRAINT tx_admissions_tx_full_hash_v1_check CHECK ((octet_length(tx_full_hash_v1) = 32)),
     CONSTRAINT tx_admissions_tx_id_check CHECK ((octet_length(tx_id) = 32))
 )
@@ -1055,11 +1055,7 @@ CREATE INDEX idx_address_history_address_tx_id ON public.address_history USING b
 
 CREATE INDEX idx_address_history_created_at ON public.address_history USING btree (created_at);
 
-CREATE INDEX idx_blocks_header_hash ON public.blocks USING btree (header_hash);
-
 CREATE INDEX idx_blocks_header_hash_tx_id ON public.blocks USING btree (header_hash, tx_id);
-
-CREATE INDEX idx_blocks_tx_id ON public.blocks USING btree (tx_id);
 
 CREATE INDEX idx_confirmed_ledger_address ON public.confirmed_ledger USING btree (address);
 
@@ -1086,8 +1082,6 @@ CREATE INDEX idx_forced_transaction_utxos_tx_id ON public.forced_transaction_utx
 CREATE INDEX idx_immutable_time_stamp_tz ON public.immutable USING btree (time_stamp_tz);
 
 CREATE INDEX idx_mempool_included_by ON public.mempool USING btree (included_by) WHERE (included_by IS NOT NULL);
-
-CREATE INDEX idx_mempool_ledger_address ON public.mempool_ledger USING btree (address);
 
 CREATE INDEX idx_mempool_ledger_address_outref ON public.mempool_ledger USING btree (address, outref);
 
@@ -1127,8 +1121,6 @@ CREATE INDEX idx_tx_rejection_causes_cause ON public.tx_rejection_causes USING b
 
 CREATE INDEX idx_tx_rejections_created_at ON public.tx_rejections USING btree (created_at);
 
-CREATE INDEX idx_tx_rejections_tx_id ON public.tx_rejections USING btree (tx_id);
-
 CREATE INDEX idx_withdrawal_ledger_outref_pending ON public.withdrawal_utxos USING btree (l2_ledger_outref) WHERE ((l2_ledger_outref_state = 'decoded'::text) AND (status = ANY (ARRAY['awaiting'::text, 'projected'::text])) AND ((validity IS NULL) OR (validity = 'WithdrawalIsValid'::text)));
 
 CREATE INDEX idx_withdrawal_utxos_l1_admission ON public.withdrawal_utxos USING btree (l1_event_key);
@@ -1140,8 +1132,6 @@ CREATE INDEX idx_withdrawal_utxos_l2_outref ON public.withdrawal_utxos USING btr
 CREATE INDEX idx_withdrawal_utxos_projected_header_hash ON public.withdrawal_utxos USING btree (projected_header_hash);
 
 CREATE INDEX idx_withdrawal_utxos_status_inclusion_time_event_id ON public.withdrawal_utxos USING btree (status, inclusion_time, event_id);
-
-CREATE INDEX idx_withdrawal_utxos_withdrawal_l1_tx_hash ON public.withdrawal_utxos USING btree (withdrawal_l1_tx_hash);
 
 CREATE INDEX settlement_attempts_event ON public.settlement_attempts USING btree (hub_oracle_policy_id, kind, event_id, created_at);
 

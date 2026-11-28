@@ -1,12 +1,3 @@
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/users";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/services/always-succeeds.always-succeeds-contract.js";
-import "../src/transactions/reference-scripts.js";
 import "./helpers/event-history.js";
 import "./helpers/real-midgard-contracts.js";
 import "./reference-scripts.mk-utxo.js";

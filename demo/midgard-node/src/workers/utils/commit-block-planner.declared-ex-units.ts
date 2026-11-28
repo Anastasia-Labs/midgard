@@ -1,4 +1,7 @@
-import { decodeMidgardSubmittedTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
+import {
+  decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence,
+  decodeMidgardRedeemerWitnessFieldPreimage,
+} from "@al-ft/midgard-core/codec";
 
 import type { ExUnitsBudget } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 
@@ -11,15 +14,18 @@ const NO_EX_UNITS: ExUnitsBudget = { memory: 0n, steps: 0n };
 export const declaredTxExUnits = (txCbor: Uint8Array): ExUnitsBudget => {
   let redeemers;
   try {
-    redeemers =
-      decodeMidgardSubmittedTxFromCanonicalCbor(txCbor).ledgerTx.redeemers;
+    // Only the redeemer field is read, so the other eight stay undecoded.
+    redeemers = decodeMidgardRedeemerWitnessFieldPreimage(
+      decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(txCbor).witnessSet
+        .redeemerTxWitsPreimageCbor,
+    );
   } catch {
     return NO_EX_UNITS;
   }
   return redeemers.reduce(
-    (total, { exUnits }) => ({
-      memory: total.memory + exUnits.memory,
-      steps: total.steps + exUnits.steps,
+    (total, { executionUnits }) => ({
+      memory: total.memory + executionUnits.memory,
+      steps: total.steps + executionUnits.steps,
     }),
     NO_EX_UNITS,
   );

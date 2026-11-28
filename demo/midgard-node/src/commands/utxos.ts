@@ -191,19 +191,3 @@ export const utxosProgram = (
       utxos,
     };
   });
-
-/**
- * Reads mempool-ledger UTxOs by raw TxOutRef CBOR bytes and preserves the
- * caller's requested order for found entries.
- */
-export const utxosByTxOutRefsProgram = (
-  txOutRefs: readonly Buffer[],
-): Effect.Effect<readonly StoredUtxoRecord[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    if (txOutRefs.length === 0) {
-      return [];
-    }
-    const entries =
-      yield* MempoolLedgerDB.retrieveSpendableByTxOutRefs(txOutRefs);
-    return orderStoredUtxosByOutRef(txOutRefs, entries);
-  });

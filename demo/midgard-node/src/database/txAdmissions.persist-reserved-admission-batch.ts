@@ -215,16 +215,9 @@ export const persistReservedAdmissionBatch = (
         });
       }
     }
-    const outcomes: ReservedAdmissionOutcome[] = Array.from(
-      { length: requests.length },
-      () => ({
-        _tag: "Conflict",
-        error: new TxAdmissionConflictError({
-          txIdHex: "",
-          message: "Unresolved reserved admission variant",
-        }),
-      }),
-    );
+    // Every request index belongs to exactly one variant, so the loop below
+    // fills every slot.
+    const outcomes = new Array<ReservedAdmissionOutcome>(requests.length);
     let duplicateCount = 0;
     for (const variant of variants) {
       const result = resolvedByVariant.get(variant.variantOrdinal);

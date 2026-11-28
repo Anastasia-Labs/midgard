@@ -23,7 +23,7 @@ import {
   type OperatorWalletScriptRefStripResult,
   stripOperatorWalletScriptRefsProgram,
 } from "../src/transactions/operator-wallet-script-ref-strip.js";
-import type { ReferenceScriptSweepLimits } from "../src/transactions/reference-script-sweep.js";
+import type { ReferenceScriptSweepLimits } from "../src/transactions/reference-script-sweep.reference-script-fee.js";
 import { deploymentInitializationNonceOutRefKeys } from "../src/transactions/reference-scripts.js";
 import {
   drainJournaledWithoutFollower,

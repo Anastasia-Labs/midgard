@@ -20,8 +20,10 @@ run overrides them, so read the run's `run.env` before building a URL.
 
 Sources:
 
-- Node routes and handlers: `demo/midgard-node/src/commands/listen-router.ts`
-  (`HEALTH_ENDPOINT`, `READINESS_ENDPOINT`, `PIPELINE_STATUS_ENDPOINT`); port
+- Node routes and handlers: `demo/midgard-node/src/commands/http/router.ts`;
+  endpoint names in `demo/midgard-node/src/commands/http/routes.ts`
+  (`HEALTH_ENDPOINT`, `PIPELINE_STATUS_ENDPOINT`) and
+  `demo/midgard-node/src/commands/readiness.ts` (`READINESS_ENDPOINT`); port
   defaults in `demo/midgard-node/src/services/config.ts`; the metrics server in
   `demo/midgard-node/src/commands/listen.ts`, which logs
   `Prometheus metrics available at http://0.0.0.0:<port>/metrics`.

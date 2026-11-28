@@ -7,7 +7,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildReferenceScriptDeploymentPlan,
   buildReferenceScriptWalletStatus,
-  REFERENCE_SCRIPT_CONFIRMATION_TIMEOUT_MS,
   referenceScriptWalletStatusProgram,
 } from "../src/transactions/reference-scripts.js";
 import {
@@ -70,11 +69,6 @@ describe("reference-script wallet status", () => {
 });
 
 describe("reference-script deployment planner", () => {
-  it("uses a reference-script-only confirmation window beyond the shared 90-second default", () => {
-    expect(REFERENCE_SCRIPT_CONFIRMATION_TIMEOUT_MS).toBe(30 * 60 * 1_000);
-    expect(REFERENCE_SCRIPT_CONFIRMATION_TIMEOUT_MS).toBeGreaterThan(90_000);
-  });
-
   it("builds wallet status from Lucid's provider-neutral hydrated UTxOs", async () => {
     const utxos = [
       mkUtxo({ txHash: "73", assets: { lovelace: 9_000_000n } }),

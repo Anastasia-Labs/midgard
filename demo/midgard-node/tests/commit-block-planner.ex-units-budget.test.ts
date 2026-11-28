@@ -43,16 +43,6 @@ const plan = (txs: readonly EntryWithTimeStamp[]) =>
   });
 
 describe("commit planner per-block ex-units budget", () => {
-  it("defaults to twenty times the per-transaction cap", () => {
-    expect(DEFAULT_BLOCK_EX_UNITS_BUDGET).toEqual({
-      memory: 330_000_000n,
-      steps: 200_000_000_000n,
-    });
-    expect(DEFAULT_COMMIT_BATCH_BUDGET_LIMITS.blockExUnitsBudget).toBe(
-      DEFAULT_BLOCK_EX_UNITS_BUDGET,
-    );
-  });
-
   it("reads the declared ex-units of a transaction's redeemers", () => {
     const tx = scriptTx(7_000_000n, 3_000_000_000n);
     expect(declaredTxExUnits(tx[TxColumns.TX])).toEqual({

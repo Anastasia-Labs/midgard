@@ -10,7 +10,7 @@ type ReservedAdmissionVariant = {
   readonly txId: Buffer;
   readonly txCanonicalCbor: Buffer;
   readonly txFullHashV1: Buffer;
-  readonly submitSource: Exclude<SubmitSource, "backfill">;
+  readonly submitSource: SubmitSource;
   readonly requestIndices: readonly number[];
   readonly requestCount: number;
   readonly variantOrdinal: number;

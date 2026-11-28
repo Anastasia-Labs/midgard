@@ -23,7 +23,6 @@ export {
   applyTraceLedgerOpsToMpf,
   buildTransactionsSourceRoot,
   countedRootFromEncodedEntries,
-  indexTransitionTraceMembersByEventKey,
   type NativeMpfBuildContext,
   type NativeMpfReplayBuild,
   type TransitionTraceBuildResult,

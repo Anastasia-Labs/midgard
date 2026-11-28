@@ -1,7 +1,4 @@
-import {
-  Columns as TxColumns,
-  EntryWithTimeStamp,
-} from "../../database/utils/tx.js";
+import { Columns as TxColumns } from "../../database/utils/tx.js";
 import {
   HISTORY_COMMIT_LANDING_MARGIN_MS,
   HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
@@ -9,7 +6,6 @@ import {
 import {
   type CommitTxCandidateSelection,
   type CurrentOperatorSchedulerWindow,
-  type SuccessfulCommitBatch,
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 import { type SchedulerAwareCommitSelectionPlan } from "./commit-block-planner.plan-earliest-commit-scheduler-due-work.js";
 import { buildCommitTxCandidateSelection } from "./commit-block-planner.select-commit-tx-candidates.js";
@@ -153,43 +149,6 @@ export const planSchedulerAwareCommitSelection = ({
   };
 };
 
-export const buildSuccessfulCommitBatches = (
-  mempoolTxs: readonly EntryWithTimeStamp[],
-  mempoolTxHashes: readonly Buffer[],
-  processedMempoolTxs: readonly EntryWithTimeStamp[],
-  batchSize: number,
-): readonly SuccessfulCommitBatch[] => {
-  const allTxs: readonly EntryWithTimeStamp[] = [
-    ...mempoolTxs,
-    ...processedMempoolTxs,
-  ];
-  const allBlockHashes: readonly Buffer[] = [
-    ...mempoolTxHashes,
-    ...processedMempoolTxs.map((tx) => tx[TxColumns.TX_ID]),
-  ];
-
-  if (allTxs.length === 0) {
-    return [];
-  }
-
-  const batches: SuccessfulCommitBatch[] = [];
-  const step = Math.max(1, batchSize);
-
-  for (let start = 0; start < allTxs.length; start += step) {
-    const end = Math.min(start + step, allTxs.length);
-    const clearStart = Math.min(start, mempoolTxHashes.length);
-    const clearEnd = Math.min(end, mempoolTxHashes.length);
-
-    batches.push({
-      txsToInsertImmutable: allTxs.slice(start, end),
-      blockTxHashes: allBlockHashes.slice(start, end),
-      clearMempoolTxHashes: mempoolTxHashes.slice(clearStart, clearEnd),
-    });
-  }
-
-  return batches;
-};
-
 export type CommitRootSelectionInput = {
   readonly hasTxRequests: boolean;
   readonly computedUtxoRoot: string;
@@ -227,12 +186,3 @@ export const shouldSkipIdleCommitBehindUnmergedTail = (input: {
   input.mempoolTxCount === 0 &&
   input.processedTxCount === 0 &&
   input.pendingUserEventCount === 0;
-
-export const rootsMatchConfirmedHeader = (input: {
-  readonly computedUtxoRoot: string;
-  readonly computedTxRoot: string;
-  readonly confirmedUtxoRoot: string;
-  readonly confirmedTxRoot: string;
-}): boolean =>
-  input.computedUtxoRoot === input.confirmedUtxoRoot &&
-  input.computedTxRoot === input.confirmedTxRoot;

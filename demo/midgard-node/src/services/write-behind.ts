@@ -14,9 +14,7 @@ export {
   WriteBehindLive,
 } from "./write-behind.make-write-behind.js";
 export {
-  readWriteBehindTelemetry,
   recordWriteBehindTransactionTelemetry,
-  summarizeWriteBehindTelemetry,
   WriteBehind,
   type WriteBehindDepths,
   writeBehindFlushCounter,
@@ -25,8 +23,6 @@ export {
   writeBehindInlineFallbackCounter,
   type WriteBehindItem,
   type WriteBehindService,
-  type WriteBehindTelemetryReport,
-  type WriteBehindTelemetrySnapshot,
   writeBehindTransactionDurationTimer,
 } from "./write-behind.summarize-write-behind-telemetry.js";
 export {

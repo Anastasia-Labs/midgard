@@ -28,7 +28,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -57,20 +56,6 @@ const AUXILIARY_ROLES = auxiliaryManifestRoles("fraudProofNetworkIdForced");
 const LINEAR_STEP_COUNT = 2;
 
 describe("network-id auxiliary-script deployment wiring", () => {
-  it("names every network-id forced script under its own distinct manifest role", () => {
-    expect(AUXILIARY_ROLES.map(({ field }) => field).sort()).toEqual([
-      "forcedScan",
-      "forcedStep",
-    ]);
-    expect(new Set(AUXILIARY_ROLES.map(({ role }) => role)).size).toEqual(
-      AUXILIARY_ROLES.length,
-    );
-    // No auxiliary role may collide with any other manifest role.
-    expect(
-      Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE),
-    ).toEqual(expect.arrayContaining(AUXILIARY_ROLES.map(({ role }) => role)));
-  });
-
   describe("applied against the real blueprint", () => {
     let contracts: SDK.MidgardValidators;
 

@@ -33,8 +33,6 @@ import type {
 import { sqlErrorToDatabaseError } from "./utils/common.js";
 
 export const tableName = "node_import_checks";
-export const blocksTableName = "node_import_check_blocks";
-export const outputsTableName = "node_import_check_outputs";
 
 export type ImportCheckState =
   | "pending"

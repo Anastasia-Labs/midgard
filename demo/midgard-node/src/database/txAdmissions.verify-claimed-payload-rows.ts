@@ -1,7 +1,5 @@
-import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
-import { Data, Effect, Metric } from "effect";
+import { Data, Metric } from "effect";
 
-import { DatabaseError } from "./utils/common.js";
 import type { Entry as LedgerEntry } from "./utils/ledger.js";
 
 export const tableName = "tx_admissions";
@@ -77,7 +75,7 @@ export const Status = {
 
 export type Status = (typeof Status)[keyof typeof Status];
 
-export type SubmitSource = "native" | "backfill" | "peer";
+export type SubmitSource = "native" | "peer";
 
 export enum Columns {
   TX_ID = "tx_id",
@@ -134,7 +132,7 @@ export type Entry = Omit<
   readonly [Columns.REQUEST_COUNT]: bigint;
 };
 
-type RawClaimedEntry = Pick<
+export type RawClaimedEntry = Pick<
   RawEntry,
   | Columns.TX_ID
   | Columns.ARRIVAL_SEQ
@@ -145,9 +143,6 @@ type RawClaimedEntry = Pick<
 export type ClaimedEntry = Omit<RawClaimedEntry, Columns.ARRIVAL_SEQ> & {
   readonly [Columns.ARRIVAL_SEQ]: bigint;
 };
-
-export type RawClaimedPayloadEntry = RawClaimedEntry &
-  Pick<RawEntry, Columns.TX_FULL_HASH_V1>;
 
 /**
  * The ordered, durable half of a claim.  It intentionally omits the payload:
@@ -180,7 +175,7 @@ export type AdmitResult = {
 export type ReservedAdmissionRequest = {
   readonly txId: Buffer;
   readonly txCanonicalCbor: Buffer;
-  readonly submitSource: Exclude<SubmitSource, "backfill">;
+  readonly submitSource: SubmitSource;
   /** The full hash of `txCanonicalCbor`, when the caller already has it. */
   readonly txFullHashV1?: Buffer;
   /** Submissions this request stands for (default 1): the admission writer
@@ -220,7 +215,7 @@ export const normalizeRow = (row: RawEntry): Entry => ({
   [Columns.REQUEST_COUNT]: toBigInt(row[Columns.REQUEST_COUNT]),
 });
 
-const normalizeClaimedEntry = (row: RawClaimedEntry): ClaimedEntry => ({
+export const normalizeClaimedEntry = (row: RawClaimedEntry): ClaimedEntry => ({
   [Columns.TX_ID]: row[Columns.TX_ID],
   [Columns.TX_CANONICAL_CBOR]: row[Columns.TX_CANONICAL_CBOR],
   [Columns.ARRIVAL_SEQ]: toBigInt(row[Columns.ARRIVAL_SEQ]),
@@ -234,26 +229,3 @@ export const normalizeClaimedLeaseEntry = (
   ...row,
   [Columns.ARRIVAL_SEQ]: toBigInt(row[Columns.ARRIVAL_SEQ]),
 });
-
-export const verifyClaimedPayloadRows = (
-  rows: readonly RawClaimedPayloadEntry[],
-): Effect.Effect<readonly ClaimedEntry[], DatabaseError> =>
-  Effect.gen(function* () {
-    for (const row of rows) {
-      const txIdHex = row[Columns.TX_ID].toString("hex");
-      const expectedFullHash = computeMidgardNativeTxFullHashFromCanonicalCbor(
-        row[Columns.TX_CANONICAL_CBOR],
-      );
-      if (!expectedFullHash.equals(row[Columns.TX_FULL_HASH_V1])) {
-        return yield* Effect.fail(
-          new DatabaseError({
-            table: payloadTableName,
-            message:
-              "Admission payload canonical V1 full-transaction commitment does not match its persisted bytes",
-            cause: `tx_id=${txIdHex}`,
-          }),
-        );
-      }
-    }
-    return rows.map(normalizeClaimedEntry);
-  });

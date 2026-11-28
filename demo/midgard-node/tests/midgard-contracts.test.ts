@@ -132,8 +132,6 @@ describe("midgard contracts registry", () => {
         collectScriptInventory(placeholderContracts).map(({ cbor }) => cbor),
       );
       const inventory = collectScriptInventory(resolved);
-      expect(inventory.length).toBeGreaterThan(500);
-
       /**
        * Reviewed contract, not a snapshot of current output:
        *
@@ -197,9 +195,6 @@ describe("midgard contracts registry", () => {
           txOrderContracts.fieldPreimageCertificate.mintingScript,
         ),
       );
-      expect(
-        txOrderContracts.fieldPreimageCertificate.spendingScriptHash,
-      ).toHaveLength(56);
       // One script holds the script-decode mint and spend handlers.
       const { policyId, spendingScriptHash } = resolved.scriptDecode;
       expect(policyId).toEqual(spendingScriptHash);

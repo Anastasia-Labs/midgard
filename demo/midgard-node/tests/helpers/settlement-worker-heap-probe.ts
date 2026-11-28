@@ -4,7 +4,6 @@
  * settlement worker's whole module graph, as the real worker does, then
  * resolves the settlement's reference scripts from a Kupo endpoint.
  */
-import "../../src/services/settlement.js";
 
 import { getHeapStatistics } from "node:v8";
 import { parentPort, workerData } from "node:worker_threads";

@@ -92,7 +92,6 @@ import {
 
 export {
   CONTENT_REF_FAMILIES,
-  intentLabel,
   type IntentPlan,
   intentPlanAt,
   journaledIntent,

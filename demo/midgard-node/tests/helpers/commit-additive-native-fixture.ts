@@ -27,7 +27,6 @@ import {
 import { Effect, Logger } from "effect";
 import { Level } from "level";
 
-import * as TxAdmissionsDB from "../../src/database/txAdmissions.js";
 import {
   Columns as LedgerColumns,
   type MinimalEntry,
@@ -53,6 +52,7 @@ import {
   nativeOwnerBinarySha256,
 } from "./native-owner-binary.js";
 import { createOwnerService } from "./native-owner-ledger.js";
+import { admitTx } from "./tx-admissions.js";
 
 /** Exact stored script bytes: one CBOR wrapper around a generated Flat term. */
 export const delayProgram = (nodes: number): Buffer => {
@@ -211,7 +211,7 @@ export const openNativeFrameFixture = async (
     root: string,
   ) => {
     await runNativeFrameDatabase(
-      TxAdmissionsDB.tryInsert({
+      admitTx({
         txId: tx.txId,
         txCanonicalCbor: tx.txCbor,
         submitSource: "native",

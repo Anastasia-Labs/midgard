@@ -4,17 +4,13 @@ import { Effect } from "effect";
 import { Database } from "../services/database.js";
 import { persistReservedAdmissionBatch } from "./txAdmissions.persist-reserved-admission-batch.js";
 import {
-  type ClaimedEntry,
   Columns,
   type Entry,
   normalizeRow,
-  payloadTableName,
-  type RawClaimedPayloadEntry,
   type RawEntry,
   type ReservedAdmissionOutcome,
   type ReservedAdmissionRequest,
   tableName,
-  verifyClaimedPayloadRows,
 } from "./txAdmissions.verify-claimed-payload-rows.js";
 import {
   DatabaseError,
@@ -96,82 +92,4 @@ export const getByTxId = (
     return rows.length === 0 ? null : normalizeRow(rows[0]!);
   }).pipe(
     sqlErrorToDatabaseError(tableName, "Failed to retrieve tx admission"),
-  );
-
-export const claimBatch = ({
-  limit,
-  leaseOwner,
-  leaseDurationMs,
-}: {
-  readonly limit: number;
-  readonly leaseOwner: string;
-  readonly leaseDurationMs: number;
-}): Effect.Effect<readonly ClaimedEntry[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql.withTransaction(
-      Effect.gen(function* () {
-        // A lost claim commit after a database crash only leaves the row
-        // queued for safe revalidation. A later synchronous terminal commit
-        // WAL-orders and flushes this lease transition first.
-        yield* sql`SET LOCAL synchronous_commit = off`;
-        return yield* sql<RawClaimedPayloadEntry>`WITH candidates AS (
-          SELECT ${sql(Columns.TX_ID)}
-          FROM ${sql(tableName)}
-          WHERE ${sql(Columns.STATUS)} = 'queued'
-            AND ${sql(Columns.NEXT_ATTEMPT_AT)} <= NOW()
-          ORDER BY
-            ${sql(Columns.ARRIVAL_SEQ)} ASC,
-            ${sql(Columns.TX_ID)} ASC
-          FOR UPDATE SKIP LOCKED
-          LIMIT ${Math.max(1, limit)}
-        ), claimed AS (
-          UPDATE ${sql(tableName)} admissions
-          SET
-            ${sql(Columns.STATUS)} = 'validating',
-            ${sql(Columns.LEASE_OWNER)} = ${leaseOwner},
-            ${sql(Columns.LEASE_EXPIRES_AT)} = GREATEST(
-              NOW(),
-              admissions.${sql(Columns.FIRST_SEEN_AT)},
-              admissions.${sql(Columns.LAST_SEEN_AT)},
-              admissions.${sql(Columns.UPDATED_AT)}
-            ) + (${Math.max(1, leaseDurationMs)} * INTERVAL '1 millisecond'),
-            ${sql(Columns.VALIDATION_STARTED_AT)} =
-              COALESCE(
-                ${sql(Columns.VALIDATION_STARTED_AT)},
-                GREATEST(
-                  NOW(),
-                  admissions.${sql(Columns.FIRST_SEEN_AT)},
-                  admissions.${sql(Columns.LAST_SEEN_AT)},
-                  admissions.${sql(Columns.UPDATED_AT)}
-                )
-              ),
-            ${sql(Columns.ATTEMPT_COUNT)} = ${sql(Columns.ATTEMPT_COUNT)} + 1,
-            ${sql(Columns.UPDATED_AT)} = GREATEST(
-              NOW(),
-              admissions.${sql(Columns.FIRST_SEEN_AT)},
-              admissions.${sql(Columns.LAST_SEEN_AT)},
-              admissions.${sql(Columns.UPDATED_AT)}
-            )
-          FROM candidates, ${sql(payloadTableName)} AS payload
-          WHERE admissions.${sql(Columns.TX_ID)} = candidates.${sql(Columns.TX_ID)}
-            AND payload.${sql(Columns.TX_ID)} = admissions.${sql(Columns.TX_ID)}
-          RETURNING
-            admissions.${sql(Columns.TX_ID)},
-            payload.${sql(Columns.TX_CANONICAL_CBOR)},
-            admissions.${sql(Columns.TX_FULL_HASH_V1)},
-            admissions.${sql(Columns.ARRIVAL_SEQ)},
-            admissions.${sql(Columns.FIRST_SEEN_AT)},
-            admissions.${sql(Columns.VALIDATION_STARTED_AT)}
-        )
-        SELECT *
-        FROM claimed
-        ORDER BY
-          ${sql(Columns.ARRIVAL_SEQ)} ASC,
-          ${sql(Columns.TX_ID)} ASC`;
-      }),
-    );
-    return yield* verifyClaimedPayloadRows(rows);
-  }).pipe(
-    sqlErrorToDatabaseError(tableName, "Failed to claim admitted transactions"),
   );

@@ -4,7 +4,6 @@ import { Effect } from "effect";
 
 import {
   MempoolDB,
-  MempoolLedgerDB,
   MempoolTxDeltasDB,
   ProcessedMempoolDB,
   TxAdmissionsDB,
@@ -87,16 +86,6 @@ export const closeRejections = (input: {
     while (input.spread(reject, rejected));
     return rejected as Rejections;
   });
-
-/** Every output the rejected set produced, keyed by hex outref. */
-export const producedByRejections = (rejected: Rejections) =>
-  new Map(
-    [...rejected.values()].flatMap(({ tx }) =>
-      tx.produced.map(
-        (row) => [hex(row[MempoolLedgerDB.Columns.OUTREF]), row] as const,
-      ),
-    ),
-  );
 
 /**
  * Removes rejected transactions from the pending sets and undoes their

@@ -33,7 +33,6 @@ export {
   buildFraudProofCatalogueDeploymentInfo,
   createFraudProofCatalogueMpf,
   fraudProofsToIndexedValidators,
-  uint32ToFraudProofID,
 } from "./initialization.atomic-protocol-init-reference-scripts-from-publications.js";
 export {
   deriveOperatorDaParams,

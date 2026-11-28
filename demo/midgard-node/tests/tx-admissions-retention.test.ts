@@ -10,6 +10,7 @@ import {
   TxRejectionsDB,
 } from "../src/database/index.js";
 import { sweepTerminalAdmissions } from "../src/fibers/admission-retention.js";
+import { admitTx } from "./helpers/tx-admissions.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 const RETENTION_MS = 60_000;
@@ -21,7 +22,7 @@ const txIdOf = (label: string): Buffer =>
   createHash("sha256").update(label).digest();
 
 const admit = (label: string) =>
-  TxAdmissionsDB.tryInsert({
+  admitTx({
     txId: txIdOf(label),
     txCanonicalCbor: Buffer.from(`retention-payload:${label}`),
     submitSource: "native",
@@ -72,7 +73,7 @@ describe("terminal admission retention", () => {
             "validating",
           ];
           for (const label of labels) {
-            expect(yield* admit(label)).not.toBeNull();
+            expect((yield* admit(label)).kind).toBe("new");
           }
           yield* markTerminal("accepted-old", "accepted", OLD_MARK);
           yield* markTerminal("rejected-old", "rejected", OLD_MARK);

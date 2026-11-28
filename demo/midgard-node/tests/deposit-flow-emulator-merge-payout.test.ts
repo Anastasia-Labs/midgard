@@ -1,27 +1,8 @@
 import "./helpers/follower-emulator-installed.js";
-import "node:crypto";
-import "node:fs/promises";
-import "node:path";
-import "@al-ft/midgard-validation/types";
-import "@al-ft/midgard-validation/phase-a";
-import "@al-ft/midgard-validation/phase-b";
-import "vitest";
-import "../src/services/history-commit-window.js";
-import "../src/commands/state-reconciliation.compares.js";
-import "../src/commands/state-reconciliation.state-reconciliation-program.js";
-import "../src/database/index.js";
-import "../src/fibers/tx-queue-processor.classify-plutus-evaluation-failure.js";
-import "../src/mpf/commit-rejection.js";
-import "../src/mpf/ledger-hydration.js";
-import "../src/mpf/store.midgard-mpf.js";
 import "./deposit-flow-emulator-shared.js";
 import "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import "./helpers/correction-admission-scenario.js";
 import "./helpers/production-lifecycle.js";
-
-import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { describe, expect, it, vi } from "vitest";
@@ -897,55 +878,6 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       );
       // Absorb, initialize, add funds and conclude.
       expect(replayed.reserve_payout).toHaveLength(4);
-      const evidenceDirectory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-      if (evidenceDirectory !== undefined) {
-        const parameters = fixture.operatorLucid.config().protocolParameters!;
-        const blueprint = await readFile(
-          process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-            new URL("../../../onchain/aiken/plutus.json", import.meta.url),
-        );
-        // Every transaction confirmed since the deployment was restored, each
-        // already held within the deployment's per-transaction limits.
-        await h.synchronize();
-        const transactions = h.receipts.map(
-          ({ transaction, signedCbor, measurement }) => ({
-            txHash: transaction.txHash,
-            signedCbor,
-            signedBytes: measurement.completeSignedBytes,
-            feeLovelace: measurement.fee,
-            memory: measurement.executionMemory,
-            steps: measurement.executionSteps,
-          }),
-        );
-        await mkdir(evidenceDirectory, { recursive: true });
-        await writeFile(
-          join(evidenceDirectory, "node-complete-history-journey.json"),
-          JSON.stringify(
-            {
-              scope:
-                "Complete applied node emulator journey, not live acceptance",
-              blueprintSha256: createHash("sha256")
-                .update(blueprint)
-                .digest("hex"),
-              protocolParameters: parameters,
-              history: SDK.requireEventHistoryContracts(fixture.contracts),
-              hubPolicyId: fixture.contracts.hubOracle.policyId,
-              stateQueuePolicyId: fixture.contracts.stateQueue.policyId,
-              settlementPolicyId: fixture.contracts.settlement.policyId,
-              payoutPolicyId: fixture.contracts.payout.policyId,
-              reserveHash: fixture.contracts.reserve.spendingScriptHash,
-              depositHeader: depositBlock.queuedHeaderHash,
-              withdrawalHeader: withdrawalBlock.queuedHeaderHash,
-              depositEventId: depositEventIdHex,
-              withdrawalEventId: withdrawalEventIdHex,
-              transactions,
-            },
-            (_key, value: unknown) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
     } finally {
       await closeLifecycle(h);
     }

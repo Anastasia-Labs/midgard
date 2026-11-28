@@ -44,32 +44,6 @@ export type AdmissionRefusal =
   | TxAdmissionsDB.TxAdmissionBacklogFullError
   | AdmissionWriteRefusal;
 
-/**
- * Admits a checked transaction under `submitSource`: the batch
- * admission below, for one tx.
- */
-export const admitCheckedTransaction = <R>({
-  normalized,
-  submitSource,
-  wakeTxQueueProcessor,
-}: {
-  readonly normalized: AdmissionCandidate;
-  readonly submitSource: "native" | "peer";
-  readonly wakeTxQueueProcessor: Effect.Effect<void, never, R>;
-}): Effect.Effect<
-  AdmissionAck,
-  AdmissionRefusal,
-  AdmissionWriter | NodeConfig | Globals | R
-> =>
-  Effect.flatMap(
-    admitCheckedTransactions({
-      candidates: [normalized],
-      submitSource,
-      wakeTxQueueProcessor,
-    }),
-    ([result]) => result!,
-  );
-
 type BatchEntry =
   | { readonly _tag: "Answered"; readonly result: AdmissionResult }
   | {

@@ -1,23 +1,5 @@
-import "node:child_process";
-import "node:fs/promises";
-import "node:net";
-import "node:path";
-import "node:url";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/da-libp2p-identity";
-import "@al-ft/midgard-core/da-payload-envelope";
-import "@al-ft/midgard-core/da-transport";
-import "da-committee-node/store/postgres";
-import "tsup";
-import "vitest";
 import "../../da-committee-node/tests/helpers.js";
 import "../../da-committee-node/tests/helpers/postgres-database.js";
-import "../src/da/libp2p-producer.create-da-libp2p-producer-transport.js";
-import "../src/da/libp2p-producer.parse-committee-peers.js";
-import "../src/da/libp2p-producer.probe-da-envelope-capabilities.js";
-import "../src/da/libp2p-producer.publish-da-payload-insert.js";
-import "../src/database/index.js";
-import "../src/sha256.js";
 import "./da-multi-process-10k-integration.stop-child-bounded.js";
 import "./test-env.js";
 

@@ -1,16 +1,3 @@
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/transactions/initialization.fetch-protocol-deployment-status.js";
-import "../src/transactions/initialization.derive-operator-da-params.js";
-import "../src/transactions/register-active-operator.activate-registered-operator-program.js";
-import "../src/transactions/reference-scripts.ensure-reference-script-targets-program.js";
-import "../src/transactions/register-active-operator.to-lifecycle-result.js";
-import "../src/transactions/register-active-operator/clock.js";
-import "../src/transactions/script-reward-registration.js";
-import "../src/transactions/utils.await-required-output-visibility.js";
-import "../src/transactions/utils.await-submitted-transaction-confirmation.js";
 import "./helpers/real-midgard-contracts.js";
 import "./operator-lifecycle-emulator.build-operator-lifecycle-snapshot.js";
 import "./operator-lifecycle-emulator.register-second-operator-behind-active-first.js";

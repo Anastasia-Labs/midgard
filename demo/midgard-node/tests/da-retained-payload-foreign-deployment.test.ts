@@ -1,6 +1,3 @@
-import "@al-ft/midgard-core/da-transport";
-import "vitest";
-import "../src/da/libp2p-producer.js";
 import "./da-payload-libp2p-producer.manifest-fixture.js";
 
 import {

@@ -18,11 +18,6 @@ export enum Columns {
   TIMESTAMPTZ = "time_stamp_tz",
 }
 
-export enum ColumnsIndices {
-  HEADER_HASH = "idx_blocks_header_hash",
-  TX_ID = "idx_blocks_tx_id",
-}
-
 type EntryNoHeightAndTS = {
   [Columns.HEADER_HASH]: Buffer;
   [Columns.TX_ID]: Buffer;
@@ -110,40 +105,6 @@ export const retrieveTxHashesByHeaderHash = (
     sqlErrorToDatabaseError(
       tableName,
       "Failed to retrieve transactions of the given block",
-    ),
-  );
-
-export const retrieveHeaderHashByTxHash = (
-  txHash: Buffer,
-): Effect.Effect<Buffer, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* Effect.logDebug(
-      `${tableName} db: attempt retrieve headerHash for txHash ${txHash.toString("hex")}`,
-    );
-    const sql = yield* SqlClient.SqlClient;
-
-    const rows = yield* sql<Pick<Entry, Columns.HEADER_HASH>>`SELECT ${sql(
-      Columns.HEADER_HASH,
-    )} FROM ${sql(tableName)} WHERE ${sql(Columns.TX_ID)} = ${txHash} LIMIT 1`;
-
-    if (rows.length <= 0) {
-      const msg = `No headerHash found for ${txHash.toString("hex")} txHash`;
-      yield* Effect.logDebug(msg);
-      yield* Effect.fail(new SqlError.SqlError({ cause: msg }));
-    }
-    const result = rows[0][Columns.HEADER_HASH];
-    yield* Effect.logDebug(
-      `${tableName} db: retrieved headerHash for tx ${txHash.toString("hex")}: ${result.toString("hex")}`,
-    );
-    return result;
-  }).pipe(
-    Effect.withLogSpan(`retrieveBlockHashByTxHash ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieving headerHash error", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to retrieve header hash of the given block",
     ),
   );
 

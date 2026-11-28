@@ -2,10 +2,10 @@ import { blake2b as nobleBlake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
 import {
+  createEventFlatDigest,
   createEventFlatDigestAdapter,
   EVENT_FLAT_DIGEST_UPDATE_CHUNK_BYTES,
   type EventFlatBlake2b,
-  eventFlatDigest,
   prepareEventFlatDigest,
 } from "../src/workers/utils/mpf-event-flat-digest.js";
 
@@ -110,7 +110,7 @@ describe("event-flat digest adapter", () => {
       vectors.push(value);
     }
     for (const vector of vectors) {
-      expect(eventFlatDigest(vector)).toStrictEqual(
+      expect(createEventFlatDigest().update(vector).digest()).toStrictEqual(
         Buffer.from(nobleBlake2b(vector, { dkLen: 32 })),
       );
     }

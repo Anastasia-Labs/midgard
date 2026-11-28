@@ -16,19 +16,6 @@ type Pending = {
   timeout?: ReturnType<typeof setTimeout>;
 };
 
-export type MpfRootWorkerMetrics = {
-  readonly requests: number;
-  readonly serializationMs: number;
-  readonly serializedBytes: number;
-  readonly failures: number;
-  readonly activeWorkers: number;
-  readonly maxActiveWorkers: number;
-  readonly unpackMs: number;
-  readonly canonicalizeMs: number;
-  readonly trieFromListMs: number;
-  readonly domainCommitMs: number;
-};
-
 export type MpfRootWorkerResult = {
   readonly rootHex: string;
   readonly phasRoot: string;
@@ -83,7 +70,6 @@ class RootWorkerPool {
     for (const worker of this.workers) void worker.terminate();
     this.workers.clear();
     this.idle.length = 0;
-    metrics = { ...metrics, activeWorkers: 0 };
   }
 
   private spawn() {
@@ -119,14 +105,6 @@ class RootWorkerPool {
         this.timeoutMs,
       );
       this.pendingById.set(id, { ...pending, worker });
-      metrics = {
-        ...metrics,
-        activeWorkers: this.pendingById.size,
-        maxActiveWorkers: Math.max(
-          metrics.maxActiveWorkers,
-          this.pendingById.size,
-        ),
-      };
       worker.postMessage(
         { id, ...pending.request } satisfies MpfRootBuilderRequest,
         [...pending.transfer],
@@ -141,24 +119,11 @@ class RootWorkerPool {
       return;
     }
     this.pendingById.delete(response.id);
-    metrics = { ...metrics, activeWorkers: this.pendingById.size };
     if (pending.timeout !== undefined) clearTimeout(pending.timeout);
     worker.unref();
     this.idle.push(worker);
     if ("error" in response) pending.reject(new Error(response.error));
-    else {
-      metrics = {
-        ...metrics,
-        unpackMs: metrics.unpackMs + response.timings.unpackMs,
-        canonicalizeMs:
-          metrics.canonicalizeMs + response.timings.canonicalizeMs,
-        trieFromListMs:
-          metrics.trieFromListMs + response.timings.trieFromListMs,
-        domainCommitMs:
-          metrics.domainCommitMs + response.timings.domainCommitMs,
-      };
-      pending.resolve(response);
-    }
+    else pending.resolve(response);
     this.drain();
   }
 
@@ -166,7 +131,6 @@ class RootWorkerPool {
     const pending = this.pendingById.get(id);
     if (pending === undefined || pending.worker !== worker) return;
     this.pendingById.delete(id);
-    metrics = { ...metrics, activeWorkers: this.pendingById.size };
     pending.reject(
       new Error(`MPF root worker timed out after ${this.timeoutMs} ms`),
     );
@@ -181,7 +145,6 @@ class RootWorkerPool {
         pending.reject(error);
       }
     }
-    metrics = { ...metrics, activeWorkers: this.pendingById.size };
     this.replace(worker);
   }
 
@@ -204,19 +167,6 @@ let configured:
     }
   | undefined;
 let pool: RootWorkerPool | undefined;
-const emptyMetrics = (): MpfRootWorkerMetrics => ({
-  requests: 0,
-  serializationMs: 0,
-  serializedBytes: 0,
-  failures: 0,
-  activeWorkers: 0,
-  maxActiveWorkers: 0,
-  unpackMs: 0,
-  canonicalizeMs: 0,
-  trieFromListMs: 0,
-  domainCommitMs: 0,
-});
-let metrics: MpfRootWorkerMetrics = emptyMetrics();
 
 export const configureMpfRootWorkers = (options: {
   readonly enabled: boolean;
@@ -235,11 +185,6 @@ export const configureMpfRootWorkers = (options: {
     pool = undefined;
   }
   configured = next;
-};
-
-export const closeMpfRootWorkers = (): void => {
-  pool?.close();
-  pool = undefined;
 };
 
 export const prewarmMpfRootWorkers = async (): Promise<void> => {
@@ -262,12 +207,7 @@ export const prewarmMpfRootWorkers = async (): Promise<void> => {
       );
     }),
   );
-  metrics = emptyMetrics();
 };
-
-export const mpfRootWorkerMetrics = (): MpfRootWorkerMetrics => ({
-  ...metrics,
-});
 
 export const shouldBuildMpfRootInWorker = (entryCount: number): boolean =>
   configured?.enabled === true && entryCount >= configured.minEntries;
@@ -275,7 +215,6 @@ export const shouldBuildMpfRootInWorker = (entryCount: number): boolean =>
 const packEntries = (
   entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
 ) => {
-  const startedAt = performance.now();
   const keyBytes = entries.reduce((sum, entry) => sum + entry.key.length, 0);
   const valueBytes = entries.reduce(
     (sum, entry) => sum + entry.value.length,
@@ -301,13 +240,6 @@ const packEntries = (
     keyOffset += entry.key.length;
     valueOffset += entry.value.length;
   }
-  metrics = {
-    ...metrics,
-    requests: metrics.requests + 1,
-    serializationMs: metrics.serializationMs + (performance.now() - startedAt),
-    serializedBytes:
-      metrics.serializedBytes + keyBytes + valueBytes + offsets.byteLength,
-  };
   return { keys, values, offsets };
 };
 
@@ -325,11 +257,7 @@ export const buildCountedMpfRootInWorker = (
       values,
       offsets,
     ])
-    .then((result) => result.rootHex)
-    .catch((error) => {
-      metrics = { ...metrics, failures: metrics.failures + 1 };
-      throw error;
-    });
+    .then((result) => result.rootHex);
 };
 
 export const buildAuthenticatedMpfRootInWorker = (

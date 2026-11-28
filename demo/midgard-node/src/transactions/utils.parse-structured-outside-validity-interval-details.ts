@@ -153,14 +153,6 @@ export const resolveEarlyValidityRetry = (
   };
 };
 
-export const resolveEarlyValidityRetryDelayMs = (
-  details: OutsideValidityIntervalDetails,
-  attempt: number,
-): number | null => {
-  const decision = resolveEarlyValidityRetry(details, attempt);
-  return decision.status === "wait" ? decision.waitMs : null;
-};
-
 const parseStructuredOutsideValidityIntervalDetails = (
   value: unknown,
   seen = new Set<unknown>(),

@@ -1,26 +1,16 @@
-import { planCommitDaFrameStepDown } from "./commit-block-planner.da-frame-decision.js";
-export {
-  commitDaFrameStepDownPassBound,
-  planCommitDaFrameStepDown,
-} from "./commit-block-planner.da-frame-decision.js";
+export { commitDaFrameStepDownPassBound } from "./commit-block-planner.da-frame-decision.js";
 import { canonicalCborArgumentSize } from "@al-ft/midgard-core/da-payload-sizing";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import { Effect } from "effect";
 
 import {
   Columns as TxColumns,
   EntryWithTimeStamp,
 } from "../../database/utils/tx.js";
 import {
-  type CommitDaFrameNotice,
-  commitDaFrameNoticeForOutcome,
-} from "./commit-block-planner.commit-da-frame-notice.js";
-import {
   type CommitBatchBudgetLimits,
   type CommitBatchPlan,
   type CommitBatchStopReason,
-  type CommitDaFrameMeasurement,
   type CommitTxCandidateSelection,
   type CommitTxSourceTable,
   DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
@@ -304,125 +294,3 @@ export const planCommitBatchBudgets = ({
     ),
   };
 };
-
-/** Bounds ordinary accepted-transaction prefix rebuilds. */
-/** Enumerates accepted prefixes and rebuilds one; changed material holds before signing. */
-export const stepDownCommitSelectionToDaFrame = <P, E, R, E2, R2>({
-  candidateSelection,
-  maxInnerBytes,
-  notify,
-  process,
-  measure,
-  rebase,
-}: {
-  readonly candidateSelection: CommitTxCandidateSelection;
-  readonly maxInnerBytes: number;
-  readonly notify?: (notice: CommitDaFrameNotice) => Effect.Effect<void>;
-  readonly process: (
-    selection: CommitTxCandidateSelection,
-  ) => Effect.Effect<P, E, R>;
-  readonly measure: (
-    processed: P,
-  ) => Effect.Effect<CommitDaFrameMeasurement | undefined, E2, R2>;
-  readonly rebase: Effect.Effect<void, E2, R2>;
-}): Effect.Effect<
-  {
-    readonly processed: P;
-    readonly candidateSelection: CommitTxCandidateSelection;
-    readonly passes: number;
-    readonly measurement?: CommitDaFrameMeasurement;
-    readonly outcome:
-      | "fits"
-      | "exact_check_required"
-      | "incomplete"
-      | "unmeasured";
-  },
-  E | E2,
-  R | R2
-> =>
-  Effect.gen(function* () {
-    let selection = candidateSelection;
-    let processed = yield* process(selection);
-    const initial = yield* measure(processed);
-    let measurement = initial;
-    let passes = 1;
-    let decision =
-      measurement === undefined
-        ? undefined
-        : planCommitDaFrameStepDown({ measurement, maxInnerBytes });
-    if (decision?.status === "step_down" && initial !== undefined) {
-      const rows = new Map(
-        selection.candidateTxs.map((entry) => [
-          entry[TxColumns.TX_ID].toString("hex"),
-          entry,
-        ]),
-      );
-      const selectedIds = initial.acceptedTxIds.slice(0, decision.nextTxCount);
-      const selectedRows = selectedIds.map((id) =>
-        rows.get(id.toString("hex")),
-      );
-      if (
-        rows.size !== selection.candidateTxs.length ||
-        selectedRows.some((row) => row === undefined)
-      )
-        decision = { status: "incomplete" };
-      else {
-        selection = buildCommitTxCandidateSelection(
-          selectedRows.filter(
-            (row): row is EntryWithTimeStamp => row !== undefined,
-          ),
-          selection.sourceTable,
-        );
-        yield* rebase;
-        processed = yield* process(selection);
-        passes = 2;
-        measurement = yield* measure(processed);
-        const expected = initial.prefixes[decision.nextTxCount]!;
-        const actual = measurement?.prefixes[measurement.acceptedTxCount];
-        const rebuiltDecision =
-          measurement === undefined
-            ? undefined
-            : planCommitDaFrameStepDown({ measurement, maxInnerBytes });
-        const same =
-          measurement !== undefined &&
-          measurement.acceptedTxCount === selectedIds.length &&
-          measurement.rejectedTxIds.length === 0 &&
-          measurement.acceptedTxIds.every((id, index) =>
-            id.equals(selectedIds[index]!),
-          ) &&
-          measurement.hasMandatoryWork === initial.hasMandatoryWork &&
-          actual?.materialDigest === expected.materialDigest &&
-          actual.innerBytesUpperBound === expected.innerBytesUpperBound;
-        decision =
-          same &&
-          measurement !== undefined &&
-          rebuiltDecision?.status !== "incomplete"
-            ? {
-                status:
-                  measurement.innerBytesUpperBound <= maxInnerBytes
-                    ? "fits"
-                    : "exact_check_required",
-              }
-            : { status: "incomplete" };
-      }
-    }
-    const outcome =
-      decision?.status === "step_down"
-        ? "incomplete"
-        : (decision?.status ?? "unmeasured");
-    const notice = commitDaFrameNoticeForOutcome({
-      outcome,
-      passes,
-      measurement,
-      initialCandidateInnerBytesUpperBound: initial?.innerBytesUpperBound,
-      maxInnerBytes,
-    });
-    if (notice !== undefined && notify !== undefined) yield* notify(notice);
-    return {
-      processed,
-      candidateSelection: selection,
-      passes,
-      outcome,
-      measurement,
-    };
-  });

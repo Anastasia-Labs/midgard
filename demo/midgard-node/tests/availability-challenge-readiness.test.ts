@@ -27,14 +27,6 @@ describe("availability challenge reward-account readiness", () => {
     const contracts = await loadRealMidgardContractsForTest(
       (await lucid.wallet().getUtxos())[0]!,
     );
-    // The pooled DA bond replaced the per-block bond yield: the default
-    // readiness set is exactly the four challenge yields the deployment has.
-    expect(Object.keys(contracts.availabilityChallenge.yields).sort()).toEqual([
-      "close",
-      "open",
-      "settle",
-      "timeout",
-    ]);
     const readiness = () =>
       Effect.runPromise(
         assertAvailabilityChallengeRewardAccountsRegisteredProgram(

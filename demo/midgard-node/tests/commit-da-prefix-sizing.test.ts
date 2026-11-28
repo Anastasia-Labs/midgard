@@ -19,18 +19,13 @@ import {
   depositTraceAggregatesByPrefix,
   measureDaPayloadPrefixes,
 } from "../src/workers/commit-block-header/submission.measure-da-prefixes.js";
-import { commitDaFrameStepDownPassBound } from "../src/workers/utils/commit-block-planner.da-frame-decision.js";
 import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-  selectCommitTxCandidates,
-  stepDownCommitSelectionToDaFrame,
 } from "../src/workers/utils/commit-block-planner.select-commit-tx-candidates.js";
 import {
   blockContentFor,
-  header,
   mkCandidate,
-  syntheticCommitPrefixMeasurement,
   traceFor,
 } from "./helpers/commit-da-frame-fixtures.js";
 
@@ -242,102 +237,3 @@ describe("complete DA prefix canonical sizing", () => {
     ).toThrow(/order is inconsistent/);
   });
 });
-
-it("rebuilds the global minimum for final-header admission when every upper bound overflows", async () => {
-  const content = (count: number): DaPayloadBlockContent => contentAt(count);
-  const measure = async (built: DaPayloadBlockContent) =>
-    measureDaPayloadPrefixes({
-      payload: await payloadAt(built),
-      content: built,
-      identityContext: Buffer.from("fixed-window"),
-      rejectedTxIds: [],
-    });
-  const full = await measure(content(4));
-  const limit = full.prefixes[0]!.innerBytesUpperBound - 1;
-  expect(
-    full.prefixes.every((prefix) => prefix.innerBytesUpperBound > limit),
-  ).toBe(true);
-  const builtCounts: number[] = [];
-  const result = await Effect.runPromise(
-    stepDownCommitSelectionToDaFrame({
-      candidateSelection: selectCommitTxCandidates({
-        mempoolTxs: Array.from({ length: 4 }, (_, index) =>
-          mkCandidate(index + 1),
-        ),
-        processedMempoolTxs: [],
-      }),
-      maxInnerBytes: limit,
-      process: (selection) =>
-        Effect.sync(() => {
-          builtCounts.push(selection.candidateTxs.length);
-          return content(selection.candidateTxs.length);
-        }),
-      measure: (built) => Effect.tryPromise(() => measure(built)),
-      rebase: Effect.void,
-    }),
-  );
-  expect(result.outcome).toBe("exact_check_required");
-  expect(builtCounts).toEqual([4, 0]);
-  const payload = await payloadAt(result.processed);
-  const counts = {
-    withdrawalCount: 0n,
-    forcedTransactionCount: 1n,
-    l2TransactionCount: 0n,
-    depositCount: 3n,
-    totalEventCount: 4n,
-    transitionStepCount: 4n,
-    validationTraceCount: 1n,
-  };
-  const exact = SDK.encodeDaPayload({
-    ...payload,
-    block_body: {
-      ...payload.block_body,
-      header_hash: "33".repeat(28),
-      header: { ...header, ...counts },
-      counts,
-    },
-  });
-  expect(exact.length).toBeLessThanOrEqual(limit);
-});
-
-it.each([1, 2, 3, 7, 100, 8_000])(
-  "checks every prefix within the existing work/pass budget for %i accepted rows",
-  async (n) => {
-    const chosen = Math.max(1, n - 2);
-    const bytes = Array.from({ length: n + 1 }, (_, prefix) =>
-      prefix === chosen ? 90 : 200,
-    );
-    const rows = Array.from({ length: n }, (_, index) =>
-      mkCandidate(index + 1),
-    );
-    let processedRows = 0;
-    const result = await Effect.runPromise(
-      stepDownCommitSelectionToDaFrame({
-        candidateSelection: selectCommitTxCandidates({
-          mempoolTxs: rows,
-          processedMempoolTxs: [],
-        }),
-        maxInnerBytes: 100,
-        process: (selection) =>
-          Effect.sync(() => {
-            processedRows += selection.candidateTxs.length;
-            return selection;
-          }),
-        measure: (selection) =>
-          Effect.succeed(
-            syntheticCommitPrefixMeasurement(
-              selection.candidateTxHashes,
-              bytes,
-            ),
-          ),
-        rebase: Effect.void,
-      }),
-    );
-    expect(result.outcome).toBe("fits");
-    expect(result.candidateSelection.candidateTxs).toHaveLength(chosen);
-    expect(result.passes).toBeLessThanOrEqual(
-      commitDaFrameStepDownPassBound(n),
-    );
-    expect(processedRows).toBeLessThanOrEqual(2 * n);
-  },
-);

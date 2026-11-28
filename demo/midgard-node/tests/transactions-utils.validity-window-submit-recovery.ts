@@ -4,7 +4,6 @@ import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { NoInlineSubmitDefer } from "../src/transactions/utils.await-required-output-visibility.js";
-import { resolveEarlyValidityRetryDelayMs } from "../src/transactions/utils.parse-structured-outside-validity-interval-details.js";
 import { submitSignedTxWithRecovery } from "../src/transactions/utils.submit-signed-tx-with-recovery.js";
 import { runWithoutFollower, TEST_INTENT } from "./helpers/intent-journal.js";
 import {
@@ -46,52 +45,6 @@ describe("validity-window submit recovery", () => {
       Promise.reject(new Error("transaction not confirmed")),
     ),
   };
-
-  it("computes bounded retry delays for early-validity provider errors", () => {
-    expect(
-      resolveEarlyValidityRetryDelayMs(
-        {
-          invalidBeforeSlot: 10,
-          invalidHereafterSlot: 20,
-          currentSlot: 7,
-        },
-        0,
-      ),
-    ).toBe(5_000);
-
-    expect(
-      resolveEarlyValidityRetryDelayMs(
-        {
-          invalidBeforeSlot: 100,
-          invalidHereafterSlot: 102,
-          currentSlot: 50,
-        },
-        0,
-      ),
-    ).toBeNull();
-
-    expect(
-      resolveEarlyValidityRetryDelayMs(
-        {
-          invalidBeforeSlot: 10,
-          invalidHereafterSlot: 20,
-          currentSlot: 11,
-        },
-        0,
-      ),
-    ).toBe(1_000);
-
-    expect(
-      resolveEarlyValidityRetryDelayMs(
-        {
-          invalidBeforeSlot: 10,
-          invalidHereafterSlot: 20,
-          currentSlot: 7,
-        },
-        60,
-      ),
-    ).toBeNull();
-  });
 
   it("fails stale early-validity provider slots when the bounded recovery budget is exhausted", async () => {
     const waits: number[] = [];

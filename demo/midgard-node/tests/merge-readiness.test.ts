@@ -19,7 +19,7 @@ import {
   classifyOldestQueuedBlockReadiness,
   mergeCandidateIdentity,
   mergeSubmitValidityEvidence,
-  planMergeLocalLedgerReadiness,
+  planMergeLocalLedgerGate,
   planMergePreflight,
 } from "../src/transactions/state-queue/merge-readiness.js";
 
@@ -240,7 +240,7 @@ describe("merge readiness planner", () => {
 
   it("retry-laters before volatile merge inputs when local ledger lags validFrom plus buffer", () => {
     expect(
-      planMergeLocalLedgerReadiness({
+      planMergeLocalLedgerGate({
         validFromSlot: 126544954,
         localLedgerSlot: 126544938,
         maxWaitMs: 10_000,
@@ -254,7 +254,7 @@ describe("merge readiness planner", () => {
   });
 
   it("carries raw not-due submit timing evidence when dependency keys are provided", () => {
-    const decision = planMergeLocalLedgerReadiness({
+    const decision = planMergeLocalLedgerGate({
       validFromSlot: 126544954,
       localLedgerSlot: 126544938,
       maxWaitMs: 10_000,
@@ -284,7 +284,7 @@ describe("merge readiness planner", () => {
       validFromSlot: 126544954,
     });
 
-    const decision = planMergeLocalLedgerReadiness({
+    const decision = planMergeLocalLedgerGate({
       validFromSlot: evidence.validFromSlot,
       localLedgerSlot: 126544955,
       maxWaitMs: 120_000,
@@ -327,7 +327,7 @@ describe("merge readiness planner", () => {
 
   it("allows merge pre-build once the local submit ledger reaches the margin", () => {
     expect(
-      planMergeLocalLedgerReadiness({
+      planMergeLocalLedgerGate({
         validFromSlot: 126544954,
         localLedgerSlot: 126544956,
         maxWaitMs: 10_000,

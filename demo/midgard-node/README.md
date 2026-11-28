@@ -478,7 +478,7 @@ limiter decides request rates. See [PUBLIC_HTTP.md](./PUBLIC_HTTP.md).
 
 The listener also exposes admin/operator routes for initialization, state
 inspection, and operational control. See
-[`src/commands/listen-router.ts`](./src/commands/listen-router.ts) for the
+[`src/commands/http/router.ts`](./src/commands/http/router.ts) for the
 authoritative route graph.
 
 ## Automatic L1 settlement

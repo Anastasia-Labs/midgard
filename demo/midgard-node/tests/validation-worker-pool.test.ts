@@ -1,19 +1,5 @@
-import "node:fs";
-import "node:path";
-import "node:url";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-validation/wire";
-import "@al-ft/midgard-validation/types";
-import "@al-ft/midgard-validation/phase-a";
-import "@al-ft/midgard-validation/phase-b";
-import "@al-ft/midgard-validation/midgard-redeemers";
-import "effect";
-import "vitest";
 import "../../midgard-validation/tests/ed25519-ledger-vectors.js";
 import "../../midgard-validation/tests/validation-fixtures.js";
-import "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import "../src/services/validation-pool.bundled-worker-exec-argv.js";
-import "../src/workers/utils/validation-pool.js";
 import "./validation-worker-pool.build-adversarial-corpus.js";
 
 import { existsSync } from "node:fs";

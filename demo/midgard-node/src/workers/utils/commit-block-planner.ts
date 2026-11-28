@@ -31,7 +31,6 @@ export {
   MAX_COMMIT_BUILD_MS_PER_TX,
   MIN_COMMIT_BUILD_MS_PER_TX,
   type PlannedCommitBatchSelection,
-  type SuccessfulCommitBatch,
   updateCommitBuildEwma,
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 export { declaredTxExUnits } from "./commit-block-planner.declared-ex-units.js";
@@ -41,10 +40,8 @@ export {
   type SchedulerAwareCommitSelectionPlan,
 } from "./commit-block-planner.plan-earliest-commit-scheduler-due-work.js";
 export {
-  buildSuccessfulCommitBatches,
   type CommitRootSelectionInput,
   planSchedulerAwareCommitSelection,
-  rootsMatchConfirmedHeader,
   schedulerAwareCommitWindowBudgets,
   selectCommitRoots,
   shouldSkipIdleCommitBehindUnmergedTail,
@@ -57,7 +54,5 @@ export {
   EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES,
   estimatedTxDaPayloadBytes,
   planCommitBatchBudgets,
-  planCommitDaFrameStepDown,
   selectCommitTxCandidates,
-  stepDownCommitSelectionToDaFrame,
 } from "./commit-block-planner.select-commit-tx-candidates.js";

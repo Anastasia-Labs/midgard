@@ -1,9 +1,4 @@
 import "./helpers/follower-emulator-installed.js";
-import "@al-ft/midgard-core/codec";
-import "da-committee-node/da/payload";
-import "vitest";
-import "../src/commands/command-utils.js";
-import "../src/commands/transfer-build-core.make-static-midgard-provider.js";
 import "./deposit-flow-emulator-shared.js";
 import "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import "./helpers/correction-admission-scenario.js";

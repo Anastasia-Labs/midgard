@@ -29,13 +29,6 @@ export const parseCardanoDatumCbor = (
   }
 };
 
-/** Typed view for callers that do not carry opaque inline data onward. */
-export const parseCardanoDatum = (
-  value: string | undefined,
-  fieldName = "datum",
-): SDK.CardanoDatum =>
-  LucidData.from(parseCardanoDatumCbor(value, fieldName), SDK.CardanoDatum);
-
 export const addressDataToBech32 = (
   network: Network,
   address: SDK.AddressData,

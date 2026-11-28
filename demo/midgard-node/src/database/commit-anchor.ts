@@ -183,19 +183,3 @@ export const commitAnchorCanonical = (
   sql: SqlClient.SqlClient,
   alias: string,
 ) => sql.literal(commitAnchorCanonicalText(alias));
-
-/** The anchor columns of a journal row, all three or none. */
-export const commitAnchorOf = (row: {
-  readonly commit_anchor_hash?: Buffer | null;
-  readonly commit_anchor_height?: bigint | number | string | null;
-  readonly commit_anchor_slot?: bigint | number | string | null;
-}): CommitAnchor | null =>
-  row.commit_anchor_hash == null ||
-  row.commit_anchor_height == null ||
-  row.commit_anchor_slot == null
-    ? null
-    : {
-        hash: Buffer.from(row.commit_anchor_hash),
-        height: Number(row.commit_anchor_height),
-        slot: Number(row.commit_anchor_slot),
-      };

@@ -26,7 +26,6 @@ import {
   clearSettlementReconcileFailures,
   recordSettlementReconcileFailure,
   SETTLEMENT_JOB_FAILURE_CAP,
-  SETTLEMENT_RECONCILE_MAX_BACKOFF_MS,
   settlementReconcileBackoff,
   settlementReconcileStuck,
   settlementReconcileWait,
@@ -168,7 +167,6 @@ describe("settlement reconcile backoff", () => {
     expect(waits).toEqual([
       5_000, 10_000, 20_000, 40_000, 80_000, 160_000, 300_000, 300_000,
     ]);
-    expect(SETTLEMENT_RECONCILE_MAX_BACKOFF_MS).toBe(300_000);
     expect(settlementReconcileStuck(backoff)).toEqual({
       txHash: "aa",
       failures: SETTLEMENT_JOB_FAILURE_CAP,

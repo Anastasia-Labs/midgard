@@ -2,7 +2,6 @@ import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-prof
 import { Effect } from "effect";
 
 import type { processMpfs } from "../../mpf/process.process-mpfs.js";
-import { CommitWorkerInvariantError } from "../commit-block-header.pending-user-event-counts-up-to.js";
 import type { PlannedCommitBatchSelection } from "../utils/commit-block-planner.js";
 import { measureCommitDaPayloadUpperBound } from "./submission.assert-pre-submit-da-payload-size.js";
 
@@ -31,16 +30,6 @@ export const measureBuiltCommitDaPrefixes = (
       ]),
     ),
   });
-
-export const assertCompleteDaPrefixSearch = (outcome: string) =>
-  outcome === "incomplete" || outcome === "unmeasured"
-    ? Effect.fail(
-        new CommitWorkerInvariantError({
-          message:
-            "Complete DA prefix search could not revalidate the selected source material",
-        }),
-      )
-    : Effect.void;
 
 export const logDaPrefixPreselection = (plan: PlannedCommitBatchSelection) =>
   plan.prunedTxCount === 0

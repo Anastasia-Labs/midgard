@@ -1,11 +1,3 @@
-import "node:fs";
-import "node:path";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-validation/midgard-redeemers";
-import "@al-ft/midgard-validation/script-context";
-import "@al-ft/midgard-validation/script-source";
-import "@lucid-evolution/lucid";
-import "vitest";
 import "./midgard-output-helpers.js";
 import "./midgard-local-script-eval.make-midgard-context-probe-redeemer-cbor-hex.js";
 

@@ -77,7 +77,7 @@ flowchart TB
   end
 
 subgraph node [midgard-node process]
-H[HTTP API server<br/>listen-router.ts]
+H[HTTP API server<br/>http/router.ts]
 FL[L1 follower and<br/>follower-change driver]
 subgraph fibers [Background fibers]
 FC[block-commitment]

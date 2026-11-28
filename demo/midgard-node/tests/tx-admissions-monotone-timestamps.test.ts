@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { NodeSchema, TxAdmissionsDB } from "../src/database/index.js";
+import { admitTx, claimTxBatch } from "./helpers/tx-admissions.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
 describe("durable admission monotone timestamps", () => {
@@ -18,12 +19,12 @@ describe("durable admission monotone timestamps", () => {
 
           const txCanonicalCbor = Buffer.from("monotone-timestamp");
           const txId = createHash("sha256").update(txCanonicalCbor).digest();
-          const admitted = yield* TxAdmissionsDB.tryInsert({
+          const admitted = yield* admitTx({
             txId,
             txCanonicalCbor,
             submitSource: "native",
           });
-          expect(admitted).not.toBeNull();
+          expect(admitted.kind).toBe("new");
 
           const future = yield* sql<{ readonly future: Date }>`
             UPDATE tx_admissions
@@ -34,7 +35,7 @@ describe("durable admission monotone timestamps", () => {
               next_attempt_at = NOW()
             WHERE tx_id = ${txId}
             RETURNING first_seen_at AS future`;
-          const duplicate = yield* TxAdmissionsDB.admit({
+          const duplicate = yield* admitTx({
             txId,
             txCanonicalCbor,
             submitSource: "native",
@@ -49,15 +50,15 @@ describe("durable admission monotone timestamps", () => {
 
           const secondCbor = Buffer.from("monotone-timestamp-second");
           const secondTxId = createHash("sha256").update(secondCbor).digest();
-          const second = yield* TxAdmissionsDB.tryInsert({
+          const second = yield* admitTx({
             txId: secondTxId,
             txCanonicalCbor: secondCbor,
             submitSource: "native",
           });
-          expect(second).not.toBeNull();
+          expect(second.kind).toBe("new");
 
           const leaseOwner = "tx-admissions-monotone-timestamps-test";
-          const claimed = yield* TxAdmissionsDB.claimBatch({
+          const claimed = yield* claimTxBatch({
             limit: 2,
             leaseOwner,
             leaseDurationMs: 30_000,
@@ -100,7 +101,7 @@ describe("durable admission monotone timestamps", () => {
             future[0]!.future.getTime(),
           );
           const terminalAt = terminal?.terminal_at?.getTime();
-          const idempotentSubmit = yield* TxAdmissionsDB.admit({
+          const idempotentSubmit = yield* admitTx({
             txId,
             txCanonicalCbor,
             submitSource: "native",

@@ -6,10 +6,6 @@
  * Every refusal below is paired with its honest control and names the script,
  * purpose (and, where the ledger order is fixed, the index) that refuses it.
  */
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
 import "./helpers/availability-challenge.js";
 import "./helpers/availability-challenge-emulator.js";
 import "./availability-challenge-pool-slash-lifecycle.submit-built.js";

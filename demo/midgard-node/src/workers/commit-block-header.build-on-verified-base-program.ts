@@ -469,21 +469,10 @@ export const buildOnVerifiedCommitBaseProgram = (
       ).toString()},source=${commitBase.source}`,
     );
     let mpfProcessingStartedAtMs = Date.now();
-    // Canonical V1 is the only consensus profile this node can carry: the
-    // deployment manifest parser and the derived-contract path both reject
-    // anything that is not exactly MIDGARD_CONSENSUS_PROFILE_V1, so forced
-    // proof validation is unconditional and its slot mapping is required.
-    // The mapping is plain node-selected data, which keeps candidate
+    // The slot mapping is plain node-selected data, which keeps candidate
     // construction provider-free.
     const proofValidationSlotConfig =
       workerInput.data.forcedValidationSlotConfig;
-    if (proofValidationSlotConfig === undefined) {
-      return yield* Effect.fail(
-        new Error(
-          "Canonical V1 commitment input is missing its node-selected slot configuration",
-        ),
-      );
-    }
     const daFramePlan = planCommitBatchBudgets({
       candidateSelection,
       limits: commitBatchBudgetLimits,

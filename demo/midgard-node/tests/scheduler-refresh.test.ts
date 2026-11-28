@@ -21,7 +21,6 @@ import {
   resolveSchedulerFirstAppointmentValidityWindow,
   resolveSchedulerRefreshValidityWindow,
   resolveSchedulerRefreshWitnessSelection,
-  SCHEDULER_SUBMISSION_CONFIRMATION_TIMEOUT_MS,
   schedulerRefreshDependencyKey,
   schedulerRefreshDueWorkFromNoInlineSubmitDefer,
   schedulerRefreshDueWorkFromSubmitTiming,
@@ -521,13 +520,6 @@ describe("scheduler refresh witness selection", () => {
         targetStartTime: targetCommitEndTime,
       }),
     ).toBe(true);
-  });
-
-  it("keeps scheduler refresh confirmation wait tolerant of live preprod confirmation latency", () => {
-    expect(SCHEDULER_SUBMISSION_CONFIRMATION_TIMEOUT_MS).toBe(5 * 60_000);
-    expect(SCHEDULER_SUBMISSION_CONFIRMATION_TIMEOUT_MS).toBeLessThan(
-      Number(8n * 60n * 1000n),
-    );
   });
 
   it("routes not-due scheduler timing to block-commitment due work before transaction build", () => {

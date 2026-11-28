@@ -1,15 +1,4 @@
-import "@al-ft/midgard-validation/phase-b";
-import "effect";
-import "vitest";
 import "../../midgard-validation/tests/validation-fixtures.js";
-import "../src/database/index.js";
-import "../src/fibers/block-commitment.should-skip-for-detailed-scheduler-due-work.js";
-import "../src/workers/commit-worker-message.js";
-import "../src/services/globals.globals.js";
-import "../src/services/globals.with-l1-control-plane-held.js";
-import "../src/services/mempool-ledger-cache.make-mempool-ledger-cache-service.js";
-import "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
-import "../src/services/mempool-ledger-cache.working-ledger.js";
 import "./mempool-ledger-cache.row.js";
 import "./mempool-ledger-cache.canonical-history-cache-retirement.js";
 import "./mempool-ledger-cache.mempool-ledger-cache.js";

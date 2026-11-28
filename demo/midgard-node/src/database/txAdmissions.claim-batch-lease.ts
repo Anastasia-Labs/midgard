@@ -6,21 +6,19 @@ import {
   type ClaimedEntry,
   type ClaimedLeaseEntry,
   Columns,
+  normalizeClaimedEntry,
   normalizeClaimedLeaseEntry,
   payloadTableName,
+  type RawClaimedEntry,
   type RawClaimedLeaseEntry,
-  type RawClaimedPayloadEntry,
   tableName,
-  verifyClaimedPayloadRows,
 } from "./txAdmissions.verify-claimed-payload-rows.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 
 /**
- * Claims one oldest-first batch without transferring its payload blobs. This
- * is deliberately separate from {@link claimBatch}: callers that need an
- * atomic claim-plus-payload result use that operation, while the ordered
- * validation pipeline can keep its sequencing lock around only the small
- * lease update.
+ * Claims one oldest-first batch without transferring its payload blobs, so
+ * the ordered validation pipeline keeps its sequencing lock around only the
+ * small lease update; {@link loadClaimedPayloads} reads the payloads after.
  */
 export const claimBatchLease = ({
   limit,
@@ -122,10 +120,9 @@ export const loadClaimedPayloads = ({
     if (claimed.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const claimedIds = claimed.map((entry) => entry[Columns.TX_ID]);
-    const rows = yield* sql<RawClaimedPayloadEntry>`SELECT
+    const rows = yield* sql<RawClaimedEntry>`SELECT
         admission.${sql(Columns.TX_ID)},
         payload.${sql(Columns.TX_CANONICAL_CBOR)},
-        admission.${sql(Columns.TX_FULL_HASH_V1)},
         admission.${sql(Columns.ARRIVAL_SEQ)},
         admission.${sql(Columns.FIRST_SEEN_AT)},
         admission.${sql(Columns.VALIDATION_STARTED_AT)}
@@ -137,7 +134,7 @@ export const loadClaimedPayloads = ({
       ORDER BY
         admission.${sql(Columns.ARRIVAL_SEQ)} ASC,
         admission.${sql(Columns.TX_ID)} ASC`;
-    const entries = yield* verifyClaimedPayloadRows(rows);
+    const entries = rows.map(normalizeClaimedEntry);
     const expectedIds = new Set(claimedIds.map((txId) => txId.toString("hex")));
     const actualIds = new Set(
       entries.map((entry) => entry[Columns.TX_ID].toString("hex")),
@@ -185,15 +182,10 @@ export const releaseForRetry = ({
     if (txIds.length === 0) {
       return;
     }
-    const normalizedBaseDelayMs =
-      Number.isSafeInteger(baseDelayMs) && baseDelayMs > 0 ? baseDelayMs : 0;
-    const normalizedMaxDelayMs =
-      Number.isSafeInteger(maxDelayMs) && maxDelayMs > 0 ? maxDelayMs : 0;
     const retryBackoffExponentCap =
-      normalizedBaseDelayMs === 0 ||
-      normalizedMaxDelayMs <= normalizedBaseDelayMs
+      baseDelayMs === 0 || maxDelayMs <= baseDelayMs
         ? 0
-        : Math.ceil(Math.log2(normalizedMaxDelayMs / normalizedBaseDelayMs));
+        : Math.ceil(Math.log2(maxDelayMs / baseDelayMs));
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE ${sql(tableName)}
       SET
@@ -207,8 +199,8 @@ export const releaseForRetry = ({
           ${sql(Columns.UPDATED_AT)}
         ) + (
           LEAST(
-            ${normalizedMaxDelayMs}::double precision,
-            ${normalizedBaseDelayMs}::double precision * POWER(
+            ${maxDelayMs}::double precision,
+            ${baseDelayMs}::double precision * POWER(
               2::double precision,
               LEAST(
                 GREATEST(${sql(Columns.ATTEMPT_COUNT)} - 1, 0),

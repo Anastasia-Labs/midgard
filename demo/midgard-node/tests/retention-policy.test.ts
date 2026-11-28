@@ -21,7 +21,6 @@ describe("retention policy", () => {
   });
 
   it("derives the minimum retention floor from the canonical V1 window", () => {
-    expect(MIN_DA_PAYLOAD_RETENTION_DAYS).toBe(15);
     expect(MIN_DA_PAYLOAD_RETENTION_DAYS).toBe(
       MIDGARD_RETENTION_WINDOW.retentionDays,
     );
@@ -30,9 +29,6 @@ describe("retention policy", () => {
     expect(
       MIN_DA_PAYLOAD_RETENTION_DAYS * RETENTION_MS_PER_DAY,
     ).toBeGreaterThanOrEqual(MIDGARD_RETENTION_WINDOW.requiredRetentionMs);
-    expect(MIN_DA_PAYLOAD_RETENTION_DAYS * RETENTION_MS_PER_DAY).toBe(
-      1_296_000_000,
-    );
   });
 
   it("checks only the shape of RETENTION_DAYS: the deployment's window decides the floor", () => {

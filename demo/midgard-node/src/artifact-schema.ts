@@ -324,13 +324,6 @@ export const boundedNonEmptyString = (
   return value;
 };
 
-export const sha256Digest = (value: unknown, label: string): string => {
-  if (typeof value !== "string" || !/^[0-9a-f]{64}$/u.test(value)) {
-    throw new Error(`${label} must be a lowercase SHA-256 digest`);
-  }
-  return value;
-};
-
 export const canonicalAbsolutePath = (
   value: unknown,
   label: string,
@@ -349,46 +342,9 @@ export const positiveSafeInteger = (value: unknown, label: string): number => {
   return value as number;
 };
 
-export const nonNegativeSafeInteger = (
-  value: unknown,
-  label: string,
-): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a nonnegative safe integer`);
-  }
-  return value as number;
-};
-
-export const canonicalUtcTimestamp = (
-  value: unknown,
-  label: string,
-): string => {
-  const parsed = typeof value === "string" ? new Date(value) : null;
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) ||
-    parsed === null ||
-    !Number.isFinite(parsed.getTime()) ||
-    parsed.toISOString() !== value
-  ) {
-    throw new Error(`${label} must be a canonical UTC timestamp`);
-  }
-  return value;
-};
-
 export const positiveFiniteNumber = (value: unknown, label: string): number => {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     throw new Error(`${label} must be a positive finite number`);
-  }
-  return value;
-};
-
-export const nonNegativeFiniteNumber = (
-  value: unknown,
-  label: string,
-): number => {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new Error(`${label} must be a nonnegative finite number`);
   }
   return value;
 };

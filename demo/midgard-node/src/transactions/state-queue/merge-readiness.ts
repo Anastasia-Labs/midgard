@@ -260,8 +260,6 @@ export const planMergeLocalLedgerGate = (
   };
 };
 
-export const planMergeLocalLedgerReadiness = planMergeLocalLedgerGate;
-
 export type MergeSubmitValidityEvidenceInput = {
   readonly headerHash: string;
   readonly validFromSlot: number;

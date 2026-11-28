@@ -20,8 +20,6 @@ export const INIT_ENDPOINT: string = "init";
 
 export const COMMIT_ENDPOINT: string = "commit";
 
-export const SUBMIT_ENDPOINT: string = "submit";
-
 export const TX_EVALUATE_ENDPOINT = "tx/evaluate";
 
 export const STATE_QUEUE_ENDPOINT: string = "stateQueue";

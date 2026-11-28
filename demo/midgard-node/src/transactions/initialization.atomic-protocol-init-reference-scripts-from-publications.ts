@@ -22,16 +22,6 @@ import { MpfBatchOp } from "../mpf/types.js";
  * operator-set roots, and fraud-proof catalogue are minted in one transaction.
  */
 
-/**
- * Converts a fraud-proof catalogue index into the fixed-width key used by the
- * catalogue MPF.
- */
-export const uint32ToFraudProofID = (index: number): Buffer => {
-  const buf = Buffer.alloc(4);
-  buf.writeUInt32BE(index);
-  return buf;
-};
-
 const FraudProofCatalogueIdSchema = LucidData.Bytes({
   minLength: SDK.FRAUD_PROOF_CATALOGUE_ID_BYTE_COUNT,
   maxLength: SDK.FRAUD_PROOF_CATALOGUE_ID_BYTE_COUNT,

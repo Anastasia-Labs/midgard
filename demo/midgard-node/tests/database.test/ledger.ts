@@ -29,6 +29,7 @@ import { makeWriteBehind } from "../../src/services/write-behind.make-write-behi
 import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
 import { ProcessedTx } from "../../src/utils.js";
 import { resetApplicationTables } from ".././utils.js";
+import { admitTx } from "../helpers/tx-admissions.js";
 import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
 import {
@@ -171,7 +172,7 @@ export const registerLedgerTests = () => {
 
   describe("BlocksDB", () => {
     it.effect(
-      "insert, retrieve all, retrieve by header, retrieve by tx, clear block, clear all",
+      "insert, retrieve all, retrieve by header, clear block, clear all",
       (_) =>
         isolatedDb(
           Effect.gen(function* () {
@@ -186,11 +187,6 @@ export const registerLedgerTests = () => {
             expect(new Set(txsHex)).toStrictEqual(
               new Set([toHex(tx1), toHex(tx2)]),
             );
-
-            // retrieve header by tx hash
-            const retrievedHeader =
-              yield* BlocksDB.retrieveHeaderHashByTxHash(tx1);
-            expect(toHex(retrievedHeader)).toEqual(toHex(blockHeader1));
 
             // retrieve all
             const all = yield* BlocksDB.retrieve;
@@ -727,7 +723,7 @@ export const registerLedgerTests = () => {
               "write-behind.rollback-cbor",
               64,
             );
-            const admitted = yield* TxAdmissionsDB.admit({
+            const admitted = yield* admitTx({
               txId,
               txCanonicalCbor,
               submitSource: "native",

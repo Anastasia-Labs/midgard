@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 import { type MessagePort } from "node:worker_threads";
 
 import { positiveSafeInteger } from "../../artifact-schema.js";
-import { MPF_EMPTY_ROOT } from "../../mpf/store-primitives.js";
 import { createEventFlatDigest } from "../../workers/utils/mpf-event-flat-digest.js";
 import {
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
@@ -15,8 +14,6 @@ import {
   DEFAULT_RESTART_BACKOFF_BASE_MS,
   DEFAULT_RESTART_BACKOFF_MAX_MS,
 } from "./service.restart-policy.js";
-
-export const EMPTY_ROOT_HEX = MPF_EMPTY_ROOT.toString("hex");
 
 export const HASH_BYTES = 32;
 

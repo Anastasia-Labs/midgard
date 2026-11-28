@@ -44,7 +44,6 @@ import {
 } from "../../src/database/index.js";
 import {
   admissionBacklogGaugeFiber,
-  readAdmissionBacklogGauge,
   readAdmissionBacklogSize,
   refreshAdmissionBacklogGauge,
 } from "../../src/fibers/admission-backlog-gauge.js";
@@ -80,6 +79,7 @@ import { insertDeposits } from "../helpers/event-rows.js";
 import { writeFollowerTip } from "../helpers/follower-view.js";
 import { openFollowerWriteGateAt } from "../helpers/follower-write-gate.js";
 import { attachTestL1Access } from "../helpers/l1-tip.js";
+import { admitTx, claimTxBatch } from "../helpers/tx-admissions.js";
 import { testingInlineCekVerdicts } from "../helpers/validation-pool-cek.js";
 import { databaseTestDirectory } from "./admissions.database-test-directory.js";
 import {
@@ -497,7 +497,7 @@ export const registerAdmissionsTests = () => {
             }
 
             const leaseOwner = "database-test:rejected-transactions";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: attempts.length,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -593,7 +593,7 @@ export const registerAdmissionsTests = () => {
             }
 
             const leaseOwner = "database-test:accepted-script-transaction";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -678,7 +678,7 @@ export const registerAdmissionsTests = () => {
             expect(admitted.status).toBe(202);
 
             const leaseOwner = "database-test:accepted-transaction-rollback";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -737,7 +737,7 @@ export const registerAdmissionsTests = () => {
             }
 
             const leaseOwner = "database-test:accepted-reference-script";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -820,7 +820,7 @@ export const registerAdmissionsTests = () => {
               storedVariantTx.txCanonicalCbor,
               Buffer.from([0]),
             ]);
-            yield* TxAdmissionsDB.admit({
+            yield* admitTx({
               txId: storedVariantTx.txId,
               txCanonicalCbor: storedVariantCbor,
               submitSource: "native",
@@ -1059,7 +1059,7 @@ export const registerAdmissionsTests = () => {
                 Effect.provideService(Globals, globals),
               );
             for (let index = 0; index < 3; index += 1) {
-              yield* TxAdmissionsDB.admit({
+              yield* admitTx({
                 txId: databaseTxHash(`admission.http-frozen-seed-${index}`),
                 txCanonicalCbor: databaseFixtureBytes(
                   `admission.http-frozen-seed-${index}`,
@@ -1072,9 +1072,9 @@ export const registerAdmissionsTests = () => {
               Effect.provideService(Globals, globals),
             );
             expect(
-              yield* readAdmissionBacklogGauge.pipe(
+              (yield* readAdmissionBacklogSize.pipe(
                 Effect.provideService(Globals, globals),
-              ),
+              )).rows,
             ).toBe(3n);
 
             const unfreeze = yield* Deferred.make<void>();
@@ -1144,9 +1144,9 @@ export const registerAdmissionsTests = () => {
                 );
               }
               expect(
-                yield* readAdmissionBacklogGauge.pipe(
+                (yield* readAdmissionBacklogSize.pipe(
                   Effect.provideService(Globals, globals),
-                ),
+                )).rows,
               ).toBe(0n);
               // Its own input: the two admitted txs were accepted behind the
               // processor's back, so they still hold their input claims.
@@ -1480,7 +1480,7 @@ export const registerAdmissionsTests = () => {
             yield* MempoolLedgerDB.insert(txs.map(({ source }) => source));
 
             const leaseOwner = "database-test:bulk-array-accept";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: rowCount,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -1574,7 +1574,7 @@ export const registerAdmissionsTests = () => {
             });
             yield* Effect.all(
               txs.map(({ txId, txCanonicalCbor }) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   txId,
                   txCanonicalCbor,
                   submitSource: "native",
@@ -1584,7 +1584,7 @@ export const registerAdmissionsTests = () => {
             );
             yield* MempoolLedgerDB.insert(txs.map(({ source }) => source));
             const leaseOwner = "database-test:produced-array-binary";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: txs.length,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -1687,7 +1687,7 @@ export const registerAdmissionsTests = () => {
             }));
             yield* Effect.all(
               inputs.map(({ txId, txCanonicalCbor }) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   txId,
                   txCanonicalCbor,
                   submitSource: "native",
@@ -1697,7 +1697,7 @@ export const registerAdmissionsTests = () => {
             );
             yield* MempoolLedgerDB.insert(inputs.map(({ source }) => source));
             const leaseOwner = "database-test:produced-array-conflict";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: inputs.length,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -1777,14 +1777,14 @@ export const registerAdmissionsTests = () => {
                 "admission.membership-conflict-produced",
               ),
             } satisfies LedgerUtils.Entry;
-            yield* TxAdmissionsDB.admit({
+            yield* admitTx({
               txId,
               txCanonicalCbor,
               submitSource: "native",
             });
             yield* MempoolLedgerDB.insert([source]);
             const leaseOwner = "database-test:membership-conflict";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -1830,7 +1830,7 @@ export const registerAdmissionsTests = () => {
           Effect.gen(function* () {
             const txId = databaseTxHash("admission.state-machine");
             const txCbor = databaseFixtureBytes("admission.state-machine", 64);
-            const first = yield* TxAdmissionsDB.admit({
+            const first = yield* admitTx({
               txId,
               txCanonicalCbor: txCbor,
               submitSource: "native",
@@ -1838,7 +1838,7 @@ export const registerAdmissionsTests = () => {
             expect(first.kind).toBe("new");
             expect(first.entry.request_count).toBe(1n);
 
-            const duplicate = yield* TxAdmissionsDB.admit({
+            const duplicate = yield* admitTx({
               txId,
               txCanonicalCbor: txCbor,
               submitSource: "native",
@@ -1850,7 +1850,7 @@ export const registerAdmissionsTests = () => {
             );
 
             const conflict = yield* Effect.either(
-              TxAdmissionsDB.admit({
+              admitTx({
                 txId,
                 txCanonicalCbor: databaseFixtureBytes(
                   "admission.state-machine-conflict",
@@ -1877,7 +1877,7 @@ export const registerAdmissionsTests = () => {
           );
           const results = yield* Effect.all(
             Array.from({ length: 12 }, () =>
-              TxAdmissionsDB.admit({
+              admitTx({
                 txId,
                 txCanonicalCbor,
                 submitSource: "native",
@@ -2066,7 +2066,7 @@ export const registerAdmissionsTests = () => {
           ];
           yield* Effect.all(
             inputs.map((input) =>
-              TxAdmissionsDB.admit({
+              admitTx({
                 ...input,
                 submitSource: "native",
               }),
@@ -2074,7 +2074,7 @@ export const registerAdmissionsTests = () => {
             { concurrency: "unbounded" },
           );
           const leaseOwner = "database-test:rejections";
-          const claimed = yield* TxAdmissionsDB.claimBatch({
+          const claimed = yield* claimTxBatch({
             limit: 2,
             leaseOwner,
             leaseDurationMs: 30_000,
@@ -2122,7 +2122,7 @@ export const registerAdmissionsTests = () => {
             }));
             yield* Effect.all(
               inputs.map((input) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   ...input,
                   submitSource: "native",
                 }),
@@ -2131,12 +2131,12 @@ export const registerAdmissionsTests = () => {
             );
             const [left, right] = yield* Effect.all(
               [
-                TxAdmissionsDB.claimBatch({
+                claimTxBatch({
                   limit: 4,
                   leaseOwner: "parallel-loop:left",
                   leaseDurationMs: 30_000,
                 }),
-                TxAdmissionsDB.claimBatch({
+                claimTxBatch({
                   limit: 4,
                   leaseOwner: "parallel-loop:right",
                   leaseDurationMs: 30_000,
@@ -2171,7 +2171,7 @@ export const registerAdmissionsTests = () => {
               ),
             }));
             for (const input of inputs) {
-              yield* TxAdmissionsDB.admit({
+              yield* admitTx({
                 ...input,
                 submitSource: "native",
               });
@@ -2233,7 +2233,7 @@ export const registerAdmissionsTests = () => {
               Effect.map((rows) => rows[0]?.synchronous_commit),
             );
           const txId = databaseTxHash("admission.local-sync-setting");
-          yield* TxAdmissionsDB.admit({
+          yield* admitTx({
             txId,
             txCanonicalCbor: databaseFixtureBytes(
               "admission.local-sync-setting",
@@ -2243,7 +2243,7 @@ export const registerAdmissionsTests = () => {
           });
           expect(yield* readSetting(sql)).toBe("on");
           expect(yield* readSetting(admissionSql)).toBe("on");
-          const claimed = yield* TxAdmissionsDB.claimBatch({
+          const claimed = yield* claimTxBatch({
             limit: 1,
             leaseOwner: "local-sync-setting",
             leaseDurationMs: 30_000,
@@ -2267,7 +2267,7 @@ export const registerAdmissionsTests = () => {
             ];
             yield* Effect.all(
               txIds.map((txId) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   txId,
                   txCanonicalCbor: databaseFixtureBytes(
                     `admission.arrival-tie-${txId.toString("hex")}`,
@@ -2280,7 +2280,7 @@ export const registerAdmissionsTests = () => {
             );
             const sql = yield* SqlClient.SqlClient;
             yield* sql`UPDATE tx_admissions SET arrival_seq = 7`;
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 3,
               leaseOwner: "arrival-tie",
               leaseDurationMs: 30_000,
@@ -2319,13 +2319,13 @@ export const registerAdmissionsTests = () => {
           Effect.gen(function* () {
             const txId = databaseTxHash("admission.worker-crash");
             const txCanonicalCbor = makeNativeSubmitTx().txCanonicalCbor;
-            yield* TxAdmissionsDB.admit({
+            yield* admitTx({
               txId,
               txCanonicalCbor,
               submitSource: "native",
             });
             const leaseOwner = "worker-crash:lease";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2352,7 +2352,7 @@ export const registerAdmissionsTests = () => {
             expect(recovered?.lease_expires_at).toBeNull();
 
             const retryLeaseOwner = "worker-crash:retry";
-            const retryClaim = yield* TxAdmissionsDB.claimBatch({
+            const retryClaim = yield* claimTxBatch({
               limit: 1,
               leaseOwner: retryLeaseOwner,
               leaseDurationMs: 30_000,
@@ -2434,13 +2434,13 @@ export const registerAdmissionsTests = () => {
               [LedgerUtils.Columns.OUTREF]: processed.spent[0]!,
             } satisfies LedgerUtils.Entry;
             yield* MempoolLedgerDB.insert([source]);
-            yield* TxAdmissionsDB.admit({
+            yield* admitTx({
               txId: tx.txId,
               txCanonicalCbor: tx.txCanonicalCbor,
               submitSource: "native",
             });
             const leaseOwner = "write-behind-crash";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2562,7 +2562,7 @@ export const registerAdmissionsTests = () => {
             ];
             yield* Effect.all(
               inputs.map(({ txId, txCanonicalCbor }) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   txId,
                   txCanonicalCbor,
                   submitSource: "native",
@@ -2571,7 +2571,7 @@ export const registerAdmissionsTests = () => {
               { concurrency: "unbounded", discard: true },
             );
             const leaseOwner = "database-test:array-deposit-accept";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: inputs.length,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2672,7 +2672,7 @@ export const registerAdmissionsTests = () => {
             ];
             yield* Effect.all(
               inputs.map(({ txId, txCanonicalCbor }) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   txId,
                   txCanonicalCbor,
                   submitSource: "native",
@@ -2681,7 +2681,7 @@ export const registerAdmissionsTests = () => {
               { concurrency: "unbounded", discard: true },
             );
             const leaseOwner = "database-test:array-deposit-rollback";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: inputs.length,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2764,7 +2764,7 @@ export const registerAdmissionsTests = () => {
             ];
             yield* Effect.all(
               inputs.map((input) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   ...input,
                   submitSource: "native",
                 }),
@@ -2772,7 +2772,7 @@ export const registerAdmissionsTests = () => {
               { concurrency: "unbounded" },
             );
             const leaseOwner = "database-test:rejection-mismatch";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 2,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2816,13 +2816,13 @@ export const registerAdmissionsTests = () => {
           Effect.gen(function* () {
             const txId = databaseTxHash("admission.accept-fallback-inline");
             const txCanonicalCbor = makeNativeSubmitTx().txCanonicalCbor;
-            yield* TxAdmissionsDB.admit({
+            yield* admitTx({
               txId,
               txCanonicalCbor,
               submitSource: "native",
             });
             const leaseOwner = "database-test:accept-fallback-inline";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2866,13 +2866,13 @@ export const registerAdmissionsTests = () => {
               "admission.accept-missing-payload",
               64,
             );
-            yield* TxAdmissionsDB.admit({
+            yield* admitTx({
               txId,
               txCanonicalCbor,
               submitSource: "native",
             });
             const leaseOwner = "database-test:accept-missing-payload";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 1,
               leaseOwner,
               leaseDurationMs: 30_000,
@@ -2932,7 +2932,7 @@ export const registerAdmissionsTests = () => {
             ];
             yield* Effect.all(
               inputs.map((input) =>
-                TxAdmissionsDB.admit({
+                admitTx({
                   ...input,
                   submitSource: "native",
                 }),
@@ -2941,7 +2941,7 @@ export const registerAdmissionsTests = () => {
             );
             yield* MempoolLedgerDB.insert([ledgerEntry1, ledgerEntry2]);
             const leaseOwner = "database-test:accept-mismatch";
-            const claimed = yield* TxAdmissionsDB.claimBatch({
+            const claimed = yield* claimTxBatch({
               limit: 2,
               leaseOwner,
               leaseDurationMs: 30_000,

@@ -85,12 +85,6 @@ const followerViewWait = Effect.gen(function* () {
   return { reasons, failures } satisfies FollowerViewWait;
 });
 
-/** What startup still waits on, or none once the driver published a view. */
-export const followerViewStartupReasons = Effect.map(
-  followerViewWait,
-  (wait) => wait.reasons,
-);
-
 /**
  * Waits until the driver has published a view, reporting each change of
  * what it waits on through `report` (startup's `/readyz` stage). Fails on a

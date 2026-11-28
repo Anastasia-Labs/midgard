@@ -109,12 +109,6 @@ export const unjournaledSubmission = (
   workflowKey: string,
 ): SubmissionIntent => ({ kind: "unjournaled", reason, workflowKey });
 
-/** A short label for logs. */
-export const intentLabel = (intent: SubmissionIntent): string =>
-  intent.kind === "journaled"
-    ? `${intent.family} ${intent.workflowKey}`
-    : `unjournaled (${intent.reason}) ${intent.workflowKey}`;
-
 export type RecordOutcome =
   | Readonly<{ kind: "recorded" | "already_recorded" }>
   | Readonly<{ kind: "unjournaled"; reason: UnjournaledReason }>;

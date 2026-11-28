@@ -1,27 +1,6 @@
-import "node:fs/promises";
-import "node:path";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/deployment";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/phas-membership.js";
-import "../src/transactions/initialization.fetch-protocol-deployment-status.js";
-import "../src/transactions/initialization.derive-operator-da-params.js";
-import "../src/transactions/reference-scripts.js";
-import "../src/transactions/register-active-operator.activate-registered-operator-program.js";
-import "../src/transactions/script-reward-registration.js";
-import "../src/transactions/utils.await-submitted-transaction-confirmation.js";
 import "./helpers/mainnet-protocol-parameters.js";
 import "./helpers/real-midgard-contracts.js";
 import "./initialization-emulator.init-emulator-lucid.js";
-
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -40,7 +19,6 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
-import { loadRealBlueprintSha256 } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { fetchProtocolDeploymentStatus } from "../src/transactions/initialization.fetch-protocol-deployment-status.js";
 import { verifyNodeRuntimeReferenceScriptsProgram } from "../src/transactions/reference-scripts.js";
 import {
@@ -300,14 +278,8 @@ describe("initialization emulator", () => {
   });
 
   it("deploys the canonical real protocol roots atomically", async () => {
-    const {
-      lucid,
-      referenceScriptsLucid,
-      nonceUtxo,
-      contracts,
-      signed,
-      acceptedFrames,
-    } = await signAtomicInitialization();
+    const { lucid, referenceScriptsLucid, nonceUtxo, contracts, signed } =
+      await signAtomicInitialization();
     expect(await lucid.utxosByOutRef([nonceUtxo])).toHaveLength(1);
     const body = CML.Transaction.from_cbor_hex(signed.toCBOR()).body();
     const validFrom = body.validity_interval_start()!;
@@ -437,33 +409,6 @@ describe("initialization emulator", () => {
     expect(runtimeReferenceScriptNames).toContain(
       "membership proof withdrawal",
     );
-    const blueprintSha256 = await Effect.runPromise(loadRealBlueprintSha256());
-    const evidenceDirectory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-    if (evidenceDirectory !== undefined) {
-      await mkdir(evidenceDirectory, { recursive: true });
-      await writeFile(
-        join(evidenceDirectory, "node-atomic-history-bootstrap.json"),
-        JSON.stringify(
-          {
-            blueprintSha256,
-            protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-            recipes: Object.values(
-              SDKUsers.requireEventHistoryContracts(contracts),
-            ).map(({ recipe }) => recipe),
-            initializationTxHash: txHash,
-            records: [...acceptedFrames].map(
-              ([transactionId, transactionCbor]) => ({
-                transactionId,
-                transactionCbor,
-              }),
-            ),
-          },
-          (_key, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-          2,
-        ),
-      );
-    }
   });
 
   it("initializes state_queue when all real protocol roots are minted atomically", async () => {

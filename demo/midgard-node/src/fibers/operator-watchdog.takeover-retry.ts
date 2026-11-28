@@ -47,10 +47,6 @@ const SOURCE = "operator_watchdog_takeover";
 /** Takeovers failed in a row since the last one landed or fell idle. */
 let consecutiveFailures = 0;
 
-export const resetTakeoverFailuresForTests = (): void => {
-  consecutiveFailures = 0;
-};
-
 /**
  * Records one failed takeover at L1 time `nowMs` and answers when to retry
  * it. Raises the readiness reason once the failures in a row reach

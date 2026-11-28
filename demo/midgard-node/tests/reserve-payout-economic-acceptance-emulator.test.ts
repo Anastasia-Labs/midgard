@@ -1,12 +1,4 @@
 import "./helpers/follower-emulator-installed.js";
-import "node:fs";
-import "node:path";
-import "node:util";
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/uplc";
-import "vitest";
-import "../src/services/history-commit-window.js";
 import "./deposit-flow-emulator-shared.js";
 import "./helpers/production-lifecycle.js";
 import "./helpers/redeemer-inspection.js";

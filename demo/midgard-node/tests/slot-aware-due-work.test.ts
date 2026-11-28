@@ -25,14 +25,6 @@ const entry: SlotAwareDueWork = {
 };
 
 describe("slot-aware due-work registry", () => {
-  it("exposes only owner-backed due-work kinds", () => {
-    expect(Object.keys(DEFERRABLE_SUBMIT_TIMING_OWNERS).sort()).toEqual([
-      "commit_scheduler_refresh",
-      "merge_submit_validity",
-      "operator_watchdog",
-    ]);
-  });
-
   it("skips before due slot and wakes at due slot", () => {
     const registry = createSlotAwareDueWorkRegistry();
     registry.register(entry);

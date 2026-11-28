@@ -37,7 +37,6 @@ export {
   type OutsideValidityIntervalDetails,
   parseOutsideValidityIntervalDetails,
   resolveEarlyValidityRetry,
-  resolveEarlyValidityRetryDelayMs,
   type SignedTxValidityInterval,
 } from "./utils.parse-structured-outside-validity-interval-details.js";
 export {

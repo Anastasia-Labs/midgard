@@ -1,11 +1,5 @@
 import { Context, Data, Effect, Layer, pipe, type Scope } from "effect";
 
-import {
-  DepositsDB,
-  ForcedTransactionsDB,
-  WithdrawalsDB,
-} from "../database/index.js";
-import { DatabaseError } from "../database/utils/common.js";
 import { ConfigError, NodeConfig } from "../services/config.make-config.js";
 import { Database, DatabaseInitializationError } from "../services/database.js";
 import {
@@ -97,31 +91,3 @@ export const followerCommitLucidFactory: Effect.Effect<
   never,
   Scope.Scope | MidgardContracts | ContractDeploymentIdentity
 > = scopedCommitLucidFactory(FollowerLucidLive);
-
-type PendingUserEventCounts = {
-  readonly deposits: number;
-  readonly forcedTransactions: number;
-  readonly withdrawals: number;
-};
-
-export const pendingUserEventCountsUpTo = (
-  effectiveEndTime: Date,
-): Effect.Effect<PendingUserEventCounts, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const [depositEntries, forcedTransactionEntries, withdrawalEntries] =
-      yield* Effect.all(
-        [
-          DepositsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime),
-          ForcedTransactionsDB.retrievePendingHeaderEntriesUpTo(
-            effectiveEndTime,
-          ),
-          WithdrawalsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime),
-        ],
-        { concurrency: "unbounded" },
-      );
-    return {
-      deposits: depositEntries.length,
-      forcedTransactions: forcedTransactionEntries.length,
-      withdrawals: withdrawalEntries.length,
-    };
-  });

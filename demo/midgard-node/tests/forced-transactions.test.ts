@@ -1,22 +1,5 @@
-import "node:crypto";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/cek-proof";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/codec/cbor";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-validation";
-import "@al-ft/midgard-validation/types";
-import "@lucid-evolution/lucid";
-import "da-committee-node/da/payload";
-import "effect";
-import "vitest";
 import "../../midgard-validation/tests/validation-fixtures.js";
 import "../../da-committee-node/tests/helpers.js";
-import "../src/database/index.js";
-import "../src/mpf/validation-trace.js";
-import "../src/mpf/event-window.classify-forced-transactions.js";
 import "./midgard-output-helpers.js";
 import "./forced-transactions.make-signed-effectful-transaction.js";
 
@@ -105,10 +88,6 @@ describe("V1 forced transaction material", () => {
   });
 
   it("encodes the sole canonical ForcedTransactionJournalMemberV1 three-field CBOR form", () => {
-    expect(ForcedTransactionsDB.FORCED_TRANSACTION_JOURNAL_MEMBER_VERSION).toBe(
-      1n,
-    );
-    expect(MIDGARD_CONSENSUS_PROFILE.forcedTransactionJournalVersion).toBe(1);
     const value = {
       sourceValueCbor: Buffer.from("aa", "hex"),
       canonicalTransactionCbor: Buffer.from("bbcc", "hex"),

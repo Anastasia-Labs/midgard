@@ -14,10 +14,7 @@ import {
   parseEventId,
   resolveWalletSeedPhrase,
 } from "../src/commands/command-utils.js";
-import {
-  parseCardanoDatum,
-  parseCardanoDatumCbor,
-} from "../src/commands/withdrawal-utils.js";
+import { parseCardanoDatumCbor } from "../src/commands/withdrawal-utils.js";
 import { assetsToValue } from "../src/transactions/reserve-payout.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
@@ -153,11 +150,12 @@ describe("withdrawal CLI parsers", () => {
     expect(
       plutusConstrFieldCbor(parseCardanoDatumCbor(duplicatePairs), [0]),
     ).toBe(duplicatePairs);
-    expect(parseCardanoDatum(undefined)).toEqual("NoDatum");
-    expect(parseCardanoDatum("   ")).toEqual("NoDatum");
-    const datum = parseCardanoDatum("d87980");
-    expect(datum).toHaveProperty("InlineDatum");
-    expect(() => parseCardanoDatum("d8798")).toThrow(
+    const parseDatum = (value: string | undefined) =>
+      Data.from(parseCardanoDatumCbor(value), SDK.CardanoDatum);
+    expect(parseDatum(undefined)).toEqual("NoDatum");
+    expect(parseDatum("   ")).toEqual("NoDatum");
+    expect(parseDatum("d87980")).toHaveProperty("InlineDatum");
+    expect(() => parseCardanoDatumCbor("d8798")).toThrow(
       "datum must be an even-length hex string",
     );
   });

@@ -123,6 +123,11 @@ it("real driver epochs cross the compiled planning notifier and dispatcher lossl
             data: {
               availableConfirmedBlock: "",
               currentBlockStartTimeMs: 100,
+              forcedValidationSlotConfig: {
+                zeroTime: 0,
+                zeroSlot: 0,
+                slotLength: 1_000,
+              },
               ledgerStoreLeaseOwner:
                 "commit:12345678-1234-4123-8123-123456789abc",
               mempoolTxsCountSoFar: 0,

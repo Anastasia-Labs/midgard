@@ -1,22 +1,8 @@
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/da-libp2p-identity";
-import "@al-ft/midgard-core/da-stream-codec";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-sdk/core";
-import "node:fs/promises";
-import "node:net";
-import "node:os";
-import "node:path";
-import "node:url";
-import "vitest";
-import "../src/da/libp2p-producer.js";
-import "../src/database/index.js";
 import "./da-payload-libp2p-producer.manifest-fixture.js";
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import {
@@ -37,7 +23,6 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import { describe, expect, it } from "vitest";
 
-import { readSourceFacets } from "../../../scripts/lib/source-facets.mjs";
 import {
   assertDaEnvelopeCapabilityQuorum,
   closeDaLibp2pPublicationTransport,
@@ -822,17 +807,5 @@ describe("DA payload libp2p producer publication", () => {
         testCase.error,
       );
     }
-  });
-
-  it("keeps DA payload bytes out of the production HTTP router", async () => {
-    const routerPath = fileURLToPath(
-      new URL("../src/commands/http/", import.meta.url),
-    );
-    const routerSource = readSourceFacets(routerPath);
-
-    expect(routerSource).not.toContain("/da/payload");
-    expect(routerSource).toContain("healthz");
-    expect(routerSource).toContain("readyz");
-    expect(routerSource).toContain("submit");
   });
 });

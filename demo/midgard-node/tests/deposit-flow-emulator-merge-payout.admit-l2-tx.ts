@@ -14,6 +14,7 @@ import {
 } from "./deposit-flow-emulator-shared.js";
 import { settleAdmissions } from "./helpers/emulator-l2-transfer.js";
 import type { ProductionLifecycle } from "./helpers/production-lifecycle.js";
+import { admitTx } from "./helpers/tx-admissions.js";
 
 const describeReconciliation = (report: ReconciliationReport): string =>
   report.checks
@@ -60,7 +61,7 @@ export const admitL2Tx = async (
   built: { readonly txId: Buffer; readonly txCbor: Buffer },
 ) => {
   const admitted = await h.runWithoutSynchronizing(
-    TxAdmissionsDB.admit({
+    admitTx({
       txId: built.txId,
       txCanonicalCbor: built.txCbor,
       submitSource: "native",

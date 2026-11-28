@@ -125,28 +125,6 @@ export const readAdmissionBacklogSize: Effect.Effect<
   return { rows: stateValue(state), bytes: stateBytes(state) };
 });
 
-export const readAdmissionBacklogGauge: Effect.Effect<bigint, never, Globals> =
-  Effect.map(readAdmissionBacklogSize, (size) => size.rows);
-
-/** Counts one row of `bytes` that some path admitted without a reservation. */
-export const noteLocalAdmit = (
-  bytes: number,
-): Effect.Effect<void, never, Globals> =>
-  Effect.gen(function* () {
-    const globals = yield* Globals;
-    const state = MutableRef.updateAndGet(
-      globals.ADMISSION_BACKLOG_GAUGE,
-      (current) => ({
-        ...current,
-        ADMISSION_BACKLOG_LOCAL_DELTA:
-          current.ADMISSION_BACKLOG_LOCAL_DELTA + 1n,
-        ADMISSION_BACKLOG_BYTES_LOCAL_DELTA:
-          current.ADMISSION_BACKLOG_BYTES_LOCAL_DELTA + BigInt(bytes),
-      }),
-    );
-    yield* reportGaugeMetrics(state);
-  });
-
 /**
  * Checks both process-local caps and reserves one row of `bytes`, in one
  * synchronous step: no other admission can read the gauge between the check
@@ -222,51 +200,6 @@ export const settleAdmissionBacklogSlot = (
   });
 };
 
-/** `tryReserveAdmissionBacklogSlot` on the node's gauge. */
-export const reserveAdmissionBacklogSlot = (
-  request: AdmissionBacklogLimits & { readonly bytes: number },
-): Effect.Effect<AdmissionBacklogReservation, never, Globals> =>
-  Effect.map(Globals, (globals) =>
-    tryReserveAdmissionBacklogSlot(globals.ADMISSION_BACKLOG_GAUGE, request),
-  );
-
-const finishAdmissionBacklogReservation = (
-  slot: AdmissionBacklogSlot,
-  written: boolean,
-): Effect.Effect<void, never, Globals> =>
-  Effect.flatMap(Globals, (globals) =>
-    Effect.sync(() =>
-      settleAdmissionBacklogSlot(
-        globals.ADMISSION_BACKLOG_GAUGE,
-        slot,
-        written,
-      ),
-    ),
-  );
-
-/** The reserved row was written: it now counts until the next refresh. */
-export const commitAdmissionBacklogSlot = (
-  slot: AdmissionBacklogSlot,
-): Effect.Effect<void, never, Globals> =>
-  finishAdmissionBacklogReservation(slot, true);
-
-/** The reserved row was not written (a duplicate or a refusal). */
-export const releaseAdmissionBacklogSlot = (
-  slot: AdmissionBacklogSlot,
-): Effect.Effect<void, never, Globals> =>
-  finishAdmissionBacklogReservation(slot, false);
-
-export const admissionFailureDefinitelyDidNotInsert = (
-  failure:
-    | { readonly _tag: string; readonly mayHaveCommitted?: boolean }
-    | undefined,
-): boolean =>
-  failure?._tag === "TxAdmissionConflictError" ||
-  failure?._tag === "AdmissionWriterFullError" ||
-  failure?._tag === "AdmissionWriterStalledError" ||
-  (failure?._tag === "AdmissionWriterShutdownError" &&
-    failure.mayHaveCommitted === false);
-
 export const refreshAdmissionBacklogGauge: Effect.Effect<
   void,
   DatabaseError,
@@ -300,7 +233,7 @@ export const refreshAdmissionBacklogGauge: Effect.Effect<
 /**
  * The startup's first refresh of the gauge (`refresh`, by default
  * `refreshAdmissionBacklogGauge`). It blocks the startup: the gauge is the
- * base admission's backlog caps (`reserveAdmissionBacklogSlot`) count
+ * base admission's backlog caps (`tryReserveAdmissionBacklogSlot`) count
  * from, so serving before it was read would admit past
  * `MAX_DURABLE_ADMISSION_BACKLOG` or `MAX_DURABLE_ADMISSION_BACKLOG_BYTES`. A connection-class failure
  * (`isConnectionClassError`) is waited out under the database budget, the

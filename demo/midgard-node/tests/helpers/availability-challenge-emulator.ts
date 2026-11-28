@@ -1,16 +1,3 @@
-import "node:fs";
-import "node:path";
-import "@al-ft/midgard-core/deployment-profile";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-test-support/hex";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/scalus-uplc";
-import "@lucid-evolution/uplc";
-import "@noble/hashes/blake2.js";
-import "effect";
-import "vitest";
 import "./availability-challenge.js";
 import "./mainnet-protocol-parameters.js";
 import "./real-midgard-contracts.js";

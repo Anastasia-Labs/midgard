@@ -1,14 +1,16 @@
 import { Deferred, Duration, Effect, Fiber, Option, Ref } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
-import { runL1ProviderPreflight } from "../src/commands/l1-provider-preflight.js";
 import {
   l1ProviderEvidenceIsFresh,
   l1ProviderReadinessEvidenceIsFresh,
-  resolveL1ProviderReadinessSnapshot,
   runBoundedDirectL1ProviderPreflight,
+} from "../src/commands/http/l1-provider-evidence.js";
+import {
+  resolveL1ProviderReadinessSnapshot,
   runExactGatedDirectL1ProviderProbe,
-} from "../src/commands/listen-router.js";
+} from "../src/commands/http/l1-provider-probe.js";
+import { runL1ProviderPreflight } from "../src/commands/l1-provider-preflight.js";
 import { withScheduledMergeControlPlaneWait } from "../src/fibers/merge.js";
 import { makeAwaitedWorkerTerminator } from "../src/fibers/worker-lifecycle.js";
 import { runCombinedL1ReadinessProbe } from "../src/l1-provider-readiness-probe.js";
