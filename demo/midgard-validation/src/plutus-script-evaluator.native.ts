@@ -27,6 +27,9 @@ type UplcBuildInfo = {
 };
 
 const loadedByPath = new Map<string, MidgardUplcEvalProgram>();
+const UNLOADED = Symbol("unloaded");
+let cachedDefaultAddon: MidgardUplcEvalProgram | undefined | typeof UNLOADED =
+  UNLOADED;
 
 // Supports both ESM (`import.meta.url`) and CJS (`__filename` from tsup `--format cjs`).
 const moduleLocation = (): {
@@ -40,9 +43,11 @@ const moduleLocation = (): {
   return { dir: dirname(filePath), requireBase: filePath };
 };
 
-const defaultAddonCandidates = (): readonly string[] => [
+const MODULE_LOCATION = moduleLocation();
+
+const DEFAULT_ADDON_CANDIDATES: readonly string[] = [
   resolve(
-    moduleLocation().dir,
+    MODULE_LOCATION.dir,
     "../native/uplc-evaluator/target/release/midgard-uplc-evaluator.node",
   ),
   "/app/native/midgard-uplc-evaluator.node",
@@ -85,7 +90,7 @@ const loadAddonAt = (addonPath: string): MidgardUplcEvalProgram => {
   if (cached !== undefined) return cached;
   let loaded: unknown;
   try {
-    const require = createRequire(moduleLocation().requireBase);
+    const require = createRequire(MODULE_LOCATION.requireBase);
     loaded = require(addonPath);
   } catch (cause) {
     throw new MidgardUplcCapabilityError(
@@ -121,11 +126,14 @@ export const tryLoadNativeUplcEvaluator = ():
     }
     return loadAddonAt(explicitPath);
   }
-  for (const candidate of defaultAddonCandidates()) {
+  if (cachedDefaultAddon !== UNLOADED) return cachedDefaultAddon;
+  for (const candidate of DEFAULT_ADDON_CANDIDATES) {
     if (existsSync(candidate)) {
-      return loadAddonAt(candidate);
+      cachedDefaultAddon = loadAddonAt(candidate);
+      return cachedDefaultAddon;
     }
   }
+  cachedDefaultAddon = undefined;
   return undefined;
 };
 

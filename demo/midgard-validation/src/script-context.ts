@@ -296,19 +296,52 @@ const baseTxInfoData = (
     none(),
   ]);
 
+// `ScriptContext` is always `Constr 0 [txInfo, redeemer, scriptInfo]`. In
+// Midgard's canonical CEK CBOR encoding, Constr 0 with non-empty fields is
+// `0xd8 0x79 0x9f <field0> <field1> <field2> 0xff`. Memoizing the encoded
+// `txInfo` and spend datum lookup per immutable `ScriptContextView` avoids
+// O(N^2) scans and redundant `TxInfo` serialization across multi-redeemer
+// transactions while producing byte-for-byte identical CBOR.
+const SCRIPT_CONTEXT_OPEN = Buffer.from([0xd8, 0x79, 0x9f]);
+const SCRIPT_CONTEXT_CLOSE = Buffer.from([0xff]);
+
+type CachedView = {
+  plutusV3TxInfoCbor?: Buffer;
+  midgardTxInfoCbor?: Buffer;
+  spendDatumByOutRef?: Map<string, DataConstr>;
+};
+
+const cachedViews = new WeakMap<ScriptContextView, CachedView>();
+
+const getViewCache = (view: ScriptContextView): CachedView => {
+  let entry = cachedViews.get(view);
+  if (entry === undefined) {
+    entry = {};
+    cachedViews.set(view, entry);
+  }
+  return entry;
+};
+
 const spendDatumData = (
   view: ScriptContextView,
   purpose: Extract<MidgardScriptPurpose, { readonly kind: "spend" }>,
 ): DataConstr => {
-  const input = view.inputs.find(
-    (candidateInput) => candidateInput.outRefHex === purpose.outRefHex,
-  );
-  const datum = input?.output.datum;
-  if (datum === undefined) {
-    return none();
+  const cache = getViewCache(view);
+  let byOutRef = cache.spendDatumByOutRef;
+  if (byOutRef === undefined) {
+    byOutRef = new Map<string, DataConstr>();
+    for (const input of view.inputs) {
+      const datum = input.output.datum;
+      byOutRef.set(
+        input.outRefHex,
+        datum === undefined
+          ? none()
+          : some(plutusDataFromCborIterative(datum.cbor)),
+      );
+    }
+    cache.spendDatumByOutRef = byOutRef;
   }
-
-  return some(plutusDataFromCborIterative(datum.cbor));
+  return byOutRef.get(purpose.outRefHex) ?? none();
 };
 
 const cardanoScriptInfoData = (
@@ -383,72 +416,18 @@ export const buildMidgardScriptContext = (
     fixedShapeData(midgardScriptPurposeData(purpose)),
   ]);
 
-// `ScriptContext` is always `Constr 0 [txInfo, redeemer, scriptInfo]`. In
-// Midgard's canonical CEK CBOR encoding, Constr 0 with non-empty fields is
-// `0xd8 0x79 0x9f <field0> <field1> <field2> 0xff`. Memoizing the encoded
-// `txInfo` and spend datum lookup per immutable `ScriptContextView` avoids
-// rebuilding and re-serializing `TxInfo` once per script in multi-redeemer
-// transactions while producing byte-for-byte identical CBOR.
-const SCRIPT_CONTEXT_OPEN = Buffer.from([0xd8, 0x79, 0x9f]);
-const SCRIPT_CONTEXT_CLOSE = Buffer.from([0xff]);
-
-type CachedViewCbor = {
-  plutusV3TxInfoCbor?: Buffer;
-  midgardTxInfoCbor?: Buffer;
-  spendDatumByOutRef?: Map<string, DataConstr>;
-};
-
-const cachedViewCbor = new WeakMap<ScriptContextView, CachedViewCbor>();
-
-const getViewCache = (view: ScriptContextView): CachedViewCbor => {
-  let entry = cachedViewCbor.get(view);
-  if (entry === undefined) {
-    entry = {};
-    cachedViewCbor.set(view, entry);
-  }
-  return entry;
-};
-
-const cachedSpendDatumData = (
-  view: ScriptContextView,
-  outRefHex: string,
-): DataConstr => {
-  const cache = getViewCache(view);
-  let byOutRef = cache.spendDatumByOutRef;
-  if (byOutRef === undefined) {
-    byOutRef = new Map<string, DataConstr>();
-    for (const input of view.inputs) {
-      const datum = input.output.datum;
-      byOutRef.set(
-        input.outRefHex,
-        datum === undefined
-          ? none()
-          : some(plutusDataFromCborIterative(datum.cbor)),
-      );
-    }
-    cache.spendDatumByOutRef = byOutRef;
-  }
-  return byOutRef.get(outRefHex) ?? none();
-};
-
-const cachedCardanoScriptInfoData = (
-  view: ScriptContextView,
-  purpose: MidgardScriptPurpose,
-): DataConstr => {
-  switch (purpose.kind) {
-    case "mint":
-      return constr(0, [bytes(purpose.policyId)]);
-    case "spend":
-      return constr(1, [
-        fixedShapeData(txOutRefData(purpose.outRefHex)),
-        cachedSpendDatumData(view, purpose.outRefHex),
-      ]);
-    case "observe":
-      return constr(2, [constr(1, [bytes(purpose.scriptHash)])]);
-    case "receive":
-      throw new Error("Receiving scripts require MidgardV1 context");
-  }
-};
+const wrapScriptContextCbor = (
+  txInfoCbor: Buffer,
+  redeemer: MidgardLedgerRedeemer,
+  scriptInfo: Data,
+): Buffer =>
+  Buffer.concat([
+    SCRIPT_CONTEXT_OPEN,
+    txInfoCbor,
+    encodeMidgardCekPlutusData(redeemerData(redeemer)),
+    encodeMidgardCekPlutusData(scriptInfo),
+    SCRIPT_CONTEXT_CLOSE,
+  ]);
 
 export const encodePlutusV3ScriptContextCbor = (
   view: ScriptContextView,
@@ -459,13 +438,11 @@ export const encodePlutusV3ScriptContextCbor = (
   cache.plutusV3TxInfoCbor ??= encodeMidgardCekPlutusData(
     baseTxInfoData(view, cardanoScriptPurposeDataOrUndefined),
   );
-  return Buffer.concat([
-    SCRIPT_CONTEXT_OPEN,
+  return wrapScriptContextCbor(
     cache.plutusV3TxInfoCbor,
-    encodeMidgardCekPlutusData(redeemerData(redeemer)),
-    encodeMidgardCekPlutusData(cachedCardanoScriptInfoData(view, purpose)),
-    SCRIPT_CONTEXT_CLOSE,
-  ]);
+    redeemer,
+    cardanoScriptInfoData(view, purpose),
+  );
 };
 
 export const encodeMidgardScriptContextCbor = (
@@ -477,13 +454,9 @@ export const encodeMidgardScriptContextCbor = (
   cache.midgardTxInfoCbor ??= encodeMidgardCekPlutusData(
     midgardTxInfoData(view),
   );
-  return Buffer.concat([
-    SCRIPT_CONTEXT_OPEN,
+  return wrapScriptContextCbor(
     cache.midgardTxInfoCbor,
-    encodeMidgardCekPlutusData(redeemerData(redeemer)),
-    encodeMidgardCekPlutusData(
-      fixedShapeData(midgardScriptPurposeData(purpose)),
-    ),
-    SCRIPT_CONTEXT_CLOSE,
-  ]);
+    redeemer,
+    fixedShapeData(midgardScriptPurposeData(purpose)),
+  );
 };

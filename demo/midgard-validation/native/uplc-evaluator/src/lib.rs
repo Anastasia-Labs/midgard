@@ -135,9 +135,9 @@ pub struct EvalProgramResult {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn eval_program_core(
+fn eval_program_core<B: AsRef<[u8]>>(
     program_flat: &[u8],
-    args_cbor: &[&[u8]],
+    args_cbor: &[B],
     language: u8,
     protocol_major_version: u16,
     cost_model: &[i64],
@@ -168,11 +168,6 @@ fn eval_program_core(
         mem: i64::try_from(budget_mem).map_err(|_| "Memory budget out of range")?,
     };
 
-    let args = args_cbor
-        .iter()
-        .map(|arg| Data::decode_fragment(arg).map_err(|e| format!("Invalid Data argument: {e}")))
-        .collect::<Result<Vec<Data>, _>>()?;
-
     let program = with_program_cache(|cache| cache.program(program_flat))?;
 
     if !protocol::is_uplc_version_available(&language, protocol_major_version, program.version) {
@@ -182,9 +177,11 @@ fn eval_program_core(
         ));
     }
 
-    let program = args
-        .into_iter()
-        .fold(program, |program, arg| program.apply_data(arg));
+    let program = args_cbor.iter().try_fold(program, |program, arg| {
+        Data::decode_fragment(arg.as_ref())
+            .map(|data| program.apply_data(data))
+            .map_err(|e| format!("Invalid Data argument: {e}"))
+    })?;
 
     let costs = initialize_cost_model_with_protocol(&language, protocol_major_version, cost_model);
     let slippage = if strict_budget { 1 } else { LEDGER_SLIPPAGE };
@@ -255,12 +252,10 @@ pub fn eval_program_raw(
     let cpu_u64 = bigint_to_u64(budget_cpu, "CPU").map_err(napi::Error::from_reason)?;
     let mem_u64 = bigint_to_u64(budget_mem, "Memory").map_err(napi::Error::from_reason)?;
 
-    let arg_slices: Vec<&[u8]> = args_cbor.iter().map(|a| a.as_ref()).collect();
-
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         eval_program_core(
             program_flat.as_ref(),
-            &arg_slices,
+            &args_cbor,
             lang_u8,
             pv_u16,
             cost_model.as_ref(),
