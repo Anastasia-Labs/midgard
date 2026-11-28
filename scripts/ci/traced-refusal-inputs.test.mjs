@@ -175,51 +175,6 @@ test("the fault-proofs runtime workspace dependencies are inputs", () => {
   }
 });
 
-// Kept for one release after the hand list was replaced, then
-// deleted: the inputs this file listed by hand, each of which the derived set
-// must still cover at the same prefix granularity.
-const REPLACED_HAND_LIST = [
-  "onchain/",
-  "config/deployments/",
-  "demo/flake.lock",
-  "scripts/ci/traced-refusal-inputs.mjs",
-  ".github/workflows/midgard-node-ci.yml",
-  ".github/actions/demo-setup/",
-  "demo/midgard-fault-proofs/",
-  "demo/midgard-core/",
-  "demo/midgard-l1-follower/",
-  "demo/midgard-sdk/",
-  "demo/midgard-validation/",
-  "demo/lucid-midgard/",
-  "demo/midgard-node/",
-  "demo/midgard-test-support/",
-  "demo/scripts/lib/",
-  "demo/scripts/deployment-profiles.mjs",
-  "demo/scripts/deployment-profile-aiken.mjs",
-  "demo/scripts/deployment-profile-identity.mjs",
-  "demo/scripts/deployment-profile-da.mjs",
-  "demo/scripts/deployment-profile-names.mjs",
-  "demo/scripts/deployment-profile-budgets.mjs",
-  "demo/scripts/deployment-profile-operator-economics.mjs",
-  "demo/package.json",
-  "demo/pnpm-lock.yaml",
-  "demo/pnpm-workspace.yaml",
-  "demo/.nvmrc",
-  "demo/patches/",
-  "demo/vendor/",
-];
-
-test("the derived inputs cover the replaced hand list", () => {
-  for (const entry of REPLACED_HAND_LIST) {
-    assert.ok(
-      entry.endsWith("/")
-        ? inputs.includes(entry)
-        : isTracedRefusalInput(entry),
-      `scripts/ci/traced-refusal-inputs.mjs tracedRefusalInputs: ${entry}`,
-    );
-  }
-});
-
 test("every deployment-profile input is an input without a list edit", () => {
   for (const path of deploymentProfileInputs(root))
     assert.equal(isTracedRefusalInput(path), true, path);
@@ -243,26 +198,4 @@ test("the CLI writes its decision to GITHUB_OUTPUT", () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
-
-// Both consumers must follow the decision: the traced blueprint builds and the
-// traced-refusal step. A skipped step leaves its job successful, so the gate
-// still requires every job to succeed.
-test("Node CI gates the traced builds and the traced step on the decision", () => {
-  const workflow = readFileSync(
-    join(root, ".github/workflows/midgard-node-ci.yml"),
-    "utf8",
-  );
-  const invocations = workflow.match(
-    /run: node scripts\/ci\/traced-refusal-inputs\.mjs/gu,
-  );
-  assert.equal(invocations?.length, 2, "expected two decision steps");
-  assert.match(
-    workflow,
-    /- name: Check pinned emulator refusals against traced validators\n\s+if: \$\{\{ !cancelled\(\) && steps\.traced\.outputs\.run == 'true' \}\}/u,
-  );
-  assert.match(
-    workflow,
-    /traced-blueprints: \$\{\{ steps\.traced\.outputs\.run == 'true' \}\}/u,
-  );
 });

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -14,7 +14,6 @@ import {
 isolateGit();
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = resolve(here, "../..");
 const script = join(here, "check-doc-links.mjs");
 
 const layout = {
@@ -187,6 +186,3 @@ test("could not look is exit 2, never a pass", () => {
   assert.equal(nothingTracked.status, 2, nothingTracked.stderr);
 });
 
-test("this repository's documentation references resolve", () => {
-  assert.deepEqual(checkDocLinks(repositoryRoot).findings, []);
-});

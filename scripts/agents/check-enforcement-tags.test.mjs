@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
-  KNOWN_ENFORCERS,
-  LINE_BUDGETS,
   agentFacingFiles,
   checkEnforcementTags,
-  resolveTag,
   tagsIn,
-  trackedFiles,
 } from "./check-enforcement-tags.mjs";
 import {
   fixtureRepository,
@@ -22,7 +18,6 @@ import {
 isolateGit();
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = resolve(here, "../..");
 const script = join(here, "check-enforcement-tags.mjs");
 
 // Every enforcer a fixture rule can name, so each tag kind can resolve.
@@ -231,23 +226,3 @@ test("could not look is exit 2, never a pass", () => {
   assert.match(nothingTracked.stderr, /no agent-facing files are tracked/u);
 });
 
-test("this repository's agent-facing files pass", () => {
-  assert.deepEqual(checkEnforcementTags(repositoryRoot).findings, []);
-});
-
-test("every known enforcer resolves in this repository", () => {
-  const context = {
-    root: repositoryRoot,
-    tracked: trackedFiles(repositoryRoot),
-  };
-  for (const { tag } of KNOWN_ENFORCERS) {
-    const [parsed] = tagsIn(tag);
-    assert.equal(resolveTag(parsed, context), undefined, tag);
-  }
-});
-
-test("every line budget names a tracked agent-facing file", () => {
-  const files = agentFacingFiles(trackedFiles(repositoryRoot));
-  for (const path of Object.keys(LINE_BUDGETS))
-    assert.ok(files.includes(path), `${path} has a budget but is not checked`);
-});

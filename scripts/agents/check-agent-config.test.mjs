@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { symlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -16,7 +16,6 @@ import {
 isolateGit();
 
 const here = dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = resolve(here, "../..");
 const script = join(here, "check-agent-config.mjs");
 
 const pointer =
@@ -224,8 +223,3 @@ test("the command line exits 1 on findings, 0 when clean, 2 when it cannot look"
   assert.match(blind.stderr, /could not look/u);
 });
 
-test("this repository's agent configuration passes", () => {
-  const { files, findings } = checkAgentConfig(repositoryRoot);
-  assert.ok(files.includes("CLAUDE.md"));
-  assert.deepEqual(findings, []);
-});

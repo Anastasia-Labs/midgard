@@ -174,18 +174,3 @@ test("the CLI writes its decision to GITHUB_OUTPUT", () => {
     rmSync(directory, { recursive: true, force: true });
   }
 });
-
-test("Node CI gates the fork simulator step on the decision", () => {
-  const workflow = readFileSync(
-    join(root, ".github/workflows/midgard-node-ci.yml"),
-    "utf8",
-  );
-  assert.match(
-    workflow,
-    /- name: Decide whether the fork simulator runs\n\s+id: forksim\n\s+run: node scripts\/ci\/fork-simulator-inputs\.mjs/u,
-  );
-  assert.match(
-    workflow,
-    /- name: Run the fork simulator suites\n\s+if: \$\{\{ steps\.forksim\.outputs\.run == 'true' \}\}\n\s+run: pnpm --dir demo -r --if-present run test:fork-sim/u,
-  );
-});

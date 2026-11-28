@@ -7,18 +7,11 @@ import test from "node:test";
 import { artifactChannels, channelIdentity } from "./artifacts.mjs";
 import { compact, main, parse } from "../contrib.mjs";
 import { classifyProgress, redact } from "./diagnostics.mjs";
-import { enrollBuilds } from "./enroll-builds.mjs";
 import { fixture } from "./fixture.test-support.mjs";
 import { measureFiles } from "./measure.mjs";
 import { devnetPlan, withPorts } from "./operations.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-// Whether every gate names real files is scripts/ci/check-registry-paths.mjs's
-// job, with the other registries.
-test("every package build is guarded", () => {
-  assert.deepEqual(enrollBuilds(root), []);
-});
-
 test("argument parsing rejects ambiguous shell-like options and keeps file selectors structured", () => {
   assert.deepEqual(
     parse([

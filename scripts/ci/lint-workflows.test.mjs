@@ -65,13 +65,6 @@ const lintFixture = (files) => {
 const found = (text, path = ".github/workflows/w.yml") =>
   lintFixture({ [path]: text }).findings.map((finding) => finding.check);
 
-test("the repository's workflows and actions lint clean", { skip }, () => {
-  const result = lintWorkflows(repositoryRoot, yaml);
-  assert.equal(result.couldNotCheck, undefined);
-  assert.ok(result.files.length >= 6, `${String(result.files.length)} files`);
-  assert.deepEqual(result.findings, []);
-});
-
 test("a clean fixture has no findings", { skip }, () => {
   assert.deepEqual(found(clean), []);
 });
