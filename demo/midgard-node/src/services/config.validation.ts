@@ -25,6 +25,21 @@ export const resolveValidationWorkerPoolSize = (
   return configured;
 };
 
+export const resolveValidationG4BucketConcurrency = (
+  configured: number | undefined,
+  workerPoolSize: number,
+): number => {
+  if (configured === undefined) {
+    return Math.max(8, workerPoolSize);
+  }
+  if (!Number.isSafeInteger(configured) || configured <= 0) {
+    throw new Error(
+      "VALIDATION_G4_BUCKET_CONCURRENCY must be a positive safe integer",
+    );
+  }
+  return configured;
+};
+
 const feeCoefficient = (name: string) =>
   stringConfig(name, "0").pipe(Config.mapAttempt((value) => BigInt(value)));
 
@@ -46,9 +61,8 @@ export const validationConfig = Config.all({
     "VALIDATION_PHASE_A_CONCURRENCY",
     32,
   ),
-  VALIDATION_G4_BUCKET_CONCURRENCY: positiveSafeIntegerConfig(
-    "VALIDATION_G4_BUCKET_CONCURRENCY",
-    8,
+  VALIDATION_G4_BUCKET_CONCURRENCY: Config.option(
+    Config.integer("VALIDATION_G4_BUCKET_CONCURRENCY"),
   ),
   VALIDATION_STRICTNESS_PROFILE: stringConfig(
     "VALIDATION_STRICTNESS_PROFILE",
@@ -117,6 +131,12 @@ export const validationConfig = Config.all({
         "VALIDATION_RETRY_BACKOFF_MAX_MS must not be less than VALIDATION_RETRY_BACKOFF_BASE_MS",
       );
     }
-    return settings;
+    return {
+      ...settings,
+      VALIDATION_G4_BUCKET_CONCURRENCY: resolveValidationG4BucketConcurrency(
+        Option.getOrUndefined(settings.VALIDATION_G4_BUCKET_CONCURRENCY),
+        settings.VALIDATION_WORKER_POOL_SIZE,
+      ),
+    };
   }),
 );

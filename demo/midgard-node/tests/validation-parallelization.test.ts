@@ -28,7 +28,10 @@ import { describe, expect, it } from "vitest";
 
 import { sampleValidationQueueWaits } from "../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
 import { hasUnseenTxQueueWake } from "../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
-import { resolveValidationWorkerPoolSize } from "../src/services/config.validation.js";
+import {
+  resolveValidationG4BucketConcurrency,
+  resolveValidationWorkerPoolSize,
+} from "../src/services/config.validation.js";
 import { packPhaseAJob } from "../src/workers/utils/validation-pool.js";
 import {
   makeMidgardTxOutput,
@@ -187,6 +190,16 @@ describe("validation parallelization", () => {
     expect(resolveValidationWorkerPoolSize(3, 8)).toBe(3);
     expect(() => resolveValidationWorkerPoolSize(-1, 8)).toThrow(
       "non-negative safe integer",
+    );
+  });
+
+  it("scales default G4 bucket concurrency with the worker pool size", () => {
+    expect(resolveValidationG4BucketConcurrency(undefined, 30)).toBe(30);
+    expect(resolveValidationG4BucketConcurrency(undefined, 6)).toBe(8);
+    expect(resolveValidationG4BucketConcurrency(undefined, 0)).toBe(8);
+    expect(resolveValidationG4BucketConcurrency(4, 30)).toBe(4);
+    expect(() => resolveValidationG4BucketConcurrency(0, 30)).toThrow(
+      "positive safe integer",
     );
   });
 
