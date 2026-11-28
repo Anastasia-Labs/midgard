@@ -1,14 +1,3 @@
-import "node:fs";
-import "node:path";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-core/codec/native-tx-field-access";
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/index.js";
 import "./helpers/retained-da-boundary.js";
 import "./validation-fixtures.js";
 import "./validation-machine.semantic-resolver-definitions.js";

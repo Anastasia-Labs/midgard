@@ -1,8 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/native-tx-field-access";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/index.js";
 import "./tx-order.transaction-cbor.js";
 
 import {

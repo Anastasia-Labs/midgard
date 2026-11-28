@@ -9,14 +9,6 @@
  * the on-chain validator would see, so that is what these tests compare.
  */
 
-import "node:fs";
-import "node:path";
-import "node:url";
-import "@al-ft/midgard-test-support/hex";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/index.js";
 import "./scheduler-refresh.setup-scheduler-scene.js";
 import "./scheduler-refresh.scheduler-refresh-sdk-builder-on-the-lucid-emulator.js";
 import "./scheduler-refresh.scheduler-refresh-redeemer-callback-consistency.js";

@@ -1,6 +1,3 @@
-import "vitest";
-import "../src/index.js";
-import "../src/plutus-data-cbor.js";
 import "./consensus-validation.canonical.js";
 
 import { describe, expect, it } from "vitest";

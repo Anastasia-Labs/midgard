@@ -11,25 +11,11 @@ import { Data } from "@lucid-evolution/lucid";
 import { H32Schema } from "../common.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  FaultProofStepCancel,
-  FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   MidgardTxInputSchema,
-  NativeTxInclusionArgs,
-  NativeTxInclusionArgsSchema,
   NativeTxInclusionCarriageSchema,
 } from "./native.js";
-
-export const DoubleSpendTxInclusionArgsSchema = NativeTxInclusionArgsSchema;
-export type DoubleSpendTxInclusionArgs = NativeTxInclusionArgs;
-export const DoubleSpendTxInclusionArgs =
-  NativeTxInclusionArgs as unknown as DoubleSpendTxInclusionArgs;
-
-export const DoubleSpendStepCancelSchema = FaultProofStepCancelSchema;
-export type DoubleSpendStepCancel = FaultProofStepCancel;
-export const DoubleSpendStepCancel =
-  FaultProofStepCancel as unknown as DoubleSpendStepCancel;
 
 /**
  * Mirrors `midgard/fraud_proofs/double_spend/step_01.State`. The §2.5 anchor

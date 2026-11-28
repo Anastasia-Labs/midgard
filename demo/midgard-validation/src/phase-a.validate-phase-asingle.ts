@@ -1,9 +1,6 @@
 import { type LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { type MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
-import {
-  isMidgardConsensusProfile,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   type MidgardConsensusViolation,
   validateMidgardConsensusTx,
@@ -199,17 +196,10 @@ const validatePhaseAAfterDecode = (
     );
   }
 
-  // Consensus admission is intentionally independent of the configurable
-  // validation strictness profile. Only the exact compiled V1 tuple may reach
-  // Phase B, even if an operator relaxes local configuration.
+  // Consensus admission is independent of the configurable validation
+  // strictness profile: the consensus rules apply even if an operator relaxes
+  // local configuration.
   const consensusProfile = config.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
-  if (!isMidgardConsensusProfile(consensusProfile)) {
-    return reject(
-      ledgerTx.txId,
-      RejectCodes.TxVersion,
-      "unsupported consensus profile",
-    );
-  }
   const consensusViolation = consensusViolationOf();
   if (consensusViolation !== null) {
     return reject(

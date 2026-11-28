@@ -11,7 +11,10 @@ import {
   type CandidateDecision,
   type CandidateNode,
 } from "./candidate-graph.js";
-import { resolveCandidateInputs } from "./input-resolution.js";
+import {
+  resolveCandidateInputs,
+  type SpentOutRefs,
+} from "./input-resolution.js";
 import { reject } from "./rejection.js";
 import { runLocalScriptEvaluation } from "./script-evaluation.js";
 import { checkValueAndMint } from "./value-and-mint.js";
@@ -19,7 +22,7 @@ import { checkValueAndMint } from "./value-and-mint.js";
 export const validateCandidateAgainstState = (
   node: CandidateNode,
   stateValue: (outRefHex: string) => Buffer | undefined,
-  spentByAccepted: Set<string>,
+  spentByAccepted: SpentOutRefs,
   config: PhaseBConfig,
 ): Effect.Effect<CandidateDecision, Error> =>
   Effect.gen(function* () {

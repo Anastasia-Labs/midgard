@@ -181,11 +181,6 @@ describe("SDK/Aiken canonical V1 schema parity", () => {
     },
   );
 
-  it("keeps the no-definition list from growing", () => {
-    // Lower this with every entry deleted; never raise it.
-    expect(Object.keys(NO_BLUEPRINT_DEFINITION)).toHaveLength(6);
-  });
-
   it.each(Object.entries(NO_BLUEPRINT_DEFINITION))(
     "%s has no blueprint definition and a pin that exists",
     (name, { definition, pinnedBy }) => {

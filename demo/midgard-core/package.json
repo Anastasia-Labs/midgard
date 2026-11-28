@@ -275,12 +275,6 @@
       "import": "./dist/consensus-profile.js",
       "require": "./dist/consensus-profile.cjs"
     },
-    "./capability-parity": {
-      "midgard-source": "./src/capability-parity.ts",
-      "types": "./dist/capability-parity.d.ts",
-      "import": "./dist/capability-parity.js",
-      "require": "./dist/capability-parity.cjs"
-    },
     "./consensus-validation": {
       "midgard-source": "./src/consensus-validation.ts",
       "types": "./dist/consensus-validation.d.ts",
@@ -818,16 +812,6 @@
           "default": "./dist/consensus-profile.cjs"
         }
       },
-      "./capability-parity": {
-        "import": {
-          "types": "./dist/capability-parity.d.ts",
-          "default": "./dist/capability-parity.js"
-        },
-        "require": {
-          "types": "./dist/capability-parity.d.cts",
-          "default": "./dist/capability-parity.cjs"
-        }
-      },
       "./consensus-validation": {
         "import": {
           "types": "./dist/consensus-validation.d.ts",
@@ -1089,10 +1073,8 @@
             "src/assets.ts",
             "src/blake2b-224-trace.ts",
             "src/blake2b-256-trace.ts",
-            "src/bounded-blob.ts",
             "src/bounded-collection.ts",
             "src/bounded-item.ts",
-            "src/capability-parity.ts",
             "src/cek-proof.ts",
             "src/cek-semantic.ts",
             "src/cek-source-blob.ts",

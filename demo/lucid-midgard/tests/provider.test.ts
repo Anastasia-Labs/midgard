@@ -1,10 +1,3 @@
-import "@al-ft/midgard-core/cek-proof";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/index.js";
 import "./provider.protocol-info.js";
 
 import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";

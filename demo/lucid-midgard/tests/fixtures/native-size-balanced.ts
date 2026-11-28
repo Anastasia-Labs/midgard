@@ -32,8 +32,6 @@
  * Aiken goldens derived from it.
  */
 
-import "@al-ft/midgard-core/codec";
-import "@lucid-evolution/lucid";
 import "./native-tx-fixture-shape.js";
 import "./native-size-balanced.size-balanced-parameters.js";
 import "./native-size-balanced.build-size-balanced-native-tx-fixture.js";

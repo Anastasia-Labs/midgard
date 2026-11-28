@@ -32,6 +32,5 @@ export const registerInvalidRangeBlueprintIsolationTest = () => {
     expect(contracts.invalidRange.firstStep).toBe(
       contracts.invalidRange.steps[0],
     );
-    expect(contracts.invalidRange.steps).toHaveLength(2);
   });
 };

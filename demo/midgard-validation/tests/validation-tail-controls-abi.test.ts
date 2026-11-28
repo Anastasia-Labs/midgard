@@ -1,12 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/cbor";
-import "@al-ft/midgard-core/narrowing";
-import "@al-ft/midgard-test-support/hex";
-import "@lucid-evolution/lucid";
-import "@noble/hashes/blake2.js";
-import "vitest";
-import "../src/index.js";
-import "../src/validation-machine-data.js";
 import "./validation-tail-controls-abi.tail-auxiliary-vectors.js";
 import "./validation-tail-controls-abi.decode-exact-terminal-witness.js";
 

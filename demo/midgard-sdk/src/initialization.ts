@@ -8,7 +8,6 @@ import {
   credentialToAddress,
   Data,
   LucidEvolution,
-  makeReturn,
   scriptHashToCredential,
   toUnit,
   TxBuilder,
@@ -471,9 +470,3 @@ export const incompleteInitializationTxProgram = (
       params.referenceScripts.fraudProofCatalogueMinting,
     ]);
   });
-
-export const unsignedInitializationTx = (
-  lucid: LucidEvolution,
-  initParams: InitializationParams,
-): Promise<TxBuilder> =>
-  makeReturn(incompleteInitializationTxProgram(lucid, initParams)).unsafeRun();

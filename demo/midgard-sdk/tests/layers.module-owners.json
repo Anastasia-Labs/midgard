@@ -17,7 +17,6 @@
     "src/da-availability-state.ts",
     "src/deployment-manifest-validators.ts",
     "src/errors.ts",
-    "src/escape-hatch.ts",
     "src/fraud-proof/catalogue.ts",
     "src/fraud-proof/contracts/blueprint-applications.ts",
     "src/fraud-proof/contracts/blueprint.get-unapplied-script.ts",

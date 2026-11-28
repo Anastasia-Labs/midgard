@@ -17,15 +17,8 @@ it. The registry is executable: every literal file exists and every wildcard
 collects a nonempty set. These are synthetic/emulator engineering gates; each
 suite's assertions determine its coverage.
 
-Shared test support exports `chain-fixture`, `witness-fixture`,
-`recovery-scenarios` and `database-identity`. Read those exports before writing
-handmade chain points, serialization fixtures or cleanup identities.
-`ChainFixture` separates slot, height, ancestry, provider observation,
-confirmation count and recovery distance. `witnessFixture` accepts a typed
-value and its production encoder, validates encoding before the assertion and
-labels deliberate byte mutations. `RecoveryScenario` provides generation and
-resource-retention assertions; its adapter supplies authenticated finality.
-It is a reference fixture, not the production finality policy.
+Shared test support exports `database-identity`; read it before writing a
+cleanup identity.
 
 Node database cleanup uses the schema's table inventory, restores the schema's
 seed rows, attests the exact disposable shard and refuses uncatalogued public

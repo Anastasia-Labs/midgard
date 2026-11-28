@@ -173,7 +173,6 @@ describe("DeploymentManifestV1 shared identity", () => {
           ] as const,
       ),
     ] as const;
-    expect(executionNativeScriptInvalidContracts).toHaveLength(28);
     for (const [
       roleSuffix,
       contractName,

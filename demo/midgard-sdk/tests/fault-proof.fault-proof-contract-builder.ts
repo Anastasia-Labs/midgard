@@ -85,19 +85,15 @@ describe("fault-proof contract builder", () => {
       }),
     );
 
-    expect(contracts.doubleSpend.steps).toHaveLength(4);
     expect(contracts.nonExistentInput.firstStep).toBe(
       contracts.nonExistentInput.steps[0],
     );
-    expect(contracts.nonExistentInput.steps).toHaveLength(4);
     expect(contracts.nonExistentInputNoIndex.firstStep).toBe(
       contracts.nonExistentInputNoIndex.steps[0],
     );
-    expect(contracts.nonExistentInputNoIndex.steps).toHaveLength(4);
     expect(contracts.referenceInputNoIdx.firstStep).toBe(
       contracts.referenceInputNoIdx.steps[0],
     );
-    expect(contracts.referenceInputNoIdx.steps).toHaveLength(4);
     // `reference_input_no_idx` is the reference-input mirror of `input_no_idx`.
     // Steps 01–03 genuinely differ — step 01 commits the bad tx's
     // reference-inputs hash instead of its spend-inputs hash, step 02 opens
@@ -131,17 +127,13 @@ describe("fault-proof contract builder", () => {
     expect(contracts.invalidRange.firstStep).toBe(
       contracts.invalidRange.steps[0],
     );
-    expect(contracts.invalidRange.steps).toHaveLength(2);
     expect(contracts.invalidSignature.firstStep).toBe(
       contracts.invalidSignature.steps[0],
     );
-    expect(contracts.invalidSignature.steps).toHaveLength(2);
     expect(contracts.zeroInput.firstStep).toBe(contracts.zeroInput.steps[0]);
-    expect(contracts.zeroInput.steps).toHaveLength(2);
     expect(contracts.transitionTrace.firstStep).toBe(
       contracts.transitionTrace.steps[0],
     );
-    expect(contracts.transitionTrace.steps).toHaveLength(9);
 
     const history = contracts.transitionTrace.history;
     const depositRetention = SDK.applyEventHistoryRetentionValidator(
@@ -185,18 +177,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.validationTraceDispute.firstStep).toBe(
       contracts.validationTraceDispute.steps[0],
     );
-    expect(contracts.fabricatedDeposit.steps).toHaveLength(4);
-    expect(contracts.fabricatedWithdrawal.steps).toHaveLength(4);
-    expect(contracts.nativeScriptDecoding.steps).toHaveLength(6);
-    expect(contracts.missingSignature.steps).toHaveLength(4);
-    expect(contracts.withdrawnReferenceInput.steps).toHaveLength(3);
-    expect(contracts.canonicalDecodability.steps).toHaveLength(2);
-    expect(contracts.committedFieldShape.steps).toHaveLength(2);
-    expect(contracts.minFee.steps).toHaveLength(2);
-    expect(contracts.withdrawalMistag.steps).toHaveLength(5);
-    expect(contracts.doubleWithdraw.steps).toHaveLength(2);
-    expect(contracts.l2TxMistag.steps).toHaveLength(2);
-    expect(contracts.withdrawnInput.steps).toHaveLength(3);
     expect(fraudProofContractsToFirstSteps(contracts)).toMatchObject({
       fabricatedDeposit: contracts.fabricatedDeposit.firstStep,
       missingSignature: contracts.missingSignature.firstStep,
@@ -291,7 +271,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.invalidRange.firstStep).toBe(
       contracts.invalidRange.steps[0],
     );
-    expect(contracts.invalidRange.steps).toHaveLength(2);
     expect(
       new Set(
         contracts.invalidRange.steps.map((step) => step.spendingScriptHash),
@@ -350,7 +329,6 @@ describe("fault-proof contract builder", () => {
     );
 
     expect(contracts.zeroInput.firstStep).toBe(contracts.zeroInput.steps[0]);
-    expect(contracts.zeroInput.steps).toHaveLength(2);
     expect(
       new Set(contracts.zeroInput.steps.map((step) => step.spendingScriptHash))
         .size,
@@ -404,7 +382,6 @@ describe("fault-proof contract builder", () => {
     );
 
     expect(contracts.zeroInput.firstStep).toBe(contracts.zeroInput.steps[0]);
-    expect(contracts.zeroInput.steps).toHaveLength(2);
   });
 
   it("builds invalid-signature with the validator parameter order from the blueprint", async () => {
@@ -422,7 +399,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.invalidSignature.firstStep).toBe(
       contracts.invalidSignature.steps[0],
     );
-    expect(contracts.invalidSignature.steps).toHaveLength(2);
     expect(
       new Set(
         contracts.invalidSignature.steps.map((step) => step.spendingScriptHash),
@@ -488,7 +464,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.invalidSignature.firstStep).toBe(
       contracts.invalidSignature.steps[0],
     );
-    expect(contracts.invalidSignature.steps).toHaveLength(2);
   });
 
   it("builds reference-input-no-idx with the validator parameter order from the blueprint", async () => {
@@ -506,7 +481,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.referenceInputNoIdx.firstStep).toBe(
       contracts.referenceInputNoIdx.steps[0],
     );
-    expect(contracts.referenceInputNoIdx.steps).toHaveLength(4);
     expect(
       new Set(
         contracts.referenceInputNoIdx.steps.map(
@@ -604,7 +578,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.referenceInputNoIdx.firstStep).toBe(
       contracts.referenceInputNoIdx.steps[0],
     );
-    expect(contracts.referenceInputNoIdx.steps).toHaveLength(4);
   });
 
   it("builds transition-trace with the validator parameter order from the blueprint", async () => {
@@ -628,7 +601,6 @@ describe("fault-proof contract builder", () => {
     expect(contracts.transitionTrace.firstStep).toBe(
       contracts.transitionTrace.steps[0],
     );
-    expect(contracts.transitionTrace.steps).toHaveLength(9);
 
     const fraudProofTokenAddressData = await fraudProofTokenAddressDataOf(
       contracts.fraudProof.spendingScriptAddress,

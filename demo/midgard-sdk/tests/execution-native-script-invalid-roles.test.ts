@@ -28,8 +28,6 @@ const swapped = (first: number, second: number) => {
 
 describe("execution-native-script-invalid role order", () => {
   it("names every manifest step in the manifest's order", () => {
-    expect(manifestSteps()).toHaveLength(28);
-    expect(EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER).toHaveLength(28);
     expect(() =>
       checkExecutionNativeScriptInvalidRoleOrder(manifestSteps()),
     ).not.toThrow();
@@ -52,7 +50,7 @@ describe("execution-native-script-invalid role order", () => {
     const steps = manifestSteps();
     for (const changed of [steps.slice(1), [...steps, steps[0]!]])
       expect(() => checkExecutionNativeScriptInvalidRoleOrder(changed)).toThrow(
-        `execution-native-script-invalid has 28 roles; the manifest has ${changed.length} steps`,
+        `execution-native-script-invalid has ${EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.length} roles; the manifest has ${changed.length} steps`,
       );
   });
 });

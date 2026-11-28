@@ -1,10 +1,3 @@
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/l1-slot-config";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/index.js";
 import "./finalization.fake-provider.js";
 
 import {

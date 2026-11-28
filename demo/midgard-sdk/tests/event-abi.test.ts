@@ -1,17 +1,3 @@
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/active-operators.js";
-import "../src/linked-list.js";
-import "../src/payout.js";
-import "../src/registered-operators.js";
-import "../src/reserve.js";
-import "../src/retired-operators.js";
-import "../src/settlement.js";
-import "../src/transition-trace.js";
-import "../src/user-events/deposit.js";
-import "../src/user-events/internals.js";
-import "../src/user-events/withdrawal.js";
 import "./event-abi.withdrawal-datum.js";
 import "./event-abi.vectors.js";
 import "./event-abi.expected-cbor-by-label.js";

@@ -1,6 +1,3 @@
-import "vitest";
-import "../src/codec/cbor.js";
-import "../src/da-transport.js";
 import "./da-transport.runtime-manifest-fixture.js";
 
 import { describe, expect, it } from "vitest";

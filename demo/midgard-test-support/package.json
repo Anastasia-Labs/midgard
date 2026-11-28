@@ -5,18 +5,6 @@
   "description": "Test-only helpers shared across the Midgard workspace.",
   "type": "module",
   "exports": {
-    "./recovery-scenarios": {
-      "midgard-source": "./src/recovery-scenarios.ts",
-      "types": "./src/recovery-scenarios.ts"
-    },
-    "./chain-fixture": {
-      "midgard-source": "./src/chain-fixture.ts",
-      "types": "./src/chain-fixture.ts"
-    },
-    "./witness-fixture": {
-      "midgard-source": "./src/witness-fixture.ts",
-      "types": "./src/witness-fixture.ts"
-    },
     "./run-shared-fixtures": {
       "types": "./run-shared-fixtures.d.ts",
       "default": "./run-shared-fixtures.js"

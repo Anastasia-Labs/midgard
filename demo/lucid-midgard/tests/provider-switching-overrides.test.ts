@@ -1,8 +1,3 @@
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/consensus-profile";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/index.js";
 import "./provider-switching-overrides.make-provider.js";
 
 import { CML } from "@lucid-evolution/lucid";

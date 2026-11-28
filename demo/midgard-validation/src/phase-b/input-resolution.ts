@@ -33,6 +33,9 @@ export type ResolvedCandidateInputs = ResolvedReferenceInputs & {
   readonly spendsScriptOutput: boolean;
 };
 
+/** The outrefs spent so far, as seen by one candidate: membership only. */
+export type SpentOutRefs = Pick<ReadonlySet<string>, "has">;
+
 /**
  * Resolves a candidate's spend and reference inputs in the machine's
  * ResolveInputs order: one schedule of both kinds, ascending by canonical
@@ -47,7 +50,7 @@ export const resolveCandidateInputs = (
   node: CandidateNode,
   stateValue: (outRefHex: string) => Buffer | undefined,
   checks: {
-    readonly spentByAccepted?: ReadonlySet<string>;
+    readonly spentByAccepted?: SpentOutRefs;
     readonly witnessKeyHashes?: ReadonlySet<string>;
   } = {},
 ): ResolvedCandidateInputs | RejectedTx => {

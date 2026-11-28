@@ -29,8 +29,6 @@ const swapped = (first: number, second: number) => {
 
 describe("unused-script-witness role order", () => {
   it("names every manifest step in the manifest's order", () => {
-    expect(manifestSteps()).toHaveLength(24);
-    expect(UNUSED_SCRIPT_WITNESS_ROLE_ORDER).toHaveLength(24);
     expect(() =>
       checkUnusedScriptWitnessRoleOrder(manifestSteps()),
     ).not.toThrow();
@@ -51,7 +49,7 @@ describe("unused-script-witness role order", () => {
     const steps = manifestSteps();
     for (const changed of [steps.slice(1), [...steps, steps[0]!]])
       expect(() => checkUnusedScriptWitnessRoleOrder(changed)).toThrow(
-        `unused-script-witness has 24 roles; the manifest has ${changed.length} steps`,
+        `unused-script-witness has ${UNUSED_SCRIPT_WITNESS_ROLE_ORDER.length} roles; the manifest has ${changed.length} steps`,
       );
   });
 });

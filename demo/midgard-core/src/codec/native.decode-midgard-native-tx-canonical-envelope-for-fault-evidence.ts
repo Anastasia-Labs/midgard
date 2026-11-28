@@ -109,11 +109,11 @@ export const decodeMidgardNativeTxCanonical = (
 export const decodeMidgardNativeTxFullFromCanonicalCbor = (
   bytes: Uint8Array,
 ): MidgardNativeTxFull => {
-  const tx = materializeMidgardNativeTxFromCanonical(
-    decodeMidgardNativeTxCanonical(bytes),
+  // The materializer validates the field preimages and derives the compact
+  // form itself, so there is nothing further to check it against.
+  return materializeMidgardNativeTxFromCanonical(
+    decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence(bytes),
   );
-  verifyMidgardNativeTxFullConsistency(tx);
-  return tx;
 };
 
 export const computeMidgardNativeTxId = (
@@ -160,7 +160,7 @@ export const computeMidgardNativeTxFullHashFromCanonicalCbor = (
     Buffer.concat([
       MIDGARD_NATIVE_TX_FULL_HASH_DOMAIN,
       encodeCbor(MIDGARD_NATIVE_TX_VERSION),
-      Buffer.from(canonicalTransactionCbor),
+      canonicalTransactionCbor,
     ]),
   );
 

@@ -12,14 +12,17 @@ import {
   type CandidateNode,
   type CandidateStatus,
 } from "./candidate-graph.js";
-import { resolveCandidateInputs } from "./input-resolution.js";
+import {
+  resolveCandidateInputs,
+  type SpentOutRefs,
+} from "./input-resolution.js";
 import { reject } from "./rejection.js";
 import { checkValueAndMint } from "./value-and-mint.js";
 
 const validatePlainCandidateAgainstState = (
   node: CandidateNode,
   stateValue: (outRefHex: string) => Buffer | undefined,
-  spentByAccepted: Set<string>,
+  spentByAccepted: SpentOutRefs,
   config: PhaseBConfig,
 ): CandidateDecision | undefined => {
   const candidate = node.candidate;
@@ -118,20 +121,24 @@ const validatePlainCandidateAgainstState = (
 export const validatePlainComponentAgainstState = (
   component: readonly CandidateNode[],
   stateValue: (outRefHex: string) => Buffer | undefined,
-  spentByAccepted: Set<string>,
+  spentByAccepted: SpentOutRefs,
   statusByIndex: readonly CandidateStatus[],
   config: PhaseBConfig,
 ): readonly CandidateDecision[] | undefined => {
-  const componentSpent = new Set(spentByAccepted);
+  const componentSpent = new Set<string>();
+  const spent = {
+    has: (outRefHex: string): boolean =>
+      componentSpent.has(outRefHex) || spentByAccepted.has(outRefHex),
+  };
   const componentStateValue = (outRefHex: string): Buffer | undefined =>
-    componentSpent.has(outRefHex) ? undefined : stateValue(outRefHex);
+    spent.has(outRefHex) ? undefined : stateValue(outRefHex);
   const decisions: CandidateDecision[] = [];
   for (const node of component) {
     if (statusByIndex[node.index] !== "pending") continue;
     const decision = validatePlainCandidateAgainstState(
       node,
       componentStateValue,
-      componentSpent,
+      spent,
       config,
     );
     if (decision === undefined) return undefined;

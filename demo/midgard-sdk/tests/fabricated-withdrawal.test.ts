@@ -21,14 +21,5 @@
  * ones, and the normalised bytes are asserted to match exactly.
  */
 
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/common.js";
-import "../src/fraud-proof/fabricated-withdrawal.js";
-import "../src/ledger-state.js";
-import "../src/transition-trace.js";
-import "../src/user-events/history-proof.js";
 import "./fabricated-withdrawal.authentic-withdrawal-info.js";
 import "./fabricated-withdrawal.fabricated-withdrawal-v1-byte-twins.js";

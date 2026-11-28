@@ -1,11 +1,3 @@
-import "@al-ft/midgard-core/cek-proof";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/codec/cbor";
-import "@lucid-evolution/lucid";
-import "../src/ledger.js";
-import "../src/ledger-tx/codec.js";
-import "../src/validation-candidate.js";
-import "../src/value-accounting.js";
 import "./validation-fixtures.make-min-ada-funded-exact-size-output-item.js";
 import "./validation-fixtures.make-native-tx.js";
 export {

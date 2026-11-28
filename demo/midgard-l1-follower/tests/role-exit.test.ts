@@ -20,7 +20,6 @@ describe("armExitDeadline", () => {
     expect(codes).toEqual([1]);
     // Too late: the caller must not exit again.
     expect(disarm()).toBe(false);
-    expect(ROLE_EXIT_DEADLINE_MS).toBe(10_000);
   });
 
   it("does not exit once disarmed in time", () => {

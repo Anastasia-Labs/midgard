@@ -14,7 +14,6 @@ export * from "../common.js";
 export * from "../correction-lock.js";
 export * from "../da-availability-state.js";
 export * from "../deployment-manifest-validators.js";
-export * from "../escape-hatch.js";
 export * from "../fraud-proof/catalogue.js";
 export {
   applyBlueprintParams,

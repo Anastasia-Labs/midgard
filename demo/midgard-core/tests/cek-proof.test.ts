@@ -1,6 +1,3 @@
-import "vitest";
-import "../src/cek-proof.js";
-import "../src/cek-semantic.js";
 import "./cek-proof.make-nested-list-constant-program-material.js";
 import "./cek-proof.make-semantic-constant-program-material.js";
 

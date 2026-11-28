@@ -126,18 +126,22 @@ export const runPhaseBValidationWithPatch = (
         effectfulComponents,
         (component) =>
           Effect.gen(function* () {
-            const componentSpent = new Set(spentByAccepted);
+            const componentSpent = new Set<string>();
+            const spent = {
+              has: (outRefHex: string): boolean =>
+                componentSpent.has(outRefHex) || spentByAccepted.has(outRefHex),
+            };
             const componentStateValue = (
               outRefHex: string,
             ): Buffer | undefined =>
-              componentSpent.has(outRefHex) ? undefined : stateValue(outRefHex);
+              spent.has(outRefHex) ? undefined : stateValue(outRefHex);
             const decisions: CandidateDecision[] = [];
             for (const node of component) {
               if (statusByIndex[node.index] !== "pending") continue;
               const decision = yield* validateCandidateAgainstState(
                 node,
                 componentStateValue,
-                componentSpent,
+                spent,
                 config,
               );
               decisions.push(decision);

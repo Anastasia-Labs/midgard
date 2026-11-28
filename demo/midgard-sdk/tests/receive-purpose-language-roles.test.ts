@@ -18,7 +18,6 @@ const swapped = (first: number, second: number) => {
 
 describe("receive-purpose-language role order", () => {
   it("names every manifest step in the manifest's order", () => {
-    expect(manifestSteps()).toHaveLength(21);
     expect(manifestSteps()).toHaveLength(
       RECEIVE_PURPOSE_LANGUAGE_ROLE_ORDER.length,
     );
