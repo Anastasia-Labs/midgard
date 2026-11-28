@@ -186,12 +186,16 @@ describe("sqlite admit of a large snapshot", () => {
 
   setFlagsFromString("--expose-gc");
   const gc = runInNewContext("gc") as () => void;
-  /** The heap in use after a collection, with the array buffers held
-   * outside it. */
+  /** The heap in use, with the array buffers held outside it, once collecting
+   * no longer lowers it. One collection is not enough: the array buffers it
+   * finds dead are freed after it returns and stay counted until then. */
   const heapInUse = () => {
-    gc();
-    const { heapUsed, arrayBuffers } = process.memoryUsage();
-    return heapUsed + arrayBuffers;
+    for (let used = Infinity; ; ) {
+      gc();
+      const { heapUsed, arrayBuffers } = process.memoryUsage();
+      if (heapUsed + arrayBuffers >= used) return used;
+      used = heapUsed + arrayBuffers;
+    }
   };
 
   /**
