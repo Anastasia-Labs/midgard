@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -47,6 +47,13 @@ const SPEND_POINT = { slot: 500, blockHash: "cd".repeat(32) };
 const DEPLOYMENT = "aa".repeat(28);
 const HEADER = "bb".repeat(28);
 
+/**
+ * Where fixture journals live: in memory where `/dev/shm` exists. Each journal
+ * commit on a disk waits for a flush, which the Postgres suites sharing a
+ * loaded runner's disk delay by seconds, and these tests judge what reconcile
+ * decides, not durability.
+ */
+const JOURNAL_BASE = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
 const dirs: string[] = [];
 /** Removes every fixture's journal directory; call after each test. */
 export const removeFixtureDirs = () =>
@@ -137,7 +144,7 @@ export const fixture = async (
     action,
     signedCbor: await spendNormal(10_000_000n, collateral),
   });
-  const dir = mkdtempSync(join(tmpdir(), "committee-foreign-spend-"));
+  const dir = mkdtempSync(join(JOURNAL_BASE, "committee-foreign-spend-"));
   dirs.push(dir);
   const journal = openAvailabilityOperationJournal(join(dir, "journal.sqlite"));
   const lease = journal.acquire(actor, "setup", Date.now(), 60_000);
