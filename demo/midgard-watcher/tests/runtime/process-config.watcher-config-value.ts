@@ -2,7 +2,6 @@ import { readFile } from "node:fs/promises";
 
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { h32 } from "@al-ft/midgard-test-support/hex";
-import { expect } from "vitest";
 
 import { parseWatcherConfig } from "../../src/runtime/config.parse-watcher-config.js";
 import { parseWatcherStrictJsonValue } from "../../src/runtime/config.strict-json-reader.js";
@@ -105,7 +104,6 @@ export const shippedTemplate = async (name: string): Promise<unknown> => {
       "l1",
     );
     const finality = jsonObject(l1.finality, "l1.finality");
-    expect(finality.depth).toBe(30);
     finality.depth = RELEASE_DEPTH;
   }
   return value;

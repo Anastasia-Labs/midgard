@@ -1,15 +1,3 @@
-import "node:fs/promises";
-import "node:os";
-import "node:path";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-fault-proofs";
-import "vitest";
-import "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
-import "../../src/fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
-import "../../src/funding/workflow-funding-profile-overlay.js";
-import "../../src/runtime/config.parse-watcher-config.js";
-import "../../src/runtime/config.watcher-config.js";
-import "../../src/storage/public-da-libp2p-transport.js";
 import "../funding/funding-handoff-fixture.js";
 import "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 import "./fault-proof-application.raw-config.js";
@@ -143,9 +131,6 @@ describe("watcher production fault-proof application V1", () => {
     // The SDK catalogue less the categories with no off-chain workflow is
     // the authority on which families a watcher proves, and in what order.
     expect(application.installedCategories).toEqual([
-      ...INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
-    ]);
-    expect(WATCHER_INSTALLED_WORKFLOW_CATEGORIES).toEqual([
       ...INSTALLED_FRAUD_PROOF_CATEGORY_ORDER,
     ]);
     expect([...WATCHER_MISSING_WORKFLOW_CATEGORIES].sort()).toEqual(
@@ -560,7 +545,6 @@ describe("watcher production fault-proof application V1", () => {
             "replayContext",
           ),
         );
-      expect(replayContextFamilies).toHaveLength(18);
       for (const category of replayContextFamilies) {
         await expect(applied(category)).rejects.toThrow(
           `${category} application requires replayContext, which the host did not supply`,

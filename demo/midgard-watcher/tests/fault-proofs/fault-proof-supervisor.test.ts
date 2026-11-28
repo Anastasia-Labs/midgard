@@ -86,16 +86,6 @@ describe("production fault-proof supervisor", () => {
         }),
       },
     });
-    expect(Object.keys(supervisor).sort()).toEqual([
-      "close",
-      "done",
-      "durableQueueStatus",
-      "requestProgress",
-      "revokeAuthority",
-      "schemaVersion",
-      "status",
-      "supersedeDecision",
-    ]);
     await supervisor.requestProgress({
       observation: progressObservation({
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,

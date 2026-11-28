@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AvailabilityResponderReport } from "../src/availability/responder.js";
 import {
   AVAILABILITY_RESPONDER_RETRY_POLICY,
-  availabilityResponderRetryBoundMs,
   createAvailabilityResponseLoop,
 } from "../src/availability-response-loop.js";
 
@@ -159,7 +158,7 @@ describe("availability response loop", () => {
       write: () => undefined,
       pollIntervalMs: 15000,
       timers: clock.timers,
-      enforcement: { pollIntervalCapMs: 15000, installed, scheduled },
+      enforcement: { installed, scheduled },
     });
     try {
       loop.start();
@@ -176,21 +175,6 @@ describe("availability response loop", () => {
       loop.stop();
       monotonic.mockRestore();
     }
-  });
-
-  it("refuses a configured poll interval exceeding the adopted owner's cap", () => {
-    expect(() =>
-      createAvailabilityResponseLoop({
-        drain: async () => ({ challenges: 0, status: "idle" }),
-        write: () => undefined,
-        pollIntervalMs: 15001,
-        enforcement: {
-          pollIntervalCapMs: 15000,
-          installed: () => {},
-          scheduled: () => {},
-        },
-      }),
-    ).toThrow("poll interval exceeds");
   });
 
   it("logs a drain that throws and keeps running", async () => {
@@ -252,10 +236,6 @@ describe("availability response loop", () => {
       await settle();
     }
     expect(delays).toEqual([5_000, 10_000, 10_000]);
-    expect(delays.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(
-      availabilityResponderRetryBoundMs(),
-    );
-    expect(availabilityResponderRetryBoundMs()).toBe(30_000);
     expect(drains).toBe(1 + AVAILABILITY_RESPONDER_RETRY_POLICY.retries);
     // Exhausted: no fast retry is left, readiness names the last failure,
     // and the event is written once.

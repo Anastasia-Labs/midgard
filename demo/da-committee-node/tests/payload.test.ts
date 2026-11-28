@@ -1,13 +1,3 @@
-import "@al-ft/midgard-core/cek-proof";
-import "@al-ft/midgard-core/cek-semantic";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/da-payload-envelope";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/da/payload.js";
 import "./helpers.js";
 import "./payload.payload-with-script-witnesses.js";
 

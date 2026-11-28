@@ -432,14 +432,6 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "da-committee-node/tests/coordinator.test.ts": {
-      "reason": "Evaluation-order preamble: da-committee-node/tests/coordinator.coordinator-witness-and-candidate-planning.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/peer-coordinator.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "da-committee-node/tests/submitter.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
@@ -447,10 +439,6 @@
     "da-committee-node/tests/tx-builders.da-attestation-init-output.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/tx-builders.test.ts": {
-      "reason": "Evaluation-order preamble: da-committee-node/tests/tx-builders.da-attestation-init-output.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/src/block-replay.ts": {
       "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-bounds.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-union.test.ts, midgard-node/tests/foreign-block-import.replay-clock.test.ts stub replayValidationVerdictEvent on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
@@ -490,81 +478,36 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/tests/field-item-width-illegal-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-fault-proofs/tests/helpers/input-existence-chronology-fixture.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/ledger-delta-dense-trace-totality.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/mint-declared-asset-limit-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "} from \"@al-ft/midgard-sdk\";"
-      ]
+      "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/network-id-wrongful-rejection-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "} from \"@al-ft/midgard-sdk\";"
-      ]
-    },
-    "midgard-fault-proofs/tests/observer-order-invalid-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/observers-forbidden-on-untagged-network-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
+      "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/protected-output-signer-missing-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": [
-        "import \"@al-ft/midgard-sdk\";",
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "} from \"@al-ft/midgard-sdk\";"
       ]
-    },
-    "midgard-fault-proofs/tests/redeemer-canonicity-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/resolved-output-non-canonical-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.make-resolved-output-stages.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/script-integrity-hash-missing-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/spend-input-signer-missing-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/step-redeemer-blueprint-conformance.test.ts": {
       "reason": "The namespace import of the SDK root is used as a value (the test compares the whole root export set with the family schema modules); narrowing it is a test-body change.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/tests/submit-init-emulator-double-withdraw.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-fault-proofs/tests/submit-init-emulator-event-history-capture.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-deposit.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
@@ -574,20 +517,9 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/tests/submit-init-emulator-input-no-idx.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/submit-init-emulator-min-fee.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-adversarial.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-direction-a.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
@@ -596,10 +528,6 @@
     "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-negatives.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/submit-init-emulator-no-reference-input-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-history.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
@@ -615,18 +543,11 @@
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-withdrawal-branch.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/support/canonical-decodability-emulator.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/support/direct-handoff-regressions.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
@@ -640,37 +561,13 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/tests/support/invalid-signature-wrongful-emulator.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/support/mint-authorization-emulator.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/support/output-reference-script-decoding-emulator.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.make-resolved-output-stages.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts, midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.make-resolved-output-stages.ts import the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when those modules are narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-fault-proofs/tests/support/script-decode-installed-workflow.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/transaction-output-non-canonical-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-fault-proofs/tests/witness-script-decoding-lifecycle.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/tests/support/emulator/harness.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/tests/zero-input-wrongful-rejection-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
@@ -738,7 +635,7 @@
       "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node/src/mpf/event-window.classify-forced-transactions.ts": {
-      "reason": "Kept on the root because midgard-node/tests/commit-da-frame-step-down-persistence.test.ts, midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseAValidation, runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseAValidation, runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
     "midgard-node/src/mpf/event-window.ts": {
@@ -746,13 +643,13 @@
       "sites": ["import \"@al-ft/midgard-validation\";"]
     },
     "midgard-node/src/mpf/process.evaluate-normal-block-candidates.ts": {
-      "reason": "Kept on the root because midgard-node/tests/commit-da-frame-step-down-persistence.test.ts, midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import { runPhaseBValidationWithPatch } from \"@al-ft/midgard-validation\";"
       ]
     },
     "midgard-node/src/mpf/process.process-mpfs.ts": {
-      "reason": "Kept on the root because midgard-node/tests/commit-da-frame-step-down-persistence.test.ts, midgard-node/tests/commit-stage-eviction.test.ts stub runPhaseAValidation on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts stubs runPhaseAValidation on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
     "midgard-node/src/transactions/register-active-operator.operator-lifecycle-program.ts": {
@@ -792,21 +689,11 @@
     },
     "midgard-node/tests/availability-challenge-pool-slash-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node/tests/availability-challenge-sdk-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
-    },
-    "midgard-node/tests/database.test/finalization.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/workers/commit-block-header.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node/tests/database.test/mpf.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
@@ -814,14 +701,7 @@
     },
     "midgard-node/tests/deposit-flow-emulator-shared.ts": {
       "reason": "The namespace import of the SDK root is re-exported (`export { SDK }`) to the emulator tests, which read `SDK.name` through it, so the file and its evaluation-order preamble keep the root; narrowing it means changing those importers.",
-      "sites": [
-        "import \"@al-ft/midgard-sdk\";",
-        "import * as SDK from \"@al-ft/midgard-sdk\";"
-      ]
-    },
-    "midgard-node/tests/forced-transactions.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/mpf/event-window.classify-forced-transactions.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-validation\";"]
+      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node/tests/foreign-block-import.replay-clock.test.ts": {
       "reason": "The test stubs replayValidationVerdictEvent on the validation root (vi.mock with a spread of the actual module) and imports that root to observe the stub; narrowing it is a test change.",
@@ -834,14 +714,9 @@
         "import { createReferenceScriptAuthPolicy } from \"@al-ft/midgard-sdk\";"
       ]
     },
-    "midgard-node/tests/operator-exit-emulator.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/tests/operator-exit-emulator.build-operator-exit-snapshot.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-node/tests/operator-lifecycle-emulator.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": [
-        "import \"@al-ft/midgard-sdk\";",
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "import { createReferenceScriptAuthPolicy } from \"@al-ft/midgard-sdk\";"
       ]
@@ -922,14 +797,6 @@
       "reason": "The namespace import of the SDK root is used as a type (`vi.importActual<typeof SDK>`); narrowing it is a test-body change.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-watcher/tests/fault-proofs/fault-decision-bridge.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
-    },
-    "midgard-watcher/tests/fault-proofs/fault-proof-application.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
-    },
     "midgard-watcher/tests/fault-proofs/fault-proof-execution.test.ts": {
       "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
@@ -937,10 +804,6 @@
     "midgard-watcher/tests/fault-proofs/fault-proof-objective-progress.test.ts": {
       "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
-    },
-    "midgard-watcher/tests/published-da-target-consumption.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/tests/support/published-block-actor.create-published-watcher-block-actor.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-watcher/tests/published-header-submission.test.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`importOriginal<typeof SDK>()` in its `/state-queue` mock); narrowing it is a test-body change.",
@@ -953,14 +816,6 @@
     "midgard-watcher/tests/support/published-block-actor.create-published-watcher-block-actor.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-watcher/tests/support/published-block-actor.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/tests/support/published-block-actor.create-published-watcher-block-actor.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-watcher/tests/support/published-deposit-trace.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/tests/support/published-block-actor.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     }
   },
   "midgard/no-own-package-barrel": {
@@ -968,21 +823,9 @@
       "reason": "Asserts the names the package root publishes, so it imports the root barrel on purpose.",
       "sites": ["import * as FaultProofs from \"../src/index.js\";"]
     },
-    "midgard-fault-proofs/tests/canonical-evidence-source.test.ts": {
-      "reason": "Evaluation-order preamble of a split suite whose part asserts the names the package root publishes; that part imports the root barrel on purpose.",
-      "sites": ["import \"../src/index.js\";"]
-    },
-    "midgard-fault-proofs/tests/submission-route-admission.test.ts": {
-      "reason": "Asserts the names the package root publishes, so it imports the root barrel on purpose.",
-      "sites": ["const exports = await import(\"../src/index.js\");"]
-    },
     "midgard-fault-proofs/tests/prepare-input-no-idx.input-no-idx-evidence-gates.ts": {
       "reason": "Asserts the names the package root publishes, so it imports the root barrel on purpose.",
       "sites": ["import * as FaultProofs from \"../src/index.js\";"]
-    },
-    "midgard-fault-proofs/tests/prepare-input-no-idx.test.ts": {
-      "reason": "Evaluation-order preamble of a split suite whose part asserts the names the package root publishes; that part imports the root barrel on purpose.",
-      "sites": ["import \"../src/index.js\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-deposit.test.ts": {
       "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
@@ -1004,7 +847,7 @@
     },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts": {
       "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
-      "sites": ["import \"../src/index.js\";", "} from \"../src/index.js\";"]
+      "sites": ["} from \"../src/index.js\";"]
     },
     "midgard-fault-proofs/tests/submit-init-emulator.test.ts": {
       "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",

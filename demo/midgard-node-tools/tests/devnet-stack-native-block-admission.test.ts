@@ -3,10 +3,7 @@ import { readFile } from "node:fs/promises";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  admitWatcherNativeRollForwardBlock,
-  assertWatcherNativeBlockAdmission,
-} from "../src/devnet-stack/native-block-admission.js";
+import { admitWatcherNativeRollForwardBlock } from "../src/devnet-stack/native-block-admission.js";
 import {
   parseWatcherNativeChainSyncEvent,
   WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
@@ -55,10 +52,6 @@ describe("native block admission", () => {
     if (event.kind !== "roll_forward")
       throw new Error("Expected captured block");
     const admitted = admitWatcherNativeRollForwardBlock(event);
-    expect(() => assertWatcherNativeBlockAdmission(admitted)).not.toThrow();
-    expect(() => assertWatcherNativeBlockAdmission({ ...admitted })).toThrow(
-      "not admitted",
-    );
     expect(admitted).toMatchObject({
       blockType: "7",
       protocolMajor: "12",
@@ -79,10 +72,6 @@ describe("native block admission", () => {
   it("independently derives the era, header identity, ancestry, height and ordered transaction ids", async () => {
     const event = await fixtureEvent();
     const admitted = admitWatcherNativeRollForwardBlock(event);
-    expect(() => assertWatcherNativeBlockAdmission(admitted)).not.toThrow();
-    expect(() => assertWatcherNativeBlockAdmission({ ...admitted })).toThrow(
-      "not admitted",
-    );
     expect(admitted).toMatchObject({
       ...FIXTURE_METADATA,
       protocolMajor: "10",

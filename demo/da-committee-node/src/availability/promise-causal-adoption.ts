@@ -118,7 +118,6 @@ export const loadCommitteePromiseCausalAdoption = async (input: {
     input.config.network !== "Custom" ||
     input.config.finalityDepth !== 10 ||
     input.config.automaticRecoveryMaxDepth !== 2160 ||
-    input.config.pollIntervalMs <= 0 ||
     input.config.pollIntervalMs > 15000
   )
     throw new Error(

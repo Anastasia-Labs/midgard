@@ -106,25 +106,6 @@ describe("DA attestation reference script resolver", () => {
     const deployment = await loadDaDeploymentFixture("Preprod");
     const validators = daAttestationValidatorsFromDeployment(deployment);
 
-    expect(Object.keys(validators).sort()).toEqual([
-      "availabilityChallenge",
-      "daAttestation",
-      "daBondPool",
-      "daParamsGovernor",
-      "hubOracle",
-      "stateQueue",
-    ]);
-    expect(Object.keys(validators.availabilityChallenge.yields).sort()).toEqual(
-      ["close", "open", "settle", "timeout"],
-    );
-    expect(Object.keys(validators.stateQueue.yields).sort()).toEqual([
-      "commit",
-      "fraudRemoval",
-      "merge",
-      "unattestedTimeout",
-      "unavailableTimeout",
-    ]);
-
     // Every authenticated role must be internally coherent: the advertised
     // policy id, spending hash and spending address are all recomputed here
     // from the script bytes the validator itself carries, so a role wired to

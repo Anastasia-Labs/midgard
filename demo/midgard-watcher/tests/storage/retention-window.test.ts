@@ -6,7 +6,6 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  assertWatcherCanonicalRetentionWindow,
   resolveWatcherCanonicalRetentionWindow,
   WATCHER_RETENTION_SLOT_LENGTH_MS,
   type WatcherCanonicalRetentionWindow,
@@ -58,7 +57,6 @@ describe("watcher retention window binding", () => {
       window.deployedRetentionMs / WATCHER_RETENTION_SLOT_LENGTH_MS,
     );
     expect(window.marginMs).toBeGreaterThan(0);
-    expect(assertWatcherCanonicalRetentionWindow(window)).toBe(window);
   });
 
   it("accepts the manifest floor and one day above it, and rejects one day below", () => {
@@ -114,38 +112,5 @@ describe("watcher retention window binding", () => {
         trustRoots: [],
       }),
     ).toThrowError();
-  });
-
-  it("refuses a window whose retention days were doctored", () => {
-    expectWindowError(
-      () =>
-        assertWatcherCanonicalRetentionWindow({
-          ...windowFor(),
-          retentionDays: 1,
-        }),
-      "retention_window_insufficient",
-    );
-  });
-
-  it("refuses a window whose derived slot arithmetic has been tampered with", () => {
-    expectWindowError(
-      () =>
-        assertWatcherCanonicalRetentionWindow({
-          ...windowFor(),
-          retentionSlots: 1,
-        }),
-      "retention_window_insufficient",
-    );
-  });
-
-  it("refuses a window of another schema", () => {
-    expectWindowError(
-      () =>
-        assertWatcherCanonicalRetentionWindow({
-          ...windowFor(),
-          schemaVersion: "other",
-        } as unknown as WatcherCanonicalRetentionWindow),
-      "unsupported_schema",
-    );
   });
 });

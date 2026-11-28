@@ -1,12 +1,3 @@
-import "node:fs/promises";
-import "node:path";
-import "@al-ft/midgard-test-support/temp-files";
-import "vitest";
-import "../src/commands/e2e-finalize-summary.js";
-import "../src/commands/e2e-stress-l2-throughput/index.js";
-import "../src/commands/stress-stage-metrics.js";
-import "../src/e2e/runner.js";
-import "../src/e2e/summary.js";
 import "./e2e-summary.stress-summary.js";
 
 import { readFile } from "node:fs/promises";

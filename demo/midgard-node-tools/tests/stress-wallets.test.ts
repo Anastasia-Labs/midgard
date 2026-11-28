@@ -1,13 +1,3 @@
-import "node:fs/promises";
-import "node:os";
-import "node:path";
-import "@lucid-evolution/lucid";
-import "effect";
-import "midgard-node/commands/command-utils";
-import "midgard-node/commands/submit-l2-transfer";
-import "midgard-node/tests/midgard-output-helpers";
-import "vitest";
-import "../src/commands/stress-wallets/index.js";
 import "./stress-wallets.prepare-canonical-native-transfer.js";
 
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

@@ -1,17 +1,3 @@
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@noble/hashes/blake2.js";
-import "vitest";
-import "../src/committee-service.js";
-import "../src/da/libp2p/attestations.js";
-import "../src/da/libp2p/DaGossip.js";
-import "../src/da/libp2p/DaPeerRegistry.js";
-import "../src/da/libp2p/DaTopics.js";
-import "../src/peer/signatures.js";
-import "../src/signer.js";
-import "../src/store.js";
 import "./helpers.js";
 import "./conflict-evidence.conflict-fixture.js";
 

@@ -1,14 +1,3 @@
-import "@al-ft/midgard-core/da-stream-codec";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/da/libp2p/DaPeerRegistry.js";
-import "../src/da/libp2p/DaProtocols.js";
-import "../src/da/libp2p/proof-protocols.js";
-import "../src/store.js";
 import "./helpers.js";
 import "./libp2p-proof-protocols.save-verified-payload.js";
 

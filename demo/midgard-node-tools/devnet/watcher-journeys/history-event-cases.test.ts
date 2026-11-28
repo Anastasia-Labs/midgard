@@ -1,7 +1,3 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as canonical,
@@ -18,7 +14,6 @@ import {
   checkFreshEligibleFamilyRefusal,
   runRetiredFamilyProof,
 } from "@al-ft/midgard-fault-proofs/test-support/retired-family-proof";
-import { measureCompleteSignedTransaction } from "@al-ft/midgard-fault-proofs/testing/installed-workflow";
 import {
   buildCountedRoot,
   keyValuePhasProof,
@@ -517,30 +512,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
   async (kind) => {
     stage = await openSynchronizedStage();
     const lucid = stage.deployment.operatorLucid;
-    const records: unknown[] = [];
-    const record = (entry: unknown) => {
-      records.push(entry);
-      const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-      if (directory === undefined) return;
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(
-        join(directory, `retired-${kind.toLowerCase()}-proof.json`),
-        JSON.stringify(
-          {
-            scope:
-              "Actual local admission/merge/retirement, published catalogue and production proof builders; synthetic local raw finality, honest parent remains unmerged",
-            blueprintSha256: createHash("sha256")
-              .update(stage.deployment.blueprintJson)
-              .digest("hex"),
-            manifest: stage.deployment.manifest,
-            records,
-          },
-          (_, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-          2,
-        ) + "\n",
-      );
-    };
     const slotOf = (time: bigint) => BigInt(lucid.unixTimeToSlot(Number(time)));
     const closeMinute = (time: bigint) =>
       ((time + 999n) / 1000n) * 1000n + 59_999n;
@@ -605,12 +576,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
     const originalOrder = retired.order.utxo;
     expect(await lucid.utxosByOutRef([originalOrder])).toHaveLength(1);
     const retirement = await stage.retire(retired, source, settlement);
-    record({
-      stage: "retirement",
-      ...retirement,
-      witness: { kind: retirement.witness.kind },
-      ...measureCompleteSignedTransaction(retirement.signedCbor),
-    });
     const body = CML.Transaction.from_cbor_hex(retirement.signedCbor).body();
     expect(CML.hash_transaction(body).to_hex()).toBe(retirement.txHash);
     expect(
@@ -743,12 +708,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
       .pay.ToAddress(signer.address, { lovelace: 1_000_000_000n })
       .complete({ localUPLCEval: true });
     const signedFunding = await funding.sign.withWallet().complete();
-    record({
-      stage: "fund-prover",
-      txHash: signedFunding.toHash(),
-      signedCbor: signedFunding.toCBOR(),
-      ...measureCompleteSignedTransaction(signedFunding.toCBOR()),
-    });
     await lucid.awaitTx(await signedFunding.submit(), 200);
     const proofBase = {
       kind,
@@ -775,8 +734,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
       headerHash: honest.headerHash,
       stateQueueBlockOutRef: `${honestQueued.txHash}#${honestQueued.outputIndex}`,
       inclusion: await proofInclusion(honest, fresh),
-      onSigned: (transaction) =>
-        record({ case: "fresh-eligible", ...transaction }),
     });
     expect(honestRefusal.refusalMessage).toBe(
       "Authentic eligible event content matches the header commitment",
@@ -882,8 +839,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
       headerHash: malicious.headerHash,
       stateQueueBlockOutRef: `${maliciousQueued.txHash}#${maliciousQueued.outputIndex}`,
       inclusion: await proofInclusion(malicious, retired),
-      onSigned: (transaction) =>
-        record({ case: "retired-identity", ...transaction }),
     });
     expect(proof.verdict).toBe(
       kind === "Deposit" ? "DepositIdentityAbsent" : "WithdrawalIdentityAbsent",
@@ -953,26 +908,6 @@ it.each(["Deposit", "Withdrawal"] as const)(
         )
       ).kind,
     ).toBe("Present");
-    record({
-      stage: "preserved-ledger",
-      proof,
-      honestRefusal,
-      confirmed: confirmedBeforeProof,
-      sourceSettlementOutRef: `${settlement.txHash}#${settlement.outputIndex}`,
-      honestHeaderHash: honest.headerHash,
-      honestQueueOutRef: `${honestAfterProof.txHash}#${honestAfterProof.outputIndex}`,
-      queueRentTransfer: {
-        predecessorBefore: honestBeforeProof.assets,
-        removedChild: maliciousQueued.assets,
-        predecessorAfter: honestAfterProof.assets,
-        burnedUnit: removedUnit,
-        lovelaceDelta:
-          honestAfterProof.assets.lovelace! -
-          honestBeforeProof.assets.lovelace!,
-        removalTxHash: removal.txHash,
-      },
-      operatorSlashExpected: true,
-    });
   },
   1_800_000,
 );

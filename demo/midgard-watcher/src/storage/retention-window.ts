@@ -192,31 +192,3 @@ export const resolveWatcherCanonicalRetentionWindow = (input: {
     }),
   });
 };
-
-/** Re-validates a window value before it is allowed to influence retention. */
-export const assertWatcherCanonicalRetentionWindow = (
-  window: WatcherCanonicalRetentionWindow,
-  path = "$.retentionWindow",
-): WatcherCanonicalRetentionWindow => {
-  if (window.schemaVersion !== WATCHER_RETENTION_WINDOW_SCHEMA_VERSION) {
-    fail("unsupported_schema", `${path}.schemaVersion`);
-  }
-  const retentionDays = assertRetentionDays(
-    window.retentionDays,
-    `${path}.retentionDays`,
-  );
-  const expected = makeRetentionWindow(retentionDays);
-  if (
-    window.deployedRetentionMs !== expected.deployedRetentionMs ||
-    window.requiredRetentionMs !== expected.requiredRetentionMs ||
-    window.maturityMs !== expected.maturityMs ||
-    window.worstCaseProofTimeBoundMs !== expected.worstCaseProofTimeBoundMs ||
-    window.retentionSlots !== expected.retentionSlots ||
-    window.requiredRetentionSlots !== expected.requiredRetentionSlots ||
-    window.maturitySlots !== expected.maturitySlots ||
-    window.marginMs !== expected.marginMs
-  ) {
-    fail("retention_window_insufficient", path);
-  }
-  return window;
-};

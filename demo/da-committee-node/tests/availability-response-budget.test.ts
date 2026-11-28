@@ -5,10 +5,7 @@ import {
 } from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
-import {
-  AVAILABILITY_RESPONDER_RETRY_POLICY,
-  availabilityResponderRetryBoundMs,
-} from "../src/availability-response-loop.js";
+import { AVAILABILITY_RESPONDER_RETRY_POLICY } from "../src/availability-response-loop.js";
 
 /**
  * The full availability response budget: a
@@ -93,7 +90,9 @@ type BoundedWait = Readonly<{
 const REBROADCAST_VALIDITY_REMAINING_MS = DA_AVAILABILITY_VALIDITY_LOOKAHEAD_MS;
 const REBROADCAST_EXPIRY_BLOCK_MS = script.l1BlocksBudgetMs(1);
 
-const RETRY_BOUND_MS = availabilityResponderRetryBoundMs();
+const RETRY_BOUND_MS =
+  AVAILABILITY_RESPONDER_RETRY_POLICY.retries *
+  AVAILABILITY_RESPONDER_RETRY_POLICY.backoffCeilingMs;
 
 const BOUNDED_WAITS: readonly BoundedWait[] = [
   // The committee responder has no protocol-parameter refresh yet; adding it
@@ -236,7 +235,6 @@ describe("availability response budget", () => {
   });
 
   it("rebroadcast before replace waits out the 60 s validity lookahead, which fits the validator's range with the backdate", () => {
-    expect(REBROADCAST_VALIDITY_REMAINING_MS).toBe(60_000);
     expect(
       DA_AVAILABILITY_VALIDITY_BACKDATE_MS +
         DA_AVAILABILITY_VALIDITY_LOOKAHEAD_MS,

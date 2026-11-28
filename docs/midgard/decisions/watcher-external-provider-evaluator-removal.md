@@ -41,7 +41,7 @@ Remove the four evaluators and everything that existed only to serve them:
 Keep only the parts that do not depend on the evaluators:
 
 - The structural state-queue header and snapshot parsers, now in
-  `demo/midgard-watcher/src/indexers/state-queue-snapshot.ts`. They are used by
+  `demo/midgard-watcher/src/indexers/state-queue-snapshot.parse-watcher-state-queue-snapshot.ts`. They are used by
   W22 header-root reconstruction and attestation-timeout observation.
 - User-event decoding and the local user-event history in
   `demo/midgard-watcher/src/indexers/user-event-indexer.ts`, since deleted
@@ -79,5 +79,5 @@ later: no production path ran them.
 - [Watcher persistence](watcher-persistence.md)
 - [Prelaunch format replacement](prelaunch-format-replacement.md)
 - [State-queue observation](../../../demo/midgard-watcher/src/indexers/authenticated-state-queue-observation.ts)
-- [State-queue snapshot parsers](../../../demo/midgard-watcher/src/indexers/state-queue-snapshot.ts)
+- [State-queue snapshot parsers](../../../demo/midgard-watcher/src/indexers/state-queue-snapshot.parse-watcher-state-queue-snapshot.ts)
 - W25 block replay (`demo/midgard-watcher/src/verification/block-replay.ts`, since deleted with the rest of the watcher's own replay: the watcher decides from the fault-proofs replayed ledger) <!-- doc-links:historical -->

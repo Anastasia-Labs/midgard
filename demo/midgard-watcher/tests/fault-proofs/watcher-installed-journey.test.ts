@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -758,37 +758,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
       // Batched catch-up over the 2,161-block release horizon; fails loudly.
       600_000,
     );
-    const evidenceDirectory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-    if (evidenceDirectory !== undefined) {
-      await mkdir(evidenceDirectory, { recursive: true });
-      await writeFile(
-        join(evidenceDirectory, "watcher-installed-history-journey.json"),
-        JSON.stringify(
-          {
-            scope:
-              "Applied emulator deployment and real watcher service; synthetic native transport, not live Cardano acceptance",
-            manifest: deployment.manifest,
-            protocolParameters:
-              deployment.operatorLucid.config().protocolParameters,
-            honestSuccessorHeaderHash: successor.headerHash,
-            decisions: await readDecisions(),
-            proverTransactions: proverTransactions().map(
-              ({ txHash }) => txHash,
-            ),
-            acceptedTransactions: [...recorder.signedCbors].map(
-              ([txHash, signedCbor]) => ({ txHash, signedCbor }),
-            ),
-          },
-          (_key, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-          2,
-        ) + "\n",
-      );
-      await copyFile(
-        nativeBlocksPath!,
-        join(evidenceDirectory, "watcher-installed-history-native-blocks.json"),
-      );
-    }
     // A restart over journals that fail integrity binds the operations
     // server and holds the watcher live and unready; it never fails startup.
     await watcher.close();

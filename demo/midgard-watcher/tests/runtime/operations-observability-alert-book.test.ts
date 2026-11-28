@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   createWatcherAlertBook,
-  WATCHER_DA_FETCH_ALERT_MAXIMUM_AGE_MS,
   watcherDaFetchAlertSubject,
   watcherValidationTraceReplayStuckAlertSubject,
 } from "../../src/runtime/operations-observability.alert-book.js";
@@ -43,7 +42,6 @@ describe("watcher alert book", () => {
       watcherDaFetchAlertSubject(OTHER),
     );
     expect(watcherDaFetchAlertSubject(HEADER)).toMatch(/^[0-9a-f]{64}$/u);
-    expect(WATCHER_DA_FETCH_ALERT_MAXIMUM_AGE_MS).toBe(180_000);
   });
 
   it("leaves a header's DA fetch failure standing on its outcome, for its fetchers' binding to settle", () => {

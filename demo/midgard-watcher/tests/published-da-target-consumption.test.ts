@@ -1,7 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
 import "./support/published-block-actor.create-published-watcher-block-actor.js";
 import "./support/published-da-target-consumption.js";
 import "./published-da-target-consumption.scenario.js";

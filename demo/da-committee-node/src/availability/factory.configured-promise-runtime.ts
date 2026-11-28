@@ -247,7 +247,6 @@ export const configuredCommitteePromiseRuntime = async (input: {
     },
   });
   const promiseLoopEnforcement: AvailabilityResponseLoopEnforcement = {
-    pollIntervalCapMs: 15000,
     installed: () => {
       loopInstalled = true;
     },

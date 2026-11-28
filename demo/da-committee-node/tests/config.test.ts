@@ -1,16 +1,3 @@
-import "node:fs/promises";
-import "node:path";
-import "node:util";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-core/deployment-profile";
-import "@al-ft/midgard-core/runtime-config";
-import "vitest";
-import "../src/config.js";
-import "../src/l1/deployment.js";
-import "../src/public-retained-da-config.js";
-import "../src/store/retention.js";
 import "./helpers.js";
 import "./helpers/deployment-fixture.js";
 import "./config.contract-deployment-fixture.js";

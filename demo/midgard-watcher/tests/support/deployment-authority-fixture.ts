@@ -12,14 +12,6 @@
  * which is what forgery and substitution tests depend on.
  */
 
-import "node:crypto";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-core/deployment-profile";
-import "@al-ft/midgard-core/out-ref";
-import "@lucid-evolution/lucid";
-import "../../src/runtime/deployment-identity.js";
 import "../canonical-fraud-proof-catalogue.js";
 import "./deployment-authority-fixture.build-watcher-authority-contracts.js";
 import "./deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";

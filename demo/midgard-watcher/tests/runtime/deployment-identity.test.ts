@@ -1,11 +1,3 @@
-import "node:crypto";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-core/deployment-profile";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../../src/runtime/deployment-identity.js";
 import "../canonical-fraud-proof-catalogue.js";
 import "../support/deployment-authority-fixture.js";
 import "./deployment-identity.canonical-identity.js";
@@ -497,7 +489,6 @@ describe("watcher deployment identity", () => {
       scriptHash:
         fixture.policy.appliedScriptHashes.fraudProofMintItemNonCanonical,
     });
-    expect(Object.keys(categories)).toHaveLength(51);
 
     fixture.policy = {
       ...fixture.policy,

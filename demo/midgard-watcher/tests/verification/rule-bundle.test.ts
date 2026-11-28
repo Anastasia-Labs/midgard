@@ -1,17 +1,3 @@
-import "node:crypto";
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-core/deployment-profile";
-import "@al-ft/midgard-core/validation-trace";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../../src/runtime/deployment-identity.parse-policy.js";
-import "../../src/runtime/deployment-identity.verify-watcher-deployment-identity.js";
-import "@al-ft/midgard-core/deployment-release";
-import "../../src/runtime/deployment-identity.catalogue-category-to-contract.js";
-import "../../src/verification/rule-bundle.parse-watcher-rule-bundle.js";
-import "../../src/verification/rule-bundle.canonical-json-value.js";
 import "../canonical-fraud-proof-catalogue.js";
 import "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
 import "./rule-bundle.canonical-manifest-identity.js";

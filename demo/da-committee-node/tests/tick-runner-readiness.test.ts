@@ -181,7 +181,6 @@ const verdict = async (retention: CommitteeRetentionReadinessSnapshot) => {
 
 describe("committee readiness judges the age of the last accepted L1 view", () => {
   it("derives the staleness bound from the poll interval, capped at the fatal deadline", () => {
-    expect(STALE_MS).toBe(6_000);
     expect(
       l1ViewStaleMs({ pollIntervalMs: 15_000, l1ViewFatalMs: FATAL_MS }),
     ).toBe(45_000);

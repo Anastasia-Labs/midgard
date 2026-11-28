@@ -1,14 +1,3 @@
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/da-payload-envelope";
-import "@al-ft/midgard-core/da-request-deadline";
-import "@al-ft/midgard-core/da-stream-codec";
-import "@al-ft/midgard-core/da-transport";
-import "vitest";
-import "../src/da/libp2p/attestations.js";
-import "../src/da/libp2p/DaPeerRegistry.js";
-import "../src/da/libp2p/payload-protocols.js";
-import "../src/da/libp2p/payload-source.js";
-import "../src/store.js";
 import "./helpers.js";
 import "./libp2p-payload-protocols.make-mock-stream.js";
 

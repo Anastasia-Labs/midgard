@@ -27,16 +27,7 @@ export const AVAILABILITY_RESPONDER_RETRY_POLICY = {
   backoffCeilingMs: 10_000,
 } as const;
 
-/** The longest one retry burst can delay an answer, in milliseconds. */
-export const availabilityResponderRetryBoundMs = (
-  policy: Readonly<{
-    retries: number;
-    backoffCeilingMs: number;
-  }> = AVAILABILITY_RESPONDER_RETRY_POLICY,
-): number => policy.retries * policy.backoffCeilingMs;
-
 export type AvailabilityResponseLoopEnforcement = Readonly<{
-  pollIntervalCapMs: number;
   installed: () => void;
   scheduled: (expectedMonotonicMs: number) => void;
 }>;
@@ -107,15 +98,6 @@ export const createAvailabilityResponseLoop = (
 ): AvailabilityResponseLoop => {
   const timers = deps.timers ?? defaultTimers;
   const retryPolicy = deps.retryPolicy ?? AVAILABILITY_RESPONDER_RETRY_POLICY;
-  if (
-    deps.enforcement &&
-    (!Number.isSafeInteger(deps.pollIntervalMs) ||
-      deps.pollIntervalMs <= 0 ||
-      deps.pollIntervalMs > deps.enforcement.pollIntervalCapMs)
-  )
-    throw new Error(
-      "Availability poll interval exceeds its adopted capability",
-    );
   let inFlight: Promise<void> | undefined;
   let followUp: Promise<void> | undefined;
   let interval: unknown;

@@ -53,9 +53,3 @@ export const ledgerProtocolParameters = (
   fields[30] = rational(value.minFeeRefScriptCostPerByte);
   return encodeCbor(fields);
 };
-
-/** A `query` that answers the node's parameters. */
-export const ledgerParameterQuery =
-  (overrides: LedgerProtocolParameterOverrides = {}) =>
-  async (): Promise<Uint8Array> =>
-    ledgerProtocolParameters(overrides);
