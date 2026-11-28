@@ -8,15 +8,14 @@ import {
   type MidgardCekStructuralExecution,
 } from "../cek-executor.js";
 import { buildMidgardCanonicalCekProgram } from "../cek-program.js";
-import { encodeMidgardCekPlutusData } from "../plutus-data-iterative.encode.js";
 import { MidgardUplcCapabilityError } from "../plutus-script-evaluator.capability-error.js";
 import {
   evaluateStoredMidgardPlutusScript,
   storedMidgardPlutusScriptPhase2Class,
 } from "../plutus-script-evaluator.js";
 import {
-  buildMidgardScriptContext,
-  buildPlutusV3ScriptContext,
+  encodeMidgardScriptContextCbor,
+  encodePlutusV3ScriptContextCbor,
   type ScriptContextView,
 } from "../script-context.js";
 import { type ScriptDecodePhase2Class } from "../script-decode.step-types.js";
@@ -186,13 +185,11 @@ export const evaluateMidgardCekVerdict = (
 export const scriptExecutionContextCbor = (
   view: ScriptContextView,
   execution: RequiredScriptExecution,
-  redeemer: Parameters<typeof buildMidgardScriptContext>[2],
+  redeemer: Parameters<typeof encodeMidgardScriptContextCbor>[2],
 ): Uint8Array =>
-  encodeMidgardCekPlutusData(
-    execution.resolved.version === "MidgardV1"
-      ? buildMidgardScriptContext(view, execution.purpose, redeemer)
-      : buildPlutusV3ScriptContext(view, execution.purpose, redeemer),
-  );
+  execution.resolved.version === "MidgardV1"
+    ? encodeMidgardScriptContextCbor(view, execution.purpose, redeemer)
+    : encodePlutusV3ScriptContextCbor(view, execution.purpose, redeemer);
 
 /**
  * Runs one script the way Phase B does: through the proof hook when one is

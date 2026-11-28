@@ -3,7 +3,7 @@
 ARG MIDGARD_NODE_BUILD_IMAGE=node:22.22.2
 ARG MIDGARD_NODE_RUNTIME_IMAGE=node:22.22.2-bookworm-slim
 ARG MIDGARD_GO_BUILD_IMAGE=golang:1.26.5-bookworm
-ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.91.0-bookworm
+ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.94.1-bookworm
 # Built from demo/. This isolated image owns its copied source and output tree.
 # Use the same compiler recipes directly; shared-checkout leases and Git
 # receipts belong to contributor builds, and the repository tooling is outside

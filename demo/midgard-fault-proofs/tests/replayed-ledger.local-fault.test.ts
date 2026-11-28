@@ -8,7 +8,15 @@
  */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { isReplayLocalFault } from "../src/block-replay.faults.js";
 import {
@@ -42,6 +50,20 @@ vi.mock("@lucid-evolution/uplc", async (importOriginal) => {
       return actual.eval_program_raw(...args);
     },
   };
+});
+
+const previousEvaluatorMode = process.env.MIDGARD_UPLC_EVALUATOR;
+
+beforeAll(() => {
+  process.env.MIDGARD_UPLC_EVALUATOR = "wasm";
+});
+
+afterAll(() => {
+  if (previousEvaluatorMode === undefined) {
+    delete process.env.MIDGARD_UPLC_EVALUATOR;
+  } else {
+    process.env.MIDGARD_UPLC_EVALUATOR = previousEvaluatorMode;
+  }
 });
 
 afterEach(() => {

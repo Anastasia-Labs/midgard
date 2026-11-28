@@ -86,9 +86,13 @@ const respond = (request: ValidationJobRequest): ValidationWorkerResponse => {
 };
 
 // Witness signatures are verified by libsodium, which initialises
-// asynchronously: every job waits for it, in arrival order, and a failed
-// initialisation fails the job instead of answering it.
+// asynchronously: Phase A jobs wait for it, while Plutus CEK verdict jobs do
+// not use libsodium and run immediately on arrival.
 port.on("message", (request: ValidationJobRequest) => {
+  if (request.kind === "cek_verdict") {
+    port.postMessage(respond(request));
+    return;
+  }
   void ledgerEd25519SignatureReady().then(
     () => port.postMessage(respond(request)),
     (error: unknown) => port.postMessage(failed(request.jobId, error)),

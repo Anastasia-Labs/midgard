@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
+
 import {
-  hashMidgardVersionedScript,
   MIDGARD_CONSENSUS_LIMITS,
   PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
 } from "@al-ft/midgard-core";
@@ -9,6 +10,7 @@ import { MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION } from "./cek-builtin.pinned-eval
 import { storedFlatProgramBytes } from "./cek-program.unwrap-canonical-cbor-byte-string.js";
 import { type MidgardCekScriptRun } from "./phase-b/cek-evaluation.js";
 import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability-error.js";
+import { resolveUplcProgramEvaluator } from "./plutus-script-evaluator.native.js";
 import type {
   ScriptDecodePhase2Class,
   ScriptDecodeRecord,
@@ -22,7 +24,7 @@ export type MidgardUplcEvalProgramResult = {
   readonly mem: bigint;
   readonly error_kind: number;
   readonly logs: readonly string[];
-  free(): void;
+  readonly free?: () => void;
 };
 export type MidgardUplcEvalProgram = (
   programFlat: Uint8Array,
@@ -35,6 +37,37 @@ export type MidgardUplcEvalProgram = (
   strictBudget: boolean,
 ) => MidgardUplcEvalProgramResult;
 
+const PLUTUS_V3_CACHE_TAG = Uint8Array.of(3);
+const MIDGARD_V1_CACHE_TAG = Uint8Array.of(128);
+
+// Pre-computed once at module load so hot-path script evaluations never
+// allocate a 350-element BigInt array + BigInt64Array per script.
+const CANONICAL_COST_MODEL_I64 = BigInt64Array.from(
+  PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
+  BigInt,
+);
+
+const DEFAULT_EXECUTION_BUDGET = Object.freeze({
+  cpu: BigInt(
+    MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionCpuUnits,
+  ),
+  memory: BigInt(
+    MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionMemoryUnits,
+  ),
+});
+
+const wasmProgramEvaluator = (): MidgardUplcEvalProgram => {
+  if (
+    !("eval_program_raw" in UPLC) ||
+    typeof UPLC.eval_program_raw !== "function"
+  ) {
+    throw new MidgardUplcCapabilityError(
+      "Pinned @lucid-evolution/uplc lacks eval_program_raw; the owner-approved evaluator release is required",
+    );
+  }
+  return UPLC.eval_program_raw as MidgardUplcEvalProgram;
+};
+
 // Local extraction cache only. The exact stored script determines its key;
 // neither request-supplied identifiers nor material can substitute its bytes.
 type DecodedProgram = {
@@ -44,10 +77,14 @@ type DecodedProgram = {
 const flatByScriptHash = new Map<string, DecodedProgram>();
 const CACHE_ENTRIES = 128;
 const storedFlat = (run: MidgardCekScriptRun): DecodedProgram => {
-  const hash = hashMidgardVersionedScript({
-    language: run.scriptLanguage,
-    scriptBytes: Buffer.from(run.scriptBytes),
-  });
+  const hash = createHash("sha256")
+    .update(
+      run.scriptLanguage === "PlutusV3"
+        ? PLUTUS_V3_CACHE_TAG
+        : MIDGARD_V1_CACHE_TAG,
+    )
+    .update(run.scriptBytes)
+    .digest("hex");
   const cached = flatByScriptHash.get(hash);
   if (cached !== undefined) {
     flatByScriptHash.delete(hash);
@@ -85,34 +122,19 @@ export const evaluateStoredMidgardPlutusScript = (
         kind: "script_invalid",
         detail: `UPLC PV11 phase-two class ${decoded.record.phase2Class}`,
       };
-    if (
-      !("eval_program_raw" in UPLC) ||
-      typeof UPLC.eval_program_raw !== "function"
-    ) {
-      throw new MidgardUplcCapabilityError(
-        "Pinned @lucid-evolution/uplc lacks eval_program_raw; the owner-approved evaluator release is required",
-      );
-    }
-    if (PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.length !== 350) {
+    if (CANONICAL_COST_MODEL_I64.length !== 350) {
       throw new MidgardUplcCapabilityError(
         "PV11 requires the owner-approved 350-entry PlutusV3 cost model",
       );
     }
-    const evaluate = UPLC.eval_program_raw as MidgardUplcEvalProgram;
-    const budget = run.executionBudget ?? {
-      cpu: BigInt(
-        MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionCpuUnits,
-      ),
-      memory: BigInt(
-        MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionMemoryUnits,
-      ),
-    };
+    const evaluate = resolveUplcProgramEvaluator(wasmProgramEvaluator);
+    const budget = run.executionBudget ?? DEFAULT_EXECUTION_BUDGET;
     const result = evaluate(
       decoded.flatBytes,
       [run.contextCbor],
       3,
       MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION,
-      BigInt64Array.from(PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.map(BigInt)),
+      CANONICAL_COST_MODEL_I64,
       budget.cpu,
       budget.memory,
       false,
@@ -141,7 +163,7 @@ export const evaluateStoredMidgardPlutusScript = (
             detail: `UPLC PV11 execution failed (${result.error_kind}): ${result.logs.join("; ")}`,
           };
     } finally {
-      result.free();
+      result.free?.();
     }
   } catch (cause) {
     if (cause instanceof MidgardUplcCapabilityError) throw cause;

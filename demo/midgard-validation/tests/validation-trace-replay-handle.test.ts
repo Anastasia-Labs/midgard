@@ -7,7 +7,7 @@
  */
 import { hashMidgardValidationMachineState } from "@al-ft/midgard-core";
 import { Effect, Either } from "effect";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   commitValidationTraceV1,
@@ -40,10 +40,20 @@ vi.mock("@lucid-evolution/uplc", async (importOriginal) => {
 });
 
 describe("openValidationTraceV1: steps replay on the opening's script evaluations", () => {
+  const previousEvaluatorMode = process.env.MIDGARD_UPLC_EVALUATOR;
   let input: ValidationMachineReplayInput;
 
   beforeAll(async () => {
+    process.env.MIDGARD_UPLC_EVALUATOR = "wasm";
     input = claimedRejected(await plutusV3SpendInput(failingProgram()));
+  });
+
+  afterAll(() => {
+    if (previousEvaluatorMode === undefined) {
+      delete process.env.MIDGARD_UPLC_EVALUATOR;
+    } else {
+      process.env.MIDGARD_UPLC_EVALUATOR = previousEvaluatorMode;
+    }
   });
 
   it("runs the evaluator at the opening only, and keeps exactly the opened trace", async () => {

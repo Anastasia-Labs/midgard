@@ -3,7 +3,15 @@ import {
   PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
 } from "@al-ft/midgard-core";
 import { Effect, Either } from "effect";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { runScriptExecution } from "../src/phase-b/cek-evaluation.js";
 import { MidgardUplcCapabilityError } from "../src/plutus-script-evaluator.capability-error.js";
@@ -44,6 +52,20 @@ const capabilityFailure = (
   }
   throw new Error("expected an infrastructure failure");
 };
+
+const previousEvaluatorMode = process.env.MIDGARD_UPLC_EVALUATOR;
+
+beforeAll(() => {
+  process.env.MIDGARD_UPLC_EVALUATOR = "wasm";
+});
+
+afterAll(() => {
+  if (previousEvaluatorMode === undefined) {
+    delete process.env.MIDGARD_UPLC_EVALUATOR;
+  } else {
+    process.env.MIDGARD_UPLC_EVALUATOR = previousEvaluatorMode;
+  }
+});
 
 beforeEach(() => {
   dependency.evaluate.mockReset().mockImplementation(evaluated);

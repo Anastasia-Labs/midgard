@@ -5,7 +5,7 @@
  * replays once more on the kept evaluations, never running the evaluator
  * again. The evaluator is counted at the pinned UPLC evaluator, and a trace
  * replay at the validation context it derives once. */
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   buildValidationTraceClaimMaterial,
@@ -46,10 +46,12 @@ vi.mock("@al-ft/midgard-core", async (importOriginal) => {
 });
 
 describe("validation-trace claim material: replays per claim", () => {
+  const previousEvaluatorMode = process.env.MIDGARD_UPLC_EVALUATOR;
   let material: ValidationTraceClaimMaterial;
   let opened: typeof runs;
 
   beforeAll(async () => {
+    process.env.MIDGARD_UPLC_EVALUATOR = "wasm";
     const fixture = await plutusExecutionBlockFixture("failing", {
       passingSpends: 2,
     });
@@ -64,6 +66,14 @@ describe("validation-trace claim material: replays per claim", () => {
     });
     opened = { ...runs };
   }, 600_000);
+
+  afterAll(() => {
+    if (previousEvaluatorMode === undefined) {
+      delete process.env.MIDGARD_UPLC_EVALUATOR;
+    } else {
+      process.env.MIDGARD_UPLC_EVALUATOR = previousEvaluatorMode;
+    }
+  });
 
   it("opens with one replay that runs each of the three scripts once", () => {
     expect(opened).toStrictEqual({ replays: 1, evaluations: 3 });

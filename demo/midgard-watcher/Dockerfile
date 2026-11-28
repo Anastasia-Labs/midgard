@@ -3,7 +3,16 @@
 ARG MIDGARD_NODE_BUILD_IMAGE=node:22.22.2
 ARG MIDGARD_NODE_RUNTIME_IMAGE=node:22.22.2-bookworm-slim
 ARG MIDGARD_GO_BUILD_IMAGE=golang:1.26.5-bookworm
-ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.91.0-bookworm
+ARG MIDGARD_RUST_BUILD_IMAGE=rust:1.94.1-bookworm
+
+FROM ${MIDGARD_RUST_BUILD_IMAGE} AS native-uplc-evaluator
+WORKDIR /src
+COPY midgard-validation/native/uplc-evaluator ./uplc-evaluator
+RUN cargo build --release --locked \
+  --manifest-path uplc-evaluator/Cargo.toml
+RUN mkdir -p /native \
+  && cp uplc-evaluator/target/release/libmidgard_uplc_evaluator.so \
+    /native/midgard-uplc-evaluator.node
 
 # The node transport sidecar the watcher reads its node through.
 FROM ${MIDGARD_GO_BUILD_IMAGE} AS l1-node-transport
@@ -106,6 +115,7 @@ RUN groupadd --gid 10001 midgard \
 COPY --from=public-build /prod/public-midgard-watcher ./
 COPY --from=public-build /workspace/public-build-inputs.json /app/release/build-inputs.json
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
+COPY --from=native-uplc-evaluator /native/midgard-uplc-evaluator.node /app/native/midgard-uplc-evaluator.node
 COPY --from=onchain /plutus.json /onchain/aiken/plutus.json
 COPY --from=onchain /plutus.json.deployment.json /onchain/aiken/plutus.json.deployment.json
 ENV NODE_ENV=production
@@ -118,6 +128,7 @@ FROM ${MIDGARD_NODE_RUNTIME_IMAGE} AS final
 WORKDIR /app
 COPY --from=build /prod/midgard-watcher ./
 COPY --from=l1-node-transport /out/midgard-l1-node-transport /usr/local/bin/midgard-l1-node-transport
+COPY --from=native-uplc-evaluator /native/midgard-uplc-evaluator.node /app/native/midgard-uplc-evaluator.node
 ENV NODE_ENV=production
 # Must be set before Node starts; see README.md.
 ENV MALLOC_MMAP_THRESHOLD_=131072

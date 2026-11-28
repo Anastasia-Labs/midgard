@@ -17,6 +17,7 @@ import {
   midgardScriptPurposeData,
 } from "./midgard-redeemers.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
+import { encodeMidgardCekPlutusData } from "./plutus-data-iterative.encode.js";
 import { txOutRefData } from "./tx-out-ref.js";
 import {
   type Data,
@@ -345,36 +346,144 @@ export const buildPlutusV3ScriptContext = (
     cardanoScriptInfoData(view, purpose),
   ]);
 
+const midgardTxInfoData = (view: ScriptContextView): DataConstr =>
+  constr(0, [
+    new DataList(
+      view.inputs.map((input) => scriptContextTxInInfoData(input, "midgard")),
+    ),
+    new DataList(
+      view.referenceInputs.map((input) =>
+        scriptContextTxInInfoData(input, "midgard"),
+      ),
+    ),
+    new DataList(
+      view.outputs.map((output) => scriptContextTxOutData(output, "midgard")),
+    ),
+    new DataI(view.fee),
+    validRangeData(
+      view.l1SlotConfig,
+      view.validityIntervalStart,
+      view.validityIntervalEnd,
+    ),
+    bytesList(view.observers),
+    bytesList(view.signatories),
+    mintData(view.mint),
+    redeemersData(view.redeemers, midgardScriptPurposeData),
+    new DataB(Uint8Array.from(view.txId)),
+  ]);
+
 export const buildMidgardScriptContext = (
   view: ScriptContextView,
   purpose: MidgardScriptPurpose,
   redeemer: MidgardLedgerRedeemer,
 ): DataConstr =>
   constr(0, [
-    constr(0, [
-      new DataList(
-        view.inputs.map((input) => scriptContextTxInInfoData(input, "midgard")),
-      ),
-      new DataList(
-        view.referenceInputs.map((input) =>
-          scriptContextTxInInfoData(input, "midgard"),
-        ),
-      ),
-      new DataList(
-        view.outputs.map((output) => scriptContextTxOutData(output, "midgard")),
-      ),
-      new DataI(view.fee),
-      validRangeData(
-        view.l1SlotConfig,
-        view.validityIntervalStart,
-        view.validityIntervalEnd,
-      ),
-      bytesList(view.observers),
-      bytesList(view.signatories),
-      mintData(view.mint),
-      redeemersData(view.redeemers, midgardScriptPurposeData),
-      new DataB(Uint8Array.from(view.txId)),
-    ]),
+    midgardTxInfoData(view),
     redeemerData(redeemer),
     fixedShapeData(midgardScriptPurposeData(purpose)),
   ]);
+
+// `ScriptContext` is always `Constr 0 [txInfo, redeemer, scriptInfo]`. In
+// Midgard's canonical CEK CBOR encoding, Constr 0 with non-empty fields is
+// `0xd8 0x79 0x9f <field0> <field1> <field2> 0xff`. Memoizing the encoded
+// `txInfo` and spend datum lookup per immutable `ScriptContextView` avoids
+// rebuilding and re-serializing `TxInfo` once per script in multi-redeemer
+// transactions while producing byte-for-byte identical CBOR.
+const SCRIPT_CONTEXT_OPEN = Buffer.from([0xd8, 0x79, 0x9f]);
+const SCRIPT_CONTEXT_CLOSE = Buffer.from([0xff]);
+
+type CachedViewCbor = {
+  plutusV3TxInfoCbor?: Buffer;
+  midgardTxInfoCbor?: Buffer;
+  spendDatumByOutRef?: Map<string, DataConstr>;
+};
+
+const cachedViewCbor = new WeakMap<ScriptContextView, CachedViewCbor>();
+
+const getViewCache = (view: ScriptContextView): CachedViewCbor => {
+  let entry = cachedViewCbor.get(view);
+  if (entry === undefined) {
+    entry = {};
+    cachedViewCbor.set(view, entry);
+  }
+  return entry;
+};
+
+const cachedSpendDatumData = (
+  view: ScriptContextView,
+  outRefHex: string,
+): DataConstr => {
+  const cache = getViewCache(view);
+  let byOutRef = cache.spendDatumByOutRef;
+  if (byOutRef === undefined) {
+    byOutRef = new Map<string, DataConstr>();
+    for (const input of view.inputs) {
+      const datum = input.output.datum;
+      byOutRef.set(
+        input.outRefHex,
+        datum === undefined
+          ? none()
+          : some(plutusDataFromCborIterative(datum.cbor)),
+      );
+    }
+    cache.spendDatumByOutRef = byOutRef;
+  }
+  return byOutRef.get(outRefHex) ?? none();
+};
+
+const cachedCardanoScriptInfoData = (
+  view: ScriptContextView,
+  purpose: MidgardScriptPurpose,
+): DataConstr => {
+  switch (purpose.kind) {
+    case "mint":
+      return constr(0, [bytes(purpose.policyId)]);
+    case "spend":
+      return constr(1, [
+        fixedShapeData(txOutRefData(purpose.outRefHex)),
+        cachedSpendDatumData(view, purpose.outRefHex),
+      ]);
+    case "observe":
+      return constr(2, [constr(1, [bytes(purpose.scriptHash)])]);
+    case "receive":
+      throw new Error("Receiving scripts require MidgardV1 context");
+  }
+};
+
+export const encodePlutusV3ScriptContextCbor = (
+  view: ScriptContextView,
+  purpose: MidgardScriptPurpose,
+  redeemer: MidgardLedgerRedeemer,
+): Buffer => {
+  const cache = getViewCache(view);
+  cache.plutusV3TxInfoCbor ??= encodeMidgardCekPlutusData(
+    baseTxInfoData(view, cardanoScriptPurposeDataOrUndefined),
+  );
+  return Buffer.concat([
+    SCRIPT_CONTEXT_OPEN,
+    cache.plutusV3TxInfoCbor,
+    encodeMidgardCekPlutusData(redeemerData(redeemer)),
+    encodeMidgardCekPlutusData(cachedCardanoScriptInfoData(view, purpose)),
+    SCRIPT_CONTEXT_CLOSE,
+  ]);
+};
+
+export const encodeMidgardScriptContextCbor = (
+  view: ScriptContextView,
+  purpose: MidgardScriptPurpose,
+  redeemer: MidgardLedgerRedeemer,
+): Buffer => {
+  const cache = getViewCache(view);
+  cache.midgardTxInfoCbor ??= encodeMidgardCekPlutusData(
+    midgardTxInfoData(view),
+  );
+  return Buffer.concat([
+    SCRIPT_CONTEXT_OPEN,
+    cache.midgardTxInfoCbor,
+    encodeMidgardCekPlutusData(redeemerData(redeemer)),
+    encodeMidgardCekPlutusData(
+      fixedShapeData(midgardScriptPurposeData(purpose)),
+    ),
+    SCRIPT_CONTEXT_CLOSE,
+  ]);
+};

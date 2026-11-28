@@ -1017,17 +1017,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: ./.github/actions/demo-setup
       - name: Install native MPF Rust toolchain
-        run: rustup toolchain install 1.91.0 --profile minimal --component rustfmt
-      - name: Cache the native MPF cargo build
+        run: rustup toolchain install 1.94.1 --profile minimal --component rustfmt
+      - name: Cache the native Rust cargo builds
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: demo/midgard-node/native/mpf-event-flat-wasm
+          workspaces: |
+            demo/midgard-node/native/mpf-event-flat-wasm
+            demo/midgard-validation/native/uplc-evaluator
       - name: Check and build native MPF owner
         env:
-          RUSTUP_TOOLCHAIN: 1.91.0
+          RUSTUP_TOOLCHAIN: 1.94.1
         run: |
           pnpm --dir demo/midgard-node run native:mpf-owner:check
           pnpm --dir demo/midgard-node run native:mpf-owner:build
+      - name: Check and build native UPLC evaluator
+        env:
+          RUSTUP_TOOLCHAIN: 1.94.1
+        run: |
+          pnpm --dir demo/midgard-validation run native:uplc:check
+          pnpm --dir demo/midgard-validation run native:uplc:build
 
   installed-boundaries:
     name: Installed package boundaries
