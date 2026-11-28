@@ -88,18 +88,66 @@ export const EVALUATE_DRAFT_SPENT = outRefFromByte(0x5d);
 export const makeEvaluateDraft = (
   exUnits: readonly [bigint, bigint],
   fails = false,
+  opts?: { readonly spent?: readonly Buffer[] },
 ) => {
-  return makeEvaluateProgramDraft(exUnits, contextTagIsZero(fails));
+  return makeEvaluateProgramDraft(exUnits, contextTagIsZero(fails), opts);
+};
+
+/** Succeeds when tx_info.extra_signatories starts with `expectedSigner`. */
+export const requiresFirstExtraSignatory = (expectedSigner: Uint8Array) => {
+  const context = new UPLCVar(0);
+  const ctxFields = apply(
+    builtin("sndPair"),
+    apply(builtin("unConstrData"), context),
+  );
+  const txInfo = apply(builtin("headList"), ctxFields);
+  let fields = apply(
+    builtin("sndPair"),
+    apply(builtin("unConstrData"), txInfo),
+  );
+  for (let i = 0; i < 8; i += 1) {
+    fields = apply(builtin("tailList"), fields);
+  }
+  const signatories = apply(
+    builtin("unListData"),
+    apply(builtin("headList"), fields),
+  );
+  const firstSigner = apply(
+    builtin("unBData"),
+    apply(builtin("headList"), signatories),
+  );
+  const body = new Lambda(
+    new Force(
+      apply(
+        builtin("ifThenElse"),
+        apply(
+          builtin("equalsByteString"),
+          firstSigner,
+          UPLCConst.byteString(expectedSigner),
+        ),
+        new Delay(UPLCConst.unit),
+        new Delay(new ErrorUPLC()),
+      ),
+    ),
+  );
+  return Buffer.from(
+    encodeMidgardCekCardanoFlatProgram(new UPLCProgram([1, 1, 0], body)),
+  );
 };
 
 /** A draft with the caller's complete Flat program as its spending script. */
 export const makeEvaluateProgramDraft = (
   exUnits: readonly [bigint, bigint],
   scriptFlat: Uint8Array,
+  opts: {
+    readonly requiredSignerItems?: readonly Uint8Array[];
+    readonly omitVkeyWitness?: boolean;
+    readonly spent?: readonly Buffer[];
+  } = {},
 ) => {
   const program = buildCekProgramFromRawFlat(scriptFlat);
   const script = plutusV3ScriptWitness(program.scriptBytes);
-  const spent = EVALUATE_DRAFT_SPENT;
+  const spent = opts.spent ?? [EVALUATE_DRAFT_SPENT];
   const spentOutput = encodeMidgardTxOutput({
     address: protectMidgardAddress(
       Buffer.from(
@@ -116,15 +164,21 @@ export const makeEvaluateProgramDraft = (
     value: { lovelace: FUNDED_OUTPUT_LOVELACE, assets: new Map() },
   });
   const candidate = makePhaseBCandidate({
-    spent: [spent],
-    outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)],
+    spent,
+    outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE * BigInt(spent.length))],
     validityIntervalStart: EVALUATE_DRAFT_SLOT,
+    requiredSignerItems: opts.requiredSignerItems,
+    omitVkeyWitness: opts.omitVkeyWitness,
     scriptWitnesses: [script],
-    redeemerTxWitsPreimageCbor: makeRedeemersCbor([
-      { tag: MidgardRedeemerTag.Spend, index: 0n, exUnits: [...exUnits] },
-    ]),
+    redeemerTxWitsPreimageCbor: makeRedeemersCbor(
+      spent.map((_, index) => ({
+        tag: MidgardRedeemerTag.Spend,
+        index: BigInt(index),
+        exUnits: [...exUnits],
+      })),
+    ),
     scriptLanguages: ["PlutusV3"],
   });
-  const state = new Map([[spent.toString("hex"), spentOutput]]);
+  const state = new Map(spent.map((ref) => [ref.toString("hex"), spentOutput]));
   return { candidate, state };
 };

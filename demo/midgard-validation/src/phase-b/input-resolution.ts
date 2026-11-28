@@ -27,6 +27,8 @@ import {
 export type ResolvedCandidateInputs = ResolvedReferenceInputs & {
   /** The value of every spent output, keyed by out-ref. */
   readonly spentValues: ReadonlyMap<string, MidgardValue>;
+  /** Key hashes of key-owned spent inputs (used by draft `/tx/evaluate`). */
+  readonly spentSignerHashes: ReadonlySet<string>;
   /** Whether some spent output is locked by a script. */
   readonly spendsScriptOutput: boolean;
 };
@@ -54,6 +56,7 @@ export const resolveCandidateInputs = (
   const scriptSources: ScriptSource[] = [];
   const scriptHashes = new Set<string>();
   const spentValues = new Map<string, MidgardValue>();
+  const spentSignerHashes = new Set<string>();
   let spendsScriptOutput = false;
   const fail = (
     code: RejectedTx["code"],
@@ -120,6 +123,7 @@ export const resolveCandidateInputs = (
           { arm: "SpendInputSignerMissing", index: index() },
         );
       }
+      if (signer !== undefined) spentSignerHashes.add(signer);
       spentValues.set(outRefHex, output.value);
       continue;
     }
@@ -140,6 +144,7 @@ export const resolveCandidateInputs = (
     scriptSources,
     scriptHashes,
     spentValues,
+    spentSignerHashes,
     spendsScriptOutput,
   };
 };

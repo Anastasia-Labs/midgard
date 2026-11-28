@@ -128,14 +128,18 @@ export const normalizePlutusData = (data: PlutusDataLike): CML.PlutusData => {
 };
 
 /**
- * Redeemer data exactly as committed: the bytes `serialiseData` emits for its
- * value (§6.2), the only spelling phase A admits. A `CML.PlutusData` is a
- * value, so it is serialised in that form here — CML's own encoder spells
+ * Plutus Data encoded exactly as committed: the bytes `serialiseData` emits
+ * for its value (§6.2), the only spelling phase A admits. A `CML.PlutusData`
+ * is a value, so it is serialised in that form here — CML's own encoder spells
  * lists and constructor fields definite-length, which is not it. Bytes or hex
  * are the caller's own encoding: they pass through unchanged when already in
  * that form and are refused, never rewritten, when they are not.
  */
-export const redeemerDataCbor = (data: PlutusDataLike): Buffer => {
+const canonicalPlutusDataCbor = (
+  data: PlutusDataLike,
+  fieldName: string,
+  label: string,
+): Buffer => {
   if (typeof data !== "string" && !(data instanceof Uint8Array)) {
     try {
       return Buffer.from(
@@ -146,22 +150,24 @@ export const redeemerDataCbor = (data: PlutusDataLike): Buffer => {
       );
     } catch (error) {
       throw new BuilderInvariantError(
-        "Redeemer data must be supported Plutus Data",
+        `${label} must be supported Plutus Data`,
         String(error),
       );
     }
   }
-  const bytes =
-    typeof data === "string" ? fromHex(data, "redeemer.data") : data;
+  const bytes = typeof data === "string" ? fromHex(data, fieldName) : data;
   try {
-    return validateCanonicalPlutusDataCbor(bytes, "redeemer.data");
+    return validateCanonicalPlutusDataCbor(bytes, fieldName);
   } catch (error) {
     throw new BuilderInvariantError(
-      "Redeemer data bytes must be the serialiseData encoding of their value; pass a CML.PlutusData to have the builder encode it",
+      `${label} bytes must be the serialiseData encoding of their value; pass a CML.PlutusData to have the builder encode it`,
       error instanceof Error ? error.message : String(error),
     );
   }
 };
+
+export const redeemerDataCbor = (data: PlutusDataLike): Buffer =>
+  canonicalPlutusDataCbor(data, "redeemer.data", "Redeemer data");
 
 const isMidgardScript = (script: ScriptRefLike): script is MidgardScript =>
   typeof script === "object" &&
@@ -278,7 +284,11 @@ export const authoredDatumToCore = (
   }
   return {
     kind: "inline",
-    cbor: Buffer.from(normalizePlutusData(normalized.data).to_cbor_bytes()),
+    cbor: canonicalPlutusDataCbor(
+      normalized.data,
+      "output.datum",
+      "Datum data",
+    ),
   };
 };
 

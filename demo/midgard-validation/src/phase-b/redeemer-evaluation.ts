@@ -90,12 +90,22 @@ export const evaluateMidgardTxRedeemers = (input: {
     if ("code" in resolved) {
       return failed(`${resolved.code}: ${resolved.detail ?? ""}`);
     }
+    // Draft evaluation runs before Ed25519 signing, so populate the context's
+    // extra_signatories with every key that will sign the submitted tx:
+    // already-attached witnesses, body required_signers, and spent key inputs.
+    const draftSignatories = new Set<string>([
+      ...candidate.derived.witnessKeyHashHexes,
+      ...candidate.ledgerTx.requiredSignerHashes.map((hash) =>
+        Buffer.from(hash).toString("hex"),
+      ),
+      ...resolved.spentSignerHashes,
+    ]);
     const discovered = discoverLocalScriptExecutions(
       node,
       stateValue,
       collectScriptSources(node, stateValue, resolved),
       resolved.inputs,
-      new Set(candidate.derived.witnessKeyHashHexes),
+      draftSignatories,
       input.config.l1SlotConfig,
     );
     if (discovered.kind === "rejected") {
@@ -110,6 +120,8 @@ export const evaluateMidgardTxRedeemers = (input: {
       cpu: BigInt(input.limits.minSupportedTransactionExecutionCpuUnits),
     };
     const redeemers: MidgardRedeemerBudget[] = [];
+    let totalMemory = 0n;
+    let totalCpu = 0n;
     for (const [index, execution] of discovered.executions.entries()) {
       if (execution.resolved.version === "NativeCardano") continue;
       if (
@@ -122,6 +134,10 @@ export const evaluateMidgardTxRedeemers = (input: {
         discovered.contextView.redeemers.map((entry) => entry.redeemer),
         execution.pointer,
       )!;
+      const remaining = {
+        memory: cap.memory - totalMemory,
+        cpu: cap.cpu - totalCpu,
+      };
       const { result } = yield* runScriptExecution(
         {
           scriptBytes: execution.resolved.source.scriptBytes,
@@ -133,7 +149,7 @@ export const evaluateMidgardTxRedeemers = (input: {
             execution,
             redeemer,
           ),
-          executionBudget: cap,
+          executionBudget: remaining,
           executionIndex: BigInt(index),
           maxSteps:
             input.config.maxScriptExecutionSteps ??
@@ -145,7 +161,9 @@ export const evaluateMidgardTxRedeemers = (input: {
       if (result.kind !== "accepted") {
         return failed(`${pointer}: ${result.detail}`);
       }
-      if (result.budget.memory > cap.memory || result.budget.cpu > cap.cpu) {
+      totalMemory += result.budget.memory;
+      totalCpu += result.budget.cpu;
+      if (totalMemory > cap.memory || totalCpu > cap.cpu) {
         return failed(`${pointer}: exceeds the per-transaction ex-units cap`);
       }
       redeemers.push({

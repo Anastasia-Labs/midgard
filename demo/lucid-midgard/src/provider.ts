@@ -26,7 +26,6 @@ import { fetchBlocksPage } from "./provider/blocks.js";
 import {
   protocolInfoToParameters,
   requestedOutRefLabels,
-  requireAddressQueryUtxos,
   requireBatchUtxosByOutRefs,
   requireUtxoByOutRef,
 } from "./provider/convenience.js";
@@ -59,6 +58,7 @@ import type {
   MidgardRedeemerBudget,
   ProviderDiagnostics,
 } from "./provider/types.js";
+import { fetchAddressUtxos } from "./provider/utxos.js";
 
 export type {
   MidgardBlocksPage,
@@ -235,30 +235,7 @@ export class MidgardNodeProvider implements MidgardProvider {
   async getUtxos(address: Address): Promise<readonly MidgardUtxo[]> {
     const endpoint = "/utxos";
     const requestedAddress = normalizeAddressForUtxoQuery(address, endpoint);
-    const { response, payload } = await this.transport.requestJson(
-      endpoint,
-      undefined,
-      {
-        address: requestedAddress,
-      },
-    );
-    if (!response.ok) {
-      throw new ProviderHttpError({
-        endpoint,
-        statusCode: response.status,
-        message: "GET /utxos failed",
-        detail: JSON.stringify(payload ?? null),
-      });
-    }
-    return requireAddressQueryUtxos(
-      parseUtxosResponse(
-        payload,
-        endpoint,
-        "GET /utxos response must contain an utxos array",
-      ),
-      requestedAddress,
-      endpoint,
-    );
+    return fetchAddressUtxos(this.transport, requestedAddress, endpoint);
   }
 
   async getUtxoByOutRef(outRef: OutRef): Promise<MidgardUtxo | undefined> {

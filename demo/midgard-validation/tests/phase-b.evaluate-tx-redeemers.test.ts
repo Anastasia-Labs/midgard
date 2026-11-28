@@ -21,7 +21,9 @@ import {
   EVALUATE_DRAFT_SPENT,
   makeEvaluateDraft as draft,
   makeEvaluateProgramDraft,
+  requiresFirstExtraSignatory,
 } from "./phase-b.evaluate-tx-redeemers.fixture.js";
+import { outRefFromByte } from "./validation-fixtures.js";
 
 // The evaluate path must report exactly the budget Phase B spends once the
 // transaction declares it.
@@ -36,6 +38,9 @@ const evaluate = (
     readonly evaluateCekVerdict?: Parameters<
       typeof evaluateMidgardTxRedeemers
     >[0]["config"]["evaluateCekVerdict"];
+    readonly limits?: Parameters<
+      typeof evaluateMidgardTxRedeemers
+    >[0]["limits"];
   } = {},
 ) =>
   Effect.runPromise(
@@ -47,8 +52,11 @@ const evaluate = (
           return tx.state;
         }),
       expectedNetworkId: 0n,
-      limits: MIDGARD_CONSENSUS_LIMITS,
-      config: { l1SlotConfig: L1_SLOT_CONFIG, ...hooks },
+      limits: hooks.limits ?? MIDGARD_CONSENSUS_LIMITS,
+      config: {
+        l1SlotConfig: L1_SLOT_CONFIG,
+        evaluateCekVerdict: hooks.evaluateCekVerdict,
+      },
     }),
   );
 
@@ -185,5 +193,46 @@ describe("evaluateMidgardTxRedeemers", () => {
     if (evaluation.kind === "failed") {
       expect(evaluation.detail).toContain(RejectCodes.InputNotFound);
     }
+  });
+
+  it("exposes required_signers in extra_signatories on unsigned drafts", async () => {
+    const signer = Buffer.alloc(28, 0xab);
+    const scriptFlat = requiresFirstExtraSignatory(signer);
+
+    const withRequiredSigner = makeEvaluateProgramDraft([0n, 0n], scriptFlat, {
+      requiredSignerItems: [signer],
+      omitVkeyWitness: true,
+    });
+    const ok = await evaluate(withRequiredSigner);
+    expect(ok.kind).toBe("evaluated");
+
+    const withoutRequiredSigner = makeEvaluateProgramDraft(
+      [0n, 0n],
+      scriptFlat,
+      { omitVkeyWitness: true },
+    );
+    const failed = await evaluate(withoutRequiredSigner);
+    expect(failed.kind).toBe("failed");
+  });
+
+  it("enforces the cumulative per-transaction ex-units cap across redeemers", async () => {
+    const twoInputs = draft([0n, 0n], false, {
+      spent: [outRefFromByte(0x5d), outRefFromByte(0x5e)],
+    });
+    const full = await evaluate(twoInputs);
+    expect(full.kind).toBe("evaluated");
+    if (full.kind !== "evaluated") return;
+    expect(full.redeemers).toHaveLength(2);
+    const totalMem = full.redeemers.reduce((s, r) => s + r.memory, 0n);
+
+    // Cap fits each single script individually, but not both together.
+    const tightCap = Number(totalMem - 1n);
+    const exceeded = await evaluate(twoInputs, {
+      limits: {
+        ...MIDGARD_CONSENSUS_LIMITS,
+        minSupportedTransactionExecutionMemoryUnits: tightCap,
+      },
+    });
+    expect(exceeded.kind).toBe("failed");
   });
 });
