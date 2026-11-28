@@ -16,8 +16,8 @@ const exUnitsComponent = (name: string, fallback: bigint) =>
 /**
  * The per-block ex-units budget: the commit planner stops adding normal
  * transactions once their declared redeemer ex-units would exceed either
- * component. Defaults to twice the per-transaction cap (33,000,000 memory,
- * 20,000,000,000 steps). Forced transactions are never budget-gated.
+ * component. Defaults to twenty times the per-transaction cap (330,000,000
+ * memory, 200,000,000,000 steps). Forced transactions are never budget-gated.
  */
 export const blockExUnitsBudgetConfig = Config.all({
   memory: exUnitsComponent(

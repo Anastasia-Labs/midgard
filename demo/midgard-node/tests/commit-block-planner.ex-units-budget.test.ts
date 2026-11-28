@@ -43,10 +43,10 @@ const plan = (txs: readonly EntryWithTimeStamp[]) =>
   });
 
 describe("commit planner per-block ex-units budget", () => {
-  it("defaults to twice the per-transaction cap", () => {
+  it("defaults to twenty times the per-transaction cap", () => {
     expect(DEFAULT_BLOCK_EX_UNITS_BUDGET).toEqual({
-      memory: 33_000_000n,
-      steps: 20_000_000_000n,
+      memory: 330_000_000n,
+      steps: 200_000_000_000n,
     });
     expect(DEFAULT_COMMIT_BATCH_BUDGET_LIMITS.blockExUnitsBudget).toBe(
       DEFAULT_BLOCK_EX_UNITS_BUDGET,
@@ -67,29 +67,28 @@ describe("commit planner per-block ex-units budget", () => {
 
   it("fills the memory budget exactly and stops before exceeding it", () => {
     const planned = plan([
-      scriptTx(16_500_000n, 1n),
-      scriptTx(16_500_000n, 1n),
+      ...Array.from({ length: 20 }, () => scriptTx(16_500_000n, 1n)),
       scriptTx(1n, 1n),
     ]);
-    expect(planned.plan.selectedTxCount).toBe(2);
+    expect(planned.plan.selectedTxCount).toBe(20);
     expect(planned.plan.stopReason).toBe("ex_units_budget");
     expect(planned.prunedTxCount).toBe(1);
   });
 
   it("fills the steps budget exactly and stops before exceeding it", () => {
     const planned = plan([
-      scriptTx(1n, 10_000_000_000n),
-      scriptTx(1n, 10_000_000_000n),
+      ...Array.from({ length: 20 }, () => scriptTx(1n, 10_000_000_000n)),
       scriptTx(1n, 1n),
     ]);
-    expect(planned.plan.selectedTxCount).toBe(2);
+    expect(planned.plan.selectedTxCount).toBe(20);
     expect(planned.plan.stopReason).toBe("ex_units_budget");
   });
 
   it("does not budget-gate transactions without redeemers", () => {
     const planned = plan([
-      scriptTx(16_500_000n, 10_000_000_000n),
-      scriptTx(16_500_000n, 10_000_000_000n),
+      ...Array.from({ length: 20 }, () =>
+        scriptTx(16_500_000n, 10_000_000_000n),
+      ),
       ...Array.from({ length: 3 }, () => {
         const { txId, txCbor } = buildNativeTx();
         return {
@@ -99,7 +98,7 @@ describe("commit planner per-block ex-units budget", () => {
         };
       }),
     ]);
-    expect(planned.plan.selectedTxCount).toBe(5);
+    expect(planned.plan.selectedTxCount).toBe(23);
     expect(planned.plan.stopReason).toBe("mempool_exhausted");
   });
 
@@ -127,7 +126,7 @@ describe("commit planner per-block ex-units budget", () => {
     });
   });
 
-  it("reads the budget from node config, defaulting to twice the cap", async () => {
+  it("reads the budget from node config, defaulting to twenty times the cap", async () => {
     const read = (entries: readonly (readonly [string, string])[]) =>
       Effect.runPromise(
         Effect.withConfigProvider(
