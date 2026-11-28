@@ -22,18 +22,6 @@
  * polarity watches the **validator** refuse rather than the builder.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../../src/field-opening.js";
-import "../../src/prepare-input-no-idx.js";
-import "../../src/runtime.js";
-import "../../src/step-support.js";
-import "../../src/tx-layout.js";
-import "../../src/witness-reference-scripts.js";
 import "./submit-init-emulator-shared.js";
 import "./reference-input-no-idx-emulator.build-reference-input-no-idx-block-fixture.js";
 import "./reference-input-no-idx-emulator.submit-raw-reference-input-no-idx-step02.js";

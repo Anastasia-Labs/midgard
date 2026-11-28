@@ -1,28 +1,3 @@
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/committed-field-shape/submit-committed-field-shape-init.js";
-import "../src/field-opening.js";
-import "../src/linear-fault-family.js";
-import "../src/mint-declared-asset-limit/actuator.js";
-import "../src/mint-declared-asset-limit/artifact.js";
-import "../src/mint-declared-asset-limit/contracts.js";
-import "../src/mint-declared-asset-limit/family.js";
-import "../src/mint-declared-asset-limit/schemas.js";
-import "../src/mint-declared-asset-limit/staged-plan.js";
-import "../src/linear-fault-cancel.js";
-import "../src/mint-declared-asset-limit/submit-step-01.js";
-import "../src/mint-declared-asset-limit/submit-step-02.js";
-import "../src/mint-declared-asset-limit/submit-step-03.js";
-import "../src/mint-declared-asset-limit/submit-step-04.js";
-import "../src/step-support.js";
-import "../src/testing/complete-lifecycle.js";
-import "../src/transition-trace/phas.js";
-import "../src/workflow/transaction-boundary.js";
 import "./support/emulator/emulator-context.js";
 import "./support/emulator/expect-onchain-refusal.js";
 import "./support/emulator/harness.js";
@@ -105,8 +80,6 @@ import {
   type Measurement,
   mintTx,
   network,
-  printLedger,
-  progress,
   publishCarriage,
   publishFamilyReferences,
   REASON_ARM,
@@ -144,14 +117,12 @@ const measureSubmissions =
     rows: (readonly [string, Measurement])[],
   ) =>
   async <Result>(label: string, action: () => Promise<Result>) => {
-    progress(label);
     const captured = await captureEmulatorSubmission(emulator, action);
     rows.push([label, captured.measurement]);
     return captured.result;
   };
 
-const refused = async (label: string, action: () => Promise<unknown>) => {
-  progress(`refusal: ${label}`);
+const refused = async (_label: string, action: () => Promise<unknown>) => {
   await expectOnchainRefusal(action);
 };
 
@@ -950,7 +921,6 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
       "raw-carriage-honest",
       "raw-carriage-boundary",
     ]);
-    printLedger("mint-declared-asset-limit-accepted-ledger", rows);
   }, 1_200_000);
 
   it("proves the exact forced wrongful rejection across a policy item, refuses an honest rejection and every mutated leaf, and cancels from every step", async () => {
@@ -1299,7 +1269,6 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
       "subject coordinate: datum policy 1 against redeemer policy 0",
       () => rawBind({ datumPolicyIndex: 1n }),
     );
-    progress("refusal: a rejection leaf bound as wrongful acceptance");
     await expectOnchainRefusal(
       () =>
         rawBind({
@@ -1404,7 +1373,6 @@ describe("mintDeclaredAssetLimit registered-chain lifecycle", () => {
       "raw-carriage-publication",
       "raw-carriage-honest-rejection",
     ]);
-    printLedger("mint-declared-asset-limit-forced-ledger", rows);
   }, 900_000);
 
   it("declares the complete lifecycle coverage it exercised", () => {

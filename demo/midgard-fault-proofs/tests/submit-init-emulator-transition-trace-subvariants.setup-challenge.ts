@@ -2,7 +2,7 @@ import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { CML, Data } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
@@ -21,7 +21,6 @@ import {
   transitionTraceDaEntry,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
-import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { publishFraudProofChainReferenceScripts } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
@@ -29,8 +28,6 @@ import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { sortedDaEntries } from "./support/submit-init/transaction-material.js";
 import { buildAndSubmit, type SubmittedStep } from "./support/submit-steps.js";
 import { publishTransitionTraceYields } from "./support/transition-trace-yields.js";
-
-export const historyRecords: unknown[] = [];
 
 export type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 
@@ -195,20 +192,7 @@ export const makeHarness = async ({
       alwaysStateQueue,
     },
   });
-  const submit = base.emulator.submitTx.bind(base.emulator);
-  const scenario = expect.getState().currentTestName;
-  base.emulator.submitTx = async (transactionCbor) => {
-    const txHash = await submit(transactionCbor);
-    historyRecords.push({
-      scenario,
-      txHash,
-      transactionCbor,
-      measurement: measureCompleteSignedTransaction(transactionCbor),
-      fee: CML.Transaction.from_cbor_hex(transactionCbor).body().fee(),
-    });
-    return txHash;
-  };
-  const history = await prepareFamilyHistory(base, historyRecords);
+  const history = await prepareFamilyHistory(base);
   const harness = { ...base, contracts: history.contracts };
   const publications = await publishRemovalReferenceScripts({
     lucid: harness.proverLucid,
@@ -271,7 +255,6 @@ export const setupChallenge = async ({
       fraudProofReferenceScripts: transitionTraceReferenceScripts,
     },
   );
-  historyRecords.push({ header, headerHash: setup.headerHash, deploymentInfo });
   const init = await buildAndSubmit(buildInit, {
     lucid: harness.proverLucid,
     blueprint: harness.realBlueprint,

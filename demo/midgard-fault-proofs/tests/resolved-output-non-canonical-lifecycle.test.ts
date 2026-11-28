@@ -21,20 +21,6 @@
  * Every transaction is held to the Van Rossem limits by the emulator submit
  * guard; the suite teardown pins the coverage gate.
  */
-import "node:crypto";
-import "node:fs";
-import "node:url";
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/resolved-output-non-canonical/resolved-output-non-canonical.prepare-resolved-output-non-canonical-evidence.js";
-import "../src/resolved-output-non-canonical/reconstruction-plan.js";
-import "../src/resolved-output-non-canonical/datum-plan.js";
-import "../src/resolved-output-non-canonical/submit-step-04-datum.js";
-import "../src/testing/complete-lifecycle.js";
-import "../src/transition-trace/phas.js";
 import "./support/emulator/expect-onchain-refusal.js";
 import "./support/lifecycle-coverage.js";
 import "./support/resolved-output-non-canonical-emulator.build-prior-ledger.js";

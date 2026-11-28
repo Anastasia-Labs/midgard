@@ -54,7 +54,6 @@ import {
 import { historyWitnessFixture } from "./helpers/history-witness-fixture.js";
 import {
   awaitHeaderCommitWindow,
-  fabricatedFamilyHistoryEvidence,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
   recordFamilyTransaction,
@@ -76,10 +75,6 @@ import {
   withCommitSlot,
 } from "./support/submit-init-emulator-shared.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
-
-const historyRecords = fabricatedFamilyHistoryEvidence(
-  "full-withdrawal-history.json",
-);
 
 // The `mismatched_content_block_v1` scenario, measured out of
 // `onchain/aiken/lib/midgard/fraud-proofs/fabricated-withdrawal/step-0{1,2}.ak`:
@@ -201,7 +196,7 @@ const makeEmulatorHarness = async () => {
   expect(category.scriptHash).toBe(
     fabricatedWithdrawal.steps[0].spendingScriptHash,
   );
-  const history = await prepareFamilyHistory(harness, historyRecords);
+  const history = await prepareFamilyHistory(harness);
   return {
     ...harness,
     contracts: history.contracts,
@@ -660,7 +655,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const initResult = await submitFabricatedFamilyInit({
         onSigned: (signed) =>
           recordFamilyTransaction(
-            historyRecords,
             `withdrawal-init-${mode}-${scenario}`,
             signed,
           ),
@@ -713,7 +707,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         {
           beforeSubmit: async ({ signed }) =>
             recordFamilyTransaction(
-              historyRecords,
               `withdrawal-step-01-${mode}-${scenario}`,
               signed,
             ),
@@ -761,7 +754,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         {
           beforeSubmit: async ({ signed }) =>
             recordFamilyTransaction(
-              historyRecords,
               `withdrawal-step-02-${mode}-${scenario}`,
               signed,
             ),
@@ -816,7 +808,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         {
           beforeSubmit: async ({ signed }) =>
             recordFamilyTransaction(
-              historyRecords,
               `withdrawal-step-03-${mode}-${scenario}`,
               signed,
             ),
@@ -860,7 +851,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         {
           beforeSubmit: async ({ signed }) =>
             recordFamilyTransaction(
-              historyRecords,
               `withdrawal-step-04-${mode}-${scenario}`,
               signed,
             ),
@@ -920,7 +910,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const removal = await submitRemoveFraudulentBlock({
         beforeSubmit: async ({ signed }) =>
           recordFamilyTransaction(
-            historyRecords,
             `withdrawal-removal-${mode}-${scenario}`,
             signed,
           ),
@@ -973,24 +962,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
           ]),
         ).toEqual([retained]);
       }
-      historyRecords.push({
-        label: "completed-family-scenario",
-        kind: "Withdrawal",
-        mode,
-        scenario,
-        headerHash,
-        committedIdCbor: keyCbor,
-        authenticCommitment: admitted.captured.commitment,
-        originalAssetsCbor: Data.to(
-          admitted.captured.originalAssets,
-          SDK.Value,
-        ),
-        authenticOrder: admitted.witness.anchor.utxo,
-        retainedData: admitted.witness.retainedDataUtxo,
-        fault: step04Result.fault,
-        permanentProofOutRef: step04Result.fraudProofOutRef,
-        removal,
-      });
     },
     240_000,
   );
@@ -1036,11 +1007,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
 
       const initResult = await submitFabricatedFamilyInit({
         onSigned: (signed) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `withdrawal-honest-init-${mode}`,
-            signed,
-          ),
+          recordFamilyTransaction(`withdrawal-honest-init-${mode}`, signed),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -1094,7 +1061,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         buildAndSubmit(buildFabricatedWithdrawalStep01, {
           beforeSubmit: async ({ signed }) =>
             recordFamilyTransaction(
-              historyRecords,
               `withdrawal-refused-step-01-${mode}`,
               signed,
             ),
@@ -1136,11 +1102,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       // content-matches preflight and not a fabricated thread or commitment.
       const first = await buildAndSubmit(buildFabricatedWithdrawalStep01, {
         beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `withdrawal-honest-step-01-${mode}`,
-            signed,
-          ),
+          recordFamilyTransaction(`withdrawal-honest-step-01-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedWithdrawal,
@@ -1159,11 +1121,7 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       });
       const second = await buildAndSubmit(buildFabricatedWithdrawalStep02, {
         beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `withdrawal-honest-step-02-${mode}`,
-            signed,
-          ),
+          recordFamilyTransaction(`withdrawal-honest-step-02-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedWithdrawal,
@@ -1288,31 +1246,25 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       // Test-only construction deliberately bypasses only the honest-content
       // preflight. Funding, indices, reference script, signer, time bounds and
       // local UPLC evaluation follow the production stage03 builder.
-      let refusal: string | undefined;
       await expect(
         (async () => {
-          try {
-            await proverLucid
-              .newTx()
-              .validFrom(validity.validFrom)
-              .validTo(validity.validTo)
-              .collectFrom([fee])
-              .collectFrom([third], redeemer)
-              .readFrom([referenceScriptUtxos[2]])
-              .pay.ToContract(
-                fabricatedWithdrawal.steps[3].spendingScriptAddress,
-                { kind: "inline", value: claimedDatum },
-                {
-                  lovelace: third.assets.lovelace ?? 0n,
-                  [initResult.computationThreadUnit]: 1n,
-                },
-              )
-              .addSignerKey(proverSigner.paymentKeyHash)
-              .complete({ localUPLCEval: true });
-          } catch (error) {
-            refusal = error instanceof Error ? error.message : String(error);
-            throw error;
-          }
+          await proverLucid
+            .newTx()
+            .validFrom(validity.validFrom)
+            .validTo(validity.validTo)
+            .collectFrom([fee])
+            .collectFrom([third], redeemer)
+            .readFrom([referenceScriptUtxos[2]])
+            .pay.ToContract(
+              fabricatedWithdrawal.steps[3].spendingScriptAddress,
+              { kind: "inline", value: claimedDatum },
+              {
+                lovelace: third.assets.lovelace ?? 0n,
+                [initResult.computationThreadUnit]: 1n,
+              },
+            )
+            .addSignerKey(proverSigner.paymentKeyHash)
+            .complete({ localUPLCEval: true });
         })(),
       ).rejects.toThrow(/failed script execution.*Spend/su);
       expect(layout).toBeDefined();
@@ -1344,28 +1296,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
             initResult.computationThreadAssetName,
         ),
       ).toHaveLength(0);
-      historyRecords.push({
-        label: "honest-stage03-script-refusal",
-        kind: "Withdrawal",
-        mode,
-        scope:
-          "Actual live stage03 script input and authentic eligible opening; rejected during local evaluation before signing/submission",
-        headerHash: setup.headerHash,
-        thread: third,
-        queue: queueBefore,
-        authenticOrder: admitted.witness.anchor.utxo,
-        retainedData: admitted.witness.retainedDataUtxo,
-        originalAssetsCbor: Data.to(
-          admitted.captured.originalAssets,
-          SDK.Value,
-        ),
-        openingCbor: admitted.openingCbor,
-        claimedDatum,
-        layout,
-        validity,
-        referenceScript: referenceScriptUtxos[2],
-        refusal,
-      });
     },
     240_000,
   );

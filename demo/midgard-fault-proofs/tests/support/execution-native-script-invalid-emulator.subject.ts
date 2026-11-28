@@ -255,19 +255,6 @@ export const admissibleNativeObservers = (
   return shape;
 };
 
-/** The observer coordinate index of `script` in a subject requiring
- * `scripts`: observers are listed in script-hash order. */
-export const observerIndexOf = (
-  scripts: readonly MidgardVersionedScript[],
-  script: MidgardVersionedScript,
-): bigint =>
-  BigInt(
-    scripts
-      .map(hashMidgardVersionedScript)
-      .sort()
-      .indexOf(hashMidgardVersionedScript(script)),
-  );
-
 /** The verdict the node's forced classifier writes for the subject, against
  * the subject's own committed predecessor outputs. */
 export const machineNativeVerdict = async (

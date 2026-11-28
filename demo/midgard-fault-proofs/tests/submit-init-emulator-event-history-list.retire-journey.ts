@@ -40,7 +40,6 @@ import {
 } from "../src/transition-trace/phas.js";
 import {
   awaitProtection,
-  records,
   type RetirementFault,
   setup,
 } from "./submit-init-emulator-event-history-list.setup.js";
@@ -104,12 +103,6 @@ export const retireJourney = async (
           valueBytes,
         )
       : Data.from(deep.proofCbor, Proof);
-  records.push({
-    kind: deposit ? "Deposit" : "Withdrawal",
-    label: "membership-shape",
-    branchLevels,
-    proofBytes: Data.to(proof, Proof).length / 2,
-  });
   const membership = { phas_root: phasRoot, count, proof };
   const retirementScript = h.applied.retirement.validator;
   const retirementHash = validatorToScriptHash(retirementScript);
@@ -264,13 +257,6 @@ export const retireJourney = async (
   expect(collateralInputs.length).toBeGreaterThan(0);
   for (const utxo of collateralInputs)
     expect(Object.keys(utxo.assets)).toEqual(["lovelace"]);
-  records.push({
-    kind: deposit ? "Deposit" : "Withdrawal",
-    label: "disposable-retirement-funding",
-    feeInput,
-    collateralInputs,
-    unrelatedTokenInputs,
-  });
   const witnessFor = (ctx: RedeemerContext): EventHistoryRetirementWitness => ({
     predecessor_input_index: inputAt(ctx, predecessor),
     order_input_index: inputAt(ctx, present.anchor.utxo),
@@ -411,17 +397,6 @@ export const retireJourney = async (
     expect((await h.lucid.utxosByOutRef([feeInput]))[0]).toEqual(feeInput);
     for (const untouched of unrelatedTokenInputs)
       expect((await h.lucid.utxosByOutRef([untouched]))[0]).toEqual(untouched);
-    records.push({
-      kind: deposit ? "Deposit" : "Withdrawal",
-      label: "retirement-refusal",
-      retirementFault,
-      inclusionTime: facts.inclusion_time,
-      confirmedDatum: rootDatum,
-      confirmedUnit,
-      cause: inspect(refusal, { depth: 10 }),
-      authorityScope:
-        "Actual applied list/retirement scripts; native fixture-issued CT and settlement authority, not a production merge proof",
-    });
     return;
   }
   const retirementTxHash = await h.submit(
@@ -448,13 +423,6 @@ export const retireJourney = async (
       ? originalAssets
       : { ...originalAssets, [toUnit(h.hubPolicy, h.key)]: 1n },
   );
-  records.push({
-    kind: deposit ? "Deposit" : "Withdrawal",
-    label: "retirement-funds-preserved",
-    mode,
-    originalAssets,
-    fundsOutput,
-  });
   const absence = await fetchEventHistoryWitness(
     h.lucid,
     {

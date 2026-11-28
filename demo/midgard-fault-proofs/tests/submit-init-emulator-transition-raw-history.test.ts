@@ -1,6 +1,3 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-
 import { decodeMidgardTxOutput, outRefLabel } from "@al-ft/midgard-core";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
@@ -9,7 +6,7 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk";
 import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
-import { afterAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import {
   createLedgerStore,
@@ -29,7 +26,7 @@ import { deriveTransitionTraceReplayEvidence } from "../src/transition-trace/rep
 import { buildValidDepositTransitionWitness } from "../src/transition-trace/witnesses.build-omitted-due-l1-event-fault.js";
 import { buildTransitionFaultProof } from "../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
 import { transitionTraceYieldData } from "../src/transition-trace/yield-data.js";
-import { network, realBlueprintPath } from "./support/emulator/blueprints.js";
+import { network } from "./support/emulator/blueprints.js";
 import {
   alignUnixTimeToEmulatorSlotBoundary,
   expectSingleUtxoWithUnit,
@@ -39,7 +36,6 @@ import {
   awaitHeaderCommitWindow,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
-  writeFamilyHistoryEvidence,
 } from "./support/emulator/family-history.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
@@ -55,32 +51,15 @@ import {
   submitTransitionTraceFinal,
   submitTransitionTraceRoute,
 } from "./support/submit-steps.transition-trace.js";
-import {
-  RAW_HISTORY_ROWS,
-  rawDatum,
-} from "./support/transition-raw-history-datums.js";
+import { RAW_HISTORY_ROWS } from "./support/transition-raw-history-datums.js";
 import { depositEventsRetainedBlock } from "./support/transition-trace-retained.js";
 import { publishTransitionTraceYields } from "./support/transition-trace-yields.js";
 
-const records: unknown[] = [];
 const originalAssets = { lovelace: 20_000_000n };
-afterAll(() =>
-  writeFamilyHistoryEvidence("transition-raw-history.json", {
-    scope:
-      "Applied public raw Deposit admission and transition proof consumers; fixture catalogue governance and retained header construction, not node-produced settlement or live acceptance.",
-    blueprintSha256: createHash("sha256")
-      .update(readFileSync(realBlueprintPath))
-      .digest("hex"),
-    protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-    rawDatum,
-    originalAssets,
-    records,
-  }),
-);
 
 it.each(RAW_HISTORY_ROWS)(
   "proves a raw Deposit datum through applied transition stages: $name; honest=$honest",
-  async ({ name, datum: datumRow, honest, bounds }) => {
+  async ({ datum: datumRow, honest, bounds }) => {
     const h = await makeFaultProofEmulatorHarness({
       contractOptions: {
         realTransitionTrace: true,
@@ -126,16 +105,9 @@ it.each(RAW_HISTORY_ROWS)(
         )
           signedOpenings.push(plutusConstrFieldCbor(raw, [0, 9, 0]));
       }
-      records.push({
-        label: `${name}/honest-${honest}/accepted`,
-        txHash,
-        transactionCbor: cbor,
-        measurement,
-        fee: transaction.body().fee(),
-      });
       return txHash;
     };
-    const history = await prepareFamilyHistory(h, records, bounds);
+    const history = await prepareFamilyHistory(h, bounds);
     const contracts = history.contracts;
     const yields = await publishTransitionTraceYields(h.proverLucid, contracts);
     const removal = await publishRemovalReferenceScripts({
@@ -472,20 +444,6 @@ it.each(RAW_HISTORY_ROWS)(
     expect(
       (await h.proverLucid.utxosByOutRef([witness.anchor.utxo]))[0]!.assets,
     ).toEqual(witness.anchor.utxo.assets);
-    records.push({
-      label: `${name}/honest-${honest}/raw-material`,
-      deploymentInfo,
-      eventCbor,
-      payloadCbor,
-      sourceCbor,
-      opening,
-      proof,
-      signedOpenings,
-      payloadEnvelopeCbor: retained.payloadEnvelopeCbor.toString("hex"),
-      header: retained.header,
-      headerHash: retained.headerHash,
-      originalAssets,
-    });
   },
   60_000,
 );

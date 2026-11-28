@@ -126,7 +126,6 @@ export const prepare = async (
         ...measured,
       };
       transactions.push(record);
-      input.onSigned(record);
     };
   const selectSigner = () => signer.selectWallet(lucid);
   const byOutRef = async (outRef: string) => {

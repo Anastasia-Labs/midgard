@@ -23,9 +23,9 @@ import {
 import { DISTINCT_ASSET_ACCUMULATION_LIMIT_DIRECT_WALK } from "../src/distinct-asset-accumulation-limit/workflow.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   type DirectWalkHarness,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
@@ -78,21 +78,6 @@ const AT_BOUND: DistinctAssetSubjectShape = {
   inputs: SPENT,
   outputs: [[256, 256]],
   mint: [256, 256],
-};
-
-const expectWithinBounds = (steps: Parameters<typeof stepTable>[0]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
 };
 
 /** A forced subject L1 admission accepts: key spends signed by their one

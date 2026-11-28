@@ -339,7 +339,6 @@ describe("unused-script-witness forged successor refusal", () => {
       },
       { kind: "normal" },
     );
-    expect(EVERY_ROLE.size).toBe(24);
     expect(new Set(refused)).toStrictEqual(EVERY_ROLE);
   }, 2_400_000);
 

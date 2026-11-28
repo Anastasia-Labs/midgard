@@ -95,17 +95,6 @@
  * Lives in its own file so it runs in its own fresh process.
  */
 
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/consensus-profile";
-import "vitest";
-import "../src/submit-init.submit-init.js";
-import "../src/double-spend/submit-step-01.js";
-import "../src/double-spend/submit-step-02.js";
-import "../src/double-spend/submit-step-03.js";
-import "../src/double-spend/submit-step-04.submit-step04.js";
-import "../src/step-support.js";
-import "../src/non-existent-input/submit-step-01.js";
-import "../src/non-existent-input/submit-step-02.js";
 import "./support/submit-init/inclusion.js";
 import "./support/submit-init/transaction-material.js";
 import "./support/submit-init/non-existent-input.js";

@@ -16,7 +16,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   deriveFieldPreimageCertification,
-  fieldPreimagePublicationBytes,
   fieldPreimagePublicationDatumCbor,
 } from "@al-ft/midgard-sdk/state-queue";
 import { validatorToScriptHash } from "@lucid-evolution/lucid";
@@ -203,16 +202,6 @@ const publicationEncoding = (requirement: Requirement): PublicationEncoding =>
   "kind" in requirement && requirement.kind === "structured_data_preimage"
     ? "structured_data"
     : "nothing_but_bytes";
-
-export const publishedContentDigest = (
-  encoding: PublicationEncoding,
-  datumCbor: string,
-): string =>
-  computeHash32(
-    encoding === "structured_data"
-      ? Buffer.from(datumCbor, "hex")
-      : fieldPreimagePublicationBytes(datumCbor),
-  ).toString("hex");
 
 export const publicationAction = <
   Category extends FraudProofCatalogueCategoryName,

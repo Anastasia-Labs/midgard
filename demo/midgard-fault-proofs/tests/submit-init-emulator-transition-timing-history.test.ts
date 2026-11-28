@@ -1,18 +1,11 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { inspect } from "node:util";
-
-import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
-  CML,
   Data,
   type UTxO,
   validatorToRewardAddress,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { network } from "./support/emulator/blueprints.js";
@@ -43,33 +36,6 @@ import {
   submitTransitionTraceRoute,
 } from "./support/submit-steps.transition-trace.js";
 import { publishTransitionTraceYields } from "./support/transition-trace-yields.js";
-
-const records: unknown[] = [];
-afterAll(() => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "transition-timing-history.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Applied timed history final, actual admission/external publication and pointer churn; fixture catalogue governance",
-        blueprintSha256: createHash("sha256")
-          .update(
-            readFileSync(
-              new URL("../../../onchain/aiken/plutus.json", import.meta.url),
-            ),
-          )
-          .digest("hex"),
-        records,
-      },
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ) + "\n",
-  );
-});
 
 const cases = [
   ...(["Deposit", "Withdrawal"] as const).flatMap((kind) =>
@@ -119,19 +85,9 @@ describe("applied timed history final", () => {
           EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
         );
         const txHash = await submit(cbor);
-        records.push({
-          kind,
-          mode,
-          scenario,
-          payloadBytes,
-          txHash,
-          transactionCbor: cbor,
-          measurement,
-          fee: CML.Transaction.from_cbor_hex(cbor).body().fee(),
-        });
         return txHash;
       };
-      const history = await prepareFamilyHistory(h, records, bounds);
+      const history = await prepareFamilyHistory(h, bounds);
       const contracts = history.contracts;
       const yields = await publishTransitionTraceYields(
         h.proverLucid,
@@ -152,14 +108,6 @@ describe("applied timed history final", () => {
           },
         },
       );
-      records.push({
-        kind,
-        mode,
-        scenario,
-        payloadBytes,
-        deploymentInfo,
-        appliedTransition: contracts.fraudProofContracts.transitionTrace,
-      });
       const nonce = history.nonce(kind);
       const id: SDK.OutputReference = {
         transactionId: nonce.txHash,
@@ -379,28 +327,11 @@ describe("applied timed history final", () => {
           corruptChunk.mockRestore();
         }
         expect(changedChunk).toBeGreaterThan(0);
-        records.push({
-          kind,
-          mode,
-          scenario,
-          payloadBytes,
-          rejectedMutation: "missing-proof-chunk",
-        });
       }
       const route = await submitTransitionTraceRoute({
         ...common,
         threadOutRef: `${init.txHash}#${init.firstStepOutputIndex}`,
         proof,
-      }).catch((error) => {
-        records.push({
-          kind,
-          mode,
-          scenario,
-          payloadBytes,
-          failureStage: "route",
-          error: inspect(error, { depth: 10 }),
-        });
-        throw error;
       });
       const staleOrder = admitted.witness.anchor.utxo;
       const targetTime =
@@ -440,26 +371,6 @@ describe("applied timed history final", () => {
           { txHash: staleOrder.txHash, outputIndex: staleOrder.outputIndex },
         ]),
       ).toHaveLength(0);
-      const routed = (
-        await h.proverLucid.utxosByOutRef([
-          {
-            txHash: route.routeOutRef.split("#")[0]!,
-            outputIndex: Number(route.routeOutRef.split("#")[1]),
-          },
-        ])
-      )[0]!;
-      records.push({
-        kind,
-        mode,
-        scenario,
-        payloadBytes,
-        label: "routed-proof-identity",
-        actualDatum: routed.datum,
-        expectedDatum: Data.to(
-          { fraud_prover: h.proverSigner.paymentKeyHash, data: proof },
-          SDK.TransitionTraceStepDatum,
-        ),
-      });
       const finish = () =>
         submitTransitionTraceFinal({
           ...common,
@@ -513,13 +424,6 @@ describe("applied timed history final", () => {
           corrupt.mockRestore();
         }
         expect(changed).toBeGreaterThan(0);
-        records.push({
-          kind,
-          mode,
-          scenario,
-          payloadBytes,
-          rejectedMutation: mutation,
-        });
       }
       const reward = validatorToRewardAddress(
         network,
@@ -546,13 +450,6 @@ describe("applied timed history final", () => {
         omitWithdrawal.mockRestore();
       }
       expect(omitted).toBeGreaterThan(0);
-      records.push({
-        kind,
-        mode,
-        scenario,
-        payloadBytes,
-        rejectedMutation: "missing-zero-withdrawal",
-      });
       const result = await finish();
       expect(result.fraudProofOutRef).toMatch(/^[0-9a-f]{64}#[0-9]+$/u);
       const queue = await h.proverLucid.utxosAt(
@@ -574,15 +471,6 @@ describe("applied timed history final", () => {
         SDK.getStateQueueNodeFromStateQueueDatum(view),
       );
       expect(node.proven_fraud).toBe(init.computationThreadAssetName);
-      records.push({
-        kind,
-        mode,
-        scenario,
-        payloadBytes,
-        routeOutRef: route.routeOutRef,
-        finalOutRef: result.fraudProofOutRef,
-        replacedOrder: outRefLabel(staleOrder),
-      });
     },
     120_000,
   );

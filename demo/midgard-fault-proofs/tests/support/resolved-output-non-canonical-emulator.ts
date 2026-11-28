@@ -6,24 +6,6 @@
  * validator so every seam is refused on chain rather than by a builder.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk";
-import "@al-ft/midgard-validation/ledger-output-descriptor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../../src/committed-field-shape/submit-committed-field-shape-init.js";
-import "../../src/field-opening.js";
-import "../../src/linear-fault-family.js";
-import "../../src/linear-fault-finalize.js";
-import "../../src/linear-fault-submit.js";
-import "../../src/remove-fraudulent-block.js";
-import "../../src/resolved-output-non-canonical/index.js";
-import "../../src/step-support.js";
-import "../../src/transition-trace/phas.js";
-import "../../src/tx-layout.js";
 import "./emulator/harness.js";
 import "./emulator/measurement.js";
 import "./emulator/native-tx.js";

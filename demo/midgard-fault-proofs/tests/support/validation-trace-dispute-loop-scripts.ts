@@ -138,11 +138,6 @@ export const SERIALISE_SCRIPT = failing(
   call(SERIALISE, call(B_DATA, builtBytes(16_384))),
 );
 
-/** STEP: `[(builtin serialiseData) [(builtin bData) B]]`, B `length` bytes
- * of the 64-byte pattern built at run time. */
-export const serialiseScript = (length: number): string =>
-  failing(call(SERIALISE, call(B_DATA, builtBytes(length))));
-
 /** STEP: `[(builtin serialiseData) [(builtin listData) L]]`, L `copies`
  * copies of `[(builtin bData) B]`, B `length` bytes of the 64-byte pattern
  * built once at run time. */

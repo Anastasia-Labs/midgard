@@ -16,17 +16,6 @@
  * validator rather than from the builder.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../../src/field-opening.js";
-import "../../src/runtime.js";
-import "../../src/step-support.js";
-import "../../src/tx-layout.js";
-import "../../src/witness-reference-scripts.js";
 import "./submit-init-emulator-fixtures.js";
 import "./submit-init-emulator-shared.js";
 import "./invalid-signature-emulator.build-invalid-signature-subject.js";

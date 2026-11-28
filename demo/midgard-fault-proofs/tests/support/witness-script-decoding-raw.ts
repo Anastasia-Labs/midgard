@@ -1,16 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/codec/cbor";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../../src/field-opening.js";
-import "../../src/linear-fault-family.js";
-import "../../src/linear-fault-finalize.js";
-import "../../src/linear-fault-submit.js";
-import "../../src/tx-layout.js";
 import "./native-script-decoding-emulator.js";
 import "./witness-script-decoding-raw.over-bound-field-carriage-plan.js";
 import "./witness-script-decoding-raw.submit-witness-script-decoding-step02-raw.js";

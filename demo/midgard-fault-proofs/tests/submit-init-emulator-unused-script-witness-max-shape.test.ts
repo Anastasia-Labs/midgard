@@ -28,8 +28,8 @@ import {
 } from "../src/unused-script-witness/prover.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
@@ -266,21 +266,6 @@ const deepShapeOf = (dimensions: Dimensions) => {
     [audited],
   );
   return { shape, audited, received };
-};
-
-const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
 };
 
 const summary = (steps: readonly StepMeasurement[]) => {

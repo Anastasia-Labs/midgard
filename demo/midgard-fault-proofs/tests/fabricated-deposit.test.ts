@@ -27,26 +27,6 @@
  * deposit source set.
  */
 
-import "node:crypto";
-import "node:fs/promises";
-import "node:os";
-import "node:path";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/fabricated-history-witness.js";
-import "../src/prepare-fabricated-deposit.classify-fabricated-deposit-fault.js";
-import "../src/prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
-import "../src/submit-fabricated-deposit-step-01.derive-fabricated-deposit-step01-handoff.js";
-import "../src/submit-fabricated-deposit-step-03.js";
-import "../src/submit-fabricated-deposit-step-04.js";
-import "../src/transition-trace/phas.js";
-import "../src/workflow/fabricated-deposit-evidence.js";
-import "../src/workflow/identity.js";
 import "./helpers/canonical-block-evidence-fixture.js";
 import "./fabricated-deposit.build-deposits-block-fixture.js";
 import "./fabricated-deposit.fabricated-deposit-evidence-admission.js";

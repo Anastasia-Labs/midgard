@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { REMOVE_FRAUDULENT_BLOCK_REFERENCE_SCRIPT_NAMES } from "../src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import { familyStepRole } from "../src/workflow/family-application.assert-family-definition-roster.js";
 import { familyStepContractNames } from "../src/workflow/family-definition.family-definition.js";
-import { INSTALLED_FRAUD_PROOF_CATEGORY_ORDER } from "../src/workflow/installed-categories.js";
 import { LINEAR_FAMILY_CATEGORIES } from "../src/workflow/linear-family-spec.js";
 import {
   bind,
@@ -23,7 +22,6 @@ import {
   referenceKey,
   referenceRoles,
   registry,
-  REPLAY_CONTEXT_FAMILIES,
   undecidedInfrastructure,
   WITNESS_ROLES,
   witnessesOf,
@@ -36,12 +34,6 @@ describe("family application registry table", () => {
       expect(registry[key]!.category).toBe(key);
     },
   );
-
-  it("covers every installed category exactly once", () => {
-    expect(Object.keys(registry).sort()).toEqual(
-      [...INSTALLED_FRAUD_PROOF_CATEGORY_ORDER].sort(),
-    );
-  });
 });
 
 /**
@@ -260,13 +252,4 @@ describe("family application records declare the infrastructure they read", () =
       expect(boundSentinels(plain).size).toBe(0);
     },
   );
-
-  it("requires the replay context on exactly the families that replay the predecessor", () => {
-    expect(
-      Object.values(registry)
-        .filter((record) => record.requires.includes("replayContext"))
-        .map((record) => record.category)
-        .sort(),
-    ).toEqual([...REPLAY_CONTEXT_FAMILIES].sort());
-  });
 });

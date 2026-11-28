@@ -1,7 +1,3 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { outRefLabel } from "@al-ft/midgard-core";
 import {
   encodeMidgardFieldPreimage,
@@ -13,7 +9,6 @@ import { FraudProofTokenDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   assetsToValue,
-  CML,
   Data,
   Emulator,
   generateEmulatorAccount,
@@ -22,7 +17,7 @@ import {
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { submitRemoveFraudulentBlock } from "../../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "../../src/runtime.fraud-proof-deployment-entries-by-category.js";
@@ -98,42 +93,11 @@ type TransitionTraceFinalVariant =
   | "forced";
 
 /**
- * One case's run, recording its evidence. Each test file takes its own
- * runner.
+ * One case's run. Each test file takes its own runner.
  */
 export const transitionTraceFinalCaseRunner = (
   variant?: TransitionTraceFinalVariant,
 ): ((finalCase: TransitionTraceFinalCase) => Promise<void>) => {
-  // Records carry every transaction's CBOR: kept only when they are written,
-  // so a thread of thousands of steps does not hold its history in memory.
-  const evidenceDir = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  const records: unknown[] = [];
-  const record = (entry: unknown) => {
-    if (evidenceDir !== undefined) records.push(entry);
-  };
-  const measuredBlueprintSha256 = createHash("sha256")
-    .update(readFileSync(realBlueprintPath))
-    .digest("hex");
-  afterAll(async () => {
-    if (evidenceDir !== undefined) {
-      mkdirSync(evidenceDir, { recursive: true });
-      writeFileSync(
-        join(evidenceDir, `transition-final-${variant ?? "cases"}.json`),
-        JSON.stringify(
-          {
-            scope:
-              "Synthetic proof-consumer stress; scaffold event policy, not genuine admission or live acceptance",
-            blueprintSha256: measuredBlueprintSha256,
-            protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-            records,
-          },
-          (_key, value: unknown) =>
-            typeof value === "bigint" ? value.toString() : value,
-          2,
-        ) + "\n",
-      );
-    }
-  });
   return async ({
     assetCount,
     outputCount,
@@ -189,20 +153,8 @@ export const transitionTraceFinalCaseRunner = (
     emulator.submitTx = async (cbor) => {
       const result = await submit(cbor);
       const m = measureCompleteSignedTransaction(cbor);
-      // One decode per transaction, freed here rather than left to finalizers.
-      const transaction = CML.Transaction.from_cbor_hex(cbor);
-      const body = transaction.body();
-      const fee = body.fee();
-      body.free();
-      transaction.free();
       const shape = `assets-${assetCount}-outputs-${outputCount}-bytes-${outputBytes}-field-${fieldBytes}-honest-${honest}-depth-${depth}-kind-${kind}-cancel-${cancelAt}-datum-${datumCbor === undefined ? datumBytes : `cbor-${datumCbor.length / 2}`}${exactOutput === undefined ? "" : `-output-${exactOutput.slice(0, 16)}-${exactOutput.length / 2}`}-corrupt-index-${corruptAssetIndex}-corrupt-walk-${corruptWalk}-corrupt-source-${corruptSourceReference}${spentCount > 0 ? `-spent-${spentCount}` : ""}${ledgerFill > 0 ? `-fill-${ledgerFill}` : ""}${ledgerDepth > 0 ? `-ledger-depth-${ledgerDepth}` : ""}${forced === undefined ? "" : `-forced-${forced}`}${forgeStep === undefined ? "" : `-forge-${forgeStep}`}`;
-      record({
-        label: `${shape}/tx-${measuredIndex++}`,
-        txHash: result,
-        transactionCbor: cbor,
-        measurement: m,
-        fee,
-      });
+      measuredIndex += 1;
       expect(m.executionMemory).toBeLessThanOrEqual(13_200_000n);
       if (
         process.env.TRANSITION_TRACE_FIT_PROGRESS === "1" &&
@@ -554,17 +506,6 @@ export const transitionTraceFinalCaseRunner = (
         ...yieldReferences,
       },
     });
-    record({
-      label: "deployment",
-      kind,
-      assetCount,
-      datumBytes,
-      depth,
-      eventHistoryBounds: historyBounds,
-      hubPolicy: contracts.hubOracle.policyId,
-      depositPolicy: contracts.deposit.policyId,
-      deploymentInfo,
-    });
     const initialize = () =>
       submitInit({
         lucid: proverLucid,
@@ -900,7 +841,7 @@ export const transitionTraceFinalCaseRunner = (
   };
 };
 
-/** Each test file registers its own suite, evidence records and module spies. */
+/** Each test file registers its own suite and module spies. */
 export const registerTransitionTraceFinalCases = (
   cases: readonly TransitionTraceFinalCase[],
   variant?: TransitionTraceFinalVariant,

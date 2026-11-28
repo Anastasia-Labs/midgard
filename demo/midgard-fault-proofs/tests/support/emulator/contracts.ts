@@ -1,9 +1,3 @@
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
 import "./blueprints.js";
 import "./validators.js";
 import "./contracts.chain-from-steps.js";

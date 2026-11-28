@@ -30,8 +30,8 @@ import {
 } from "../src/script-integrity-hash-mismatch/prover.js";
 import { SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK } from "../src/script-integrity-hash-mismatch/workflow.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
@@ -289,21 +289,6 @@ const pageSizes = (steps: readonly StepMeasurement[], prefix: string) =>
     const match = label.endsWith(")") && label.startsWith(`${prefix} `);
     return match ? [Number(label.slice(label.lastIndexOf("(") + 1, -1))] : [];
   });
-
-const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
-};
 
 const summary = (steps: readonly StepMeasurement[]) => {
   const table = stepTable(steps);

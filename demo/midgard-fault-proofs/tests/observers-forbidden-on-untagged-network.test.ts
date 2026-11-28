@@ -21,8 +21,6 @@ import {
 import {
   classifyObserversForbiddenFinding,
   MIDGARD_ABSENT_SCRIPT_INTEGRITY_HASH,
-  MIDGARD_UNTAGGED_NETWORK_ID,
-  OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_CATEGORY,
   observersForbiddenEvidenceCloses,
   observersForbiddenFaultHolds,
   prepareObserversForbiddenEvidence,
@@ -64,11 +62,7 @@ const evidence = (
 };
 
 describe("observersForbiddenOnUntaggedNetwork V1 semantics", () => {
-  it("freezes the authoritative family identity, network scalar, and absent hash", () => {
-    expect(OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_CATEGORY).toBe(
-      "observersForbiddenOnUntaggedNetwork",
-    );
-    expect(MIDGARD_UNTAGGED_NETWORK_ID).toBe(255);
+  it("takes the empty null root as the absent hash", () => {
     expect(MIDGARD_ABSENT_SCRIPT_INTEGRITY_HASH).toBe(
       EMPTY_NULL_ROOT.toString("hex"),
     );

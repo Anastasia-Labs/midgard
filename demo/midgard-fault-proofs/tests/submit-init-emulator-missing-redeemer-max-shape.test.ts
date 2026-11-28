@@ -16,7 +16,7 @@ import {
   requireConvictingMissingRedeemerProof,
 } from "../src/missing-redeemer/index.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
@@ -101,21 +101,6 @@ const maximumShape = (missing: boolean) => {
         .redeemers <= FIELD_CAP,
   );
   return { count, scriptBytes, dataBytes };
-};
-
-const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
 };
 
 const summary = (steps: readonly StepMeasurement[]) => {

@@ -21,9 +21,9 @@ import {
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   type DirectWalkHarness,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
@@ -46,21 +46,6 @@ import {
   signingKey,
 } from "./support/execution-native-script-invalid-emulator.subject.js";
 import { rejectedFor } from "./support/script-integrity-hash-mismatch-emulator.subject.js";
-
-const expectWithinBounds = (steps: Parameters<typeof stepTable>[0]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
-};
 
 const COSIGNER = signingKey(1);
 const ABSENT = signingKey(2);

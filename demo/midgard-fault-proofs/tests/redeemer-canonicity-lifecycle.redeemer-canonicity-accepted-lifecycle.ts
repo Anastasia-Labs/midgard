@@ -13,7 +13,6 @@ import { buildRedeemerCanonicityStep02 } from "../src/redeemer-canonicity/submit
 import { buildRedeemerCanonicityStep03 } from "../src/redeemer-canonicity/submit-step-03.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  emitFit,
   familyContracts,
   initThread,
   publishFamilyReferences,
@@ -110,7 +109,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
         fraudulentBlockOutRef: successor.continuedAnchorOutRef,
       }),
     );
-    emitFit("accepted-init", init.measurement);
     const [threadUtxo] = await harness.proverLucid.utxosByOutRef([
       {
         txHash: init.result.txHash,
@@ -137,7 +135,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    emitFit("accepted-step01", step01.measurement);
     const step02 = await captureEmulatorSubmission(harness.emulator, () =>
       submitTurns(buildRedeemerCanonicityStep02, {
         lucid: harness.proverLucid,
@@ -154,7 +151,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
         certificateReferenceScriptUtxo: certificateReference,
       }),
     );
-    emitFit("accepted-step02-certified-maximum", step02.measurement);
     expect(step02.result.carriageTier).toBe("Certified");
     expect(step02.result.nextStage).toBe("step02Data");
     const read = await readRedeemerData({
@@ -164,7 +160,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
       threadOutRef: step02.result.nextThreadOutRef,
       evidence,
       referenceScriptUtxo: references[2],
-      onStep: (measurement) => emitFit("accepted-step02-data", measurement),
     });
     expect(read.steps).toBe(1);
     const step03 = await captureEmulatorSubmission(harness.emulator, () =>
@@ -179,7 +174,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    emitFit("accepted-step03-permanent-mint", step03.measurement);
     expect(step03.result.fraudProofUnit).toBeTruthy();
     for (const capture of [init, step01, step02, step03]) {
       expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);
@@ -214,7 +208,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
         validTo: now + 300_000n,
       }),
     );
-    emitFit("leased-state-queue-removal", removal.measurement);
     expect(removal.result.fraudCategoryId).toBe("00000028");
     expect(removal.result.transactions.map(({ kind }) => kind)).toEqual([
       "remove-successor",
@@ -334,7 +327,6 @@ describe("redeemer-canonicity accepted lifecycle", () => {
           witnessReferenceScripts: harness.witnessReferenceScripts,
         }),
       );
-      emitFit(`cancel-step0${(targetStep + 1).toString()}`, cancel.measurement);
       expect(cancel.measurement.l1ByteMargin).toBeGreaterThan(0);
       expect(cancel.measurement.executionMemory).toBeGreaterThan(0n);
     },

@@ -11,19 +11,6 @@
  * mutated payloads, foreign headers, and valid blocks with no violation.
  */
 
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "vitest";
-import "../src/bin.js";
-import "../src/evidence/canonical-block-evidence.js";
-import "../src/evidence/prepare-from-evidence.js";
-import "../src/index.js";
-import "../src/prepare-double-spend.resolve-double-spend-pair.js";
-import "../src/transition-trace/fetch.da-libp2p-retained-da-source.js";
-import "../src/transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
 import "./helpers/canonical-block-evidence-fixture.js";
 import "./canonical-evidence-source.provenance-admission.js";
 import "./canonical-evidence-source.canonical-block-evidence.js";

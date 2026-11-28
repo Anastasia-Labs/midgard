@@ -1,18 +1,5 @@
 /** Actual list mutations and fabricated proof stages 02/03. The hub and initial
  * CT issuer are native fixtures: this does not claim full installed-family acceptance. */
-import "node:crypto";
-import "node:fs";
-import "node:path";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/fabricated-history-witness.js";
-import "../src/submit-fabricated-deposit-step-02.js";
-import "../src/submit-fabricated-deposit-step-03.js";
-import "../src/submit-fabricated-withdrawal-step-02.js";
-import "../src/submit-fabricated-withdrawal-step-03.js";
-import "../src/workflow/transaction-boundary.js";
 import "./support/emulator/blueprints.js";
 import "./support/emulator/history-pair.js";
 import "./support/emulator/measurement.js";

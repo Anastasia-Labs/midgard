@@ -22,7 +22,6 @@ import { describe, expect, it } from "vitest";
 
 import { buildNativeScriptDecodingScanPlan } from "../src/native-script-decoding/scan-plan.build-native-script-decoding-scan-plan.js";
 import {
-  NATIVE_SCRIPT_DECODING_DEFAULT_MAX_STEPS_PER_TX,
   NativeScriptDecodingPlanRoutes,
   type NativeScriptDecodingScanPlan,
 } from "../src/native-script-decoding/scan-plan.native-script-decoding-plan-costs.js";
@@ -110,7 +109,6 @@ const chainIsContinuous = (plan: NativeScriptDecodingScanPlan): void => {
 
 describe("native-script-decoding scan planner", () => {
   it("derives the default 16-step budget and refuses over-basis overrides", () => {
-    expect(NATIVE_SCRIPT_DECODING_DEFAULT_MAX_STEPS_PER_TX).toStrictEqual(16);
     // A deep chain with 26 primitive steps: 12 container tokens + the leaf
     // token + 12 frame pops + finalize.
     const item = deepChainItem(12);

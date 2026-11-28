@@ -1,14 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@al-ft/midgard-validation/ledger-output-descriptor";
-import "vitest";
-import "../src/evidence/canonical-block-evidence.js";
-import "../src/native-script-invalid/artifact.js";
-import "../src/native-script-invalid/prepare.js";
-import "../src/resolved-output-non-canonical/resolved-output-non-canonical.js";
-import "../src/transition-trace/phas.js";
 import "./helpers/canonical-block-evidence-fixture.js";
 import "./native-script-family-evidence.retained-source.js";
 

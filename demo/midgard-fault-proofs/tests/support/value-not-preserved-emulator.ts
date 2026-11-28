@@ -17,27 +17,6 @@
  * alone selects `RawUtxo`, no override exists anywhere.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@al-ft/midgard-validation/ledger-output-descriptor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../src/runtime.js";
-import "../../src/step-support.js";
-import "../../src/submit-init.js";
-import "../../src/tx-layout.js";
-import "../../src/value-not-preserved/contracts.js";
-import "../../src/value-not-preserved/evidence.js";
-import "../../src/value-not-preserved/schemas.js";
-import "../../src/value-not-preserved/submit-common.js";
-import "../../src/value-not-preserved/submit-value-not-preserved-step-01.js";
-import "../../src/value-not-preserved/submit-value-not-preserved-step-02.js";
-import "../../src/value-not-preserved/submit-value-not-preserved-step-03.js";
-import "../../src/value-not-preserved/submit-value-not-preserved-step-04.js";
-import "../../src/witness-reference-scripts.js";
 import "./emulator/reference-scripts.js";
 import "./submit-init-emulator-fixtures.js";
 import "./submit-init-emulator-shared.js";

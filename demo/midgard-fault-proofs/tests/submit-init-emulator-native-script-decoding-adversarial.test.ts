@@ -31,13 +31,6 @@
  * every script evaluation and vitest isolates per FILE; that leak is fixed
  * upstream, and the split is kept so each file runs in its own fresh process.
  */
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/linear-fault-cancel.js";
-import "../src/native-script-decoding/contracts.js";
-import "../src/native-script-decoding/index.js";
 import "./support/native-script-decoding-emulator.js";
 import "./support/submit-init-emulator-shared.js";
 import "./submit-init-emulator-native-script-decoding-adversarial.submit-raw-verdict.js";

@@ -25,8 +25,8 @@ import { DISTINCT_ASSET_ACCUMULATION_LIMIT_DIRECT_WALK } from "../src/distinct-a
 import { scriptDecodeLedgerLimits } from "../src/script-decode/record.js";
 import { pathStarts } from "./support/deep-ledger-trie.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
@@ -134,21 +134,6 @@ const maximumShape = (): Dimensions => {
     fits({ inputs, outputs, mintPolicies: value }, "mintPolicies"),
   );
   return { inputs, outputs, mintPolicies };
-};
-
-const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
 };
 
 /** Each page's size (its label's parenthesised count), by label prefix. */

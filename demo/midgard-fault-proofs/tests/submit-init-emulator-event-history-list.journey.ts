@@ -39,7 +39,6 @@ import {
   type AdmissionFault,
   awaitProtection,
   candidateBounds,
-  records,
   type RetirementFault,
   setup,
 } from "./submit-init-emulator-event-history-list.setup.js";
@@ -104,18 +103,6 @@ export const runJourney = async (
     expect(
       new Set(Object.keys(wideAssets).map((unit) => unit.slice(0, 56))).size,
     ).toBe(9);
-    records.push({
-      kind,
-      label: "maximum-original-value",
-      assets: wideAssets,
-      quantity,
-      assetNameBytes: 32,
-      distinctPolicies: 9,
-      authorityScope:
-        kind === "Deposit"
-          ? "Actual minted original deposit Value, preserved through reserve absorption"
-          : "Actual minted wallet assets; withdrawal target obligation only, ADA-only history funding and payout initialization, not reserve fulfillment",
-    });
   }
   const orderTokens = kind === "Deposit" ? wideAssets : {};
   const buildContext = async () => ({
@@ -278,24 +265,6 @@ export const runJourney = async (
     expect(plan.kind).toBe(external ? "External" : "Inline");
     expect(plan.key).toBe(h.key);
   }
-  records.push({
-    kind,
-    label: "payload-shape",
-    external,
-    payloadBytes: encodedPayload(payload).length / 2,
-    datumShape:
-      suppliedDatum === undefined
-        ? "default"
-        : suppliedDatum === "inline-boundary" ||
-            suppliedDatum === "node-boundary" ||
-            suppliedDatum === "combined-boundary"
-          ? suppliedDatum
-          : typeof suppliedDatum === "string"
-            ? "bytes"
-            : Array.isArray(suppliedDatum)
-              ? "list"
-              : "constructed",
-  });
   let externalRef: UTxO | undefined;
   const stored: EventHistoryData = {
     event_key: h.key,
@@ -506,12 +475,6 @@ export const runJourney = async (
         assets: { lovelace: orderLovelace, [toUnit(h.hubPolicy, h.key)]: 1n },
       },
     );
-    records.push({
-      kind,
-      label: "payout-minimum-funding",
-      minimumLovelace: minimum,
-      payoutDatumBytes: payoutDatum.length / 2,
-    });
     if (minimum > orderLovelace) orderLovelace = minimum;
   }
   if (fundingFault === "node") {
@@ -615,13 +578,6 @@ export const runJourney = async (
       (error: unknown) => error,
     );
     expect(inspect(refusal, { depth: 10 })).toMatch(/failed script execution/);
-    records.push({
-      kind,
-      label: "admission-refusal",
-      fundingFault: fundingFault ?? null,
-      admissionFault: admissionFault ?? null,
-      cause: inspect(refusal, { depth: 10 }),
-    });
     expect(await h.lucid.utxosByOutRef([h.eventNonce])).toHaveLength(1);
     expect(await h.lucid.utxosByOutRef([fillerUtxo])).toHaveLength(1);
     if (admissionFault !== undefined) {

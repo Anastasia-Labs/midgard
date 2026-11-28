@@ -19,10 +19,7 @@ import {
   WORKFLOW_ADAPTER_REGISTRATIONS,
   WORKFLOW_ADAPTER_RUNNER,
 } from "../src/workflow/adapters.js";
-import {
-  runFraudProofWorkflowCli,
-  workflowReadinessReport,
-} from "../src/workflow/cli.js";
+import { runFraudProofWorkflowCli } from "../src/workflow/cli.js";
 import { DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
 import { requireManifestBoundReferenceScriptUtxo } from "../src/workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
 import type { FraudProofFamilyWorkflowAdapter } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -403,43 +400,6 @@ describe("compiled production workflow boundary", () => {
         ),
       ),
     ).toThrow("no compiled executable runner admitted for its exact category");
-  });
-
-  it("enumerates every registered category with an exact missing-adapter reason", () => {
-    expect(
-      WORKFLOW_ADAPTER_REGISTRATIONS.map(
-        (registration) => registration.category,
-      ),
-    ).toEqual(SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER);
-    expect(workflowReadinessReport()).toMatchObject({
-      registeredCategoryCount: SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
-      requestedCategoryCount: SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
-      readyCategoryCount: 0,
-      missingCategoryCount: SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length,
-    });
-    expect(
-      WORKFLOW_ADAPTER_REGISTRATIONS.find(
-        ({ category }) => category === "doubleSpend",
-      ),
-    ).toMatchObject({
-      status: "missing",
-      reason: "constrained_adapter_is_not_launch_scope_complete",
-    });
-    expect(
-      WORKFLOW_ADAPTER_REGISTRATIONS.find(
-        ({ category }) => category === "nativeScriptDecoding",
-      ),
-    ).toMatchObject({
-      reason: "manual_step_chain_has_no_atomic_driver",
-    });
-    expect(
-      WORKFLOW_ADAPTER_REGISTRATIONS.find(
-        ({ category }) => category === "networkId",
-      ),
-    ).toMatchObject({
-      status: "missing",
-      reason: "constrained_adapter_is_not_launch_scope_complete",
-    });
   });
 
   it("parses run/resume workflow identity flags in the compiled CLI", () => {

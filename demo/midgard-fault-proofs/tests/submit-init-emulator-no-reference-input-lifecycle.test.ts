@@ -22,19 +22,6 @@
  * every script evaluation and vitest isolates per FILE; that leak is fixed
  * upstream, and the split is kept so each file runs in its own fresh process.
  */
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/field-opening.plan-fault-proof-field-opening.js";
-import "../src/submit-no-reference-input-step-04.submit-no-reference-input-step04.js";
-import "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import "../src/submit-no-reference-input-step-01.js";
-import "../src/submit-no-reference-input-step-02.js";
-import "../src/submit-no-reference-input-step-03.js";
-import "../src/ne-proofs.js";
-import "../src/submit-init.submit-init.js";
 import "./support/no-reference-input-emulator.js";
 import "./support/submit-init/queue-assertions.js";
 import "./support/submit-init/wallet.js";

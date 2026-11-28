@@ -1,16 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/committed-field-shape/submit-committed-field-shape-init.js";
-import "../src/redeemer-canonicity/submit-step-01.js";
-import "../src/redeemer-canonicity/submit-step-02.js";
-import "../src/redeemer-canonicity/submit-step-03.js";
-import "../src/redeemer-canonicity/family.js";
-import "../src/redeemer-canonicity/authenticated-workflow.js";
-import "../src/redeemer-canonicity/schemas.js";
-import "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import "./support/committed-field-shape-emulator.committed-field-shape-scenario-material.js";
 import "./support/emulator/blueprints.js";
 import "./support/emulator/emulator-context.js";

@@ -28,7 +28,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import { isAdaOnlyInlineDatumOutput } from "./ada-only-carriage-output.js";
 import {
   type PublishedProofChunk,
   splitProofIntoChunkDatums,
@@ -103,43 +102,6 @@ export const resolvePublishedProofChunks = async ({
     const utxo = found[index];
     if (utxo === undefined) return undefined;
     chunks.push(publishedChunk(utxo, datum));
-  }
-  return chunks;
-};
-
-/**
- * The chunks of `proofCbor` among the outputs of the one publication
- * `txHash`: what reading that transaction back checks it produced.
- */
-export const resolvePublicationProofChunks = async ({
-  lucid,
-  address,
-  proofCbor,
-  txHash,
-}: {
-  readonly lucid: LucidEvolution;
-  readonly address: string;
-  readonly proofCbor: string;
-  readonly txHash: string;
-}): Promise<readonly PublishedProofChunk[] | undefined> => {
-  const datums = splitProofIntoChunkDatums(proofCbor);
-  if (datums.length === 0) return [];
-  const candidates = await lucid.utxosAt(address);
-  const claimed = new Set<string>();
-  const chunks: PublishedProofChunk[] = [];
-  for (const datum of datums) {
-    const match = candidates.find((utxo) => {
-      const label = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-      return (
-        utxo.txHash === txHash &&
-        !claimed.has(label) &&
-        isAdaOnlyInlineDatumOutput(utxo) &&
-        canonicalPlutusDataCbor(utxo.datum) === datum
-      );
-    });
-    if (match === undefined) return undefined;
-    claimed.add(`${match.txHash}#${match.outputIndex.toString()}`);
-    chunks.push(publishedChunk(match, datum));
   }
   return chunks;
 };

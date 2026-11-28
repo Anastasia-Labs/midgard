@@ -1,7 +1,3 @@
-import "@aiken-lang/merkle-patricia-forestry";
-import "effect";
-import "../src/prepare-double-spend.js";
-import "../src/remove-fraudulent-block.js";
 import "./support/committed-field-shape-emulator.js";
 import "./support/emulator/emulator-context.js";
 import "./support/emulator/harness.js";

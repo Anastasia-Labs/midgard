@@ -1,70 +1,22 @@
 /** Real list initialization/admission for complete fabricated-family fixtures. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type Assets,
-  CML,
   Data,
   type TxSignBuilder,
   type TxSigned,
   type UTxO,
 } from "@lucid-evolution/lucid";
-import { afterAll, expect } from "vitest";
+import { expect } from "vitest";
 
 import { type makeFaultProofEmulatorHarness } from "./harness.js";
 import { inputAt, same } from "./history-pair.js";
 import { measureCompleteSignedTransaction } from "./measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./protocol-parameters.js";
 import { headerCommitValidFrom } from "./setup-tx.js";
-
-/**
- * Writes `fields` as the evidence file `fileName` of an applied-history
- * test, when `MIDGARD_EVENT_HISTORY_EVIDENCE_DIR` names a directory.
- */
-export const writeFamilyHistoryEvidence = (
-  fileName: string,
-  fields: Record<string, unknown>,
-): void => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, fileName),
-    JSON.stringify(
-      fields,
-      (_, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-};
-
-/**
- * The history records a complete fabricated-family fixture collects. When
- * `MIDGARD_EVENT_HISTORY_EVIDENCE_DIR` is set, they are written there as
- * `fileName`, with the blueprint's digest, once the fixture's tests finish.
- */
-export const fabricatedFamilyHistoryEvidence = (
-  fileName: string,
-): unknown[] => {
-  const records: unknown[] = [];
-  afterAll(() => {
-    const blueprint = readFileSync(
-      new URL("../../../../../onchain/aiken/plutus.json", import.meta.url),
-    );
-    writeFamilyHistoryEvidence(fileName, {
-      scope:
-        "Real history admission, catalogue-member CT initialization adapter, production stages 01-04 and fraud removal; fixture catalogue governance, not live acceptance",
-      blueprintSha256: createHash("sha256").update(blueprint).digest("hex"),
-      records,
-    });
-  });
-  return records;
-};
 
 /**
  * Header lead for a block that commits a family-history admission: the widest
@@ -92,11 +44,7 @@ export const awaitHeaderCommitWindow = (
     emulator.awaitSlot(Math.ceil((commitValidFrom - emulator.now()) / 1000));
 };
 
-export const recordFamilyTransaction = (
-  records: unknown[],
-  label: string,
-  signed: TxSigned,
-) => {
+export const recordFamilyTransaction = (_label: string, signed: TxSigned) => {
   const transactionCbor = signed.toCBOR();
   const measurement = measureCompleteSignedTransaction(transactionCbor);
   expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
@@ -108,19 +56,11 @@ export const recordFamilyTransaction = (
   expect(measurement.executionSteps).toBeLessThanOrEqual(
     EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
   );
-  records.push({
-    label,
-    txHash: signed.toHash(),
-    transactionCbor,
-    measurement,
-    fee: CML.Transaction.from_cbor_hex(transactionCbor).body().fee(),
-  });
 };
 
 type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 export const prepareFamilyHistory = async (
   h: Harness,
-  records: unknown[],
   bounds: SDKUsers.EventHistoryPayloadBounds = {
     inlineLimitBytes: 512n,
     maxPayloadBytes: 5000n,
@@ -129,7 +69,7 @@ export const prepareFamilyHistory = async (
 ) => {
   const lucid = h.proverLucid;
   h.proverSigner.selectWallet(lucid);
-  const submit = async (label: string, unsigned: TxSignBuilder) => {
+  const submit = async (_label: string, unsigned: TxSignBuilder) => {
     const signed = await unsigned.sign.withWallet().complete();
     const transactionCbor = signed.toCBOR();
     const measurement = measureCompleteSignedTransaction(transactionCbor);
@@ -144,13 +84,6 @@ export const prepareFamilyHistory = async (
     );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
-    records.push({
-      label,
-      txHash,
-      transactionCbor,
-      measurement,
-      fee: CML.Transaction.from_cbor_hex(transactionCbor).body().fee(),
-    });
     return txHash;
   };
   let split = lucid.newTx();
@@ -196,19 +129,7 @@ export const prepareFamilyHistory = async (
       recipe,
     ),
   );
-  records.push({
-    label: "applied-family-deployment",
-    recipes,
-    historyPolicies: applied.map((a) => a.policyId),
-    retentionAddresses: applied.map((a) => a.retention.address),
-    hubPolicy: h.contracts.hubOracle.policyId,
-    queuePolicy: h.contracts.stateQueue.policyId,
-    queueSpendHash: h.contracts.stateQueue.spendingScriptHash,
-    proofPolicy: h.contracts.fraudProof.policyId,
-    cataloguePolicy: h.contracts.fraudProofCatalogue.policyId,
-    catalogueRoot: h.catalogue.root,
-    protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-  });
+
   const scripts: UTxO[] = [];
   for (const a of applied) {
     const txHash = await submit(

@@ -7,25 +7,6 @@
  * and never by a builder.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../../src/field-opening.publish-fault-proof-field-carriage.js";
-import "../../src/field-opening.plan-fault-proof-field-opening.js";
-import "../../src/field-opening.certify-fault-proof-field-carriage.js";
-import "../../src/linear-fault-family.js";
-import "../../src/linear-fault-finalize.js";
-import "../../src/linear-fault-submit.js";
-import "../../src/observer-order-invalid/family.js";
-import "../../src/observer-order-invalid/schemas.js";
-import "../../src/observer-order-invalid/staged-plan.js";
-import "../../src/step-support.js";
-import "../../src/transition-trace/phas.js";
-import "../../src/tx-layout.js";
 import "./emulator/native-tx.js";
 import "./observer-order-invalid-raw.resolve-observer-opening.js";
 import "./observer-order-invalid-raw.submit-observer-order-invalid-step02-raw.js";

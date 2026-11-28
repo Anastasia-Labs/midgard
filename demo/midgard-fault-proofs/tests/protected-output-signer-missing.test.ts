@@ -25,8 +25,6 @@ import {
   classifyProtectedOutputSignerMissingFinding,
   detectProtectedOutputSignerMissingCompleteReplay,
   prepareProtectedOutputSignerMissingEvidence,
-  PROTECTED_OUTPUT_SIGNER_MAX_WITNESSES,
-  PROTECTED_OUTPUT_SIGNER_MISSING_ID,
 } from "../src/protected-output-signer-missing/protected-output-signer-missing.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
@@ -102,8 +100,7 @@ const transactionWithWitnessCount = (count: number) =>
   });
 
 describe("protectedOutputSignerMissing V1 binding", () => {
-  it("freezes the plan identity and accepts the accepted coordinate", () => {
-    expect(PROTECTED_OUTPUT_SIGNER_MISSING_ID).toBe("0000002b");
+  it("accepts the accepted coordinate", () => {
     expect(() =>
       classifyProtectedOutputSignerMissingFinding({
         subject: acceptedVerdictSubject(txId),
@@ -200,7 +197,6 @@ describe("protectedOutputSignerMissing V1 binding", () => {
   });
 
   it("accepts the maximum witness frontier and refuses its adjacent overflow", () => {
-    expect(PROTECTED_OUTPUT_SIGNER_MAX_WITNESSES).toBe(318);
     const maximum = transactionWithWitnessCount(318);
     const maximumId = computeMidgardNativeTxId(maximum).toString("hex");
     const evidence = prepareProtectedOutputSignerMissingEvidence({

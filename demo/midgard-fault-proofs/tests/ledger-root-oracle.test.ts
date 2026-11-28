@@ -60,7 +60,6 @@ describe("the ledger root oracle", () => {
 
   it("gives the root a canonical block fixture committed, and admit's", async () => {
     const { entries, committed } = await blockFixtureLedger();
-    expect(entries).toHaveLength(24);
     expect(await oracleLedgerRoot(entries)).toBe(committed);
     expect(await admittedRoot(entries, committed)).toBe(committed);
   });

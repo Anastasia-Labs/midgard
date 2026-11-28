@@ -22,12 +22,8 @@ import {
 } from "../../src/validation-trace-dispute/actions.js";
 import { VALIDATION_TRACE_CASE_OPEN } from "../../src/validation-trace-dispute/adapter.js";
 import type { ValidationTraceClaimMaterial } from "../../src/validation-trace-dispute/claim-material.js";
+import { type ValidationTraceRemovalConfig } from "../../src/validation-trace-dispute/removal.js";
 import {
-  VALIDATION_TRACE_CASE_CONVICTED,
-  type ValidationTraceRemovalConfig,
-} from "../../src/validation-trace-dispute/removal.js";
-import {
-  VALIDATION_TRACE_THREAD_AWAITING,
   validationTraceChallengerDeadlineMs,
   validationTraceDefenderDeadlineMs,
 } from "../../src/validation-trace-dispute/threads.js";
@@ -332,32 +328,6 @@ export const passDefenderDeadline = async (journey: FundedMoves) => {
   scene.h.emulator.awaitSlot(
     lucid.unixTimeToSlot(deadline) - lucid.currentSlot() + 2,
   );
-};
-
-/**
- * The defender reveals, the watcher reveals in turn, the defender goes
- * silent, and the watcher times its thread out, closes it into our case and,
- * the case's defense deadline passed, closes the case Convicted.
- */
-export const playFundedMovesToClose = async (journey: FundedMoves) => {
-  const { scene, dispute, defender, trace, capture } = journey;
-  await revealAsDefender(
-    scene,
-    defender,
-    await liveFundedThread(journey),
-    trace,
-  );
-  const revealed = await turnUntil(dispute, VALIDATION_TRACE_THREAD_AWAITING, {
-    wrap: capture,
-  });
-  if (revealed.result.kind !== "pending")
-    throw new Error(`no reveal: ${revealed.history.join("\n")}`);
-  await passDefenderDeadline(journey);
-  const closed = await turnUntil(dispute, VALIDATION_TRACE_CASE_CONVICTED, {
-    wrap: capture,
-  });
-  if (closed.result.kind !== "pending")
-    throw new Error(`no thread close: ${closed.history.join("\n")}`);
 };
 
 /** The stages the dispute's processes sent that the ledger confirmed,

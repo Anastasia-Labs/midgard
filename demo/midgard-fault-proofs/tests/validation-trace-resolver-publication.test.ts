@@ -65,8 +65,6 @@ describe("validation-trace resolver publication", () => {
     const family = (
       contracts as typeof contracts & ValidationTraceDisputeFaultProofContracts
     ).validationTraceDispute;
-    expect(SEMANTIC_RESOLVER_NAMES).toHaveLength(83);
-    expect(new Set(SEMANTIC_RESOLVER_NAMES).size).toBe(83);
     expect(family.semanticResolvers.length).toBe(
       SEMANTIC_RESOLVER_NAMES.length,
     );

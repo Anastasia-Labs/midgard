@@ -54,7 +54,6 @@ import {
 import { historyWitnessFixture } from "./helpers/history-witness-fixture.js";
 import {
   awaitHeaderCommitWindow,
-  fabricatedFamilyHistoryEvidence,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
   recordFamilyTransaction,
@@ -76,10 +75,6 @@ import {
   withCommitSlot,
 } from "./support/submit-init-emulator-shared.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
-
-const historyRecords = fabricatedFamilyHistoryEvidence(
-  "full-deposit-history.json",
-);
 
 // The `mismatched_content_block_v1` scenario, measured out of
 // `onchain/aiken/lib/midgard/fraud-proofs/fabricated-deposit/step-0{1,2}.ak`:
@@ -199,7 +194,7 @@ const makeEmulatorHarness = async () => {
   expect(category.scriptHash).toBe(
     fabricatedDeposit.steps[0].spendingScriptHash,
   );
-  const history = await prepareFamilyHistory(harness, historyRecords);
+  const history = await prepareFamilyHistory(harness);
   return {
     ...harness,
     contracts: history.contracts,
@@ -610,11 +605,7 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       // ## init
       const initResult = await submitFabricatedFamilyInit({
         onSigned: (signed) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `deposit-init-${mode}-${scenario}`,
-            signed,
-          ),
+          recordFamilyTransaction(`deposit-init-${mode}-${scenario}`, signed),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -666,7 +657,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       const step01Result = await buildAndSubmit(buildFabricatedDepositStep01, {
         beforeSubmit: async ({ signed }) =>
           recordFamilyTransaction(
-            historyRecords,
             `deposit-step-01-${mode}-${scenario}`,
             signed,
           ),
@@ -709,7 +699,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       const step02Result = await buildAndSubmit(buildFabricatedDepositStep02, {
         beforeSubmit: async ({ signed }) =>
           recordFamilyTransaction(
-            historyRecords,
             `deposit-step-02-${mode}-${scenario}`,
             signed,
           ),
@@ -761,7 +750,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       const step03Result = await buildAndSubmit(buildFabricatedDepositStep03, {
         beforeSubmit: async ({ signed }) =>
           recordFamilyTransaction(
-            historyRecords,
             `deposit-step-03-${mode}-${scenario}`,
             signed,
           ),
@@ -802,7 +790,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       const step04Result = await buildAndSubmit(buildFabricatedDepositStep04, {
         beforeSubmit: async ({ signed }) =>
           recordFamilyTransaction(
-            historyRecords,
             `deposit-step-04-${mode}-${scenario}`,
             signed,
           ),
@@ -861,7 +848,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       const removal = await submitRemoveFraudulentBlock({
         beforeSubmit: async ({ signed }) =>
           recordFamilyTransaction(
-            historyRecords,
             `deposit-removal-${mode}-${scenario}`,
             signed,
           ),
@@ -914,24 +900,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
           ]),
         ).toEqual([retained]);
       }
-      historyRecords.push({
-        label: "completed-family-scenario",
-        kind: "Deposit",
-        mode,
-        scenario,
-        headerHash,
-        committedIdCbor: keyCbor,
-        authenticCommitment: admitted.captured.commitment,
-        originalAssetsCbor: Data.to(
-          admitted.captured.originalAssets,
-          SDK.Value,
-        ),
-        authenticOrder: admitted.witness.anchor.utxo,
-        retainedData: admitted.witness.retainedDataUtxo,
-        fault: step04Result.fault,
-        permanentProofOutRef: step04Result.fraudProofOutRef,
-        removal,
-      });
     },
     240_000,
   );
@@ -973,11 +941,7 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
 
       const initResult = await submitFabricatedFamilyInit({
         onSigned: (signed) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `deposit-honest-init-${mode}`,
-            signed,
-          ),
+          recordFamilyTransaction(`deposit-honest-init-${mode}`, signed),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -1028,11 +992,7 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       await expect(
         buildAndSubmit(buildFabricatedDepositStep01, {
           beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(
-              historyRecords,
-              `deposit-refused-step-01-${mode}`,
-              signed,
-            ),
+            recordFamilyTransaction(`deposit-refused-step-01-${mode}`, signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedDeposit,
@@ -1071,11 +1031,7 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       // content-matches preflight and not a fabricated thread or commitment.
       const first = await buildAndSubmit(buildFabricatedDepositStep01, {
         beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `deposit-honest-step-01-${mode}`,
-            signed,
-          ),
+          recordFamilyTransaction(`deposit-honest-step-01-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -1094,11 +1050,7 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       });
       const second = await buildAndSubmit(buildFabricatedDepositStep02, {
         beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            historyRecords,
-            `deposit-honest-step-02-${mode}`,
-            signed,
-          ),
+          recordFamilyTransaction(`deposit-honest-step-02-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -1223,31 +1175,25 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       // Test-only construction deliberately bypasses only the honest-content
       // preflight. Funding, indices, reference script, signer, time bounds and
       // local UPLC evaluation follow the production stage03 builder.
-      let refusal: string | undefined;
       await expect(
         (async () => {
-          try {
-            await proverLucid
-              .newTx()
-              .validFrom(validity.validFrom)
-              .validTo(validity.validTo)
-              .collectFrom([fee])
-              .collectFrom([third], redeemer)
-              .readFrom([referenceScriptUtxos[2]])
-              .pay.ToContract(
-                fabricatedDeposit.steps[3].spendingScriptAddress,
-                { kind: "inline", value: claimedDatum },
-                {
-                  lovelace: third.assets.lovelace ?? 0n,
-                  [initResult.computationThreadUnit]: 1n,
-                },
-              )
-              .addSignerKey(proverSigner.paymentKeyHash)
-              .complete({ localUPLCEval: true });
-          } catch (error) {
-            refusal = error instanceof Error ? error.message : String(error);
-            throw error;
-          }
+          await proverLucid
+            .newTx()
+            .validFrom(validity.validFrom)
+            .validTo(validity.validTo)
+            .collectFrom([fee])
+            .collectFrom([third], redeemer)
+            .readFrom([referenceScriptUtxos[2]])
+            .pay.ToContract(
+              fabricatedDeposit.steps[3].spendingScriptAddress,
+              { kind: "inline", value: claimedDatum },
+              {
+                lovelace: third.assets.lovelace ?? 0n,
+                [initResult.computationThreadUnit]: 1n,
+              },
+            )
+            .addSignerKey(proverSigner.paymentKeyHash)
+            .complete({ localUPLCEval: true });
         })(),
       ).rejects.toThrow(/failed script execution.*Spend/su);
       expect(layout).toBeDefined();
@@ -1279,28 +1225,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
             initResult.computationThreadAssetName,
         ),
       ).toHaveLength(0);
-      historyRecords.push({
-        label: "honest-stage03-script-refusal",
-        kind: "Deposit",
-        mode,
-        scope:
-          "Actual live stage03 script input and authentic eligible opening; rejected during local evaluation before signing/submission",
-        headerHash: setup.headerHash,
-        thread: third,
-        queue: queueBefore,
-        authenticOrder: admitted.witness.anchor.utxo,
-        retainedData: admitted.witness.retainedDataUtxo,
-        originalAssetsCbor: Data.to(
-          admitted.captured.originalAssets,
-          SDK.Value,
-        ),
-        openingCbor: admitted.openingCbor,
-        claimedDatum,
-        layout,
-        validity,
-        referenceScript: referenceScriptUtxos[2],
-        refusal,
-      });
     },
     240_000,
   );

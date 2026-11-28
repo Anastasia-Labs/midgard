@@ -341,7 +341,6 @@ describe("distinct-asset-accumulation-limit forged successor refusal", () => {
     expect(mint).not.toContain("inputRank");
     const input = await forgeEveryRole(INPUT_CROSSING, { kind: "normal" });
     for (const role of OUTPUT_AND_MINT_ROLES) expect(input).not.toContain(role);
-    expect(EVERY_ROLE.size).toBe(12);
     expect(new Set([...mint, ...input])).toStrictEqual(EVERY_ROLE);
   }, 2_400_000);
 

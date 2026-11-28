@@ -1,21 +1,3 @@
-import "node:crypto";
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/committed-field-shape/submit-committed-field-shape-init.js";
-import "../src/field-opening.js";
-import "../src/linear-fault-family.js";
-import "../src/linear-fault-finalize.js";
-import "../src/protected-output-signer-missing/index.js";
-import "../src/remove-fraudulent-block.js";
-import "../src/signer-witness-scan/index.js";
-import "../src/step-support.js";
-import "../src/testing/complete-lifecycle.js";
-import "../src/transition-trace/witnesses.js";
 import "./protected-output-signer-missing-isolated-evaluator.js";
 import "./support/emulator/expect-onchain-refusal.js";
 import "./support/emulator/harness.js";
@@ -163,8 +145,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
           evaluator: makeProtectedOutputSignerIsolatedEvaluator(),
         },
       });
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:harness-ready");
       const { steps, contracts, catalogue, category } =
         await registeredContracts(harness);
       const nativeTx = nativeTxWith({
@@ -237,8 +217,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
         fraudulentBlockOutRef: target.successorOutRef,
         headerHash: target.successorHeaderHash,
       };
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:block-ready");
       const evidence = prepareProtectedOutputSignerMissingEvidence({
         subject: acceptedVerdictSubject(nativeTxId),
         outputIndex: 0n,
@@ -250,8 +228,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       expect(evidence.witnessCarriage).toBe("Certified");
       expect(evidence.signerPresent).toBe(false);
       coverage.scenario("maximum_supported_evidence");
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:evidence-ready");
 
       const references: UTxO[] = [];
       for (const [index, step] of steps.entries()) {
@@ -272,8 +248,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
           label: "protected-output-signer-missing-certificate",
         })
       ).utxo;
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:references-ready");
       const initThread = async () => {
         const init = await captureEmulatorSubmission(harness.emulator, () =>
           buildAndSubmit(buildCommittedFieldShapeInit, {
@@ -341,8 +315,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
             witnessReferenceScripts: harness.witnessReferenceScripts,
           }),
       );
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:step01-ready");
       const step02Result = await captureEmulatorSubmission(
         harness.emulator,
         () =>
@@ -359,8 +331,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
             certificateReferenceScriptUtxo: certificateReference,
           }),
       );
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:step02-ready");
       const scanCommon = {
         lucid: harness.proverLucid,
         family: "protected-output-signer-missing",
@@ -385,8 +355,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       );
       expect(openingScan.result.carriageTier).toBe("Certified");
       expect(openingScan.result.nextCursor).toBe(SIGNER_WITNESS_SCAN_BATCH);
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info("protected-output-signer-missing:max:certificate-ready");
 
       // Field certificate: the tier-3 opening names its certificate by slot. A
       // redeemer pointing the certificate slot at a chunk (and the chunk slot at
@@ -484,10 +452,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
           }),
         );
         scanResults.push(result);
-        if (process.env.MIDGARD_PRINT_FIT === "1")
-          console.info(
-            `protected-output-signer-missing:max:scan-${scanResults.length.toString()}`,
-          );
         scanThreadOutRef = result.result.nextThreadOutRef;
       }
       // 318 witnesses in batches of 32: nine full batches and one of 30.
@@ -563,27 +527,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
           },
         })}`,
       );
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info(
-          JSON.stringify(
-            {
-              lifecycle: [
-                ["init", init.measurement],
-                ["step01", step01Result.measurement],
-                ["step02", step02Result.measurement],
-                ...scanResults.map((result, index) => [
-                  `scan-${index.toString()}`,
-                  result.measurement,
-                ]),
-                ["terminal", terminalResult.measurement],
-                ["cancel-init", cancelInit.measurement],
-                ["cancel", cancellation.measurement],
-              ],
-            },
-            (_key, value: unknown) =>
-              typeof value === "bigint" ? value.toString() : value,
-          ),
-        );
 
       const removalReferences = await publishRemovalReferenceScripts({
         lucid: harness.proverLucid,
@@ -625,17 +568,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       expect(removal.result.fraudCategoryId).toBe("0000002b");
       expect(removal.measurement.l1ByteMargin).toBeGreaterThan(0);
       coverage.scenario("permanent_proof_token_and_descendant_removal");
-      if (process.env.MIDGARD_PRINT_FIT === "1")
-        console.info(
-          JSON.stringify(
-            {
-              auxiliary: openingScan.measurements,
-              removal: removal.measurement,
-            },
-            (_key, value: unknown) =>
-              typeof value === "bigint" ? value.toString() : value,
-          ),
-        );
     },
     900_000,
   );

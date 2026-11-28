@@ -1,16 +1,4 @@
 /** Real lifecycle for the registered standalone single-party min-fee proof. */
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/submit-min-fee-step-01.js";
-import "../src/submit-min-fee-step-02.js";
-import "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import "../src/submit-min-fee-init.js";
-import "../src/prepare-min-fee.js";
-import "../src/linear-fault-cancel.js";
-import "../src/min-fee-contracts.js";
-import "../src/step-support.js";
 import "./helpers/canonical-block-evidence-fixture.js";
 import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import "./support/emulator/emulator-context.js";

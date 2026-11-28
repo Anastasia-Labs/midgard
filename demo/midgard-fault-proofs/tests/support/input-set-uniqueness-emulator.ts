@@ -13,19 +13,6 @@
  * sub-variant, and the openings always ride tier-1 inline carriage.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../../src/input-set-uniqueness/submit-common.js";
-import "../../src/runtime.js";
-import "../../src/step-support.js";
-import "../../src/tx-layout.js";
-import "../../src/witness-reference-scripts.js";
 import "./emulator/reference-scripts.js";
 import "./submit-init-emulator-fixtures.js";
 import "./submit-init-emulator-shared.js";

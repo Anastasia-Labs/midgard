@@ -1,18 +1,14 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-
 import { encodeMidgardTxOutput, outRefLabel } from "@al-ft/midgard-core";
 import * as PlutusDataCbor from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk";
 import {
-  CML,
   Data,
   mintingPolicyToId,
   scriptFromNative,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { transitionDepositOpening } from "../src/transition-trace/history-opening.js";
@@ -27,7 +23,6 @@ import {
   awaitHeaderCommitWindow,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
-  writeFamilyHistoryEvidence,
 } from "./support/emulator/family-history.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { insertHistoryFillerAfter } from "./support/emulator/history-pair.js";
@@ -45,22 +40,6 @@ import {
 } from "./support/submit-steps.transition-trace.js";
 import { buildDepositTransitionFixture } from "./support/transition-trace-final-fixtures.js";
 import { publishTransitionTraceYields } from "./support/transition-trace-yields.js";
-
-const records: unknown[] = [];
-afterAll(() =>
-  writeFamilyHistoryEvidence("transition-history.json", {
-    scope:
-      "Applied history admission and staged transition projection, pointer churn and serialized reopening; fixture catalogue governance, not live acceptance",
-    blueprintSha256: createHash("sha256")
-      .update(
-        readFileSync(
-          new URL("../../../onchain/aiken/plutus.json", import.meta.url),
-        ),
-      )
-      .digest("hex"),
-    records,
-  }),
-);
 
 describe("applied transition history", () => {
   it.each([
@@ -98,13 +77,6 @@ describe("applied transition history", () => {
           EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
         );
         const txHash = await submit(cbor);
-        records.push({
-          label: `${mode}/honest-${honest}/assets-${assetCount}/transaction`,
-          txHash,
-          transactionCbor: cbor,
-          measurement,
-          fee: CML.Transaction.from_cbor_hex(cbor).body().fee(),
-        });
         return txHash;
       };
       const assetPolicy = scriptFromNative({
@@ -137,7 +109,7 @@ describe("applied transition history", () => {
           await (await mint.sign.withWallet().complete()).submit(),
         );
       }
-      const history = await prepareFamilyHistory(h, records);
+      const history = await prepareFamilyHistory(h);
       const contracts = history.contracts;
       const yields = await publishTransitionTraceYields(
         h.proverLucid,
@@ -158,10 +130,6 @@ describe("applied transition history", () => {
           },
         },
       );
-      records.push({
-        label: `${mode}/honest-${honest}/assets-${assetCount}/deployment`,
-        deploymentInfo,
-      });
       const nonce = history.nonce("Deposit");
       const id = {
         transactionId: nonce.txHash,

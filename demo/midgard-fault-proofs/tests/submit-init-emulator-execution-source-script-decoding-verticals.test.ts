@@ -20,9 +20,9 @@ import {
 } from "../src/execution-source-script-decoding/index.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   type DirectWalkHarness,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
@@ -39,21 +39,6 @@ import {
   type MissingRedeemerSource,
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
-
-const expectWithinBounds = (steps: Parameters<typeof stepTable>[0]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
-};
 
 /** An admissible forced subject: a signed key spend whose observer's Plutus
  * source only a reference input carries. */

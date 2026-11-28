@@ -3,22 +3,6 @@
  * family: payable duplicate -> permanent proof -> block removal, and honest
  * non-payable duplicate / same-leaf adversaries refused in the terminal script.
  */
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/lucid-data";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/double-withdraw/contracts.js";
-import "../src/double-withdraw/index.js";
-import "../src/double-withdraw/submit-double-withdraw-step-01.js";
-import "../src/linear-fault-cancel.js";
-import "../src/prepare-double-withdraw.prepare-double-withdraw-from-committed-leaves.js";
-import "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import "../src/runtime.js";
-import "../src/step-support.js";
-import "../src/transition-trace/phas.js";
-import "../src/tx-layout.js";
 import "./support/emulator/expect-onchain-refusal.js";
 import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import "./support/emulator/emulator-context.js";

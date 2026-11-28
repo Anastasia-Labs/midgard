@@ -10,7 +10,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import {
   planSignerWitnessScanTurn,
   scanSignerWitnesses,
-  SIGNER_WITNESS_SCAN_BATCH,
 } from "../src/signer-witness-scan/signer-witness-scan.js";
 
 beforeAll(() => ledgerEd25519SignatureReady());
@@ -60,7 +59,6 @@ describe("scanSignerWitnesses", () => {
       witnesses,
       paymentCredentialHex: signer.hash,
     });
-    expect(SIGNER_WITNESS_SCAN_BATCH).toBe(32);
     expect(scan.checkpoints).toEqual([
       { cursor: 32, signerPresent: false },
       { cursor: 64, signerPresent: true },

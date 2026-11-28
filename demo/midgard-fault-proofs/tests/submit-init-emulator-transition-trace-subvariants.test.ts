@@ -1,15 +1,3 @@
-import "node:crypto";
-import "node:fs/promises";
-import "node:path";
-import "node:url";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-core/da-payload-envelope";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/index.js";
 import "./support/emulator/blueprints.js";
 import "./support/emulator/family-history.js";
 import "./support/emulator/measurement.js";
@@ -21,10 +9,6 @@ import "./support/transition-trace-yields.js";
 import "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
 import "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 
-import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
 import {
   computeMidgardForcedTxProofCommitment,
   computeMidgardNativeTxId,
@@ -34,7 +18,7 @@ import { deriveMidgardForcedTxProofSource } from "@al-ft/midgard-core/codec/forc
 import { materializeMidgardForcedTxFromCanonical } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk";
 import { Data, toUnit } from "@lucid-evolution/lucid";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   buildCountedRoot,
@@ -50,7 +34,6 @@ import {
 } from "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 import {
   firstThreadUtxo,
-  historyRecords,
   makeHarness,
   reconstruct,
   setupChallenge,
@@ -59,7 +42,6 @@ import {
   withdrawalInfo,
   withUnrelatedWithdrawal,
 } from "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
-import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import { FAMILY_HISTORY_HEADER_LEAD_MS } from "./support/emulator/family-history.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import {
@@ -73,28 +55,6 @@ import {
   withCommitSlot,
 } from "./support/submit-init-emulator-shared.js";
 import { submitTransitionTraceProof } from "./support/submit-steps.transition-trace.js";
-
-afterAll(async () => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    join(directory, "transition-subvariant-history.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Applied semantic subvariant lifecycle, actual withdrawal history admission/removal and forced timing; fixture catalogue governance",
-        blueprintSha256: createHash("sha256")
-          .update(await readFile(realBlueprintPath))
-          .digest("hex"),
-        records: historyRecords,
-      },
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ) + "\n",
-  );
-});
 
 describe("transition-trace omitted/out-of-window/count subvariant lifecycle", () => {
   it("routes an omitted due withdrawal to final 6 and removes the block", async () => {

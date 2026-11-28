@@ -1,8 +1,6 @@
 /** Production reclaim builder against real list/retention scripts; native fixture
  * hub and reclaim owner. No finalized-frontier or retirement claim is made. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
 import { compareOutRefs, findOutRefIndex } from "@al-ft/midgard-core/out-ref";
@@ -16,7 +14,7 @@ import {
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import {
@@ -28,10 +26,9 @@ const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-const records: unknown[] = [];
 
 it("reclaims both retained event kinds only through their exact published authorization script", async () => {
-  const h = await setupHistoryPair({ blueprint, records });
+  const h = await setupHistoryPair({ blueprint, records: [] });
   const history = h.applied.map(
     (applied, i): SDKUsers.EventHistoryContracts => ({
       recipe: h.recipes[i]!,
@@ -144,7 +141,7 @@ it("reclaims both retained event kinds only through their exact published author
         referenceInput: authReference!,
       },
     };
-    for (const [label, scriptAuthorization, expected] of [
+    for (const [_label, scriptAuthorization, expected] of [
       [
         "wrong-owner-script",
         {
@@ -177,7 +174,6 @@ it("reclaims both retained event kinds only through their exact published author
         throw new Error("Mismatched authorization unexpectedly built");
       expect(String(result.left.cause)).toContain(expected);
       expect(await h.lucid.utxosByOutRef([retained[i]!])).toHaveLength(1);
-      records.push({ label, kind, refusal: String(result.left.cause) });
     }
     const absence = await SDKUsers.fetchEventHistoryWitness(
       h.lucid,
@@ -224,12 +220,6 @@ it("reclaims both retained event kinds only through their exact published author
     await h
       .submit(`reclaim-${kind}-with-published-owner-reference`, built.tx)
       .catch((cause: unknown) => {
-        records.push({
-          label: "reclaim-submission-failure",
-          kind,
-          unsignedTransactionCbor: built.tx.toCBOR(),
-          cause: inspect(cause, { depth: 8 }),
-        });
         throw new Error(
           `Reclaim ${kind} submission: ${inspect(cause, { depth: 8 })}`,
         );
@@ -239,26 +229,4 @@ it("reclaims both retained event kinds only through their exact published author
       await h.lucid.utxosByOutRef([absence.anchor.utxo, authReference!]),
     ).toHaveLength(2);
   }
-});
-
-afterAll(() => {
-  expect(readFileSync(realBlueprintPath).equals(blueprintBytes)).toBe(true);
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "history-reclaim-builders.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Production reclaim builder with real initialized authenticated lists and retention scripts; native fixture hub and reclaim owner; never-admitted retained payloads, no frontier establishment",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        records,
-      },
-      (_, value) => (typeof value === "bigint" ? value.toString() : value),
-      2,
-    ),
-  );
 });

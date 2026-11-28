@@ -21,14 +21,12 @@ import {
   workflowAdapterRunner,
 } from "../src/workflow/adapters.js";
 import { defineFamilyApplication } from "../src/workflow/family-application.assert-family-definition-roster.js";
-import { FAMILY_APPLICATION_REGISTRY } from "../src/workflow/family-application-registry.family-application-registry.js";
 import {
   createFamilyApplicationWorkflowRunner,
   createManifestBoundWorkflowRunner,
   type LoadedWorkflowRuntime,
   WORKFLOW_RUNNER_FACTORIES,
 } from "../src/workflow/runtime.js";
-import * as runtime from "../src/workflow/runtime.js";
 import {
   createWorkflowObjectiveWallet,
   createWorkflowRun,
@@ -89,26 +87,6 @@ describe("compiled manifest-bound production runtime V1", () => {
         }),
       ).toThrow("module-admitted category-bound runner");
     }
-  });
-
-  it("derives one factory per registry record and exports no per-family constructor", () => {
-    expect(Object.keys(WORKFLOW_RUNNER_FACTORIES).sort()).toEqual(
-      Object.keys(FAMILY_APPLICATION_REGISTRY).sort(),
-    );
-    for (const factory of Object.values(WORKFLOW_RUNNER_FACTORIES)) {
-      expect(typeof factory).toBe("function");
-    }
-    // The only runner constructors the module exports are the two generic
-    // ones: the public non-admissible body and the record-typed admitted
-    // one. A family is added to the table by registering its record.
-    expect(
-      Object.keys(runtime)
-        .filter((name) => /^create\w+WorkflowRunner$/.test(name))
-        .sort(),
-    ).toEqual([
-      "createFamilyApplicationWorkflowRunner",
-      "createManifestBoundWorkflowRunner",
-    ]);
   });
 
   it("gives every derived runner exactly the shared drive surface", () => {

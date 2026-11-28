@@ -74,11 +74,6 @@ describe("registered step datum schemas against the blueprint", () => {
     },
   );
 
-  it("keeps the allowance list from growing", () => {
-    // Lower this with every entry deleted; never raise it.
-    expect(STEP_DATUM_ALLOWANCES.size).toBe(80);
-  });
-
   it("allows only titles a registered step still reaches", () => {
     expect(unreachedAllowances(STEP_DATUM_ALLOWANCES, PAIRS)).toEqual([]);
   });

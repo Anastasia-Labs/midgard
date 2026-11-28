@@ -16,24 +16,6 @@ import {
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
-export const emitFit = (
-  stage: string,
-  measurement: CompleteSignedTransactionMeasurement,
-): void => {
-  if (process.env.MIDGARD_PRINT_FIT !== "1") return;
-  console.info(
-    `[redeemer-canonicity-fit] ${JSON.stringify({
-      stage,
-      signedBytes: measurement.completeSignedBytes,
-      byteMargin: measurement.l1ByteMargin,
-      memory: measurement.executionMemory.toString(),
-      memoryMargin: (16_500_000n - measurement.executionMemory).toString(),
-      cpu: measurement.executionSteps.toString(),
-      cpuMargin: (10_000_000_000n - measurement.executionSteps).toString(),
-    })}`,
-  );
-};
-
 export const familyContracts = (
   harness: Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>,
 ): RedeemerCanonicityContracts => {

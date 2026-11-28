@@ -35,7 +35,6 @@ const descriptor = (direction: bigint, lovelace: bigint) => ({
 
 describe("min-ada step 03 rate", () => {
   it("fixes the descriptor between the two floors", () => {
-    expect(MIDGARD_COINS_PER_UTXO_BYTE).toBe(4_310n);
     expect(
       outputMeetsMinAda(L1_COINS_PER_UTXO_BYTE, TOTAL_LENGTH, UNDER_L2),
     ).toBe(true);

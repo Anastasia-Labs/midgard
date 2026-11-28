@@ -89,7 +89,7 @@ describe("input existence on a submitted withdrawal", () => {
         registerAdditionalRewardAccounts:
           registerPexcludesExclusionRewardAccount,
       });
-      const family = await prepareFamilyHistory(h, []);
+      const family = await prepareFamilyHistory(h);
       const operatorVkey = await funderPaymentKeyHash(h.funderLucid);
       // The prior block opens at the widest lead its setup admits; the
       // target follows it and holds the withdrawal's inclusion time.

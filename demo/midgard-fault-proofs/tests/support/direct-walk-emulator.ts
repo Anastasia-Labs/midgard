@@ -4,6 +4,7 @@
  * custody to the terminal. */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type { UTxO } from "@lucid-evolution/lucid";
+import { expect } from "vitest";
 
 import { directPurposeArtifactPaging } from "../../src/direct-purpose-family/artifact.js";
 import type { DirectPurposeReplay } from "../../src/direct-purpose-family/artifact-family.js";
@@ -421,6 +422,22 @@ export const DIRECT_WALK_STEP_BOUNDS = {
   steps: 8_000_000_000n,
   bytes: 16_384,
 } as const;
+
+/** Asserts every thread transaction meets {@link DIRECT_WALK_STEP_BOUNDS}. */
+export const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
+  for (const { label, measurement } of steps) {
+    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
+      DIRECT_WALK_STEP_BOUNDS.memory,
+    );
+    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
+      DIRECT_WALK_STEP_BOUNDS.steps,
+    );
+    expect(
+      measurement.completeSignedBytes,
+      `${label} bytes`,
+    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
+  }
+};
 
 export const stepTable = (steps: readonly StepMeasurement[]) =>
   steps.map(({ label, measurement }) => ({

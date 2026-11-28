@@ -25,15 +25,6 @@
  * complete signed transactions by the §8.2(4–7) emulator journeys.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/native-script-decoding/contracts.js";
 import "./support/submit-init/membership.js";
 import "./support/submit-init/inclusion.js";
 import "./support/submit-init/transaction-material.js";

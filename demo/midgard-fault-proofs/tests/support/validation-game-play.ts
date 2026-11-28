@@ -23,7 +23,6 @@ import {
 } from "./validation-game-scene.js";
 import {
   challengerProof,
-  divergentTraces,
   type GameTraces,
   openGame,
   operatorProof,
@@ -180,11 +179,3 @@ export const timeoutMove = (scene: GameScene, thread: Thread) =>
     thread.dispute,
     options(scene.emulator.now()),
   );
-
-/** A thread at the timeout validator, after the operator's clock ran out. */
-export const timedOutThread = async (scene: SeededGameScene) => {
-  const opened = await openThread(scene, divergentTraces());
-  passOperatorDeadline(scene, opened);
-  const hash = await submitMove(scene, timeoutMove(scene, opened));
-  return { ...opened, utxo: await createdAt(scene, hash, 0) };
-};

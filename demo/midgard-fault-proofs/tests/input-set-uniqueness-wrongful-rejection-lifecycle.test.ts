@@ -1,15 +1,3 @@
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/operators";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/field-opening.plan-fault-proof-field-opening.js";
-import "../src/input-set-uniqueness/index.js";
-import "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import "../src/transition-trace/phas.js";
 import "./support/emulator/emulator-context.js";
 import "./support/emulator/measurement.js";
 import "./support/emulator/reference-scripts.js";

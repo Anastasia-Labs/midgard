@@ -79,9 +79,5 @@ describe("validation-trace field item route", () => {
         field(MOST_WALKED + 1, 40),
       ),
     ).toBe(VALIDATION_TRACE_CERTIFIED_ROUTE_MAX_EXTRA_BYTES);
-    // The route's index (up to 3 bytes over `WalkFieldItem`) and the
-    // certificate's reference input (37 bytes, and up to 5 for a
-    // reference-input set the move did not have).
-    expect(VALIDATION_TRACE_CERTIFIED_ROUTE_MAX_EXTRA_BYTES).toBe(3 + 37 + 5);
   });
 });

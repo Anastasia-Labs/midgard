@@ -23,7 +23,6 @@ import { buildRedeemerCanonicityStep03 } from "../src/redeemer-canonicity/submit
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
-  emitFit,
   familyContracts,
   finalizeWithoutGuards,
   initThread,
@@ -184,8 +183,6 @@ describe("redeemer-canonicity forced wrongful acceptance", () => {
       run,
       evidence,
     );
-    emitFit("forced-accepted-step01", step01.measurement);
-    emitFit("forced-accepted-step02", step02.measurement);
     const { harness, contracts, category, references } = run;
     const step03 = await captureEmulatorSubmission(harness.emulator, () =>
       buildAndSubmit(buildRedeemerCanonicityStep03, {
@@ -199,7 +196,6 @@ describe("redeemer-canonicity forced wrongful acceptance", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    emitFit("forced-accepted-step03-permanent-mint", step03.measurement);
     expect(step03.result.fraudProofUnit).toBeTruthy();
     const removalReferences = await publishRemovalReferenceScripts({
       lucid: harness.proverLucid,
@@ -229,7 +225,6 @@ describe("redeemer-canonicity forced wrongful acceptance", () => {
         validTo: now + 300_000n,
       }),
     );
-    emitFit("forced-accepted-removal", removal.measurement);
     expect(removal.result.fraudCategoryId).toBe("00000028");
     expect(removal.result.transactions.map(({ kind }) => kind)).toContain(
       "remove-target",

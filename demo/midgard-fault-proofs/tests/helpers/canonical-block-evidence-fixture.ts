@@ -423,8 +423,3 @@ export const reencodeFixturePayload = async (
   payload: SDKDa.DaPayload,
 ): Promise<Buffer> =>
   await wrapDaPayload(SDKDa.encodeDaPayload(payload), { mode: "identity" });
-
-export const dataToHex = <A>(
-  value: A,
-  schema: Parameters<typeof Data.Nullable>[0],
-): string => encodeData(value, schema).toString("hex");

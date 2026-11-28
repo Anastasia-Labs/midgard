@@ -1,11 +1,3 @@
-import "vitest";
-import "../src/remove-fraudulent-block.remove-fraudulent-block-explicit-category.js";
-import "../src/workflow/action-changed.js";
-import "../src/workflow/family-l1-observation.js";
-import "../src/workflow/identity.js";
-import "../src/workflow/linear-family-adapter.js";
-import "../src/workflow/linear-family-state.js";
-import "../src/workflow/transaction-boundary.js";
 import "./linear-family-adapter.terminal.js";
 
 import { describe, expect, it, vi } from "vitest";

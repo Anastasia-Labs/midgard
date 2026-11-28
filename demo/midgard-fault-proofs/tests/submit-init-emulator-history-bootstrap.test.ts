@@ -1,18 +1,15 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
-  CML,
   Emulator,
   generateEmulatorAccount,
   Lucid,
   type TxSignBuilder,
 } from "@lucid-evolution/lucid";
-import { afterAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
@@ -22,34 +19,13 @@ const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-const records: unknown[] = [];
-afterAll(() => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "history-bootstrap.json"),
-    JSON.stringify(
-      {
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ),
-  );
-});
 
 const setup = async () => {
   const wallet = generateEmulatorAccount({ lovelace: 2_000_000_000n });
   const emulator = new Emulator([wallet], EMULATOR_PROTOCOL_PARAMETERS);
   const lucid = await Lucid(emulator, "Custom");
   lucid.selectWallet.fromSeed(wallet.seedPhrase);
-  const submit = async (label: string, tx: TxSignBuilder) => {
+  const submit = async (_label: string, tx: TxSignBuilder) => {
     const signed = await tx.sign.withWallet().complete();
     const transactionCbor = signed.toCBOR();
     const measurement = measureCompleteSignedTransaction(transactionCbor);
@@ -64,13 +40,6 @@ const setup = async () => {
     );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
-    records.push({
-      label,
-      measurement,
-      transactionCbor,
-      txHash,
-      fee: CML.Transaction.from_cbor_hex(transactionCbor).body().fee(),
-    });
     return txHash;
   };
   const split = await submit(
@@ -95,15 +64,6 @@ const setup = async () => {
       maxPayloadBytes: 5000n,
       maxPayloadNodes: 512n,
     },
-  });
-  records.push({
-    label: "deployment",
-    deposit: contracts.deposit.recipe,
-    withdrawal: contracts.withdrawal.recipe,
-    policies: [
-      contracts.deposit.list.policyId,
-      contracts.withdrawal.list.policyId,
-    ],
   });
   const funding = async () =>
     (await lucid.wallet().getUtxos()).filter(

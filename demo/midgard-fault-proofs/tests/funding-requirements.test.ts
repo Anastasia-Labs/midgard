@@ -1,6 +1,3 @@
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/workflow/funding-requirements.js";
 import "./funding-requirements.input.js";
 
 import { CML } from "@lucid-evolution/lucid";

@@ -1,7 +1,7 @@
 /** The raw Deposit datums the transition-trace raw-history emulator proves. */
 import type * as SDK from "@al-ft/midgard-sdk/users";
 
-export const rawDatum = "a3020a010b020c";
+const rawDatum = "a3020a010b020c";
 /** Deposit datums a typed Data codec cannot carry. */
 const RAW_DATUMS: readonly (readonly [string, string])[] = [
   ["an unsorted map that repeats a key", rawDatum],

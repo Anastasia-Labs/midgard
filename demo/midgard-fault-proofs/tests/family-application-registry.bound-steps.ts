@@ -250,27 +250,6 @@ export const NO_DIGEST_FAMILIES = [
   "unusedScriptWitness",
 ];
 
-export const REPLAY_CONTEXT_FAMILIES = [
-  "nonExistentInput",
-  "noReferenceInput",
-  "nativeScriptDecoding",
-  "mintAuthorization",
-  "withdrawalMistag",
-  "transitionTrace",
-  "resolvedOutputNonCanonical",
-  "spendInputSignerMissing",
-  "validationTraceDispute",
-  "missingRedeemer",
-  "missingScriptSource",
-  "unusedRedeemer",
-  "receivePurposeLanguage",
-  "scriptIntegrityHashMismatch",
-  "executionSourceScriptDecoding",
-  "executionNativeScriptInvalid",
-  "distinctAssetAccumulationLimit",
-  "unusedScriptWitness",
-];
-
 /**
  * Replays the predecessor only when the classifier admitted one: the context
  * is bound when the host supplies it and never required.

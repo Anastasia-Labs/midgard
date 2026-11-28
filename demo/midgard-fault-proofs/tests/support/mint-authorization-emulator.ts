@@ -17,16 +17,6 @@
  * re-envelopes — so a door's carriage tier is only ever selected by the
  * preimage's own length, never forced.
  */
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/scalus-uplc";
-import "effect";
-import "../../src/mint-authorization/evidence.js";
-import "../../src/mint-authorization/submit-common.js";
-import "../../src/spend-input-witness.js";
-import "../../src/step-support.js";
-import "../../src/tx-layout.js";
 import "./emulator/emulator-context.js";
 import "./emulator/reference-scripts.js";
 import "./emulator/expect-onchain-refusal.js";

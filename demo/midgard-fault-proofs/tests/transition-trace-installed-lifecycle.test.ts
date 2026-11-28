@@ -1,13 +1,8 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
-  CML,
   credentialToAddress,
   Data,
   getAddressDetails,
@@ -17,7 +12,7 @@ import {
   type UTxO,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { TRANSITION_TRACE_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { authenticatedStateQueueObservationDigest } from "../src/workflow/header-classifier.authenticated-state-queue-observation-digest.js";
@@ -80,7 +75,6 @@ import {
   observeEmulatorSubmissions,
   recordCrossBlockRawEmulator,
 } from "./support/cross-block-raw-emulator.js";
-import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import {
   awaitHeaderCommitWindow,
@@ -114,7 +108,6 @@ const HISTORY_BOUNDS = {
   maxPayloadBytes: 14000n,
   maxPayloadNodes: 512n,
 };
-const historyRecords: unknown[] = [];
 const DEPLOYMENT = "11".repeat(28);
 // The release-finality check requires the selected profile's policy exactly.
 const finalityPolicy = DEPLOYMENT_MANIFEST_L1_FINALITY;
@@ -180,33 +173,10 @@ const installedCases = [
   ]),
 ] as const;
 
-const completedCases = new Set<string>();
-afterAll(async () => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    join(directory, "installed-transition-history.json"),
-    JSON.stringify(
-      {
-        blueprintSha256: createHash("sha256")
-          .update(await readFile(realBlueprintPath))
-          .digest("hex"),
-        completedCases: [...completedCases],
-        bounds: HISTORY_BOUNDS,
-        records: historyRecords,
-      },
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ) + "\n",
-  );
-});
-
 describe("transition trace installed retained-history workflow", () => {
   it.each(installedCases)(
     "runs $name against real registered chain and raw L1 observations",
-    async ({ name, datumBytes, honest, kind, timing }) => {
+    async ({ datumBytes, honest, kind, timing }) => {
       pinStepTranscript();
       const recorder = recordCrossBlockRawEmulator();
       // Runs before each capture the workflow's observations make.
@@ -215,16 +185,7 @@ describe("transition trace installed retained-history workflow", () => {
       let registrySpy: ReturnType<typeof vi.spyOn> | undefined;
       let submissionIndex = 0;
       // Stacked over the recorder's layer: both see each real submission.
-      const measure = observeEmulatorSubmissions((result, transaction) => {
-        const m = measureCompleteSignedTransaction(transaction);
-        historyRecords.push({
-          label: "installed-transaction",
-          scenario: name,
-          txHash: result,
-          transactionCbor: transaction,
-          measurement: m,
-          fee: CML.Transaction.from_cbor_hex(transaction).body().fee(),
-        });
+      const measure = observeEmulatorSubmissions(() => {
         submissionIndex += 1;
       });
       try {
@@ -267,11 +228,7 @@ describe("transition trace installed retained-history workflow", () => {
             ),
           };
         };
-        const history = await prepareFamilyHistory(
-          h,
-          historyRecords,
-          HISTORY_BOUNDS,
-        );
+        const history = await prepareFamilyHistory(h, HISTORY_BOUNDS);
         const contracts = {
           ...history.contracts,
           txOrder: emptyEventDomain(2),
@@ -464,13 +421,6 @@ describe("transition trace installed retained-history workflow", () => {
             fraudProofReferenceScripts: { ...chain, ...yields },
           },
         );
-        historyRecords.push({
-          label: "installed-deployment",
-          scenario: name,
-          deploymentInfo,
-          appliedTransition: contracts.fraudProofContracts.transitionTrace,
-          prover: h.proverSigner.paymentKeyHash,
-        });
         const referenceScripts: Record<string, UTxO> = Object.fromEntries(
           Object.entries({ ...chain, ...yields }).map(([name, publication]) => [
             name,
@@ -733,12 +683,6 @@ describe("transition trace installed retained-history workflow", () => {
                   expect(
                     routeMeasurement.referenceInputCount,
                   ).toBeGreaterThanOrEqual(4);
-                historyRecords.push({
-                  label: "installed-timing-route",
-                  scenario: name,
-                  routeTxHash: hash,
-                  measurement: routeMeasurement,
-                });
               }
               const state =
                 timing === null
@@ -907,16 +851,6 @@ describe("transition trace installed retained-history workflow", () => {
         expect(new Set(sent.map(({ actionId }) => actionId)).size).toBe(
           sent.length,
         );
-        historyRecords.push({
-          label: "installed-workflow-outcome",
-          scenario: name,
-          outcome: result.kind,
-          workflowId: "workflowId" in result ? result.workflowId : null,
-          restarts,
-          pointerChurned,
-          leaseState,
-          sent: sent.map(({ actionId, txHash }) => ({ actionId, txHash })),
-        });
         if (!honest) {
           expect(pointerChurned).toBe(true);
           expect(leases.size).toBeGreaterThan(0);
@@ -929,7 +863,6 @@ describe("transition trace installed retained-history workflow", () => {
           }
         }
         expect(recorder.rows).toHaveLength(submissionIndex);
-        completedCases.add(name);
         if (!honest)
           expect(
             await lucid.utxosAtWithUnit(

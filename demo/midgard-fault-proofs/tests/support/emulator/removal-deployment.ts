@@ -1,7 +1,3 @@
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "../../../src/runtime.fraud-proof-deployment-entries-by-category.js";
-import "../../../src/transition-trace/yield-references.js";
 import "./header-fixtures.js";
 import "./removal-deployment.require-reference-script-auth-policy.js";
 import "./removal-deployment.build-removal-deployment-info.js";

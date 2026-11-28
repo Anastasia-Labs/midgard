@@ -215,48 +215,6 @@ export const fundedProverEmulatorAccount = (
   };
 };
 
-/**
- * One party's emulator ledger entries: a main balance plus `feeUtxoCount`
- * small UTxOs, seeded twice — once at the base address `selectWallet.fromSeed`
- * derives, once at the enterprise address `resolveProverSigner` derives. A
- * journey mixes both selections, so funding only one of them strands whichever
- * half the next transaction happens to build from.
- */
-export const seedDualAddressPartyAccounts = ({
-  account,
-  feeUtxoCount,
-  feeUtxoLovelace,
-}: {
-  readonly account: EmulatorAccount;
-  readonly feeUtxoCount: number;
-  readonly feeUtxoLovelace: bigint;
-}): readonly EmulatorAccount[] => {
-  const main = {
-    lovelace:
-      account.assets["lovelace"]! - BigInt(feeUtxoCount) * feeUtxoLovelace,
-  };
-  const fees = { lovelace: feeUtxoLovelace };
-  const proverAccount: EmulatorAccount = {
-    ...account,
-    address: resolveProverSigner({
-      network,
-      walletSeedPhrase: account.seedPhrase,
-    }).address,
-  };
-  return [
-    { ...account, assets: main },
-    ...Array.from({ length: feeUtxoCount }, () => ({
-      ...account,
-      assets: fees,
-    })),
-    { ...proverAccount, assets: main },
-    ...Array.from({ length: feeUtxoCount }, () => ({
-      ...proverAccount,
-      assets: fees,
-    })),
-  ];
-};
-
 export const funderPaymentKeyHash = async (
   funderLucid: Awaited<ReturnType<typeof Lucid>>,
 ): Promise<string> => {

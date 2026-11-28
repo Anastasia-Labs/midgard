@@ -29,30 +29,7 @@
  * and one Verdict cover the whole machine route.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/codec/cbor";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-core/da-payload-envelope";
-import "@al-ft/midgard-core/lucid-data";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@al-ft/midgard-validation/ledger-output-descriptor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../src/native-script-decoding/evidence.js";
 import "./native-script-decoding-prover.js";
-import "../../src/native-script-decoding/submit-common.js";
-import "../../src/runtime.js";
-import "../../src/spend-input-witness.js";
-import "../../src/step-support.js";
-import "../../src/transition-trace/phas.js";
-import "../../src/transition-trace/reconstruct.js";
-import "../../src/tx-layout.js";
-import "../../src/witness-reference-scripts.js";
 import "./submit-init-emulator-shared.js";
 import "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 import "./native-script-decoding-emulator.build-decoding-block-fixture.js";

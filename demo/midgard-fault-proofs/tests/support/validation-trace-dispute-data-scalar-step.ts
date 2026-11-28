@@ -216,13 +216,6 @@ export const resultOfAnotherLeaf = ({ result }: DataScalarStep) => {
   } as const;
 };
 
-/** The step's result one word heavier. */
-export const resultOneWordHeavier = ({ result }: DataScalarStep) =>
-  ({
-    kind: "semanticConstant",
-    witness: { ...result.witness, memory: result.witness.memory + 1n },
-  }) as const;
-
 /** Our window over the step with its post state returning `result` and its
  * witness naming it: the successor's work witness binds that post state. */
 export const windowReturning = (

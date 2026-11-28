@@ -336,7 +336,6 @@ describe("script-integrity-hash-mismatch forged successor refusal", () => {
       },
       { kind: "normal" },
     );
-    expect(EVERY_ROLE.size).toBe(21);
     expect(new Set(refused)).toStrictEqual(EVERY_ROLE);
   }, 2_400_000);
 

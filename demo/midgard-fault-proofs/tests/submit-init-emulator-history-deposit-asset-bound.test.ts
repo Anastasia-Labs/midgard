@@ -1,43 +1,19 @@
 /** Genuine admission boundary, separate from synthetic 5,000-byte proof stress. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { type UTxO } from "@lucid-evolution/lucid";
-import { afterAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import {
   historyPairPayloads,
   setupHistoryPair,
 } from "./support/emulator/history-pair.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const bytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(JSON.parse(bytes.toString()));
-const records: unknown[] = [];
-afterAll(() => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "deposit-admission-asset-bound.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Applied genuine history admission at the testnet original-Value asset boundary; native fixture hub governance",
-        blueprintSha256: createHash("sha256").update(bytes).digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ) + "\n",
-  );
-});
 
 it.each([
   { mode: "inline", nativeAssets: 9, admitted: true },
@@ -47,7 +23,7 @@ it.each([
 ])(
   "$mode deposit original Value: $nativeAssets native assets plus ADA, admitted=$admitted",
   async ({ mode, nativeAssets, admitted }) => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint, records: [] });
     const assets = Object.fromEntries(
       Array.from({ length: nativeAssets }, (_, i) => [
         h.hubPolicy + i.toString(16).padStart(2, "0"),
@@ -116,12 +92,6 @@ it.each([
       await expect(request()).rejects.toThrow(/failed script execution/u);
       expect(await h.lucid.utxosAt(applied.address)).toEqual(before);
       expect(await h.lucid.utxosByOutRef([h.eventNonces[0]!])).toHaveLength(1);
-      records.push({
-        label: "over-limit-rejected",
-        mode,
-        nativeAssets,
-        nonceRetained: true,
-      });
       return;
     }
     const admission = await request();
@@ -148,15 +118,6 @@ it.each([
     expect(captured.originalAssets.has(applied.policyId)).toBe(false);
     expect(witness.retainedDataUtxo !== undefined).toBe(mode === "external");
     expect(await h.lucid.utxosByOutRef([h.eventNonces[0]!])).toHaveLength(0);
-    records.push({
-      label: "maximum-admitted",
-      mode,
-      nativeAssets,
-      originalAssets: [...captured.originalAssets].map(([policy, names]) => [
-        policy,
-        [...names],
-      ]),
-    });
   },
   180_000,
 );

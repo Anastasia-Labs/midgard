@@ -1,14 +1,3 @@
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "../../src/canonical-decodability/prepare-canonical-decodability.js";
-import "../../src/canonical-decodability/submit-common.js";
-import "../../src/prepare-double-spend.encode-l2-transaction-source-value.js";
-import "../../src/runtime.js";
-import "../../src/step-support.js";
-import "../../src/tx-layout.js";
-import "../../src/witness-reference-scripts.js";
 import "./submit-init/removal.js";
 import "./emulator/blueprints.js";
 import "./emulator/harness.js";

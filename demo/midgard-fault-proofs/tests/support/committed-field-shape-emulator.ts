@@ -1,16 +1,3 @@
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../../src/committed-field-shape/submit-common.js";
-import "../../src/prepare-double-spend.js";
-import "../../src/runtime.js";
-import "../../src/step-support.js";
-import "../../src/tx-layout.js";
-import "../../src/witness-reference-scripts.js";
 import "./emulator/native-tx.js";
 import "./submit-init-emulator-fixtures.js";
 import "./submit-init-emulator-shared.js";

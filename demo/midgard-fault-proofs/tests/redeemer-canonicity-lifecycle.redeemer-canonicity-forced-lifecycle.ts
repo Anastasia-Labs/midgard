@@ -14,7 +14,6 @@ import { buildRedeemerCanonicityStep02 } from "../src/redeemer-canonicity/submit
 import { buildRedeemerCanonicityStep03 } from "../src/redeemer-canonicity/submit-step-03.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
-  emitFit,
   familyContracts,
   initThread,
   publishFamilyReferences,
@@ -111,7 +110,6 @@ describe("redeemer-canonicity forced lifecycle", () => {
         referenceScriptUtxo: references[0],
       }),
     );
-    emitFit("forced-step01", step01.measurement);
     const step02 = await captureEmulatorSubmission(harness.emulator, () =>
       submitTurns(buildRedeemerCanonicityStep02, {
         lucid: harness.proverLucid,
@@ -127,7 +125,6 @@ describe("redeemer-canonicity forced lifecycle", () => {
         referenceScriptUtxo: references[1],
       }),
     );
-    emitFit("forced-step02", step02.measurement);
     expect(step02.result.nextStage).toBe("step02Data");
     const read = await readRedeemerData({
       harness,
@@ -136,7 +133,6 @@ describe("redeemer-canonicity forced lifecycle", () => {
       threadOutRef: step02.result.nextThreadOutRef,
       evidence,
       referenceScriptUtxo: references[2],
-      onStep: (measurement) => emitFit("forced-step02-data", measurement),
     });
     const step03 = await captureEmulatorSubmission(harness.emulator, () =>
       buildAndSubmit(buildRedeemerCanonicityStep03, {
@@ -150,7 +146,6 @@ describe("redeemer-canonicity forced lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    emitFit("forced-step03-permanent-mint", step03.measurement);
     expect(step03.result.fraudProofUnit).toBeTruthy();
     for (const capture of [step01, step02, step03]) {
       expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);

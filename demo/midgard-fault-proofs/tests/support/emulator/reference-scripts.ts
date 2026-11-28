@@ -1,12 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../../src/proof-chunk-carriage.js";
-import "../../../src/runtime.js";
-import "../../../src/step-support.js";
 import "./blueprints.js";
 import "./measurement.js";
 import "./reference-scripts.publish-authenticated-validation-dispute-control.js";

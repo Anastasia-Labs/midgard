@@ -1,9 +1,6 @@
 /** Applied queue spend authority. Queue issuance and completed-proof issuance
  * are fixture native policies; terminal fraud semantics and merge races need
  * their separate production integration scenarios. */
-import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { inspect } from "node:util";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -15,17 +12,11 @@ import {
   validatorToAddress,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { prepareFabricatedCompletedFraud } from "../src/fabricated-completed-fraud.js";
-import {
-  completedFraudBlueprintBytes,
-  setupCompletedFraudQueue,
-} from "./support/completed-fraud-queue-harness.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
+import { setupCompletedFraudQueue } from "./support/completed-fraud-queue-harness.js";
 
-const blueprintBytes = completedFraudBlueprintBytes;
-const records: unknown[] = [];
 type Fault =
   | "missing-mint"
   | "foreign-policy"
@@ -56,7 +47,7 @@ const setup = async (previouslyMarked = false) => {
     proofAsset,
     header,
     headerHash,
-  } = await setupCompletedFraudQueue({ previouslyMarked, records });
+  } = await setupCompletedFraudQueue({ previouslyMarked, records: [] });
   const prepare = (
     overrides: Partial<
       Parameters<typeof prepareFabricatedCompletedFraud>[0]
@@ -147,28 +138,6 @@ const setup = async (previouslyMarked = false) => {
     headerHash,
   };
 };
-
-afterAll(() => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "completed-fraud-marker.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Applied state-queue spend; fixture queue/proof native issuers; terminal policy coupling and production merge race incomplete",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
 
 describe("applied completed-fraud queue marker", () => {
   it("consumes the exact queue node and permanently marks its continuation", async () => {
@@ -281,10 +250,6 @@ describe("applied completed-fraud queue marker", () => {
     }
     expect(inspect(refusal, { depth: 10 })).toMatch(/failed script execution/);
     expect((await h.lucid.utxoByUnit(h.unit)).txHash).toBe(h.input.txHash);
-    records.push({
-      label: `refused-${fault}`,
-      reason: inspect(refusal, { depth: 10 }),
-    });
   });
 
   it("invalidates a competing prepared spend through the consumed queue out-ref", async () => {
@@ -294,6 +259,5 @@ describe("applied completed-fraud queue marker", () => {
     const stale = await competing.sign.withWallet().complete();
     await h.submit("record-wins-input-race", first);
     await expect(stale.submit()).rejects.toThrow();
-    records.push({ label: "stale-competing-spend-refused", input: h.input });
   });
 });

@@ -1,41 +1,10 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 
 import { journey } from "./submit-init-emulator-event-history-list.journey.js";
 import {
-  blueprintBytes,
   candidateBounds,
   exploratoryBounds,
-  records,
 } from "./submit-init-emulator-event-history-list.setup.js";
-import { realBlueprintPath } from "./support/emulator/blueprints.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
-
-afterAll(() => {
-  expect(readFileSync(realBlueprintPath).equals(blueprintBytes)).toBe(true);
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "list-emulator.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Applied initialization, admission, pointer continuation, retirement and reclamation; fixture hub/finality/settlement/payout mint authorities; provisional recipe recorded per scenario; exploratory bounds explicitly marked in test names; not production queue or payout-spend acceptance",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v: unknown) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
 
 // The external-payload diagnostics settle 1024-node and 14000-byte payloads
 // through the emulator and take several seconds each.

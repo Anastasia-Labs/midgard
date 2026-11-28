@@ -6,8 +6,8 @@ import { expect } from "vitest";
 import { MISSING_SCRIPT_SOURCE_DIRECT_WALK } from "../../src/missing-script-source/workflow.js";
 import { submitRemoveFraudulentBlock } from "../../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   type DirectWalkHarness,
+  expectWithinBounds,
   publishDirectWalkRoles,
   stepTable,
 } from "./direct-walk-emulator.js";
@@ -18,23 +18,6 @@ import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.pub
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
 import type { MissingRedeemerScenario } from "./missing-redeemer-emulator.subject.js";
 import { driveMissingScriptSourceThread } from "./missing-script-source-emulator.js";
-
-export const expectWithinBounds = (
-  steps: Parameters<typeof stepTable>[0],
-): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
-};
 
 /** Drives a convicting thread to its terminal and checks the token. */
 export const convictAndCheck = async (

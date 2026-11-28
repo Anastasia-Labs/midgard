@@ -5,23 +5,6 @@
  * recorder that checks every complete signed measurement.
  */
 
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-core/da-payload-envelope";
-import "@al-ft/midgard-sdk";
-import "@al-ft/midgard-validation/ledger-output-descriptor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../../src/committed-field-shape/submit-committed-field-shape-init.js";
-import "../../src/field-opening.js";
-import "../../src/output-reference-script-decoding/index.js";
-import "../../src/remove-fraudulent-block.js";
-import "../../src/step-support.js";
-import "../../src/transition-trace/phas.js";
-import "../../src/transition-trace/reconstruct.js";
-import "../../src/transition-trace/witnesses.js";
 import "./emulator/harness.js";
 import "./emulator/measurement.js";
 import "./emulator/native-tx.js";

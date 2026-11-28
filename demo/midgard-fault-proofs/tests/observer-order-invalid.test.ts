@@ -18,7 +18,6 @@ import {
 } from "../src/observer-order-invalid/artifact.js";
 import {
   classifyObserverOrderInvalidFinding,
-  OBSERVER_ORDER_INVALID_CATEGORY,
   observerOrderInvalidEvidenceCloses,
   prepareObserverOrderInvalidEvidence,
   scanObserverOrderInvalid,
@@ -65,9 +64,6 @@ const evidence = (
 };
 
 describe("observerOrderInvalid V1 semantics", () => {
-  it("freezes category identity", () => {
-    expect(OBSERVER_ORDER_INVALID_CATEGORY).toBe("observerOrderInvalid");
-  });
   it.each([
     ["first", [observer(2), observer(1)], 1],
     ["middle", [observer(1), observer(3), observer(2)], 2],

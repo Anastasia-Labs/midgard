@@ -12,14 +12,3 @@ export const OUTPUT_REFERENCE_SCRIPT_DECODING_STAGES = [
 ] as const;
 export type OutputReferenceScriptDecodingStage =
   (typeof OUTPUT_REFERENCE_SCRIPT_DECODING_STAGES)[number];
-export type OutputReferenceScriptDecodingAction =
-  | "submitInit"
-  | "submitStep01"
-  | "submitStep02"
-  | "submitOutputScan"
-  | "submitReferenceBind"
-  | "submitStructuralScan"
-  | "submitStep06"
-  | "cancel"
-  | "removeDescendants"
-  | "done";

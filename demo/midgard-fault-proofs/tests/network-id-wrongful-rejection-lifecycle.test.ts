@@ -15,16 +15,6 @@
  * positive transaction is measured against the Van Rossem envelope with the
  * repository's reserves; no oversized route exists here.
  */
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/field-opening.js";
-import "../src/network-id/index.js";
-import "../src/remove-fraudulent-block.js";
-import "../src/transition-trace/phas.js";
 import "./support/emulator/emulator-context.js";
 import "./support/emulator/measurement.js";
 import "./support/emulator/native-tx.js";

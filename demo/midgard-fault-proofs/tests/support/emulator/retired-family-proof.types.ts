@@ -32,7 +32,6 @@ export type RetiredFamilyProofInput = Readonly<{
     membershipProofCbor: string;
   }>;
   now: () => number;
-  onSigned: (transaction: RetiredFamilyProofTransaction) => void;
 }>;
 
 export type RetiredFamilyProofResult = Readonly<{

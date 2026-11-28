@@ -33,7 +33,6 @@ import {
 } from "@al-ft/midgard-core";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
-import { type Script, type UTxO } from "@lucid-evolution/lucid";
 
 import {
   buildMembershipProof,
@@ -49,7 +48,6 @@ import {
   type SubmitStep01TxInclusion,
 } from "../../src/step-support.js";
 import { l2TransactionSourceCbor as l2TransactionSourceCborV1 } from "./emulator/native-tx.js";
-import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { decodingSubjectTransaction } from "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 
 /**
@@ -242,61 +240,4 @@ export const buildNoReferenceInputFixture = async ({
       ? await buildMembershipProof(txsEntries, producerKey)
       : null,
   };
-};
-
-export const requireNoReferenceInputTxsNonMembershipProof = (
-  fixture: NoReferenceInputFixture,
-): string => {
-  if (fixture.txsNonMembershipProofCbor === null) {
-    throw new Error(
-      "The challenged reference input was produced in-block, so no absence witness exists for its producing transaction id.",
-    );
-  }
-  return fixture.txsNonMembershipProofCbor;
-};
-
-export const requireNoReferenceInputTxsMembershipProof = (
-  fixture: NoReferenceInputFixture,
-): string => {
-  if (fixture.txsMembershipProofCbor === null) {
-    throw new Error(
-      "The challenged reference input's producing transaction is not committed, so it has no membership witness.",
-    );
-  }
-  return fixture.txsMembershipProofCbor;
-};
-
-/**
- * Publishes all four step validators as reference scripts, per the standing
- * deployment ruling that fault-proof steps are always referenced and never
- * inline-attached. The returned tuple is positional: index `i` is step
- * `0(i+1)`, which is the order every submitter's `referenceScriptUtxo`
- * argument expects.
- */
-export const publishNoReferenceInputReferenceScripts = async ({
-  lucid,
-  steps,
-}: {
-  readonly lucid: Parameters<
-    typeof publishPlainReferenceScriptUtxo
-  >[0]["lucid"];
-  readonly steps: readonly SDKCore.SpendingValidator[];
-}): Promise<readonly [UTxO, UTxO, UTxO, UTxO]> => {
-  if (steps.length !== 4) {
-    throw new Error(
-      `no-reference-input publishes a four-step chain, got ${steps.length.toString()}`,
-    );
-  }
-  const published: UTxO[] = [];
-  // Sequential: each publication consumes wallet UTxOs the next selects from.
-  for (const [index, step] of steps.entries()) {
-    const script: Script = step.spendingScript;
-    const { utxo } = await publishPlainReferenceScriptUtxo({
-      lucid,
-      script,
-      label: `no-reference-input step-0${(index + 1).toString()}`,
-    });
-    published.push(utxo);
-  }
-  return published as unknown as readonly [UTxO, UTxO, UTxO, UTxO];
 };

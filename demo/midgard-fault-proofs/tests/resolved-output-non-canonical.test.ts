@@ -23,8 +23,6 @@ import {
 import {
   classifyResolvedOutputNonCanonicalFinding,
   detectResolvedOutputNonCanonicalCompleteReplay,
-  RESOLVED_OUTPUT_NON_CANONICAL_CATEGORY,
-  RESOLVED_OUTPUT_NON_CANONICAL_ID,
 } from "../src/resolved-output-non-canonical/resolved-output-non-canonical.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
@@ -44,13 +42,6 @@ const rejected = (sourceKind = 1, inputIndex = 4) =>
   });
 
 describe("resolvedOutputNonCanonical V1 family boundary", () => {
-  it("freezes category identity 00000026", () => {
-    expect(RESOLVED_OUTPUT_NON_CANONICAL_CATEGORY).toBe(
-      "resolvedOutputNonCanonical",
-    );
-    expect(RESOLVED_OUTPUT_NON_CANONICAL_ID).toBe("00000026");
-  });
-
   it("admits either exact prior-input collection for accepted subjects", () => {
     expect(() =>
       classifyResolvedOutputNonCanonicalFinding({

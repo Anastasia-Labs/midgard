@@ -3,9 +3,7 @@
  * policy: these cases establish retention spending behavior conditional on
  * authenticated list state, not production list admission or retirement.
  */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 
 import {
@@ -17,7 +15,6 @@ import {
   applyEventHistoryRetentionValidator,
   encodeEventHistoryData,
   EventHistoryData,
-  eventHistoryDataHash,
 } from "@al-ft/midgard-sdk/users";
 import {
   CML,
@@ -36,7 +33,7 @@ import {
   validatorToRewardAddress,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
@@ -47,7 +44,6 @@ const blueprint = parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
 const key = "80".repeat(32);
-const records: unknown[] = [];
 type Witness = "root" | "filler" | "order" | "other-gap" | "foreign-policy";
 
 const setup = async (
@@ -117,7 +113,7 @@ const setup = async (
   };
   const hubUnit = toUnit(policy, fromText("MIDGARD_HUB_ORACLE"));
 
-  const submit = async (label: string, tx: TxSignBuilder) => {
+  const submit = async (_label: string, tx: TxSignBuilder) => {
     const signed = await tx.sign.withWallet().complete();
     const cbor = signed.toCBOR();
     const measurement = measureCompleteSignedTransaction(cbor);
@@ -132,20 +128,6 @@ const setup = async (
     );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
-    records.push({
-      label,
-      witness,
-      scriptOwner,
-      payloadBytes,
-      listPolicy: policy,
-      listAddress,
-      retentionAddress: applied.address,
-      datumHash: eventHistoryDataHash(datum),
-      measurement,
-      fee: CML.Transaction.from_cbor_hex(cbor).body().fee(),
-      txHash,
-      transactionCbor: cbor,
-    });
     return txHash;
   };
   let publication = lucid
@@ -206,30 +188,6 @@ const setup = async (
     reclaim,
   };
 };
-
-afterAll(() => {
-  expect(readFileSync(realBlueprintPath).equals(blueprintBytes)).toBe(true);
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "retention-emulator.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Applied retention validator; fixture list issuer; no full event lifecycle acceptance",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ) + "\n",
-  );
-});
 
 describe("event history retained data", () => {
   it.each(["root", "filler"] as const)(

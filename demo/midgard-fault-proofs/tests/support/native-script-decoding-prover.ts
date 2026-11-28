@@ -25,21 +25,6 @@
  *   `buildLinearFaultCancel`).
  */
 
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../src/runtime.js";
-import "../../src/native-script-decoding/finding.js";
-import "../../src/native-script-decoding/scan-plan.js";
-import "../../src/native-script-decoding/submit-common.js";
-import "../../src/native-script-decoding/submit-native-script-decoding-init.js";
-import "../../src/native-script-decoding/submit-native-script-decoding-step-01.js";
-import "../../src/native-script-decoding/submit-native-script-decoding-step-02.js";
-import "../../src/native-script-decoding/submit-native-script-decoding-step-03.js";
-import "../../src/native-script-decoding/submit-native-script-decoding-step-04.js";
 import "./native-script-decoding-prover.locate-native-script-decoding-thread.js";
 import "./native-script-decoding-prover.remaining-tx-count.js";
 import "./native-script-decoding-prover.run-native-script-decoding-prover.js";

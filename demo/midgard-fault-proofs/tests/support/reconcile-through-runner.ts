@@ -102,9 +102,3 @@ export const prepareReconcileThroughRunner = ({
       runtimeConfigPath: "/fixture/reconciliation-runtime.json",
     })) as FraudProofWorkflowRunResult;
 };
-
-/** Prepares and at once runs a workflow's reconciliation. */
-export const reconcileThroughRunner = async (
-  ...input: Parameters<typeof prepareReconcileThroughRunner>
-): Promise<FraudProofWorkflowRunResult> =>
-  await prepareReconcileThroughRunner(...input)();

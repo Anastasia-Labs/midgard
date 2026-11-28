@@ -300,9 +300,6 @@ export const buildCloseCase = (
     .complete({ localUPLCEval: true });
 };
 
-export const closeCase = async (world: CaseWorld, opened: OpenCase) =>
-  submitSigned(world, await buildCloseCase(world, opened));
-
 /**
  * The expiry of a live thread at the game, which its case can no longer
  * take: the game releases it to the thread expiry withdrawal, the case

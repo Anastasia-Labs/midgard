@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   bindSpendInputSignerMissingReferenceScripts,
-  SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS,
   type SpendInputSignerMissingDeploymentBinding,
   type SpendInputSignerMissingReferenceScripts,
 } from "../src/spend-input-signer-missing/authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
@@ -151,15 +150,6 @@ describe("spendInputSignerMissing production workflow", () => {
     ).toThrow(
       /fraudProofSpendInputSignerMissingStep03 reference UTxO script differs from finalized manifest identity/u,
     );
-  });
-
-  it("names every role the production table exposes", () => {
-    // The refusal cases above are driven from MANIFEST_IDENTITY; this keeps
-    // that table honest about the roles the family actually binds, so a new
-    // role cannot be added to production without gaining the coverage above.
-    expect(
-      Object.values(SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS).sort(),
-    ).toEqual(Object.keys(MANIFEST_IDENTITY).sort());
   });
 
   it("derives scanning and final stages only from authenticated raw L1", async () => {

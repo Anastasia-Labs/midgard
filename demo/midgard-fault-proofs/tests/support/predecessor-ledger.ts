@@ -38,17 +38,6 @@ export const ledgerAtAfter = (block: Block): LedgerAt =>
     block.header.utxosRoot,
   );
 
-/**
- * A `LedgerAt` holding the ledger after each of `blocks`: a replay context
- * reads both the predecessor's and the challenged block's.
- */
-export const ledgerAtAcross = (...blocks: readonly Block[]): LedgerAt => {
-  const sources = new Map(
-    blocks.map((block) => [block.headerHash, ledgerAtAfter(block)]),
-  );
-  return async (headerHash) => await sources.get(headerHash)?.(headerHash);
-};
-
 /** The ledger after `block` in a memory store of its own, admitted against
  * its `utxos_root`. */
 export const ledgerAfter = async (block: Block): Promise<Ledger> =>

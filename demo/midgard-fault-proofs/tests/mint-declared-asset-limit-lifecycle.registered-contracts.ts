@@ -311,20 +311,3 @@ export const publishCarriage = async (
       : undefined;
   return { planned, carriage, certificate };
 };
-
-export const progress = (message: string) => {
-  if (process.env.MIDGARD_PRINT_FIT === "1")
-    console.info(`[mint-declared-lifecycle] ${message}`);
-};
-
-export const printLedger = (
-  label: string,
-  rows: readonly (readonly [string, Measurement])[],
-) => {
-  if (process.env.MIDGARD_PRINT_FIT === "1")
-    console.info(
-      `[${label}] ${JSON.stringify(rows, (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      )}`,
-    );
-};

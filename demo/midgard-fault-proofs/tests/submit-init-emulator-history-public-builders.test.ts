@@ -1,12 +1,10 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import {
@@ -14,31 +12,9 @@ import {
   insertHistoryFillerAfter,
   setupHistoryPair,
 } from "./support/emulator/history-pair.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const bytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(JSON.parse(bytes.toString()));
-const records: unknown[] = [];
-afterAll(() => {
-  const directory = process.env.MIDGARD_EVENT_HISTORY_EVIDENCE_DIR;
-  if (directory === undefined) return;
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(
-    join(directory, "history-public-builders.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Public deposit/withdrawal config preparation and unsigned builders; actual applied lists and retention, native fixture hub",
-        blueprintSha256: createHash("sha256").update(bytes).digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_key, value: unknown) =>
-        typeof value === "bigint" ? value.toString() : value,
-      2,
-    ) + "\n",
-  );
-});
 
 const publicContracts = (
   h: Awaited<ReturnType<typeof setupHistoryPair>>,
@@ -87,7 +63,7 @@ it.each([
 ])(
   "builds public $kind external=$external reference=$reference",
   async ({ kind, external, reference }) => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint, records: [] });
     h.emulator.awaitSlot(100);
     const contracts = publicContracts(h);
     const index = kind === "Deposit" ? 0 : 1;
@@ -271,7 +247,7 @@ it.each([
 );
 
 it("quotes structural ADA without adding it to the requested deposit Value", async () => {
-  const h = await setupHistoryPair({ blueprint, records });
+  const h = await setupHistoryPair({ blueprint, records: [] });
   h.emulator.awaitSlot(100);
   const config: SDKUsers.SubmitDepositConfig = {
     l2Address: h.wallet.address,
@@ -323,7 +299,7 @@ it("quotes structural ADA without adding it to the requested deposit Value", asy
 }, 180_000);
 
 it("refuses external admission before actual publication and preserves the nonce", async () => {
-  const h = await setupHistoryPair({ blueprint, records });
+  const h = await setupHistoryPair({ blueprint, records: [] });
   const nonce = h.eventNonces[0]!;
   const config: SDKUsers.SubmitDepositConfig = {
     l2Address: h.wallet.address,
@@ -352,7 +328,7 @@ it("refuses external admission before actual publication and preserves the nonce
 it.each(["Deposit", "Withdrawal"] as const)(
   "runs automatic external %s from the public configuration",
   async (kind) => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint, records: [] });
     const contracts = publicContracts(h);
     const withdrawal = historyPairPayloads(h)[1]!;
     if (!("WithdrawalPayload" in withdrawal))
@@ -423,7 +399,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
 );
 
 it("refuses a public deposit that cannot fund future pointer changes with the requested structural ADA", async () => {
-  const h = await setupHistoryPair({ blueprint, records });
+  const h = await setupHistoryPair({ blueprint, records: [] });
   await expect(
     Effect.runPromise(
       SDKUsers.prepareDepositSubmissionProgram(h.lucid, publicContracts(h), {

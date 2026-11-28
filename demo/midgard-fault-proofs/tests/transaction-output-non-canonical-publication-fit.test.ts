@@ -40,15 +40,6 @@ describe("transactionOutputNonCanonical real publication fit", () => {
         16_384,
       );
       expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);
-      if (process.env.MIDGARD_PRINT_FIT === "1") {
-        console.info(
-          JSON.stringify(
-            { index: index + 1, ...capture.measurement },
-            (_key, value: unknown) =>
-              typeof value === "bigint" ? value.toString() : value,
-          ),
-        );
-      }
     }
   }, 120_000);
 });

@@ -37,26 +37,6 @@
  * form it receives.
  */
 
-import "node:fs/promises";
-import "node:os";
-import "node:path";
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "vitest";
-import "../src/fabricated-history-witness.js";
-import "../src/prepare-fabricated-withdrawal.classify-fabricated-withdrawal-fault.js";
-import "../src/prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
-import "../src/submit-fabricated-withdrawal-step-01.derive-fabricated-withdrawal-step01-handoff.js";
-import "../src/submit-fabricated-withdrawal-step-03.js";
-import "../src/submit-fabricated-withdrawal-step-04.js";
-import "../src/transition-trace/phas.js";
-import "../src/workflow/fabricated-withdrawal-evidence.js";
-import "../src/workflow/identity.js";
 import "./helpers/canonical-block-evidence-fixture.js";
 import "./fabricated-withdrawal.build-withdrawals-block-fixture.js";
 import "./fabricated-withdrawal.fabricated-withdrawal-evidence-admission.js";

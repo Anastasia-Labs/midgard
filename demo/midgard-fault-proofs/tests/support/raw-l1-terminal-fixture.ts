@@ -1,10 +1,3 @@
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../src/workflow/index.js";
 import "./emulator/header-fixtures.js";
 import "./raw-l1-terminal-fixture.output.js";
 import "./raw-l1-terminal-fixture.fixture.js";

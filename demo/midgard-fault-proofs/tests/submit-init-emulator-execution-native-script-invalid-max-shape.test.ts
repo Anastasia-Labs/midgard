@@ -28,8 +28,8 @@ import type { ExecutionNativeScriptInvalidEntry } from "../src/execution-native-
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
 import { clusterPadding, intoCluster } from "./support/deep-ledger-trie.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   type PageSize,
   publishDirectWalkRoles,
@@ -315,21 +315,6 @@ const maximumShape = (extra: bigint) => {
   );
   const shape = shapeOf(signers, sourceOf(signers, absentCount, required));
   return { shape, signerCount, absentCount, signers, required };
-};
-
-const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
 };
 
 const summary = (steps: readonly StepMeasurement[]) => {

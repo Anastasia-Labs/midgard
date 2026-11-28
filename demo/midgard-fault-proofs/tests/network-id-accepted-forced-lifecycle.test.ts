@@ -11,18 +11,6 @@
  * an honest commitment binds at the door and is refused at the step-02
  * network predicate.
  */
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "vitest";
-import "../src/network-id/prepare.js";
-import "../src/network-id/submit-network-id-accepted-forced-bind.js";
-import "../src/network-id/submit-network-id-cancel.js";
-import "../src/network-id/submit-network-id-forced-bind.js";
-import "../src/network-id/submit-network-id-forced-scan.submit-network-id-forced-scan-action.js";
-import "../src/network-id/submit-network-id-forced-step-01.js";
-import "../src/network-id/submit-network-id-init.js";
-import "../src/network-id/submit-network-id-step-02.submit-network-id-step02.js";
-import "../src/network-id/forced-scan-plan.plan-network-id-forced-scan.js";
 import "./network-id-wrongful-rejection-lifecycle.commit-forced-block.js";
 import "./network-id-wrongful-rejection-lifecycle.make-stages.js";
 

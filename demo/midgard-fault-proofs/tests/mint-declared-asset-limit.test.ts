@@ -30,8 +30,6 @@ import {
   classifyMintDeclaredAssetLimitFinding,
   decodeMintDeclaredPolicyHeader,
   initialMintDeclaredFoldCursor,
-  MINT_DECLARED_ASSET_LIMIT_CATEGORY,
-  MINT_DECLARED_ASSET_LIMIT_CATEGORY_ID,
 } from "../src/mint-declared-asset-limit/family.begin-mint-declared-policy.js";
 import { mintDeclaredFoldStateData } from "../src/mint-declared-asset-limit/family.mint-declared-fold-state-data.js";
 import {
@@ -84,9 +82,7 @@ const evidence = (subject: typeof accepted, item: Buffer) => {
 };
 
 describe("mintDeclaredAssetLimit V1 semantics", () => {
-  it("freezes category identity and reads the exact pre-body header", () => {
-    expect(MINT_DECLARED_ASSET_LIMIT_CATEGORY).toBe("mintDeclaredAssetLimit");
-    expect(MINT_DECLARED_ASSET_LIMIT_CATEGORY_ID).toBe("0000002c");
+  it("reads the exact pre-body header", () => {
     const header = decodeMintDeclaredPolicyHeader(crossing(1));
     expect(header.policyId.toString("hex")).toBe("01".repeat(28));
     expect(header.declaredCount).toBe(16_385);

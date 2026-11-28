@@ -15,7 +15,6 @@ import {
   EventHistoryNode,
 } from "@al-ft/midgard-sdk/users";
 import {
-  CML,
   Constr,
   Data,
   Emulator,
@@ -38,13 +37,11 @@ import { inputAt } from "./support/emulator/history-pair.index.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
-export const blueprintBytes = readFileSync(realBlueprintPath);
+const blueprintBytes = readFileSync(realBlueprintPath);
 
 const blueprint = parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-
-export const records: unknown[] = [];
 
 const same = (a: UTxO, b: UTxO) =>
   a.txHash === b.txHash && a.outputIndex === b.outputIndex;
@@ -103,14 +100,6 @@ export const setup = async (
       throw new Error(`${label}: ${inspect(error, { depth: 8 })}`);
     });
     await lucid.awaitTx(txHash);
-    records.push({
-      kind,
-      label,
-      measurement,
-      fee: CML.Transaction.from_cbor_hex(cbor).body().fee(),
-      txHash,
-      transactionCbor: cbor,
-    });
     return txHash;
   };
   const splitHash = await submit(
@@ -155,15 +144,6 @@ export const setup = async (
   const counterpart = applyEventHistoryValidators(blueprint, "Custom", {
     ...recipe,
     kind: kind === "Deposit" ? "Withdrawal" : "Deposit",
-  });
-  records.push({
-    kind,
-    label: "parameters",
-    recipe,
-    policyId: applied.policyId,
-    address: applied.address,
-    retentionAddress: applied.retention.address,
-    scriptBytes: applied.validator.script.length / 2,
   });
   const addr = Effect.runSync(addressDataFromBech32(hubAddress));
   const listAddr = Effect.runSync(addressDataFromBech32(applied.address));

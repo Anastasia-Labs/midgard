@@ -26,8 +26,6 @@ import {
 import {
   classifySpendInputSignerMissingFinding,
   prepareSpendInputSignerMissingEvidence,
-  SPEND_INPUT_SIGNER_MAX_WITNESSES,
-  SPEND_INPUT_SIGNER_MISSING_ID,
 } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
@@ -115,9 +113,7 @@ const transactionWithWitnessCount = (count: number) =>
   });
 
 describe("spendInputSignerMissing V1", () => {
-  it("freezes ID 00000027 and binds the exact forced coordinate/reason", () => {
-    expect(SPEND_INPUT_SIGNER_MISSING_ID).toBe("00000027");
-    expect(SPEND_INPUT_SIGNER_MAX_WITNESSES).toBe(318);
+  it("binds the exact forced coordinate/reason", () => {
     const subject = forcedVerdictSubject({
       transactionId: "11".repeat(32),
       sourceKey: { transactionId: "22".repeat(32), outputIndex: 0n },

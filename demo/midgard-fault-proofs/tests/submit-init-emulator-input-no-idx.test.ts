@@ -18,22 +18,6 @@
  * upstream, and the split is kept so each file runs in its own fresh process.
  */
 
-import "node:crypto";
-import "@aiken-lang/merkle-patricia-forestry";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-sdk";
-import "@lucid-evolution/lucid";
-import "vitest";
-import "../src/submit-input-no-idx-step-01.js";
-import "../src/submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
-import "../src/submit-input-no-idx-step-03.js";
-import "../src/submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
-import "../src/prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
-import "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import "../src/runtime.resolve-prover-signer.js";
-import "../src/submit-init.submit-init.js";
-import "../src/step-support.js";
 import "./support/submit-init/queue-assertions.js";
 import "./support/submit-init/removal.js";
 import "./support/emulator/removal-deployment.build-removal-deployment-info.js";

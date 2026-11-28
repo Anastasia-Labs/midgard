@@ -99,10 +99,3 @@ export const fundingAddress = CML.EnterpriseAddress.new(
 )
   .to_address()
   .to_bech32();
-
-export const fundingReferenceOutRef = `${"74".repeat(32)}#0`;
-
-export const fundingReferenceScript = Object.freeze({
-  type: "PlutusV3" as const,
-  script: "4d01000033222220051200120011",
-});

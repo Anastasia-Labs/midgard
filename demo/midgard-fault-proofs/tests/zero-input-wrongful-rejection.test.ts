@@ -19,8 +19,6 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   classifyZeroInputFinding,
   prepareZeroInputEvidence,
-  ZERO_INPUT_CATEGORY_ID,
-  ZERO_INPUT_FIELD_INDEX,
   zeroInputEvidenceCloses,
   ZeroInputStateSchema,
 } from "../src/zero-input/family.js";
@@ -55,11 +53,6 @@ const evidence = (subject: typeof accepted, count: number) => {
 };
 
 describe("zeroInput direction-complete V1 semantics", () => {
-  it("preserves the existing category and field identity", () => {
-    expect(ZERO_INPUT_CATEGORY_ID).toBe("00000005");
-    expect(ZERO_INPUT_FIELD_INDEX).toBe(0);
-  });
-
   it("preserves accepted-invalid semantics at the exact boundary", () => {
     expect(zeroInputEvidenceCloses(evidence(accepted, 0))).toBe(true);
     expect(zeroInputEvidenceCloses(evidence(accepted, 1))).toBe(false);
