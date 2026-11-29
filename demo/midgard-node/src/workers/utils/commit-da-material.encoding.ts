@@ -15,7 +15,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import { encodeTransactionRootValue } from "../../mpf/ledger-hydration.js";
+import { transactionRootValue } from "../../mpf/transaction-root-value.js";
 import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
@@ -162,5 +162,5 @@ export const ordinarySourceBytes = (
   cbor: Buffer,
   profile: MidgardConsensusProfile,
 ): bigint =>
-  daEntryTupleBytes(id, encodeTransactionRootValue(cbor, profile)) +
+  daEntryTupleBytes(id, transactionRootValue(cbor, profile)) +
   daEntryTupleBytes(id, cbor);

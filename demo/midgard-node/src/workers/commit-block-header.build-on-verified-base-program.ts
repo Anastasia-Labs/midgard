@@ -579,7 +579,6 @@ export const buildOnVerifiedCommitBaseProgram = (
     );
     yield* verifyAdditiveCommitDaFrame({
       processed,
-      baseRoot: commitBase.root,
       profile: deploymentIdentity.consensusProfile,
       nodeConfig,
       additivePlan,

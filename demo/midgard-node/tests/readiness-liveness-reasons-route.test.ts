@@ -175,7 +175,6 @@ describe("GET /readyz liveness reasons", () => {
               measurement: {
                 innerBytesUpperBound: stage * 1_000,
                 acceptedTxCount: 1,
-                rejectedTxIds: [],
               },
             })!,
           );

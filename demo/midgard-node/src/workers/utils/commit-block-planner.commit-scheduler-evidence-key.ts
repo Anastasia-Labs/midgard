@@ -74,24 +74,12 @@ export type PlannedCommitBatchSelection = {
   readonly prunedTxCount: number;
 };
 
-/** Complete accepted-prefix accounting; maximum-header bytes are provisional. */
+/** The size of a built block; the header fields a block gets later are taken
+ * at their longest encoding. */
 export type CommitDaFrameMeasurement = {
   readonly innerBytesUpperBound: number;
   readonly acceptedTxCount: number;
-  readonly acceptedTxIds: readonly Buffer[];
-  readonly rejectedTxIds: readonly Buffer[];
-  readonly hasMandatoryWork: boolean;
-  readonly prefixes: readonly {
-    readonly innerBytesUpperBound: number;
-    readonly materialDigest: string;
-  }[];
 };
-
-export type CommitDaFrameStepDown =
-  | { readonly status: "fits" }
-  | { readonly status: "exact_check_required" }
-  | { readonly status: "incomplete" }
-  | { readonly status: "step_down"; readonly nextTxCount: number };
 
 /**
  * Twenty times the per-transaction execution cap of the consensus profile

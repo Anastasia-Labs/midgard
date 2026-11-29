@@ -16,7 +16,6 @@ export {
   type CommitBatchPlan,
   type CommitBatchStopReason,
   type CommitDaFrameMeasurement,
-  type CommitDaFrameStepDown,
   type CommitSchedulerDiscoveryStage,
   type CommitSchedulerState,
   type CommitSchedulerStateQueueEvidence,

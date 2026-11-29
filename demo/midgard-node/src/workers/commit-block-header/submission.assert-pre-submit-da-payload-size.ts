@@ -19,20 +19,18 @@ import {
 } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
 import { Columns as TxColumns } from "../../database/utils/tx.js";
-import { encodeTransactionRootValue } from "../../mpf/index.js";
 import type {
   RetainedEventToStepMember,
   RetainedTransitionTraceMember,
 } from "../../mpf/trace-events.js";
+import { transactionRootValue } from "../../mpf/transaction-root-value.js";
 import type { RetainedValidationTraceMember } from "../../mpf/validation-trace.js";
 import { NodeConfig } from "../../services/config.make-config.js";
-import type { Database } from "../../services/index.js";
 import type { CommitDaFrameMeasurement } from "../utils/commit-block-planner.commit-scheduler-evidence-key.js";
 import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
 } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
-import { measureDaPayloadPrefixes } from "./submission.measure-da-prefixes.js";
 
 const daEntry = (key: Buffer, value: Buffer): SDK.DaPayloadEntry => [
   key.toString("hex"),
@@ -70,7 +68,7 @@ export const commitDaPayloadForSizing = ({
         processedMempoolTxs.map((entry) =>
           daEntry(
             entry[TxColumns.TX_ID],
-            encodeTransactionRootValue(
+            transactionRootValue(
               entry[TxColumns.TX],
               MIDGARD_CONSENSUS_PROFILE,
             ),
@@ -216,33 +214,39 @@ export const assertPreSubmitDaPayloadSize = ({
   });
 
 /**
- * Measures a built block before its header exists: the same content the
- * pre-submit check sizes, under the longest-encoding header, so a block this
- * admits is admitted there. Content the submit path would refuse for another
- * reason is left unmeasured, to be refused by that path as before.
+ * Sizes a built block before its header exists: the content the pre-submit
+ * check sizes, with the block's own counts under the longest encoding of
+ * every other header field, so a block this admits is admitted there. Content
+ * the submit path would refuse for another reason is left unmeasured, to be
+ * refused by that path as before.
  */
-export const measureCommitDaPayloadUpperBound = ({
-  rejectedTxIds,
-  identityContext = Buffer.alloc(0),
-  ...content
-}: DaPayloadBlockContent & {
-  readonly rejectedTxIds: readonly Buffer[];
-  readonly identityContext?: Buffer;
-}): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
+export const measureCommitDaPayloadUpperBound = (
+  content: DaPayloadBlockContent,
+): Effect.Effect<CommitDaFrameMeasurement | undefined> =>
   Effect.gen(function* () {
+    const withdrawals = content.includedWithdrawalEntries.length;
+    const forced = content.includedForcedTransactionEntries.length;
+    const txs = content.processedMempoolTxs.length;
+    const deposits = content.includedDepositEntries.length;
+    const events = BigInt(withdrawals + forced + txs + deposits);
     const payload = yield* commitDaPayloadForSizing({
       ...content,
       headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header: DA_PAYLOAD_UPPER_BOUND_HEADER,
+      header: {
+        ...DA_PAYLOAD_UPPER_BOUND_HEADER,
+        withdrawalCount: BigInt(withdrawals),
+        forcedTransactionCount: BigInt(forced),
+        l2TransactionCount: BigInt(txs),
+        depositCount: BigInt(deposits),
+        totalEventCount: events,
+        transitionStepCount: events,
+        validationTraceCount: BigInt(forced + txs),
+      },
     });
-    return yield* Effect.try(() =>
-      measureDaPayloadPrefixes({
-        payload,
-        content,
-        identityContext,
-        rejectedTxIds,
-      }),
-    );
+    return {
+      innerBytesUpperBound: SDK.daPayloadEncodedSize(payload),
+      acceptedTxCount: txs,
+    };
   }).pipe(
     Effect.catchAll((cause) =>
       Effect.as(

@@ -137,7 +137,6 @@ describe("commit DA frame readiness", () => {
         measurement: {
           innerBytesUpperBound: stage * 1_000,
           acceptedTxCount: 1,
-          rejectedTxIds: [],
         },
       })!;
       takeCommitWorkerOutput(globals, notice);
@@ -202,7 +201,6 @@ describe("commit DA frame readiness", () => {
       measurement: {
         innerBytesUpperBound: 91_000,
         acceptedTxCount: 0,
-        rejectedTxIds: [],
       },
     })!;
     takeCommitWorkerOutput(globals, notice);
@@ -311,7 +309,6 @@ describe("commit DA frame readiness", () => {
         measurement: {
           innerBytesUpperBound: 105_000,
           acceptedTxCount: 0,
-          rejectedTxIds: [],
         },
       })!;
       takeCommitWorkerOutput(globals, measuredRefusal);

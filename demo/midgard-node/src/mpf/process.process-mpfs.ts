@@ -66,7 +66,6 @@ import {
   ledgerEntryToInsertBatchOp,
   ledgerOutputToInsertBatchOp,
 } from "./ledger-delta.js";
-import { encodeTransactionRootValue } from "./ledger-hydration.js";
 import { ledgerPointState } from "./ledger-point-state.js";
 import {
   type DecodedMempoolTxForCommit,
@@ -96,6 +95,7 @@ import {
   type TransitionTraceSourceEvent,
   withdrawalTraceEventKey,
 } from "./trace-events.js";
+import { transactionRootValue } from "./transaction-root-value.js";
 import {
   buildTransactionsSourceRoot,
   countedRootFromEncodedEntries,
@@ -617,7 +617,7 @@ export const processMpfs = (
         // build where the block derives it.
         const rootValue = () =>
           Effect.try(() =>
-            encodeTransactionRootValue(decoded.txCbor, consensusProfile),
+            transactionRootValue(decoded.txCbor, consensusProfile),
           );
         const committable = yield* attempt(rootValue());
         if (!committable.ok) {

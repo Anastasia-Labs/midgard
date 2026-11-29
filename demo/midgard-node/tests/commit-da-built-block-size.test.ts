@@ -14,11 +14,8 @@ import * as ForcedDB from "../src/database/forcedTransactions.js";
 import {
   commitDaPayloadForSizing,
   type DaPayloadBlockContent,
+  measureCommitDaPayloadUpperBound,
 } from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
-import {
-  depositTraceAggregatesByPrefix,
-  measureDaPayloadPrefixes,
-} from "../src/workers/commit-block-header/submission.measure-da-prefixes.js";
 import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
@@ -29,17 +26,6 @@ import {
   traceFor,
 } from "./helpers/commit-da-frame-fixtures.js";
 
-const tuple = (key: Buffer, value: Buffer): SDK.DaPayloadEntry => [
-  key.toString("hex"),
-  value.toString("hex"),
-];
-const aggregate = (entries: readonly SDK.DaPayloadEntry[]) => ({
-  entryCount: entries.length,
-  encodedTupleBytes: entries.reduce(
-    (bytes, entry) => bytes + SDK.daPayloadEntryEncodedSize(entry),
-    0,
-  ),
-});
 const source = (
   key: SDKCore.EventKey,
   phase: SDKCore.TransitionPhase,
@@ -131,109 +117,34 @@ const contentAt = (prefix: number): DaPayloadBlockContent => {
     ],
   };
 };
-const payloadAt = (content: DaPayloadBlockContent) =>
-  Effect.runPromise(
-    commitDaPayloadForSizing({
-      ...content,
-      headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header: DA_PAYLOAD_UPPER_BOUND_HEADER,
-    }),
-  );
-const measuredAt = async (prefix: number) => {
-  const content = contentAt(prefix);
-  return measureDaPayloadPrefixes({
-    payload: await payloadAt(content),
-    content,
-    identityContext: Buffer.from("fixed-base-and-window"),
-    rejectedTxIds: [],
-  });
-};
-
-describe("complete DA prefix canonical sizing", () => {
-  it("matches actual canonical encoding across all prefixes, shifted mandatory deposits, count-width boundaries and carried transaction bytes", async () => {
+describe("the DA size of a built block", () => {
+  it("is the encoded length of the block under the longest header, at each count-width boundary", async () => {
     // Only accounting is tested: trace values/sources are codec fixtures, not
     // claims that these transactions passed production validation or native MPF.
-    const n = 270;
-    const measured = await measuredAt(n);
-    for (const prefix of [
-      0,
-      1,
-      20,
-      21,
-      22,
-      23,
-      24,
-      25,
-      252,
-      253,
-      254,
-      255,
-      256,
-      257,
-      n,
-    ]) {
-      const content = contentAt(prefix);
-      const payload = await payloadAt(content);
+    for (const txs of [0, 1, 20, 21, 22, 23, 24, 25, 252, 253, 256, 257, 270]) {
+      const content = contentAt(txs);
       const counts = {
         withdrawalCount: 0n,
         forcedTransactionCount: 1n,
-        l2TransactionCount: BigInt(prefix),
+        l2TransactionCount: BigInt(txs),
         depositCount: 3n,
-        totalEventCount: BigInt(prefix + 4),
-        transitionStepCount: BigInt(prefix + 4),
-        validationTraceCount: BigInt(prefix + 1),
+        totalEventCount: BigInt(txs + 4),
+        transitionStepCount: BigInt(txs + 4),
+        validationTraceCount: BigInt(txs + 1),
       };
-      const canonical = {
-        ...payload,
-        block_body: {
-          ...payload.block_body,
-          header: { ...payload.block_body.header, ...counts },
-          counts,
-        },
-      };
-      expect(measured.prefixes[prefix]!.innerBytesUpperBound).toBe(
-        SDK.encodeDaPayload(canonical).length,
+      const block = await Effect.runPromise(
+        commitDaPayloadForSizing({
+          ...content,
+          headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
+          header: { ...DA_PAYLOAD_UPPER_BOUND_HEADER, ...counts },
+        }),
       );
-      expect(measured.prefixes[prefix]!.materialDigest).toBe(
-        (await measuredAt(prefix)).prefixes[prefix]!.materialDigest,
-      );
-    }
-  });
-
-  it("schedules deposit width changes exactly without rescanning every prefix", () => {
-    const content = contentAt(270);
-    const measured = depositTraceAggregatesByPrefix(content, 270, 1);
-    for (let prefix = 0; prefix <= 270; prefix += 1) {
-      const deposits = contentAt(prefix).transitionTraceMembers.filter(
-        (member) => member.value.phase === "Deposit",
-      );
-      const events = contentAt(prefix).eventToStepMembers.slice(prefix + 1);
-      expect(measured[prefix]).toEqual({
-        transition: aggregate(
-          deposits.map((member) => tuple(member.keyCbor, member.valueCbor)),
-        ),
-        eventToStep: aggregate(
-          events.map((member) => tuple(member.keyCbor, member.valueCbor)),
-        ),
+      expect(
+        await Effect.runPromise(measureCommitDaPayloadUpperBound(content)),
+      ).toEqual({
+        innerBytesUpperBound: SDK.encodeDaPayload(block).length,
+        acceptedTxCount: txs,
       });
     }
-  });
-
-  it("refuses inconsistent accepted trace order", async () => {
-    const content = contentAt(2);
-    const payload = await payloadAt(content);
-    const measure = (changed: DaPayloadBlockContent) =>
-      measureDaPayloadPrefixes({
-        payload,
-        content: changed,
-        identityContext: Buffer.alloc(0),
-        rejectedTxIds: [],
-      });
-    expect(() =>
-      measure({
-        ...content,
-        processedMempoolTxs: [...content.processedMempoolTxs].reverse(),
-      }),
-    ).toThrow(/order is inconsistent/);
   });
 });

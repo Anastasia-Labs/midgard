@@ -1,35 +1,6 @@
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 
-import type { processMpfs } from "../../mpf/process.process-mpfs.js";
 import type { PlannedCommitBatchSelection } from "../utils/commit-block-planner.js";
-import { measureCommitDaPayloadUpperBound } from "./submission.assert-pre-submit-da-payload-size.js";
-
-export const measureBuiltCommitDaPrefixes = (
-  built: Effect.Effect.Success<ReturnType<typeof processMpfs>>,
-  baseRoot: string,
-  consensusProfile: MidgardConsensusProfile,
-  config: {
-    readonly NETWORK: string;
-    readonly MIN_FEE_A: bigint;
-    readonly MIN_FEE_B: bigint;
-  },
-) =>
-  measureCommitDaPayloadUpperBound({
-    ...built,
-    rejectedTxIds: built.rejectedMempoolTxHashes,
-    identityContext: Buffer.from(
-      JSON.stringify([
-        baseRoot,
-        built.effectiveBlockEndTime?.getTime(),
-        built.effectiveBlockTime?.getTime(),
-        consensusProfile,
-        config.NETWORK,
-        config.MIN_FEE_A.toString(),
-        config.MIN_FEE_B.toString(),
-      ]),
-    ),
-  });
 
 export const logDaPrefixPreselection = (plan: PlannedCommitBatchSelection) =>
   plan.prunedTxCount === 0

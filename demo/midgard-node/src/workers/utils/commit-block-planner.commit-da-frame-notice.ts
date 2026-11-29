@@ -85,10 +85,7 @@ export const commitDaFrameNoticeForOutcome = ({
     | "unmeasured";
   readonly passes: number;
   readonly maxInnerBytes: number;
-  readonly measurement?: Pick<
-    CommitDaFrameMeasurement,
-    "innerBytesUpperBound" | "acceptedTxCount" | "rejectedTxIds"
-  >;
+  readonly measurement?: CommitDaFrameMeasurement;
   readonly initialCandidateInnerBytesUpperBound?: number;
 }): CommitDaFrameNotice | undefined => {
   if (outcome === "unmeasured") return undefined;

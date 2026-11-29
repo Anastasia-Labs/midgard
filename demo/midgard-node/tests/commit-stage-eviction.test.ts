@@ -165,19 +165,13 @@ vi.mock("@al-ft/midgard-validation", async () => {
     ),
   };
 });
-vi.mock("../src/mpf/ledger-hydration.js", async () => {
-  const actual = await vi.importActual<
-    typeof import("../src/mpf/ledger-hydration.js")
-  >("../src/mpf/ledger-hydration.js");
-  return {
-    ...actual,
-    encodeTransactionRootValue: vi.fn((txCbor: Buffer) => {
-      const failure = fixture.fire(fixture.injected.root, [hex(txCbor)]);
-      if (failure !== undefined) throw failure.error;
-      return Buffer.from(txCbor);
-    }),
-  };
-});
+vi.mock("../src/mpf/transaction-root-value.js", () => ({
+  transactionRootValue: vi.fn((txCbor: Buffer) => {
+    const failure = fixture.fire(fixture.injected.root, [hex(txCbor)]);
+    if (failure !== undefined) throw failure.error;
+    return Buffer.from(txCbor);
+  }),
+}));
 vi.mock("../src/database/forcedTransactions.js", async () => {
   const actual = await vi.importActual<
     typeof import("../src/database/forcedTransactions.js")
