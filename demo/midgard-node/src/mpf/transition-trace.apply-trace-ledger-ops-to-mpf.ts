@@ -8,7 +8,7 @@ import {
 } from "../services/mpf-native-owner/index.js";
 import { keyValuePhasRootWithCount } from "../workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
 import {
-  buildCountedMpfRootInWorker,
+  buildAuthenticatedMpfRootInWorker,
   shouldBuildMpfRootInWorker,
 } from "../workers/utils/mpf-root-pool.js";
 import { type MpfPathHydrationDiagnostics } from "./engine-config.js";
@@ -74,7 +74,10 @@ export const countedRootFromEncodedEntries = (
   Effect.gen(function* () {
     if (shouldBuildMpfRootInWorker(entries.length)) {
       return yield* Effect.tryPromise({
-        try: () => buildCountedMpfRootInWorker(domain, entries),
+        try: () =>
+          buildAuthenticatedMpfRootInWorker(domain, entries).then(
+            (r) => r.rootHex,
+          ),
         catch: (cause) => MpfError.rootBuild("parallel counted root", cause),
       });
     }

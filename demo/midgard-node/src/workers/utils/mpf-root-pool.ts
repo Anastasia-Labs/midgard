@@ -242,15 +242,6 @@ export const buildAuthenticatedMpfRootInWorker = (
 ): Promise<MpfRootWorkerResult> => {
   const workerCount = configured?.workers ?? 1;
   pool ??= new RootWorkerPool(workerCount, configured?.timeoutMs ?? 120_000);
-  const packed = packEntries(entries);
-  const { keys, values, offsets } = packed;
+  const { keys, values, offsets } = packEntries(entries);
   return pool.run({ domain, keys, values, offsets }, [keys, values, offsets]);
 };
-
-export const buildCountedMpfRootInWorker = (
-  domain: SDK.RootDomain,
-  entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
-): Promise<string> =>
-  buildAuthenticatedMpfRootInWorker(domain, entries).then(
-    (result) => result.rootHex,
-  );
