@@ -23,6 +23,7 @@ import {
   tableName,
 } from "./forcedTransactions.exact-forced-transaction-journal-member.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { insertableParts } from "./utils/statement-size.js";
 
 export const encodeForcedInclusionValueV1 = ({
   nativeTxCbor,
@@ -129,8 +130,10 @@ export const insertEntries = (
 
     const sql = yield* SqlClient.SqlClient;
     const normalizedEntries = [...incomingById.values()];
-    const rows = yield* sql<{ [Columns.TX_ORDER_ID]: Buffer }>`
-      INSERT INTO ${sql(tableName)} ${sql.insert(normalizedEntries)}
+    let upserted = 0;
+    for (const part of insertableParts(normalizedEntries))
+      upserted += (yield* sql`
+      INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.TX_ORDER_ID)}) DO UPDATE SET
         ${sql(Columns.TX_ORDER_ID)} = ${sql(tableName)}.${sql(Columns.TX_ORDER_ID)}
       WHERE ${sql(tableName)}.${sql(Columns.TX_ORDER_L1_TX_HASH)} = EXCLUDED.${sql(Columns.TX_ORDER_L1_TX_HASH)}
@@ -144,14 +147,14 @@ export const insertEntries = (
         AND ${sql(tableName)}.${sql(Columns.TRANSACTION_COMMITMENT)} IS NOT DISTINCT FROM EXCLUDED.${sql(Columns.TRANSACTION_COMMITMENT)}
         AND ${sql(tableName)}.${sql(Columns.INCLUSION_TIME)} = EXCLUDED.${sql(Columns.INCLUSION_TIME)}
       RETURNING ${sql(Columns.TX_ORDER_ID)}
-    `;
-    if (rows.length !== normalizedEntries.length) {
+    `).length;
+    if (upserted !== normalizedEntries.length) {
       return yield* Effect.fail(
         new DatabaseError({
           table: tableName,
           message:
             "Refusing to upsert forced transaction because the same tx_order_id has conflicting persisted payload",
-          cause: `requested=${normalizedEntries.length},upserted=${rows.length}`,
+          cause: `requested=${normalizedEntries.length},upserted=${upserted}`,
         }),
       );
     }

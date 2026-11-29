@@ -1,5 +1,4 @@
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import {
@@ -8,12 +7,9 @@ import {
   ProcessedMempoolDB,
   TxRejectionsDB,
 } from "../database/index.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import * as Tx from "../database/utils/tx.js";
-import {
-  byteaArray,
-  hex,
-  type PendingTx,
-} from "./working-ledger-recompute.pending-txs.js";
+import { hex, type PendingTx } from "./working-ledger-recompute.pending-txs.js";
 
 /** Why a pending transaction left the working ledger: its own input became
  * unavailable, or it spends (in a rebuild, also reads by reference) a
@@ -99,7 +95,6 @@ export const recordRejections = (
   Effect.gen(function* () {
     if (rejected.size === 0) return [] as readonly Buffer[];
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const rejectedTxs = [...rejected.values()].map(({ tx }) => tx);
     const rejectedIds = rejectedTxs.map((tx) => tx.entry[Tx.Columns.TX_ID]);
     const mempoolIds = rejectedTxs
@@ -135,6 +130,6 @@ export const recordRejections = (
       ),
     );
     yield* sql`DELETE FROM address_history
-      WHERE tx_id = ANY(${pg.array(byteaArray(rejectedIds))}::bytea[])`;
+      WHERE tx_id = ANY(${byteaArray(sql, rejectedIds)}::bytea[])`;
     return rejectedIds;
   });

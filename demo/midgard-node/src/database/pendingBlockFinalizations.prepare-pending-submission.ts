@@ -61,11 +61,9 @@ import {
   notAppliedOrFolded,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { insertableParts } from "./utils/statement-size.js";
 import * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
-
-/** postgres.js refuses a statement with 65,534 or more bind parameters. */
-const MAX_STATEMENT_PARAMETERS = 65_533;
 
 /**
  * Inserts the members of one journal table. A block holds up to the
@@ -78,14 +76,8 @@ const insertMembers = (
   members: readonly Record<string, unknown>[],
 ) =>
   Effect.gen(function* () {
-    if (members.length === 0) return;
-    const rowsPerStatement = Math.floor(
-      MAX_STATEMENT_PARAMETERS / Object.keys(members[0]!).length,
-    );
-    for (let at = 0; at < members.length; at += rowsPerStatement)
-      yield* sql`INSERT INTO ${sql(table)} ${sql.insert(
-        members.slice(at, at + rowsPerStatement) as never,
-      )}`;
+    for (const part of insertableParts(members))
+      yield* sql`INSERT INTO ${sql(table)} ${sql.insert(part as never)}`;
   });
 
 export const preparePendingSubmission = (

@@ -8,6 +8,7 @@ import {
   DatabaseError,
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import { decodeWithdrawalLedgerOutRef } from "./withdrawal-ledger-outref.decode.js";
 import {
   Columns,
@@ -93,7 +94,7 @@ export const markFinalizedByEventIds = (
       SET ${sql(Columns.STATUS)} = ${Status.Finalized},
           ${sql(Columns.PROJECTED_HEADER_HASH)} = ${projectedHeaderHash},
           updated_at = NOW()
-      WHERE ${sql(Columns.ID)} IN ${sql.in(ids)}
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, ids)}::bytea[])
         AND ${sql(Columns.STATUS)} IN (${Status.Projected}, ${Status.Finalized})
         AND ${sql(Columns.PROJECTED_HEADER_HASH)} = ${projectedHeaderHash}
       RETURNING ${sql(Columns.ID)}`;

@@ -4,6 +4,7 @@ import { Clock, Effect } from "effect";
 import { finalityHeldPayload, type RetentionL1View } from "./daPayloads.js";
 import { orphanedAdmission } from "./l1-admission-identity.js";
 import { notAppliedOrFolded } from "./pendingBlockFinalizations.status-sql.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 /**
  * What a housekeeping prune reads to keep challenge-relevant rows: the
@@ -28,10 +29,10 @@ export const challengeRelevantHeader = (
   sql: SqlClient.SqlClient,
   headerColumn: string,
   holds: HousekeepingHolds,
-) => sql`(${sql.in(headerColumn, [
+) => sql`(${sql(headerColumn)} = ANY(${byteaArray(sql, [
   holds.view.confirmedHeadHash,
   ...holds.view.liveQueueHeaderHashes,
-])}
+])}::bytea[])
   OR ${finalityHeldPayload(sql, holds.hubOraclePolicyId, headerColumn, holds.view.finalThroughHeight)})`;
 
 /**

@@ -10,6 +10,7 @@ import {
   logDatabaseError,
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
+import { byteaArray, insertableParts } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
 
 export const tableName = "immutable";
@@ -37,10 +38,10 @@ const assertNoConflictingEntries = (
       Pick<Tx.Entry, Tx.Columns.TX_ID | Tx.Columns.TX>
     >`SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)} FROM ${sql(
       tableName,
-    )} WHERE ${sql.in(
-      Tx.Columns.TX_ID,
+    )} WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(
+      sql,
       txs.map((tx) => tx[Tx.Columns.TX_ID]),
-    )}`;
+    )}::bytea[])`;
 
     for (const row of existingRows) {
       const key = row[Tx.Columns.TX_ID].toString("hex");
@@ -101,7 +102,8 @@ export const insertTxs = (
     }
     const sql = yield* SqlClient.SqlClient;
     yield* assertNoConflictingEntries(txs);
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(txs)}
+    for (const part of insertableParts(txs))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Tx.Columns.TX_ID)})
       DO NOTHING`;
   }).pipe(
@@ -158,10 +160,7 @@ export const retrieveTxEntriesByHashes = (
       Pick<Tx.Entry, Tx.Columns.TX_ID | Tx.Columns.TX>
     >`SELECT ${sql(
       Tx.Columns.TX_ID,
-    )}, ${sql(Tx.Columns.TX)} FROM ${sql(tableName)} WHERE ${sql.in(
-      Tx.Columns.TX_ID,
-      txHashes,
-    )}`;
+    )}, ${sql(Tx.Columns.TX)} FROM ${sql(tableName)} WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, txHashes)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`retrieveTxEntriesByHashes ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

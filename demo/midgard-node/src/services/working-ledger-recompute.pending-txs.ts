@@ -16,6 +16,7 @@ import {
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import * as Tx from "../database/utils/tx.js";
 import { resolveTxDeltaForCommit } from "../mpf/commit-rejection.js";
 
@@ -33,9 +34,6 @@ export const failure = (message: string, cause?: unknown) =>
   new DatabaseError({ table, message, cause });
 
 export const hex = (value: Buffer) => value.toString("hex");
-
-export const byteaArray = (values: readonly Buffer[]) =>
-  values.map((value) => `\\x${value.toString("hex")}`);
 
 export type LedgerRow = MempoolLedgerDB.EntryNoTimeStamp;
 
@@ -102,10 +100,10 @@ const acceptSeqs = (txIds: readonly Buffer[]) =>
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ tx_id: Buffer; accept_seq: string | bigint }>`
       SELECT tx_id, accept_seq FROM ${sql(MempoolDB.tableName)}
-      WHERE tx_id IN ${sql.in(txIds)}
+      WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])
       UNION ALL
       SELECT tx_id, accept_seq FROM ${sql(ProcessedMempoolDB.tableName)}
-      WHERE tx_id IN ${sql.in(txIds)}`.pipe(
+      WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])`.pipe(
       Effect.mapError((cause) =>
         failure("Pending transactions' accept order cannot be read", cause),
       ),
@@ -275,7 +273,7 @@ export const admittedTxKeys = (txIds: readonly Buffer[]) =>
           ...(yield* sql<Tx.EntryWithTimeStamp>`SELECT ${sql(Tx.Columns.TX_ID)},
               ${sql(Tx.Columns.TX)}, ${sql(Tx.Columns.TIMESTAMPTZ)}
             FROM ${sql(table)}
-            WHERE ${sql.in(Tx.Columns.TX_ID, txIds.slice(start, start + 1_000))}`),
+            WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, txIds.slice(start, start + 1_000))}::bytea[])`),
         );
     const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds(
       entries.map((entry) => entry[Tx.Columns.TX_ID]),

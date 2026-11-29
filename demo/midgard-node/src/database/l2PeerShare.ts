@@ -9,6 +9,7 @@ import { Effect } from "effect";
 import { Database } from "../services/database.js";
 import { INCLUDED_BY, PENDING_TABLES } from "./mempoolInclusions.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
 
 export type PendingTx = {
@@ -110,10 +111,10 @@ export const pendingBytes = (
     const [first, second] = PENDING_TABLES;
     const rows = yield* sql<{ tx_id: Buffer; tx: Buffer }>`
       SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)} FROM ${sql(first)}
-      WHERE ${sql.in(Tx.Columns.TX_ID, [...txIds])} AND ${sql(INCLUDED_BY)} IS NULL
+      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, [...txIds])}::bytea[]) AND ${sql(INCLUDED_BY)} IS NULL
       UNION ALL
       SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)} FROM ${sql(second)}
-      WHERE ${sql.in(Tx.Columns.TX_ID, [...txIds])} AND ${sql(INCLUDED_BY)} IS NULL`;
+      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, [...txIds])}::bytea[]) AND ${sql(INCLUDED_BY)} IS NULL`;
     return new Map(rows.map((row) => [row.tx_id.toString("hex"), row.tx]));
   }).pipe(sqlErrorToDatabaseError("mempool", "Failed to read pending bytes"));
 

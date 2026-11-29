@@ -8,6 +8,7 @@ import {
   logDatabaseError,
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
+import { byteaArray, insertableParts } from "./utils/statement-size.js";
 
 export const tableName = "blocks";
 
@@ -39,7 +40,7 @@ const assertNoConflictingHeaderHashes = (
       Pick<Entry, Columns.TX_ID | Columns.HEADER_HASH>
     >`SELECT ${sql(Columns.TX_ID)}, ${sql(Columns.HEADER_HASH)} FROM ${sql(
       tableName,
-    )} WHERE ${sql.in(Columns.TX_ID, txHashes)}`;
+    )} WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txHashes)}::bytea[])`;
 
     for (const row of existingRows) {
       if (!row[Columns.HEADER_HASH].equals(headerHash)) {
@@ -68,7 +69,8 @@ export const insert = (
       [Columns.HEADER_HASH]: headerHash,
       [Columns.TX_ID]: txHash,
     }));
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(rowsToInsert)}
+    for (const part of insertableParts(rowsToInsert))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.TX_ID)}) DO NOTHING`;
   }).pipe(
     Effect.tapErrorTag("SqlError", (e) =>

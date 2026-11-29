@@ -14,16 +14,12 @@ import * as DepositsDB from "./deposits.js";
 import * as MempoolDB from "./mempool.js";
 import * as MempoolLedgerDB from "./mempoolLedger.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 const mempoolAcceptDurationTimer = Metric.timer(
   "mempool_accept_duration",
   "Duration of the write that accepts a validated batch into the mempool",
 );
-
-// @effect/sql-pg binds an array of Buffers as text[]: each element goes in
-// PostgreSQL's bytea text form and the statement casts the array to bytea[].
-const byteaArray = (values: readonly Buffer[]): readonly string[] =>
-  values.map((value) => `\\x${value.toString("hex")}`);
 
 export type AcceptedTx = {
   readonly tx: ProcessedTx;
@@ -58,8 +54,14 @@ export const acceptTxs = (
     const acceptedRows = sql`
       SELECT accepted.tx_id, accepted.tx, accepted.submit_source
       FROM unnest(
-        ${pg.array(byteaArray(processedTxs.map((tx) => tx.txId)))}::bytea[],
-        ${pg.array(byteaArray(processedTxs.map((tx) => tx.txCbor)))}::bytea[],
+        ${byteaArray(
+          sql,
+          processedTxs.map((tx) => tx.txId),
+        )}::bytea[],
+        ${byteaArray(
+          sql,
+          processedTxs.map((tx) => tx.txCbor),
+        )}::bytea[],
         ${pg.array(accepted.map(({ submitSource }) => submitSource))}::text[]
       ) WITH ORDINALITY AS accepted(tx_id, tx, submit_source, ordinal)
       ORDER BY accepted.ordinal`;
@@ -93,25 +95,20 @@ export const acceptTxs = (
                 produced_input.address,
                 COALESCE(produced_input.time_stamp_tz, NOW())
               FROM unnest(
-                ${pg.array(
-                  byteaArray(
-                    produced.map(
-                      (entry) => entry[MempoolLedgerDB.Columns.TX_ID],
-                    ),
+                ${byteaArray(
+                  sql,
+                  produced.map((entry) => entry[MempoolLedgerDB.Columns.TX_ID]),
+                )}::bytea[],
+                ${byteaArray(
+                  sql,
+                  produced.map(
+                    (entry) => entry[MempoolLedgerDB.Columns.OUTREF],
                   ),
                 )}::bytea[],
-                ${pg.array(
-                  byteaArray(
-                    produced.map(
-                      (entry) => entry[MempoolLedgerDB.Columns.OUTREF],
-                    ),
-                  ),
-                )}::bytea[],
-                ${pg.array(
-                  byteaArray(
-                    produced.map(
-                      (entry) => entry[MempoolLedgerDB.Columns.OUTPUT],
-                    ),
+                ${byteaArray(
+                  sql,
+                  produced.map(
+                    (entry) => entry[MempoolLedgerDB.Columns.OUTPUT],
                   ),
                 )}::bytea[],
                 ${pg.array(
@@ -131,7 +128,7 @@ export const acceptTxs = (
             spent_delete AS (
               DELETE FROM ${sql(MempoolLedgerDB.tableName)}
               WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} =
-                ANY(${pg.array(byteaArray(spent))}::bytea[])
+                ANY(${byteaArray(sql, spent)}::bytea[])
               RETURNING ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
             ),
             deposit_update AS (

@@ -7,6 +7,7 @@ import {
   logDatabaseError,
   sqlErrorToDatabaseError,
 } from "./common.js";
+import { byteaArray, insertableParts } from "./statement-size.js";
 
 /**
  * Table adapter for time-indexed user events such as deposits and withdrawals.
@@ -60,7 +61,8 @@ export const insertEntries = (
       yield* Effect.logDebug("No entries provided, skipping insertion.");
       return;
     }
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entries)}
+    for (const part of insertableParts(entries))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.ID)}) DO NOTHING`;
   }).pipe(
     Effect.withLogSpan(`insertEntries ${tableName}`),
@@ -127,5 +129,5 @@ export const delEntries = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.ID,
-    )} IN ${sql.in(ids)}`;
+    )} = ANY(${byteaArray(sql, ids)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete given UTxOs"));

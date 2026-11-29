@@ -5,6 +5,7 @@ import { HTTP_PUBLIC_READ_DATA_MAX_BYTES } from "../services/http-resource-limit
 import { PublicHttpReadLimitError } from "./http-read-byte-budget.js";
 import * as MempoolLedgerDB from "./mempoolLedger.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 export const publicTxCborByHash = (txId: Buffer) =>
   Effect.gen(function* () {
@@ -47,7 +48,7 @@ export const publicUtxosByOutRefs = (outrefs: readonly Buffer[]) =>
     }>`WITH candidates AS MATERIALIZED (
     SELECT mempool_ledger.outref, octet_length(mempool_ledger.output) AS payload_bytes FROM mempool_ledger
     LEFT JOIN deposits_utxos ON deposits_utxos.event_id = mempool_ledger.source_event_id
-    WHERE mempool_ledger.outref IN ${sql.in(outrefs)} AND ${MempoolLedgerDB.spendablePredicate(sql)}
+    WHERE mempool_ledger.outref = ANY(${byteaArray(sql, outrefs)}::bytea[]) AND ${MempoolLedgerDB.spendablePredicate(sql)}
   ), budget AS (SELECT outref, SUM(payload_bytes) OVER (ORDER BY outref ROWS UNBOUNDED PRECEDING) AS used_bytes FROM candidates)
   SELECT budget.outref, CASE WHEN used_bytes <= ${HTTP_PUBLIC_READ_DATA_MAX_BYTES} THEN stored.output END AS output
     FROM budget JOIN mempool_ledger stored ON stored.outref = budget.outref ORDER BY budget.outref ASC`;

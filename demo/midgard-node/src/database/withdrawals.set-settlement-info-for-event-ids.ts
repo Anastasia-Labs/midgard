@@ -4,6 +4,7 @@ import { Effect } from "effect";
 import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import {
   Columns,
   type Entry,
@@ -23,7 +24,7 @@ export const retrieveByEventIds = (
     }
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
-      WHERE ${sql(Columns.ID)} IN ${sql.in(eventIds)}
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, eventIds)}::bytea[])
       ORDER BY ${sql(Columns.INCLUSION_TIME)} ASC, ${sql(Columns.ID)} ASC`;
   }).pipe(
     Effect.withLogSpan(`retrieveByEventIds ${tableName}`),

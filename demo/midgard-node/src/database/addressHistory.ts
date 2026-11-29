@@ -13,6 +13,7 @@ import {
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
+import { insertableParts } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
 
 const tableName = "address_history";
@@ -40,7 +41,8 @@ export const insertEntries = (
     }
     const sql = yield* SqlClient.SqlClient;
     const sqlStartedAt = performance.now();
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entries)}
+    for (const part of insertableParts(entries))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Ledger.Columns.TX_ID)}, ${sql(Ledger.Columns.ADDRESS)}) DO NOTHING`;
     yield* addressHistoryInsertSqlDurationTimer(
       Effect.succeed(Duration.millis(performance.now() - sqlStartedAt)),

@@ -42,6 +42,7 @@ import {
   ProcessedMempoolDB,
   StateQueueMutationLeasesDB,
 } from "../database/index.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 
 const Journals = PendingBlockFinalizationsDB;
 const Member = Journals.MemberColumns;
@@ -142,7 +143,7 @@ export const disposeJournals = (
         // block as already committed; one a live block holds stays.
         if (memberIds.length > 0)
           yield* sql`DELETE FROM ${sql(ImmutableDB.tableName)} i
-            WHERE i.tx_id IN ${sql.in(memberIds)}
+            WHERE i.tx_id = ANY(${byteaArray(sql, memberIds)}::bytea[])
               AND NOT EXISTS (SELECT 1 FROM ${sql(BlocksDB.tableName)} b
                 WHERE b.tx_id = i.tx_id)`;
         // A member a rebuild rejected while its block was off the chain

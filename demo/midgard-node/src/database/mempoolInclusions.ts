@@ -23,6 +23,7 @@ import { Effect } from "effect";
 import { Database } from "../services/database.js";
 import * as MempoolTxDeltasDB from "./mempoolTxDeltas.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
 
 export const INCLUDED_BY = "included_by";
@@ -64,7 +65,7 @@ export const retrievePendingValues = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<Pick<Tx.EntryNoTimeStamp, Tx.Columns.TX>>`
       SELECT ${sql(Tx.Columns.TX)} FROM ${sql(tableName)}
-      WHERE ${sql.in(Tx.Columns.TX_ID, [...txIds])}
+      WHERE ${sql(Tx.Columns.TX_ID)} = ANY(${byteaArray(sql, [...txIds])}::bytea[])
         AND ${sql(INCLUDED_BY)} IS NULL`;
     return rows.map((row) => row[Tx.Columns.TX]);
   }).pipe(

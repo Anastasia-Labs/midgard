@@ -13,6 +13,7 @@ import {
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
 import * as ProjectedEvents from "./utils/projected-events.js";
+import { byteaArray } from "./utils/statement-size.js";
 import * as UserEvents from "./utils/user-events.js";
 
 export const tableName = "deposits_utxos";
@@ -206,7 +207,7 @@ export const markConsumedByEventIds = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE ${sql(tableName)}
       SET ${sql(Columns.STATUS)} = ${Status.Consumed}
-      WHERE ${sql(Columns.ID)} IN ${sql.in(ids)}
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, ids)}::bytea[])
         AND ${sql(Columns.STATUS)} IN (${Status.Projected}, ${Status.Consumed})`;
   }).pipe(
     withFollowerWrite,
@@ -274,7 +275,7 @@ export const delEntries = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.ID,
-    )} IN ${sql.in(ids)}`;
+    )} = ANY(${byteaArray(sql, ids)}::bytea[])`;
   }).pipe(
     withFollowerWrite,
     Effect.withLogSpan(`delEntries ${tableName}`),
@@ -291,7 +292,7 @@ export const unconsumeByEventIds = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE ${sql(tableName)}
       SET ${sql(Columns.STATUS)} = ${Status.Projected}
-      WHERE ${sql(Columns.ID)} IN ${sql.in(ids)}
+      WHERE ${sql(Columns.ID)} = ANY(${byteaArray(sql, ids)}::bytea[])
         AND ${sql(Columns.STATUS)} = ${Status.Consumed}`;
   }).pipe(
     Effect.withLogSpan(`unconsumeByEventIds ${tableName}`),

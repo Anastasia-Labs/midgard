@@ -35,6 +35,7 @@ import {
   TxRejectionsDB,
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import { Columns as TxColumns } from "../database/utils/tx.js";
 import { buildDaPayloadInsert } from "../workers/commit-block-header/da-payload.js";
 import type { LandedBlockRow } from "./store.js";
@@ -121,9 +122,10 @@ export const clearOwnLandedTimes = (removed: readonly LandedBlockRow[]) =>
     const sql = yield* SqlClient.SqlClient;
     yield* sql`UPDATE ${sql(Journals.tableName)}
       SET ${sql(Journals.Columns.OBSERVED_CONFIRMED_AT_MS)} = NULL
-      WHERE ${sql(Journals.Columns.HEADER_HASH)} IN ${sql.in(
+      WHERE ${sql(Journals.Columns.HEADER_HASH)} = ANY(${byteaArray(
+        sql,
         own.map((row) => Buffer.from(row.headerHash, "hex")),
-      )}`.pipe(
+      )}::bytea[])`.pipe(
       Effect.mapError((cause) =>
         failure("Failed to clear a reverted own block's landed time", cause),
       ),

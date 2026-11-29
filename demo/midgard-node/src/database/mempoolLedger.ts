@@ -12,10 +12,10 @@ import {
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
+import { byteaArray, insertableParts } from "./utils/statement-size.js";
 import { retrievePendingLedgerOutRefHexes } from "./withdrawals.restore-corrected-classification.js";
 
 export const tableName = "mempool_ledger";
-const INSERT_ROW_CHUNK_SIZE = 10_000;
 
 export enum Columns {
   TX_ID = Ledger.Columns.TX_ID,
@@ -65,15 +65,9 @@ export const insert = (
     }
     const sql = yield* SqlClient.SqlClient;
     const normalized = entries.map(normalizeEntry);
-    for (
-      let offset = 0;
-      offset < normalized.length;
-      offset += INSERT_ROW_CHUNK_SIZE
-    ) {
-      const chunk = normalized.slice(offset, offset + INSERT_ROW_CHUNK_SIZE);
-      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(chunk)}
+    for (const part of insertableParts(normalized))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
         ON CONFLICT (${sql(Columns.OUTREF)}) DO NOTHING`;
-    }
   }).pipe(
     Effect.withLogSpan(`insertEntries ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -90,17 +84,18 @@ export const insertDepositEntriesStrict = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<Pick<EntryWithTimeStamp, Columns.SOURCE_EVENT_ID>>`
-      INSERT INTO ${sql(tableName)} ${sql.insert(entries)}
-      RETURNING ${sql(Columns.SOURCE_EVENT_ID)}
-    `;
-    if (rows.length !== entries.length) {
+    let inserted = 0;
+    for (const part of insertableParts(entries))
+      inserted += (yield* sql`
+        INSERT INTO ${sql(tableName)} ${sql.insert(part)}
+        RETURNING ${sql(Columns.SOURCE_EVENT_ID)}`).length;
+    if (inserted !== entries.length) {
       return yield* Effect.fail(
         new DatabaseError({
           table: tableName,
           message:
             "Failed to insert projected deposit UTxOs into mempool_ledger exactly once",
-          cause: `requested=${entries.length},inserted=${rows.length}`,
+          cause: `requested=${entries.length},inserted=${inserted}`,
         }),
       );
     }
@@ -120,8 +115,10 @@ export const reconcileDepositEntries = (
       return 0;
     }
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<Pick<EntryWithTimeStamp, Columns.SOURCE_EVENT_ID>>`
-      INSERT INTO ${sql(tableName)} ${sql.insert(entries)}
+    let reconciled = 0;
+    for (const part of insertableParts(entries))
+      reconciled += (yield* sql`
+      INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.SOURCE_EVENT_ID)})
         WHERE ${sql(Columns.SOURCE_EVENT_ID)} IS NOT NULL
       DO UPDATE SET
@@ -140,18 +137,18 @@ export const reconcileDepositEntries = (
           Columns.ADDRESS,
         )}
       RETURNING ${sql(Columns.SOURCE_EVENT_ID)}
-    `;
-    if (rows.length !== entries.length) {
+    `).length;
+    if (reconciled !== entries.length) {
       return yield* Effect.fail(
         new DatabaseError({
           table: tableName,
           message:
             "Failed to reconcile projected deposits because an existing source_event_id row does not match the requested projection payload",
-          cause: `requested=${entries.length},reconciled=${rows.length}`,
+          cause: `requested=${entries.length},reconciled=${reconciled}`,
         }),
       );
     }
-    return rows.length;
+    return reconciled;
   }).pipe(
     Effect.withLogSpan(`reconcileDepositEntries ${tableName}`),
     sqlErrorToDatabaseError(
@@ -285,7 +282,7 @@ export const retrieveByTxOutRefs = (
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
       tableName,
-    )} WHERE ${sql(Columns.OUTREF)} IN ${sql.in(outrefs)}`;
+    )} WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, outrefs)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`retrieveEntriesByOutRefs ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -311,7 +308,7 @@ export const retrieveSpendableByTxOutRefs = (
       LEFT JOIN ${sql(DepositsDB.tableName)}
         ON ${sql(DepositsDB.tableName)}.${sql(DepositsDB.Columns.ID)}
          = ${sql(tableName)}.${sql(Columns.SOURCE_EVENT_ID)}
-      WHERE ${sql(tableName)}.${sql(Columns.OUTREF)} IN ${sql.in(outrefs)}
+      WHERE ${sql(tableName)}.${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, outrefs)}::bytea[])
         AND ${spendablePredicate(sql)}`;
   }).pipe(
     Effect.withLogSpan(`retrieveSpendableByTxOutRefs ${tableName}`),
@@ -355,7 +352,7 @@ export const retrieveBySourceEventIds = (
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
       tableName,
-    )} WHERE ${sql(Columns.SOURCE_EVENT_ID)} IN ${sql.in(eventIds)}`;
+    )} WHERE ${sql(Columns.SOURCE_EVENT_ID)} = ANY(${byteaArray(sql, eventIds)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`retrieveEntriesBySourceEventIds ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -378,7 +375,7 @@ export const clearUTxOs = (
     const deleted = yield* sql<{ [Columns.SOURCE_EVENT_ID]: Buffer }>`
       WITH deleted AS (
         DELETE FROM ${sql(tableName)}
-        WHERE ${sql(Columns.OUTREF)} IN ${sql.in(refs)}
+        WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, refs)}::bytea[])
         RETURNING ${sql(Columns.SOURCE_EVENT_ID)}
       )
       SELECT ${sql(Columns.SOURCE_EVENT_ID)}

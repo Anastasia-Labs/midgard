@@ -55,6 +55,7 @@ import {
   type DeadHeaders,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { sqlErrorToDatabaseError } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 const table = "follower_orphan_repair";
 
@@ -83,8 +84,8 @@ export const deleteUnheldOrphans = (dead: DeadHeaders) =>
     if (deposits.length > 0) {
       const ids = deposits.map((row) => row.event_id);
       // The working-ledger row references its deposit (ON DELETE RESTRICT).
-      yield* sql`DELETE FROM mempool_ledger WHERE ${sql.in("source_event_id", ids)}`;
-      yield* sql`DELETE FROM deposits_utxos WHERE ${sql.in("event_id", ids)}`;
+      yield* sql`DELETE FROM mempool_ledger WHERE ${sql("source_event_id")} = ANY(${byteaArray(sql, ids)}::bytea[])`;
+      yield* sql`DELETE FROM deposits_utxos WHERE ${sql("event_id")} = ANY(${byteaArray(sql, ids)}::bytea[])`;
     }
     const withdrawals = yield* sql<{
       event_id: Buffer;

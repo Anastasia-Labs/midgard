@@ -15,6 +15,7 @@ import {
   DatabaseError,
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 
 export const tableName = "da_payloads";
 
@@ -344,7 +345,7 @@ export const pruneBeyondRetention = (args: {
       DELETE FROM ${sql(tableName)}
       WHERE ((${sql(Columns.BLOCK_TIME)} < ${args.challengeableCutoff}
           AND ${sql(Columns.BLOCK_TIME)} < ${args.retentionCutoff}) OR ${removed})
-        AND NOT ${sql.in(Columns.HEADER_HASH, exempt)}
+        AND NOT ${sql(Columns.HEADER_HASH)} = ANY(${byteaArray(sql, exempt)}::bytea[])
         AND NOT ${finalityHeldPayload(sql, args.hubOraclePolicyId, `${tableName}.${Columns.HEADER_HASH}`, args.view.finalThroughHeight)}
         AND NOT ${args.hubOraclePolicyId === undefined ? sql`FALSE` : recoveryRelevantJournal(sql, Columns.HEADER_HASH)}
       RETURNING ${sql(Columns.HEADER_HASH)}`;

@@ -16,6 +16,7 @@ import {
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
+import { byteaArray, insertableParts } from "./utils/statement-size.js";
 
 export const tableName = "mempool_tx_deltas";
 
@@ -109,7 +110,8 @@ export const upsertMany = (
       Effect.succeed(Duration.millis(performance.now() - preparationStartedAt)),
     );
     const sqlStartedAt = performance.now();
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entries)}
+    for (const part of insertableParts(entries))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.TX_ID)}) DO UPDATE SET
         ${sql(Columns.SPENT_CBOR)} = EXCLUDED.${sql(Columns.SPENT_CBOR)},
         ${sql(Columns.PRODUCED_CBOR)} = EXCLUDED.${sql(Columns.PRODUCED_CBOR)}`;
@@ -136,7 +138,7 @@ export const retrieveByTxIds = (
       Columns.TX_ID,
     )}, ${sql(Columns.SPENT_CBOR)}, ${sql(Columns.PRODUCED_CBOR)}
       FROM ${sql(tableName)}
-      WHERE ${sql(Columns.TX_ID)} IN ${sql.in(txIds)}`;
+      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
 
     const decodedRows = yield* Effect.try({
       try: () => rows.map(fromEntry),
@@ -169,7 +171,7 @@ export const clearTxs = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.TX_ID,
-    )} IN ${sql.in(txIds)}`;
+    )} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`clearTxs ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

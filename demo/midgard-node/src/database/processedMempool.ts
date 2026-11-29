@@ -1,5 +1,4 @@
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -9,6 +8,7 @@ import {
   DatabaseError,
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
+import { byteaArray } from "./utils/statement-size.js";
 import * as Tx from "./utils/tx.js";
 
 export const tableName = "processed_mempool";
@@ -35,10 +35,9 @@ export const moveFromMempool = (
   Effect.gen(function* () {
     if (txIds.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     yield* sql`WITH moved AS (
         DELETE FROM mempool
-        WHERE tx_id = ANY(${pg.array(txIds.map((id) => `\\x${id.toString("hex")}`))}::bytea[])
+        WHERE tx_id = ANY(${byteaArray(sql, txIds)}::bytea[])
         RETURNING tx_id, tx, time_stamp_tz, included_by, accept_seq,
           submit_source)
       INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz, included_by,

@@ -34,6 +34,7 @@ import {
   shouldPruneRetention,
 } from "../database/retention-policy.js";
 import { DatabaseError } from "../database/utils/common.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import { l1NowUnixTimeMs, L1SlotUnknownError } from "../l1-heads.js";
 import { pruneFinalQueueTerminals } from "../l1-queue-terminals/reads.js";
 import { Globals } from "../services/globals.globals.js";
@@ -87,10 +88,10 @@ const publishDaPayloadRetentionDeadline = (
     const exempt =
       view === undefined
         ? sql`TRUE`
-        : sql`NOT ${sql.in("header_hash", [
+        : sql`NOT ${sql("header_hash")} = ANY(${byteaArray(sql, [
             view.confirmedHeadHash,
             ...view.liveQueueHeaderHashes,
-          ])} AND NOT ${DaPayloadsDB.finalityHeldPayload(
+          ])}::bytea[]) AND NOT ${DaPayloadsDB.finalityHeldPayload(
             sql,
             hubOraclePolicyId,
             "da_payloads.header_hash",

@@ -21,6 +21,10 @@ import {
   sqlErrorToDatabaseError,
 } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
+import {
+  byteaArray,
+  insertableParts,
+} from "../database/utils/statement-size.js";
 import * as Tx from "../database/utils/tx.js";
 import { Database } from "../services/index.js";
 import { findSpentAndProducedUTxOs } from "../utils.js";
@@ -274,7 +278,7 @@ export const revertCommitStageRejectedLedgerEffects = ({
         : yield* sql<{ readonly outref: Buffer }>`DELETE FROM ${sql(
             MempoolLedgerDB.tableName,
           )}
-          WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} IN ${sql.in(produced)}
+          WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} = ANY(${byteaArray(sql, produced)}::bytea[])
           RETURNING ${sql(MempoolLedgerDB.Columns.OUTREF)}`;
 
     const spentByRemaining = new Set(
@@ -310,14 +314,15 @@ export const revertCommitStageRejectedLedgerEffects = ({
         ),
       );
     }
-    const inserted =
-      restored.length === 0
-        ? []
-        : yield* sql<{ readonly outref: Buffer }>`INSERT INTO ${sql(
-            MempoolLedgerDB.tableName,
-          )} ${sql.insert(restored)}
+    const inserted: { readonly outref: Buffer }[] = [];
+    for (const part of insertableParts(restored))
+      inserted.push(
+        ...(yield* sql<{ readonly outref: Buffer }>`INSERT INTO ${sql(
+          MempoolLedgerDB.tableName,
+        )} ${sql.insert(part)}
           ON CONFLICT (${sql(MempoolLedgerDB.Columns.OUTREF)}) DO NOTHING
-          RETURNING ${sql(MempoolLedgerDB.Columns.OUTREF)}`;
+          RETURNING ${sql(MempoolLedgerDB.Columns.OUTREF)}`),
+      );
     // Admission marked a spent deposit consumed; its output is back.
     yield* DepositsDB.unconsumeByEventIds(
       restored.flatMap((row) => {

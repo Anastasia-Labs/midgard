@@ -3,6 +3,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../database/index.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import { followerCoveredTipHeight } from "../l1-queue-terminals/reads.js";
 import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { settlementDepthParameters } from "../services/settlement.status.js";
@@ -72,10 +73,10 @@ export const readTxStatusMergeEvidence = (txIds: readonly Buffer[]) =>
               AND gate.applied_generation IS NOT NULL) AS open),
           marked AS (
             SELECT tx_id, included_by FROM mempool
-            WHERE ${sql.in("tx_id", [...txIds])} AND included_by IS NOT NULL
+            WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, [...txIds])}::bytea[]) AND included_by IS NOT NULL
             UNION
             SELECT tx_id, included_by FROM processed_mempool
-            WHERE ${sql.in("tx_id", [...txIds])} AND included_by IS NOT NULL)
+            WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, [...txIds])}::bytea[]) AND included_by IS NOT NULL)
         SELECT 'own_block' AS inclusion,
           encode(member.member_id, 'hex') AS tx_hash,
           encode(member.header_hash, 'hex') AS header_hash, own.status,
@@ -90,7 +91,7 @@ export const readTxStatusMergeEvidence = (txIds: readonly Buffer[]) =>
               ${PendingBlockFinalizationsDB.ownBlockStatusSql(sql, "pending")} AS status
             FROM pending_block_finalizations pending
             WHERE pending.header_hash = member.header_hash) own ON TRUE
-          WHERE ${sql.in("member.member_id", [...txIds])}
+          WHERE ${sql("member.member_id")} = ANY(${byteaArray(sql, [...txIds])}::bytea[])
             AND NOT ${PendingBlockFinalizationsDB.deadHeader(sql, "member.header_hash", dead)}
         UNION ALL
         SELECT 'landed_block' AS inclusion,
@@ -115,7 +116,7 @@ export const readTxStatusMergeEvidence = (txIds: readonly Buffer[]) =>
           encode(kept.header_hash, 'hex') AS header_hash,
           'final' AS status, TRUE AS merged
           FROM node_foreign_tx_inclusions kept
-          WHERE ${sql.in("kept.tx_id", [...txIds])}`;
+          WHERE ${sql("kept.tx_id")} = ANY(${byteaArray(sql, [...txIds])}::bytea[])`;
       const grouped = new Map<string, typeof rows>();
       for (const row of rows)
         grouped.set(row.tx_hash, [...(grouped.get(row.tx_hash) ?? []), row]);

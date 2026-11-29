@@ -3,6 +3,7 @@ import { Effect } from "effect";
 
 import { Database } from "../../services/database.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./common.js";
+import { byteaArray } from "./statement-size.js";
 
 export type ProjectedEventRow = Record<string, unknown>;
 
@@ -50,7 +51,7 @@ const retrieveRowsByIds = (
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<ProjectedEventRow>`SELECT * FROM ${sql(config.tableName)}
-      WHERE ${sql(config.idColumn)} IN ${sql.in(ids)}`;
+      WHERE ${sql(config.idColumn)} = ANY(${byteaArray(sql, ids)}::bytea[])`;
   });
 
 export const retrieveByProjectedHeaderHash = <Entry extends object>(
@@ -174,13 +175,13 @@ export const markAwaitingAsProjected = (
       ? yield* sql<ProjectedEventRow>`UPDATE ${sql(config.tableName)}
           SET ${sql(config.statusColumn)} = ${config.projectedStatus},
               updated_at = NOW()
-          WHERE ${sql(config.idColumn)} IN ${sql.in(ids)}
+          WHERE ${sql(config.idColumn)} = ANY(${byteaArray(sql, ids)}::bytea[])
             AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
             AND ${sql(config.projectedHeaderHashColumn)} IS NULL
           RETURNING *`
       : yield* sql<ProjectedEventRow>`UPDATE ${sql(config.tableName)}
           SET ${sql(config.statusColumn)} = ${config.projectedStatus}
-          WHERE ${sql(config.idColumn)} IN ${sql.in(ids)}
+          WHERE ${sql(config.idColumn)} = ANY(${byteaArray(sql, ids)}::bytea[])
             AND ${sql(config.statusColumn)} = ${config.awaitingStatus}
             AND ${sql(config.projectedHeaderHashColumn)} IS NULL
           RETURNING *`;

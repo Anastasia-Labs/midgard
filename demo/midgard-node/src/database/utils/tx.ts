@@ -7,6 +7,7 @@ import {
   logDatabaseError,
   sqlErrorToDatabaseError,
 } from "./common.js";
+import { byteaArray, insertableParts } from "./statement-size.js";
 
 /**
  * Table adapter for transaction-by-id storage.
@@ -47,7 +48,7 @@ export const delMultiple = (
     );
     const result = yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.TX_ID,
-    )} IN ${sql.in(tx_ids)} RETURNING ${sql(Columns.TX_ID)}`;
+    )} = ANY(${byteaArray(sql, tx_ids)}::bytea[]) RETURNING ${sql(Columns.TX_ID)}`;
     yield* Effect.logDebug(`${tableName} db: deleted ${result.length} rows`);
   }).pipe(
     Effect.withLogSpan(`delMultiple table ${tableName}`),
@@ -106,7 +107,7 @@ export const retrieveValues = (
       Pick<Entry, Columns.TX>
     >`SELECT ${sql(Columns.TX)} FROM ${sql(
       tableName,
-    )} WHERE ${sql.in(Columns.TX_ID, tx_ids)}`;
+    )} WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, tx_ids)}::bytea[])`;
 
     return rows.map((r) => r[Columns.TX]);
   }).pipe(
@@ -159,9 +160,10 @@ export const insertEntries = (
       yield* Effect.logDebug("No pairs provided, skipping insertion.");
       return;
     }
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(
-      pairs,
-    )} ON CONFLICT (${sql(Columns.TX_ID)}) DO NOTHING`;
+    for (const part of insertableParts(pairs))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(
+        part,
+      )} ON CONFLICT (${sql(Columns.TX_ID)}) DO NOTHING`;
   }).pipe(
     Effect.withLogSpan(`insertTXs ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

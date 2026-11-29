@@ -9,6 +9,7 @@ import {
   DatabaseError,
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
+import { byteaArray, insertableParts } from "./utils/statement-size.js";
 
 export const tableName = "tx_rejections";
 
@@ -47,7 +48,8 @@ export const insertMany = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entries)}`;
+    for (const part of insertableParts(entries))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}`;
   }).pipe(
     Effect.withLogSpan(`insert many ${tableName}`),
     sqlErrorToDatabaseError(tableName, "Failed to insert tx rejections"),
@@ -98,10 +100,10 @@ export const deleteWithTracedRejections = (
       const traced = yield* sql<{ tx_id: Buffer }>`
         SELECT c.tx_id FROM ${sql(causesTableName)} c
         WHERE c.tx_id IN (SELECT tx_id FROM ${sql(causesTableName)}
-            WHERE cause_tx_id IN ${sql.in(frontier)})
-          AND c.tx_id NOT IN ${sql.in(all)}
+            WHERE cause_tx_id = ANY(${byteaArray(sql, frontier)}::bytea[]))
+          AND c.tx_id <> ALL(${byteaArray(sql, all)}::bytea[])
         GROUP BY c.tx_id
-        HAVING bool_and(c.cause_tx_id IN ${sql.in(all)})`;
+        HAVING bool_and(c.cause_tx_id = ANY(${byteaArray(sql, all)}::bytea[]))`;
       frontier = traced.map(({ tx_id }) => tx_id);
       for (const id of frontier) deleted.set(id.toString("hex"), id);
     }
@@ -110,7 +112,7 @@ export const deleteWithTracedRejections = (
     for (let start = 0; start < ids.length; start += 1_000)
       removed.push(
         ...(yield* sql<{ tx_id: Buffer }>`DELETE FROM ${sql(tableName)}
-          WHERE ${sql(Columns.TX_ID)} IN ${sql.in(ids.slice(start, start + 1_000))}
+          WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, ids.slice(start, start + 1_000))}::bytea[])
           RETURNING ${sql(Columns.TX_ID)}`).map(({ tx_id }) => tx_id),
       );
     return removed;
@@ -160,9 +162,7 @@ export const rejectedAmong = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<{ tx_id: Buffer }>`SELECT ${sql(Columns.TX_ID)}
       FROM ${sql(tableName)}
-      WHERE ${sql(Columns.TX_ID)} = ANY(${(sql as PgClient).array(
-        txIds.map((id) => `\\x${id.toString("hex")}`),
-      )}::bytea[])`;
+      WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
     return rows.map((row) => row.tx_id);
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read tx rejections"));
 
@@ -184,10 +184,9 @@ export const insertUnlessAccepted = (
       sql<{ tx_id: Buffer }>`
         WITH verdict AS (
           SELECT * FROM unnest(
-            ${pg.array(
-              rejections.map(
-                (entry) => `\\x${entry[Columns.TX_ID].toString("hex")}`,
-              ),
+            ${byteaArray(
+              sql,
+              rejections.map((entry) => entry[Columns.TX_ID]),
             )}::bytea[],
             ${pg.array(rejections.map((entry) => entry[Columns.REJECT_CODE]))}::text[],
             ${pg.array(rejections.map((entry) => entry[Columns.REJECT_DETAIL]))}::text[]

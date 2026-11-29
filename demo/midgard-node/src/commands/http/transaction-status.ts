@@ -6,6 +6,7 @@ import { Effect } from "effect";
 
 import { publicTxCborByHash } from "../../database/http-read-lookups.js";
 import { readHttpTxStatusFacts } from "../../database/http-tx-status-facts.js";
+import { byteaArray } from "../../database/utils/statement-size.js";
 import {
   type AdmissionStatus,
   PendingPool,
@@ -187,20 +188,20 @@ export const postTxStatusBatchHandler = Effect.gen(function* () {
           CASE WHEN ${includePrivateHttpDiagnosticDetails()} THEN reject_detail END AS reject_detail,
           created_at
         FROM tx_rejections
-        WHERE ${sql.in("tx_id", txIds)}
+        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[])
         ORDER BY tx_id, created_at DESC`,
       sql<TxStatusBatchMembershipRow>`SELECT
           encode(tx_id, 'hex') AS tx_hash
         FROM immutable
-        WHERE ${sql.in("tx_id", txIds)}`,
+        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[])`,
       sql<TxStatusBatchMembershipRow>`SELECT
           encode(tx_id, 'hex') AS tx_hash
         FROM mempool
-        WHERE ${sql.in("tx_id", txIds)} AND included_by IS NULL`,
+        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[]) AND included_by IS NULL`,
       sql<TxStatusBatchMembershipRow>`SELECT
           encode(tx_id, 'hex') AS tx_hash
         FROM processed_mempool
-        WHERE ${sql.in("tx_id", txIds)} AND included_by IS NULL`,
+        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[]) AND included_by IS NULL`,
       readTxStatusMergeEvidence(txIds),
     ],
     { concurrency: 2 },

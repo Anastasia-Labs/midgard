@@ -8,6 +8,7 @@ import {
   logDatabaseError,
   sqlErrorToDatabaseError,
 } from "./common.js";
+import { byteaArray, insertableParts } from "./statement-size.js";
 
 /**
  * Table adapter for ledger-style UTxO sets.
@@ -76,7 +77,8 @@ export const insertEntries = (
       yield* Effect.logDebug("No entries provided, skipping insertion.");
       return;
     }
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(entries)}
+    for (const part of insertableParts(entries))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.OUTREF)}) DO NOTHING`;
   }).pipe(
     Effect.withLogSpan(`insertEntries ${tableName}`),
@@ -145,7 +147,7 @@ export const retrieveEntriesByOutRefs = (
     const sql = yield* SqlClient.SqlClient;
     return yield* sql<EntryWithTimeStamp>`SELECT * FROM ${sql(
       tableName,
-    )} WHERE ${sql(Columns.OUTREF)} IN ${sql.in(outrefs)}`;
+    )} WHERE ${sql(Columns.OUTREF)} = ANY(${byteaArray(sql, outrefs)}::bytea[])`;
   }).pipe(
     Effect.withLogSpan(`retrieveEntriesByOutRefs ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>
@@ -168,5 +170,5 @@ export const delEntries = (
     const sql = yield* SqlClient.SqlClient;
     yield* sql`DELETE FROM ${sql(tableName)} WHERE ${sql(
       Columns.OUTREF,
-    )} IN ${sql.in(outrefs)}`;
+    )} = ANY(${byteaArray(sql, outrefs)}::bytea[])`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete given UTxOs"));

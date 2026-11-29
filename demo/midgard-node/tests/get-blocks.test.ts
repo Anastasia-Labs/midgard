@@ -48,11 +48,9 @@ const makeFakeSql = (
       return Effect.succeed(rowsFor(compiled, params) as readonly any[]);
     },
   };
-  const sql = Statement.make(
-    Effect.succeed(connection),
-    compiler,
-    [],
-    undefined,
+  const sql = Object.assign(
+    Statement.make(Effect.succeed(connection), compiler, [], undefined),
+    { array: Statement.custom("PgArray") },
   ) as unknown as SqlClient.SqlClient;
   return { sql, queries };
 };

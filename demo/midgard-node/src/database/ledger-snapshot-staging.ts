@@ -9,6 +9,7 @@ import { Effect } from "effect";
 
 import { sqlErrorToDatabaseError } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
+import { insertableParts } from "./utils/statement-size.js";
 
 export const tableName = "node_ledger_snapshot_staging";
 
@@ -26,7 +27,8 @@ export const insert = (rows: readonly Ledger.EntryNoTimeStamp[]) =>
   Effect.gen(function* () {
     if (rows.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert([...rows])}
+    for (const part of insertableParts(rows))
+      yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (outref) DO NOTHING`;
   }).pipe(sqlErrorToDatabaseError(tableName, `Failed to write ${tableName}`));
 

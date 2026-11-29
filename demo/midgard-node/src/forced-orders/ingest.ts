@@ -66,6 +66,7 @@ import {
   orphanedForcedAdmission,
 } from "../database/l1-admission-identity.js";
 import * as SnapshotAnchor from "../database/snapshot-anchor.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import {
   type DriverHold,
   type DriverHook,
@@ -162,7 +163,7 @@ const ingestedOrders = (orders: readonly ForcedOrderRow[]) =>
       tx_order_l1_output_index: number;
     }>`SELECT tx_order_l1_tx_hash, tx_order_l1_output_index
       FROM ${sql(ForcedTransactionsDB.tableName)}
-      WHERE tx_order_l1_tx_hash IN ${sql.in(hashes)}`;
+      WHERE tx_order_l1_tx_hash = ANY(${byteaArray(sql, hashes)}::bytea[])`;
     return new Set(
       rows.map((row) =>
         outRefLabel({

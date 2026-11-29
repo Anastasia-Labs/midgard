@@ -37,6 +37,7 @@ import { Effect } from "effect";
 
 import { DepositsDB, MempoolLedgerDB } from "../database/index.js";
 import type * as Ledger from "../database/utils/ledger.js";
+import { byteaArray } from "../database/utils/statement-size.js";
 import {
   failure,
   hex,
@@ -228,7 +229,7 @@ export const rebuildWorkingLedger = (input: {
     const confirmed = yield* rowsAt(
       (outRefs) => sql<{ outref: Buffer; output: Buffer; tx_id: Buffer }>`
         SELECT outref, output, tx_id FROM confirmed_ledger
-        WHERE outref IN ${sql.in(outRefs)}`,
+        WHERE outref = ANY(${byteaArray(sql, outRefs)}::bytea[])`,
       keys,
     );
     const base = new Map<string, Buffer>();
@@ -247,7 +248,7 @@ export const rebuildWorkingLedger = (input: {
     const working = yield* rowsAt(
       (outRefs) => sql<WorkingRow>`
         SELECT outref, tx_id, output, address, source_event_id
-        FROM mempool_ledger WHERE outref IN ${sql.in(outRefs)}`,
+        FROM mempool_ledger WHERE outref = ANY(${byteaArray(sql, outRefs)}::bytea[])`,
       keys,
     );
     // An output's ledger ids: its deposit's, else its pending producer's,
@@ -278,7 +279,7 @@ export const rebuildWorkingLedger = (input: {
     );
     for (let start = 0; start < dropped.length; start += 1_000)
       yield* sql`DELETE FROM mempool_ledger
-        WHERE outref IN ${sql.in(dropped.slice(start, start + 1_000))}`;
+        WHERE outref = ANY(${byteaArray(sql, dropped.slice(start, start + 1_000))}::bytea[])`;
     for (let start = 0; start < changed.length; start += 1_000)
       yield* sql`INSERT INTO mempool_ledger ${sql.insert(changed.slice(start, start + 1_000))}
         ON CONFLICT (outref) DO UPDATE SET tx_id = EXCLUDED.tx_id,
