@@ -1,12 +1,18 @@
-#[cfg(not(test))]
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::{cell::RefCell, collections::HashMap};
-
-#[global_allocator]
-static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
+#[cfg(not(test))]
+use std::sync::OnceLock;
+use std::{
+    cell::RefCell,
+    collections::{HashMap, VecDeque},
+    sync::{Arc, Condvar, Mutex},
+    thread,
+};
 
 #[cfg(not(test))]
-use napi::bindgen_prelude::{BigInt, BigInt64Array, Result as NapiResult, Uint8Array};
+use napi::{
+    bindgen_prelude::{BigInt, BigInt64Array, Result as NapiResult, Uint8Array},
+    Env, JsObject,
+};
 #[cfg(not(test))]
 use napi_derive::napi;
 use pallas_crypto::hash::{Hash, Hasher};
@@ -29,6 +35,118 @@ const SCRIPT_CACHE_MAX_SCRIPT_BYTES: usize = 256 * 1024;
 
 /// Ledger slippage: budget is checked every 200 CEK steps unless strict_budget is set.
 const LEDGER_SLIPPAGE: u32 = 200;
+
+/// Match the default main-thread stack size so deep Plutus Data / UPLC ASTs
+/// decode identically on async pool worker threads.
+const ASYNC_WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
+const MAX_ASYNC_POOL_THREADS: usize = 64;
+
+type EvalJob = Box<dyn FnOnce() + Send + 'static>;
+
+struct PoolQueue {
+    jobs: VecDeque<EvalJob>,
+    closed: bool,
+}
+
+struct EvalPool {
+    queue: Arc<(Mutex<PoolQueue>, Condvar)>,
+}
+
+impl EvalPool {
+    fn spawn(threads: usize) -> Result<Self, String> {
+        let queue = Arc::new((
+            Mutex::new(PoolQueue {
+                jobs: VecDeque::new(),
+                closed: false,
+            }),
+            Condvar::new(),
+        ));
+        let pool = Self { queue };
+        for index in 0..threads {
+            let shared = Arc::clone(&pool.queue);
+            thread::Builder::new()
+                .name(format!("midgard-uplc-{index}"))
+                .stack_size(ASYNC_WORKER_STACK_BYTES)
+                .spawn(move || loop {
+                    let job = {
+                        let (lock, cvar) = &*shared;
+                        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+                        while state.jobs.is_empty() && !state.closed {
+                            state = cvar.wait(state).unwrap_or_else(|e| e.into_inner());
+                        }
+                        match state.jobs.pop_front() {
+                            Some(job) => job,
+                            None => break,
+                        }
+                    };
+                    let _ = catch_unwind(AssertUnwindSafe(job));
+                })
+                .map_err(|e| format!("Failed to spawn UPLC worker thread {index}: {e}"))?;
+        }
+        Ok(pool)
+    }
+
+    fn execute(&self, job: EvalJob) {
+        let (lock, cvar) = &*self.queue;
+        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+        if !state.closed {
+            state.jobs.push_back(job);
+            cvar.notify_one();
+        }
+    }
+}
+
+impl Drop for EvalPool {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.queue;
+        let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+        state.closed = true;
+        cvar.notify_all();
+    }
+}
+
+fn resolve_async_pool_threads(
+    configured: Option<&str>,
+    available_cpus: usize,
+) -> Result<usize, String> {
+    if let Some(raw) = configured.map(str::trim).filter(|s| !s.is_empty()) {
+        let parsed = raw
+            .parse::<usize>()
+            .map_err(|_| format!("MIDGARD_UPLC_NATIVE_THREADS must be an integer between 1 and {MAX_ASYNC_POOL_THREADS}"))?;
+        if parsed == 0 || parsed > MAX_ASYNC_POOL_THREADS {
+            return Err(format!(
+                "MIDGARD_UPLC_NATIVE_THREADS must be between 1 and {MAX_ASYNC_POOL_THREADS}"
+            ));
+        }
+        return Ok(parsed);
+    }
+    Ok(available_cpus.saturating_sub(2).clamp(1, 32))
+}
+
+#[cfg(not(test))]
+static EVAL_POOL: OnceLock<EvalPool> = OnceLock::new();
+
+#[cfg(not(test))]
+static EVAL_POOL_INIT: Mutex<()> = Mutex::new(());
+
+#[cfg(not(test))]
+fn eval_pool() -> Result<&'static EvalPool, String> {
+    if let Some(pool) = EVAL_POOL.get() {
+        return Ok(pool);
+    }
+    let _guard = EVAL_POOL_INIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(pool) = EVAL_POOL.get() {
+        return Ok(pool);
+    }
+    let configured = std::env::var("MIDGARD_UPLC_NATIVE_THREADS").ok();
+    let cpus = thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(4);
+    let threads = resolve_async_pool_threads(configured.as_deref(), cpus)?;
+    let pool = EvalPool::spawn(threads)?;
+    let _ = EVAL_POOL.set(pool);
+    Ok(EVAL_POOL.get().expect("EVAL_POOL initialized under lock"))
+}
 
 /// The program succeeded.
 pub const EVAL_OK: u32 = 0;
@@ -224,12 +342,41 @@ fn eval_program_core<B: AsRef<[u8]>>(
 }
 
 #[cfg(not(test))]
+impl From<CoreEvalResult> for EvalProgramResult {
+    fn from(outcome: CoreEvalResult) -> Self {
+        Self {
+            ok: outcome.ok,
+            cpu: BigInt::from(outcome.cpu),
+            mem: BigInt::from(outcome.mem),
+            error_kind: outcome.error_kind,
+            logs: outcome.logs,
+        }
+    }
+}
+
+#[cfg(not(test))]
 fn bigint_to_u64(value: BigInt, label: &str) -> Result<u64, String> {
     let (sign_bit, u64_val, lossless) = value.get_u64();
     if sign_bit || !lossless {
         return Err(format!("{label} budget out of range"));
     }
     Ok(u64_val)
+}
+
+#[cfg(not(test))]
+fn parse_eval_scalars(
+    language: u32,
+    protocol_major_version: u32,
+    budget_cpu: BigInt,
+    budget_mem: BigInt,
+) -> NapiResult<(u8, u16, u64, u64)> {
+    let lang_u8 = u8::try_from(language)
+        .map_err(|_| napi::Error::from_reason(format!("Unsupported Plutus version {language}")))?;
+    let pv_u16 = u16::try_from(protocol_major_version)
+        .map_err(|_| napi::Error::from_reason("Unsupported protocol major version"))?;
+    let cpu_u64 = bigint_to_u64(budget_cpu, "CPU").map_err(napi::Error::from_reason)?;
+    let mem_u64 = bigint_to_u64(budget_mem, "Memory").map_err(napi::Error::from_reason)?;
+    Ok((lang_u8, pv_u16, cpu_u64, mem_u64))
 }
 
 #[cfg(not(test))]
@@ -245,12 +392,8 @@ pub fn eval_program_raw(
     budget_mem: BigInt,
     strict_budget: bool,
 ) -> NapiResult<EvalProgramResult> {
-    let lang_u8 = u8::try_from(language)
-        .map_err(|_| napi::Error::from_reason(format!("Unsupported Plutus version {language}")))?;
-    let pv_u16 = u16::try_from(protocol_major_version)
-        .map_err(|_| napi::Error::from_reason("Unsupported protocol major version"))?;
-    let cpu_u64 = bigint_to_u64(budget_cpu, "CPU").map_err(napi::Error::from_reason)?;
-    let mem_u64 = bigint_to_u64(budget_mem, "Memory").map_err(napi::Error::from_reason)?;
+    let (lang_u8, pv_u16, cpu_u64, mem_u64) =
+        parse_eval_scalars(language, protocol_major_version, budget_cpu, budget_mem)?;
 
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         eval_program_core(
@@ -267,13 +410,57 @@ pub fn eval_program_raw(
     .map_err(|_| napi::Error::from_reason("UPLC native evaluator panicked"))?
     .map_err(napi::Error::from_reason)?;
 
-    Ok(EvalProgramResult {
-        ok: outcome.ok,
-        cpu: BigInt::from(outcome.cpu),
-        mem: BigInt::from(outcome.mem),
-        error_kind: outcome.error_kind,
-        logs: outcome.logs,
-    })
+    Ok(EvalProgramResult::from(outcome))
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "eval_program_raw_async")]
+#[allow(clippy::too_many_arguments)]
+pub fn eval_program_raw_async(
+    env: Env,
+    program_flat: Uint8Array,
+    args_cbor: Vec<Uint8Array>,
+    language: u32,
+    protocol_major_version: u32,
+    cost_model: BigInt64Array,
+    budget_cpu: BigInt,
+    budget_mem: BigInt,
+    strict_budget: bool,
+) -> NapiResult<JsObject> {
+    let (lang_u8, pv_u16, cpu_u64, mem_u64) =
+        parse_eval_scalars(language, protocol_major_version, budget_cpu, budget_mem)?;
+    let pool = eval_pool().map_err(napi::Error::from_reason)?;
+
+    let program_flat = program_flat.to_vec();
+    let args_cbor: Vec<Vec<u8>> = args_cbor.iter().map(|arg| arg.to_vec()).collect();
+    let cost_model = cost_model.to_vec();
+
+    let (deferred, promise) = env.create_deferred::<EvalProgramResult, _>()?;
+    pool.execute(Box::new(move || {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            eval_program_core(
+                &program_flat,
+                &args_cbor,
+                lang_u8,
+                pv_u16,
+                &cost_model,
+                cpu_u64,
+                mem_u64,
+                strict_budget,
+            )
+        }))
+        .map_err(|_| napi::Error::from_reason("UPLC native evaluator panicked"))
+        .and_then(|res| {
+            res.map(EvalProgramResult::from)
+                .map_err(napi::Error::from_reason)
+        });
+        match outcome {
+            Ok(result) => deferred.resolve(|_| Ok(result)),
+            Err(err) => deferred.reject(err),
+        }
+    }));
+
+    Ok(promise)
 }
 
 /// Exact same self-test vector set as `@lucid-evolution/uplc@0.5.3` so
@@ -526,5 +713,62 @@ mod tests {
         )
         .unwrap();
         assert_eq!(res.error_kind, EVAL_OK);
+    }
+
+    #[test]
+    fn async_pool_scales_and_executes_concurrently_with_deep_data() {
+        assert_eq!(resolve_async_pool_threads(None, 16).unwrap(), 14);
+        assert_eq!(resolve_async_pool_threads(None, 2).unwrap(), 1);
+        assert_eq!(resolve_async_pool_threads(None, 64).unwrap(), 32);
+        assert_eq!(resolve_async_pool_threads(Some("6"), 16).unwrap(), 6);
+        assert!(resolve_async_pool_threads(Some("0"), 16).is_err());
+        assert!(resolve_async_pool_threads(Some("65"), 16).is_err());
+        assert!(resolve_async_pool_threads(Some("abc"), 16).is_err());
+
+        let pool = EvalPool::spawn(2).unwrap();
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let costs = Arc::new(v3_default_params());
+        let prog = Arc::new(flat("(program 1.1.0 (lam ctx (con unit ())))"));
+        let deep = Arc::new(hex::decode("81".repeat(100_000) + "00").unwrap());
+
+        for _ in 0..2 {
+            let barrier = Arc::clone(&barrier);
+            let tx = tx.clone();
+            let costs = Arc::clone(&costs);
+            let prog = Arc::clone(&prog);
+            let deep = Arc::clone(&deep);
+            pool.execute(Box::new(move || {
+                // Both jobs must reach the barrier concurrently, proving 2 OS threads run in parallel.
+                barrier.wait();
+                let res = eval_program_core(
+                    &prog,
+                    &[&deep[..]],
+                    3,
+                    VAN_ROSSEM_PROTOCOL_VERSION,
+                    &costs,
+                    BUDGET.0,
+                    BUDGET.1,
+                    false,
+                )
+                .unwrap();
+                tx.send(res).unwrap();
+            }));
+        }
+
+        let first = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let second = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert_eq!(first.error_kind, EVAL_OK);
+        assert_eq!(second, first);
+
+        // A panicking job must not kill its worker thread.
+        pool.execute(Box::new(|| panic!("injected worker panic")));
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        pool.execute(Box::new(move || {
+            done_tx.send(true).unwrap();
+        }));
+        assert!(done_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap());
     }
 }

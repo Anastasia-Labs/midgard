@@ -5,9 +5,11 @@
  * runs from the backlog lane, earliest deadline first; the sweep alarms
  * while every entry due by a deadline can still be served.
  */
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { type ImportCheckAlarm } from "../src/import-check/alarms.js";
+import { type ImportCheckEvaluator } from "../src/import-check/evaluator.js";
 import { DEFAULT_IMPORT_CHECK_CONFIG } from "../src/services/config.import-check.js";
 import {
   blockOf,
@@ -213,6 +215,33 @@ describe("import checker backlog lane", () => {
     expect(await check.sweep(t0)).toEqual([]);
     // All of them are still served before the deadline.
     expect(await check.backlog(t0)).toEqual([]);
+    expect(await entries()).toEqual([]);
+  }, 60_000);
+
+  it("checks pending block entries concurrently when importConcurrency > 1", async () => {
+    await landBlock(accepts(4));
+    let active = 0;
+    let peak = 0;
+    const concurrentEvaluator: ImportCheckEvaluator = {
+      backlogShare: 1,
+      importConcurrency: 4,
+      evaluate: () =>
+        Effect.promise(async () => {
+          active += 1;
+          peak = Math.max(peak, active);
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          active -= 1;
+          return {
+            kind: "evaluated" as const,
+            result: {
+              kind: "accepted" as const,
+              budget: { cpu: 1n, memory: 1n },
+            },
+          };
+        }),
+    };
+    expect(await checker(concurrentEvaluator).importPass()).toEqual([]);
+    expect(peak).toBeGreaterThan(1);
     expect(await entries()).toEqual([]);
   }, 60_000);
 });

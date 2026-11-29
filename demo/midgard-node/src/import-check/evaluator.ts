@@ -54,6 +54,8 @@ export type ImportCheckEvaluator = Readonly<{
   ) => Effect.Effect<ImportCheckOutcome>;
   /** The workers reserved for the backlog lane; 0 when none is. */
   backlogShare: number;
+  /** Maximum concurrent evaluations the import pass should dispatch. Defaults to 1. */
+  importConcurrency?: number;
 }>;
 
 /**
@@ -64,12 +66,13 @@ export const poolImportCheckEvaluator = (
   pool: Pick<
     ValidationPoolService,
     "evaluateImportCheck" | "importCheckBacklogShare"
-  >,
+  > & { readonly poolSize?: number },
 ): ImportCheckEvaluator | undefined => {
   const evaluateImportCheck = pool.evaluateImportCheck;
   if (evaluateImportCheck === undefined) return undefined;
   return {
     backlogShare: pool.importCheckBacklogShare ?? 0,
+    importConcurrency: Math.max(1, (pool.poolSize ?? 1) - 1),
     evaluate: (run, options) =>
       evaluateImportCheck(run, options).pipe(
         Effect.map((result): ImportCheckOutcome => {

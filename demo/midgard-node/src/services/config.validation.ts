@@ -2,7 +2,10 @@ import { availableParallelism } from "node:os";
 
 import { Config, Option } from "effect";
 
-import { importCheckConfig } from "./config.import-check.js";
+import {
+  rawImportCheckConfig,
+  resolveImportCheckBacklogWorkers,
+} from "./config.import-check.js";
 import {
   integerConfig,
   nonNegativeSafeIntegerConfig,
@@ -107,7 +110,7 @@ export const validationConfig = Config.all({
   MIN_FEE_A: feeCoefficient("MIN_FEE_A"),
   MIN_FEE_B: feeCoefficient("MIN_FEE_B"),
   /** The import checker's kill and per-block cap (`config.import-check.ts`). */
-  IMPORT_CHECK: importCheckConfig,
+  IMPORT_CHECK: rawImportCheckConfig,
 }).pipe(
   Config.mapAttempt((settings) => {
     if (settings.VALIDATION_MIN_BATCH > settings.VALIDATION_BATCH_HARD_CAP) {
@@ -137,6 +140,13 @@ export const validationConfig = Config.all({
         Option.getOrUndefined(settings.VALIDATION_G4_BUCKET_CONCURRENCY),
         settings.VALIDATION_WORKER_POOL_SIZE,
       ),
+      IMPORT_CHECK: {
+        ...settings.IMPORT_CHECK,
+        backlogWorkers: resolveImportCheckBacklogWorkers(
+          Option.getOrUndefined(settings.IMPORT_CHECK.backlogWorkers),
+          settings.VALIDATION_WORKER_POOL_SIZE,
+        ),
+      },
     };
   }),
 );

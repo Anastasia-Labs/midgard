@@ -48,6 +48,7 @@
  * With no evaluator (the validation pool is disabled) nothing is run, and
  * entries leave the set only by deadline or block removal.
  */
+import { adaptiveScriptConcurrency } from "@al-ft/midgard-validation/phase-b";
 import { Clock, Effect } from "effect";
 
 import {
@@ -169,12 +170,17 @@ const raiseMissed = (
     });
   });
 
+type EntryRunOptions = Readonly<{
+  lane: ImportCheckLane;
+  startBy?: number;
+  scriptConcurrency: number;
+}>;
+
 const runEntry = (
   input: ImportCheckPassInput,
   evaluator: ImportCheckEvaluator,
   entry: ImportCheckEntry,
-  lane: ImportCheckLane,
-  startBy: number | undefined,
+  opts: EntryRunOptions,
 ) =>
   Effect.gen(function* () {
     const material = yield* retrieveCheckMaterial(entry, importCheckOutRefs);
@@ -186,16 +192,18 @@ const runEntry = (
         Effect.gen(function* () {
           const options = {
             killMs: importCheckKillMs(run, input.config),
-            lane,
-            ...(startBy === undefined ? {} : { startBy }),
+            lane: opts.lane,
+            ...(opts.startBy === undefined ? {} : { startBy: opts.startBy }),
           };
           const first = yield* evaluator.evaluate(run, {
             ...options,
             fresh: false,
           });
-          if (first.kind !== "fault") return first;
-          return yield* evaluator.evaluate(run, { ...options, fresh: true });
+          return first.kind !== "fault"
+            ? first
+            : yield* evaluator.evaluate(run, { ...options, fresh: true });
         }),
+      opts.scriptConcurrency,
     );
     if (verdict.kind === "cancelled") return "cancelled" as const;
     if (verdict.kind === "timeout") {
@@ -240,14 +248,13 @@ const checkEntry = (
   input: ImportCheckPassInput,
   evaluator: ImportCheckEvaluator,
   entry: ImportCheckEntry,
-  lane: ImportCheckLane,
-  startBy?: number,
+  opts: EntryRunOptions,
 ) =>
   Effect.suspend(() => {
     const key = keyOf(entry);
     if (input.runs.inFlight.has(key)) return Effect.succeed("busy" as const);
     input.runs.inFlight.set(key, entry);
-    return runEntry(input, evaluator, entry, lane, startBy).pipe(
+    return runEntry(input, evaluator, entry, opts).pipe(
       Effect.ensuring(Effect.sync(() => input.runs.inFlight.delete(key))),
     );
   });
@@ -263,6 +270,7 @@ const checkBlock = (
 ) =>
   Effect.gen(function* () {
     const capEnd = (yield* Clock.currentTimeMillis) + input.config.blockCapMs;
+    const concurrency = Math.max(1, evaluator.importConcurrency ?? 1);
     let capped = false;
     let progressed = true;
     while (!capped && progressed) {
@@ -273,25 +281,33 @@ const checkBlock = (
         excluding: inFlight(input),
       });
       progressed = false;
-      for (const entry of page) {
-        capped = (yield* Clock.currentTimeMillis) >= capEnd;
-        if (capped) break;
-        if (yield* runsCachedScript(input.cache, entry)) {
-          yield* setCheckState(entry, "cache_skipped");
-          progressed = true;
-          continue;
-        }
-        const result = yield* checkEntry(
-          input,
-          evaluator,
-          entry,
-          "import",
-          capEnd,
-        );
-        capped = result === "cancelled";
-        if (capped) break;
-        progressed ||= result === "done" || result === "deferred";
-      }
+      const scriptConcurrency = adaptiveScriptConcurrency(
+        concurrency,
+        page.length,
+      );
+      yield* Effect.forEach(
+        page,
+        (entry) =>
+          Effect.gen(function* () {
+            if (capped || (yield* Clock.currentTimeMillis) >= capEnd) {
+              capped = true;
+              return;
+            }
+            if (yield* runsCachedScript(input.cache, entry)) {
+              yield* setCheckState(entry, "cache_skipped");
+              progressed = true;
+              return;
+            }
+            const res = yield* checkEntry(input, evaluator, entry, {
+              lane: "import",
+              startBy: capEnd,
+              scriptConcurrency,
+            });
+            if (res === "cancelled") capped = true;
+            else if (res === "done" || res === "deferred") progressed = true;
+          }),
+        { concurrency, discard: true },
+      );
     }
     if (!capped) return;
     const skipped = yield* skipPendingChecks(headerHash, inFlight(input));
@@ -342,10 +358,15 @@ export const runBacklogPass = (input: ImportCheckPassInput) =>
             limit: share,
             retryDueByMs: now,
           });
+    const scriptConcurrency = adaptiveScriptConcurrency(share, entries.length);
     yield* Effect.forEach(
       entries,
       (entry) =>
-        checkEntry(input, evaluator, entry, "backlog", entry.deadlineMs),
+        checkEntry(input, evaluator, entry, {
+          lane: "backlog",
+          startBy: entry.deadlineMs,
+          scriptConcurrency,
+        }),
       { concurrency: share, discard: true },
     );
     return entries.length;

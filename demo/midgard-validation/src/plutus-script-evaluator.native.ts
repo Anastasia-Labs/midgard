@@ -5,7 +5,10 @@ import { fileURLToPath } from "node:url";
 
 import { MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION } from "./cek-builtin.pinned-evaluator.js";
 import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability-error.js";
-import type { MidgardUplcEvalProgram } from "./plutus-script-evaluator.js";
+import type {
+  MidgardUplcEvalProgram,
+  MidgardUplcEvalProgramAsync,
+} from "./plutus-script-evaluator.js";
 
 /**
  * Exact `uplc_build_info().semanticsDigest` of the owner-approved PV11
@@ -16,7 +19,13 @@ export const PINNED_UPLC_SEMANTICS_DIGEST =
 
 type NativeUplcAddon = {
   readonly eval_program_raw?: unknown;
+  readonly eval_program_raw_async?: unknown;
   readonly uplc_build_info?: unknown;
+};
+
+type VerifiedNativeUplcAddon = {
+  readonly sync: MidgardUplcEvalProgram;
+  readonly async?: MidgardUplcEvalProgramAsync;
 };
 
 type UplcBuildInfo = {
@@ -26,9 +35,9 @@ type UplcBuildInfo = {
   readonly selfTest?: unknown;
 };
 
-const loadedByPath = new Map<string, MidgardUplcEvalProgram>();
+const loadedByPath = new Map<string, VerifiedNativeUplcAddon>();
 const UNLOADED = Symbol("unloaded");
-let cachedDefaultAddon: MidgardUplcEvalProgram | undefined | typeof UNLOADED =
+let cachedDefaultAddon: VerifiedNativeUplcAddon | undefined | typeof UNLOADED =
   UNLOADED;
 
 // Supports both ESM (`import.meta.url`) and CJS (`__filename` from tsup `--format cjs`).
@@ -56,7 +65,7 @@ const DEFAULT_ADDON_CANDIDATES: readonly string[] = [
 const verifyAddon = (
   addonPath: string,
   addon: NativeUplcAddon,
-): MidgardUplcEvalProgram => {
+): VerifiedNativeUplcAddon => {
   if (
     typeof addon.eval_program_raw !== "function" ||
     typeof addon.uplc_build_info !== "function"
@@ -82,10 +91,15 @@ const verifyAddon = (
       `Native UPLC addon at ${addonPath} failed PV11 semantics verification (digest=${String(info.semanticsDigest)}, selfTest=${JSON.stringify(info.selfTest)})`,
     );
   }
-  return addon.eval_program_raw as MidgardUplcEvalProgram;
+  return {
+    sync: addon.eval_program_raw as MidgardUplcEvalProgram,
+    ...(typeof addon.eval_program_raw_async === "function"
+      ? { async: addon.eval_program_raw_async as MidgardUplcEvalProgramAsync }
+      : {}),
+  };
 };
 
-const loadAddonAt = (addonPath: string): MidgardUplcEvalProgram => {
+const loadAddonAt = (addonPath: string): VerifiedNativeUplcAddon => {
   const cached = loadedByPath.get(addonPath);
   if (cached !== undefined) return cached;
   let loaded: unknown;
@@ -108,15 +122,7 @@ const loadAddonAt = (addonPath: string): MidgardUplcEvalProgram => {
   return evaluator;
 };
 
-/**
- * Loads the verified native Rust N-API evaluator if present, or returns
- * `undefined` when no native binary is installed on this host. A present binary
- * that fails to load or disagrees with the pinned PV11 semantics digest throws
- * `MidgardUplcCapabilityError` (fail closed).
- */
-export const tryLoadNativeUplcEvaluator = ():
-  | MidgardUplcEvalProgram
-  | undefined => {
+const tryLoadVerifiedNativeAddon = (): VerifiedNativeUplcAddon | undefined => {
   const explicitPath = process.env.MIDGARD_UPLC_NATIVE_PATH?.trim();
   if (explicitPath !== undefined && explicitPath.length > 0) {
     if (!existsSync(explicitPath)) {
@@ -138,25 +144,49 @@ export const tryLoadNativeUplcEvaluator = ():
 };
 
 /**
- * Resolves the active `eval_program_raw` backend according to
- * `MIDGARD_UPLC_EVALUATOR` (`"auto"` default, `"native"`, or `"wasm"`).
+ * Loads the verified native Rust N-API evaluator if present, or returns
+ * `undefined` when no native binary is installed on this host. A present binary
+ * that fails to load or disagrees with the pinned PV11 semantics digest throws
+ * `MidgardUplcCapabilityError` (fail closed).
  */
-export const resolveUplcProgramEvaluator = (
-  wasmFallback: () => MidgardUplcEvalProgram,
-): MidgardUplcEvalProgram => {
+export const tryLoadNativeUplcEvaluator = ():
+  | MidgardUplcEvalProgram
+  | undefined => tryLoadVerifiedNativeAddon()?.sync;
+
+const resolveConfiguredNativeAddon = ():
+  | VerifiedNativeUplcAddon
+  | undefined => {
   const mode = process.env.MIDGARD_UPLC_EVALUATOR?.trim() ?? "auto";
-  if (mode === "wasm") return wasmFallback();
+  if (mode === "wasm") return undefined;
   if (mode !== "auto" && mode !== "native") {
     throw new MidgardUplcCapabilityError(
       `Unsupported MIDGARD_UPLC_EVALUATOR=${mode}; expected auto, native, or wasm`,
     );
   }
-  const native = tryLoadNativeUplcEvaluator();
-  if (native !== undefined) return native;
+  const addon = tryLoadVerifiedNativeAddon();
+  if (addon !== undefined) return addon;
   if (mode === "native") {
     throw new MidgardUplcCapabilityError(
       "MIDGARD_UPLC_EVALUATOR=native requires the compiled midgard-uplc-evaluator.node addon",
     );
   }
-  return wasmFallback();
+  return undefined;
 };
+
+/**
+ * Returns the verified native Rust N-API off-thread async evaluator when
+ * available under the active `MIDGARD_UPLC_EVALUATOR` mode, or `undefined`
+ * when running in WASM mode or when no native async binary is present.
+ */
+export const resolveNativeUplcAsyncEvaluator = ():
+  | MidgardUplcEvalProgramAsync
+  | undefined => resolveConfiguredNativeAddon()?.async;
+
+/**
+ * Resolves the active `eval_program_raw` backend according to
+ * `MIDGARD_UPLC_EVALUATOR` (`"auto"` default, `"native"`, or `"wasm"`).
+ */
+export const resolveUplcProgramEvaluator = (
+  wasmFallback: () => MidgardUplcEvalProgram,
+): MidgardUplcEvalProgram =>
+  resolveConfiguredNativeAddon()?.sync ?? wasmFallback();

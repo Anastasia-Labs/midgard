@@ -19,7 +19,11 @@ import {
   ValidationTraceStopped,
   type ValidationVerdictEvent,
 } from "@al-ft/midgard-validation";
-import type { UTxOStatePatch } from "@al-ft/midgard-validation/phase-b";
+import {
+  evaluateMidgardCekVerdictAsync,
+  resolveReplayConcurrency,
+  type UTxOStatePatch,
+} from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -183,6 +187,7 @@ export const plutusReplayInput = async ({
 /** The verdict replay of a replay input's event: no trace is built. */
 export const replayPlutusVerdict = async (
   input: ValidationMachineReplayInput,
+  options?: { readonly bucketConcurrency?: number },
 ): Promise<ValidationVerdictEvent> =>
   await Effect.runPromise(
     replayValidationVerdictEvent({
@@ -196,6 +201,9 @@ export const replayPlutusVerdict = async (
       blockSlot: input.blockSlot,
       l1SlotConfig: input.l1SlotConfig,
       sourceKind: "normal",
+      evaluateScriptRun: evaluateMidgardCekVerdictAsync,
+      bucketConcurrency:
+        options?.bucketConcurrency ?? resolveReplayConcurrency(),
     }),
   );
 
@@ -205,6 +213,34 @@ export type PlutusExecutionReplay =
   /** The verdict replay found a failed script run, but the trace replay
    * deterministically did not reproduce it. No claim is built on it. */
   | { readonly kind: "trace_disagrees"; readonly detail: string };
+
+/**
+ * Builds the single-threaded proof-mode validation trace for a transaction
+ * whose verdict replay already failed with `PlutusExecutionFailed`.
+ */
+export const commitPlutusFailureTrace = async (
+  input: ValidationMachineReplayInput,
+): Promise<PlutusExecutionReplay> => {
+  const committed = await Effect.runPromise(
+    Effect.either(commitValidationTraceV1(input)),
+  );
+  if (committed._tag === "Left") {
+    const stop = committed.left;
+    if (
+      (stop instanceof ValidationTraceStopped &&
+        stop.reason === "disagreement") ||
+      stop instanceof DirectValidationTraceUnavailable
+    )
+      return { kind: "trace_disagrees", detail: stop.message };
+    throw stop;
+  }
+  if (committed.right.descriptor.verdict !== "rejected")
+    return {
+      kind: "trace_disagrees",
+      detail: "the trace replay did not end Rejected",
+    };
+  return { kind: "fails", stepCount: committed.right.descriptor.stepCount };
+};
 
 /**
  * Replays `event` by verdict first and builds the trace only for a failed
@@ -239,23 +275,5 @@ export const replayPlutusExecution = async ({
     verdict.rejection?.subject?.arm !== "PlutusExecutionFailed"
   )
     return { kind: "no_failure" };
-  const committed = await Effect.runPromise(
-    Effect.either(commitValidationTraceV1(input)),
-  );
-  if (committed._tag === "Left") {
-    const stop = committed.left;
-    if (
-      (stop instanceof ValidationTraceStopped &&
-        stop.reason === "disagreement") ||
-      stop instanceof DirectValidationTraceUnavailable
-    )
-      return { kind: "trace_disagrees", detail: stop.message };
-    throw stop;
-  }
-  if (committed.right.descriptor.verdict !== "rejected")
-    return {
-      kind: "trace_disagrees",
-      detail: "the trace replay did not end Rejected",
-    };
-  return { kind: "fails", stepCount: committed.right.descriptor.stepCount };
+  return await commitPlutusFailureTrace(input);
 };

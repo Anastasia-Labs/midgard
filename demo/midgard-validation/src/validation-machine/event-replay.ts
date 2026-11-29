@@ -3,8 +3,6 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   findLedgerSignatureVerifierUnavailable,
   isMidgardConsensusProfile,
-  ledgerEd25519SignatureReady,
-  ledgerSignatureVerifierUnavailable,
   MIDGARD_CONSENSUS_PROFILE,
   type MidgardConsensusProfile,
 } from "@al-ft/midgard-core";
@@ -15,6 +13,7 @@ import {
 } from "@al-ft/midgard-core/l1-slot-config";
 import { Cause, Effect } from "effect";
 
+import { awaitLedgerEd25519SignatureReady } from "../ledger-ed25519-ready.js";
 import { validatePhaseASingle } from "../phase-a.js";
 import {
   runPhaseBValidationWithPatch,
@@ -67,6 +66,11 @@ export type ValidationVerdictEventInput = Readonly<{
    * `committedScriptRun`.
    */
   evaluateScriptRun?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
+  /**
+   * Concurrency bound for intra-transaction script evaluation when
+   * `evaluateScriptRun` is provided. Defaults to `1`.
+   */
+  bucketConcurrency?: number;
 }>;
 
 export type ValidationVerdictEvent = Readonly<{
@@ -89,10 +93,7 @@ export const replayValidationVerdictEvent = (
   input: ValidationVerdictEventInput,
 ): Effect.Effect<ValidationVerdictEvent, Error> =>
   Effect.gen(function* () {
-    yield* Effect.tryPromise({
-      try: () => ledgerEd25519SignatureReady(),
-      catch: ledgerSignatureVerifierUnavailable,
-    });
+    yield* awaitLedgerEd25519SignatureReady;
     const snapshot = yield* Effect.try(() => {
       if (!isMidgardConsensusProfile(input.consensusProfile)) {
         throw new Error("event replay requires the compiled consensus profile");
@@ -177,7 +178,7 @@ export const replayValidationVerdictEvent = (
       {
         nowCardanoSlotNo: input.blockSlot,
         l1SlotConfig: snapshot.l1SlotConfig,
-        bucketConcurrency: 1,
+        bucketConcurrency: input.bucketConcurrency ?? 1,
         enforceScriptBudget: true,
         ...(input.cekExecutionMode === undefined
           ? {}

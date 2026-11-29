@@ -13,7 +13,6 @@ crate-type = ["cdylib"]
 # builtins, 350-entry PlutusV3 cost model, Flat decoding, and ex-units budgets.
 uplc = { git = "https://github.com/colll78/aiken.git", rev = "2b206fb3e5361648ccc6904f32854a8c7d5df140" }
 hex = "0.4"
-mimalloc = { version = "0.1", default-features = false }
 napi = { version = "2", default-features = false, features = ["napi8"] }
 napi-derive = "2"
 pallas-crypto = "0.35.0"

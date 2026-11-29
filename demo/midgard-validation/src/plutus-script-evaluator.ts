@@ -10,7 +10,10 @@ import { MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION } from "./cek-builtin.pinned-eval
 import { storedFlatProgramBytes } from "./cek-program.unwrap-canonical-cbor-byte-string.js";
 import { type MidgardCekScriptRun } from "./phase-b/cek-evaluation.js";
 import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability-error.js";
-import { resolveUplcProgramEvaluator } from "./plutus-script-evaluator.native.js";
+import {
+  resolveNativeUplcAsyncEvaluator,
+  resolveUplcProgramEvaluator,
+} from "./plutus-script-evaluator.native.js";
 import type {
   ScriptDecodePhase2Class,
   ScriptDecodeRecord,
@@ -36,6 +39,16 @@ export type MidgardUplcEvalProgram = (
   budgetMemory: bigint,
   strictBudget: boolean,
 ) => MidgardUplcEvalProgramResult;
+export type MidgardUplcEvalProgramAsync = (
+  programFlat: Uint8Array,
+  argsCbor: Uint8Array[],
+  language: number,
+  protocolMajorVersion: number,
+  costModel: BigInt64Array,
+  budgetCpu: bigint,
+  budgetMemory: bigint,
+  strictBudget: boolean,
+) => Promise<MidgardUplcEvalProgramResult>;
 
 const PLUTUS_V3_CACHE_TAG = Uint8Array.of(3);
 const MIDGARD_V1_CACHE_TAG = Uint8Array.of(128);
@@ -111,67 +124,141 @@ export const storedMidgardPlutusScriptPhase2Class = (
   run: MidgardCekScriptRun,
 ): ScriptDecodePhase2Class => storedFlat(run).record.phase2Class;
 
+const wrapCapabilityError = (cause: unknown): never => {
+  if (cause instanceof MidgardUplcCapabilityError) throw cause;
+  throw new MidgardUplcCapabilityError(
+    "UPLC script evaluation is unavailable",
+    { cause },
+  );
+};
+
+const prepareStoredScriptEvaluation = (
+  run: MidgardCekScriptRun,
+):
+  | { readonly kind: "invalid"; readonly result: LocalScriptEvalResult }
+  | {
+      readonly kind: "ready";
+      readonly flatBytes: Buffer;
+      readonly budget: { readonly cpu: bigint; readonly memory: bigint };
+    } => {
+  const decoded = storedFlat(run);
+  if (decoded.record.phase2Class !== 0) {
+    return {
+      kind: "invalid",
+      result: {
+        kind: "script_invalid",
+        detail: `UPLC PV11 phase-two class ${decoded.record.phase2Class}`,
+      },
+    };
+  }
+  if (CANONICAL_COST_MODEL_I64.length !== 350) {
+    throw new MidgardUplcCapabilityError(
+      "PV11 requires the owner-approved 350-entry PlutusV3 cost model",
+    );
+  }
+  return {
+    kind: "ready",
+    flatBytes: decoded.flatBytes,
+    budget: run.executionBudget ?? DEFAULT_EXECUTION_BUDGET,
+  };
+};
+
+const toLocalScriptEvalResult = (
+  result: MidgardUplcEvalProgramResult,
+): LocalScriptEvalResult => {
+  try {
+    if (
+      typeof result.ok !== "boolean" ||
+      typeof result.cpu !== "bigint" ||
+      typeof result.mem !== "bigint" ||
+      result.cpu < 0n ||
+      result.mem < 0n ||
+      !Number.isInteger(result.error_kind) ||
+      ![0, 1, 2, 3].includes(result.error_kind) ||
+      result.ok !== (result.error_kind === 0) ||
+      !Array.isArray(result.logs) ||
+      !result.logs.every((entry) => typeof entry === "string")
+    ) {
+      throw new TypeError(
+        "UPLC evaluator returned an invalid execution result",
+      );
+    }
+    return result.ok
+      ? { kind: "accepted", budget: { cpu: result.cpu, memory: result.mem } }
+      : {
+          kind: "script_invalid",
+          detail: `UPLC PV11 execution failed (${result.error_kind}): ${result.logs.join("; ")}`,
+        };
+  } finally {
+    result.free?.();
+  }
+};
+
+const invokeUplcEvaluator = <R>(
+  evaluate: (
+    programFlat: Uint8Array,
+    argsCbor: Uint8Array[],
+    language: number,
+    protocolMajorVersion: number,
+    costModel: BigInt64Array,
+    budgetCpu: bigint,
+    budgetMemory: bigint,
+    strictBudget: boolean,
+  ) => R,
+  prepared: Extract<
+    ReturnType<typeof prepareStoredScriptEvaluation>,
+    { readonly kind: "ready" }
+  >,
+  contextCbor: Uint8Array,
+): R =>
+  evaluate(
+    prepared.flatBytes,
+    [contextCbor],
+    3,
+    MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION,
+    CANONICAL_COST_MODEL_I64,
+    prepared.budget.cpu,
+    prepared.budget.memory,
+    false,
+  );
+
 /** Runs carried Flat directly with Cardano PV11 ledger budget semantics. */
 export const evaluateStoredMidgardPlutusScript = (
   run: MidgardCekScriptRun,
 ): LocalScriptEvalResult => {
   try {
-    const decoded = storedFlat(run);
-    if (decoded.record.phase2Class !== 0)
-      return {
-        kind: "script_invalid",
-        detail: `UPLC PV11 phase-two class ${decoded.record.phase2Class}`,
-      };
-    if (CANONICAL_COST_MODEL_I64.length !== 350) {
-      throw new MidgardUplcCapabilityError(
-        "PV11 requires the owner-approved 350-entry PlutusV3 cost model",
-      );
-    }
+    const prepared = prepareStoredScriptEvaluation(run);
+    if (prepared.kind === "invalid") return prepared.result;
     const evaluate = resolveUplcProgramEvaluator(wasmProgramEvaluator);
-    const budget = run.executionBudget ?? DEFAULT_EXECUTION_BUDGET;
-    const result = evaluate(
-      decoded.flatBytes,
-      [run.contextCbor],
-      3,
-      MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION,
-      CANONICAL_COST_MODEL_I64,
-      budget.cpu,
-      budget.memory,
-      false,
+    return toLocalScriptEvalResult(
+      invokeUplcEvaluator(evaluate, prepared, run.contextCbor),
     );
-    try {
-      if (
-        typeof result.ok !== "boolean" ||
-        typeof result.cpu !== "bigint" ||
-        typeof result.mem !== "bigint" ||
-        result.cpu < 0n ||
-        result.mem < 0n ||
-        !Number.isInteger(result.error_kind) ||
-        ![0, 1, 2, 3].includes(result.error_kind) ||
-        result.ok !== (result.error_kind === 0) ||
-        !Array.isArray(result.logs) ||
-        !result.logs.every((entry) => typeof entry === "string")
-      ) {
-        throw new TypeError(
-          "UPLC evaluator returned an invalid execution result",
-        );
-      }
-      return result.ok
-        ? { kind: "accepted", budget: { cpu: result.cpu, memory: result.mem } }
-        : {
-            kind: "script_invalid",
-            detail: `UPLC PV11 execution failed (${result.error_kind}): ${result.logs.join("; ")}`,
-          };
-    } finally {
-      result.free?.();
-    }
   } catch (cause) {
-    if (cause instanceof MidgardUplcCapabilityError) throw cause;
-    throw new MidgardUplcCapabilityError(
-      "UPLC script evaluation is unavailable",
-      {
-        cause,
-      },
-    );
+    return wrapCapabilityError(cause);
+  }
+};
+
+/**
+ * Runs carried Flat off the JS event loop on the native Rust thread pool when
+ * available, falling back cleanly to the synchronous evaluator otherwise.
+ */
+export const evaluateStoredMidgardPlutusScriptAsync = async (
+  run: MidgardCekScriptRun,
+): Promise<LocalScriptEvalResult> => {
+  try {
+    const prepared = prepareStoredScriptEvaluation(run);
+    if (prepared.kind === "invalid") return prepared.result;
+    const evaluateAsync = resolveNativeUplcAsyncEvaluator();
+    const raw =
+      evaluateAsync === undefined
+        ? invokeUplcEvaluator(
+            resolveUplcProgramEvaluator(wasmProgramEvaluator),
+            prepared,
+            run.contextCbor,
+          )
+        : await invokeUplcEvaluator(evaluateAsync, prepared, run.contextCbor);
+    return toLocalScriptEvalResult(raw);
+  } catch (cause) {
+    return wrapCapabilityError(cause);
   }
 };

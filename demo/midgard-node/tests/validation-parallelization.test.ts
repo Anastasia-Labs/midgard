@@ -15,7 +15,11 @@ import {
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { decodeMidgardSubmittedTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
-import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
+import {
+  adaptiveScriptConcurrency,
+  resolveReplayConcurrency,
+  runPhaseBValidationWithPatch,
+} from "@al-ft/midgard-validation/phase-b";
 import {
   PhaseAValidatedTx,
   QueuedTx,
@@ -28,6 +32,8 @@ import { describe, expect, it } from "vitest";
 
 import { sampleValidationQueueWaits } from "../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
 import { hasUnseenTxQueueWake } from "../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
+import { poolImportCheckEvaluator } from "../src/import-check/evaluator.js";
+import { resolveImportCheckBacklogWorkers } from "../src/services/config.import-check.js";
 import {
   resolveValidationG4BucketConcurrency,
   resolveValidationWorkerPoolSize,
@@ -201,6 +207,39 @@ describe("validation parallelization", () => {
     expect(() => resolveValidationG4BucketConcurrency(0, 30)).toThrow(
       "positive safe integer",
     );
+  });
+
+  it("scales default import-check backlog workers and replay concurrency with host capacity", () => {
+    expect(resolveImportCheckBacklogWorkers(undefined, 1)).toBe(1);
+    expect(resolveImportCheckBacklogWorkers(undefined, 2)).toBe(1);
+    expect(resolveImportCheckBacklogWorkers(undefined, 6)).toBe(2);
+    expect(resolveImportCheckBacklogWorkers(undefined, 14)).toBe(4);
+    expect(resolveImportCheckBacklogWorkers(undefined, 30)).toBe(10);
+    expect(resolveImportCheckBacklogWorkers(3, 30)).toBe(3);
+    expect(() => resolveImportCheckBacklogWorkers(0, 30)).toThrow(
+      "positive safe integer",
+    );
+
+    expect(resolveReplayConcurrency(undefined, 16)).toBe(14);
+    expect(resolveReplayConcurrency(undefined, 2)).toBe(1);
+    expect(resolveReplayConcurrency(undefined, 64)).toBe(32);
+    expect(resolveReplayConcurrency("6", 16)).toBe(6);
+    expect(() => resolveReplayConcurrency("0", 16)).toThrow(
+      "positive safe integer",
+    );
+
+    expect(adaptiveScriptConcurrency(12, 1)).toBe(12);
+    expect(adaptiveScriptConcurrency(12, 4)).toBe(3);
+    expect(adaptiveScriptConcurrency(12, 20)).toBe(1);
+
+    const pooled = poolImportCheckEvaluator({
+      poolSize: 6,
+      importCheckBacklogShare: 2,
+      evaluateImportCheck: () =>
+        Effect.succeed({ kind: "accepted", budget: { cpu: 0n, memory: 0n } }),
+    });
+    expect(pooled?.backlogShare).toBe(2);
+    expect(pooled?.importConcurrency).toBe(5);
   });
 
   it("packs an isolated transferable arena and rejects corrupt tx ids", () => {

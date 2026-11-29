@@ -3,7 +3,7 @@ import {
   type DeploymentProfileName,
   SELECTED_DEPLOYMENT_PROFILE,
 } from "@al-ft/midgard-core/deployment-profile";
-import { Config } from "effect";
+import { Config, Option } from "effect";
 
 import {
   nonNegativeSafeIntegerConfig,
@@ -94,6 +94,21 @@ const HALF_MATURITY_MS = Math.floor(
   MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs / 2,
 );
 
+export const resolveImportCheckBacklogWorkers = (
+  configured: number | undefined,
+  workerPoolSize: number,
+): number => {
+  if (configured === undefined) {
+    return Math.max(1, Math.floor(workerPoolSize / 3));
+  }
+  if (!Number.isSafeInteger(configured) || configured <= 0) {
+    throw new Error(
+      "IMPORT_CHECK_BACKLOG_WORKERS must be a positive safe integer",
+    );
+  }
+  return configured;
+};
+
 export const DEFAULT_IMPORT_CHECK_CONFIG: ImportCheckConfig = {
   killFloorMs: 24,
   killMsPerGigaCpu: 840,
@@ -104,7 +119,7 @@ export const DEFAULT_IMPORT_CHECK_CONFIG: ImportCheckConfig = {
   openerMarginMs: OPENER_MARGIN_MS_BY_PROFILE[SELECTED_DEPLOYMENT_PROFILE.name],
 };
 
-export const importCheckConfig: Config.Config<ImportCheckConfig> = Config.all({
+const importCheckBaseFields = {
   killFloorMs: positiveSafeIntegerConfig(
     "IMPORT_CHECK_KILL_FLOOR_MS",
     DEFAULT_IMPORT_CHECK_CONFIG.killFloorMs,
@@ -133,12 +148,24 @@ export const importCheckConfig: Config.Config<ImportCheckConfig> = Config.all({
       return value;
     }),
   ),
-  backlogWorkers: positiveSafeIntegerConfig(
-    "IMPORT_CHECK_BACKLOG_WORKERS",
-    DEFAULT_IMPORT_CHECK_CONFIG.backlogWorkers,
-  ),
   openerMarginMs: nonNegativeSafeIntegerConfig(
     "IMPORT_CHECK_OPENER_MARGIN_MS",
     DEFAULT_IMPORT_CHECK_CONFIG.openerMarginMs,
   ),
+};
+
+export const rawImportCheckConfig = Config.all({
+  ...importCheckBaseFields,
+  backlogWorkers: Config.option(Config.integer("IMPORT_CHECK_BACKLOG_WORKERS")),
 });
+
+export const importCheckConfig: Config.Config<ImportCheckConfig> =
+  rawImportCheckConfig.pipe(
+    Config.mapAttempt(({ backlogWorkers, ...rest }) => ({
+      ...rest,
+      backlogWorkers: resolveImportCheckBacklogWorkers(
+        Option.getOrUndefined(backlogWorkers),
+        1,
+      ),
+    })),
+  );

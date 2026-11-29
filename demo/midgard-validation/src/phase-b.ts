@@ -1,9 +1,12 @@
 export { buildConflictComponents } from "./phase-b/candidate-graph.js";
 export {
+  adaptiveScriptConcurrency,
   evaluateMidgardCekScript,
   evaluateMidgardCekVerdict,
+  evaluateMidgardCekVerdictAsync,
   type MidgardCekScriptRun,
   type MidgardCekVerdictRequest,
+  resolveReplayConcurrency,
   ScriptEvaluationIndeterminateError,
 } from "./phase-b/cek-evaluation.js";
 export {

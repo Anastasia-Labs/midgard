@@ -13,8 +13,14 @@ import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { yieldToEventLoop } from "@al-ft/midgard-fault-proofs/block-replay";
 import { decodeMidgardLedgerTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
-import type { MidgardCekVerdictRequest } from "@al-ft/midgard-validation/phase-b";
-import { RejectCodes } from "@al-ft/midgard-validation/types";
+import {
+  type MidgardCekVerdictRequest,
+  ScriptEvaluationIndeterminateError,
+} from "@al-ft/midgard-validation/phase-b";
+import {
+  type LocalScriptEvalResult,
+  RejectCodes,
+} from "@al-ft/midgard-validation/types";
 import { midgardOutRefToCborHex } from "@al-ft/midgard-validation/validation-candidate";
 import { replayValidationVerdictEvent } from "@al-ft/midgard-validation/validation-machine";
 import { Effect, Either } from "effect";
@@ -50,6 +56,13 @@ export const importCheckOutRefs = (transactionCbor: Buffer): Buffer[] => {
   }
 };
 
+class ImportCheckRunStopped extends Error {
+  constructor(readonly verdict: ImportCheckVerdict) {
+    super("import check run stopped");
+    this.name = "ImportCheckRunStopped";
+  }
+}
+
 /** Rebuilds `material`'s runs and evaluates them through `evaluate`. */
 export const rebuildAndEvaluate = (
   transactionId: Buffer,
@@ -57,23 +70,26 @@ export const rebuildAndEvaluate = (
   evaluate: (
     run: MidgardCekVerdictRequest,
   ) => Effect.Effect<ImportCheckOutcome>,
+  bucketConcurrency = 1,
 ): Effect.Effect<ImportCheckVerdict> =>
   Effect.gen(function* () {
-    let stopped: ImportCheckVerdict | undefined;
     const replay = yield* replayValidationVerdictEvent({
       consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       canonicalTransactionCbor: material.transactionCbor,
       ledgerWitnessEntries: material.outputs,
       ...material.context,
       sourceKind: "normal",
+      bucketConcurrency,
       // Each run's context is built on this thread: give the event loop a
       // turn between runs (`Effect.yieldNow` would run no timer or I/O).
+      // Non-evaluated outcomes return `indeterminate` (rather than failing
+      // early) so concurrent intra-tx runs finish without orphaned worker jobs
+      // and Phase B folds outcomes in canonical `executionIndex` order.
       evaluateScriptRun: (run) =>
         Effect.zipRight(yieldToEventLoop, evaluate(run)).pipe(
-          Effect.flatMap((outcome) => {
-            if (outcome.kind === "evaluated")
-              return Effect.succeed(outcome.result);
-            stopped =
+          Effect.map((outcome): LocalScriptEvalResult => {
+            if (outcome.kind === "evaluated") return outcome.result;
+            const verdict: ImportCheckVerdict =
               outcome.kind !== "fault"
                 ? outcome
                 : {
@@ -83,7 +99,11 @@ export const rebuildAndEvaluate = (
                       .update(run.scriptBytes)
                       .digest(),
                   };
-            return Effect.fail(new Error("import check run stopped"));
+            return {
+              kind: "indeterminate",
+              detail: "import check run stopped",
+              cause: new ImportCheckRunStopped(verdict),
+            };
           }),
         ),
     }).pipe(
@@ -92,12 +112,17 @@ export const rebuildAndEvaluate = (
       ),
       Effect.either,
     );
-    if (stopped !== undefined) return stopped;
-    if (Either.isLeft(replay))
+    if (Either.isLeft(replay)) {
+      if (
+        replay.left instanceof ScriptEvaluationIndeterminateError &&
+        replay.left.cause instanceof ImportCheckRunStopped
+      )
+        return replay.left.cause.verdict;
       return {
         kind: "fault",
         detail: `rebuild failed: ${replay.left.message}`,
       };
+    }
     if (!replay.right.transactionId.equals(transactionId))
       return { kind: "fault", detail: "rebuild differs from the import" };
     const rejection = replay.right.rejection;

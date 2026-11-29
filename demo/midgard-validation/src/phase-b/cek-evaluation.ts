@@ -1,3 +1,5 @@
+import { availableParallelism } from "node:os";
+
 import { Effect } from "effect";
 
 import {
@@ -11,6 +13,7 @@ import { buildMidgardCanonicalCekProgram } from "../cek-program.js";
 import { MidgardUplcCapabilityError } from "../plutus-script-evaluator.capability-error.js";
 import {
   evaluateStoredMidgardPlutusScript,
+  evaluateStoredMidgardPlutusScriptAsync,
   storedMidgardPlutusScriptPhase2Class,
 } from "../plutus-script-evaluator.js";
 import {
@@ -180,6 +183,57 @@ export const evaluateMidgardCekVerdict = (
     return indeterminate(cause);
   }
 };
+
+/**
+ * Off-thread verdict evaluation on the native Rust UPLC pool (falling back to
+ * synchronous evaluation when native async is unavailable). Evaluator failures
+ * are surfaced as `indeterminate`, matching `evaluateMidgardCekVerdict`.
+ */
+export const evaluateMidgardCekVerdictAsync = (
+  request: MidgardCekVerdictRequest,
+): Effect.Effect<LocalScriptEvalResult> =>
+  Effect.promise(() =>
+    evaluateStoredMidgardPlutusScriptAsync(request).catch(indeterminate),
+  );
+
+/**
+ * Concurrency bound for parallel block/event replay (watcher replayed ledger
+ * and fraud-proof classifier). Reads `MIDGARD_REPLAY_CONCURRENCY` when set
+ * (positive safe integer), else `clamp(availableParallelism() - 2, 1, 32)` to
+ * match the native Rust async UPLC pool cap.
+ */
+export const resolveReplayConcurrency = (
+  configured = process.env.MIDGARD_REPLAY_CONCURRENCY,
+  availableCpus = availableParallelism(),
+): number => {
+  const trimmed = configured?.trim();
+  if (trimmed !== undefined && trimmed.length > 0) {
+    const parsed = Number(trimmed);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      throw new Error(
+        `MIDGARD_REPLAY_CONCURRENCY must be a positive safe integer (got ${trimmed})`,
+      );
+    }
+    return parsed;
+  }
+  return Math.min(32, Math.max(1, availableCpus - 2));
+};
+
+/**
+ * Splits a fixed concurrency budget across `batchSize` concurrent transactions:
+ * a single multi-redeemer transaction gets the full budget, while a full batch
+ * uses 1 worker per transaction to avoid head-of-line interleaving.
+ */
+export const adaptiveScriptConcurrency = (
+  totalConcurrency: number,
+  batchSize: number,
+): number =>
+  Math.max(
+    1,
+    Math.floor(
+      totalConcurrency / Math.max(1, Math.min(batchSize, totalConcurrency)),
+    ),
+  );
 
 /** The canonical script context bytes one non-native execution runs over. */
 export const scriptExecutionContextCbor = (

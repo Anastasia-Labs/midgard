@@ -1,14 +1,20 @@
 import { encodeCbor } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as UPLC from "@lucid-evolution/uplc";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
+import { evaluateMidgardCekVerdictAsync } from "../src/phase-b/cek-evaluation.js";
 import { encodeMidgardCekPlutusData } from "../src/plutus-data-iterative.encode.js";
 import { MidgardUplcCapabilityError } from "../src/plutus-script-evaluator.capability-error.js";
-import { evaluateStoredMidgardPlutusScript } from "../src/plutus-script-evaluator.js";
+import {
+  evaluateStoredMidgardPlutusScript,
+  evaluateStoredMidgardPlutusScriptAsync,
+} from "../src/plutus-script-evaluator.js";
 import {
   PINNED_UPLC_SEMANTICS_DIGEST,
+  resolveNativeUplcAsyncEvaluator,
   tryLoadNativeUplcEvaluator,
 } from "../src/plutus-script-evaluator.native.js";
 import {
@@ -123,7 +129,57 @@ describe("native Rust N-API UPLC evaluator parity and fail-closed boundaries", (
     }
   });
 
-  it("fails closed when MIDGARD_UPLC_NATIVE_PATH points to a missing binary or mode is invalid", () => {
+  it("matches sync verdicts bit-for-bit on the off-thread native async pool", async () => {
+    const asyncEval = resolveNativeUplcAsyncEvaluator();
+    if (asyncEval === undefined) return;
+
+    const runs = [
+      {
+        scriptBytes: script(new Lambda(UPLCConst.unit)),
+        scriptLanguage: "PlutusV3" as const,
+        contextCbor: UNIT_CONTEXT,
+        executionIndex: 0n,
+        maxSteps: 1,
+      },
+      {
+        scriptBytes: script(new Lambda(new ErrorUPLC())),
+        scriptLanguage: "PlutusV3" as const,
+        contextCbor: UNIT_CONTEXT,
+        executionIndex: 1n,
+        maxSteps: 1,
+      },
+      {
+        scriptBytes: script(new Lambda(UPLCConst.int(42))),
+        scriptLanguage: "PlutusV3" as const,
+        contextCbor: UNIT_CONTEXT,
+        executionIndex: 2n,
+        maxSteps: 1,
+      },
+      {
+        scriptBytes: script(new Lambda(UPLCConst.unit)),
+        scriptLanguage: "PlutusV3" as const,
+        contextCbor: UNIT_CONTEXT,
+        executionBudget: { cpu: 1n, memory: 1n },
+        executionIndex: 3n,
+        maxSteps: 1,
+      },
+      {
+        scriptBytes: script(new Lambda(UPLCConst.unit)),
+        scriptLanguage: "PlutusV3" as const,
+        contextCbor: Buffer.from("81".repeat(5_000) + "00", "hex"),
+        executionIndex: 4n,
+        maxSteps: 1,
+      },
+    ];
+
+    const expected = runs.map((run) => evaluateStoredMidgardPlutusScript(run));
+    const actual = await Promise.all(
+      runs.map((run) => evaluateStoredMidgardPlutusScriptAsync(run)),
+    );
+    expect(actual).toStrictEqual(expected);
+  });
+
+  it("fails closed when MIDGARD_UPLC_NATIVE_PATH points to a missing binary or mode is invalid", async () => {
     const unitRun = {
       scriptBytes: script(new Lambda(UPLCConst.unit)),
       scriptLanguage: "PlutusV3" as const,
@@ -132,17 +188,31 @@ describe("native Rust N-API UPLC evaluator parity and fail-closed boundaries", (
       maxSteps: 1,
     };
 
+    process.env.MIDGARD_UPLC_EVALUATOR = "wasm";
+    const wasmAsync = await evaluateStoredMidgardPlutusScriptAsync(unitRun);
+    expect(wasmAsync.kind).toBe("accepted");
+
     process.env.MIDGARD_UPLC_NATIVE_PATH = "/nonexistent/midgard-uplc.node";
     process.env.MIDGARD_UPLC_EVALUATOR = "auto";
     expect(() => evaluateStoredMidgardPlutusScript(unitRun)).toThrow(
       MidgardUplcCapabilityError,
     );
+    await expect(
+      evaluateStoredMidgardPlutusScriptAsync(unitRun),
+    ).rejects.toThrow(MidgardUplcCapabilityError);
+    const indeterminate = await Effect.runPromise(
+      evaluateMidgardCekVerdictAsync(unitRun),
+    );
+    expect(indeterminate.kind).toBe("indeterminate");
 
     delete process.env.MIDGARD_UPLC_NATIVE_PATH;
     process.env.MIDGARD_UPLC_EVALUATOR = "bogus";
     expect(() => evaluateStoredMidgardPlutusScript(unitRun)).toThrow(
       MidgardUplcCapabilityError,
     );
+    await expect(
+      evaluateStoredMidgardPlutusScriptAsync(unitRun),
+    ).rejects.toThrow(MidgardUplcCapabilityError);
   });
 
   it("memoized ScriptContext CBOR encoding is byte-for-byte identical to full reconstruction", () => {
