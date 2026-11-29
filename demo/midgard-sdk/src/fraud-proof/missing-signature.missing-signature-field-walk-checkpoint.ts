@@ -285,15 +285,6 @@ export const MissingSignatureForcedStepDatumSchema = faultProofStepDatumSchema(
 export const MissingSignatureForcedStepSpendRedeemerSchema =
   faultProofStepRedeemerSchema(MissingSignatureForcedStepArgsSchema);
 
-export type MissingSignatureForcedStepArgs = Data.Static<
-  typeof MissingSignatureForcedStepArgsSchema
->;
-
-export const MissingSignatureForcedStepArgs =
-  asDataType<MissingSignatureForcedStepArgs>(
-    MissingSignatureForcedStepArgsSchema,
-  );
-
 export type MissingSignatureForcedStepDatum = Data.Static<
   typeof MissingSignatureForcedStepDatumSchema
 >;
@@ -317,12 +308,3 @@ export const MissingSignatureForcedSignerDatumSchema =
 
 export const MissingSignatureForcedSignerSpendRedeemerSchema =
   faultProofStepRedeemerSchema(MissingSignatureForcedSignerArgsSchema);
-
-export type MissingSignatureForcedSignerArgs = Data.Static<
-  typeof MissingSignatureForcedSignerArgsSchema
->;
-
-export const MissingSignatureForcedSignerArgs =
-  asDataType<MissingSignatureForcedSignerArgs>(
-    MissingSignatureForcedSignerArgsSchema,
-  );

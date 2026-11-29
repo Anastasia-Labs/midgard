@@ -134,24 +134,10 @@ export const MintAuthorizationStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),
 );
 
-export type MintAuthorizationStep01Datum = Data.Static<
-  typeof MintAuthorizationStep01DatumSchema
->;
-
-export const MintAuthorizationStep01Datum =
-  asDataType<MintAuthorizationStep01Datum>(MintAuthorizationStep01DatumSchema);
-
 /** Twin of `step_01.Args`. */
 export const MintAuthorizationStep01ArgsSchema = Data.Object({
   carriage: NativeTxInclusionCarriageSchema,
 });
-
-export type MintAuthorizationStep01Args = Data.Static<
-  typeof MintAuthorizationStep01ArgsSchema
->;
-
-export const MintAuthorizationStep01Args =
-  asDataType<MintAuthorizationStep01Args>(MintAuthorizationStep01ArgsSchema);
 
 export const MintAuthorizationStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(MintAuthorizationStep01ArgsSchema);
@@ -258,13 +244,6 @@ export const MintAuthorizationStep02ArgsSchema = Data.Object({
   direction: Data.Integer(),
   mint_opening: FieldOpeningSchema,
 });
-
-export type MintAuthorizationStep02Args = Data.Static<
-  typeof MintAuthorizationStep02ArgsSchema
->;
-
-export const MintAuthorizationStep02Args =
-  asDataType<MintAuthorizationStep02Args>(MintAuthorizationStep02ArgsSchema);
 
 export const MintAuthorizationStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(MintAuthorizationStep02ArgsSchema);

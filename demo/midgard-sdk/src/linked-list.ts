@@ -41,12 +41,6 @@ export const LinkedListElementDataSchema = Data.Enum([
     }),
   }),
 ]);
-export type LinkedListElementData = Data.Static<
-  typeof LinkedListElementDataSchema
->;
-export const LinkedListElementData = asDataType<LinkedListElementData>(
-  LinkedListElementDataSchema,
-);
 
 export const LinkedListDatumSchema = Data.Object({
   data: LinkedListElementDataSchema,

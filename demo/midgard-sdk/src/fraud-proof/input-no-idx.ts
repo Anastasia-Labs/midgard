@@ -48,15 +48,6 @@ import "./native.js";
 import "./input-no-idx.input-no-idx-evidence-from-committed-transactions.js";
 import "./input-no-idx.encode-midgard-value-canonical.js";
 import "./input-no-idx.input-no-idx-outputs-commitment.js";
-
-import {
-  FaultProofStepCancel,
-  FaultProofStepCancelSchema,
-  MidgardTxInput,
-  MidgardTxInputSchema,
-  NativeTxInclusionCarriage,
-  NativeTxInclusionCarriageSchema,
-} from "./native.js";
 export {
   encodeMidgardAddressCanonical,
   encodeMidgardTxInputCanonical,
@@ -68,7 +59,6 @@ export {
   inputNoIdxSpendInputsCommitment,
   inputNoIdxStep02StateFromBadTx,
   inputNoIdxStep03StateFromEvidence,
-  InputNoIdxStep04Args,
   InputNoIdxStep04ArgsSchema,
   InputNoIdxStep04SpendRedeemer,
   InputNoIdxStep04SpendRedeemerSchema,
@@ -83,7 +73,6 @@ export {
   InputNoIdxStep01DatumSchema,
   InputNoIdxStep01SpendRedeemer,
   InputNoIdxStep01SpendRedeemerSchema,
-  InputNoIdxStep02Args,
   InputNoIdxStep02ArgsSchema,
   InputNoIdxStep02Datum,
   InputNoIdxStep02DatumSchema,
@@ -118,12 +107,3 @@ export {
   MidgardVersionedScriptSchema,
 } from "./input-no-idx.input-no-idx-evidence-from-committed-transactions.js";
 export { inputNoIdxOutputsCommitment } from "./input-no-idx.input-no-idx-outputs-commitment.js";
-
-export {
-  MidgardTxInput as InputNoIdxSpendInput,
-  MidgardTxInputSchema as InputNoIdxSpendInputSchema,
-  FaultProofStepCancel as InputNoIdxStepCancel,
-  FaultProofStepCancelSchema as InputNoIdxStepCancelSchema,
-  NativeTxInclusionCarriage as InputNoIdxTxInclusionArgs,
-  NativeTxInclusionCarriageSchema as InputNoIdxTxInclusionArgsSchema,
-};

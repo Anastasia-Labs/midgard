@@ -30,10 +30,6 @@ export const DirectBindEventArgsSchema = Data.Object({
   output_index: Data.Integer(),
   event_opening: EventToStepCarriedMembershipSchema,
 });
-export type DirectBindEventArgs = Data.Static<typeof DirectBindEventArgsSchema>;
-export const DirectBindEventArgs = asDataType<DirectBindEventArgs>(
-  DirectBindEventArgsSchema,
-);
 export const DirectBindEventDatumSchema = faultProofStepDatumSchema(
   DirectScriptSourceBoundSchema,
 );
@@ -58,12 +54,6 @@ export const DirectBindPreStateArgsSchema = Data.Object({
   output_index: Data.Integer(),
   transition_opening: TransitionCarriedMembershipSchema,
 });
-export type DirectBindPreStateArgs = Data.Static<
-  typeof DirectBindPreStateArgsSchema
->;
-export const DirectBindPreStateArgs = asDataType<DirectBindPreStateArgs>(
-  DirectBindPreStateArgsSchema,
-);
 export const DirectBindPreStateDatumSchema = faultProofStepDatumSchema(
   DirectEventSelectedSchema,
 );

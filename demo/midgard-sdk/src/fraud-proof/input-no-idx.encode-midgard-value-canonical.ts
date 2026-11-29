@@ -40,14 +40,6 @@ export const InputNoIdxStep04ArgsSchema = Data.Object({
   grammar_ref_input_index: Data.Nullable(Data.Integer()),
 });
 
-export type InputNoIdxStep04Args = Data.Static<
-  typeof InputNoIdxStep04ArgsSchema
->;
-
-export const InputNoIdxStep04Args = asDataType<InputNoIdxStep04Args>(
-  InputNoIdxStep04ArgsSchema,
-);
-
 export const InputNoIdxStep04SpendRedeemerSchema = faultProofStepRedeemerSchema(
   InputNoIdxStep04ArgsSchema,
 );

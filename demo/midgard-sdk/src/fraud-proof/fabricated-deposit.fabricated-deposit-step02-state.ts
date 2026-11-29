@@ -37,13 +37,6 @@ export const FabricatedDepositStep04ArgsSchema = Data.Object({
   completed_fraud_witness: CompletedFraudWitnessSchema,
 });
 
-export type FabricatedDepositStep04Args = Data.Static<
-  typeof FabricatedDepositStep04ArgsSchema
->;
-
-export const FabricatedDepositStep04Args =
-  asDataType<FabricatedDepositStep04Args>(FabricatedDepositStep04ArgsSchema);
-
 export const FabricatedDepositStep04SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep04ArgsSchema);
 

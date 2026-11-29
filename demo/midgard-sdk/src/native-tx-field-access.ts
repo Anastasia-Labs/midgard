@@ -40,10 +40,6 @@ import { H32Schema, VerificationKeyHashSchema } from "./common.js";
 export const InlineFieldCarriageSchema = Data.Object({
   preimage: Data.Bytes(),
 });
-export type InlineFieldCarriage = Data.Static<typeof InlineFieldCarriageSchema>;
-export const InlineFieldCarriage = asDataType<InlineFieldCarriage>(
-  InlineFieldCarriageSchema,
-);
 
 /**
  * §8.2. Tier 2 — one nothing-but-bytes inline datum at the prover's key
@@ -52,12 +48,6 @@ export const InlineFieldCarriage = asDataType<InlineFieldCarriage>(
 export const RawUtxoFieldCarriageSchema = Data.Object({
   ref_input_index: Data.Integer(),
 });
-export type RawUtxoFieldCarriage = Data.Static<
-  typeof RawUtxoFieldCarriageSchema
->;
-export const RawUtxoFieldCarriage = asDataType<RawUtxoFieldCarriage>(
-  RawUtxoFieldCarriageSchema,
-);
 
 /**
  * §8.4. Tier 3 — deterministic fixed-K chunks plus one certified
@@ -69,12 +59,6 @@ export const CertifiedFieldCarriageSchema = Data.Object({
   cert_ref_input_index: Data.Integer(),
   chunk_ref_input_indices: Data.Array(Data.Integer()),
 });
-export type CertifiedFieldCarriage = Data.Static<
-  typeof CertifiedFieldCarriageSchema
->;
-export const CertifiedFieldCarriage = asDataType<CertifiedFieldCarriage>(
-  CertifiedFieldCarriageSchema,
-);
 
 /**
  * §8.8 `FieldCarriage` — how a field's preimage bytes reach the consuming
@@ -94,8 +78,6 @@ export const WholeFieldViewSchema = Data.Object({
   count: Data.Integer(),
   stride: Data.Integer(),
 });
-export type WholeFieldView = Data.Static<typeof WholeFieldViewSchema>;
-export const WholeFieldView = asDataType<WholeFieldView>(WholeFieldViewSchema);
 
 /**
  * Tier 3: chunks are present but unhashed until touched; the digest vector and
@@ -107,10 +89,6 @@ export const ChunkedFieldViewSchema = Data.Object({
   count: Data.Integer(),
   stride: Data.Integer(),
 });
-export type ChunkedFieldView = Data.Static<typeof ChunkedFieldViewSchema>;
-export const ChunkedFieldView = asDataType<ChunkedFieldView>(
-  ChunkedFieldViewSchema,
-);
 
 /**
  * §8.8 `FieldView` — an authenticated field, ready to slice. Carriage tier is
@@ -175,13 +153,6 @@ export const CertifyFieldPreimageCertificateMintRedeemerSchema = Data.Object({
   chunk_ref_input_indices: Data.Array(Data.Integer()),
   output_index: Data.Integer(),
 });
-export type CertifyFieldPreimageCertificateMintRedeemer = Data.Static<
-  typeof CertifyFieldPreimageCertificateMintRedeemerSchema
->;
-export const CertifyFieldPreimageCertificateMintRedeemer =
-  asDataType<CertifyFieldPreimageCertificateMintRedeemer>(
-    CertifyFieldPreimageCertificateMintRedeemerSchema,
-  );
 
 /**
  * §8.6 `FieldPreimageCertificateMintRedeemer` — the frozen mint-redeemer wire

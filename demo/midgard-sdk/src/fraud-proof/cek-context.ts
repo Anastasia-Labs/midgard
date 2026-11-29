@@ -5,26 +5,6 @@ import { Constr, Data } from "@lucid-evolution/lucid";
 import { hashCekCoreWitness } from "./cek-core.js";
 import { ValidationMachineSourceKindSchema } from "./validation-dispute.js";
 
-export const CekContextBoundSchema = Data.Object({
-  prepared: Data.Any(),
-  control: Data.Any(),
-  auxiliary_hash: Data.Bytes(),
-  transaction_id: Data.Bytes(),
-  source_kind: ValidationMachineSourceKindSchema,
-});
-export type CekContextBound = Data.Static<typeof CekContextBoundSchema>;
-export const CekContextBound = asDataType<CekContextBound>(
-  CekContextBoundSchema,
-);
-export const CekContextDatumSchema = Data.Object({
-  fraud_prover: Data.Bytes(),
-  data: Data.Nullable(Data.Any()),
-});
-export type CekContextDatum = Data.Static<typeof CekContextDatumSchema>;
-export const CekContextDatum = asDataType<CekContextDatum>(
-  CekContextDatumSchema,
-);
-
 const array = (value: Data, length: number): Data[] => {
   if (!Array.isArray(value) || value.length !== length)
     throw new Error(`Expected exact CEK context array of ${length} fields`);

@@ -10,10 +10,6 @@ import { ProofThreadSubjectSourceSchema } from "./proof-thread-source.js";
 export const DirectStep01ArgsSchema = Data.Object({
   source: ProofThreadSubjectSourceSchema,
 });
-export type DirectStep01Args = Data.Static<typeof DirectStep01ArgsSchema>;
-export const DirectStep01Args = asDataType<DirectStep01Args>(
-  DirectStep01ArgsSchema,
-);
 
 export const DirectStep01RedeemerSchema = faultProofStepRedeemerSchema(
   DirectStep01ArgsSchema,
@@ -32,12 +28,6 @@ export const DirectFamilyEntryActionSchema = Data.Enum([
   Data.Object({ Observe: Data.Object(indices) }),
   Data.Object({ Claim: Data.Object(indices) }),
 ]);
-export type DirectFamilyEntryAction = Data.Static<
-  typeof DirectFamilyEntryActionSchema
->;
-export const DirectFamilyEntryAction = asDataType<DirectFamilyEntryAction>(
-  DirectFamilyEntryActionSchema,
-);
 
 export const DirectFamilyEntryRedeemerSchema = faultProofStepRedeemerSchema(
   DirectFamilyEntryActionSchema,

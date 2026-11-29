@@ -45,12 +45,6 @@ export const DirectClaimStartActionSchema = Data.Enum([
   Data.Object({ Mint: Data.Object(opened) }),
   Data.Object({ Receive: Data.Object(opened) }),
 ]);
-export type DirectClaimStartAction = Data.Static<
-  typeof DirectClaimStartActionSchema
->;
-export const DirectClaimStartAction = asDataType<DirectClaimStartAction>(
-  DirectClaimStartActionSchema,
-);
 
 export const DirectClaimFinishOpeningArgsSchema = Data.Object({
   ...opened,
@@ -91,12 +85,6 @@ export const DirectClaimMintStateSchema = Data.Object({
   context: DirectClaimContextSchema,
   work: DirectMintWorkStateSchema,
 });
-export type DirectClaimMintState = Data.Static<
-  typeof DirectClaimMintStateSchema
->;
-export const DirectClaimMintState = asDataType<DirectClaimMintState>(
-  DirectClaimMintStateSchema,
-);
 
 /** 0 Scan, 1 Finish. */
 export const DirectClaimMintActionSchema = Data.Enum([
@@ -111,25 +99,11 @@ export const DirectClaimReceiveOutputStateSchema = Data.Object({
   target_ordinal: Data.Integer(),
   scan: DirectReceiveOutputStateSchema,
 });
-export type DirectClaimReceiveOutputState = Data.Static<
-  typeof DirectClaimReceiveOutputStateSchema
->;
-export const DirectClaimReceiveOutputState =
-  asDataType<DirectClaimReceiveOutputState>(
-    DirectClaimReceiveOutputStateSchema,
-  );
 
 export const DirectClaimReceiveDeclarationStateSchema = Data.Object({
   context: DirectClaimContextSchema,
   scan: DirectReceiveDeclarationStateSchema,
 });
-export type DirectClaimReceiveDeclarationState = Data.Static<
-  typeof DirectClaimReceiveDeclarationStateSchema
->;
-export const DirectClaimReceiveDeclarationState =
-  asDataType<DirectClaimReceiveDeclarationState>(
-    DirectClaimReceiveDeclarationStateSchema,
-  );
 
 /** 0 Scan, 1 Finish. */
 export const DirectClaimReceiveOutputActionSchema = Data.Enum([
@@ -162,14 +136,6 @@ export const DirectClaimAdjudicateActionSchema = Data.Enum([
     }),
   }),
 ]);
-export type DirectClaimAdjudicateAction = Data.Static<
-  typeof DirectClaimAdjudicateActionSchema
->;
-export const DirectClaimAdjudicateAction =
-  asDataType<DirectClaimAdjudicateAction>(DirectClaimAdjudicateActionSchema);
-
-/** 0 Scan, 1 Finish. */
-export const DirectClaimedScanActionSchema = DirectScanActionSchema;
 
 export const DirectClaimStartDatumSchema = faultProofStepDatumSchema(
   DirectClaimContextSchema,
@@ -328,13 +294,4 @@ export type DirectClaimedScanDatum = Data.Static<
 >;
 export const DirectClaimedScanDatum = asDataType<DirectClaimedScanDatum>(
   DirectClaimedScanDatumSchema,
-);
-export const DirectClaimedScanRedeemerSchema = faultProofStepRedeemerSchema(
-  DirectClaimedScanActionSchema,
-);
-export type DirectClaimedScanRedeemer = Data.Static<
-  typeof DirectClaimedScanRedeemerSchema
->;
-export const DirectClaimedScanRedeemer = asDataType<DirectClaimedScanRedeemer>(
-  DirectClaimedScanRedeemerSchema,
 );

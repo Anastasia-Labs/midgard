@@ -135,15 +135,6 @@ export const NativeScriptDecodingStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),
 );
 
-export type NativeScriptDecodingStep01Datum = Data.Static<
-  typeof NativeScriptDecodingStep01DatumSchema
->;
-
-export const NativeScriptDecodingStep01Datum =
-  asDataType<NativeScriptDecodingStep01Datum>(
-    NativeScriptDecodingStep01DatumSchema,
-  );
-
 /**
  * Twin of `step_01.Args`: `BindNormalTransaction` (direction A over a normal
  * leaf, bound through the counted `transactions_root`) is constructor 0,

@@ -241,14 +241,6 @@ export const InputNoIdxStep02ArgsSchema = Data.Object({
   bad_inputs_index: Data.Integer(),
 });
 
-export type InputNoIdxStep02Args = Data.Static<
-  typeof InputNoIdxStep02ArgsSchema
->;
-
-export const InputNoIdxStep02Args = asDataType<InputNoIdxStep02Args>(
-  InputNoIdxStep02ArgsSchema,
-);
-
 export const InputNoIdxStep02SpendRedeemerSchema = faultProofStepRedeemerSchema(
   InputNoIdxStep02ArgsSchema,
 );

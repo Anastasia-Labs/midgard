@@ -246,18 +246,6 @@ export const StateQueueRedeemer = asDataType<StateQueueRedeemer>(
   StateQueueRedeemerSchema,
 );
 
-export const StateQueueYieldRedeemerSchema = Data.Enum([
-  Data.Literal("YieldStateQueueV1"),
-]);
-
-export type StateQueueYieldRedeemer = Data.Static<
-  typeof StateQueueYieldRedeemerSchema
->;
-
-export const StateQueueYieldRedeemer = asDataType<StateQueueYieldRedeemer>(
-  StateQueueYieldRedeemerSchema,
-);
-
 /** Encode Aiken's sole fieldless `YieldStateQueueV1` constructor. */
 export const encodeStateQueueYieldRedeemer = (): string => Data.void();
 

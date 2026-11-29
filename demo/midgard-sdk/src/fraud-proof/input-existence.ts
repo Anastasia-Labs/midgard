@@ -79,12 +79,6 @@ export const InputExistenceTerminalArgsSchema = Data.Object({
   fraud_proof_mint_redeemer_index: Data.Integer(),
   ledger_evidence: InputExistenceLedgerEvidenceSchema,
 });
-
-export type InputExistenceSelectedState = Data.Static<
-  typeof InputExistenceSelectedStateSchema
->;
-export const InputExistenceSelectedState =
-  asDataType<InputExistenceSelectedState>(InputExistenceSelectedStateSchema);
 export type InputExistenceLedgerState = Data.Static<
   typeof InputExistenceLedgerStateSchema
 >;

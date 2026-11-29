@@ -139,10 +139,6 @@ export const TransitionTraceYieldFinalArgsSchema = Data.Object({
   completed_fraud_witness: Data.Nullable(Data.Any()),
 });
 
-export type TransitionTraceYieldFinalArgs = Data.Static<
-  typeof TransitionTraceYieldFinalArgsSchema
->;
-
 export const TransitionTraceYieldFinalSpendRedeemerSchema =
   faultProofStepRedeemerSchema(TransitionTraceYieldFinalArgsSchema);
 
@@ -421,10 +417,3 @@ export const outOfWindowSourceEventFault = (
 export const countFault = (witness: CountFaultWitness): TransitionFault => ({
   CountFault: { witness },
 });
-
-export type TransitionTraceFaultProofFixture = {
-  readonly proof: TransitionFaultProof;
-  readonly routeArgs: TransitionTraceRouteArgs;
-  readonly routeRedeemer: TransitionTraceRouteSpendRedeemer;
-  readonly threadAssetName: string;
-};

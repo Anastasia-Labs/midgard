@@ -90,13 +90,6 @@ export const FabricatedDepositStep01ArgsSchema = Data.Object({
   committed_deposit: CommittedDepositSourceProofSchema,
 });
 
-export type FabricatedDepositStep01Args = Data.Static<
-  typeof FabricatedDepositStep01ArgsSchema
->;
-
-export const FabricatedDepositStep01Args =
-  asDataType<FabricatedDepositStep01Args>(FabricatedDepositStep01ArgsSchema);
-
 export const FabricatedDepositStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep01ArgsSchema);
 
@@ -198,13 +191,6 @@ export const FabricatedDepositStep02ArgsSchema = Data.Object({
   evidence: FabricatedDepositEvidenceSchema,
 });
 
-export type FabricatedDepositStep02Args = Data.Static<
-  typeof FabricatedDepositStep02ArgsSchema
->;
-
-export const FabricatedDepositStep02Args =
-  asDataType<FabricatedDepositStep02Args>(FabricatedDepositStep02ArgsSchema);
-
 export const FabricatedDepositStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep02ArgsSchema);
 
@@ -283,13 +269,6 @@ export const FabricatedDepositStep03ArgsSchema = Data.Object({
   /** The prover's opening of step-02's retained commitment. */
   authentic_content: FabricatedDepositAuthenticContentOpeningSchema,
 });
-
-export type FabricatedDepositStep03Args = Data.Static<
-  typeof FabricatedDepositStep03ArgsSchema
->;
-
-export const FabricatedDepositStep03Args =
-  asDataType<FabricatedDepositStep03Args>(FabricatedDepositStep03ArgsSchema);
 
 export const FabricatedDepositStep03SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep03ArgsSchema);

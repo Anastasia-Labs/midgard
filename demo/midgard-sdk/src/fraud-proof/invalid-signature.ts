@@ -20,11 +20,9 @@ import { Data } from "@lucid-evolution/lucid";
 import { H32Schema } from "../common.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   type MidgardAddressWitness as MidgardAddressWitnessData,
-  NativeTxInclusionCarriage,
   type NativeTxWitnessSetCompact as NativeTxWitnessSetCompactData,
 } from "./native.js";
 import {
@@ -221,16 +219,6 @@ export const nativeTxHasInvalidSignatureViolation = ({
   readonly addrTxWits: readonly MidgardAddressWitnessData[];
 }): boolean => findInvalidAddressWitnessIndex({ txId, addrTxWits }) !== null;
 
-// ## Shared step aliases
-
-export type InvalidSignatureTxInclusionArgs = NativeTxInclusionCarriage;
-export const InvalidSignatureTxInclusionArgs =
-  NativeTxInclusionCarriage as unknown as InvalidSignatureTxInclusionArgs;
-
-export type InvalidSignatureStepCancel = FaultProofStepCancel;
-export const InvalidSignatureStepCancel =
-  FaultProofStepCancel as unknown as InvalidSignatureStepCancel;
-
 // ## Step 01 — bind the bad transaction and open its witness-set commitment
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so it
@@ -267,11 +255,6 @@ export const InvalidSignatureForcedSourcePayloadSchema =
 export const InvalidSignatureStep01ArgsSchema = Data.Object({
   source: InvalidSignatureStep01SourceSchema,
 });
-export type InvalidSignatureStep01Args = Data.Static<
-  typeof InvalidSignatureStep01ArgsSchema
->;
-export const InvalidSignatureStep01Args =
-  asDataType<InvalidSignatureStep01Args>(InvalidSignatureStep01ArgsSchema);
 
 export const InvalidSignatureStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(InvalidSignatureStep01ArgsSchema);
@@ -333,11 +316,6 @@ export const InvalidSignatureStep02ArgsSchema = Data.Object({
   addr_tx_wits_opening: FieldOpeningSchema,
   bad_addr_tx_wit_index: Data.Integer(),
 });
-export type InvalidSignatureStep02Args = Data.Static<
-  typeof InvalidSignatureStep02ArgsSchema
->;
-export const InvalidSignatureStep02Args =
-  asDataType<InvalidSignatureStep02Args>(InvalidSignatureStep02ArgsSchema);
 
 export const InvalidSignatureStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(InvalidSignatureStep02ArgsSchema);

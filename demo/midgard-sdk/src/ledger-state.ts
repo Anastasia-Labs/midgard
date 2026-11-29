@@ -12,12 +12,8 @@ import "./ledger-state.confirmed-state-next-header-protocol-version.js";
 import "./ledger-state.event-key-schema.js";
 export { NO_DA_ATTESTATION } from "./da-availability-state.js";
 export {
-  BoundedBlobChunkProof,
-  BoundedBlobChunkProofSchema,
   BoundedBlobFrontierPeak,
   BoundedBlobFrontierPeakSchema,
-  BoundedCollectionItemProof,
-  BoundedCollectionItemProofSchema,
   BoundedItemChunkProof,
   BoundedItemChunkProofSchema,
   CardanoDatum,
@@ -40,7 +36,6 @@ export {
   makeGenesisConfirmedState,
   MidgardTxValidity,
   MidgardTxValiditySchema,
-  NativeTxProofSource,
   NativeTxProofSourceSchema,
   TransitionPhase,
   TransitionPhaseSchema,

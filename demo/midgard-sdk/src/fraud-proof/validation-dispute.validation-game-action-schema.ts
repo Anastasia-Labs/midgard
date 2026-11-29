@@ -17,103 +17,10 @@ import {
 import { rootMembershipProofSchema } from "../transition-trace.js";
 import { ValidationAuxiliaryWitnessSchema } from "./validation-auxiliary-witness.js";
 import {
-  AuthenticatedCanonicalDecodeItemSchema,
-  CanonicalDecodeItemObservationSchema,
-  CanonicalDecodeItemProofSchema,
-  PreparedCanonicalDecodeItemSchema,
   ValidationMachineStateSchema,
   ValidationOneStepWitnessSchema,
   ValidationTraceProofSchema,
 } from "./validation-dispute.validation-machine-phase-schema.js";
-
-export type PreparedCanonicalDecodeItem = Data.Static<
-  typeof PreparedCanonicalDecodeItemSchema
->;
-
-export const PreparedCanonicalDecodeItem =
-  asDataType<PreparedCanonicalDecodeItem>(PreparedCanonicalDecodeItemSchema);
-
-export const ObservedCanonicalDecodeItemSchema = Data.Object({
-  version: Data.Integer(),
-  prepared: PreparedCanonicalDecodeItemSchema,
-  observation: CanonicalDecodeItemObservationSchema,
-});
-
-export type ObservedCanonicalDecodeItem = Data.Static<
-  typeof ObservedCanonicalDecodeItemSchema
->;
-
-export const ObservedCanonicalDecodeItem =
-  asDataType<ObservedCanonicalDecodeItem>(ObservedCanonicalDecodeItemSchema);
-
-export const VerifiedCanonicalDecodeItemSchema = Data.Object({
-  version: Data.Integer(),
-  observed: ObservedCanonicalDecodeItemSchema,
-  proof: CanonicalDecodeItemProofSchema,
-});
-
-export type VerifiedCanonicalDecodeItem = Data.Static<
-  typeof VerifiedCanonicalDecodeItemSchema
->;
-
-export const VerifiedCanonicalDecodeItem =
-  asDataType<VerifiedCanonicalDecodeItem>(VerifiedCanonicalDecodeItemSchema);
-
-export const AuthenticatedCanonicalDecodeItemDatumSchema = Data.Object({
-  fraud_prover: PubKeyHashSchema,
-  data: Data.Nullable(AuthenticatedCanonicalDecodeItemSchema),
-});
-
-export type AuthenticatedCanonicalDecodeItemDatum = Data.Static<
-  typeof AuthenticatedCanonicalDecodeItemDatumSchema
->;
-
-export const AuthenticatedCanonicalDecodeItemDatum =
-  asDataType<AuthenticatedCanonicalDecodeItemDatum>(
-    AuthenticatedCanonicalDecodeItemDatumSchema,
-  );
-
-export const PreparedCanonicalDecodeItemDatumSchema = Data.Object({
-  fraud_prover: PubKeyHashSchema,
-  data: Data.Nullable(PreparedCanonicalDecodeItemSchema),
-});
-
-export type PreparedCanonicalDecodeItemDatum = Data.Static<
-  typeof PreparedCanonicalDecodeItemDatumSchema
->;
-
-export const PreparedCanonicalDecodeItemDatum =
-  asDataType<PreparedCanonicalDecodeItemDatum>(
-    PreparedCanonicalDecodeItemDatumSchema,
-  );
-
-export const ObservedCanonicalDecodeItemDatumSchema = Data.Object({
-  fraud_prover: PubKeyHashSchema,
-  data: Data.Nullable(ObservedCanonicalDecodeItemSchema),
-});
-
-export type ObservedCanonicalDecodeItemDatum = Data.Static<
-  typeof ObservedCanonicalDecodeItemDatumSchema
->;
-
-export const ObservedCanonicalDecodeItemDatum =
-  asDataType<ObservedCanonicalDecodeItemDatum>(
-    ObservedCanonicalDecodeItemDatumSchema,
-  );
-
-export const VerifiedCanonicalDecodeItemDatumSchema = Data.Object({
-  fraud_prover: PubKeyHashSchema,
-  data: Data.Nullable(VerifiedCanonicalDecodeItemSchema),
-});
-
-export type VerifiedCanonicalDecodeItemDatum = Data.Static<
-  typeof VerifiedCanonicalDecodeItemDatumSchema
->;
-
-export const VerifiedCanonicalDecodeItemDatum =
-  asDataType<VerifiedCanonicalDecodeItemDatum>(
-    VerifiedCanonicalDecodeItemDatumSchema,
-  );
 
 export const ValidationOneStepEvidenceSchema = Data.Object({
   transition: ValidationOneStepWitnessSchema,
@@ -189,14 +96,6 @@ export const PendingValidationClaimSchema = Data.Object({
   block_end: Data.Integer(),
 });
 
-export type PendingValidationClaim = Data.Static<
-  typeof PendingValidationClaimSchema
->;
-
-export const PendingValidationClaim = asDataType<PendingValidationClaim>(
-  PendingValidationClaimSchema,
-);
-
 export const PendingValidationClaimDatumSchema = Data.Object({
   fraud_prover: PubKeyHashSchema,
   data: Data.Nullable(PendingValidationClaimSchema),
@@ -229,13 +128,6 @@ export const ValidationDisputeOpenActionSchema = Data.Object({
   step_count: Data.Integer(),
 });
 
-export type ValidationDisputeOpenAction = Data.Static<
-  typeof ValidationDisputeOpenActionSchema
->;
-
-export const ValidationDisputeOpenAction =
-  asDataType<ValidationDisputeOpenAction>(ValidationDisputeOpenActionSchema);
-
 export const ValidationDisputeOpenSpendRedeemerSchema = Data.Enum([
   cancelActionSchema,
   Data.Object({
@@ -261,14 +153,6 @@ export const ValidationSourceActionSchema = Data.Object({
   challenger_terminal: ValidationMachineStateSchema,
   challenger_terminal_proof: ValidationTraceProofSchema,
 });
-
-export type ValidationSourceAction = Data.Static<
-  typeof ValidationSourceActionSchema
->;
-
-export const ValidationSourceAction = asDataType<ValidationSourceAction>(
-  ValidationSourceActionSchema,
-);
 
 export const ValidationSourceSpendRedeemerSchema = Data.Enum([
   cancelActionSchema,
@@ -313,14 +197,6 @@ export const ValidationGameActionSchema = Data.Enum([
   }),
 ]);
 
-export type ValidationGameAction = Data.Static<
-  typeof ValidationGameActionSchema
->;
-
-export const ValidationGameAction = asDataType<ValidationGameAction>(
-  ValidationGameActionSchema,
-);
-
 export const ValidationGameSpendRedeemerSchema = Data.Enum([
   cancelActionSchema,
   Data.Object({ Continue: Data.Tuple([ValidationGameActionSchema]) }),
@@ -339,13 +215,6 @@ export const ValidationBoundaryEvidenceSchema = Data.Object({
   pre_state: ValidationMachineStateSchema,
 });
 
-export type ValidationBoundaryEvidence = Data.Static<
-  typeof ValidationBoundaryEvidenceSchema
->;
-
-export const ValidationBoundaryEvidence =
-  asDataType<ValidationBoundaryEvidence>(ValidationBoundaryEvidenceSchema);
-
 export const ValidationBoundaryActionSchema = Data.Enum([
   Data.Object({
     PrepareResolution: Data.Object({
@@ -363,14 +232,6 @@ export const ValidationBoundaryActionSchema = Data.Enum([
     }),
   }),
 ]);
-
-export type ValidationBoundaryAction = Data.Static<
-  typeof ValidationBoundaryActionSchema
->;
-
-export const ValidationBoundaryAction = asDataType<ValidationBoundaryAction>(
-  ValidationBoundaryActionSchema,
-);
 
 export const ValidationBoundarySpendRedeemerSchema = Data.Enum([
   cancelActionSchema,

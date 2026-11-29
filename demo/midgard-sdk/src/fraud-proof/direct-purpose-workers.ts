@@ -77,14 +77,6 @@ export const DirectPointerStateSchema = Data.Object({
   found: Data.Boolean(),
   complete: Data.Boolean(),
 });
-export type DirectPurposeAction = Data.Static<typeof DirectPurposeActionSchema>;
-export const DirectPurposeAction = asDataType<DirectPurposeAction>(
-  DirectPurposeActionSchema,
-);
-export type DirectMintWorkState = Data.Static<typeof DirectMintWorkStateSchema>;
-export const DirectMintWorkState = asDataType<DirectMintWorkState>(
-  DirectMintWorkStateSchema,
-);
 export type DirectSpendWorkState = Data.Static<
   typeof DirectSpendWorkStateSchema
 >;
@@ -95,25 +87,11 @@ export type DirectProgressArgs = Data.Static<typeof DirectProgressArgsSchema>;
 export const DirectProgressArgs = asDataType<DirectProgressArgs>(
   DirectProgressArgsSchema,
 );
-export type DirectScanAction = Data.Static<typeof DirectScanActionSchema>;
-export const DirectScanAction = asDataType<DirectScanAction>(
-  DirectScanActionSchema,
-);
 export type DirectSourceSelection = Data.Static<
   typeof DirectSourceSelectionSchema
 >;
 export const DirectSourceSelection = asDataType<DirectSourceSelection>(
   DirectSourceSelectionSchema,
-);
-export type DirectSourceLookupArgs = Data.Static<
-  typeof DirectSourceLookupArgsSchema
->;
-export const DirectSourceLookupArgs = asDataType<DirectSourceLookupArgs>(
-  DirectSourceLookupArgsSchema,
-);
-export type DirectPointerState = Data.Static<typeof DirectPointerStateSchema>;
-export const DirectPointerState = asDataType<DirectPointerState>(
-  DirectPointerStateSchema,
 );
 
 export const DirectPurposeSelectDatumSchema = faultProofStepDatumSchema(
@@ -209,12 +187,3 @@ export type DirectSourceLookupRedeemer = Data.Static<
 >;
 export const DirectSourceLookupRedeemer =
   asDataType<DirectSourceLookupRedeemer>(DirectSourceLookupRedeemerSchema);
-
-export const DirectSourceSelectionDatumSchema = faultProofStepDatumSchema(
-  DirectSourceSelectionSchema,
-);
-export type DirectSourceSelectionDatum = Data.Static<
-  typeof DirectSourceSelectionDatumSchema
->;
-export const DirectSourceSelectionDatum =
-  asDataType<DirectSourceSelectionDatum>(DirectSourceSelectionDatumSchema);

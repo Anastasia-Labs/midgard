@@ -52,10 +52,6 @@ export const DirectClaimTargetSchema = Data.Enum([
     }),
   }),
 ]);
-export type DirectClaimTarget = Data.Static<typeof DirectClaimTargetSchema>;
-export const DirectClaimTarget = asDataType<DirectClaimTarget>(
-  DirectClaimTargetSchema,
-);
 
 /** `observed` is null only on a claimed-only entry. */
 export const DirectClaimContextSchema = Data.Object({

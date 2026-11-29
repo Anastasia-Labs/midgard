@@ -240,16 +240,6 @@ export const MidgardAddressWitness = asDataType<MidgardAddressWitness>(
   MidgardAddressWitnessSchema,
 );
 
-export const MidgardAddressWitnessListSchema = Data.Array(
-  MidgardAddressWitnessSchema,
-);
-export type MidgardAddressWitnessList = Data.Static<
-  typeof MidgardAddressWitnessListSchema
->;
-export const MidgardAddressWitnessList = asDataType<MidgardAddressWitnessList>(
-  MidgardAddressWitnessListSchema,
-);
-
 export const MidgardTxInputSchema = Data.Object({
   tx_id: H32Schema,
   output_index: Data.Integer(),

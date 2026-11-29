@@ -1,5 +1,3 @@
-/** Direction-free public source carriage; authentication occurs on chain. */
-import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
 import { OutputReferenceSchema } from "../common.js";
@@ -29,9 +27,3 @@ export const ProofThreadSubjectSourceSchema = Data.Enum([
     }),
   }),
 ]);
-export type ProofThreadSubjectSource = Data.Static<
-  typeof ProofThreadSubjectSourceSchema
->;
-export const ProofThreadSubjectSource = asDataType<ProofThreadSubjectSource>(
-  ProofThreadSubjectSourceSchema,
-);

@@ -151,13 +151,6 @@ export const MintAuthorizationStep05ArgsSchema = Data.Object({
   fraud_proof_mint_redeemer_index: Data.Integer(),
 });
 
-export type MintAuthorizationStep05Args = Data.Static<
-  typeof MintAuthorizationStep05ArgsSchema
->;
-
-export const MintAuthorizationStep05Args =
-  asDataType<MintAuthorizationStep05Args>(MintAuthorizationStep05ArgsSchema);
-
 export const MintAuthorizationStep05SpendRedeemerSchema =
   faultProofStepRedeemerSchema(MintAuthorizationStep05ArgsSchema);
 

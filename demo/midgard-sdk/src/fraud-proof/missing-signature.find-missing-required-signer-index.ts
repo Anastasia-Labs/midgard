@@ -5,7 +5,6 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { H32Schema, VerificationKeyHashSchema } from "../common.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  FaultProofStepCancel,
   FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
@@ -120,32 +119,12 @@ export const nativeTxHasMissingSignatureViolation = ({
 }): boolean =>
   findMissingRequiredSignerIndex({ requiredSignerHashes, addrTxWits }) !== null;
 
-// ## Shared step aliases
-
-export const MissingSignatureStepCancelSchema = FaultProofStepCancelSchema;
-
-export type MissingSignatureStepCancel = FaultProofStepCancel;
-
-export const MissingSignatureStepCancel =
-  FaultProofStepCancel as unknown as MissingSignatureStepCancel;
-
 // ## Step 01 — bind the bad transaction and anchor its witness-set hash
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so
 // it is read with the generic computation-thread step datum. `Args` is the
 // bare `NativeTxInclusionArgs` in Continue. A separate ForcedDispatch arm
 // routes to the authenticated forced-source binding step.
-
-export const MissingSignatureStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-
-export type MissingSignatureStep01Datum = Data.Static<
-  typeof MissingSignatureStep01DatumSchema
->;
-
-export const MissingSignatureStep01Datum =
-  asDataType<MissingSignatureStep01Datum>(MissingSignatureStep01DatumSchema);
 
 export const MissingSignatureStep01ArgsSchema = NativeTxInclusionArgsSchema;
 

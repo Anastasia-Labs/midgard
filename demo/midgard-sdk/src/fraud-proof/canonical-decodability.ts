@@ -42,15 +42,12 @@ export {
 } from "./canonical-decodability.advance-canonical-decodability-walk.js";
 export {
   BodyFieldClaimSchema,
-  BodyFieldClaimV1,
   canonicalDecodabilityEvidenceFromCommittedField,
-  CanonicalDecodabilityStep01Args,
   CanonicalDecodabilityStep01ArgsSchema,
   CanonicalDecodabilityStep01Datum,
   CanonicalDecodabilityStep01DatumSchema,
   CanonicalDecodabilityStep01SpendRedeemer,
   CanonicalDecodabilityStep01SpendRedeemerSchema,
-  CanonicalDecodabilityStep02Args,
   CanonicalDecodabilityStep02ArgsSchema,
   CanonicalDecodabilityStep02Datum,
   CanonicalDecodabilityStep02DatumSchema,
@@ -59,16 +56,11 @@ export {
   CanonicalDecodabilityStep02State,
   canonicalDecodabilityStep02StateFromEvidence,
   CanonicalDecodabilityStep02StateSchema,
-  CanonicalDecodabilityStepCancel,
-  CanonicalDecodabilityStepCancelSchema,
-  CanonicalDecodabilityTxInclusionArgs,
-  CanonicalDecodabilityTxInclusionArgsSchema,
   CanonicalDecodabilityWalkState,
   CanonicalDecodabilityWalkStateSchema,
   CommittedFieldClaim,
   CommittedFieldClaimSchema,
   WitnessFieldClaimSchema,
-  WitnessFieldClaimV1,
 } from "./canonical-decodability.canonical-decodability-evidence-from-committed-field.js";
 export {
   CANONICAL_DECODABILITY_VIOLATION_ID,

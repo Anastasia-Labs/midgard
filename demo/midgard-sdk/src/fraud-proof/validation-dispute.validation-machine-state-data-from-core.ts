@@ -43,15 +43,6 @@ const ValidationPrepareSelectedFieldsSchema = Data.Object({
 export const ValidationPrepareSelectedActionSchema =
   ValidationPrepareSelectedFieldsSchema;
 
-export type ValidationPrepareSelectedAction = Data.Static<
-  typeof ValidationPrepareSelectedActionSchema
->;
-
-export const ValidationPrepareSelectedAction =
-  asDataType<ValidationPrepareSelectedAction>(
-    ValidationPrepareSelectedActionSchema,
-  );
-
 export const ValidationPrepareSelectedSpendRedeemerSchema = Data.Enum([
   cancelActionSchema,
   Data.Object({
@@ -82,15 +73,6 @@ export const ValidationCanonicalDecodePrepareSelectedActionSchema = Data.Object(
     transition: ValidationOneStepWitnessSchema,
   },
 );
-
-export type ValidationCanonicalDecodePrepareSelectedAction = Data.Static<
-  typeof ValidationCanonicalDecodePrepareSelectedActionSchema
->;
-
-export const ValidationCanonicalDecodePrepareSelectedAction =
-  asDataType<ValidationCanonicalDecodePrepareSelectedAction>(
-    ValidationCanonicalDecodePrepareSelectedActionSchema,
-  );
 
 export const ValidationCanonicalDecodePrepareSelectedSpendRedeemerSchema =
   Data.Enum([

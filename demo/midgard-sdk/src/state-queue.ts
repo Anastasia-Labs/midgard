@@ -80,8 +80,6 @@ export {
   StateQueueSpendRedeemer,
   StateQueueSpendRedeemerSchema,
   type StateQueueUTxO,
-  StateQueueYieldRedeemer,
-  StateQueueYieldRedeemerSchema,
   type StateQueueYieldWitness,
   UnattestedTimeoutRemovalApproach,
   UnattestedTimeoutRemovalApproachSchema,

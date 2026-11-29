@@ -11,12 +11,8 @@ import {
   midgardEnvelopeVerdict,
 } from "./canonical-decodability.walk-midgard-envelope-items.js";
 import {
-  FaultProofStepCancel,
-  FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
-  NativeTxInclusionArgs,
-  NativeTxInclusionArgsSchema,
   NativeTxInclusionCarriageSchema,
   NativeTxWitnessSetCompactSchema,
 } from "./native.js";
@@ -63,11 +59,6 @@ export const BodyFieldClaimSchema = Data.Object({
   carriage: FieldCarriageSchema,
 });
 
-export type BodyFieldClaimV1 = Data.Static<typeof BodyFieldClaimSchema>;
-
-export const BodyFieldClaimV1 =
-  asDataType<BodyFieldClaimV1>(BodyFieldClaimSchema);
-
 /**
  * §2.5 fields 6–8. `witness_set` is unauthenticated on arrival and is checked
  * against the block-committed `witness_set_hash` inside the door.
@@ -77,12 +68,6 @@ export const WitnessFieldClaimSchema = Data.Object({
   witness_set: NativeTxWitnessSetCompactSchema,
   carriage: FieldCarriageSchema,
 });
-
-export type WitnessFieldClaimV1 = Data.Static<typeof WitnessFieldClaimSchema>;
-
-export const WitnessFieldClaimV1 = asDataType<WitnessFieldClaimV1>(
-  WitnessFieldClaimSchema,
-);
 
 /**
  * `midgard/fraud_proofs/canonical_decodability/rule.CommittedFieldClaim`.
@@ -143,15 +128,6 @@ export const CanonicalDecodabilityStep01ArgsSchema = Data.Object({
   claim: CommittedFieldClaimSchema,
 });
 
-export type CanonicalDecodabilityStep01Args = Data.Static<
-  typeof CanonicalDecodabilityStep01ArgsSchema
->;
-
-export const CanonicalDecodabilityStep01Args =
-  asDataType<CanonicalDecodabilityStep01Args>(
-    CanonicalDecodabilityStep01ArgsSchema,
-  );
-
 export const CanonicalDecodabilityStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(CanonicalDecodabilityStep01ArgsSchema);
 
@@ -205,15 +181,6 @@ export const CanonicalDecodabilityStep02ArgsSchema = Data.Object({
   fraud_proof_mint_redeemer_index: Data.Integer(),
 });
 
-export type CanonicalDecodabilityStep02Args = Data.Static<
-  typeof CanonicalDecodabilityStep02ArgsSchema
->;
-
-export const CanonicalDecodabilityStep02Args =
-  asDataType<CanonicalDecodabilityStep02Args>(
-    CanonicalDecodabilityStep02ArgsSchema,
-  );
-
 export const CanonicalDecodabilityStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(CanonicalDecodabilityStep02ArgsSchema);
 
@@ -225,19 +192,6 @@ export const CanonicalDecodabilityStep02SpendRedeemer =
   asDataType<CanonicalDecodabilityStep02SpendRedeemer>(
     CanonicalDecodabilityStep02SpendRedeemerSchema,
   );
-
-export const CanonicalDecodabilityTxInclusionArgsSchema =
-  NativeTxInclusionArgsSchema;
-
-export type CanonicalDecodabilityTxInclusionArgs = NativeTxInclusionArgs;
-
-export const CanonicalDecodabilityTxInclusionArgs = NativeTxInclusionArgs;
-
-export const CanonicalDecodabilityStepCancelSchema = FaultProofStepCancelSchema;
-
-export type CanonicalDecodabilityStepCancel = FaultProofStepCancel;
-
-export const CanonicalDecodabilityStepCancel = FaultProofStepCancel;
 
 /**
  * Builds the step-02 state exactly as the on-chain step-01 validator derives it,
