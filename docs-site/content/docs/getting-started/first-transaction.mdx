@@ -109,8 +109,8 @@ const submitted = await signed.submit();
 await submitted.awaitStatus({ until: "accepted" });
 ```
 
-`submit()` returns durable admission, not final validity: the transaction is
-queued, then validated into the mempool before a later commit.
+`submit()` returns admission, not final validity: the transaction is queued in
+the node's memory, then validated into the mempool before a later commit.
 
 </Step>
 

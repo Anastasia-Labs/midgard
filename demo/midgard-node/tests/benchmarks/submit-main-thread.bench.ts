@@ -1,5 +1,5 @@
 // Main-thread CPU per single-tx
-// `POST /submit`, with the admission writer stubbed, so what is left is the
+// `POST /submit`, with the pending pool stubbed, so what is left is the
 // node's own work on the event loop (HTTP parse, ingress checks, body read,
 // the hand-off to the submit check workers, the response) and nothing from
 // Postgres. The envelope decode and the submit check run on the workers.
@@ -75,10 +75,13 @@ import {
   type SubmittedTxRules,
 } from "../../src/commands/http/transaction-admission.js";
 import { createHttpIngress } from "../../src/commands/listen-http-ingress.js";
-import { AdmissionWriter } from "../../src/services/admission-writer.validate-options.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Globals } from "../../src/services/globals.globals.js";
 import { DEFAULT_HTTP_RATE_LIMITS } from "../../src/services/http-rate-limits.js";
+import {
+  PendingPool,
+  type PendingPoolService,
+} from "../../src/services/pending-pool.js";
 import { createSubmitCheckPool } from "../../src/services/submit-check-pool.js";
 import { makeTestNodeConfig } from "../helpers/test-node-config.js";
 
@@ -95,28 +98,20 @@ const packageRoot = path.resolve(
   "../..",
 );
 
-// The writer knows no tx and acknowledges every admission at once as new.
-// It never settles, so the gauge only grows; the backlog bounds are unbounded.
-const newAck = (request: { readonly txId: Buffer }) => {
+// The pool knows no tx and acknowledges every admission at once as new.
+const newAck = (request: { readonly txIdHex: string }) => {
   const now = new Date();
   return {
     kind: "new" as const,
-    txIdHex: request.txId.toString("hex"),
+    txIdHex: request.txIdHex,
     status: "queued" as const,
     firstSeenAt: now,
     lastSeenAt: now,
   };
 };
-const stubWriter = Layer.succeed(AdmissionWriter, {
-  lookup: () => ({ _tag: "Unknown" }) as const,
-  admit: (request) => Effect.succeed(newAck(request)),
-  admitBatch: (requests) =>
-    requests.map((request) => Either.right(newAck(request))),
-  pendingSince: () => undefined,
-  health: Effect.succeed({} as never),
-  flush: Effect.void,
-  stats: Effect.succeed({} as never),
-});
+const stubPool = Layer.succeed(PendingPool, {
+  admit: (requests) => requests.map((request) => Either.right(newAck(request))),
+} as Pick<PendingPoolService, "admit"> as PendingPoolService);
 
 // The corpus's network and fee rule; the corpus sets no validity interval.
 const RULES: SubmittedTxRules = {
@@ -131,8 +126,8 @@ const benchConfig = Layer.succeed(
   makeTestNodeConfig({
     HTTP_TRUSTED_PROXY_PEERS: ["127.0.0.1"],
     HTTP_RATE_LIMITS: { ...DEFAULT_HTTP_RATE_LIMITS, enabled: false },
-    MAX_DURABLE_ADMISSION_BACKLOG: Number.MAX_SAFE_INTEGER,
-    MAX_DURABLE_ADMISSION_BACKLOG_BYTES: Number.MAX_SAFE_INTEGER,
+    PENDING_POOL_MAX_TXS: Number.MAX_SAFE_INTEGER,
+    PENDING_POOL_MAX_BYTES: Number.MAX_SAFE_INTEGER,
   }),
 );
 
@@ -177,7 +172,7 @@ describe("submit main-thread cost", () => {
         Layer.mergeAll(
           benchConfig,
           Globals.Default,
-          stubWriter,
+          stubPool,
           Logger.minimumLogLevel(LogLevel.Info),
         ),
       );

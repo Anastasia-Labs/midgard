@@ -207,14 +207,21 @@ export const runOpenLoopUpperBoundStress = async (
       event: "stress.stage_metrics.db_sources_collected",
       at: now().toISOString(),
       txHashCount: submittedTxHashes.length,
-      l2AdmissionRows: dbMetricSources.l2Admissions.length,
+      l2AcceptanceRows: dbMetricSources.l2Acceptances.length,
+      l2RejectionRows: dbMetricSources.l2Rejections.length,
       l1CommitRows: dbMetricSources.l1Commits.length,
       immutableRows: dbMetricSources.immutableObservations.length,
       residueRows: dbMetricSources.residue.length,
     });
   }
-  const admissionByTxHash = new Map(
-    (dbMetricSources?.l2Admissions ?? []).map((row) => [row.txHash, row]),
+  const acceptedAtByTxHash = new Map(
+    (dbMetricSources?.l2Acceptances ?? []).map((row) => [
+      row.txHash,
+      row.acceptedAt,
+    ]),
+  );
+  const rejectedTxHashes = new Set(
+    (dbMetricSources?.l2Rejections ?? []).map((row) => row.txHash),
   );
   const corpusByTxHash = new Map(corpus.rows.map((row) => [row.txHash, row]));
   const transactions: E2EL2StressTransaction[] = submitResult.records
@@ -225,9 +232,7 @@ export const runOpenLoopUpperBoundStress = async (
         record.statusCode >= 200 &&
         record.statusCode < 300 &&
         record.error === null;
-      const admission = admissionByTxHash.get(record.txHash);
-      const acceptedAt =
-        admission?.status === "accepted" ? admission.terminalAt : null;
+      const acceptedAt = acceptedAtByTxHash.get(record.txHash);
       return {
         index,
         phase: "stress",
@@ -249,12 +254,9 @@ export const runOpenLoopUpperBoundStress = async (
                 `POST /submit returned ${record.statusCode?.toString() ?? "no_status"}`,
             },
         acceptance:
-          admission?.status === "accepted"
-            ? {
-                status: "accepted",
-                ...(acceptedAt === null ? {} : { acceptedAt }),
-              }
-            : admission?.status === "rejected"
+          acceptedAt !== undefined
+            ? { status: "accepted", acceptedAt }
+            : rejectedTxHashes.has(record.txHash)
               ? { status: "rejected" }
               : successfulSubmit
                 ? { status: "not_observed" }

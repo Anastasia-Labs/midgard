@@ -126,7 +126,6 @@ program
             | Services.Lucid
             | SqlClient.SqlClient
             | Services.BatchSql
-            | Services.AdmissionSql
             | Services.WriteBehind
             | Services.NodeConfig
             | Services.ContractDeploymentIdentity

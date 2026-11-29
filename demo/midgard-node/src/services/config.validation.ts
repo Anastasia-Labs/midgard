@@ -7,7 +7,6 @@ import {
   resolveImportCheckBacklogWorkers,
 } from "./config.import-check.js";
 import {
-  integerConfig,
   nonNegativeSafeIntegerConfig,
   positiveSafeIntegerConfig,
   stringConfig,
@@ -98,7 +97,6 @@ export const validationConfig = Config.all({
     "TX_QUEUE_POLL_INTERVAL_MS",
     250,
   ),
-  VALIDATION_LEASE_MS: integerConfig("VALIDATION_LEASE_MS", 30_000),
   VALIDATION_RETRY_BACKOFF_BASE_MS: positiveSafeIntegerConfig(
     "VALIDATION_RETRY_BACKOFF_BASE_MS",
     250,

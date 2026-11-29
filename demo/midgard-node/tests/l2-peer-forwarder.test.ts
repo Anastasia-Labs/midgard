@@ -6,17 +6,14 @@
  * down never holds the sender back and gets the transfer once it is back; a
  * peer that never answers holds back no other peer; a
  * peer that forgot a transfer it could not yet validate gets it again on the
- * next L1 advance; and with nothing pending no request is ever sent and an
- * L1 advance reads no admission history.
+ * next L1 advance; and with nothing pending no request is ever sent.
  */
 
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { SqlClient } from "@effect/sql";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { PEER_INVENTORY_PATH, PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
@@ -101,40 +98,6 @@ describe("L2 transaction sharing between operators", () => {
       await node.drain();
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
-    expect(peer.received(PEER_TXS_PATH)).toBe(0);
-    expect(peer.received(PEER_INVENTORY_PATH)).toBe(0);
-  });
-
-  it("reads no admission history on an L1 advance while nothing is pending", async () => {
-    const peer = await startOp2();
-    const node = await startOp1(peer);
-    // A transfer of an output nobody holds: history, and nothing pending.
-    const unknown = l2Output(user, 0x44, 20_000_000n);
-    const tx = await buildTransfer(user, [unknown], 10_000_000n, node.config);
-    expect((await submitTx(node.url, tx.txCbor)).status).toBe(202);
-    await node.drain();
-    expect(await node.admissions()).toMatchObject([{ status: "rejected" }]);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    // While another session holds the admission table, the L1 head advances:
-    // any read of that table by the forwarder would wait on the lock.
-    const waiting = await node.run(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        return yield* sql.withTransaction(
-          Effect.gen(function* () {
-            yield* sql`LOCK TABLE tx_admissions IN ACCESS EXCLUSIVE MODE`;
-            yield* publishL1HeadChange(node.globals);
-            yield* Effect.sleep("500 millis");
-            const [row] = yield* sql<{ waiting: string }>`
-              SELECT COUNT(*) AS waiting FROM pg_locks
-              WHERE relation = 'tx_admissions'::regclass AND NOT granted`;
-            return Number(row!.waiting);
-          }),
-        );
-      }),
-    );
-    expect(waiting).toBe(0);
     expect(peer.received(PEER_TXS_PATH)).toBe(0);
     expect(peer.received(PEER_INVENTORY_PATH)).toBe(0);
   });

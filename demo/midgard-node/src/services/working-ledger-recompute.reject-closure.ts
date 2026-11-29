@@ -6,7 +6,6 @@ import {
   MempoolDB,
   MempoolTxDeltasDB,
   ProcessedMempoolDB,
-  TxAdmissionsDB,
   TxRejectionsDB,
 } from "../database/index.js";
 import * as Tx from "../database/utils/tx.js";
@@ -135,7 +134,6 @@ export const recordRejections = (
         })),
       ),
     );
-    yield* TxAdmissionsDB.markAcceptedRejectedAfterCorrection(rejections);
     yield* sql`DELETE FROM address_history
       WHERE tx_id = ANY(${pg.array(byteaArray(rejectedIds))}::bytea[])`;
     return rejectedIds;

@@ -3,7 +3,6 @@ import { it } from "@effect/vitest";
 import { Effect } from "effect";
 import { describe, expect } from "vitest";
 
-import { AdmissionSql, BatchSql } from "../../src/services/database.js";
 import { isolatedDb } from "./fixtures.environment.js";
 
 export const registerInitializationTests = () => {
@@ -39,44 +38,6 @@ export const registerInitializationTests = () => {
     );
 
     it.effect(
-      "uses a dedicated active-lease index for owner and tx-id point lookups",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const sql = yield* SqlClient.SqlClient;
-            const indexes = yield* sql<{
-              readonly index_name: string;
-              readonly index_definition: string;
-            }>`SELECT
-              indexname AS index_name,
-              indexdef AS index_definition
-            FROM pg_indexes
-            WHERE schemaname = 'public'
-              AND tablename = 'tx_admissions'
-              AND indexname IN (
-                'idx_tx_admissions_active_lease',
-                'idx_tx_admissions_lease'
-              )
-            ORDER BY indexname`;
-            expect(indexes).toHaveLength(2);
-            expect(indexes[0]?.index_name).toBe(
-              "idx_tx_admissions_active_lease",
-            );
-            expect(indexes[0]?.index_definition).toContain(
-              "(lease_owner, tx_id)",
-            );
-            expect(indexes[0]?.index_definition).toContain(
-              "WHERE (status = 'validating'::tx_admission_status)",
-            );
-            expect(indexes[1]?.index_name).toBe("idx_tx_admissions_lease");
-            expect(indexes[1]?.index_definition).toContain(
-              "(lease_expires_at)",
-            );
-          }),
-        ),
-    );
-
-    it.effect(
       "keeps only the rebuildable transaction-delta cache unlogged",
       () =>
         isolatedDb(
@@ -89,45 +50,15 @@ export const registerInitializationTests = () => {
           FROM pg_class
           WHERE relname IN (
             'mempool_tx_deltas',
-            'tx_admissions',
-            'tx_admission_payloads'
+            'mempool',
+            'tx_rejections'
           )
           ORDER BY relname`;
             expect(persistence).toEqual([
+              { relation_name: "mempool", persistence: "p" },
               { relation_name: "mempool_tx_deltas", persistence: "u" },
-              { relation_name: "tx_admission_payloads", persistence: "p" },
-              { relation_name: "tx_admissions", persistence: "p" },
+              { relation_name: "tx_rejections", persistence: "p" },
             ]);
-          }),
-        ),
-    );
-
-    it.effect(
-      "keeps admission and batch traffic on distinct labeled pools",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const batchSql = yield* BatchSql;
-            const admissionSql = yield* AdmissionSql;
-            const [batch, admission] = yield* Effect.all(
-              [
-                batchSql<{
-                  readonly application_name: string;
-                  readonly backend_pid: number;
-                }>`SELECT current_setting('application_name') AS application_name, pg_backend_pid() AS backend_pid`,
-                admissionSql<{
-                  readonly application_name: string;
-                  readonly backend_pid: number;
-                }>`SELECT current_setting('application_name') AS application_name, pg_backend_pid() AS backend_pid`,
-              ],
-              { concurrency: "unbounded" },
-            );
-
-            expect(batch[0]?.application_name).toBe("midgard-node-batch");
-            expect(admission[0]?.application_name).toBe(
-              "midgard-node-admission",
-            );
-            expect(batch[0]?.backend_pid).not.toBe(admission[0]?.backend_pid);
           }),
         ),
     );

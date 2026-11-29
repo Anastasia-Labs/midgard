@@ -17,19 +17,11 @@ import { DaPayloadsDB } from "../database/index.js";
 import type { NodeDeploymentMismatch } from "../database/node-deployment.js";
 import { DatabaseError } from "../database/utils/common.js";
 import {
-  refreshAdmissionBacklogGauge,
-  refreshAdmissionBacklogGaugeOnStartup,
-} from "../fibers/admission-backlog-gauge.js";
-import { requestTxQueueProcessorWakeup } from "../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
+  drainPendingPoolOnStop,
+  requestTxQueueProcessorWakeup,
+} from "../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import { untilOperatorRemoved } from "../l1-operator-set/membership.js";
-import { rebuildAdmissionInputClaimsOnStartup } from "../services/admission-input-claims.rebuild.js";
-import { AdmissionWriter } from "../services/admission-writer.validate-options.js";
-import {
-  admissionAsDefaultSqlLayer,
-  AdmissionSql,
-  BatchSql,
-  DatabaseInitializationError,
-} from "../services/database.js";
+import { BatchSql, DatabaseInitializationError } from "../services/database.js";
 import { Globals } from "../services/globals.globals.js";
 import {
   ConfigError,
@@ -48,6 +40,7 @@ import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { requirePinnedNativeOwnerBinary } from "../services/native-mpf-startup.js";
 import { acquireNodeInstanceLock } from "../services/node-instance-lock.js";
+import { PendingPoolLive } from "../services/pending-pool.js";
 import { settlementWalletAddress } from "../services/settlement.js";
 import type { StartupStepFailedError } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
@@ -89,8 +82,6 @@ export const runNode = (
   | import("../services/validation-pool.js").ValidationWorkerError,
   | NodeConfig
   | Database
-  | AdmissionSql
-  | AdmissionWriter
   | BatchSql
   | import("../services/database.js").HttpReadSql
   | import("../services/midgard-contracts.js").ContractDeploymentIdentity
@@ -252,10 +243,9 @@ export const runNode = (
       startup.setStage("follower_view_apply", reasons),
     );
 
-    yield* refreshAdmissionBacklogGaugeOnStartup(refreshAdmissionBacklogGauge);
-    // Before the node serves or validates: a backlog tx's inputs stay
-    // claimed across the restart.
-    yield* rebuildAdmissionInputClaimsOnStartup();
+    // Registered last, so it runs first when the node stops: the follower,
+    // the MPF owner and the database are still up while the pool drains.
+    yield* Effect.addFinalizer(() => drainPendingPoolOnStop);
 
     const sql = yield* SqlClient.SqlClient;
     const retrieveRetainedDaPayload = (headerHash: Buffer) =>
@@ -288,7 +278,7 @@ export const runNode = (
           checkPool,
         }),
       ),
-    ).pipe(Effect.provide(admissionAsDefaultSqlLayer));
+    );
 
     // Membership comes from the follower's operator-set hook; no duty waits
     // on its first run. A removed operator's duties are held through
@@ -380,6 +370,7 @@ export const runNode = (
     }
   }).pipe(
     scopedWithExitDeadline,
+    Effect.provide(PendingPoolLive),
     Effect.provide(validationPoolLayer),
     Effect.provide(mempoolLedgerCacheLayer),
   );

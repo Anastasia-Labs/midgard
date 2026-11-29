@@ -3,55 +3,22 @@ import { createHash } from "node:crypto";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
 import { Data as LucidData } from "@lucid-evolution/lucid";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 
 import schemaSql from "../src/database/schema.sql";
-import * as TxAdmissionsDB from "../src/database/txAdmissions.js";
-import { makeAdmissionWriterWithOptions } from "../src/services/admission-writer.make-admission-writer-with-options.js";
-import {
-  ADMISSION_WRITE_BATCH_MAX_ROWS,
-  ADMISSION_WRITE_QUEUE_BYTES,
-  ADMISSION_WRITE_QUEUE_CAPACITY,
-  ADMISSION_WRITE_SHARD_COUNT,
-  AdmissionWriter,
-} from "../src/services/admission-writer.validate-options.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import {
-  AdmissionSql,
-  Database,
-  HttpReadSqlLive,
-} from "../src/services/database.js";
+import { Database, HttpReadSqlLive } from "../src/services/database.js";
 import { FollowerWriteFixture } from "../src/services/follower-write-gate.js";
+import { PendingPoolLive } from "../src/services/pending-pool.js";
 import { WriteBehindLive } from "../src/services/write-behind.make-write-behind.js";
 import { testDatabaseName } from "./test-env.js";
-
-const AdmissionWriterTestLive = Layer.scoped(
-  AdmissionWriter,
-  Effect.gen(function* () {
-    const admissionSql = yield* AdmissionSql;
-    const nodeConfig = yield* NodeConfig;
-    return yield* makeAdmissionWriterWithOptions(
-      (requests) =>
-        TxAdmissionsDB.admitReservedBatch(requests).pipe(
-          Effect.provideService(SqlClient.SqlClient, admissionSql),
-        ),
-      {
-        shardCount: ADMISSION_WRITE_SHARD_COUNT,
-        batchMaxRows: ADMISSION_WRITE_BATCH_MAX_ROWS,
-        queueCapacity: ADMISSION_WRITE_QUEUE_CAPACITY,
-        queueBytes: ADMISSION_WRITE_QUEUE_BYTES,
-        recentTxIdMaxAgeMs: nodeConfig.ADMISSION_TERMINAL_RETENTION_MS,
-      },
-    );
-  }),
-);
 
 export const provideDatabaseLayers = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   eff.pipe(
     Effect.provideService(FollowerWriteFixture, true),
     Effect.provide(WriteBehindLive),
     Effect.provide(HttpReadSqlLive),
-    Effect.provide(AdmissionWriterTestLive),
+    Effect.provide(PendingPoolLive),
     Effect.provide(Database.layer),
     Effect.provide(NodeConfig.layer),
   );

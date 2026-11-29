@@ -5,7 +5,7 @@ export type ConsolidationReadinessSnapshot = {
   readonly httpStatus: number;
   readonly ready: boolean;
   readonly reasons: readonly string[];
-  readonly durableAdmissionBacklog: number;
+  readonly pendingPoolTxs: number;
   readonly mempoolTxCount: number;
   readonly unresolvedBlockSubmissionAgeMs: number;
   readonly providerQueryHealthy: boolean;
@@ -45,7 +45,7 @@ export const parseConsolidationReadiness = (
     assertExactKeys(body, "consolidation readiness body", [
       "ready",
       "reasons",
-      "durableAdmissionBacklog",
+      "pendingPoolTxs",
       "mempoolTxCount",
       "unresolvedBlockSubmissionAgeMs",
       "providerQueryHealthy",
@@ -111,9 +111,9 @@ export const parseConsolidationReadiness = (
     httpStatus: response.httpStatus,
     ready: body.ready,
     reasons: body.reasons,
-    durableAdmissionBacklog: requiredReadinessCount(
-      body.durableAdmissionBacklog,
-      "durableAdmissionBacklog",
+    pendingPoolTxs: requiredReadinessCount(
+      body.pendingPoolTxs,
+      "pendingPoolTxs",
     ),
     mempoolTxCount: requiredReadinessCount(
       body.mempoolTxCount,
@@ -154,7 +154,7 @@ export const isFullConsolidationReadiness = (
   snapshot.httpStatus === 200 &&
   snapshot.ready &&
   snapshot.reasons.length === 0 &&
-  snapshot.durableAdmissionBacklog === 0 &&
+  snapshot.pendingPoolTxs === 0 &&
   snapshot.mempoolTxCount === 0 &&
   snapshot.unresolvedBlockSubmissionAgeMs === 0 &&
   snapshot.providerQueryHealthy &&

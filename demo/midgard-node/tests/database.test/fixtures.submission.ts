@@ -30,8 +30,7 @@ import {
   submittedTxRules,
 } from "../../src/commands/http/transaction-admission.js";
 import { createHttpIngress } from "../../src/commands/listen-http-ingress.js";
-import { MempoolDB, TxAdmissionsDB } from "../../src/database/index.js";
-import { AdmissionWriter } from "../../src/services/admission-writer.validate-options.js";
+import { MempoolDB } from "../../src/database/index.js";
 import type { NodeConfigDep } from "../../src/services/config.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { BatchSql } from "../../src/services/database.js";
@@ -39,6 +38,7 @@ import { Globals } from "../../src/services/globals.globals.js";
 import { DEFAULT_HTTP_RATE_LIMITS } from "../../src/services/http-rate-limits.js";
 import { Lucid } from "../../src/services/lucid.js";
 import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { PendingPool } from "../../src/services/pending-pool.js";
 import {
   createSubmitCheckPool,
   type SubmitCheckPool,
@@ -203,16 +203,11 @@ const postSubmit = (
 export const submitThroughRouter = <R>(
   requestBody: Buffer,
   wakeTxQueueProcessor: Effect.Effect<void, never, R>,
-  options: {
-    readonly contentType?: string;
-    /** Wait for the admission writer to write what it acknowledged
-     * (default). `false` returns as soon as the handler answers. */
-    readonly flush?: boolean;
-  } = {},
+  options: { readonly contentType?: string } = {},
 ): Effect.Effect<
   SubmitHttpResult,
   unknown,
-  R | SqlClient.SqlClient | NodeConfig | Globals | AdmissionWriter
+  R | SqlClient.SqlClient | NodeConfig | Globals | PendingPool
 > =>
   Effect.gen(function* () {
     // The check reads the L1 slot mapping from Lucid; a test that runs the
@@ -250,9 +245,6 @@ export const submitThroughRouter = <R>(
           server.close(() => resume(Effect.void));
         }),
     );
-    // The handler answers from memory; wait for the admission writer's
-    // group commit so callers can read the rows it acknowledged.
-    if (options.flush !== false) yield* (yield* AdmissionWriter).flush;
     return result;
   });
 
@@ -428,7 +420,7 @@ export const expectSubmitBody = (
   expect(result.status).toBe(expected.status);
   expect(result.body).toEqual({
     txId: expected.txIdHex,
-    status: TxAdmissionsDB.Status.Queued,
+    status: "queued",
     firstSeenAt: expect.any(String),
     lastSeenAt: expect.any(String),
     duplicate: expected.duplicate,

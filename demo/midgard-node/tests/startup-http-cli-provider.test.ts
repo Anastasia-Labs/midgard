@@ -106,7 +106,6 @@ vi.mock("../src/services/index.js", async (importOriginal) => {
         }),
       ),
     },
-    AdmissionWriterLive: Layer.empty,
     WriteBehindLive: Layer.empty,
   };
 });

@@ -88,10 +88,6 @@ export const DA_PROVIDER_ASSERTIONS_UNAVAILABLE =
  * still form (`DaCapabilityQuorumPendingError`). */
 export const DA_CAPABILITY_QUORUM_PENDING = "da_capability_quorum_pending";
 
-/** The startup's first read of the durable-admission backlog failed with a
- * connection-class error (`refreshAdmissionBacklogGaugeOnStartup`). */
-export const ADMISSION_BACKLOG_UNREAD = "admission_backlog_unread";
-
 /** Reports `reasons` (none: the step is past its wait) under `key`. */
 export type StartupWaitingReport = (
   key: string,

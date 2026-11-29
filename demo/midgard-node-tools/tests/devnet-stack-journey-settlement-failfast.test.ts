@@ -30,7 +30,7 @@ const withdrawal: WithdrawalRecord = {
 };
 
 const idle = {
-  durableAdmission: { backlog: "0" },
+  pendingPool: { txs: "0" },
   localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
   stateQueue: {
     queueLength: 0,

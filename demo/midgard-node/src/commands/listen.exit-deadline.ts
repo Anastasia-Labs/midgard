@@ -10,7 +10,7 @@ import {
 } from "@al-ft/midgard-l1-follower";
 import { type Cause, Deferred, Effect, FiberRef } from "effect";
 
-import { ADMISSION_WRITE_SHUTDOWN_FLUSH_MS } from "../services/admission-writer.validate-options.js";
+import { PENDING_POOL_STOP_DRAIN_MS } from "../services/pending-pool.js";
 import { findStartupStepFailure } from "../services/startup-waiting.js";
 import {
   findTransientBudgetExhausted,
@@ -18,12 +18,12 @@ import {
 } from "../services/transient-exhaustion.js";
 
 /**
- * The roles' shared deadline on top of the admission writer's bounded
- * shutdown flush, so a teardown that reaches the flush late still lets the
- * writer name every acknowledged tx it left unwritten before the exit.
+ * The roles' shared deadline on top of the pending pool's bounded drain, so
+ * a teardown that reaches the drain late still lets the pool name every
+ * acknowledged tx it left unjudged before the exit.
  */
 export const NODE_EXIT_DEADLINE_MS =
-  ADMISSION_WRITE_SHUTDOWN_FLUSH_MS + ROLE_EXIT_DEADLINE_MS;
+  PENDING_POOL_STOP_DRAIN_MS + ROLE_EXIT_DEADLINE_MS;
 
 export type ProcessExit = Readonly<{
   exit: (code: number) => void;

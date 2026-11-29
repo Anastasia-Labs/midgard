@@ -176,12 +176,11 @@ describe("peer admission forget rule", () => {
       reject_code: "E_MISSING_REQUIRED_WITNESS",
     });
 
-    // The writer keeps no recent peer ids (a forgotten peer row must be
-    // admitted again), so the re-offer is acknowledged and its write then
-    // resolves against the stored rejection, which stays as it was.
+    // Offered again, it answers as a duplicate of the rejection the node
+    // remembers, which stays as it was.
     expect(await offer(node, [stolen.txCbor])).toEqual({
-      admitted: 1,
-      duplicates: 0,
+      admitted: 0,
+      duplicates: 1,
       refused: 0,
     });
     expect(await node.admissions()).toEqual([verdict]);

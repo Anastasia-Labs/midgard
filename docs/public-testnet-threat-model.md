@@ -100,7 +100,7 @@ must not cause unbounded DB, network, hash or replay work.
 
 Spam and mempool churn include repeated valid submissions, duplicates, conflicting
 spends, invalid descendants, rejected envelopes and expensive CEK evaluation.
-Durable admission accounting, deduplication, validation pool fairness, bounded
+Pending-pool accounting, deduplication, validation pool fairness, bounded
 mempool/backlog and deterministic reject/rebase behavior must keep forced/L1
 obligations progressing. Advisory evaluation cannot imply admission or execution.
 Operational DoS includes disk exhaustion, failed writes, unbounded journals,

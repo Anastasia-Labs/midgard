@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import type { Status } from "../src/database/txAdmissions.js";
+import type { AdmissionStatus as Status } from "../src/services/pending-pool.js";
 import {
   makeRecentTxIds,
   type RecentTxId,
-} from "../src/services/admission-writer.recent-tx-ids.js";
+} from "../src/services/pending-pool.recent-tx-ids.js";
 
 const STATUSES: readonly Status[] = [
   "queued",

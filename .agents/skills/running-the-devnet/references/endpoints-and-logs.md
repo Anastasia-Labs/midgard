@@ -202,8 +202,6 @@ deadline:
 - `da_capability_quorum_pending`: too few DA committee peers answered
   capably yet, and the quorum can still form. Check that the committee's
   peers are up.
-- `admission_backlog_unread`: the first read of the durable admission
-  backlog failed with a connection failure. Check Postgres.
 - In the `l1_follower_catch_up` stage, `state_queue_unavailable`: the landed
   state queue could not be read at the follower's view. A transient database
   failure waits within the database budget; any other read failure ends
@@ -231,18 +229,12 @@ Core checks (`src/commands/readiness.ts`, the readiness handler):
   `merge`, `txQueueProcessor`) has not beaten within
   `READINESS_MAX_HEARTBEAT_AGE_MS`. Read that worker's log lines; a worker
   that keeps failing names its error there.
-- `queue_depth_exceeded:<depth>:<limit>`: the durable admission backlog is
-  over 95 % of `MAX_DURABLE_ADMISSION_BACKLOG`. Wait for the queue
-  processor to drain it; if it does not, check `stale_heartbeat` and the
-  validation pool.
-- `durable_admission_oldest_age_exceeded:<age_ms>:<limit_ms>`: the oldest
-  admitted transaction has waited longer than
-  `READINESS_MAX_DURABLE_ADMISSION_AGE_MS`. As for `queue_depth_exceeded`.
-- `admission_writer_stalled:<age_ms>:<stall_ms>`: a transaction `/submit`
-  acknowledged has waited longer than `<stall_ms>` (30 s) for Postgres to
-  take its write, so `/submit` and `/peer/txs` answer 503. It clears by
-  itself once the writes go through; check Postgres and the
-  `admission_write_retry_total` log warnings if it persists.
+- `queue_depth_exceeded:<depth>:<limit>`: the pending pool holds over 95 %
+  of `PENDING_POOL_MAX_TXS`. Wait for the queue processor to drain it; if it
+  does not, check `stale_heartbeat` and the validation pool.
+- `pending_pool_age_exceeded:<age_ms>:<limit_ms>`: the oldest pending
+  transaction has waited longer than `READINESS_PENDING_POOL_MAX_AGE_MS`. As
+  for `queue_depth_exceeded`.
 - `validation_worker_pool_degraded:<live>:<configured>:<restarting>`: fewer
   validation workers are alive than configured. Wait for the restarts; read
   the worker errors in the log if they repeat.

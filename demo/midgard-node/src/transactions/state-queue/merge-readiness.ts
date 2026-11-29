@@ -38,7 +38,7 @@ export type MergePreflightInput = {
   readonly queueLength: number;
   readonly minQueueLength: number;
   readonly unresolvedSubmittedBlockTxHash: string;
-  readonly durableAdmissionBacklog: bigint;
+  readonly pendingPoolTxs: bigint;
   readonly mempoolTxCount: bigint;
 };
 
@@ -59,7 +59,7 @@ export type MergePreflightDecision = {
 };
 
 const formatIdleReason = (input: MergePreflightInput): string =>
-  `queue_length=${input.queueLength.toString()},min_queue_length=${input.minQueueLength.toString()},durable_admission_backlog=${input.durableAdmissionBacklog.toString()},mempool_tx_count=${input.mempoolTxCount.toString()}`;
+  `queue_length=${input.queueLength.toString()},min_queue_length=${input.minQueueLength.toString()},pending_pool_txs=${input.pendingPoolTxs.toString()},mempool_tx_count=${input.mempoolTxCount.toString()}`;
 
 export const planMergePreflight = (
   input: MergePreflightInput,
@@ -92,7 +92,7 @@ export const planMergePreflight = (
     };
   }
 
-  const localWorkCount = input.durableAdmissionBacklog + input.mempoolTxCount;
+  const localWorkCount = input.pendingPoolTxs + input.mempoolTxCount;
   if (input.queueLength === 1 && localWorkCount === 0n) {
     return {
       status: "tail_eligible_final_merge",

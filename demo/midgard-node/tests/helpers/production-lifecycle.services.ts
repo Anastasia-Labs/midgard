@@ -22,6 +22,7 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPoolLive } from "../../src/services/pending-pool.js";
 import { WriteBehindLive } from "../../src/services/write-behind.make-write-behind.js";
 
 export const productionServices = (input: {
@@ -36,6 +37,7 @@ export const productionServices = (input: {
     mempoolLedgerCacheLayer,
     WriteBehindLive,
     IntentJournalLive,
+    PendingPoolLive,
   ).pipe(
     Layer.provideMerge(
       Layer.mergeAll(

@@ -8,9 +8,9 @@
  *   `StartupStepFailedError` naming the step, the reason and the last cause;
  * - a failure that is not transient fails the step at once, with no retry.
  *
- * Each polarity runs for the shared primitive, the admission backlog's
- * first read (`refreshAdmissionBacklogGaugeOnStartup`) and a Lucid client's
- * construction (`constructLucidOnStartup`). Time budgets run on the test
+ * Each polarity runs for the shared primitive and a Lucid client's
+ * construction (`constructLucidOnStartup`); the schema step's own polarities
+ * are in `database-startup-retry.test.ts`. Time budgets run on the test
  * clock.
  */
 import { L1ProviderTransientError } from "@al-ft/midgard-l1-follower/provider";
@@ -21,12 +21,12 @@ import { Cause, Effect, Exit, Fiber, Logger, Option, TestClock } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { withStartupHttpServer } from "../src/commands/listen.startup-http.js";
+import { ensureSchemaWithStartupRetry } from "../src/database/init.js";
 import { DatabaseError } from "../src/database/utils/common.js";
-import { refreshAdmissionBacklogGaugeOnStartup } from "../src/fibers/admission-backlog-gauge.js";
 import { ConfigError } from "../src/services/config.make-config.js";
 import { constructLucidOnStartup } from "../src/services/lucid.js";
 import {
-  ADMISSION_BACKLOG_UNREAD,
+  DATABASE_UNREACHABLE,
   findStartupStepFailure,
   LUCID_INITIALIZATION_PENDING,
   retryStartupStep,
@@ -64,21 +64,11 @@ const untilReasons = (url: string, done: (reasons: string[]) => boolean) =>
 /** PostgreSQL refusing the connection: a connection-class failure. */
 const connectionRefused = () =>
   new DatabaseError({
-    message: "Failed to count the admission backlog",
+    message: "Failed to read the node schema",
     cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), {
       code: "ECONNREFUSED",
     }),
-    table: "tx_admissions",
-  });
-
-/** A statement the database refuses: no wait clears it. */
-const undefinedTable = () =>
-  new DatabaseError({
-    message: "Failed to count the admission backlog",
-    cause: Object.assign(new Error('relation "tx_admissions" does not exist'), {
-      code: "42P01",
-    }),
-    table: "tx_admissions",
+    table: "<node_schema>",
   });
 
 const nodeUnreachable = () =>
@@ -106,22 +96,27 @@ const stepFailureOf = (exit: Exit.Exit<unknown, unknown>) =>
 
 describe("startup steps waiting under a named reason", () => {
   it("name each waiting step's reason in /readyz while the startup keeps running, and drop it once the step succeeds", async () => {
-    const gates = { backlog: false, lucid: false };
-    const attempts = { backlog: 0, lucid: 0 };
+    const gates = { schema: false, lucid: false };
+    const attempts = { schema: 0, lucid: 0 };
     const lucid = {} as LE.LucidEvolution;
     await Effect.runPromise(
       withStartupHttpServer(0, (startup) =>
         Effect.gen(function* () {
           const url = yield* baseUrl;
           yield* startup.setStage("runtime_services");
-          const backlog = yield* Effect.fork(
-            refreshAdmissionBacklogGaugeOnStartup(
+          const schema = yield* Effect.fork(
+            ensureSchemaWithStartupRetry(
               Effect.suspend(() => {
-                attempts.backlog += 1;
-                return gates.backlog
+                attempts.schema += 1;
+                return gates.schema
                   ? Effect.void
                   : Effect.fail(connectionRefused());
               }),
+              {
+                baseDelay: "10 millis",
+                maxDelay: "10 millis",
+                budget: "1 minute",
+              },
             ),
           );
           const constructed = yield* Effect.fork(
@@ -141,13 +136,13 @@ describe("startup steps waiting under a named reason", () => {
           const both = yield* untilReasons(
             url,
             (reasons) =>
-              reasons.includes(ADMISSION_BACKLOG_UNREAD) &&
+              reasons.includes(DATABASE_UNREACHABLE) &&
               reasons.includes(LUCID_INITIALIZATION_PENDING),
           );
           expect(both[0]).toBe("startup_incomplete");
 
-          gates.backlog = true;
-          yield* Fiber.join(backlog);
+          gates.schema = true;
+          yield* Fiber.join(schema);
           expect(yield* readyReasons(url)).toEqual([
             "startup_incomplete",
             LUCID_INITIALIZATION_PENDING,
@@ -166,7 +161,7 @@ describe("startup steps waiting under a named reason", () => {
             "startup_incomplete",
             "named_wait",
           ]);
-          expect(attempts.backlog).toBeGreaterThan(1);
+          expect(attempts.schema).toBeGreaterThan(1);
           expect(attempts.lucid).toBeGreaterThan(1);
         }),
       ),
@@ -319,69 +314,6 @@ describe("retryStartupStep", () => {
       ["step", ["waiting_transient"]],
       ["step", []],
     ]);
-  });
-});
-
-describe("the admission backlog's first read at startup", () => {
-  /** A backlog read that fails with `failure` `failures` times, then
-   * succeeds. */
-  const backlogRead = (failures: number, failure: () => DatabaseError) => {
-    let attempts = 0;
-    return {
-      attempts: () => attempts,
-      read: Effect.suspend(() => {
-        attempts += 1;
-        return attempts <= failures ? Effect.fail(failure()) : Effect.void;
-      }),
-    };
-  };
-
-  effectIt.effect(
-    "waits out a dropped connection within the database budget",
-    () =>
-      Effect.gen(function* () {
-        const backlog = backlogRead(3, connectionRefused);
-        const fiber = yield* Effect.fork(
-          refreshAdmissionBacklogGaugeOnStartup(backlog.read),
-        );
-        yield* TestClock.adjust("1 minute");
-        yield* Fiber.join(fiber);
-        expect(backlog.attempts()).toBe(4);
-      }),
-  );
-
-  effectIt.effect(
-    "fails the startup under admission_backlog_unread once the database budget runs out",
-    () =>
-      Effect.gen(function* () {
-        const backlog = backlogRead(Number.MAX_SAFE_INTEGER, connectionRefused);
-        const fiber = yield* Effect.fork(
-          refreshAdmissionBacklogGaugeOnStartup(backlog.read).pipe(Effect.exit),
-        );
-        yield* TestClock.adjust("14 minutes");
-        expect(Option.isNone(yield* Fiber.poll(fiber))).toBe(true);
-        yield* TestClock.adjust("2 minutes");
-        const exit = yield* Fiber.join(fiber);
-        expect(stepFailureOf(exit)).toMatchObject({
-          step: "admission_backlog_refresh",
-          reason: ADMISSION_BACKLOG_UNREAD,
-          exhausted: true,
-        });
-        expect(backlog.attempts()).toBeGreaterThan(5);
-      }),
-  );
-
-  it("fails the startup at once on a failure that is not a connection failure", async () => {
-    const backlog = backlogRead(Number.MAX_SAFE_INTEGER, undefinedTable);
-    const exit = await Effect.runPromiseExit(
-      refreshAdmissionBacklogGaugeOnStartup(backlog.read),
-    );
-    expect(backlog.attempts()).toBe(1);
-    expect(stepFailureOf(exit)).toMatchObject({
-      step: "admission_backlog_refresh",
-      reason: ADMISSION_BACKLOG_UNREAD,
-      exhausted: false,
-    });
   });
 });
 

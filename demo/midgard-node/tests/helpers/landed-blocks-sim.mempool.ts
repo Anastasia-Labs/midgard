@@ -5,10 +5,9 @@
  * makes of them.
  *
  * The model replays the pending transactions on a base ledger in the
- * node's replay order: by time, then id (the model admits nothing through
- * `tx_admissions`, so no admission sequence orders a tie), except that a
- * transaction is never replayed before a pending transaction whose output
- * it spends: in that order, each one is preceded by those of its pending
+ * node's replay order: by time, then the order the node accepted them in
+ * (`survivors` keeps it), except that a transaction is never replayed
+ * before a pending transaction whose output it spends: in that order, each one is preceded by those of its pending
  * producers not replayed yet. One a block on the base's lineage includes is settled, not
  * pending: its row stays (marked) until that block's fold is final (its
  * retained fold pruned), then leaves; a rollback that takes the block off
@@ -91,10 +90,9 @@ export type SimSettlement = Readonly<{
  */
 /** `txs` in the node's replay order (see the module comment). */
 const replayOrder = (txs: readonly SimPendingTx[]): SimPendingTx[] => {
+  // A stable sort: a time tie keeps the accept order `txs` is in.
   const byTime = [...txs].sort(
-    (left, right) =>
-      left.at.getTime() - right.at.getTime() ||
-      Buffer.compare(left.id, right.id),
+    (left, right) => left.at.getTime() - right.at.getTime(),
   );
   const producer = new Map<string, SimPendingTx>();
   for (const tx of byTime)
@@ -195,8 +193,8 @@ export const clearRevivedRejections = (
 /**
  * A disposed own block's members (hex ids) are pending again. One with no
  * row (it was rejected, then a revival deleted its rejection) is restored
- * from the journal at the journal's time (`settleMempool` replays them in
- * the node's replay order).
+ * from the journal at the journal's time, accepted anew in member order
+ * (`settleMempool` replays them in the node's replay order).
  */
 export const restoreDisposedMembers = (
   mempool: SimMempool,
@@ -210,11 +208,6 @@ export const restoreDisposedMembers = (
   if (restored.length === 0) return 0;
   mempool.survivors.push(
     ...restored.map((id) => ({ ...mempool.txs.get(id)!, at })),
-  );
-  mempool.survivors.sort(
-    (left, right) =>
-      left.at.getTime() - right.at.getTime() ||
-      Buffer.compare(left.id, right.id),
   );
   return restored.length;
 };

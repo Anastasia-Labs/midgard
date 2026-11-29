@@ -6,8 +6,7 @@ import type { ResolvedTxStatus } from "./tx-status.js";
 export type PublicSubmissionDiagnosticCode =
   | "E_INVALID_CANONICAL_TX"
   | "E_INVALID_NATIVE_TX"
-  | "E_TX_ID_BYTES_CONFLICT"
-  | "E_ADMISSION_WRITER_UNAVAILABLE";
+  | "E_TX_ID_BYTES_CONFLICT";
 
 export const publicTxStatusPresentation = (
   status: ResolvedTxStatus,

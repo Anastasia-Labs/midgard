@@ -94,29 +94,31 @@ const producedRow = (
       }),
   });
 
-/** Each pending transaction's admission sequence (`tx_admissions.arrival_seq`,
- * taken from a sequence as each submission arrives), by tx id. A pending
- * transaction with no admission row has none. */
-const arrivalSeqs = (txIds: readonly Buffer[]) =>
+/** Each pending transaction's accept order (`accept_seq`, taken from a
+ * sequence as the node accepts it), by tx id. */
+const acceptSeqs = (txIds: readonly Buffer[]) =>
   Effect.gen(function* () {
     if (txIds.length === 0) return new Map<string, bigint>();
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql<{ tx_id: Buffer; arrival_seq: string | bigint }>`
-      SELECT tx_id, arrival_seq FROM tx_admissions
+    const rows = yield* sql<{ tx_id: Buffer; accept_seq: string | bigint }>`
+      SELECT tx_id, accept_seq FROM ${sql(MempoolDB.tableName)}
+      WHERE tx_id IN ${sql.in(txIds)}
+      UNION ALL
+      SELECT tx_id, accept_seq FROM ${sql(ProcessedMempoolDB.tableName)}
       WHERE tx_id IN ${sql.in(txIds)}`.pipe(
       Effect.mapError((cause) =>
-        failure("Pending transactions' admission order cannot be read", cause),
+        failure("Pending transactions' accept order cannot be read", cause),
       ),
     );
     return new Map(
-      rows.map((row) => [hex(row.tx_id), BigInt(row.arrival_seq)] as const),
+      rows.map((row) => [hex(row.tx_id), BigInt(row.accept_seq)] as const),
     );
   });
 
 /**
  * `pending` in replay order. A transaction never comes before a pending
  * transaction whose output it spends or reads by reference; beyond that, the order is the time
- * stamp, then admission order (`arrival_seq`, a transaction with none
+ * stamp, then accept order (`accept_seq`, a transaction with none
  * after those with one), then tx id. Each transaction, in that base order,
  * is placed after every pending producer of an output it spends or reads
  * that is not placed yet.
@@ -244,7 +246,7 @@ const loadPending = (undecodable: "fail" | "inert") =>
         produced,
       });
     }
-    return replayOrder(pending, yield* arrivalSeqs(txIds));
+    return replayOrder(pending, yield* acceptSeqs(txIds));
   });
 
 /** Every pending (unmarked) transaction whose ledger effects are in

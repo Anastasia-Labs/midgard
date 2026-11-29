@@ -100,17 +100,9 @@ export const summaryLines = (report) => {
       .map(([label, count]) => `${label}=${count}`)
       .join(", ")}`,
   ];
-  if (report.postgres !== undefined)
-    lines.push(
-      `postgres: admission rows ${report.postgres.admissionRowsPerSecond.toFixed(1)}/s, inserts ${report.postgres.tuplesInsertedPerSecond.toFixed(1)}/s, updates ${report.postgres.tuplesUpdatedPerSecond.toFixed(1)}/s, commits ${report.postgres.commitsPerSecond.toFixed(1)}/s`,
-    );
   if (report.nodeCpu !== undefined)
     lines.push(
       `node cpu: main thread ${(report.nodeCpu.mainThreadCores * 100).toFixed(1)}% of a core, process ${(report.nodeCpu.processCores * 100).toFixed(1)}%`,
-    );
-  if (report.drainStub !== undefined)
-    lines.push(
-      `drain stub: marked ${report.drainStub.marked} terminal, ${report.drainStub.errors} errors`,
     );
   return lines;
 };

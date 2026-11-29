@@ -19,6 +19,7 @@ import { listSlotAwareDueWork } from "../src/fibers/slot-aware-due-work.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
 import { IntentJournal } from "../src/services/intent-journal.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { PendingPool } from "../src/services/pending-pool.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
   advanceEmulatorPastUnixTime,
@@ -90,6 +91,7 @@ const openMergeLifecycle = async () => {
         Effect.provideService(Globals, h.globals),
         Effect.provideService(NodeConfig, h.production.nodeConfig),
         Effect.provideService(MempoolLedgerCache, h.production.cache),
+        Effect.provideService(PendingPool, h.production.pendingPool),
         Effect.provide(Database.layer),
         // The node's journal records the merge, as `runNode`'s does: a merge
         // never goes out unjournaled.

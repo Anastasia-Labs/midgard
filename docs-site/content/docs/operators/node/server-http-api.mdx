@@ -89,7 +89,7 @@ without `Content-Length`, `413` for a body that exceeds or fails its bounded
 read, `400` for malformed content, and `409` for a transaction-identity
 conflict or a spent input. A `/submit` or `/tx/evaluate` body holds one envelope around at most
 one largest transaction, 295,048 bytes; a larger declared length is refused
-before the body is read. Capacity or admission-writer unavailability
+before the body is read. A full pending pool or a stopping node
 returns `503`; other operational failures can return `500`. HTTP admission
 is distinct from successful ledger validation or settlement. With
 `--with-monitoring`, each refusal is counted in
@@ -106,25 +106,23 @@ more before the node's wall clock). These checks need no database. Phase A's
 other verdicts are left to the validation pool. A node whose signature
 verifier is not initialised answers `503`.
 
-The node answers `/submit` from memory: a `202` means accepted, not stored.
-Each accepted transaction waits in a bounded pending set until the admission
-writer's next group commit to Postgres, so a node crash can lose transactions
-it already acknowledged; a client that needs certainty resubmits until
-`/tx-status` reports the transaction. A graceful stop gives the writer ten
-seconds to write what it holds and logs the id of every transaction left
-unwritten. A pending transaction reads as `queued` on `/tx-status`.
+The node answers `/submit` from memory: a `202` means the node took the
+transaction, not that it is stored. Each acknowledged transaction waits in the
+pending pool, in the node's memory, until validation has judged it and stored
+the verdict, so a node that crashes or restarts loses the transactions it
+acknowledged and had not judged; a client that needs certainty resubmits until
+`/tx-status` reports the transaction. A graceful stop answers `503` with
+`The node is stopping; submit to it again later`, keeps judging what the pool
+holds for up to ten seconds, and logs the id of every transaction it lost. A
+pending transaction reads as `queued` on `/tx-status`.
 
-A duplicate of a pending or recently written transaction answers `200`
-without a database read; its `status` is the one the node last wrote, so read
+A duplicate of a pending or recently judged transaction answers `200`
+without a database read; its `status` is the one the pool knows, so read
 `/tx-status` for the current one. The same id with different witnesses
-answers `409` while the first version is pending or recently written; a
-variant only the database still holds answers `202`, and the stored version
-stays. When the oldest pending transaction has waited more than 30 seconds
-for Postgres, `/submit` answers `503` and `/readyz` reports
-`admission_writer_stalled:<oldestPendingAgeMs>:<stallMs>` until the writes go
-through again. A row Postgres refuses outright is dropped with a counter
-(`admission_write_poison_total`) and an error log, so it cannot block the rows
-behind it; its transaction then reads as not found.
+answers `409`. The pool remembers the last 1,048,576 transactions it judged,
+and nothing across a restart. A transaction it no longer remembers is taken as
+new (`202`), unless the node already accepted it: its inputs are spent then,
+and it answers `409` `E_INPUT_SPENT`.
 
 First seen wins on inputs. Each pending transaction claims the inputs it
 spends from the moment it is acknowledged until its verdict. A `/submit`
@@ -137,9 +135,8 @@ produced by a pending transaction answers the same `409` with
 transaction still answers `200`. Read `/tx-status` before treating
 `E_INPUT_SPENT` as a failure: the transaction may itself be the one that spent
 the input. The node never evicts or replaces an acknowledged transaction. A
-claim stays across a validation retry, goes at the verdict, and is rebuilt
-from the backlog on restart. Transactions from `/peer/txs` are never refused
-for their inputs.
+claim stays across a validation retry and goes at the verdict. Transactions
+from `/peer/txs` are never refused for their inputs.
 
 A `503` from `/submit` carries `Retry-After: 5`. A `429`, `503` or `409`
 keeps the connection open for the retry; other refusals of a `POST` close it.
@@ -160,24 +157,16 @@ One worker checks about 4,400 txs a second of 1 input and 2 outputs (0.19 ms
 each), 2,100 of 4/4 (0.44 ms) or 650 of 16/16 (1.52 ms). The default of 4
 covers about 8,400 4/4 txs a second; give the pool one more worker than
 cluster TPS divided by the per-worker rate.
-The durable admission backlog
-is bounded by rows (`MAX_DURABLE_ADMISSION_BACKLOG`, default 300,000, which is
-60 s at 5,000 TPS) and by payload bytes (`MAX_DURABLE_ADMISSION_BACKLOG_BYTES`,
+The pending pool
+is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 300,000, which is
+60 s at 5,000 TPS) and by payload bytes (`PENDING_POOL_MAX_BYTES`,
 default 300,000 KiB). Both defaults are provisional until the node's
 throughput gate has measured them. `/submit` sheds first: it answers `503`
-once the backlog reaches 80 % of either bound, and its body's `maxBacklog` or
+once the pool reaches 80 % of either bound, and its body's `maxBacklog` or
 `maxBacklogBytes` names that 80 % share. `POST /peer/txs` admits up to the
-full bound. Both checks run in memory before the write, so a shed or full
-backlog answers `503` without touching the database. `/readyz` turns not-ready
-at 95 % of the row bound, after `/submit` has started shedding. A duplicate
-costs no backlog, so it still answers `200` while the backlog is full.
-
-A resubmission is a duplicate while the node keeps its admission row. An
-accepted or rejected row is kept for `ADMISSION_TERMINAL_RETENTION_MS` after
-its verdict (default one hour; `0` keeps them), and for as long as the
-transaction is still pending or its rejection is retained. After that the
-same transaction is admitted again (`202`) and validated again; `/tx-status`
-never reads the deleted row, so its answer does not change.
+full bound. `/readyz` turns not-ready
+at 95 % of the transaction bound, after `/submit` has started shedding. A
+duplicate costs no room, so it still answers `200` while the pool is full.
 
 `POST /tx/evaluate` answers `200` with
 `{ "redeemers": [{ "tag", "index", "memory", "steps" }] }` (integers as decimal
@@ -291,24 +280,22 @@ sends only those a peer has never seen.
   `peer` after the same checks as `POST /submit`, run on the same check
   worker pool (the main thread only waits for them), including the stateless
   validation checks (a refused one counts in `refused`), the whole body in one
-  admission-writer submission. It answers
+  step. It answers
   `{ "admitted", "duplicates", "refused" }` counts, or `503` with `Retry-After`
-  when the admission backlog is full, its writes are stalled or no check
+  when the pending pool is full, the node is stopping or no check
   worker answered (`Peer tx check is unavailable; retry later`); the rest of
   the body may already be admitted then, and the sender's next inventory offer
   finds what is still missing. Like
-  `/submit`, it counts a transaction as admitted before it is stored. Only a
-  peer transaction still pending counts as a duplicate: the node keeps no
-  recent peer ids, so one offered again after its row was written counts as
-  admitted, and its write then leaves the stored row as it is.
+  `/submit`, it counts a transaction as admitted before it is stored. A
+  transaction the pool holds or judged recently counts as a duplicate.
 - `POST /peer/inventory` takes transaction ids and answers the ids the node
-  neither holds pending nor has an admission row for, as the same CBOR list.
+  neither holds in its pending pool nor has judged, as the same CBOR list.
 - A `/peer/txs` body holds at most one largest transaction (about 288 KiB) and
   a `/peer/inventory` body at most 20,000 ids. Peer bodies are read under an
   ingress pool of their own (`SUBMIT_INGRESS_MAX_CONCURRENCY` requests deep),
   so peers and users never hold each other's slots; a full pool answers `503`.
   A body's checks run under its peer slot, not the `/submit` check queue. Peer
-  and user admissions do share the durable admission backlog, so a peer burst
+  and user admissions do share the pending pool, so a peer burst
   that fills 80 % of it makes `/submit` answer `503` until it drains, while
   user traffic alone never fills the last 20 % that peers keep. A peer body of
   unknown length holds only the larger of those two bounds against the node's

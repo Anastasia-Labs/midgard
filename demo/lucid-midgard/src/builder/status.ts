@@ -185,7 +185,7 @@ export const assertSubmitAdmissionMatches = (
   if (typeof raw.status !== "string" || !isSubmitAdmissionStatus(raw.status)) {
     throw new ProviderPayloadError(
       "/submit",
-      "Submit response status is not a supported durable admission status",
+      "Submit response status is not a supported admission status",
       String(raw.status),
     );
   }

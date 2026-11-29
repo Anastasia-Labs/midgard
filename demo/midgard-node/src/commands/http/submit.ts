@@ -15,9 +15,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { Effect, Either, Option, Runtime } from "effect";
 
-import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
-import { Globals } from "../../services/globals.globals.js";
 import { NodeConfig } from "../../services/index.js";
+import { PendingPool } from "../../services/pending-pool.js";
 import type {
   SubmitCheckOutcome,
   SubmitCheckPool,
@@ -124,55 +123,24 @@ const admissionRefusal = (
           body:
             refusal.unit === "bytes"
               ? {
-                  error: "Durable submission admission byte backlog is full",
+                  error: "Submission admission byte backlog is full",
                   backlogBytes: refusal.backlog.toString(),
                   maxBacklogBytes: refusal.maxBacklog.toString(),
                 }
               : {
-                  error: "Durable submission admission backlog is full",
+                  error: "Submission admission backlog is full",
                   backlog: refusal.backlog.toString(),
                   maxBacklog: refusal.maxBacklog.toString(),
                 },
         },
       };
-    case "AdmissionWriterFullError":
+    case "AdmissionStoppedError":
       return {
-        reason: "admission_writer_full",
+        reason: "admission_stopped",
         answer: {
           status: 503,
           headers: RETRY_LATER,
-          body: {
-            error: "Durable submission admission writer is full",
-            unit: refusal.unit,
-          },
-        },
-      };
-    case "AdmissionWriterStalledError":
-      return {
-        reason: "admission_writer_stalled",
-        answer: {
-          status: 503,
-          headers: RETRY_LATER,
-          body: {
-            error: "Durable submission admission writes are stalled",
-            oldestPendingAgeMs: refusal.oldestPendingAgeMs,
-            stallMs: refusal.stallMs,
-          },
-        },
-      };
-    case "AdmissionWriterShutdownError":
-      return {
-        reason: "admission_writer_unavailable",
-        answer: {
-          status: 503,
-          headers: RETRY_LATER,
-          body: {
-            error: "Durable submission admission writer is unavailable",
-            message: publicSubmissionDiagnostic(
-              refusal.message,
-              "E_ADMISSION_WRITER_UNAVAILABLE",
-            ),
-          },
+          body: { error: "The node is stopping; submit to it again later" },
         },
       };
   }
@@ -200,15 +168,9 @@ export const makeSubmitRequestHandler = <R>({
   readonly wakeTxQueueProcessor: Effect.Effect<void, never, R>;
   readonly checkPool: SubmitCheckPool;
   readonly ingress?: ReturnType<typeof createHttpIngress>;
-}): Effect.Effect<
-  SubmitRequestHandler,
-  never,
-  AdmissionWriter | NodeConfig | Globals | R
-> =>
+}): Effect.Effect<SubmitRequestHandler, never, PendingPool | NodeConfig | R> =>
   Effect.gen(function* () {
-    const runtime = yield* Effect.runtime<
-      AdmissionWriter | NodeConfig | Globals | R
-    >();
+    const runtime = yield* Effect.runtime<PendingPool | NodeConfig | R>();
     const config = yield* NodeConfig;
     const controller = ingress ?? httpIngressFor(config);
     const runSync = Runtime.runSync(runtime);

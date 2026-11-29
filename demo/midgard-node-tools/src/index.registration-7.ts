@@ -320,8 +320,7 @@ program
                   await collectEnvironmentFingerprint({
                     calibrationProofRef: calibrationProofRef ?? null,
                     configProfile: {
-                      maxDurableAdmissionBacklog:
-                        nodeConfig.MAX_DURABLE_ADMISSION_BACKLOG,
+                      pendingPoolMaxTxs: nodeConfig.PENDING_POOL_MAX_TXS,
                       waitBetweenBlockCommitment:
                         nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
                       waitBetweenMergeTxs: nodeConfig.WAIT_BETWEEN_MERGE_TXS,
@@ -333,38 +332,24 @@ program
                 collectAggregateObserverSample: async ({ at }) =>
                   await Effect.runPromise(
                     Effect.gen(function* () {
-                      const [
-                        admissionRows,
-                        mempoolRows,
-                        processedRows,
-                        pendingRows,
-                      ] = yield* Effect.all(
-                        [
-                          sql<{
-                            readonly status: string;
-                            readonly count: bigint | number | string;
-                          }>`SELECT status, COUNT(*)::bigint AS count FROM tx_admissions GROUP BY status ORDER BY status`,
-                          sql<{
-                            readonly count: bigint | number | string;
-                          }>`SELECT COUNT(*)::bigint AS count FROM mempool WHERE included_by IS NULL`,
-                          sql<{
-                            readonly count: bigint | number | string;
-                          }>`SELECT COUNT(*)::bigint AS count FROM processed_mempool WHERE included_by IS NULL`,
-                          sql<{
-                            readonly status: string;
-                            readonly count: bigint | number | string;
-                          }>`SELECT status, COUNT(*)::bigint AS count FROM pending_block_finalizations GROUP BY status ORDER BY status`,
-                        ],
-                        { concurrency: "unbounded" },
-                      );
+                      const [mempoolRows, processedRows, pendingRows] =
+                        yield* Effect.all(
+                          [
+                            sql<{
+                              readonly count: bigint | number | string;
+                            }>`SELECT COUNT(*)::bigint AS count FROM mempool WHERE included_by IS NULL`,
+                            sql<{
+                              readonly count: bigint | number | string;
+                            }>`SELECT COUNT(*)::bigint AS count FROM processed_mempool WHERE included_by IS NULL`,
+                            sql<{
+                              readonly status: string;
+                              readonly count: bigint | number | string;
+                            }>`SELECT status, COUNT(*)::bigint AS count FROM pending_block_finalizations GROUP BY status ORDER BY status`,
+                          ],
+                          { concurrency: "unbounded" },
+                        );
                       return {
                         at,
-                        txAdmissions: Object.fromEntries(
-                          admissionRows.map((row) => [
-                            row.status,
-                            BigInt(row.count).toString(),
-                          ]),
-                        ),
                         mempoolTxCount: BigInt(
                           mempoolRows[0]?.count ?? 0,
                         ).toString(),

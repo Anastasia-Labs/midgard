@@ -1,5 +1,5 @@
 import { TxHash } from "@lucid-evolution/lucid";
-import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
+import { Deferred, Effect, Ref, SubscriptionRef } from "effect";
 
 import {
   type CommitWorkerHost,
@@ -15,10 +15,6 @@ import type { CommitPlanningSnapshot } from "../workers/commit-planning-notice.j
 import { SerializedStateQueueUTxO } from "../workers/utils/commit-block-header.js";
 import type { CommitDaFramePressureSnapshot } from "../workers/utils/commit-block-planner.commit-da-frame-notice.js";
 import {
-  type AdmissionInputClaims,
-  makeAdmissionInputClaims,
-} from "./admission-input-claims.js";
-import {
   type FollowerWriteGateLocal,
   initialFollowerWriteGateLocal,
 } from "./follower-write-gate.local.js";
@@ -32,8 +28,6 @@ import {
   type L1ControlPlaneActivity,
 } from "./globals.l1-control-plane.js";
 import {
-  type AdmissionBacklogGauge,
-  type AdmissionBacklogGaugeState,
   type AttestationTimeoutCorrectionHealth,
   type CommitPipelinePhase,
   type L1ProviderHealthEvidence,
@@ -206,27 +200,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     const NATIVE_MPF_OWNER = yield* Ref.make<NativeMpfOwnerService | undefined>(
       undefined,
     );
-    // Hybrid durable-admission backlog gauge. These fields share one cell so
-    // a refresh can roll the local delta into the base without exposing an
-    // under-counted intermediate state to concurrent submit handlers.
-    const ADMISSION_BACKLOG_GAUGE: AdmissionBacklogGauge =
-      MutableRef.make<AdmissionBacklogGaugeState>({
-        ADMISSION_BACKLOG_BASE: 0n,
-        ADMISSION_BACKLOG_LOCAL_DELTA: 0n,
-        ADMISSION_BACKLOG_IN_FLIGHT: 0n,
-        ADMISSION_BACKLOG_BYTES_BASE: 0n,
-        ADMISSION_BACKLOG_BYTES_LOCAL_DELTA: 0n,
-        ADMISSION_BACKLOG_BYTES_IN_FLIGHT: 0n,
-        ADMISSION_BACKLOG_REFRESHED_AT: 0,
-      });
-
-    // First-seen input claims of the txs pending admission or validation.
-    // Read and written only in synchronous sections, by
-    // admission, the tx-queue processor's verdict hooks and the startup
-    // rebuild.
-    const ADMISSION_INPUT_CLAIMS: AdmissionInputClaims =
-      makeAdmissionInputClaims();
-
     // Worker liveness signals used by readiness checks.
     const HEARTBEAT_BLOCK_COMMITMENT = yield* Ref.make<number>(now);
     const HEARTBEAT_MERGE = yield* Ref.make<number>(now);
@@ -321,8 +294,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       L1_HEAD_SEQUENCE,
       L2_PEER_FORWARD_GENERATION,
       L2_PEER_HELD_TXS,
-      ADMISSION_BACKLOG_GAUGE,
-      ADMISSION_INPUT_CLAIMS,
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,
       HEARTBEAT_TX_QUEUE_PROCESSOR,

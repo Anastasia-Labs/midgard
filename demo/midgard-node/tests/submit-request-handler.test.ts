@@ -28,7 +28,7 @@ import {
   refusals,
   runCleanups,
   serveSubmit,
-  stubWriter,
+  stubPool,
 } from "./helpers/submit-request-server.js";
 
 afterEach(runCleanups);
@@ -199,7 +199,7 @@ describe("startup listener dispatch", () => {
       configLayer(noLimits),
       lucidLayer,
       Globals.Default,
-      stubWriter,
+      stubPool,
     );
     await Effect.runPromise(
       withStartupHttpServer(0, (startup) =>

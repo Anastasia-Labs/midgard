@@ -18,7 +18,6 @@ import "../database/mempool.js";
 import "../database/mempoolLedger.js";
 import "../database/mempoolTxDeltas.js";
 import "../database/pendingBlockFinalizations.js";
-import "../database/txAdmissions.js";
 import "../database/txRejections.js";
 import "../database/utils/common.js";
 import "../database/utils/ledger.js";

@@ -27,7 +27,7 @@ const baseInput = {
   queueLength: 1,
   minQueueLength: 8,
   unresolvedSubmittedBlockTxHash: "",
-  durableAdmissionBacklog: 0n,
+  pendingPoolTxs: 0n,
   mempoolTxCount: 0n,
 };
 
@@ -45,7 +45,7 @@ describe("merge readiness planner", () => {
     expect(
       planMergePreflight({
         ...baseInput,
-        durableAdmissionBacklog: 1n,
+        pendingPoolTxs: 1n,
       }),
     ).toMatchObject({
       status: "skipped_pending_local_work",

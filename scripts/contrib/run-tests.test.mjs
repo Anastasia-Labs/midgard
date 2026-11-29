@@ -506,7 +506,7 @@ test("a gate refuses a registered file its package's run does not collect, and f
     t,
     { command: ["vitest", "run", "--exclude", "tests/node-schema*"] },
     Object.fromEntries(
-      ["database", "node-schema", "tx-admissions-claim-load"].map((name) => [
+      ["database", "node-schema"].map((name) => [
         `${name}.test.ts`,
         "",
       ]),

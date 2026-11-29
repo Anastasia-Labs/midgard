@@ -685,11 +685,6 @@
     "reason": "Test registration “DA payload libp2p producer publication” (773 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-node/tests/database.test/admissions.register-admissions-tests.ts",
-    "max": 3469,
-    "reason": "One admission test registration covers the DA correctness branches; its cases share suite-local fixtures."
-  },
-  {
     "file": "midgard-node/tests/database.test/availability.ts",
     "max": 634,
     "reason": "registerAvailabilityTests is the dominant indivisible declaration (593 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
@@ -833,11 +828,6 @@
     "file": "midgard-node/tests/transition-trace-builder.test.ts",
     "max": 735,
     "reason": "Test registration “transition trace builder” (677 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
-    "file": "midgard-node/tests/tx-admissions-claim-load.test.ts",
-    "max": 662,
-    "reason": "Test registration “durable admission lightweight claim and payload load” (606 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-sdk/src/fraud-proof/contracts/families/validation-trace-dispute.build-validation-trace-dispute-chain.ts",

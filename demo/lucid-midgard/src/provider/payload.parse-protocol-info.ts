@@ -209,7 +209,7 @@ export const parseSubmitTxResult = (
   if (!isSubmitAdmissionStatus(status)) {
     throw new ProviderPayloadError(
       endpoint,
-      "submit response status is not a supported durable admission status",
+      "submit response status is not a supported admission status",
       status,
     );
   }

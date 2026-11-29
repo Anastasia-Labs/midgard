@@ -472,7 +472,7 @@ describe("MidgardNodeProvider", () => {
     );
   });
 
-  it("submits new and duplicate transactions with durable admission metadata", async () => {
+  it("submits new and duplicate transactions with admission metadata", async () => {
     const responses = [
       submitAdmission({
         firstSeenAt: "2026-05-01T00:00:00.000Z",

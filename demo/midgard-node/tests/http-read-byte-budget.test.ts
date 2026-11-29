@@ -175,16 +175,13 @@ describe("public SQL materialization byte budget", () => {
               yield* sql`CREATE TEMP TABLE immutable (tx_id bytea) ON COMMIT DROP`;
               yield* sql`CREATE TEMP TABLE mempool (tx_id bytea, included_by bytea) ON COMMIT DROP`;
               yield* sql`CREATE TEMP TABLE processed_mempool (tx_id bytea, included_by bytea) ON COMMIT DROP`;
-              yield* sql`CREATE TEMP TABLE tx_admissions (tx_id bytea, status text) ON COMMIT DROP`;
               yield* sql`CREATE TEMP TABLE tx_rejections (tx_id bytea, reject_code text, reject_detail text, created_at timestamptz) ON COMMIT DROP`;
               const txId = Buffer.alloc(32, 7);
               const privateDetail = "provider password=arbitrary-base64/OPAQUE";
               yield* sql`INSERT INTO tx_rejections VALUES (${txId}, 'withdrawal_input', ${privateDetail}, '2026-10-13T20:00:00Z')`;
-              yield* sql`INSERT INTO tx_admissions VALUES (${txId}, 'rejected')`;
               const publicFacts = yield* readHttpTxStatusFacts(txId, false);
               expect(publicFacts.reject_code).toBe("withdrawal_input");
               expect(publicFacts.reject_detail).toBeNull();
-              expect(publicFacts.admission_status).toBe("rejected");
               expect(publicFacts.in_immutable).toBe(false);
               const privateFacts = yield* readHttpTxStatusFacts(txId, true);
               expect(privateFacts.reject_detail).toBe(privateDetail);

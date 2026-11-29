@@ -48,10 +48,10 @@ const SETTLEMENT_IN_FLIGHT =
 export const TRIGGERS = {
   admission: {
     endpoint: "/pipeline-status",
-    description: "durable admission backlog > 0",
+    description: "pending pool holds txs",
     holds: (body) => {
-      const { backlog } = section(body, "durableAdmission");
-      return typeof backlog === "string" && /^[1-9]\d*$/u.test(backlog);
+      const { txs } = section(body, "pendingPool");
+      return typeof txs === "string" && /^[1-9]\d*$/u.test(txs);
     },
   },
   blockSubmitted: {

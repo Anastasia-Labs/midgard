@@ -339,8 +339,9 @@ synthetic clients, each in its own /24 of the benchmarking range
 than half the write class's per-client or per-prefix rate or more requests at
 once than the node allows one client. The global buckets still apply. Its
 label is "Class A node capacity, load generator cohosted on the node socket":
-relative tracking of durable admission, not a production-capacity claim. Build
-the corpus first with `stress-corpus-generate` (see the
+relative tracking of the rate at which the node acknowledges submissions, not
+a production-capacity claim. Build the corpus first with
+`stress-corpus-generate` (see the
 [benchmark reference](../../../.agents/skills/midgard-e2e-acceptance/references/benchmark.md#bounded-e2e-stress)).
 
 ```sh

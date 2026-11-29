@@ -9,7 +9,6 @@ import {
   DaPayloadPublicationsDB,
   MempoolDB,
   StateQueueMutationLeasesDB,
-  TxAdmissionsDB,
 } from "../../database/index.js";
 import {
   PENDING_FINALIZATION_AGE_BOUND_MS,
@@ -34,8 +33,6 @@ export const readReadinessDatabaseState = (
     const sql = yield* SqlClient;
     yield* sql`SELECT 1 AS ok`;
     return {
-      durableAdmissionBacklog: yield* TxAdmissionsDB.countBacklog,
-      durableAdmissionOldestAgeMs: yield* TxAdmissionsDB.oldestQueuedAgeMs,
       daPublicationConflicts: yield* DaPayloadPublicationsDB.conflictCount(
         15,
         hubOraclePolicyId,

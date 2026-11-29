@@ -9,7 +9,6 @@ import { Effect } from "effect";
 
 import { requestTxQueueProcessorWakeup } from "../../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import { PEER_INVENTORY_PATH, PEER_TXS_PATH } from "../../l2-peer/protocol.js";
-import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
 import { BatchSql, HttpReadSql } from "../../services/database.js";
 import { Globals } from "../../services/globals.globals.js";
 import { Database, NodeConfig } from "../../services/index.js";
@@ -20,6 +19,7 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../../services/pending-pool.js";
 import type { SubmitCheckPool } from "../../services/submit-check-pool.js";
 import { ValidationPool } from "../../services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../../services/write-behind.summarize-write-behind-telemetry.js";
@@ -103,7 +103,7 @@ export const buildListenRouter = (
   HttpBodyError,
   | Database
   | HttpReadSql
-  | AdmissionWriter
+  | PendingPool
   | BatchSql
   | WriteBehind
   | ValidationPool

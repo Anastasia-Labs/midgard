@@ -16,6 +16,7 @@ import { l1FollowerReadiness } from "../../services/l1-follower.readiness.js";
 import { activeLivenessReasons } from "../../services/liveness-halt.js";
 import { Lucid } from "../../services/lucid.js";
 import { ContractDeploymentIdentity } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../../services/pending-pool.js";
 import {
   settlementReadinessReason,
   settlementReconcileStuckDetail,
@@ -40,7 +41,6 @@ import {
   resolveL1ProviderReadinessSnapshot,
   runExactGatedDirectL1ProviderProbe,
 } from "./l1-provider-probe.js";
-import { admissionWriterReadiness } from "./readiness-admission-writer.js";
 import {
   L1_TRANSPORT_UNREADY,
   l1ProviderReadiness,
@@ -83,9 +83,10 @@ export const getReadinessHandler = Effect.gen(function* () {
       { status: 503 },
     );
   }
+  const pendingPool = yield* PendingPool;
+  const pendingPoolTxs = BigInt(pendingPool.size().txs);
+  const pendingPoolOldestAgeMs = pendingPool.oldestQueuedAgeMs(Date.now());
   const {
-    durableAdmissionBacklog,
-    durableAdmissionOldestAgeMs,
     daPublicationConflicts,
     mempoolTxCount,
     leaseInspection,
@@ -195,8 +196,8 @@ export const getReadinessHandler = Effect.gen(function* () {
   const baseReadiness = evaluateReadiness({
     nowMillis,
     maxHeartbeatAgeMs: nodeConfig.READINESS_MAX_HEARTBEAT_AGE_MS,
-    maxQueueDepth: nodeConfig.READINESS_MAX_DURABLE_ADMISSION_BACKLOG,
-    queueDepth: Number(durableAdmissionBacklog),
+    maxQueueDepth: nodeConfig.READINESS_PENDING_POOL_MAX_TXS,
+    queueDepth: Number(pendingPoolTxs),
     workerHeartbeats: {
       blockCommitment: blockCommitmentHeartbeat,
       merge: mergeHeartbeat,
@@ -346,16 +347,11 @@ export const getReadinessHandler = Effect.gen(function* () {
   if (stuckSettlementDetail !== undefined) details.push(stuckSettlementDetail);
   const stuckReconcileDetail = settlementReconcileStuckDetail(settlement);
   if (stuckReconcileDetail !== undefined) details.push(stuckReconcileDetail);
-  if (
-    durableAdmissionOldestAgeMs >
-    nodeConfig.READINESS_MAX_DURABLE_ADMISSION_AGE_MS
-  ) {
+  if (pendingPoolOldestAgeMs > nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS) {
     reasons.push(
-      `durable_admission_oldest_age_exceeded:${durableAdmissionOldestAgeMs}:${nodeConfig.READINESS_MAX_DURABLE_ADMISSION_AGE_MS}`,
+      `pending_pool_age_exceeded:${pendingPoolOldestAgeMs}:${nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS}`,
     );
   }
-  const admissionWriter = yield* admissionWriterReadiness;
-  if (admissionWriter.reason !== null) reasons.push(admissionWriter.reason);
   if (daPublicationConflicts > 0) {
     reasons.push(
       `da_publication_conflict:${daPublicationConflicts.toString()}`,
@@ -367,7 +363,7 @@ export const getReadinessHandler = Effect.gen(function* () {
       nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
       DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
     unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
-    durableAdmissionBacklog,
+    pendingPoolTxs,
     mempoolTxCount,
   });
   const readiness = {
@@ -377,9 +373,8 @@ export const getReadinessHandler = Effect.gen(function* () {
     details,
     pendingFinalizationAgeMs: journalAges.pendingFinalizationAgeMs,
     signedIntentUnresolvedAgeMs: journalAges.signedIntentUnresolvedAgeMs,
-    durableAdmissionBacklog: durableAdmissionBacklog.toString(),
-    durableAdmissionOldestAgeMs,
-    admissionWriter: admissionWriter.facts,
+    pendingPoolTxs: pendingPoolTxs.toString(),
+    pendingPoolOldestAgeMs,
     mempoolTxCount: mempoolTxCount.toString(),
     daPublicationConflicts,
     unresolvedBlockSubmissionAgeMs,

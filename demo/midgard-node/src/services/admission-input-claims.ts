@@ -2,35 +2,29 @@
  * First-seen input claims (stateful part: first seen wins, an acknowledged
  * tx is never evicted or replaced).
  *
- * Every tx admission holds, from the moment it enters the writer's pending
- * set until its verdict, claims on the inputs it spends and an index entry
- * for each output it produces. A `/submit` tx is refused with 409 when one
- * of its inputs is claimed by another pending tx, or is neither in the
- * mempool ledger state nor produced by a pending tx. Peer-forwarded txs are
- * never refused here (a peer's tx may spend an output this node has not seen
- * yet), but they take the claims nobody holds and index their outputs, so a
- * user's tx that spends a peer tx's output is admitted and one that
- * double-spends its input is not.
+ * Every pending tx holds, from the moment the pending pool takes it until its
+ * verdict, claims on the inputs it spends and an index entry for each output
+ * it produces. A `/submit` tx is refused with 409 when one of its inputs is
+ * claimed by another pending tx, or is neither in the mempool ledger state
+ * nor produced by a pending tx. Peer-forwarded txs are never refused here (a
+ * peer's tx may spend an output this node has not seen yet), but they take
+ * the claims nobody holds and index their outputs, so a user's tx that spends
+ * a peer tx's output is admitted and one that double-spends its input is not.
  *
  * The check is advisory: full validation stays authoritative. It never
  * refuses on a ledger view it cannot trust (`SpendableView` answering
  * `undefined`), only on claims.
  *
- * Lifetime: a claim is taken in the writer's synchronous admit section, in
- * one step with the tx's registration in the pending set, and released when
- * the tx can no longer be pending: its verdict (mark-accepted,
- * mark-rejected), the peer forget path, or a write that stored no new row
- * (poisoned, or a stored variant). A lease requeue keeps the claims: the tx
- * is still pending and will be validated again, so releasing them would let
- * a second spender in. A restart rebuilds the claims from the backlog before
- * the node serves.
+ * Lifetime: a claim is taken in the pool's admit step, in one step with the
+ * tx's entry into the pool, and released when the tx leaves it: its verdict
+ * or the peer forget path. A tx given back for another validation attempt
+ * keeps its claims: it is still pending, so releasing them would let a second
+ * spender in.
  *
- * Bound: the claims belong to txs that hold a durable backlog slot (pending
- * in the writer or a queued or validating row), so there are at most
- * `MAX_DURABLE_ADMISSION_BACKLOG` of them, and each index entry stands for
- * one input or output of a tx whose bytes count against
- * `MAX_DURABLE_ADMISSION_BACKLOG_BYTES` (an input or an output costs a tx
- * more than 32 bytes).
+ * Bound: the claims belong to txs the pool holds, so there are at most
+ * `PENDING_POOL_MAX_TXS` of them, and each index entry stands for one input
+ * or output of a tx whose bytes count against `PENDING_POOL_MAX_BYTES` (an
+ * input or an output costs a tx more than 32 bytes).
  */
 import { Data } from "effect";
 
@@ -73,9 +67,9 @@ export type InputClaimRequest = {
 };
 
 export type InputClaimOutcome =
-  /** The claims were taken now: release them if the tx is not written. */
+  /** The claims were taken now. */
   | { readonly _tag: "Claimed" }
-  /** This tx id already holds its claims (it is pending or rebuilt). */
+  /** This tx id already holds its claims: it is pending. */
   | { readonly _tag: "Held" }
   | { readonly _tag: "Refused"; readonly error: AdmissionInputSpentError };
 

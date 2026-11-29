@@ -14,7 +14,7 @@ import {
   untilTransientExhaustion,
 } from "../src/commands/listen.exit-deadline.js";
 import { withStartupHttpServer } from "../src/commands/listen.startup-http.js";
-import { ADMISSION_WRITE_SHUTDOWN_FLUSH_MS } from "../src/services/admission-writer.validate-options.js";
+import { PENDING_POOL_STOP_DRAIN_MS } from "../src/services/pending-pool.js";
 import { startupStepFailed } from "../src/services/startup-waiting.js";
 import {
   signalTransientExhausted,
@@ -116,8 +116,6 @@ describe("the node's exit deadline", () => {
   }, 20_000);
 });
 
-it("outlasts the admission writer's bounded shutdown flush", () => {
-  expect(NODE_EXIT_DEADLINE_MS).toBeGreaterThan(
-    ADMISSION_WRITE_SHUTDOWN_FLUSH_MS,
-  );
+it("outlasts the pending pool's bounded drain at a stop", () => {
+  expect(NODE_EXIT_DEADLINE_MS).toBeGreaterThan(PENDING_POOL_STOP_DRAIN_MS);
 });

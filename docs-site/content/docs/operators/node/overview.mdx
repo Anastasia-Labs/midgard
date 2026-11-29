@@ -39,7 +39,7 @@ mutually consistent.
   <Card
     title="PostgreSQL views"
     href="/docs/operators/node/database"
-    description="Durable relational views: mempool, latest/confirmed ledger, immutable history, address history, admissions, rejections, and finalization journals."
+    description="Durable relational views: mempool, latest/confirmed ledger, immutable history, address history, rejections, and finalization journals."
   />
   <Card
     title="LevelDB MPF state"
@@ -152,14 +152,13 @@ serving traffic. This is where correctness is enforced:
     published view.
   </Step>
   <Step>
-    Refresh the admission gauge, rebuild the admission input claims, and launch
-    the HTTP server and configured background services concurrently.
+    Launch the HTTP server and configured background services concurrently.
   </Step>
 </Steps>
 
 <Callout type="info" title="Readiness vs. liveness">
   `GET /healthz` only confirms the process is up. `GET /readyz` is the real
-  signal: it checks worker heartbeats, durable admission backlog and age,
+  signal: it checks worker heartbeats, the pending pool's size and age,
   unresolved block submissions, the L1 follower, database connectivity, provider
   reachability, and state-queue mutation-lease state, returning `503` until the
   node is genuinely ready.

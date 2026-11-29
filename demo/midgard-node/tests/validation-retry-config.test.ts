@@ -37,22 +37,22 @@ describe("validation retry configuration", () => {
   });
 });
 
-describe("durable admission byte backlog configuration", () => {
+describe("pending pool byte bound configuration", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it("accepts a positive operator override", async () => {
-    vi.stubEnv("MAX_DURABLE_ADMISSION_BACKLOG_BYTES", "1048576");
+    vi.stubEnv("PENDING_POOL_MAX_BYTES", "1048576");
     await expect(loadNodeConfig()).resolves.toMatchObject({
-      MAX_DURABLE_ADMISSION_BACKLOG_BYTES: 1_048_576,
+      PENDING_POOL_MAX_BYTES: 1_048_576,
     });
   });
 
   it("rejects non-positive byte quotas", async () => {
-    vi.stubEnv("MAX_DURABLE_ADMISSION_BACKLOG_BYTES", "0");
+    vi.stubEnv("PENDING_POOL_MAX_BYTES", "0");
     await expect(loadNodeConfig()).rejects.toThrow(
-      "MAX_DURABLE_ADMISSION_BACKLOG_BYTES must be a positive safe integer",
+      "PENDING_POOL_MAX_BYTES must be a positive safe integer",
     );
   });
 });

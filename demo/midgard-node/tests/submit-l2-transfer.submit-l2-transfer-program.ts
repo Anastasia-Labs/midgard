@@ -270,7 +270,7 @@ describe("submit-l2-transfer program", () => {
     );
   };
 
-  const durableAdmissionFailureResponse = () =>
+  const admissionFailureResponse = () =>
     new Response(
       JSON.stringify({ error: "durable transaction admission failed" }),
       { status: 500 },
@@ -299,7 +299,7 @@ describe("submit-l2-transfer program", () => {
     const delays: number[] = [];
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(durableAdmissionFailureResponse())
+      .mockResolvedValueOnce(admissionFailureResponse())
       .mockResolvedValueOnce(acceptedSubmitResponse(202));
 
     await expect(runRetryingSubmit(fetchMock, delays)).resolves.toEqual({
@@ -315,7 +315,7 @@ describe("submit-l2-transfer program", () => {
     const delays: number[] = [];
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(durableAdmissionFailureResponse())
+      .mockResolvedValueOnce(admissionFailureResponse())
       .mockResolvedValueOnce(acceptedSubmitResponse(200));
 
     await expect(runRetryingSubmit(fetchMock, delays)).resolves.toEqual({
@@ -346,7 +346,7 @@ describe("submit-l2-transfer program", () => {
     const delays: number[] = [];
     const fetchMock = vi
       .fn<typeof fetch>()
-      .mockImplementation(async () => durableAdmissionFailureResponse());
+      .mockImplementation(async () => admissionFailureResponse());
 
     await expect(runRetryingSubmit(fetchMock, delays)).rejects.toThrow(
       "Midgard node transfer submit failed (500)",

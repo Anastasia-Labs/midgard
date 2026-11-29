@@ -108,14 +108,12 @@ const assertStressMetricWindow = (value: unknown, label: string): void => {
 export const assertStressMetrics = (value: unknown, label: string): void => {
   const input = exactRecord(value, label, [
     "clientSubmission",
-    "durableAdmission",
     "l2Admission",
     "l1Commit",
     "immutableObservation",
     "fullFinality",
   ]);
   assertStressMetricWindow(input.clientSubmission, `${label}.clientSubmission`);
-  assertStressMetricWindow(input.durableAdmission, `${label}.durableAdmission`);
   assertStressMetricWindow(input.l2Admission, `${label}.l2Admission`);
   const l1Commit = exactRecord(input.l1Commit, `${label}.l1Commit`, [
     "headers",
@@ -293,20 +291,14 @@ export const assertGroundTruthMetrics = (
   isoTimestamp(window.end, `${label}.window.end`);
   nonNegativeNumber(window.trimFraction, `${label}.window.trimFraction`);
   const stages = exactRecord(input.stages, `${label}.stages`, [
-    "admission",
-    "validationStart",
     "validationTerminal",
-    "mempoolPersist",
     "l1CommitHeader",
     "l1CommitConfirm",
     "immutableObservation",
     "fullFinality",
   ]);
   for (const stage of [
-    "admission",
-    "validationStart",
     "validationTerminal",
-    "mempoolPersist",
     "l1CommitHeader",
     "l1CommitConfirm",
     "immutableObservation",

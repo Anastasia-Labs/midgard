@@ -16,7 +16,7 @@ not run stress by default.
 
 - **Functional E2E** proves the real deposit, L2, DA, finality, and automatic
   merge path. It is not a TPS benchmark.
-- **Class A** measures durable admission and validation. It may gate regression
+- **Class A** measures admission and validation. It may gate regression
   but does not prove L1/DA/merge throughput.
 - **Class B** measures the full pipeline through L1, DA, and merge. It must
   report observed Preprod conditions and cannot normalize away external block
@@ -104,7 +104,7 @@ does not prove full finality.
 
 ## Reporting
 
-For Class A, report durable admission, accepted rate, latency percentiles,
+For Class A, report the admission rate, accepted rate, latency percentiles,
 three-run median, and max deviation. For Class B, add committed/finality rates
 only with L1 observation evidence.
 

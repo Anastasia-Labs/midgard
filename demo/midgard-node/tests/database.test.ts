@@ -1,4 +1,7 @@
-import { registerAdmissionsTests } from "./database.test/admissions.register-admissions-tests.js";
+import { registerAcceptEffectsTests } from "./database.test/acceptance.accept-effects.js";
+import { registerAcceptWriteTests } from "./database.test/acceptance.accept-write.js";
+import { registerRejectionTests } from "./database.test/acceptance.rejections.js";
+import { registerSubmitAcceptanceTests } from "./database.test/acceptance.submit.js";
 import { registerAvailabilityTests } from "./database.test/availability.js";
 import { registerFinalizationTests } from "./database.test/finalization.register-finalization-tests.js";
 import { registerDatabaseSetup } from "./database.test/fixtures.environment.js";
@@ -12,7 +15,10 @@ import { registerWithdrawalRecoveryTests } from "./database.test/withdrawal-reco
 
 registerDatabaseSetup();
 registerInitializationTests();
-registerAdmissionsTests();
+registerSubmitAcceptanceTests();
+registerRejectionTests();
+registerAcceptWriteTests();
+registerAcceptEffectsTests();
 registerAvailabilityTests();
 registerFinalizationTests();
 registerLedgerTests();

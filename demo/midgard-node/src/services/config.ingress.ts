@@ -3,22 +3,21 @@ import { Config } from "effect";
 
 import { SUBMIT_HTTP_BODY_MAX_BYTES } from "../commands/http/submission-capacity.js";
 import {
-  DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG,
-  DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG_BYTES,
-  readinessDurableAdmissionBacklogLimit,
+  DEFAULT_PENDING_POOL_MAX_BYTES,
+  DEFAULT_PENDING_POOL_MAX_TXS,
+  readinessPendingPoolLimit,
 } from "./config.admission-backlog.js";
 import { httpIngressConfig } from "./config.http-proxy-peers.js";
 import { l2TxPeersConfig } from "./config.l2-tx-peers.js";
 import {
   integerConfig,
-  nonNegativeSafeIntegerConfig,
   positiveSafeIntegerConfig,
   stringConfig,
 } from "./config.parse.js";
 
 /**
  * What the node serves and takes in: its HTTP API, the L2 peers it shares
- * transactions with, submission ingress and the durable admission backlog,
+ * transactions with, submission ingress and the pending pool,
  * readiness and telemetry.
  */
 export const ingressConfig = Config.all([
@@ -27,13 +26,13 @@ export const ingressConfig = Config.all([
     /** The other operators' node URLs this node shares accepted L2
      * transactions with (`config.l2-tx-peers.ts`); empty turns sharing off. */
     L2_TX_PEERS: l2TxPeersConfig,
-    MAX_DURABLE_ADMISSION_BACKLOG: integerConfig(
-      "MAX_DURABLE_ADMISSION_BACKLOG",
-      DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG,
+    PENDING_POOL_MAX_TXS: integerConfig(
+      "PENDING_POOL_MAX_TXS",
+      DEFAULT_PENDING_POOL_MAX_TXS,
     ),
-    MAX_DURABLE_ADMISSION_BACKLOG_BYTES: positiveSafeIntegerConfig(
-      "MAX_DURABLE_ADMISSION_BACKLOG_BYTES",
-      DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG_BYTES,
+    PENDING_POOL_MAX_BYTES: positiveSafeIntegerConfig(
+      "PENDING_POOL_MAX_BYTES",
+      DEFAULT_PENDING_POOL_MAX_BYTES,
     ),
     SUBMIT_INGRESS_MAX_CONCURRENCY: positiveSafeIntegerConfig(
       "SUBMIT_INGRESS_MAX_CONCURRENCY",
@@ -88,15 +87,6 @@ export const ingressConfig = Config.all([
         return value;
       }),
     ),
-    ADMISSION_BACKLOG_REFRESH_MS: positiveSafeIntegerConfig(
-      "ADMISSION_BACKLOG_REFRESH_MS",
-      500,
-    ),
-    /** Terminal admission rows older than this are deleted; 0 keeps them. */
-    ADMISSION_TERMINAL_RETENTION_MS: nonNegativeSafeIntegerConfig(
-      "ADMISSION_TERMINAL_RETENTION_MS",
-      3_600_000,
-    ),
     READINESS_MAX_HEARTBEAT_AGE_MS: integerConfig(
       "READINESS_MAX_HEARTBEAT_AGE_MS",
       120_000,
@@ -105,8 +95,8 @@ export const ingressConfig = Config.all([
       "READINESS_L1_PROVIDER_EVIDENCE_MAX_AGE_MS",
       30_000,
     ),
-    READINESS_MAX_DURABLE_ADMISSION_AGE_MS: integerConfig(
-      "READINESS_MAX_DURABLE_ADMISSION_AGE_MS",
+    READINESS_PENDING_POOL_MAX_AGE_MS: integerConfig(
+      "READINESS_PENDING_POOL_MAX_AGE_MS",
       120_000,
     ),
     PROM_METRICS_PORT: integerConfig("PROM_METRICS_PORT", 9464),
@@ -120,9 +110,8 @@ export const ingressConfig = Config.all([
   Config.map(([settings, httpIngress]) => ({
     ...settings,
     ...httpIngress,
-    READINESS_MAX_DURABLE_ADMISSION_BACKLOG:
-      readinessDurableAdmissionBacklogLimit(
-        settings.MAX_DURABLE_ADMISSION_BACKLOG,
-      ),
+    READINESS_PENDING_POOL_MAX_TXS: readinessPendingPoolLimit(
+      settings.PENDING_POOL_MAX_TXS,
+    ),
   })),
 );

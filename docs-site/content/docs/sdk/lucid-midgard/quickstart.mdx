@@ -124,7 +124,7 @@ Signing is explicit about the Midgard hash domain. `tx.sign.withWallet()` return
 a partial-sign builder whose `.complete()` assembles a submit-capable `CompleteTx`.
 `.submit()` posts a proof-submission CBOR envelope containing the version and
 canonical transaction to the node and returns a `SubmittedTx` with
-durable admission metadata. `awaitStatus` polls until the requested state.
+admission metadata. `awaitStatus` polls until the requested state.
 
 ```ts twoslash
 import type { CompleteTx } from "@al-ft/lucid-midgard";
@@ -143,11 +143,11 @@ if (outcome.kind === "rejected") {
 </Steps>
 
 <Callout type="warn" title="Admission is not final validity">
-  `submit()` returns durable admission, not validation acceptance. A `202`
-  submit response means the transaction is `queued`. Use `status()` or
-  `awaitStatus()` to observe the outcome. A rejection arrives as a `rejected`
-  status carrying the node's reject code, not as a thrown error. See [Submission
-  and Observability](/docs/sdk/lucid-midgard/submission-observability).
+  `submit()` returns admission, not validation acceptance. A `202` submit
+  response means the transaction is `queued`. Use `status()` or `awaitStatus()`
+  to observe the outcome. A rejection arrives as a `rejected` status carrying
+  the node's reject code, not as a thrown error. See [Submission and
+  Observability](/docs/sdk/lucid-midgard/submission-observability).
 </Callout>
 
 ## Where to go next

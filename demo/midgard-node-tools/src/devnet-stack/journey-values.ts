@@ -77,18 +77,14 @@ export type L2Utxo = { readonly outRef: string; readonly value: Value };
 export const drainResidue = (status: Json): string[] => {
   const residue = status.localResidue as Json | undefined;
   const queue = status.stateQueue as Json | undefined;
-  const admission = status.durableAdmission as Json | undefined;
+  const pendingPool = status.pendingPool as Json | undefined;
   const pending = status.pendingBlockFinalizations as Json | undefined;
   const settlement = status.settlement as Json | undefined;
   const problems: string[] = [];
   const expect = (what: string, actual: unknown, ok: boolean) => {
     if (!ok) problems.push(`${what} is ${JSON.stringify(actual) ?? "missing"}`);
   };
-  expect(
-    "durableAdmission.backlog",
-    admission?.backlog,
-    String(admission?.backlog) === "0",
-  );
+  expect("pendingPool.txs", pendingPool?.txs, String(pendingPool?.txs) === "0");
   expect(
     "localResidue.mempoolTxCount",
     residue?.mempoolTxCount,

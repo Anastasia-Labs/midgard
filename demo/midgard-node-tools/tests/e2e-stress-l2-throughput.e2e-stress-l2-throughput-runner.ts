@@ -88,7 +88,6 @@ describe("e2e-stress-l2-throughput runner", () => {
     expect(result.summary.submissionFailedCount).toBe(0);
     expect(result.summary.observedCommittedCount).toBe(2);
     expect(result.summary.metrics.clientSubmission.count).toBe(2);
-    expect(result.summary.metrics.durableAdmission.status).toBe("unavailable");
     expect(result.summary.metrics.l2Admission).toMatchObject({
       status: "complete",
       count: 2,
@@ -997,15 +996,11 @@ describe("e2e-stress-l2-throughput runner", () => {
         return { ok: true };
       },
       collectStageMetricSources: async ({ txHashes }) => ({
-        l2Admissions: txHashes.map((txHash, index) => ({
+        l2Acceptances: txHashes.map((txHash, index) => ({
           txHash,
-          status: "accepted",
-          firstSeenAt: new Date(submittedAtValues[index]!).toISOString(),
-          validationStartedAt: new Date(
-            submittedAtValues[index]! + 1,
-          ).toISOString(),
-          terminalAt: new Date(submittedAtValues[index]! + 2).toISOString(),
+          acceptedAt: new Date(submittedAtValues[index]! + 2).toISOString(),
         })),
+        l2Rejections: [],
         l1Commits: [],
         immutableObservations: [],
         residue: [],
@@ -1023,10 +1018,9 @@ describe("e2e-stress-l2-throughput runner", () => {
     expect(result.summary.measurementPolicy).toMatchObject({
       advanceOn: "scheduled_submit",
       finalityObservation: "aggregate-window",
-      primaryStageMetric: "metrics.durableAdmission.perSecond",
+      primaryStageMetric: "metrics.clientSubmission.perSecond",
     });
     expect(result.summary.finalityObserver.pollRequestCount).toBe(0);
-    expect(result.summary.metrics.durableAdmission.count).toBe(2);
     expect(result.summary.metrics.l2Admission.count).toBe(2);
     expect(result.summary.classification).toBe("ingress_ok_commit_failed");
     expect(result.summary.artifactPaths.engineReportJson).toContain(

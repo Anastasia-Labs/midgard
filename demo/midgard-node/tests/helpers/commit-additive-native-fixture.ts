@@ -52,7 +52,6 @@ import {
   nativeOwnerBinarySha256,
 } from "./native-owner-binary.js";
 import { createOwnerService } from "./native-owner-ledger.js";
-import { admitTx } from "./tx-admissions.js";
 
 /** Exact stored script bytes: one CBOR wrapper around a generated Flat term. */
 export const delayProgram = (nodes: number): Buffer => {
@@ -72,7 +71,7 @@ export const runNativeFrameDatabase = <A, E, R>(
     ) as Effect.Effect<A, E, never>,
   );
 
-/** Real canonical signatures, Phase A/B, canonical SQL admissions and native MPF builds.
+/** Real canonical signatures, Phase A/B and native MPF builds.
  * The parent is a model ConfirmedState; this does not claim an L1 receipt. */
 export const openNativeFrameFixture = async (
   options: { readonly timeMs?: number } = {},
@@ -210,13 +209,6 @@ export const openNativeFrameFixture = async (
     base: readonly MinimalEntry[],
     root: string,
   ) => {
-    await runNativeFrameDatabase(
-      admitTx({
-        txId: tx.txId,
-        txCanonicalCbor: tx.txCbor,
-        submitSource: "native",
-      }),
-    );
     const handle = await native.fork(root);
     const client = {
       applyEvents: (...args: Parameters<typeof native.applyEvents>) =>

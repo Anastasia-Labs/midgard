@@ -135,7 +135,6 @@ export const GATES = {
       [
         "tests/database.test.ts",
         "tests/node-schema.test.ts",
-        "tests/tx-admissions-claim-load.test.ts",
       ],
     ],
   ],

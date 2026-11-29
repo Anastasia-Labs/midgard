@@ -6,7 +6,6 @@ import { ownCommitColumns } from "./stress-db-metrics.js";
 import {
   acceptedTxHashes,
   buildClientSubmissionMetric,
-  buildDurableAdmissionMetric,
   buildImmutableObservationMetric,
   buildL1CommitMetrics,
   buildL2AdmissionMetric,
@@ -17,13 +16,12 @@ import {
   type BuildStressMetricsInput,
   emptyStressMetricDbSources,
   emptyUnavailableMetric,
-  isoFromDate,
   isoFromEpochMs,
   minIso,
   normalizeHash,
-  type SqlAdmissionRow,
   type SqlImmutableRow,
   type SqlL1CommitRow,
+  type SqlRejectionRow,
   type SqlResidueRow,
   type StressMetrics,
   type StressMetricWindow,
@@ -124,7 +122,6 @@ export const buildStressMetrics = (
   input: BuildStressMetricsInput,
 ): StressMetrics => ({
   clientSubmission: buildClientSubmissionMetric(input),
-  durableAdmission: buildDurableAdmissionMetric(input),
   l2Admission: buildL2AdmissionMetric(input),
   l1Commit: buildL1CommitMetrics(input),
   immutableObservation: buildImmutableObservationMetric(input),
@@ -135,7 +132,6 @@ export const flattenStressMetricRows = (
   metrics: StressMetrics,
 ): readonly (readonly [string, StressMetricWindow])[] => [
   ["client_submission", metrics.clientSubmission],
-  ["durable_admission", metrics.durableAdmission],
   ["l2_admission", metrics.l2Admission],
   ["l1_commit_headers", metrics.l1Commit.headers],
   ["l1_commit_l2_txs", metrics.l1Commit.l2Transactions],
@@ -153,20 +149,17 @@ export const collectStressStageMetricSourcesFromSql = (
     }
     const sql = yield* SqlClient.SqlClient;
     const [
-      admissionRows,
+      rejectionRows,
       commitRows,
       immutableRows,
       mempoolRows,
       processedRows,
     ] = yield* Effect.all(
       [
-        sql<SqlAdmissionRow>`SELECT
+        sql<SqlRejectionRow>`SELECT
               encode(tx_id, 'hex') AS tx_hash,
-              status,
-              first_seen_at,
-              validation_started_at,
-              terminal_at
-            FROM tx_admissions
+              created_at
+            FROM tx_rejections
             WHERE ${sql.in("tx_id", txIds)}`,
         sql<SqlL1CommitRow>`SELECT
               encode(member.member_id, 'hex') AS tx_hash,
@@ -197,13 +190,22 @@ export const collectStressStageMetricSourcesFromSql = (
       { concurrency: "unbounded" },
     );
 
+    const acceptedAtByTx = new Map<string, Date>();
+    for (const row of [...mempoolRows, ...processedRows, ...immutableRows]) {
+      const txHash = normalizeHash(row.tx_hash);
+      const known = acceptedAtByTx.get(txHash);
+      if (known === undefined || row.observed_at < known) {
+        acceptedAtByTx.set(txHash, row.observed_at);
+      }
+    }
     return {
-      l2Admissions: admissionRows.map((row) => ({
+      l2Acceptances: [...acceptedAtByTx].map(([txHash, acceptedAt]) => ({
+        txHash,
+        acceptedAt: acceptedAt.toISOString(),
+      })),
+      l2Rejections: rejectionRows.map((row) => ({
         txHash: normalizeHash(row.tx_hash),
-        status: row.status,
-        firstSeenAt: row.first_seen_at.toISOString(),
-        validationStartedAt: isoFromDate(row.validation_started_at),
-        terminalAt: isoFromDate(row.terminal_at),
+        rejectedAt: row.created_at.toISOString(),
       })),
       l1Commits: commitRows.map((row) => ({
         txHash: normalizeHash(row.tx_hash),

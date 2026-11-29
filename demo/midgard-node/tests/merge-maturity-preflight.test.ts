@@ -35,6 +35,7 @@ import {
 } from "../src/services/landed-state-queue.js";
 import { Lucid as LucidService } from "../src/services/lucid.js";
 import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPoolLive } from "../src/services/pending-pool.js";
 import type { SubmittedMergeTx } from "../src/transactions/state-queue/merge-to-confirmed-state.js";
 import { TEST_PLAN } from "./helpers/intent-journal.js";
 import { lucidServiceStub } from "./helpers/lucid-service-stub.js";
@@ -94,10 +95,6 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
     MempoolDB: {
       ...actual.MempoolDB,
       retrieveTxCount: EffectModule.succeed(0n),
-    },
-    TxAdmissionsDB: {
-      ...actual.TxAdmissionsDB,
-      countBacklog: EffectModule.succeed(0n),
     },
     StateQueueMutationLeasesDB: {
       ...actual.StateQueueMutationLeasesDB,
@@ -274,6 +271,7 @@ const mergeActionProgram = ({
     globals === undefined
       ? Effect.provide(Globals.Default)
       : Effect.provideService(Globals, globals),
+    Effect.provide(PendingPoolLive),
     Effect.provide(NodeConfig.layer),
   ) as Effect.Effect<MergeActionResult, unknown, never>;
 };

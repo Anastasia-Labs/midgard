@@ -1,7 +1,9 @@
 import { SqlClient } from "@effect/sql";
+import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
+import { withFollowerWrite } from "../services/follower-write-gate.js";
 import {
   clearTable,
   DatabaseError,
@@ -148,3 +150,68 @@ export const pruneOlderThan = (
   );
 
 export const clear = clearTable(tableName);
+
+/** The ids among `txIds` that have a rejection. */
+export const rejectedAmong = (
+  txIds: readonly Buffer[],
+): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
+  Effect.gen(function* () {
+    if (txIds.length === 0) return [];
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ tx_id: Buffer }>`SELECT ${sql(Columns.TX_ID)}
+      FROM ${sql(tableName)}
+      WHERE ${sql(Columns.TX_ID)} = ANY(${(sql as PgClient).array(
+        txIds.map((id) => `\\x${id.toString("hex")}`),
+      )}::bytea[])`;
+    return rows.map((row) => row.tx_id);
+  }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read tx rejections"));
+
+/**
+ * Records the validation verdicts `rejections`, except for a transaction
+ * this node holds as accepted (pending or committed): a batch validated
+ * again after its accept write landed finds those transactions' inputs
+ * spent. Returns the ids it left out. A transaction that already has a
+ * rejection keeps it.
+ */
+export const insertUnlessAccepted = (
+  rejections: readonly EntryNoTimestamp[],
+): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
+  Effect.gen(function* () {
+    if (rejections.length === 0) return [];
+    const sql = yield* SqlClient.SqlClient;
+    const pg = sql as PgClient;
+    const rows = yield* withFollowerWrite(
+      sql<{ tx_id: Buffer }>`
+        WITH verdict AS (
+          SELECT * FROM unnest(
+            ${pg.array(
+              rejections.map(
+                (entry) => `\\x${entry[Columns.TX_ID].toString("hex")}`,
+              ),
+            )}::bytea[],
+            ${pg.array(rejections.map((entry) => entry[Columns.REJECT_CODE]))}::text[],
+            ${pg.array(rejections.map((entry) => entry[Columns.REJECT_DETAIL]))}::text[]
+          ) AS verdict(tx_id, reject_code, reject_detail)
+        ),
+        accepted AS (
+          SELECT verdict.tx_id FROM verdict
+          WHERE EXISTS (SELECT 1 FROM mempool t WHERE t.tx_id = verdict.tx_id)
+            OR EXISTS (SELECT 1 FROM processed_mempool t
+              WHERE t.tx_id = verdict.tx_id)
+            OR EXISTS (SELECT 1 FROM immutable t WHERE t.tx_id = verdict.tx_id)
+        ),
+        recorded AS (
+          INSERT INTO ${sql(tableName)} (${sql(Columns.TX_ID)},
+            ${sql(Columns.REJECT_CODE)}, ${sql(Columns.REJECT_DETAIL)})
+          SELECT verdict.tx_id, verdict.reject_code, verdict.reject_detail
+          FROM verdict
+          WHERE verdict.tx_id NOT IN (SELECT tx_id FROM accepted)
+          ON CONFLICT (${sql(Columns.TX_ID)}) DO NOTHING
+        )
+        SELECT tx_id FROM accepted`,
+    );
+    return rows.map((row) => row.tx_id);
+  }).pipe(
+    Effect.withLogSpan(`insert unless accepted ${tableName}`),
+    sqlErrorToDatabaseError(tableName, "Failed to insert tx rejections"),
+  );

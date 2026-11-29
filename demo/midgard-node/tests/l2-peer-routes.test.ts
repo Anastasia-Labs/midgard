@@ -111,9 +111,8 @@ describe("POST /peer/txs and /peer/inventory", () => {
     expect(await statusOf(node, parent.txId)).toBe("accepted");
     expect(await statusOf(node, child.txId)).toBe("accepted");
 
-    // Offered again, both are acknowledged (the writer keeps no recent peer
-    // ids, since a forgotten peer row must be admitted again) and their
-    // writes resolve against the accepted rows, which stay as they were.
+    // Offered again, both answer as duplicates of the verdicts the node
+    // remembers, and the accepted rows stay as they were.
     const again = await signedPeerPost(
       node.url,
       PEER_TXS_PATH,
@@ -121,8 +120,8 @@ describe("POST /peer/txs and /peer/inventory", () => {
       sender.signer,
     );
     expect(JSON.parse(again.body.toString())).toEqual({
-      admitted: 2,
-      duplicates: 0,
+      admitted: 0,
+      duplicates: 2,
       refused: 0,
     });
     expect(
@@ -133,7 +132,7 @@ describe("POST /peer/txs and /peer/inventory", () => {
     ]);
   });
 
-  it("admits a 500-tx body in one writer submission in under 1 s", async () => {
+  it("admits a 500-tx body in under 1 s", async () => {
     const node = await startReceiver();
     // Admission checks no ledger: each tx spends an outref of its own that
     // no ledger holds, under one of a few keys.
@@ -156,7 +155,7 @@ describe("POST /peer/txs and /peer/inventory", () => {
           minFeeB: node.config.MIN_FEE_B,
         });
       });
-    // A first body warms the route, the writer and the database pool.
+    // A first body warms the route and the check workers.
     const warmUp = bodyOf("peer-500-warm-up");
     const body = bodyOf("peer-500");
     expect(
@@ -186,8 +185,6 @@ describe("POST /peer/txs and /peer/inventory", () => {
       refused: 0,
     });
     expect(elapsedMs).toBeLessThan(1_000);
-    // The writer's shards commit in parallel, so rows of different shards
-    // carry no body order.
     const stored = new Map(
       (await node.admissions()).map((row) => [
         row.tx_id.toString("hex"),

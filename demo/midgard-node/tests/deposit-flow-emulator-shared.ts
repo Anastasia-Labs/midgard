@@ -78,7 +78,6 @@ import {
   NodeSchema,
   PendingBlockFinalizationsDB,
   StateQueueMutationLeasesDB,
-  TxAdmissionsDB,
   TxUtils,
   UserEventsUtils,
   WithdrawalsDB,
@@ -111,6 +110,7 @@ import {
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
 import { initializeArchitectureGOwner } from "../src/services/native-mpf-startup.js";
+import { PendingPool, PendingPoolLive } from "../src/services/pending-pool.js";
 import { WriteBehindLive } from "../src/services/write-behind.make-write-behind.js";
 import { attestStateQueueOnceProgram } from "../src/transactions/da-attestation.attest-state-queue-once-program.js";
 import {
@@ -857,11 +857,16 @@ export const runMergeUntilMerged = async ({
           withEmulatorChain(lucidService.api),
           (program) =>
             production === undefined
-              ? program.pipe(Effect.provideService(FollowerWriteFixture, true))
+              ? program.pipe(
+                  Effect.provideService(FollowerWriteFixture, true),
+                  Effect.provide(PendingPoolLive),
+                )
               : // Landed-block processing folds the merge at the next
-                // synchronize, on the lifecycle's validation cache.
+                // synchronize, on the lifecycle's validation cache and
+                // pending pool.
                 program.pipe(
                   Effect.provideService(MempoolLedgerCache, production.cache),
+                  Effect.provideService(PendingPool, production.pendingPool),
                 ),
           Effect.provideService(LucidService, lucidService as any),
           Effect.provideService(MidgardContracts, fixture.contracts as any),
@@ -1451,7 +1456,6 @@ export {
   StateQueueMutationLeasesDB,
   syncEmulatorFollower,
   toUnit,
-  TxAdmissionsDB,
   TxUtils,
   unwrapDaPayload,
   UserEventsUtils,

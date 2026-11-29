@@ -30,10 +30,10 @@ import {
   type PeerSigner,
   verifyPeerRequest,
 } from "../../l2-peer/protocol.js";
-import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
 import { Globals } from "../../services/globals.globals.js";
 import { NodeConfig } from "../../services/index.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../../services/pending-pool.js";
 import type { SubmitCheckPool } from "../../services/submit-check-pool.js";
 import { failWith500 } from "../listen-response.js";
 import { admitCheckedTransactions } from "./checked-transaction-admission.js";
@@ -143,21 +143,19 @@ const decodeOr400 = (bytes: Uint8Array, maxItems: number) =>
   });
 
 const CAPACITY_REFUSALS = {
-  TxAdmissionBacklogFullError: "Durable admission backlog is full",
-  AdmissionWriterFullError: "Durable admission writer is full",
-  AdmissionWriterStalledError: "Durable admission writes are stalled",
-  AdmissionWriterShutdownError: "Durable admission writer is unavailable",
+  TxAdmissionBacklogFullError: "Admission backlog is full",
+  AdmissionStoppedError: "The node is stopping",
 } as const;
 
 /**
  * Admits a signed batch of transactions, in body order: every tx is checked
  * on the submit check workers (`checkPool`; the main thread only waits),
- * then all that pass go to the admission writer in one submission, and the
- * route answers once they are in its pending set. The
+ * then all that pass go to the pending pool in one step, and the route
+ * answers. The
  * checks run under the request's peer permit, not `/submit`'s queue slots.
  *
- * A tx refused for capacity (backlog or writer full, writes stalled, writer
- * stopping), or left unchecked because no check worker answered, makes the
+ * A tx refused for capacity (the pool is full or the node is stopping), or
+ * left unchecked because no check worker answered, makes the
  * answer a 503: the sender backs off and its catch-up offers the txs again,
  * and the inventory leaves out the ones admitted here.
  */
@@ -278,13 +276,11 @@ export const postPeerInventoryHandler = Effect.gen(function* () {
   const ids = yield* decodeOr400(bytes, PEER_INVENTORY_MAX_IDS);
   if (ids.some((id) => id.length !== 32))
     return refuse(400, "Every id must be 32 bytes");
-  // A tx still pending in the admission writer has no row yet but is not
-  // missing: leave it out so the peer does not push it again.
-  const writer = yield* Effect.serviceOption(AdmissionWriter);
-  const missing = yield* L2PeerShareDB.missingAdmissionIds(
-    Option.isSome(writer)
-      ? ids.filter((id) => writer.value.pendingSince(id) === undefined)
-      : ids,
+  // A tx the pending pool holds has no row yet but is not missing: leave
+  // it out so the peer does not push it again.
+  const pool = yield* PendingPool;
+  const missing = yield* L2PeerShareDB.unjudgedIds(
+    ids.filter((id) => !pool.knows(id)),
   );
   const answer = encodePeerList(missing);
   return HttpServerResponse.uint8Array(answer, {

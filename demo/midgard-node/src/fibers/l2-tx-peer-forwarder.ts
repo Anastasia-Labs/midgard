@@ -242,7 +242,7 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
           rows.map((row) => row.tx),
         );
         const last = rows.at(-1);
-        if (last !== undefined) lane.afterSeq = last.arrivalSeq;
+        if (last !== undefined) lane.afterSeq = last.acceptSeq;
         if (rows.length < pageSize) return;
       }
     });

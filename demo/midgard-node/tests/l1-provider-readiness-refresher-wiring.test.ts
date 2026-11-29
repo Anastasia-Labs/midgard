@@ -84,7 +84,6 @@ afterAll(async () => {
 // Every interval the fiber set schedules on, plus what the refresher reads.
 const nodeConfigWith = (preflightTimeoutMs: number) =>
   makeTestNodeConfig({
-    ADMISSION_BACKLOG_REFRESH_MS: 1_000,
     MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 1_000,
     WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
     WAIT_BETWEEN_RETENTION_SWEEPS: 1_000,

@@ -43,52 +43,12 @@ export const buildClientSubmissionMetric = ({
       submittedCount >= requestedCount ? [] : ["client_submission_incomplete"],
   });
 
-const submittedTxHashes = (
-  transactions: readonly StressStageTransaction[],
-): readonly string[] =>
-  transactions
-    .filter((tx) => tx.txHash !== null && tx.submission.status === "submitted")
-    .map((tx) => normalizeHash(tx.txHash!));
-
 export const acceptedTxHashes = (
   transactions: readonly StressStageTransaction[],
 ): readonly string[] =>
   transactions
     .filter((tx) => tx.txHash !== null && tx.acceptance.status === "accepted")
     .map((tx) => normalizeHash(tx.txHash!));
-
-export const buildDurableAdmissionMetric = ({
-  submittedCount,
-  transactions,
-  dbSources,
-}: BuildStressMetricsInput): StressMetricWindow => {
-  const expectedHashes = submittedTxHashes(transactions);
-  if (dbSources === undefined) {
-    return emptyUnavailableMetric({
-      source: "tx_admissions",
-      precision: "db_timestamp",
-      missingCount: submittedCount,
-      notes: ["db_metrics_unavailable"],
-    });
-  }
-  const rows = dbSources.l2Admissions.filter((row) =>
-    expectedHashes.includes(row.txHash),
-  );
-  return metricFromDbRange({
-    count: rows.length,
-    expectedCount: expectedHashes.length,
-    startedAt: minIso(rows.map((row) => row.firstSeenAt)),
-    finishedAt: maxIso(rows.map((row) => row.firstSeenAt)),
-    source: "tx_admissions.first_seen_at",
-    notes:
-      rows.length === expectedHashes.length
-        ? ["durable_enqueue_not_validation_acceptance"]
-        : [
-            "durable_enqueue_not_validation_acceptance",
-            "missing_durable_admission_db_rows",
-          ],
-  });
-};
 
 const committedTransactions = (
   transactions: readonly StressStageTransaction[],
@@ -104,39 +64,40 @@ export const buildL2AdmissionMetric = ({
   dbSources,
 }: BuildStressMetricsInput): StressMetricWindow => {
   const expectedHashes = acceptedTxHashes(transactions);
+  const acceptedTransactions = transactions.filter(
+    (tx) => tx.txHash !== null && tx.acceptance.status === "accepted",
+  );
+  const firstSubmittedAt = minIso(
+    acceptedTransactions.map((tx) => tx.submission.submittedAt),
+  );
   if (dbSources !== undefined) {
-    const acceptedRows = dbSources.l2Admissions.filter(
-      (row) => row.status === "accepted" && expectedHashes.includes(row.txHash),
+    const acceptedRows = dbSources.l2Acceptances.filter((row) =>
+      expectedHashes.includes(row.txHash),
     );
     return metricFromDbRange({
       count: acceptedRows.length,
       expectedCount: expectedHashes.length,
-      startedAt: minIso(acceptedRows.map((row) => row.firstSeenAt)),
-      finishedAt: maxIso(acceptedRows.map((row) => row.terminalAt)),
-      source: "tx_admissions",
+      startedAt: firstSubmittedAt,
+      finishedAt: maxIso(acceptedRows.map((row) => row.acceptedAt)),
+      source: "mempool+processed_mempool+immutable",
       notes:
         acceptedRows.length === expectedHashes.length
-          ? []
-          : ["missing_l2_admission_db_rows"],
+          ? ["window_start_is_client_submit_at"]
+          : ["window_start_is_client_submit_at", "missing_accepted_tx_db_rows"],
     });
   }
 
-  const acceptedTransactions = transactions.filter(
-    (tx) => tx.txHash !== null && tx.acceptance.status === "accepted",
-  );
   return metricFromObserverRange({
     count: acceptedCount,
     expectedCount: requestedCount,
-    startedAt: minIso(
-      acceptedTransactions.map((tx) => tx.submission.submittedAt),
-    ),
+    startedAt: firstSubmittedAt,
     finishedAt: maxIso(
       acceptedTransactions.map((tx) => tx.acceptance.acceptedAt),
     ),
     source: "stress_artifact.tx_status_acceptance_observer",
     notes: [
       "db_metrics_unavailable",
-      "based_on_stress_observation_not_db_admission_timestamps",
+      "based_on_stress_observation_not_db_accept_timestamps",
     ],
   });
 };

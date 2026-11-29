@@ -2,12 +2,14 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
 import { SqlClient } from "@effect/sql/SqlClient";
-import { Effect, Option } from "effect";
+import { Effect } from "effect";
 
 import { publicTxCborByHash } from "../../database/http-read-lookups.js";
 import { readHttpTxStatusFacts } from "../../database/http-tx-status-facts.js";
-import { TxAdmissionsDB } from "../../database/index.js";
-import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
+import {
+  type AdmissionStatus,
+  PendingPool,
+} from "../../services/pending-pool.js";
 import { publicReadDataLimitResponse } from "../listen-http-read.js";
 import {
   includePrivateHttpDiagnosticDetails,
@@ -66,27 +68,10 @@ export const getTxStatusHandler = Effect.gen(function* () {
     );
   }
 
-  // A tx the admission writer still holds has no row yet: it is queued.
-  // Checked before the database read, so an acknowledged tx never reads as
-  // not_found while its write is pending.
-  const writer = yield* Effect.serviceOption(AdmissionWriter);
-  if (
-    Option.isSome(writer) &&
-    writer.value.pendingSince(txHashBytes) !== undefined
-  ) {
-    return yield* HttpServerResponse.json(
-      publicTxStatusPresentation(
-        resolveTxStatus({
-          txIdHex: txHashParam as string,
-          rejection: null,
-          admissionStatus: "queued",
-          inImmutable: false,
-          inMempool: false,
-          inProcessedMempool: false,
-        }),
-      ),
-    );
-  }
+  // A tx the pending pool holds has no row yet. The pool is read before the
+  // database, so a tx judged in between reads as its stored verdict and an
+  // acknowledged tx never reads as not_found.
+  const pending = (yield* PendingPool).statusOf(txHashBytes);
   const facts = yield* readHttpTxStatusFacts(
     txHashBytes,
     includePrivateHttpDiagnosticDetails(),
@@ -104,7 +89,7 @@ export const getTxStatusHandler = Effect.gen(function* () {
             createdAtIso: facts.created_at.toISOString(),
           }
         : null,
-    admissionStatus: facts.admission_status,
+    admissionStatus: pending?.status ?? null,
     inImmutable: facts.in_immutable,
     inMempool: facts.in_mempool,
     inProcessedMempool: facts.in_processed_mempool,
@@ -137,11 +122,6 @@ export type TxStatusBatchRejectionRow = {
   readonly reject_code: string;
   readonly reject_detail: string | null;
   readonly created_at: Date;
-};
-
-export type TxStatusBatchAdmissionRow = {
-  readonly tx_hash: string;
-  readonly status: TxAdmissionsDB.Status;
 };
 
 export type TxStatusBatchMembershipRow = {
@@ -185,17 +165,16 @@ export const postTxStatusBatchHandler = Effect.gen(function* () {
   }
   const txIds = txIdBytes as Buffer[];
   const sql = yield* SqlClient;
-  const writer = yield* Effect.serviceOption(AdmissionWriter);
-  const pendingTxIds = new Set(
-    Option.isSome(writer)
-      ? normalized.filter(
-          (_, index) => writer.value.pendingSince(txIds[index]!) !== undefined,
-        )
-      : [],
-  );
+  // Read before the database, as in `getTxStatusHandler`.
+  const pool = yield* PendingPool;
+  const admissionStatusByTxId = new Map<string, AdmissionStatus>();
+  for (const [index, txHash] of normalized.entries()) {
+    const pending = pool.statusOf(txIds[index]!);
+    if (pending !== undefined)
+      admissionStatusByTxId.set(txHash, pending.status);
+  }
   const [
     rejectionRows,
-    admissionRows,
     immutableRows,
     mempoolRows,
     processedMempoolRows,
@@ -210,11 +189,6 @@ export const postTxStatusBatchHandler = Effect.gen(function* () {
         FROM tx_rejections
         WHERE ${sql.in("tx_id", txIds)}
         ORDER BY tx_id, created_at DESC`,
-      sql<TxStatusBatchAdmissionRow>`SELECT
-          encode(tx_id, 'hex') AS tx_hash,
-          status
-        FROM tx_admissions
-        WHERE ${sql.in("tx_id", txIds)}`,
       sql<TxStatusBatchMembershipRow>`SELECT
           encode(tx_id, 'hex') AS tx_hash
         FROM immutable
@@ -241,14 +215,6 @@ export const postTxStatusBatchHandler = Effect.gen(function* () {
       },
     ]),
   );
-  const admissionStatusByTxId = new Map<string, TxAdmissionsDB.Status>(
-    admissionRows.map((row) => [row.tx_hash, row.status]),
-  );
-  for (const txHash of pendingTxIds) {
-    if (!admissionStatusByTxId.has(txHash)) {
-      admissionStatusByTxId.set(txHash, "queued");
-    }
-  }
   const immutableTxIds = new Set(immutableRows.map((row) => row.tx_hash));
   const mempoolTxIds = new Set(mempoolRows.map((row) => row.tx_hash));
   const processedMempoolTxIds = new Set(

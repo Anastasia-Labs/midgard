@@ -10,7 +10,6 @@ import * as DepositsDB from "./deposits.js";
 import * as MempoolInclusionsDB from "./mempoolInclusions.js";
 import * as MempoolLedgerDB from "./mempoolLedger.js";
 import * as MempoolTxDeltasDB from "./mempoolTxDeltas.js";
-import { tableName as txAdmissionsTableName } from "./txAdmissions.verify-claimed-payload-rows.js";
 import {
   clearTable,
   DatabaseError,
@@ -220,9 +219,8 @@ export const retrieveTxCborsByHashes = (
 
 export type MempoolCursor = {
   readonly timeStampTz: Date;
-  /** The row's admission order (`ADMISSION_ORDER_NONE` for a row with no
-   * admission), as decimal text. */
-  readonly arrivalSeq: string;
+  /** The row's `accept_seq`, as decimal text. */
+  readonly acceptSeq: string;
   readonly txId: Buffer;
 };
 
@@ -231,19 +229,14 @@ export type MempoolPage = {
   readonly nextCursor: MempoolCursor | null;
 };
 
-/** The admission order of a mempool row with no admission row: after every
- * row that has one (the largest `bigint`). */
-const ADMISSION_ORDER_NONE = "9223372036854775807";
-
 /**
- * A page of pending mempool rows in admission order: the time stamp (each
- * accepted batch's insert time), then the admission sequence
- * (`tx_admissions.arrival_seq`; a row with none after those with one), then
- * the tx id. A transaction is accepted only once its parents' outputs are in
- * the working ledger, at an earlier insert time or earlier in the same
- * batch, whose admissions are validated in admission order: so a parent
- * comes before its child, and a page, or any prefix of the pages, never
- * holds a child without its pending parent.
+ * A page of pending mempool rows in accept order: the time stamp (each
+ * accepted batch's insert time), then `accept_seq`, then the tx id. A
+ * transaction is accepted only once its parents' outputs are in the working
+ * ledger, at an earlier insert time or earlier in the same batch, whose rows
+ * take their `accept_seq` in validation order: so a parent comes before its
+ * child, and a page, or any prefix of the pages, never holds a child without
+ * its pending parent.
  */
 export const retrievePage = ({
   after,
@@ -260,28 +253,20 @@ export const retrievePage = ({
     const sql = yield* SqlClient.SqlClient;
     const pageLimit = Math.max(1, Math.floor(limit));
     const afterTime = after?.timeStampTz ?? null;
-    const afterSeq = after?.arrivalSeq ?? null;
+    const afterSeq = after?.acceptSeq ?? null;
     const afterTxId = after?.txId ?? null;
     const upperTime = upTo ?? null;
-    const rows = yield* sql<Tx.EntryWithTimeStamp & { order_seq: string }>`
-      SELECT * FROM (
-        SELECT
-          mempool.${sql(Tx.Columns.TX_ID)},
-          mempool.${sql(Tx.Columns.TX)},
-          mempool.${sql(Tx.Columns.TIMESTAMPTZ)},
-          COALESCE(admission.arrival_seq, ${ADMISSION_ORDER_NONE}::bigint)
-            AS order_seq
-        FROM ${sql(tableName)} AS mempool
-        LEFT JOIN ${sql(txAdmissionsTableName)} AS admission
-          ON admission.tx_id = mempool.${sql(Tx.Columns.TX_ID)}
-        WHERE mempool.${sql(MempoolInclusionsDB.INCLUDED_BY)} IS NULL
-          AND (${upperTime}::timestamptz IS NULL
-          OR mempool.${sql(Tx.Columns.TIMESTAMPTZ)} <= ${upperTime}::timestamptz)
-      ) AS pending
-      WHERE (${afterTime}::timestamptz IS NULL)
-        OR (${sql(Tx.Columns.TIMESTAMPTZ)}, order_seq, ${sql(Tx.Columns.TX_ID)}) >
-           (${afterTime}::timestamptz, ${afterSeq}::bigint, ${afterTxId}::bytea)
-      ORDER BY ${sql(Tx.Columns.TIMESTAMPTZ)} ASC, order_seq ASC,
+    const rows = yield* sql<Tx.EntryWithTimeStamp & { accept_seq: string }>`
+      SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)},
+        ${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq
+      FROM ${sql(tableName)}
+      WHERE ${sql(MempoolInclusionsDB.INCLUDED_BY)} IS NULL
+        AND (${upperTime}::timestamptz IS NULL
+          OR ${sql(Tx.Columns.TIMESTAMPTZ)} <= ${upperTime}::timestamptz)
+        AND (${afterTime}::timestamptz IS NULL
+          OR (${sql(Tx.Columns.TIMESTAMPTZ)}, accept_seq, ${sql(Tx.Columns.TX_ID)}) >
+            (${afterTime}::timestamptz, ${afterSeq}::bigint, ${afterTxId}::bytea))
+      ORDER BY ${sql(Tx.Columns.TIMESTAMPTZ)} ASC, accept_seq ASC,
         ${sql(Tx.Columns.TX_ID)} ASC
       LIMIT ${pageLimit}`;
     const entries: readonly Tx.EntryWithTimeStamp[] = rows.map((row) => ({
@@ -300,7 +285,7 @@ export const retrievePage = ({
         rows.length === pageLimit && last !== undefined
           ? {
               timeStampTz: last[Tx.Columns.TIMESTAMPTZ],
-              arrivalSeq: String(last.order_seq),
+              acceptSeq: String(last.accept_seq),
               txId: last[Tx.Columns.TX_ID],
             }
           : null,

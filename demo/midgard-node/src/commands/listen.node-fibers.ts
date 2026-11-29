@@ -1,10 +1,5 @@
 import { Duration, Effect, Schedule } from "effect";
 
-import { admissionBacklogGaugeFiber } from "../fibers/admission-backlog-gauge.js";
-import {
-  ADMISSION_RETENTION_SWEEP_INTERVAL_MS,
-  admissionRetentionFiber,
-} from "../fibers/admission-retention.js";
 import {
   ALERT_SIGNALS_SAMPLE_INTERVAL_MS,
   alertSignalsFiber,
@@ -126,13 +121,6 @@ export const nodeFibers = ({
   readonly nodeConfig: NodeConfigDep;
   readonly withMonitoring: boolean | undefined;
 }) => ({
-  admissionBacklogGauge: admissionBacklogGaugeFiber(
-    mkSchedule(nodeConfig.ADMISSION_BACKLOG_REFRESH_MS),
-  ),
-  admissionRetention: admissionRetentionFiber(
-    mkSchedule(ADMISSION_RETENTION_SWEEP_INTERVAL_MS),
-    nodeConfig.ADMISSION_TERMINAL_RETENTION_MS,
-  ),
   settlement: heldRestart("settlement", settlementFiber),
   writeBehind: writeBehindFiber,
   daPublicationReconciler: daPublicationReconcilerFiber(

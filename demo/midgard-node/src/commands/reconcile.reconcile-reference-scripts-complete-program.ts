@@ -8,7 +8,6 @@ import {
   MempoolDB,
   PendingBlockFinalizationsDB,
   ProcessedMempoolDB,
-  TxAdmissionsDB,
   TxRejectionsDB,
 } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
@@ -264,7 +263,6 @@ export const reconcileTxCommittedProgram = ({
 }): Effect.Effect<ReconciliationResult, DatabaseError, Database> =>
   Effect.gen(function* () {
     const rejected = yield* TxRejectionsDB.retrieveByTxId(txHash);
-    const admission = yield* TxAdmissionsDB.getByTxId(txHash);
     const inImmutable = yield* ImmutableDB.retrieveTxCborsByHashes([txHash]);
     const inMempool = yield* MempoolDB.retrieveTxCborsByHashes([txHash]);
     const inProcessedMempool =
@@ -280,7 +278,9 @@ export const reconcileTxCommittedProgram = ({
               createdAtIso: rejected[0]!.created_at.toISOString(),
             }
           : null,
-      admissionStatus: admission?.status ?? null,
+      // A tx the node holds unjudged is only in its memory: this command
+      // reads the database, so such a tx reads as not found.
+      admissionStatus: null,
       inImmutable: inImmutable.length > 0,
       inMempool: inMempool.length > 0,
       inProcessedMempool: inProcessedMempool.length > 0,
@@ -312,7 +312,7 @@ export const reconcileTxCommittedProgram = ({
         milestoneStatus === "pending"
           ? "Wait for tx processing/commit workers or inspect readiness and pending finalization state."
           : milestoneStatus === "ambiguous"
-            ? "The node has no local evidence for this tx id; verify the submit response before retrying."
+            ? "The database has no verdict for this tx id. The node may still hold it unjudged (read /tx-status); otherwise verify the submit response before retrying."
             : null,
     });
   });

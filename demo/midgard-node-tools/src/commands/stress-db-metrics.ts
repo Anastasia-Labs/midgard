@@ -65,10 +65,7 @@ export type GroundTruthMetrics = {
     readonly trimFraction: number;
   };
   readonly stages: {
-    readonly admission: SteadyStateStageResult;
-    readonly validationStart: SteadyStateStageResult;
     readonly validationTerminal: SteadyStateStageResult;
-    readonly mempoolPersist: SteadyStateStageResult;
     readonly l1CommitHeader: SteadyStateStageResult;
     readonly l1CommitConfirm: SteadyStateStageResult;
     readonly immutableObservation: SteadyStateStageResult;
@@ -77,17 +74,10 @@ export type GroundTruthMetrics = {
   readonly fingerprint: EnvironmentFingerprint;
 };
 
-type AdmissionWindowRow = {
+type JudgedWindowRow = {
   readonly tx_hash: string;
-  readonly status: string;
-  readonly first_seen_at: Date;
-  readonly validation_started_at: Date | null;
-  readonly terminal_at: Date | null;
-};
-
-type MempoolWindowRow = {
-  readonly tx_hash: string;
-  readonly observed_at: Date;
+  readonly status: "accepted" | "rejected";
+  readonly judged_at: Date;
 };
 
 type L1CommitWindowRow = {
@@ -233,9 +223,7 @@ export const collectGroundTruthMetricsFromSql = (
     const start = new Date(query.windowStart);
     const end = new Date(query.windowEnd);
     const [
-      admissionRows,
-      mempoolRows,
-      processedRows,
+      judgedRows,
       commitRows,
       immutableRows,
       mempoolResidueRows,
@@ -243,27 +231,24 @@ export const collectGroundTruthMetricsFromSql = (
       unfinalizedRows,
     ] = yield* Effect.all(
       [
-        sql<AdmissionWindowRow>`SELECT
-            encode(tx_id, 'hex') AS tx_hash,
-            status,
-            first_seen_at,
-            validation_started_at,
-            terminal_at
-          FROM tx_admissions
-          WHERE first_seen_at BETWEEN ${start} AND ${end}
-          ORDER BY first_seen_at`,
-        sql<MempoolWindowRow>`SELECT
-            encode(tx_id, 'hex') AS tx_hash,
-            time_stamp_tz AS observed_at
-          FROM mempool
-          WHERE time_stamp_tz BETWEEN ${start} AND ${end}
-          ORDER BY time_stamp_tz`,
-        sql<MempoolWindowRow>`SELECT
-            encode(tx_id, 'hex') AS tx_hash,
-            time_stamp_tz AS observed_at
-          FROM processed_mempool
-          WHERE time_stamp_tz BETWEEN ${start} AND ${end}
-          ORDER BY time_stamp_tz`,
+        sql<JudgedWindowRow>`SELECT tx_hash, status, MIN(judged_at) AS judged_at
+          FROM (
+            SELECT encode(tx_id, 'hex') AS tx_hash, 'accepted' AS status,
+              time_stamp_tz AS judged_at
+            FROM mempool
+            UNION ALL
+            SELECT encode(tx_id, 'hex'), 'accepted', time_stamp_tz
+            FROM processed_mempool
+            UNION ALL
+            SELECT encode(tx_id, 'hex'), 'accepted', time_stamp_tz
+            FROM immutable
+            UNION ALL
+            SELECT encode(tx_id, 'hex'), 'rejected', created_at
+            FROM tx_rejections
+          ) AS judged
+          WHERE judged_at BETWEEN ${start} AND ${end}
+          GROUP BY tx_hash, status
+          ORDER BY judged_at`,
         sql<L1CommitWindowRow>`SELECT
             encode(member.member_id, 'hex') AS tx_hash,
             encode(pending.header_hash, 'hex') AS header_hash,
@@ -295,13 +280,6 @@ export const collectGroundTruthMetricsFromSql = (
       { concurrency: "unbounded" },
     );
 
-    const terminalByTx = new Map(
-      admissionRows.flatMap((row) =>
-        row.terminal_at === null
-          ? []
-          : [[normalizeHash(row.tx_hash), row.terminal_at] as const],
-      ),
-    );
     const commitConfirmByTx = new Map(
       commitRows.flatMap((row) => {
         const observedAt = isoFromEpochMs(row.observed_confirmed_at_ms);
@@ -313,12 +291,9 @@ export const collectGroundTruthMetricsFromSql = (
     const commitRowsByHeader = [
       ...new Map(commitRows.map((row) => [row.header_hash, row])).values(),
     ];
-    const acceptedRows = admissionRows.filter(
-      (row) => row.status === "accepted" && row.terminal_at !== null,
-    );
-    const mempoolAllRows = [...mempoolRows, ...processedRows].sort(
-      (left, right) => ms(left.observed_at) - ms(right.observed_at),
-    );
+    const acceptedCount = judgedRows.filter(
+      (row) => row.status === "accepted",
+    ).length;
     const offeredCount = query.offeredCount ?? query.txHashSample?.length ?? 0;
     const mempoolResidueCount = Number(mempoolResidueRows[0]?.count ?? 0);
     const processedResidueCount = Number(processedResidueRows[0]?.count ?? 0);
@@ -341,54 +316,16 @@ export const collectGroundTruthMetricsFromSql = (
         trimFraction: query.trimFraction,
       },
       stages: {
-        admission: buildSteadyStateStageResult({
-          stage: "admission",
-          rows: admissionRows,
-          offeredCount,
-          trimFraction: query.trimFraction,
-          timestamp: (row) => row.first_seen_at,
-          latencyMs: () => null,
-          notes: ["arrival_rate_only_no_client_latency_cross_host"],
-        }),
-        validationStart: buildSteadyStateStageResult({
-          stage: "validation_start",
-          rows: admissionRows.filter(
-            (row) => row.validation_started_at !== null,
-          ),
-          offeredCount: admissionRows.length,
-          trimFraction: query.trimFraction,
-          timestamp: (row) => row.validation_started_at,
-          latencyMs: (row) =>
-            row.validation_started_at === null
-              ? null
-              : ms(row.validation_started_at) - ms(row.first_seen_at),
-        }),
         validationTerminal: buildSteadyStateStageResult({
           stage: "validation_terminal",
-          rows: admissionRows.filter((row) => row.terminal_at !== null),
-          offeredCount: admissionRows.length,
+          rows: judgedRows,
+          offeredCount,
           trimFraction: query.trimFraction,
-          timestamp: (row) => row.terminal_at,
-          latencyMs: (row) =>
-            row.terminal_at === null || row.validation_started_at === null
-              ? null
-              : ms(row.terminal_at) - ms(row.validation_started_at),
+          timestamp: (row) => row.judged_at,
+          latencyMs: () => null,
           notes: [
-            `status_breakdown_accepted_${acceptedRows.length.toString()}_rejected_${admissionRows.filter((row) => row.status === "rejected").length.toString()}`,
+            `status_breakdown_accepted_${acceptedCount.toString()}_rejected_${(judgedRows.length - acceptedCount).toString()}`,
           ],
-        }),
-        mempoolPersist: buildSteadyStateStageResult({
-          stage: "mempool_persist",
-          rows: mempoolAllRows,
-          offeredCount: acceptedRows.length,
-          trimFraction: query.trimFraction,
-          timestamp: (row) => row.observed_at,
-          latencyMs: (row) => {
-            const terminalAt = terminalByTx.get(normalizeHash(row.tx_hash));
-            return terminalAt === undefined
-              ? null
-              : ms(row.observed_at) - ms(terminalAt);
-          },
         }),
         l1CommitHeader: buildSteadyStateStageResult({
           stage: "l1_commit_header",
@@ -407,7 +344,7 @@ export const collectGroundTruthMetricsFromSql = (
         l1CommitConfirm: buildSteadyStateStageResult({
           stage: "l1_commit_l2_transactions",
           rows: commitRows,
-          offeredCount: acceptedRows.length,
+          offeredCount: acceptedCount,
           trimFraction: query.trimFraction,
           timestamp: (row) =>
             isoFromEpochMs(row.observed_confirmed_at_ms) === null
@@ -440,7 +377,7 @@ export const collectGroundTruthMetricsFromSql = (
         fullFinality: buildSteadyStateStageResult({
           stage: "full_finality",
           rows: unfinalizedRows.length === 0 ? immutableRows : [],
-          offeredCount: acceptedRows.length,
+          offeredCount: acceptedCount,
           trimFraction: 0,
           timestamp: (row) => row.observed_at,
           latencyMs: () => null,

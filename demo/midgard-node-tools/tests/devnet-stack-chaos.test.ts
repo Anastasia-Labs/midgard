@@ -152,7 +152,7 @@ const nodeKill = (trigger?: Trigger): Drill => ({
 });
 
 const idlePipeline = {
-  durableAdmission: { backlog: "0" },
+  pendingPool: { txs: "0" },
   stateQueue: {
     unconfirmedSubmittedBlockTxHash: null,
   },
@@ -189,9 +189,7 @@ describe("drillCatalogue", () => {
 
   it("recognises each targeted moment from the node's status bodies", () => {
     expect(TRIGGERS.admission.holds(idlePipeline)).toBe(false);
-    expect(
-      TRIGGERS.admission.holds({ durableAdmission: { backlog: "3" } }),
-    ).toBe(true);
+    expect(TRIGGERS.admission.holds({ pendingPool: { txs: "3" } })).toBe(true);
     expect(TRIGGERS.blockSubmitted.holds(idlePipeline)).toBe(false);
     expect(
       TRIGGERS.blockSubmitted.holds({
@@ -250,7 +248,7 @@ describe("runDrills kills", () => {
         expect(fake.signals).toEqual([]);
         return polls < 5
           ? idlePipeline
-          : { ...idlePipeline, durableAdmission: { backlog: "2" } };
+          : { ...idlePipeline, pendingPool: { txs: "2" } };
       },
     });
     fake.deps = {
@@ -278,7 +276,7 @@ describe("runDrills kills", () => {
     });
     expect(line!.injectedAt).not.toBeNull();
     expect(line!.recoveredAt).not.toBeNull();
-    expect(line!.detail).toMatch(/durable admission backlog/);
+    expect(line!.detail).toMatch(/pending pool holds txs/);
   });
 
   it("skips a targeted kill cleanly when its trigger never holds", async () => {

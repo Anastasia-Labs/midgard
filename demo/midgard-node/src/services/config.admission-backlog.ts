@@ -1,29 +1,29 @@
 /**
- * Default `MAX_DURABLE_ADMISSION_BACKLOG`: 60 s at the 5,000 TPS design rate
+ * Default `PENDING_POOL_MAX_TXS`: 60 s at the 5,000 TPS design rate
  * Provisional until the admission latency measurement sets it.
  */
-export const DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG = 300_000;
+export const DEFAULT_PENDING_POOL_MAX_TXS = 300_000;
 
 /**
- * Default `MAX_DURABLE_ADMISSION_BACKLOG_BYTES`: the default row bound at
- * 1 KiB per tx, so txs averaging up to 1 KiB reach the row bound first.
- * Provisional with the row bound.
+ * Default `PENDING_POOL_MAX_BYTES`: the default tx bound at
+ * 1 KiB per tx, so txs averaging up to 1 KiB reach the tx bound first.
+ * Provisional with the tx bound.
  */
-export const DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG_BYTES =
-  DEFAULT_MAX_DURABLE_ADMISSION_BACKLOG * 1024;
+export const DEFAULT_PENDING_POOL_MAX_BYTES =
+  DEFAULT_PENDING_POOL_MAX_TXS * 1024;
 
 /**
- * Percent of both backlog bounds that anonymous submissions (`/submit`) may
+ * Percent of both pool bounds that anonymous submissions (`/submit`) may
  * fill. Peer-forwarded txs may fill the rest, so a public burst
  * cannot stop operators sharing their users' txs.
  */
 export const ANONYMOUS_ADMISSION_SHED_PERCENT = 80;
 
-/** Share of `MAX_DURABLE_ADMISSION_BACKLOG` above which the node is not ready. */
-export const READINESS_DURABLE_ADMISSION_BACKLOG_FRACTION = 0.95;
+/** Share of `PENDING_POOL_MAX_TXS` above which the node is not ready. */
+export const READINESS_PENDING_POOL_FRACTION = 0.95;
 
 /**
- * The backlog bounds a submission may reserve against: anonymous ones shed
+ * The pool bounds a submission may reserve against: anonymous ones shed
  * at `ANONYMOUS_ADMISSION_SHED_PERCENT` of each bound (rounded down), peer
  * ones at the bound itself.
  */
@@ -46,9 +46,5 @@ export const admissionBacklogLimitsFor = (
  * anonymous shed share: anonymous load is shed first, and the node turns
  * not-ready only once peer traffic has filled the backlog past this share.
  */
-export const readinessDurableAdmissionBacklogLimit = (
-  maxDurableAdmissionBacklog: number,
-): number =>
-  Math.floor(
-    maxDurableAdmissionBacklog * READINESS_DURABLE_ADMISSION_BACKLOG_FRACTION,
-  );
+export const readinessPendingPoolLimit = (pendingPoolMaxTxs: number): number =>
+  Math.floor(pendingPoolMaxTxs * READINESS_PENDING_POOL_FRACTION);

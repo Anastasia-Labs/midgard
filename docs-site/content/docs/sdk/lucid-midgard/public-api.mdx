@@ -69,7 +69,7 @@ The lifecycle is staged, and each stage exposes immutable data or snapshots:
    complete; `submit()` on an under-signed `CompleteTx` fails.
 3. `PartiallySignedTx` holds a partial witness collection and has no `submit` method.
    It is returned with `allowPartial: true`, or by `fromTx` with `partial: true`.
-4. `SubmittedTx` carries the durable admission result and the status helpers.
+4. `SubmittedTx` carries the admission result and the status helpers.
 
 ## Fluent surface: `TxBuilder`
 

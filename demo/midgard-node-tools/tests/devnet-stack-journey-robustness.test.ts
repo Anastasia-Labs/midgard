@@ -209,7 +209,7 @@ describe("journey waits know every status", () => {
 
 describe("journey drain and payout name the settlement worker's state", () => {
   const idle = {
-    durableAdmission: { backlog: "0" },
+    pendingPool: { txs: "0" },
     localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
     stateQueue: {
       queueLength: 0,

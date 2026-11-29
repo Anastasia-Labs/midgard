@@ -7,7 +7,7 @@ import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
 import { SqlClient } from "@effect/sql";
 import { Effect, Ref } from "effect";
 
-import { MempoolDB, TxAdmissionsDB } from "../../database/index.js";
+import { MempoolDB } from "../../database/index.js";
 import { l1NowUnixTimeMs } from "../../l1-heads.js";
 import { landedElements } from "../../l1-state-queue/landed.js";
 import { Globals } from "../../services/globals.globals.js";
@@ -15,6 +15,7 @@ import { NodeConfig } from "../../services/index.js";
 import { readLandedStateQueue } from "../../services/landed-state-queue.js";
 import { Lucid } from "../../services/lucid.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../../services/pending-pool.js";
 import {
   operatorStatusCommand,
   parseOperatorKeyHashOption,
@@ -88,14 +89,10 @@ export const getStateQueueHandler = Effect.gen(function* () {
       },
       { status: headerPage.kind === "stale" ? 409 : 400 },
     );
-  const [
-    unconfirmedSubmittedBlockTxHash,
-    durableAdmissionBacklog,
-    mempoolTxCount,
-  ] = yield* Effect.all(
+  const pendingPoolTxs = BigInt((yield* PendingPool).size().txs);
+  const [unconfirmedSubmittedBlockTxHash, mempoolTxCount] = yield* Effect.all(
     [
       Ref.get(globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH),
-      TxAdmissionsDB.countBacklog,
       MempoolDB.retrieveTxCount,
     ],
     { concurrency: "unbounded" },
@@ -106,7 +103,7 @@ export const getStateQueueHandler = Effect.gen(function* () {
       nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
       DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
     unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
-    durableAdmissionBacklog,
+    pendingPoolTxs,
     mempoolTxCount,
   });
   const oldestQueuedBlock = sortedUTxOs.find((u) => u.datum.key !== "Empty");
@@ -152,7 +149,7 @@ export const getStateQueueHandler = Effect.gen(function* () {
     },
     mergeReadiness: {
       ...mergeReadiness,
-      durableAdmissionBacklog: durableAdmissionBacklog.toString(),
+      pendingPoolTxs: pendingPoolTxs.toString(),
       mempoolTxCount: mempoolTxCount.toString(),
       oldestBlock: oldestBlockReadiness,
     },

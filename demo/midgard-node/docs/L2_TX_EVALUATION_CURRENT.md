@@ -17,14 +17,15 @@ codec, rather than in a copied field-count or line-number table here.
 2. The shared native decoder verifies the submitted transaction and supplies its
    transaction ID and canonical bytes. Invalid native input is rejected; ingress
    does not fall back to converting a Cardano transaction.
-3. Durable admission records or matches the transaction. A new admission returns
-   HTTP 202; a duplicate returns HTTP 200 with its existing status. This is queue
-   admission, not successful ledger validation or settlement.
-4. The queue processor leases admissions in arrival order, runs Phase A, and
-   passes surviving transactions to stateful Phase B.
+3. The in-memory pending pool takes or matches the transaction. A new admission
+   returns HTTP 202; a duplicate returns HTTP 200 with its existing status. This
+   is queue admission, not successful ledger validation or settlement.
+4. The queue processor takes pending transactions in arrival order, runs
+   Phase A, and passes surviving transactions to stateful Phase B.
 5. Phase B resolves ledger dependencies, validates against the selected state,
    and returns accepted/rejected outcomes and a UTxO patch. The node's validation
-   commit path reconciles that result with durable admission and mempool state.
+   commit path writes accepted transactions to the mempool and settles the
+   pending pool.
 
 Transport/backlog refusal, validation rejection, and retryable operational
 failure are distinct outcomes. Use the handler's error response and admission
@@ -36,7 +37,7 @@ status rather than treating every failure as an invalid transaction.
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | HTTP media type, bounded body read, capacity, response | [`makeSubmitRequestHandler`](../src/commands/http/submit.ts)                                                                               |
 | Canonical submission normalization                     | [`normalizeSubmitTxCanonicalCborToNative`](../src/commands/listen-utils.ts)                                                                |
-| Durable admission and leases                           | [`txAdmissions.ts`](../src/database/txAdmissions.ts)                                                                                       |
+| Pending pool                                           | [`pending-pool.ts`](../src/services/pending-pool.ts)                                                                                       |
 | Batch sequencing and validation orchestration          | [`tx-queue-processor.ts`](../src/fibers/tx-queue-processor.ts)                                                                             |
 | Native format and output codecs                        | [`midgard-core/src/codec/`](../../midgard-core/src/codec)                                                                                  |
 | Stateless validation                                   | [`validatePhaseASingle` / `runPhaseAValidation`](../../midgard-validation/src/phase-a.ts)                                                  |

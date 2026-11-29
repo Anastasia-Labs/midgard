@@ -118,12 +118,6 @@ export const classifyOpenLoopRun = ({
     return "observer_overloaded";
   }
   if (
-    metrics.durableAdmission.status !== "complete" ||
-    metrics.durableAdmission.count < submission.submittedCount
-  ) {
-    return "admission_bottleneck";
-  }
-  if (
     metrics.l2Admission.status !== "complete" ||
     metrics.l2Admission.count < submission.submittedCount
   ) {

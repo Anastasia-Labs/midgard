@@ -14,7 +14,7 @@ import {
 import {
   buildRequestedAssets,
   fetchNodeUtxos,
-  isDurableAdmissionFailure,
+  isAdmissionFailure,
   type NativeTransferSubmitRetryPolicy,
   type PreparedL2Transfer,
   ResumableNativeTransferSubmitError,
@@ -83,7 +83,7 @@ export const submitNativeTransferTx = (
           }
           if (!response.ok) {
             const message = `Midgard node transfer submit failed (${response.status}): ${responseText}`;
-            if (isDurableAdmissionFailure(response.status, responseText)) {
+            if (isAdmissionFailure(response.status, responseText)) {
               throw new RetryableNativeTransferSubmitError(message);
             }
             if (response.status >= 500) {

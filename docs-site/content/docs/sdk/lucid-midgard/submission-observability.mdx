@@ -1,16 +1,16 @@
 ---
 title: "Submission & Observability"
-description: "How lucid-midgard submits a native transaction, what durable admission means, and how to await a terminal status without treating a 202 as acceptance."
+description: "How lucid-midgard submits a native transaction, what admission means, and how to await a terminal status without treating a 202 as acceptance."
 ---
 
 Submitting a Midgard native transaction is not a single event. The node first **admits**
-the transaction durably, then validates it. `lucid-midgard` models this as an admission
-flow rather than a one-shot call, so you can distinguish "the node has taken
-responsibility for this transaction" from "the node has accepted it."
+the transaction into its memory, then validates it. `lucid-midgard` models this as an
+admission flow rather than a one-shot call, so you can distinguish "the node holds this
+transaction" from "the node has accepted it."
 
 ## Submit, then observe
 
-`submit()` returns a `SubmittedTx` carrying durable admission metadata. Status is
+`submit()` returns a `SubmittedTx` carrying admission metadata. Status is
 observed on that object, not on the signed transaction.
 
 ```ts twoslash
@@ -45,7 +45,7 @@ post the canonical proof-submission envelope, containing the version and
 
 | Status           | Meaning                                                                                   |
 | ---------------- | ----------------------------------------------------------------------------------------- |
-| `queued`         | Durably admitted. Not yet validated.                                                      |
+| `queued`         | Admitted and held in the node's memory. Not yet validated.                                |
 | `validating`     | Being validated by the node's Phase A / Phase B pipeline.                                 |
 | `accepted`       | Validated and admitted into the mempool ledger.                                           |
 | `committed`      | Present in the immutable local transaction table; L1 confirmation and merge are separate. |
@@ -98,8 +98,9 @@ Each of `submit`, `status`, and `awaitStatus` has `Safe` and `Program` variants.
 
 ## Lost and refused submissions
 
-The node answers `/submit` from memory: a `202` means it accepted the
-transaction, not that it stored it, and a node crash can lose it.
+The node answers `/submit` from memory: a `202` means it holds the
+transaction, not that it stored it, and a node that crashes or restarts before
+judging the transaction loses it.
 `MidgardNodeProvider` keeps the bytes of each transaction the node
 acknowledged until its status settles (`accepted`, `pending_commit`,
 `committed` or `rejected`), for at most 1,024

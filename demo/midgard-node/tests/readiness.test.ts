@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { evaluateReadiness } from "../src/commands/readiness.js";
 import { attestationTimeoutCorrectionReadinessBounds } from "../src/fibers/attestation-timeout-correction.reconcile-state-queue-corrections.js";
-import { readinessDurableAdmissionBacklogLimit } from "../src/services/config.admission-backlog.js";
+import { readinessPendingPoolLimit } from "../src/services/config.admission-backlog.js";
 
 const now = 1_000_000;
 type ReadinessInput = Parameters<typeof evaluateReadiness>[0];
@@ -72,7 +72,7 @@ describe("evaluateReadiness", () => {
   });
 
   it("turns not-ready only above 95 % of the admission backlog bound", () => {
-    const maxQueueDepth = readinessDurableAdmissionBacklogLimit(10_000);
+    const maxQueueDepth = readinessPendingPoolLimit(10_000);
     expect(maxQueueDepth).toBe(9_500);
     expect(
       evaluateReadiness(readinessInput({ maxQueueDepth, queueDepth: 9_500 })),

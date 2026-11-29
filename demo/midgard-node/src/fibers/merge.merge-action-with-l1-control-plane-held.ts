@@ -2,11 +2,7 @@ import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Ref } from "effect";
 
-import {
-  MempoolDB,
-  StateQueueMutationLeasesDB,
-  TxAdmissionsDB,
-} from "../database/index.js";
+import { MempoolDB, StateQueueMutationLeasesDB } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { Globals } from "../services/globals.globals.js";
 import { Database, NodeConfig } from "../services/index.js";
@@ -17,6 +13,7 @@ import {
 } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../services/pending-pool.js";
 import {
   DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
   mergeSubmitValidityEvidence,
@@ -68,7 +65,13 @@ export const mergeActionWithL1ControlPlaneHeld = (
   | TxExpiredError
   | TxSubmitError
   | TxSignError,
-  Lucid | MidgardContracts | Database | Globals | NodeConfig | IntentJournal
+  | Lucid
+  | MidgardContracts
+  | Database
+  | Globals
+  | NodeConfig
+  | IntentJournal
+  | PendingPool
 > =>
   Effect.gen(function* () {
     const startedAtMs = Date.now();
@@ -205,24 +208,21 @@ export const mergeActionWithL1ControlPlaneHeld = (
             globals,
             preMergeSnapshot,
           );
-          const [
-            unconfirmedSubmittedBlockTxHash,
-            durableAdmissionBacklog,
-            mempoolTxCount,
-          ] = yield* Effect.all(
-            [
-              Ref.get(globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH),
-              TxAdmissionsDB.countBacklog,
-              MempoolDB.retrieveTxCount,
-            ],
-            { concurrency: "unbounded" },
-          );
+          const pendingPoolTxs = BigInt((yield* PendingPool).size().txs);
+          const [unconfirmedSubmittedBlockTxHash, mempoolTxCount] =
+            yield* Effect.all(
+              [
+                Ref.get(globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH),
+                MempoolDB.retrieveTxCount,
+              ],
+              { concurrency: "unbounded" },
+            );
           const queueLength = preMergeSnapshot.blockCount;
           const preflight = planMergePreflight({
             queueLength,
             minQueueLength,
             unresolvedSubmittedBlockTxHash: unconfirmedSubmittedBlockTxHash,
-            durableAdmissionBacklog,
+            pendingPoolTxs,
             mempoolTxCount,
           });
           if (preflight.status !== "ready") {

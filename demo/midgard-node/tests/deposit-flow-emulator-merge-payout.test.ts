@@ -55,7 +55,6 @@ import {
   stateQueueFetchConfig,
   submitWithdrawalWithDiagnostics,
   toUnit,
-  TxAdmissionsDB,
   utxosProgram,
   walletFromSeed,
   WithdrawalsDB,
@@ -691,9 +690,7 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       const lateWithdrawalTargetSpend =
         await buildWithdrawalTargetSpend(4_000_000n);
       const lateSpendAdmission = await admitL2Tx(h, lateWithdrawalTargetSpend);
-      expect(lateSpendAdmission?.[TxAdmissionsDB.Columns.STATUS]).toBe(
-        TxAdmissionsDB.Status.Rejected,
-      );
+      expect(lateSpendAdmission?.status).toBe("rejected");
       expect(
         (
           await runNodeDatabaseEffect(

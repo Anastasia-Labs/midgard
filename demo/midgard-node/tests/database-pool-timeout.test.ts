@@ -18,7 +18,6 @@ import {
  * the role-invariance assertion can never silently stop seeing a pool.
  */
 const DATABASE_POOL_ROLES = [
-  "admission",
   "batch",
   "worker",
   "http-read",
@@ -75,8 +74,8 @@ describe("database pool connection establishment timeout", () => {
       { code: "CONNECT_TIMEOUT" },
     );
     const error = new DatabaseError({
-      table: "tx_admissions",
-      message: "Failed to durably admit reserved transaction batch",
+      table: "mempool",
+      message: "Failed to accept validated transactions",
       cause: new SqlError.SqlError({
         message: "Failed to execute statement",
         cause: postgresCause,
@@ -84,8 +83,7 @@ describe("database pool connection establishment timeout", () => {
     });
 
     expect(formatDatabaseError(error)).toBe(
-      "DatabaseError: Failed to durably admit reserved transaction batch; cause=SqlError: Failed to execute statement; cause=Error: write CONNECT_TIMEOUT postgres:5432; codes=CONNECT_TIMEOUT",
+      "DatabaseError: Failed to accept validated transactions; cause=SqlError: Failed to execute statement; cause=Error: write CONNECT_TIMEOUT postgres:5432; codes=CONNECT_TIMEOUT",
     );
-    expect(formatDatabaseError(error)).not.toContain("tx_canonical_cbor");
   });
 });

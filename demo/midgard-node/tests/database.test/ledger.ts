@@ -20,7 +20,6 @@ import {
   MempoolTxDeltasDB,
   ProcessedMempoolDB,
   StateQueueMutationLeasesDB,
-  TxAdmissionsDB,
   TxUtils,
 } from "../../src/database/index.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
@@ -29,7 +28,6 @@ import { makeWriteBehind } from "../../src/services/write-behind.make-write-behi
 import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
 import { ProcessedTx } from "../../src/utils.js";
 import { resetApplicationTables } from ".././utils.js";
-import { admitTx } from "../helpers/tx-admissions.js";
 import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
 import {
@@ -380,13 +378,8 @@ export const registerLedgerTests = () => {
               after = page.nextCursor ?? undefined;
             } while (after !== undefined);
 
-            const expected = [...rows].sort((left, right) => {
-              const timeOrder =
-                left.time_stamp_tz.getTime() - right.time_stamp_tz.getTime();
-              return timeOrder !== 0
-                ? timeOrder
-                : Buffer.compare(left.tx_id, right.tx_id);
-            });
+            // Rows of one timestamp read in the order they were accepted.
+            const expected = rows;
             expect(retrieved.map((row) => row.tx_id.toString("hex"))).toEqual(
               expected.map((row) => row.tx_id.toString("hex")),
             );
@@ -711,43 +704,6 @@ export const registerLedgerTests = () => {
           );
         }),
       ),
-    );
-
-    it.effect(
-      "does not enqueue auxiliary rows when the accept transaction fails",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const txId = databaseTxHash("write-behind.rollback");
-            const txCanonicalCbor = databaseFixtureBytes(
-              "write-behind.rollback-cbor",
-              64,
-            );
-            const admitted = yield* admitTx({
-              txId,
-              txCanonicalCbor,
-              submitSource: "native",
-            });
-            const writeBehind = yield* WriteBehind;
-            const result = yield* Effect.either(
-              TxAdmissionsDB.markAccepted({
-                rows: [admitted.entry],
-                leaseOwner: "not-the-active-lease",
-                processedTxs: [
-                  {
-                    txId,
-                    txCbor: txCanonicalCbor,
-                    spent: [],
-                    produced: [],
-                  },
-                ],
-              }),
-            );
-            expect(result._tag).toBe("Left");
-            expect((yield* writeBehind.depths).totalDepth).toBe(0);
-            expect(yield* MempoolDB.retrieveTxCount).toBe(0n);
-          }),
-        ),
     );
 
     it.effect("removes delta rows whose mempool transaction was cleared", () =>

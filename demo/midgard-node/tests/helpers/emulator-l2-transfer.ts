@@ -1,8 +1,8 @@
 /**
  * L2 transfers on a production-owner emulator lifecycle, as the node's users
  * make them: the depositor's spendable L2 outputs from the node's own ledger,
- * a signed depositor self-transfer, and admission through the node's durable
- * admission queue (`/submit`), drained until each row is terminal.
+ * a signed depositor self-transfer, and admission into the node's pending
+ * pool (as `/submit` admits), drained until each tx is judged.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -17,8 +17,8 @@ import { Database } from "../../src/services/database.js";
 import { validationPoolLayer } from "../../src/services/validation-pool.make-validation-pool.js";
 import { walletFromSeed } from "../deposit-flow-emulator-shared.js";
 import type { Lifecycle } from "./correction-admission-scenario.js";
-import { fetchLocalUtxos, toQueuedTx } from "./local-l2-transfer.js";
-import { admitTx } from "./tx-admissions.js";
+import { fetchLocalUtxos } from "./local-l2-transfer.js";
+import { admitToPool, pendingAmong, storedVerdicts } from "./pending-pool.js";
 
 type TransferHandle = Pick<Lifecycle, "fixture" | "production" | "command">;
 
@@ -57,8 +57,8 @@ export const buildDepositorTransfer = async (
   });
 };
 
-/** How long admission waits for its rows to become terminal, on the
- * monotonic clock: callers may fake `Date`. */
+/** How long admission waits for its txs to be judged, on the monotonic
+ * clock: callers may fake `Date`. */
 const ADMISSION_SETTLE_MS = 60_000;
 const ADMISSION_SETTLE_POLL_MS = 50;
 
@@ -79,79 +79,53 @@ const alignMempoolToEmulatorClock = (h: Pick<Lifecycle, "fixture">) =>
     }),
   );
 
-/** Queue signed L2 transactions in the node's durable admission queue, as
- * `/submit` does, then drain the queue until each is terminal: transactions
- * queued together are accepted in one batch, under one inverse receipt.
- * Returns each admission status, in order; throws when a row is still not
- * terminal after `ADMISSION_SETTLE_MS`. */
+/** Admit signed L2 transactions into the node's pending pool, as `/submit`
+ * does, then drain the pool until each is judged: transactions admitted
+ * together are accepted in one batch, under one inverse receipt. Returns each
+ * stored verdict (`accepted`, `rejected`), in order; throws when a tx is
+ * still pending after `ADMISSION_SETTLE_MS`. */
 export const admitTransfersTogether = async (
   h: TransferHandle,
   builts: readonly BuiltTransferTx[],
 ) => {
-  for (const built of builts) {
-    const queued = toQueuedTx(built);
-    await h.command(
-      admitTx({
-        txId: queued.txId,
-        txCanonicalCbor: queued.txCbor,
-        submitSource: "native",
-      }),
-    );
-  }
+  await h.command(admitToPool(builts));
   return settleAdmissions(
     h,
     builts.map(({ txId }) => txId),
   );
 };
 
-/** Drain the node's durable admission queue until each of `txIds` is
- * terminal, as the node's processor would; returns each admission status, in
- * order. Throws when a row is still not terminal after `ADMISSION_SETTLE_MS`. */
+/** Drain the node's pending pool until none of `txIds` is pending, as the
+ * node's processor would; returns each stored verdict, in order. Throws when
+ * a tx is still pending after `ADMISSION_SETTLE_MS`. */
 export const settleAdmissions = async (
   h: Pick<Lifecycle, "fixture" | "command">,
   txIds: readonly Buffer[],
 ) => {
-  const readStatuses = () =>
-    read(
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        return yield* sql<{ tx_id: Buffer; status: string }>`
-          SELECT tx_id, status FROM tx_admissions
-          WHERE tx_id IN ${sql.in(txIds)}`;
-      }),
-    );
   // A drain whose slot a woken background drain already holds returns at
-  // once (the processor coalesces wakeups), leaving the rows to that drain.
-  // Drain again until every row is terminal, as the node's processor would.
+  // once (the processor coalesces wakeups), leaving the txs to that drain.
+  // Drain again until every tx is judged, as the node's processor would.
   const deadline = performance.now() + ADMISSION_SETTLE_MS;
   for (;;) {
-    await h.command(
-      txQueueProcessorDrainOnce().pipe(Effect.provide(validationPoolLayer)),
+    const pending = await h.command(
+      txQueueProcessorDrainOnce().pipe(
+        Effect.provide(validationPoolLayer),
+        Effect.zipRight(pendingAmong(txIds)),
+      ),
     );
-    const unsettled = (await readStatuses()).filter(
-      ({ status }) => status !== "accepted" && status !== "rejected",
-    );
-    if (unsettled.length === 0) break;
-    if (performance.now() >= deadline) {
-      const rows = unsettled.map(
-        ({ tx_id, status }) => `${tx_id.toString("hex")} ${status}`,
-      );
+    if (pending.length === 0) break;
+    if (performance.now() >= deadline)
       throw new Error(
-        `Admission left ${rows.join(", ")} non-terminal after ${String(ADMISSION_SETTLE_MS / 1000)} s of draining`,
+        `Admission left ${pending.map((txId) => txId.toString("hex")).join(", ")} pending after ${String(ADMISSION_SETTLE_MS / 1000)} s of draining`,
       );
-    }
     await sleep(ADMISSION_SETTLE_POLL_MS);
   }
   await alignMempoolToEmulatorClock(h);
-  const rows = await readStatuses();
-  return txIds.map(
-    (txId) => rows.find((row) => row.tx_id.equals(txId))?.status,
-  );
+  return (await read(storedVerdicts(txIds))).map((verdict) => verdict?.status);
 };
 
-/** Admit a signed L2 transaction through the node's durable admission queue,
- * as `/submit` does, and drain until it is terminal; returns its admission
- * status. */
+/** Admit a signed L2 transaction into the node's pending pool, as `/submit`
+ * does, and drain until it is judged; returns its stored verdict. */
 export const admitTransfer = async (
   h: TransferHandle,
   built: BuiltTransferTx,

@@ -158,12 +158,14 @@ Promise-style callers should catch `LucidMidgardError` subclasses and log
 `examples/usage.ts` preserve the structured error code instead of converting
 failures into strings or booleans.
 
-## Durable Admission
+## Admission
 
-`submit` returns `SubmittedTx` with durable admission metadata. Admission is not
-final validation acceptance. Use `status` or `awaitStatus` to observe `queued`,
-`accepted`, `rejected`, and `committed` states. Rejected status preserves node
-reject codes and details. Provider submission posts the mandatory canonical V1
+`submit` returns `SubmittedTx` with admission metadata. Admission is not
+validation acceptance: the node holds the transaction in memory until it has
+judged it, and a node that restarts first forgets it. Use `status` or
+`awaitStatus` to observe `queued`, `accepted`, `rejected`, and `committed`
+states; a status read that finds an acknowledged transaction `not_found`
+submits it again once. Rejected status preserves node reject codes and details. Provider submission posts the mandatory canonical V1
 proof-submission envelope, containing transaction CBOR and authenticated
 program material, to `/submit` with
 `Content-Type: application/vnd.midgard.v1+cbor`.

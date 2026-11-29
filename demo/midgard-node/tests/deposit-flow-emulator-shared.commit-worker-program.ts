@@ -15,6 +15,7 @@ import { Globals } from "../src/services/globals.globals.js";
 import { type IntentJournalService } from "../src/services/intent-journal.js";
 import { type MempoolLedgerCacheService } from "../src/services/mempool-ledger-cache.js";
 import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
+import type { PendingPoolService } from "../src/services/pending-pool.js";
 import { runCommitBlockHeaderWorkerProgram } from "../src/workers/commit-block-header.run-commit-block-header-worker-program.js";
 import {
   type WorkerInput as CommitWorkerInput,
@@ -100,6 +101,7 @@ export const makeLucidRuntimeService = async ({
  */
 export type ProductionHistoryFixtureRuntime = {
   readonly cache: MempoolLedgerCacheService;
+  readonly pendingPool: PendingPoolService;
   readonly nodeConfig: NodeConfigDep;
   /** The node's journal (`IntentJournalLive`): the commit worker records
    * its signed commit there before broadcast. */

@@ -25,8 +25,8 @@ export const insertTxs = (
 
 /**
  * Moves the mempool rows `txIds` to this table in one statement, each with
- * the bytes, admission time and inclusion mark the mempool row holds when it
- * moves; the deltas stay. A row this table already holds keeps its own
+ * the bytes, accept time, accept order, submit source and inclusion mark the
+ * mempool row holds when it moves; the deltas stay. A row this table already holds keeps its own
  * columns, and takes the moved mark when it has none.
  */
 export const moveFromMempool = (
@@ -39,9 +39,12 @@ export const moveFromMempool = (
     yield* sql`WITH moved AS (
         DELETE FROM mempool
         WHERE tx_id = ANY(${pg.array(txIds.map((id) => `\\x${id.toString("hex")}`))}::bytea[])
-        RETURNING tx_id, tx, time_stamp_tz, included_by)
-      INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz, included_by)
-      SELECT tx_id, tx, time_stamp_tz, included_by FROM moved
+        RETURNING tx_id, tx, time_stamp_tz, included_by, accept_seq,
+          submit_source)
+      INSERT INTO processed_mempool (tx_id, tx, time_stamp_tz, included_by,
+        accept_seq, submit_source)
+      SELECT tx_id, tx, time_stamp_tz, included_by, accept_seq, submit_source
+      FROM moved
       ON CONFLICT (tx_id) DO UPDATE SET included_by =
         COALESCE(processed_mempool.included_by, EXCLUDED.included_by)`;
   }).pipe(

@@ -1,9 +1,8 @@
 /**
  * `retrievePage` (`src/database/mempool.ts`) reads pending mempool rows in
- * admission order: within one time stamp (one accepted batch) a parent
- * admitted before its child comes first whatever their tx ids, so a page cut
- * between them holds the parent, not the child alone. A row with no
- * admission comes after those with one.
+ * the order the node accepted them: within one time stamp (one accepted
+ * batch) a parent accepted before its child comes first whatever their tx
+ * ids, so a page cut between them holds the parent, not the child alone.
  */
 
 import { SqlClient } from "@effect/sql";
@@ -31,30 +30,17 @@ const BATCH = new Date("2026-10-09T12:00:00.000Z");
 // The child's tx id sorts before its parent's.
 const PARENT = Buffer.alloc(32, 0xf0);
 const CHILD = Buffer.alloc(32, 0x10);
-const UNADMITTED = Buffer.alloc(32, 0x01);
+const LAST = Buffer.alloc(32, 0x01);
 
+// Inserted in accept order: each row takes the next `accept_seq`.
 const seed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`INSERT INTO mempool ${sql.insert(
-    [PARENT, CHILD, UNADMITTED].map((tx_id) => ({
+  for (const tx_id of [PARENT, CHILD, LAST])
+    yield* sql`INSERT INTO mempool ${sql.insert({
       tx_id,
       tx: Buffer.concat([tx_id, Buffer.from("tx")]),
       time_stamp_tz: BATCH,
-    })),
-  )}`;
-  yield* sql`INSERT INTO tx_admissions ${sql.insert(
-    [
-      { tx_id: PARENT, arrival_seq: 10 },
-      { tx_id: CHILD, arrival_seq: 20 },
-    ].map((row) => ({
-      ...row,
-      status: "accepted",
-      terminal_at: BATCH,
-      submit_source: "native",
-      payload_bytes: 1,
-      tx_full_hash_v1: Buffer.alloc(32, row.arrival_seq),
-    })),
-  )}`;
+    })}`;
 });
 
 const ids = (entries: readonly Tx.EntryWithTimeStamp[]) =>
@@ -62,7 +48,7 @@ const ids = (entries: readonly Tx.EntryWithTimeStamp[]) =>
 
 describe("the mempool page", () => {
   it.effect(
-    "reads a batch in admission order, so a cut page holds a parent and not its child alone",
+    "reads a batch in accept order, so a cut page holds a parent and not its child alone",
     () =>
       isolatedDb(
         Effect.gen(function* () {
@@ -78,7 +64,7 @@ describe("the mempool page", () => {
             after = page.nextCursor ?? undefined;
           } while (after !== undefined);
           expect(ids(walked)).toEqual(
-            [PARENT, CHILD, UNADMITTED].map((id) => id.toString("hex")),
+            [PARENT, CHILD, LAST].map((id) => id.toString("hex")),
           );
           // Each entry is the row's own columns, nothing of the ordering.
           expect(Object.keys(walked[0]!).sort()).toEqual(

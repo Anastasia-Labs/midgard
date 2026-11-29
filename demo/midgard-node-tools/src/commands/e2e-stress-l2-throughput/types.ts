@@ -37,7 +37,6 @@ export type E2EL2StressClassification =
   | "closed_loop_smoke"
   | "full_pipeline_sustained"
   | "ingress_ok_commit_failed"
-  | "admission_bottleneck"
   | "validation_bottleneck"
   | "commit_planner_bottleneck"
   | "da_bottleneck"
@@ -56,7 +55,7 @@ export type E2EL2StressMeasurementPolicy = {
   readonly advanceOn: "accepted" | "scheduled_submit";
   readonly primaryStageMetric:
     | "metrics.l2Admission.perSecond"
-    | "metrics.durableAdmission.perSecond";
+    | "metrics.clientSubmission.perSecond";
   readonly finalityObservation: "post-submit-bounded" | "aggregate-window";
   readonly submissionWindowExcludesCommitDrain: true;
   readonly fullFinalityRequiresDrainProof: true;

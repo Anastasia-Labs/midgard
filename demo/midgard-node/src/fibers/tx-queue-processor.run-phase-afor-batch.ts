@@ -4,12 +4,12 @@ import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { type PhaseAResult, QueuedTx } from "@al-ft/midgard-validation/types";
 import { Cause, Chunk, Effect, Ref, Schedule } from "effect";
 
-import { TxAdmissionsDB } from "../database/index.js";
 import { isFollowerWriteHeld } from "../services/follower-write-gate.js";
 import {
   type NodeConfigDep,
   type ValidationPoolService,
 } from "../services/index.js";
+import type { PendingTx } from "../services/pending-pool.js";
 
 /** True when every failure in `cause` is a write the follower write gate
  * held, with no defect: the concurrent drains of one iteration fail (and
@@ -58,30 +58,12 @@ export const repeatScheduledWithCauseLogging = <R>(
     );
   });
 
-export const withAdmissionLeaseRecovery = <A, E, R, E2, R2>(
-  effect: Effect.Effect<A, E, R>,
-  releaseForRetry: Effect.Effect<void, E2, R2>,
-): Effect.Effect<A, E, R | R2> =>
-  effect.pipe(
-    Effect.catchAllCause((cause) =>
-      releaseForRetry.pipe(
-        Effect.catchAllCause(Effect.logWarning),
-        Effect.zipRight(Effect.failCause(cause)),
-      ),
-    ),
-  );
-
-/**
- * Normalizes one queued payload into either a validated queue entry or an
- * immediate rejection describing malformed binary fields.
- */
-export const admissionToQueuedTx = (
-  admission: TxAdmissionsDB.ClaimedEntry,
-): QueuedTx => ({
-  txId: admission.tx_id,
-  txCbor: admission.tx_canonical_cbor,
-  arrivalSeq: admission.arrival_seq,
-  createdAt: admission.first_seen_at,
+/** A pending tx as validation takes it. */
+export const pendingTxToQueuedTx = (tx: PendingTx): QueuedTx => ({
+  txId: tx.txId,
+  txCbor: tx.txCbor,
+  arrivalSeq: BigInt(tx.seq),
+  createdAt: new Date(tx.admittedAtMs),
 });
 
 /**

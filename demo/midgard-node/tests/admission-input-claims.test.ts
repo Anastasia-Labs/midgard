@@ -1,19 +1,19 @@
 /**
- * First-seen input claims, over real HTTP on a real database
- * through the production admission writer and tx-queue processor: a second
- * `/submit` tx spending an input a pending tx claimed is refused with 409 and
- * the first is untouched; the claims go when the first tx's verdict lands or
- * the processor forgets it, stay across a lease requeue, and come back after
- * a restart; and the check answers while Phase B holds its lock.
+ * First-seen input claims, over real HTTP on a real database through the
+ * production pending pool and tx-queue processor: a second `/submit` tx
+ * spending an input a pending tx claimed is refused with 409 and the first
+ * is untouched; the claims go when the first tx's verdict lands or the
+ * processor forgets it, and stay while the tx is given back; a restarted
+ * node holds none; and the check answers while Phase B holds its lock.
  */
 
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { TxAdmissionsDB } from "../src/database/index.js";
 import { PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { PendingPool } from "../src/services/pending-pool.js";
 import {
   buildTransfer,
   l2Output,
@@ -103,8 +103,8 @@ const warmCache = (node: PeerNode) =>
   );
 
 /** Every claim the node holds is gone (the index is empty). */
-const expectNoClaims = (node: PeerNode) =>
-  expect(node.globals.ADMISSION_INPUT_CLAIMS.stats()).toEqual({
+const expectNoClaims = async (node: PeerNode) =>
+  expect((await node.run(PendingPool)).claimStats()).toEqual({
     txs: 0,
     claims: 0,
     produced: 0,
@@ -170,7 +170,7 @@ describe("first-seen input claims", () => {
     expect(await statusOf(node, second.txId)).toBeUndefined();
     // The verdict released the claim: the input is now simply spent.
     await expectSpent(node, second, { reason: "not_in_ledger" });
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
   it("releases a rejected tx's claims, so the next spender is admitted", async () => {
@@ -197,7 +197,7 @@ describe("first-seen input claims", () => {
     expect((await submit(node, second.txCbor)).status).toBe(202);
     await node.drain();
     expect(await statusOf(node, second.txId)).toBe("accepted");
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
   it("admits a child of a pending parent and refuses its sibling", async () => {
@@ -216,7 +216,7 @@ describe("first-seen input claims", () => {
     await node.drain();
     expect(await statusOf(node, parent.txId)).toBe("accepted");
     expect(await statusOf(node, child.txId)).toBe("accepted");
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
   it("refuses an input the ledger does not hold and no pending tx produces", async () => {
@@ -265,7 +265,7 @@ describe("first-seen input claims", () => {
     expect((await submit(node, sibling.txCbor)).status).toBe(202);
     await node.drain();
     expect(await statusOf(node, sibling.txId)).toBe("accepted");
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
   it("never refuses a peer tx for its inputs", async () => {
@@ -287,27 +287,19 @@ describe("first-seen input claims", () => {
 
     await node.drain();
     expect(await statusOf(node, first.txId)).toBe("accepted");
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
-  it("keeps a requeued tx's claims until its verdict", async () => {
+  it("keeps a given-back tx's claims until its verdict", async () => {
     const node = await startNode();
     const { first, second } = await doubleSpend(node);
 
     expect((await submit(node, first.txCbor)).status).toBe(202);
-    await node.admissions();
-    // A validator leased the row and died: its lease expires and the row
-    // goes back to the queue.
-    const leased = await node.run(
-      TxAdmissionsDB.claimBatchLease({
-        limit: 16,
-        leaseOwner: "validator-that-died",
-        leaseDurationMs: 1,
-      }),
-    );
-    expect(leased).toHaveLength(1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(await node.run(TxAdmissionsDB.requeueExpiredLeases)).toBe(1);
+    // A validation that took the tx failed and gave it back.
+    const pool = await node.run(PendingPool);
+    const taken = pool.take(16, Date.now());
+    expect(taken.map((tx) => tx.txIdHex)).toEqual([first.txIdHex]);
+    pool.giveBack(taken, Date.now());
 
     // Still pending, so still claimed.
     await expectSpent(node, second, {
@@ -317,12 +309,12 @@ describe("first-seen input claims", () => {
     await node.drain();
     expect(await statusOf(node, first.txId)).toBe("accepted");
     await expectSpent(node, second, { reason: "not_in_ledger" });
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
-  it("rebuilds the claims from the backlog after a restart", async () => {
+  it("holds nothing after a restart: the pending tx is gone and is admitted again", async () => {
     const before = await startNode();
-    const { first, second } = await doubleSpend(before);
+    const { first } = await doubleSpend(before);
     expect((await submit(before, first.txCbor)).status).toBe(202);
     expect(await statusOf(before, first.txId)).toBe("queued");
     nodes.splice(nodes.indexOf(before), 1);
@@ -331,23 +323,15 @@ describe("first-seen input claims", () => {
     // The same database, not emptied.
     const node = await startPeerNode(nodeOptions());
     nodes.push(node);
-    await expectSpent(node, second, {
-      reason: "claimed",
-      spentBy: first.txIdHex,
-    });
-    // The restarted writer holds no recent ids, so the rebuilt tx resubmitted
-    // is acknowledged and its write resolves against the stored row; it
-    // neither hits its own claims nor gives them back.
-    expect((await submit(node, first.txCbor)).status).toBe(202);
-    await node.admissions();
-    await expectSpent(node, second, {
-      reason: "claimed",
-      spentBy: first.txIdHex,
-    });
+    expect(await statusOf(node, first.txId)).toBeUndefined();
+    await expectNoClaims(node);
+    const again = await submit(node, first.txCbor);
+    expect(again.status).toBe(202);
+    expect(again.body).toMatchObject({ duplicate: false });
 
     await node.drain();
     expect(await statusOf(node, first.txId)).toBe("accepted");
-    expectNoClaims(node);
+    await expectNoClaims(node);
   });
 
   it("answers while Phase B holds its lock", async () => {

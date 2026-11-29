@@ -350,7 +350,7 @@ describe("journey accounting", () => {
 
   it("counts the node drained only when every stage is empty", () => {
     const idle = {
-      durableAdmission: { backlog: "0" },
+      pendingPool: { txs: "0" },
       localResidue: { mempoolTxCount: "0", processedMempoolTxCount: "0" },
       stateQueue: {
         queueLength: 0,

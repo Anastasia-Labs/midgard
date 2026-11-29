@@ -38,9 +38,6 @@ vi.mock("../src/database/index.js", async () => {
       ...actual.PendingBlockFinalizationsDB,
       assertNoUnreconciledSignedSubmission: Effect.void,
     },
-    TxAdmissionsDB: {
-      ...actual.TxAdmissionsDB,
-    },
   };
 });
 // The rebuild loop runs under a producer permit the test does not exercise.

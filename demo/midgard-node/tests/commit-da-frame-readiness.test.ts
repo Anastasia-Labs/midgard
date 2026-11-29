@@ -45,9 +45,6 @@ vi.mock("../src/database/index.js", async () => {
       ...actual.PendingBlockFinalizationsDB,
       assertNoUnreconciledSignedSubmission: Effect.void,
     },
-    TxAdmissionsDB: {
-      ...actual.TxAdmissionsDB,
-    },
   };
 });
 vi.mock("../src/workers/commit-block-header/pending-journal.js", async () => {

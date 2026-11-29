@@ -88,10 +88,7 @@ export class ResumableNativeTransferSubmitError extends Error {}
 /** A resumable failure that the in-process retry policy also retries. */
 export class RetryableNativeTransferSubmitError extends ResumableNativeTransferSubmitError {}
 
-export const isDurableAdmissionFailure = (
-  status: number,
-  body: string,
-): boolean => {
+export const isAdmissionFailure = (status: number, body: string): boolean => {
   if (status !== 500) return false;
   try {
     const parsed = JSON.parse(body) as { readonly error?: unknown };

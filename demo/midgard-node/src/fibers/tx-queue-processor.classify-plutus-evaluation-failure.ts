@@ -5,8 +5,6 @@ import type {
 } from "@al-ft/midgard-validation/types";
 import { Effect, Metric } from "effect";
 
-import { TxAdmissionsDB } from "../database/index.js";
-
 /**
  * Background validation loop for queued L2 transactions.
  *
@@ -99,7 +97,7 @@ export const validationEventWakeupCounter = Metric.counter(
   "validation_event_wakeup_count",
   {
     description:
-      "Number of event-driven tx queue wakeups requested after durable admission",
+      "Number of event-driven tx queue wakeups requested after admission",
     bigint: true,
     incremental: true,
   },
@@ -122,12 +120,7 @@ export const validationBatchDurationTimer = Metric.timer(
 
 export const validationClaimDurationTimer = Metric.timer(
   "validation_claim_duration",
-  "Duration of one ordered durable admission lease claim",
-);
-
-export const validationClaimPayloadLoadDurationTimer = Metric.timer(
-  "validation_claim_payload_load_duration",
-  "Duration of loading CBOR payloads for an already claimed validation lease",
+  "Duration of taking one ordered batch from the pending pool",
 );
 
 export const validationBatchDurationSummary = Metric.summary({
@@ -175,15 +168,22 @@ export const ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT =
  * withdrawal. The commit stage rejects such a spend, and by then its effects
  * would already be in mempool_ledger.
  */
+/** A tx an admission batch rejected, as `tx_rejections` stores it. */
+export type AdmissionRejection = {
+  readonly txId: Buffer;
+  readonly code: string;
+  readonly detail: string | null;
+};
+
 export const refusePendingWithdrawalInputs = (
   candidates: readonly PhaseAValidatedTx[],
   pendingWithdrawalOutRefHexes: ReadonlySet<string>,
 ): {
   readonly accepted: readonly PhaseAValidatedTx[];
-  readonly rejected: readonly TxAdmissionsDB.AdmissionRejection[];
+  readonly rejected: readonly AdmissionRejection[];
 } => {
   const accepted: PhaseAValidatedTx[] = [];
-  const rejected: TxAdmissionsDB.AdmissionRejection[] = [];
+  const rejected: AdmissionRejection[] = [];
   for (const candidate of candidates) {
     const outRef = candidate.graph.spentOutRefHexes.find((spent) =>
       pendingWithdrawalOutRefHexes.has(spent),
@@ -225,7 +225,7 @@ export const decideAdmissionBatch = ({
       ledgerState,
       phaseBConfig,
     );
-    const allRejected: readonly TxAdmissionsDB.AdmissionRejection[] = [
+    const allRejected: readonly AdmissionRejection[] = [
       ...phaseA.rejected,
       ...admissible.rejected,
       ...phaseB.rejected,
@@ -238,7 +238,7 @@ export const decideAdmissionBatch = ({
  * logs.
  */
 export const summarizeRejections = (
-  rejected: readonly TxAdmissionsDB.AdmissionRejection[],
+  rejected: readonly AdmissionRejection[],
 ): string => {
   if (rejected.length === 0) {
     return "none";

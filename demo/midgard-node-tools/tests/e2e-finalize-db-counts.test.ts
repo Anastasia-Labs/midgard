@@ -105,6 +105,7 @@ const counts = (variant: Variant) =>
             "pending_finalizations_finalized_tx_headers",
             "pending_finalizations_unfinished",
             "committed_l2_txs",
+            "accepted_l2_txs",
           ].map((label) => [label, found.get(label)]),
         );
       }),
@@ -120,9 +121,13 @@ describe.skipIf(!dbEnabled)(
         pending_finalizations_finalized_tx_headers: 1n,
         pending_finalizations_unfinished: 0n,
         committed_l2_txs: 2n,
+        accepted_l2_txs: 3n,
       }));
     it("still counts that tx once the landed block's fold is final", async () =>
-      expect((await counts("final")).committed_l2_txs).toBe(2n));
+      expect(await counts("final")).toMatchObject({
+        committed_l2_txs: 2n,
+        accepted_l2_txs: 3n,
+      }));
     it("does not count a tx whose landed block was rolled back", async () =>
       expect((await counts("rolled-back")).committed_l2_txs).toBe(1n));
     it("still counts a journal that has not finished", async () =>

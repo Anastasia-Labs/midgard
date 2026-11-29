@@ -7,7 +7,7 @@ Last reviewed: 2026-11-23
 ```mermaid
 flowchart LR
   C["SDK clients and operator commands"] --> API["Node HTTP listen router"]
-  API --> ADM["Durable admission and Phase A/B validation"]
+  API --> ADM["Admission and Phase A/B validation"]
   ADM --> DB["PostgreSQL ledgers, journals, and event projections"]
   DB --> F["Background fibers"]
   F --> MPF["Native MPF state owner"]

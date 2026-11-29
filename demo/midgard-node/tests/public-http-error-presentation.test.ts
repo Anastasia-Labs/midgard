@@ -39,10 +39,10 @@ describe("public error presentation", () => {
     expect(
       publicSubmissionDiagnostic(
         unsafe,
-        "E_ADMISSION_WRITER_UNAVAILABLE",
+        "E_TX_ID_BYTES_CONFLICT",
         "preprod-public",
       ),
-    ).toBe("E_ADMISSION_WRITER_UNAVAILABLE");
+    ).toBe("E_TX_ID_BYTES_CONFLICT");
     expect(
       publicSubmissionDiagnostic(
         unsafe,

@@ -10,7 +10,7 @@ protocol forward. The worker modules are defined in `src/fibers/`, and
 The table below covers the fibers that drive protocol work. The listener also
 starts the L1 follower and its follower-change driver, the write-behind
 service, the HTTP server, the configured retained-payload server and smaller
-helpers (admission retention, the L1 provider readiness refresher, the import
+helpers (the L1 provider readiness refresher, the import
 checker); this table is not a count of every running fiber.
 `monitor-mempool` and `alert-signals` run only when the node is started with
 `-m` / `--with-monitoring`.
@@ -39,12 +39,11 @@ past the inclusion time of a live forced order the node has not yet written.
 
 | Fiber                            | Drives                                                                                                                                                                                                                                                                                                                                                                        | One-shot equivalent                                 |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `admission-backlog-gauge`        | Refreshes the hybrid durable-admission backlog count used for admission-cap decisions and metrics.                                                                                                                                                                                                                                                                            | None                                                |
 | `attestation-timeout-correction` | Observes unattested state-queue heads and submits the timeout correction when due. Each tick builds the next step from the chain; a failed step is retried on the next tick.                                                                                                                                                                                                  | None                                                |
 | `block-commitment`               | Batches mempool activity and commits a block header to the L1 state queue.                                                                                                                                                                                                                                                                                                    | Admin `POST /commit`                                |
 | `da-publication-reconciler`      | Seeds and retries durable per-peer DA payload deliveries, then publishes announcements after the committee threshold accepts the payload. It remains idle when no DA publication manifest is configured.                                                                                                                                                                      | None                                                |
 | `merge`                          | Merges matured blocks in an eligible DA state (Attested or Published) into confirmed state.                                                                                                                                                                                                                                                                                   | None                                                |
-| `tx-queue-processor`             | Drains the durable admission queue into validation and the mempool.                                                                                                                                                                                                                                                                                                           | None                                                |
+| `tx-queue-processor`             | Takes pending transactions from the pending pool into validation and the mempool.                                                                                                                                                                                                                                                                                             | None                                                |
 | `l2-tx-peer-forwarder`           | Shares pending L2 transactions with the operators named in `L2_TX_PEERS`, so whichever operator holds the next shift can commit them. All state is in memory.                                                                                                                                                                                                                 | None                                                |
 | `settlement`                     | Runs withdrawal and payout settlement jobs in a worker thread. See [Deposits &amp; Withdrawals](/docs/operators/node/deposits-withdrawals).                                                                                                                                                                                                                                   | None                                                |
 | `validation-trace-defense`       | Defends this operator's blocks in validation-trace disputes, earliest deadline first.                                                                                                                                                                                                                                                                                         | None                                                |
@@ -56,7 +55,7 @@ past the inclusion time of a live forced order the node has not yet written.
 
 Each fiber runs on its own schedule, configured through the node's environment (for
 example `WAIT_BETWEEN_MERGE_TXS` for `merge`). By default,
-`tx-queue-processor` polls every 250 ms and `admission-backlog-gauge` every 500 ms,
+`tx-queue-processor` polls every 250 ms,
 `monitor-mempool` every second, and `da-publication-reconciler` every 30
 seconds.
 
@@ -74,7 +73,7 @@ seconds.
 
 <Mermaid
   chart={`flowchart LR
-  Q["durable admission queue"] --> TQ["tx-queue-processor"]
+  Q["pending pool"] --> TQ["tx-queue-processor"]
   TQ --> MP["mempool"]
   MP --> C["block-commitment"]
   C --> SQ["state queue (L1)"]

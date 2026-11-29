@@ -1,35 +1,10 @@
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
-import { Metric, type MutableRef } from "effect";
+import { Metric } from "effect";
 
 export type CommitPipelinePhase =
   | "idle"
   | "scheduler_alignment"
   | "mutation_worker";
-
-export type AdmissionBacklogGaugeState = {
-  readonly ADMISSION_BACKLOG_BASE: bigint;
-  readonly ADMISSION_BACKLOG_LOCAL_DELTA: bigint;
-  /**
-   * Slots reserved by concurrent submit handlers before their durable INSERT
-   * finishes. Keeping these separate prevents an in-flight reservation from
-   * being erased by a live-count refresh.
-   */
-  readonly ADMISSION_BACKLOG_IN_FLIGHT: bigint;
-  /** The same three parts, counting payload bytes instead of rows. */
-  readonly ADMISSION_BACKLOG_BYTES_BASE: bigint;
-  readonly ADMISSION_BACKLOG_BYTES_LOCAL_DELTA: bigint;
-  readonly ADMISSION_BACKLOG_BYTES_IN_FLIGHT: bigint;
-  readonly ADMISSION_BACKLOG_REFRESHED_AT: number;
-};
-
-/**
- * The admission backlog gauge's one cell. Admission reserves and settles
- * slots on it synchronously, with no fiber per tx; every reader and writer
- * replaces the whole state in one synchronous step, so a refresh never
- * exposes an under-counted intermediate state.
- */
-export type AdmissionBacklogGauge =
-  MutableRef.MutableRef<AdmissionBacklogGaugeState>;
 
 /**
  * What the validation cache must read again from `mempool_ledger`: every key

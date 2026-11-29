@@ -58,8 +58,8 @@ It is responsible for:
 - `ADMIN_API_KEY` gates the admin-only HTTP surface; keep it set in any shared
   or remotely reachable environment. Left empty, every admin route answers
   `403 Admin endpoints are disabled`; a wrong `x-midgard-admin-key` answers `401`.
-- Accepted `mempool` and `mempool_ledger` rows, spent-input deletion, consumed
-  deposit tracking, and the durable admission terminal update commit atomically.
+- Accepted `mempool` and `mempool_ledger` rows, spent-input deletion and
+  consumed deposit tracking commit atomically.
   `mempool_tx_deltas` and produced-side `address_history` rows are auxiliary
   projections flushed by a bounded write-behind writer after that commit.
 - A crash can lose the unflushed auxiliary window. Missing tx deltas are safe:
@@ -68,12 +68,6 @@ It is responsible for:
   mempool/immutable transaction CBOR. The writer never drops live-process rows:
   queue overflow falls back to an inline write, and graceful shutdown drains the
   queue.
-- The admission retention fiber runs every minute and deletes accepted and
-  rejected `tx_admissions` rows whose verdict is older than
-  `ADMISSION_TERMINAL_RETENTION_MS` (default 3600000; `0` keeps them), in
-  batches of 5,000 that skip locked rows. A row stays while `mempool`,
-  `processed_mempool` or `tx_rejections` names its tx, so a rejected row goes
-  with its rejection under `RETENTION_DAYS`.
 - The retention sweeper runs every `WAIT_BETWEEN_RETENTION_SWEEPS` ms. The
   default is a quarter of the profile's DA attestation timeout, capped at 15
   minutes: 900000 on the public profiles and 150000 on the testing profiles.
@@ -995,25 +989,22 @@ repository root).
 pnpm load:submit-ingress corpus --out /tmp/ingress-corpus --valid 300000 \
   --junk bad-cbor=0.02,bad-signature=0.02,low-fee=0.02,missing-input=0.02,double-spend=0.02
 
-# A run: offers the corpus, drains admitted rows, writes the report.
+# A run: offers the corpus and writes the report.
 pnpm load:submit-ingress run --corpus /tmp/ingress-corpus \
   --url http://127.0.0.1:3000 --rate 2000 --duration 60 \
-  --database-url "$NODE_DATABASE_URL" --drain-rate 5000 --node-pid "$NODE_PID" \
-  --report benchmark-results/submit-ingress.json
+  --node-pid "$NODE_PID" --report benchmark-results/submit-ingress.json
 ```
 
 The report holds the admitted rate, the outcome mix overall and per corpus
-kind, p50/p90/p99 latency, admission rows/s and Postgres tuple and commit
-rates, and the node's main-thread and whole-process CPU (from
+kind, p50/p90/p99 latency, and the node's main-thread and whole-process CPU (from
 `/proc/<pid>/task/<pid>/stat`; a containerized node's host pid comes from
 `docker inspect -f '{{.State.Pid}}' <container>`). Bad CBOR, a bad
 signature and a low fee are refused at ingress (400) and never stored; a
 missing input and a double spend are well-formed txs that validation refuses.
 
-- **Drain stub.** `--drain-rate` (or `drain` on its own) marks queued
-  admissions `rejected` with `E_LOAD_DRAIN_STUB`, oldest first. It takes rows
-  with `SKIP LOCKED`, so the node's own tx-queue processor still claims some;
-  the report counts the stub's share.
+- **Draining.** An admitted tx waits in the node's memory until the node's
+  own tx-queue processor judges it, so a run measures ingress together with
+  validation: once the pending pool is full `/submit` answers 503.
 - **Client addresses.** Straight to the node, each request names a synthetic
   client in `x-midgard-client-ip`; the node honours it only from a socket
   peer in `HTTP_TRUSTED_PROXY_PEERS`. The nginx edge overwrites that header,
@@ -1022,18 +1013,16 @@ missing input and a double spend are well-formed txs that validation refuses.
 - **Limits.** The defaults (`DEFAULT_HTTP_RATE_LIMITS`) cap `write` at 20/s
   per client and 200/s per IPv4 /24 or IPv6 /48, with no overall bucket; the
   edge rate-limits only the liveness and operator routes (10 r/s per
-  address); the durable backlog holds 300,000 rows
-  (`MAX_DURABLE_ADMISSION_BACKLOG`), of which `/submit` may fill 80 %. A run
-  measures those
-  limits unless they are raised; the report's outcome mix shows which one
-  refused.
-- **Reruns.** Each run sends each request once. Against the same database a
-  second run sees duplicates; use a new `--seed`, a fresh database or
-  `--offset`.
+  address); the pending pool holds 300,000 txs (`PENDING_POOL_MAX_TXS`), of
+  which `/submit` may fill 80 %. A run measures those limits unless they are
+  raised; the report's outcome mix shows which one refused.
+- **Reruns.** Each run sends each request once. A second run against the
+  same node sees duplicates, and after a restart refusals for inputs already
+  spent; use a new `--seed`, a fresh database or `--offset`.
 
 `pnpm bench:submit-main-thread` measures main-thread CPU per `/submit` request
-with the admission writer stubbed, and `pnpm
-bench:submit-check` the submit check alone per tx shape.
+with the pending pool stubbed, and `pnpm bench:submit-check` the submit check
+alone per tx shape.
 
 ## DA Payload Hardening and Rollout
 

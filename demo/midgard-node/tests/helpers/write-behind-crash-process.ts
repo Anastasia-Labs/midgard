@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 
-import * as TxAdmissionsDB from "../../src/database/txAdmissions.js";
+import * as MempoolAcceptDB from "../../src/database/mempool-accept.js";
 import type * as Ledger from "../../src/database/utils/ledger.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Database } from "../../src/services/database.js";
@@ -14,7 +14,6 @@ import type { ProcessedTx } from "../../src/utils.js";
 type CrashInput = {
   readonly txIdHex: string;
   readonly txCanonicalCborHex: string;
-  readonly leaseOwner: string;
   readonly spentOutrefHexes: readonly string[];
   readonly produced: readonly {
     readonly txIdHex: string;
@@ -56,11 +55,7 @@ const crashBoundaryWriteBehind: WriteBehindService = {
 };
 
 Effect.runPromise(
-  TxAdmissionsDB.markAccepted({
-    rows: [{ tx_id: txId }],
-    leaseOwner: input.leaseOwner,
-    processedTxs: [processedTx],
-  }).pipe(
+  MempoolAcceptDB.acceptTxs([{ tx: processedTx, submitSource: "native" }]).pipe(
     Effect.provideService(WriteBehind, crashBoundaryWriteBehind),
     Effect.provideService(FollowerWriteFixture, true),
     Effect.provide(Database.layer),

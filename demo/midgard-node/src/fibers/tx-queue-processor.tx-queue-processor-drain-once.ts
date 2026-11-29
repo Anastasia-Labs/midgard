@@ -1,21 +1,22 @@
 import { SqlClient } from "@effect/sql/SqlClient";
-import { Effect, Metric, Ref, Schedule } from "effect";
+import { Duration, Effect, Metric, Ref, Schedule } from "effect";
 
-import { TxAdmissionsDB } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { BatchSql } from "../services/database.js";
 import { Globals } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MempoolLedgerCache } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import {
+  PENDING_POOL_STOP_DRAIN_MS,
+  PendingPool,
+} from "../services/pending-pool.js";
 import { ValidationPool } from "../services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
 import {
   validationCoalescedWakeupCounter,
   validationDrainLoopsActiveGauge,
   validationEventWakeupCounter,
-  validationOldestQueuedTxAgeGauge,
-  validationQueueDepthGauge,
 } from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
 import { repeatScheduledWithCauseLogging } from "./tx-queue-processor.run-phase-afor-batch.js";
 import { txQueueProcessorAction } from "./tx-queue-processor.tx-queue-processor-action.js";
@@ -27,20 +28,18 @@ type DrainEnv =
   | Lucid
   | WriteBehind
   | ValidationPool
-  | MempoolLedgerCache;
+  | MempoolLedgerCache
+  | PendingPool;
 
 const txQueueProcessorDrainLoop = (
-  initialRecoverySweep: boolean,
   onFirstSaturation?: () => Effect.Effect<void, never, DrainEnv>,
 ): Effect.Effect<bigint, DatabaseError | Error, DrainEnv> =>
   Effect.gen(function* () {
     const globals = yield* Globals;
     let handledGeneration = yield* Ref.get(globals.TX_QUEUE_WAKE_GENERATION);
-    let recoverySweep = initialRecoverySweep;
     let notifiedSaturation = false;
     while (true) {
-      const result = yield* txQueueProcessorAction(recoverySweep);
-      recoverySweep = false;
+      const result = yield* txQueueProcessorAction;
       if (result.processed && result.claimedCount >= result.batchSize) {
         if (!notifiedSaturation && onFirstSaturation !== undefined) {
           notifiedSaturation = true;
@@ -79,10 +78,7 @@ const forkDrainedSlot = (
         yield* Metric.increment(validationCoalescedWakeupCounter);
         return false;
       }
-      const drain = drainOnceInternal({
-        recoverySweep: false,
-        preclaimed: true,
-      }).pipe(
+      const drain = drainOnceInternal({ preclaimed: true }).pipe(
         sqlClient === undefined
           ? (effect) => effect
           : Effect.provideService(SqlClient, sqlClient),
@@ -101,8 +97,6 @@ const forkDrainedSlot = (
 
 const drainOnceInternal = (
   hooks: {
-    /** Whether the first iteration performs lease-expiry recovery and backlog gauges. */
-    readonly recoverySweep?: boolean;
     /** Runs right after a slot is claimed; tests inject failures here. */
     readonly afterSlotClaimed?: () => Effect.Effect<void>;
     /** Called once when the loop first hits a full batch while work is live. */
@@ -136,7 +130,6 @@ const drainOnceInternal = (
             Effect.succeed(BigInt(active)),
           );
           handledGeneration = yield* txQueueProcessorDrainLoop(
-            hooks.recoverySweep ?? true,
             hooks.onFirstSaturation,
           );
           return true;
@@ -170,8 +163,6 @@ const drainOnceInternal = (
  */
 export const txQueueProcessorDrainOnce = (
   hooks: {
-    /** Whether the first iteration performs lease-expiry recovery and backlog gauges. */
-    readonly recoverySweep?: boolean;
     /** Runs right after a slot is claimed; tests inject failures here. */
     readonly afterSlotClaimed?: () => Effect.Effect<void>;
   } = {},
@@ -200,31 +191,10 @@ export const requestTxQueueProcessorWakeup: Effect.Effect<
 });
 
 /**
- * Runs lease-expiry requeue and backlog gauges when all drain slots are busy
- * under sustained saturation so expired leases never starve and metrics stay
- * current.
- */
-const runSaturatedRecoveryMaintenance: Effect.Effect<
-  void,
-  DatabaseError,
-  SqlClient
-> = Effect.gen(function* () {
-  yield* TxAdmissionsDB.requeueExpiredLeases;
-  const durableBacklog = yield* TxAdmissionsDB.countBacklog;
-  yield* validationQueueDepthGauge(Effect.succeed(durableBacklog));
-  const oldestAgeMillis =
-    durableBacklog === 0n ? 0 : yield* TxAdmissionsDB.oldestQueuedAgeMs;
-  yield* validationOldestQueuedTxAgeGauge(
-    Effect.succeed(Math.max(0, oldestAgeMillis)),
-  );
-});
-
-/**
  * Fiber wrapper that repeats queue-drain and validation work on the provided
- * schedule. Each fallback tick runs one recovery sweep (requeuing expired
- * leases and refreshing backlog gauges), fans out sibling drain loops
- * immediately if the sweep hits a full batch while work is live, and still
- * performs lease-expiry maintenance if all drain slots are already saturated.
+ * schedule. Admissions wake the processor themselves; the tick is what takes
+ * a given-back tx once its retry delay has passed. A tick that hits a full
+ * batch fans out sibling drain loops at once.
  */
 export const txQueueProcessorFiber = (
   schedule: Schedule.Schedule<number>,
@@ -234,22 +204,42 @@ export const txQueueProcessorFiber = (
     const config = yield* NodeConfig;
     yield* Effect.logInfo("🔶 Tx queue processor fiber started.");
     yield* repeatScheduledWithCauseLogging(
-      Effect.gen(function* () {
-        const claimed = yield* drainOnceInternal({
-          recoverySweep: true,
-          onFirstSaturation: () =>
-            Effect.forEach(
-              Array.from({
-                length: Math.max(0, config.VALIDATION_DRAIN_LOOPS - 1),
-              }),
-              () => forkDrainedSlot(globals, config.VALIDATION_DRAIN_LOOPS),
-              { discard: true },
-            ),
-        });
-        if (!claimed) {
-          yield* runSaturatedRecoveryMaintenance;
-        }
-      }),
+      drainOnceInternal({
+        onFirstSaturation: () =>
+          Effect.forEach(
+            Array.from({
+              length: Math.max(0, config.VALIDATION_DRAIN_LOOPS - 1),
+            }),
+            () => forkDrainedSlot(globals, config.VALIDATION_DRAIN_LOOPS),
+            { discard: true },
+          ),
+      }).pipe(Effect.asVoid),
       schedule,
+    );
+  });
+
+/**
+ * A stopping node's last use of its pool: it takes no more txs and keeps
+ * judging the ones it holds, for at most `PENDING_POOL_STOP_DRAIN_MS`. What
+ * is left after that is lost with the process (`PendingPoolLive` names it).
+ */
+export const drainPendingPoolOnStop: Effect.Effect<void, never, DrainEnv> =
+  Effect.gen(function* () {
+    const pool = yield* PendingPool;
+    pool.stopAccepting();
+    if (pool.size().txs === 0) return;
+    yield* Effect.logInfo(
+      `Judging ${pool.size().txs.toString()} pending txs before the node stops.`,
+    );
+    yield* Effect.gen(function* () {
+      while (pool.size().txs > 0) {
+        yield* drainOnceInternal().pipe(
+          Effect.catchAllCause(Effect.logWarning),
+        );
+        yield* Effect.sleep(Duration.millis(20));
+      }
+    }).pipe(
+      Effect.timeout(Duration.millis(PENDING_POOL_STOP_DRAIN_MS)),
+      Effect.ignore,
     );
   });

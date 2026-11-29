@@ -61,7 +61,7 @@ describe("stress stage metrics", () => {
     });
   });
 
-  it("marks missing DB admission rows as partial", () => {
+  it("marks a missing DB accept row as partial", () => {
     const firstTxHash = txHashForIndex(91);
     const secondTxHash = txHashForIndex(92);
     const metrics = buildStressMetrics({
@@ -99,15 +99,10 @@ describe("stress stage metrics", () => {
         },
       ],
       dbSources: {
-        l2Admissions: [
-          {
-            txHash: firstTxHash,
-            status: "accepted",
-            firstSeenAt: "2026-01-01T00:00:01.000Z",
-            validationStartedAt: "2026-01-01T00:00:01.500Z",
-            terminalAt: "2026-01-01T00:00:02.000Z",
-          },
+        l2Acceptances: [
+          { txHash: firstTxHash, acceptedAt: "2026-01-01T00:00:02.000Z" },
         ],
+        l2Rejections: [],
         l1Commits: [],
         immutableObservations: [],
         residue: [],
@@ -119,6 +114,8 @@ describe("stress stage metrics", () => {
       count: 1,
       missingCount: 1,
       precision: "db_timestamp",
+      startedAt: "2026-01-01T00:00:01.000Z",
+      finishedAt: "2026-01-01T00:00:02.000Z",
     });
   });
 });

@@ -18,6 +18,9 @@ import {
  *   or a landed block, own or another operator's, marked included. Once the
  *   block's fold is final the marked row is deleted and another operator's
  *   inclusion is kept in `node_foreign_tx_inclusions`, so it still counts.
+ * - `accepted_l2_txs` is every tx this node holds as valid: the ones it
+ *   accepted (`mempool`, `processed_mempool`, `immutable`) and the ones a
+ *   landed block of another operator included.
  * - `deposits_consumed` already counts foreign blocks: the fold consumes a
  *   foreign block's deposits as it does an own block's.
  */
@@ -41,8 +44,12 @@ export const collectDbCounts = (): Effect.Effect<
       SELECT 'deposits_consumed' AS label, COUNT(*) AS count
         FROM deposits_utxos WHERE status = 'consumed'
       UNION ALL
-      SELECT 'tx_admissions_accepted' AS label, COUNT(*) AS count
-        FROM tx_admissions WHERE status = 'accepted'
+      SELECT 'accepted_l2_txs' AS label, COUNT(*) AS count FROM (
+        SELECT tx_id FROM mempool
+        UNION SELECT tx_id FROM processed_mempool
+        UNION SELECT tx_id FROM immutable
+        UNION SELECT tx_id FROM node_foreign_tx_inclusions
+      ) accepted
       UNION ALL
       SELECT 'pending_finalizations_finalized' AS label, COUNT(*) AS count
         FROM pending_block_finalizations f WHERE ${finalized}

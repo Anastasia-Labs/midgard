@@ -50,10 +50,6 @@ import {
   PEER_MEDIA_TYPE,
   peerAuthHeaders,
 } from "../../src/l2-peer/protocol.js";
-import {
-  AdmissionWriter,
-  AdmissionWriterLive,
-} from "../../src/services/admission-writer.js";
 import { Database } from "../../src/services/database.js";
 import type { HttpRateLimitPolicy } from "../../src/services/http-rate-limits.js";
 import {
@@ -64,11 +60,14 @@ import {
   MidgardContracts,
   NodeConfig,
   type NodeConfigDep,
-  rebuildAdmissionInputClaimsOnStartup,
   ValidationPool,
   type ValidationPoolService,
 } from "../../src/services/index.js";
 import { mempoolLedgerCacheLayer } from "../../src/services/mempool-ledger-cache.js";
+import {
+  PendingPool,
+  PendingPoolLive,
+} from "../../src/services/pending-pool.js";
 import { createSubmitCheckPool } from "../../src/services/submit-check-pool.js";
 import { WriteBehindLive } from "../../src/services/write-behind.js";
 import {
@@ -79,6 +78,7 @@ import { provideDatabaseLayers, resetApplicationTables } from "../utils.js";
 import { testDriverRecompute, testWrite } from "./driver-recompute.js";
 import { withPostgresDb } from "./l2-peer-database.js";
 import { fetchLocalUtxos } from "./local-l2-transfer.js";
+import { knownTxs } from "./pending-pool.js";
 import { testingInlineCekVerdicts } from "./validation-pool-cek.js";
 
 /** The hub-oracle policy id of the deployment these nodes belong to. */
@@ -243,7 +243,7 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
   const base = Layer.mergeAll(configLayer, Database.layer, Globals.Default);
   const layer = Layer.mergeAll(
     WriteBehindLive,
-    AdmissionWriterLive,
+    PendingPoolLive,
     mempoolLedgerCacheLayer,
     Layer.succeed(ValidationPool, inlineValidationPool),
     Layer.succeed(Lucid, {
@@ -293,9 +293,6 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
       driver.run("peer node start"),
     ),
   );
-  // The backlog's input claims, as the node rebuilds them before serving.
-  await run(rebuildAdmissionInputClaimsOnStartup());
-
   // One check worker per node, shared by `/submit` and `/peer/txs`.
   const checkPool = createSubmitCheckPool({
     size: 1,
@@ -344,22 +341,7 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
       ? runtime.runFork(l2TxPeerForwarderFiber)
       : undefined;
 
-  // `/submit` and `/peer/txs` answer before the row is written: every read
-  // of the admission table first waits for what the writer acknowledged.
-  const admissions = () =>
-    run(
-      Effect.gen(function* () {
-        yield* (yield* AdmissionWriter).flush;
-        const sql = yield* SqlClient.SqlClient;
-        return yield* sql<{
-          tx_id: Buffer;
-          status: string;
-          submit_source: string;
-          reject_code: string | null;
-        }>`SELECT tx_id, status, submit_source, reject_code
-          FROM tx_admissions ORDER BY arrival_seq`;
-      }),
-    );
+  const admissions = () => run(knownTxs);
   const mempool = () =>
     run(
       Effect.gen(function* () {
@@ -371,19 +353,16 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
 
   let closed = false;
 
-  /** Drains the admission queue until no row is queued or validating. */
+  /** Drains the pending pool until it is empty. */
   const drain = async () => {
     const deadline = performance.now() + ADMISSION_SETTLE_MS;
     for (;;) {
-      await run(Effect.flatMap(AdmissionWriter, (writer) => writer.flush));
       await run(txQueueProcessorDrainOnce());
-      const open = (await admissions()).filter(
-        ({ status }) => status === "queued" || status === "validating",
-      );
-      if (open.length === 0) return;
+      const open = (await run(PendingPool)).size().txs;
+      if (open === 0) return;
       if (performance.now() >= deadline)
         throw new Error(
-          `Admission left ${open.length.toString()} rows open after draining`,
+          `The pending pool held ${open.toString()} txs after draining`,
         );
       await new Promise((resolve) => setTimeout(resolve, 20));
     }

@@ -33,6 +33,7 @@ import {
 } from "./correction-admission-scenario.js";
 import { dropPendingEmulatorTransaction } from "./emulator-rollback.js";
 import { emulatorState } from "./emulator-snapshot.js";
+import { storedVerdict } from "./pending-pool.js";
 import { openProductionLifecycle } from "./production-lifecycle.js";
 
 const C = Pending.Columns;
@@ -183,13 +184,9 @@ export const openCommitJourney = async () => {
       (await journalOf(journal.header)).status,
     deadOf: async (journal: Journal) => (await journalOf(journal.header)).dead,
     query,
+    /** The verdict the node stores for `txId`. */
     admissionStatus: async (txId: Buffer) =>
-      (
-        await query(
-          (sql) => sql<{ status: string }>`SELECT status FROM tx_admissions
-            WHERE tx_id = ${txId}`,
-        )
-      )[0]?.status,
+      (await h.command(storedVerdict(txId)))?.status,
     /** A deposit, with the ledger past its inclusion time. */
     deposit: async (lovelace: bigint) => {
       const inclusion = await submitDeposit(h, lovelace);

@@ -30,8 +30,6 @@ const provideListenRuntimeServices = <A, E>(
     | Services.NodeConfig
     | Services.HttpReadSql
     | Services.Database
-    | Services.AdmissionWriter
-    | Services.AdmissionSql
     | Services.BatchSql
     | Services.WriteBehind
     | Services.ContractDeploymentIdentity
@@ -48,7 +46,6 @@ const provideListenRuntimeServices = <A, E>(
   pipe(
     effect,
     Effect.provide(IntentJournalWithoutFollower),
-    Effect.provide(Services.AdmissionWriterLive),
     Effect.provide(Services.WriteBehindLive),
     Effect.provide(Services.HttpReadSqlLive),
     Effect.provide(Services.NodeConfig.layer),

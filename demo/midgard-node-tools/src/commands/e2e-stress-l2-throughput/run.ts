@@ -478,7 +478,7 @@ export const runE2EL2StressThroughput = async (
         event: "stress.stage_metrics.db_sources_collected",
         at: now().toISOString(),
         txHashCount: stressTxHashes.length,
-        l2AdmissionRows: dbMetricSources.l2Admissions.length,
+        l2AcceptanceRows: dbMetricSources.l2Acceptances.length,
         l1CommitRows: dbMetricSources.l1Commits.length,
         immutableRows: dbMetricSources.immutableObservations.length,
         residueRows: dbMetricSources.residue.length,

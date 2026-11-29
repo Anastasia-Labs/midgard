@@ -8,8 +8,8 @@
  *   sorts before its parent's, admitted at the same time stamp, is kept with
  *   its parent, and is rejected as dependent (with its parent as the cause)
  *   when the parent is rejected.
- * - Beyond that, a time-stamp tie follows admission order
- *   (`tx_admissions.arrival_seq`), not tx id.
+ * - Beyond that, a time-stamp tie follows the order the node accepted the
+ *   transactions in (`accept_seq`), not tx id.
  * - An output a transaction reads by reference is checked as one it spends:
  *   a transaction whose reference input the rebuilt ledger no longer holds
  *   is rejected, and one reading a rejected transaction's output by
@@ -60,26 +60,6 @@ const chain = (parentSpends: readonly Buffer[], at: number) => {
   return { parent, child };
 };
 
-/** Records `txIds` as accepted admissions, in arrival order. */
-const admitted =
-  (globals: Awaited<ReturnType<typeof processOf>>) =>
-  async (txIds: readonly Buffer[]) => {
-    for (const [index, txId] of txIds.entries())
-      await sqlRun(
-        globals,
-        (sql) =>
-          sql`INSERT INTO tx_admissions ${sql.insert({
-            tx_id: txId,
-            arrival_seq: index + 1,
-            status: "accepted",
-            terminal_at: new Date(),
-            submit_source: "native",
-            payload_bytes: 1,
-            tx_full_hash_v1: Buffer.alloc(32, index + 1),
-          })}`,
-      );
-  };
-
 /** The rebase ran and cleared, whatever the pending transactions spent. */
 const expectRebuilt = (shown: Awaited<ReturnType<typeof attempt>>) => {
   expect(shown.hold).toBeUndefined();
@@ -118,15 +98,14 @@ describe("the rebuild's replay order", { concurrent: false }, () => {
     expect(shown.working).toEqual([hex(E1.outref)]);
   });
 
-  it("breaks a time-stamp tie between two spenders of one output by admission order", async () => {
+  it("breaks a time-stamp tie between two spenders of one output by accept order", async () => {
     const early = pendingTx("early", [E1.outref], 1);
     const late = pendingTx("late", [E1.outref], 1);
-    // The ids order the later admission first.
+    // The ids order the one accepted later first.
     expect(Buffer.compare(late.id, early.id)).toBeLessThan(0);
     const globals = await processOf(freshNative());
     await seed(globals);
-    await run(globals, admitPending([late, early]));
-    await admitted(globals)([early.id, late.id]);
+    await run(globals, admitPending([early, late]));
     const shown = await attempt(globals);
     expectRebuilt(shown);
     expect(await rejections(globals)).toEqual([

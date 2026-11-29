@@ -80,12 +80,11 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 ### `synchronous_commit` is an environment difference, not a flake
 
 - **Symptom:** a `SHOW synchronous_commit` assertion reads `off`
-  (`demo/midgard-node/tests/database.test/ledger.ts`,
-  `demo/midgard-node/tests/tx-admissions-claim-load.test.ts`). It is red on
+  (`demo/midgard-node/tests/database.test/ledger.ts`). It is red on
   every run on one server and green in CI.
 - **Mechanism:** the assertion proves the write-behind's
   `SET LOCAL synchronous_commit = off`
-  (`demo/midgard-node/src/database/txAdmissions.admit-reserved-batch.ts`)
+  (`demo/midgard-node/src/services/write-behind.make-write-behind.ts`)
   stays transaction-local. It needs the session default to be `on`. Global
   setup sets it per shard (`createShard` in
   `demo/midgard-node/tests/global-setup.ts`) and

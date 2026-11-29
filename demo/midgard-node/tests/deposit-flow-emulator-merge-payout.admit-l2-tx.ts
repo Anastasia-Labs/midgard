@@ -10,11 +10,10 @@ import {
   MempoolDB,
   runNodeDatabaseEffect,
   SqlClient,
-  TxAdmissionsDB,
 } from "./deposit-flow-emulator-shared.js";
 import { settleAdmissions } from "./helpers/emulator-l2-transfer.js";
+import { admitToPool, storedVerdict } from "./helpers/pending-pool.js";
 import type { ProductionLifecycle } from "./helpers/production-lifecycle.js";
-import { admitTx } from "./helpers/tx-admissions.js";
 
 const describeReconciliation = (report: ReconciliationReport): string =>
   report.checks
@@ -50,29 +49,22 @@ export const expectReconciled = async (
 };
 
 /**
- * Queues one L2 transaction in the running node's durable admission queue,
- * as `/submit` does, and drains the queue with the node's processor until
- * the row is terminal; returns its durable admission row. The node does not
- * follow the chain meanwhile: the admission is judged at the view it last
- * applied.
+ * Admits one L2 transaction into the running node's pending pool, as
+ * `/submit` does, and drains the pool with the node's processor until the tx
+ * is judged; returns its stored verdict. The node does not follow the chain
+ * meanwhile: the tx is judged at the view it last applied.
  */
 export const admitL2Tx = async (
   h: Pick<ProductionLifecycle, "fixture" | "runWithoutSynchronizing">,
   built: { readonly txId: Buffer; readonly txCbor: Buffer },
 ) => {
-  const admitted = await h.runWithoutSynchronizing(
-    admitTx({
-      txId: built.txId,
-      txCanonicalCbor: built.txCbor,
-      submitSource: "native",
-    }),
-  );
-  expect(admitted.kind).toBe("new");
+  const [admitted] = await h.runWithoutSynchronizing(admitToPool([built]));
+  expect(admitted!.kind).toBe("new");
   await settleAdmissions(
     { fixture: h.fixture, command: h.runWithoutSynchronizing },
     [built.txId],
   );
-  return await runNodeDatabaseEffect(TxAdmissionsDB.getByTxId(built.txId));
+  return await runNodeDatabaseEffect(storedVerdict(built.txId));
 };
 
 /**
@@ -85,9 +77,7 @@ export const admitAndAcceptL2Tx = async (
   alignedMempoolTimestamp: Date,
 ): Promise<void> => {
   const admission = await admitL2Tx(h, built);
-  expect(admission?.[TxAdmissionsDB.Columns.STATUS]).toBe(
-    TxAdmissionsDB.Status.Accepted,
-  );
+  expect(admission?.status).toBe("accepted");
   expect(alignedMempoolTimestamp.getTime()).toBeLessThanOrEqual(Date.now());
   const alignedMempoolRows = await runNodeDatabaseEffect(
     Effect.gen(function* () {

@@ -20,7 +20,6 @@ export type StressMetricWindow = {
 
 export type StressMetrics = {
   readonly clientSubmission: StressMetricWindow;
-  readonly durableAdmission: StressMetricWindow;
   readonly l2Admission: StressMetricWindow;
   readonly l1Commit: {
     readonly headers: StressMetricWindow;
@@ -51,12 +50,15 @@ export type StressStageTransaction = {
   };
 };
 
-export type StressDbAdmissionRow = {
+/** An accepted tx and the accept time its mempool-table row carries. */
+export type StressDbAcceptanceRow = {
   readonly txHash: string;
-  readonly status: string;
-  readonly firstSeenAt: string;
-  readonly validationStartedAt: string | null;
-  readonly terminalAt: string | null;
+  readonly acceptedAt: string;
+};
+
+export type StressDbRejectionRow = {
+  readonly txHash: string;
+  readonly rejectedAt: string;
 };
 
 export type StressDbL1CommitRow = {
@@ -79,7 +81,8 @@ export type StressDbResidueRow = {
 };
 
 export type StressStageMetricDbSources = {
-  readonly l2Admissions: readonly StressDbAdmissionRow[];
+  readonly l2Acceptances: readonly StressDbAcceptanceRow[];
+  readonly l2Rejections: readonly StressDbRejectionRow[];
   readonly l1Commits: readonly StressDbL1CommitRow[];
   readonly immutableObservations: readonly StressDbImmutableRow[];
   readonly residue: readonly StressDbResidueRow[];
@@ -116,12 +119,9 @@ export type MetricRangeInput = {
   readonly notes?: readonly string[];
 };
 
-export type SqlAdmissionRow = {
+export type SqlRejectionRow = {
   readonly tx_hash: string;
-  readonly status: string;
-  readonly first_seen_at: Date;
-  readonly validation_started_at: Date | null;
-  readonly terminal_at: Date | null;
+  readonly created_at: Date;
 };
 
 export type SqlL1CommitRow = {
@@ -146,7 +146,8 @@ export type SqlResidueRow = {
 const TX_HASH_PATTERN = /^[0-9a-f]{64}$/i;
 
 export const emptyStressMetricDbSources = (): StressStageMetricDbSources => ({
-  l2Admissions: [],
+  l2Acceptances: [],
+  l2Rejections: [],
   l1Commits: [],
   immutableObservations: [],
   residue: [],
@@ -166,9 +167,6 @@ const parseTimestampMs = (value: string | null | undefined): number | null => {
   const ms = Date.parse(value);
   return Number.isFinite(ms) ? ms : null;
 };
-
-export const isoFromDate = (value: Date | null | undefined): string | null =>
-  value === null || value === undefined ? null : value.toISOString();
 
 export const isoFromEpochMs = (
   value: bigint | number | string | null | undefined,

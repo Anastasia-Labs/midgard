@@ -87,7 +87,6 @@ vi.mock("../src/fibers/index.js", async (importOriginal) => {
 });
 
 const nodeConfig = makeTestNodeConfig({
-  ADMISSION_BACKLOG_REFRESH_MS: 1_000,
   MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 1_000,
   WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
   WAIT_BETWEEN_RETENTION_SWEEPS: 1_000,
@@ -107,6 +106,10 @@ const runWithGlobals = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     >,
   );
 
+/** A roster fiber: they differ in the services they need, and none of
+ * those is reached here. */
+type RosterFiber = Effect.Effect<unknown, unknown, unknown>;
+
 const waitForTicks = (count: number) =>
   Effect.repeat(Effect.sleep("10 millis"), {
     until: () => held.ticks >= count,
@@ -121,7 +124,10 @@ describe("held fiber call sites", () => {
       // A held entry returns at once here; an entry no longer held runs its
       // real fiber, which the timeout stops, and records nothing.
       await runWithGlobals(
-        roster[name].pipe(Effect.timeout("2 seconds"), Effect.exit),
+        (roster[name] as RosterFiber).pipe(
+          Effect.timeout("2 seconds"),
+          Effect.exit,
+        ),
       );
       heldAs[name] = [...held.sources];
     }
@@ -139,7 +145,7 @@ describe("held fiber call sites", () => {
 describe.each(["blockCommitment", "merge"] as const)(
   "initial %s halt",
   (name) => {
-    const startRoster = () =>
+    const startRoster = (): RosterFiber =>
       nodeFibers({
         nodeConfig: {
           ...nodeConfig,

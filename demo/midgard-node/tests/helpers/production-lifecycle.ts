@@ -53,6 +53,7 @@ import { IntentJournal } from "../../src/services/intent-journal.js";
 import type { DriverRecompute } from "../../src/services/l1-follower.recompute.js";
 import type { LedgerSnapshotPeerSource } from "../../src/services/ledger-snapshot-start.js";
 import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { PendingPool } from "../../src/services/pending-pool.js";
 import { selectNodeWallet } from "../../src/transactions/utils.wallet-view.js";
 import {
   makeGlobalsService,
@@ -209,6 +210,7 @@ export const openProductionLifecycle = async (
       ),
     );
     const cache = await runtime.runPromise(MempoolLedgerCache);
+    const pendingPool = await runtime.runPromise(PendingPool);
     // Kept for the flow's replay (`replayJournaledOnFollower`).
     const journal = keepingJournaled(await runtime.runPromise(IntentJournal));
     // The landed-block hook's rebase is the driver's recompute, made below.
@@ -389,6 +391,7 @@ export const openProductionLifecycle = async (
       globals,
       production: {
         cache,
+        pendingPool,
         nodeConfig,
         journal,
         synchronize,

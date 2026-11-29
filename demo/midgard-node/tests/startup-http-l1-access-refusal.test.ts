@@ -76,7 +76,6 @@ vi.mock("../src/services/index.js", async (importOriginal) => {
   return {
     ...original,
     Database: { ...original.Database, layer: Layer.empty },
-    AdmissionWriterLive: Layer.empty,
     WriteBehindLive: Layer.empty,
   };
 });

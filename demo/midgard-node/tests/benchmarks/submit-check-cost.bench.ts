@@ -1,5 +1,5 @@
 // Per-tx cost of the submit check every `/submit` and `/peer/txs` tx passes
-// before durable admission (`checkSubmittedTransaction`), on the shapes the
+// before admission (`checkSubmittedTransaction`), on the shapes the
 // ingress design sizes the check against: 1 in / 2 out, 4/4 and 16/16, each
 // input with its own vkey witness.
 //

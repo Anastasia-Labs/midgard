@@ -28,6 +28,7 @@ import {
 } from "../services/landed-state-queue.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../services/pending-pool.js";
 import {
   mergeBlockCounter,
   mergeDurationTimer,
@@ -320,7 +321,13 @@ export const mergeFiber = (
 ): Effect.Effect<
   void,
   never,
-  Lucid | MidgardContracts | Database | Globals | NodeConfig | IntentJournal
+  | Lucid
+  | MidgardContracts
+  | Database
+  | Globals
+  | NodeConfig
+  | IntentJournal
+  | PendingPool
 > =>
   Effect.gen(function* () {
     yield* Effect.logInfo("🟠 Merge fiber started.");

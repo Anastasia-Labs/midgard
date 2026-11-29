@@ -88,7 +88,7 @@ export const parseStressWalletConsolidationReadinessEvidence = (
         "httpStatus",
         "ready",
         "reasons",
-        "durableAdmissionBacklog",
+        "pendingPoolTxs",
         "mempoolTxCount",
         "unresolvedBlockSubmissionAgeMs",
         "providerQueryHealthy",
@@ -144,7 +144,7 @@ export const parseStressWalletConsolidationReadinessEvidence = (
       );
     }
     [
-      "durableAdmissionBacklog",
+      "pendingPoolTxs",
       "mempoolTxCount",
       "unresolvedBlockSubmissionAgeMs",
       "pendingFinalizationCount",

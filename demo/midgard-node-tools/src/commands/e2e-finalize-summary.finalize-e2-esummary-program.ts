@@ -125,7 +125,7 @@ export const finalizeE2ESummaryProgram = (
     const finalizedTxBearingHeaders =
       counts.get("pending_finalizations_finalized_tx_headers") ?? 0n;
     const consumedDeposits = counts.get("deposits_consumed") ?? 0n;
-    const acceptedL2Txs = counts.get("tx_admissions_accepted") ?? 0n;
+    const acceptedL2Txs = counts.get("accepted_l2_txs") ?? 0n;
     const committedL2Txs = counts.get("committed_l2_txs") ?? 0n;
     const confirmedLedgerRows = counts.get("confirmed_ledger") ?? 0n;
     const daPayloads = counts.get("da_payloads") ?? 0n;

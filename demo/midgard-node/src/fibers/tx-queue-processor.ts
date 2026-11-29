@@ -17,7 +17,6 @@ export {
   validationBatchDurationSummary,
   validationBatchDurationTimer,
   validationClaimDurationTimer,
-  validationClaimPayloadLoadDurationTimer,
   validationMempoolInsertDurationTimer,
   validationPhaseADurationTimer,
   validationPhaseBDurationTimer,
@@ -26,7 +25,6 @@ export {
   isFollowerWriteHeldCause,
   repeatScheduledWithCauseLogging,
   sampleValidationQueueWaits,
-  withAdmissionLeaseRecovery,
 } from "./tx-queue-processor.run-phase-afor-batch.js";
 export {
   hasUnseenTxQueueWake,

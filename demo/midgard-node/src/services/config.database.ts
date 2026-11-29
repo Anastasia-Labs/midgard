@@ -18,10 +18,6 @@ export const databaseConfig = Config.all({
   POSTGRES_PASSWORD: stringConfig("POSTGRES_PASSWORD", "postgres"),
   POSTGRES_DB: stringConfig("POSTGRES_DB", "midgard"),
   POSTGRES_USER: stringConfig("POSTGRES_USER", "postgres"),
-  POSTGRES_ADMISSION_POOL_SIZE: positiveSafeIntegerConfig(
-    "POSTGRES_ADMISSION_POOL_SIZE",
-    10,
-  ),
   POSTGRES_BATCH_POOL_SIZE: positiveSafeIntegerConfig(
     "POSTGRES_BATCH_POOL_SIZE",
     20,

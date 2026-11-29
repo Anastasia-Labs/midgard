@@ -10,12 +10,9 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { withHttpReadSql } from "../src/commands/listen-http-read.js";
-import * as TxAdmissionsDB from "../src/database/txAdmissions.js";
-import {
-  AdmissionSql,
-  HttpReadSql,
-  HttpReadSqlLive,
-} from "../src/services/database.js";
+import * as MempoolDB from "../src/database/mempool.js";
+import * as MempoolAcceptDB from "../src/database/mempool-accept.js";
+import { HttpReadSql, HttpReadSqlLive } from "../src/services/database.js";
 import { HTTP_READ_LANE_PERMITS } from "../src/services/http-resource-limits.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
@@ -23,13 +20,12 @@ import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 // neither a semaphore unit test nor a mocked SQL handler catches pool sharing,
 // queued overflow or failure to cancel a disconnected client's query.
 describe("public HTTP database capacity", () => {
-  it("refuses a cap-sized burst without queuing while durable admission progresses, then releases aborted readers", async () => {
+  it("refuses a cap-sized burst without queuing while the accept write progresses, then releases aborted readers", async () => {
     await Effect.runPromise(
       provideDatabaseLayers(
         Effect.gen(function* () {
           yield* resetApplicationTables;
           const observer = yield* SqlClient.SqlClient;
-          const admission = yield* AdmissionSql;
           const readSql = yield* HttpReadSql;
           const countReaders = observer<{
             count: number;
@@ -120,24 +116,28 @@ describe("public HTTP database capacity", () => {
             HTTP_READ_LANE_PERMITS.public,
           );
           const txId = createHash("sha256")
-            .update("r7-public-read-admission-progress")
+            .update("r7-public-read-accept-progress")
             .digest();
-          const admitted = yield* TxAdmissionsDB.admitReservedBatch([
+          yield* MempoolAcceptDB.acceptTxs([
             {
-              txId,
-              txCanonicalCbor: Buffer.from("r7-testing-admission"),
+              tx: {
+                txId,
+                txCbor: Buffer.from("r7-testing-accept"),
+                spent: [],
+                produced: [],
+              },
               submitSource: "native",
             },
           ]).pipe(
-            Effect.provideService(SqlClient.SqlClient, admission),
             Effect.timeoutFail({
               duration: 2_000,
               onTimeout: () =>
-                new Error("HTTP readers starved durable admission"),
+                new Error("HTTP readers starved the accept write"),
             }),
           );
-          expect(admitted[0]?._tag).toBe("Success");
-          expect((yield* TxAdmissionsDB.getByTxId(txId))?.tx_id).toEqual(txId);
+          expect(yield* MempoolDB.retrieveTxCborByHash(txId)).toEqual(
+            Buffer.from("r7-testing-accept"),
+          );
           controllers.forEach((controller) => controller.abort());
           yield* Effect.promise(() => Promise.all(pending));
           yield* awaitCount(0);

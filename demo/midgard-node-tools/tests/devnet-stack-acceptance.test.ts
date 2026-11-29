@@ -194,7 +194,7 @@ describe("finite acceptance phase gates", () => {
           "kill-public-retained-da",
         ]);
         for (const [phase, body] of [
-          ["transfers-concurrent", { durableAdmission: { backlog: "1" } }],
+          ["transfers-concurrent", { pendingPool: { txs: "1" } }],
           [
             "transfers-sequential",
             { stateQueue: { unconfirmedSubmittedBlockTxHash: "ab" } },
@@ -258,7 +258,7 @@ describe("finite acceptance phase gates", () => {
     [
       "transfers-concurrent",
       "kill-node-on-admission",
-      { durableAdmission: { backlog: "1" } },
+      { pendingPool: { txs: "1" } },
     ],
     [
       "transfers-sequential",
@@ -320,7 +320,7 @@ describe("finite acceptance phase gates", () => {
     const f = fixture({ wrongOwner: true });
     await expect(
       f.journey.phase("transfers-concurrent", async () => {
-        f.setBody({ durableAdmission: { backlog: "1" } });
+        f.setBody({ pendingPool: { txs: "1" } });
       }),
     ).rejects.toThrow(/not this run/);
     expect(f.counters().signals).toBe(0);

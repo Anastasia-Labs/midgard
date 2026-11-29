@@ -32,11 +32,6 @@ export class DatabaseInitializationError extends Data.TaggedError(
   "DatabaseInitializationError",
 )<SDK.GenericErrorFields> {}
 
-export class AdmissionSql extends Context.Tag("AdmissionSql")<
-  AdmissionSql,
-  SqlClient.SqlClient
->() {}
-
 export class BatchSql extends Context.Tag("BatchSql")<
   BatchSql,
   SqlClient.SqlClient
@@ -47,7 +42,7 @@ export class HttpReadSql extends Context.Tag("HttpReadSql")<
   SqlClient.SqlClient
 >() {}
 
-export type DatabasePoolRole = "admission" | "batch" | "worker" | "http-read";
+export type DatabasePoolRole = "batch" | "worker" | "http-read";
 
 /** How long a new database connection may take to establish. */
 export const DATABASE_CONNECT_TIMEOUT = Duration.seconds(10);
@@ -56,7 +51,6 @@ export const databaseConnectTimeout = (
   role: DatabasePoolRole,
 ): Duration.Duration => {
   switch (role) {
-    case "admission":
     case "batch":
     case "worker":
     case "http-read":
@@ -210,17 +204,6 @@ const BatchSqlClientLive: Layer.Layer<
   createPgLayerEffect("batch", (config) => config.POSTGRES_BATCH_POOL_SIZE),
 );
 
-const AdmissionSqlClientLive: Layer.Layer<
-  SqlClient.SqlClient,
-  DatabaseInitializationError | ConfigError,
-  NodeConfig
-> = Layer.unwrapEffect(
-  createPgLayerEffect(
-    "admission",
-    (config) => config.POSTGRES_ADMISSION_POOL_SIZE,
-  ),
-);
-
 const WorkerSqlClientLive: Layer.Layer<
   SqlClient.SqlClient,
   DatabaseInitializationError | ConfigError,
@@ -229,7 +212,7 @@ const WorkerSqlClientLive: Layer.Layer<
   createPgLayerEffect("worker", (config) => config.POSTGRES_WORKER_POOL_SIZE),
 );
 
-/** Listen-only pool: HTTP reads never borrow admission or batch connections. */
+/** Listen-only pool: HTTP reads never borrow batch connections. */
 const HTTP_READ_POOL_SIZE =
   HTTP_READ_LANE_PERMITS.public + HTTP_READ_LANE_PERMITS.operator;
 export const HttpReadSqlLive = Layer.effect(
@@ -249,16 +232,7 @@ const BatchDatabaseLive = Layer.provideMerge(
   BatchSqlClientLive,
 );
 
-const AdmissionSqlLive = Layer.effect(AdmissionSql, SqlClient.SqlClient).pipe(
-  Layer.provide(AdmissionSqlClientLive),
-);
-
-export const admissionAsDefaultSqlLayer = Layer.effect(
-  SqlClient.SqlClient,
-  AdmissionSql,
-);
-
-const DatabaseLive = Layer.merge(BatchDatabaseLive, AdmissionSqlLive);
+const DatabaseLive = BatchDatabaseLive;
 
 /** Public database service bundle used throughout the node. */
 export const Database = {

@@ -1,6 +1,7 @@
-// The checks `/submit` and `/peer/txs` run on a tx before durable admission
-// (`checkSubmittedTransaction`): the refusal for every path in front of the
-// writer, and the facts an admitted tx carries so no later stage decodes it.
+// The checks `/submit` and `/peer/txs` run on a tx before it enters the
+// pending pool (`checkSubmittedTransaction`): the refusal for every path in
+// front of the pool, and the facts an admitted tx carries so no later stage
+// decodes it.
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   computeMidgardNativeTxFullHashFromCanonicalCbor,
@@ -70,7 +71,7 @@ describe("checkSubmittedTransaction", () => {
   const check = (bytes: Uint8Array) =>
     checkSubmittedTransaction(bytes, maxBytes, RULES, NOW_MS);
 
-  // One vector per refusal path in front of durable admission. Each expected
+  // One vector per refusal path in front of admission. Each expected
   // result is the one the check returned before it decoded once; the
   // single-decode check must keep every status, body and log line.
   it.each([

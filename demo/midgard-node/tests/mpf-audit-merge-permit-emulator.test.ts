@@ -31,6 +31,7 @@ import {
   IntentJournalWithoutFollower,
 } from "../src/services/intent-journal.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
+import { PendingPool } from "../src/services/pending-pool.js";
 import { deserializeStateQueueUTxO } from "../src/workers/utils/commit-block-header.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
@@ -103,6 +104,7 @@ it("audits the native MPF root at the committed tip, and merges only under an in
         overrides.nodeConfig ?? production.nodeConfig,
       ),
       Effect.provideService(MempoolLedgerCache, production.cache),
+      Effect.provideService(PendingPool, production.pendingPool),
       Effect.provide(Database.layer),
       Effect.provide(IntentJournalWithoutFollower),
     ) as Effect.Effect<A, E, never>;

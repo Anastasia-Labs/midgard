@@ -44,7 +44,7 @@ const assertMeasurementPolicy = (value: unknown, label: string): void => {
   ]);
   oneOf(input.primaryStageMetric, `${label}.primaryStageMetric`, [
     "metrics.l2Admission.perSecond",
-    "metrics.durableAdmission.perSecond",
+    "metrics.clientSubmission.perSecond",
   ]);
   oneOf(input.finalityObservation, `${label}.finalityObservation`, [
     "post-submit-bounded",

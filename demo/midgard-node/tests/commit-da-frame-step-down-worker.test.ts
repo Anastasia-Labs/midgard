@@ -91,9 +91,6 @@ vi.mock("../src/database/index.js", async () => {
       retrieve: Effect.succeed([]),
       insertTxs: vi.fn(() => Effect.void),
     },
-    TxAdmissionsDB: {
-      ...actual.TxAdmissionsDB,
-    },
     WithdrawalsDB: {
       ...actual.WithdrawalsDB,
       retrievePendingHeaderEntriesUpTo: vi.fn(() => Effect.succeed([])),

@@ -5,11 +5,11 @@ import { Effect, Ref } from "effect";
 import {
   PendingBlockFinalizationsDB,
   StateQueueMutationLeasesDB,
-  TxAdmissionsDB,
 } from "../../database/index.js";
 import * as SettlementJournal from "../../database/settlement.js";
 import { Globals } from "../../services/globals.globals.js";
 import { ContractDeploymentIdentity } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
+import { PendingPool } from "../../services/pending-pool.js";
 import { publicReadinessPresentation } from "../listen-readiness-public-presentation.js";
 import { failWith500 } from "../listen-response.js";
 import { TX_STATUS_COMMITTED_MEANINGS } from "../tx-status.js";
@@ -103,7 +103,6 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
     pendingCounts,
     liveRows,
     oldestActiveRows,
-    durableAdmissionBacklog,
     mempoolTxCountRows,
     processedMempoolTxCountRows,
     leaseInspection,
@@ -129,7 +128,6 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
           AND ${notDead}
         ORDER BY p.created_at ASC
         LIMIT 1`,
-      TxAdmissionsDB.countBacklog,
       sql<PipelineStatusCountOnlyRow>`SELECT COUNT(*)::bigint AS count FROM mempool WHERE included_by IS NULL`,
       sql<PipelineStatusCountOnlyRow>`SELECT COUNT(*)::bigint AS count FROM processed_mempool WHERE included_by IS NULL`,
       StateQueueMutationLeasesDB.inspect({ recentLimit: 5 }),
@@ -159,8 +157,8 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
         confirmedDrainMeaning:
           "containing state-queue header merged to confirmed ledger and locally finalized after L1 confirmation",
       },
-      durableAdmission: {
-        backlog: durableAdmissionBacklog.toString(),
+      pendingPool: {
+        txs: (yield* PendingPool).size().txs.toString(),
       },
       localResidue: {
         mempoolTxCount: bigintString(mempoolTxCountRows[0]?.count ?? 0),

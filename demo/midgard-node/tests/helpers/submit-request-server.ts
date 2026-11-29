@@ -1,6 +1,6 @@
 /**
  * The raw `POST /submit` handler on a real HTTP server, for the handler's
- * tests: a stub admission writer that acknowledges everything as new, the
+ * tests: a stub pending pool that acknowledges everything as new, the
  * fields of the node configuration the handler reads, and a client behind
  * the trusted proxy.
  */
@@ -19,10 +19,6 @@ import { submitRefusalCounter } from "../../src/commands/http/submission-metrics
 import { makeSubmitRequestHandler } from "../../src/commands/http/submit.js";
 import type { SubmittedTxRules } from "../../src/commands/http/transaction-admission.js";
 import { createHttpIngress } from "../../src/commands/listen-http-ingress.js";
-import {
-  AdmissionWriter,
-  type AdmissionWriteRequest,
-} from "../../src/services/admission-writer.validate-options.js";
 import { NodeConfig } from "../../src/services/config.make-config.js";
 import { Globals } from "../../src/services/globals.globals.js";
 import {
@@ -30,6 +26,11 @@ import {
   type HttpRateLimitPolicy,
 } from "../../src/services/http-rate-limits.js";
 import { Lucid } from "../../src/services/lucid.js";
+import {
+  type AdmissionRequest,
+  PendingPool,
+  type PendingPoolService,
+} from "../../src/services/pending-pool.js";
 import {
   createSubmitCheckPool,
   type SubmitCheckPool,
@@ -40,37 +41,32 @@ import { makeTestNodeConfig } from "./test-node-config.js";
 export const MEDIA = "application/vnd.midgard.v1+cbor";
 export const CLIENT = "198.51.100.7";
 
-/** Every admission the stub writer acknowledged: tx id and full hash, hex. */
+/** Every admission the stub pool acknowledged: tx id and full hash, hex. */
 export const admitted: {
   readonly txId: string;
   readonly txFullHash: string;
 }[] = [];
 
 // Acknowledges every admission at once as new.
-const acknowledge = (request: AdmissionWriteRequest) => {
+const acknowledge = (request: AdmissionRequest) => {
   admitted.push({
-    txId: request.txId.toString("hex"),
+    txId: request.txIdHex,
     txFullHash: request.txFullHash.toString("hex"),
   });
   const now = new Date();
   return {
     kind: "new" as const,
-    txIdHex: request.txId.toString("hex"),
+    txIdHex: request.txIdHex,
     status: "queued" as const,
     firstSeenAt: now,
     lastSeenAt: now,
   };
 };
-export const stubWriter = Layer.succeed(AdmissionWriter, {
-  lookup: () => ({ _tag: "Unknown" }) as const,
-  admit: (request) => Effect.succeed(acknowledge(request)),
-  admitBatch: (requests) =>
+/** The handler only admits; the pool's other methods are not stubbed. */
+export const stubPool = Layer.succeed(PendingPool, {
+  admit: (requests) =>
     requests.map((request) => Either.right(acknowledge(request))),
-  pendingSince: () => undefined,
-  health: Effect.succeed({} as never),
-  flush: Effect.void,
-  stats: Effect.succeed({} as never),
-});
+} as Pick<PendingPoolService, "admit"> as PendingPoolService);
 
 /** Preprod with no fee floor, as the database fixtures' txs are built for. */
 export const RULES: SubmittedTxRules = {
@@ -94,8 +90,8 @@ export const configLayer = (policy: HttpRateLimitPolicy) =>
       MIN_FEE_B: RULES.minFeeB,
       HTTP_TRUSTED_PROXY_PEERS: ["127.0.0.1"],
       HTTP_RATE_LIMITS: policy,
-      MAX_DURABLE_ADMISSION_BACKLOG: Number.MAX_SAFE_INTEGER,
-      MAX_DURABLE_ADMISSION_BACKLOG_BYTES: Number.MAX_SAFE_INTEGER,
+      PENDING_POOL_MAX_TXS: Number.MAX_SAFE_INTEGER,
+      PENDING_POOL_MAX_BYTES: Number.MAX_SAFE_INTEGER,
       SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES:
         MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
       SUBMIT_INGRESS_WORKER_POOL_SIZE: 1,
@@ -159,7 +155,7 @@ export const serveSubmit = async (
     Layer.mergeAll(
       configLayer(policy),
       Globals.Default,
-      stubWriter,
+      stubPool,
       Logger.replace(
         Logger.defaultLogger,
         Logger.make(({ message }) => {

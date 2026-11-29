@@ -28,15 +28,8 @@ export declare const cpuShares: (
 export declare const writeReport: (file: string, report: object) => string;
 export declare const summaryLines: (report: {
   readonly load: import("./submit-ingress-load.client.mjs").LoadResult;
-  readonly postgres?: {
-    readonly admissionRowsPerSecond: number;
-    readonly tuplesInsertedPerSecond: number;
-    readonly tuplesUpdatedPerSecond: number;
-    readonly commitsPerSecond: number;
-  };
   readonly nodeCpu?: {
     readonly mainThreadCores: number;
     readonly processCores: number;
   };
-  readonly drainStub?: { readonly marked: number; readonly errors: number };
 }) => string[];

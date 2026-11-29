@@ -24,10 +24,6 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
       ...actual.ProcessedMempoolDB,
       retrieveTxCborsByHashes: () => Effect.succeed([]),
     },
-    TxAdmissionsDB: {
-      ...actual.TxAdmissionsDB,
-      getByTxId: () => Effect.succeed({ status: "accepted" }),
-    },
     TxRejectionsDB: {
       ...actual.TxRejectionsDB,
       retrieveByTxId: () => Effect.succeed([]),
@@ -94,7 +90,6 @@ const query = (route: "GET" | "batch", options: Options = {}) =>
             yield* sql`CREATE TEMP TABLE mempool (tx_id bytea, included_by bytea) ON COMMIT DROP`;
             yield* sql`CREATE TEMP TABLE processed_mempool (tx_id bytea, included_by bytea) ON COMMIT DROP`;
             yield* sql`CREATE TEMP TABLE tx_rejections (tx_id bytea, reject_code text, reject_detail text, created_at timestamptz) ON COMMIT DROP`;
-            yield* sql`CREATE TEMP TABLE tx_admissions (tx_id bytea, status text) ON COMMIT DROP`;
             yield* sql`INSERT INTO immutable VALUES (${txId})`;
             /** A journal of `headerHash` holding the tx, with `status`'s facts. */
             const journal = (headerHash: Buffer, status: JournalStatus) =>

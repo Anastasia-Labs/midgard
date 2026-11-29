@@ -104,7 +104,6 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
     "closed_loop_smoke",
     "full_pipeline_sustained",
     "ingress_ok_commit_failed",
-    "admission_bottleneck",
     "validation_bottleneck",
     "commit_planner_bottleneck",
     "da_bottleneck",
@@ -480,7 +479,6 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
         clientSubmission.perSecond !== expectedClientPerSecond) ||
     clientSubmission.source !== "stress_artifact.submissions" ||
     clientSubmission.precision !== "artifact_timestamp" ||
-    parsed.metrics.durableAdmission.count > parsed.submittedCount ||
     parsed.metrics.l2Admission.count > parsed.submittedCount ||
     parsed.metrics.l1Commit.l2Transactions.count > parsed.submittedCount ||
     parsed.metrics.immutableObservation.count > parsed.submittedCount ||

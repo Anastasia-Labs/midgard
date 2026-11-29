@@ -143,7 +143,7 @@ export const fullConsolidationReadiness = () => ({
   body: {
     ready: true,
     reasons: [],
-    durableAdmissionBacklog: "0",
+    pendingPoolTxs: "0",
     mempoolTxCount: "0",
     unresolvedBlockSubmissionAgeMs: 0,
     providerQueryHealthy: true,

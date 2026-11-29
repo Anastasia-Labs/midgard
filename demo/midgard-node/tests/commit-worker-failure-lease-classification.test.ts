@@ -58,9 +58,6 @@ vi.mock("../src/database/index.js", async () => {
       ...actual.ProcessedMempoolDB,
       moveFromMempool: vi.fn(() => Effect.void),
     },
-    TxAdmissionsDB: {
-      ...actual.TxAdmissionsDB,
-    },
     WithdrawalsDB: {
       ...actual.WithdrawalsDB,
       retrievePendingHeaderEntriesUpTo: vi.fn(() => Effect.succeed([])),

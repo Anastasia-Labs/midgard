@@ -1,13 +1,6 @@
 -- The node database schema, created whole on an empty database. A database
 -- created from a different text of this file is refused at open; recreate it.
 
-CREATE TYPE public.tx_admission_status AS ENUM (
-    'queued',
-    'validating',
-    'accepted',
-    'rejected'
-);
-
 -- Enqueues the settlement job of a consumed deposit or a valid finalized
 -- withdrawal, for the deployment `node_deployment` records.
 CREATE FUNCTION public.enqueue_automatic_settlement() RETURNS trigger
@@ -247,12 +240,26 @@ CREATE TABLE public.intent_refusal_holds (
 -- the block's fold into `confirmed_ledger` is final. Pending means unmarked:
 -- selection, commit building and every pending read skip a marked row.
 -- `processed_mempool` carries the same mark.
+-- `accept_seq` is the order this node accepted its pending txs in: block
+-- building and peer sharing read them by it. `submit_source` is `peer` for
+-- a tx another operator forwarded, which this node does not forward again.
+-- `processed_mempool` carries both.
+CREATE SEQUENCE public.mempool_accept_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
 CREATE TABLE public.mempool (
     tx_id bytea NOT NULL,
     tx bytea NOT NULL,
     time_stamp_tz timestamp with time zone DEFAULT now() NOT NULL,
     included_by bytea,
-    CONSTRAINT mempool_included_by_check CHECK ((octet_length(included_by) = 28))
+    accept_seq bigint DEFAULT nextval('public.mempool_accept_seq'::regclass) NOT NULL,
+    submit_source text DEFAULT 'native'::text NOT NULL,
+    CONSTRAINT mempool_included_by_check CHECK ((octet_length(included_by) = 28)),
+    CONSTRAINT mempool_submit_source_check CHECK ((submit_source = ANY (ARRAY['native'::text, 'peer'::text])))
 )
 WITH (autovacuum_vacuum_scale_factor='0.01', autovacuum_vacuum_threshold='50000', autovacuum_analyze_scale_factor='0.02', autovacuum_analyze_threshold='50000', autovacuum_vacuum_cost_delay='0');
 
@@ -707,7 +714,10 @@ CREATE TABLE public.processed_mempool (
     tx bytea NOT NULL,
     time_stamp_tz timestamp with time zone DEFAULT now() NOT NULL,
     included_by bytea,
-    CONSTRAINT processed_mempool_included_by_check CHECK ((octet_length(included_by) = 28))
+    accept_seq bigint DEFAULT nextval('public.mempool_accept_seq'::regclass) NOT NULL,
+    submit_source text DEFAULT 'native'::text NOT NULL,
+    CONSTRAINT processed_mempool_included_by_check CHECK ((octet_length(included_by) = 28)),
+    CONSTRAINT processed_mempool_submit_source_check CHECK ((submit_source = ANY (ARRAY['native'::text, 'peer'::text])))
 );
 
 -- class: B; retention: a settlement attempt's row is never deleted: it keeps the signed body and its fee reservation
@@ -762,58 +772,6 @@ CREATE TABLE public.state_queue_mutation_leases (
     CONSTRAINT state_queue_mutation_leases_scope_check CHECK ((scope = 'state_queue'::text)),
     CONSTRAINT state_queue_mutation_leases_status_check CHECK ((status = ANY (ARRAY['active'::text, 'released'::text, 'failed'::text])))
 );
-
-CREATE TABLE public.tx_admission_payloads (
-    tx_id bytea NOT NULL,
-    tx_canonical_cbor bytea NOT NULL,
-    CONSTRAINT tx_admission_payloads_tx_canonical_cbor_check CHECK ((octet_length(tx_canonical_cbor) > 0))
-);
-
--- class: D; retention: a terminal row is deleted once it is older than `ADMISSION_TERMINAL_RETENTION_MS` and neither a pending row nor a rejection names its tx; `tx_admission_payloads` keeps a row only until its admission's terminal mark
--- An admission row carries its payload's size and its canonical V1 full
--- hash, so neither the backlog byte quota nor the duplicate check reads the
--- payload table. A `peer` row was forwarded by another active operator: a
--- "not yet" verdict forgets it instead of rejecting it for good.
-CREATE TABLE public.tx_admissions (
-    tx_id bytea NOT NULL,
-    arrival_seq bigint NOT NULL,
-    status public.tx_admission_status NOT NULL,
-    first_seen_at timestamp with time zone DEFAULT now() NOT NULL,
-    last_seen_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    validation_started_at timestamp with time zone,
-    terminal_at timestamp with time zone,
-    lease_owner text,
-    lease_expires_at timestamp with time zone,
-    attempt_count integer DEFAULT 0 NOT NULL,
-    next_attempt_at timestamp with time zone DEFAULT now() NOT NULL,
-    reject_code text,
-    reject_detail text,
-    submit_source text NOT NULL,
-    request_count bigint DEFAULT 1 NOT NULL,
-    payload_bytes integer NOT NULL,
-    tx_full_hash_v1 bytea NOT NULL,
-    CONSTRAINT tx_admissions_attempt_count_check CHECK ((attempt_count >= 0)),
-    CONSTRAINT tx_admissions_check CHECK (((last_seen_at >= first_seen_at) AND (updated_at >= first_seen_at))),
-    CONSTRAINT tx_admissions_check1 CHECK ((((status = 'validating'::public.tx_admission_status) AND (lease_owner IS NOT NULL) AND (lease_expires_at IS NOT NULL) AND (terminal_at IS NULL)) OR ((status <> 'validating'::public.tx_admission_status) AND (lease_owner IS NULL) AND (lease_expires_at IS NULL)))),
-    CONSTRAINT tx_admissions_check2 CHECK ((((status = ANY (ARRAY['accepted'::public.tx_admission_status, 'rejected'::public.tx_admission_status])) AND (terminal_at IS NOT NULL)) OR ((status = ANY (ARRAY['queued'::public.tx_admission_status, 'validating'::public.tx_admission_status])) AND (terminal_at IS NULL)))),
-    CONSTRAINT tx_admissions_check3 CHECK ((((status = 'rejected'::public.tx_admission_status) AND (reject_code IS NOT NULL)) OR ((status <> 'rejected'::public.tx_admission_status) AND (reject_code IS NULL) AND (reject_detail IS NULL)))),
-    CONSTRAINT tx_admissions_payload_bytes_check CHECK ((payload_bytes > 0)),
-    CONSTRAINT tx_admissions_request_count_check CHECK ((request_count >= 1)),
-    CONSTRAINT tx_admissions_submit_source_check CHECK ((submit_source = ANY (ARRAY['native'::text, 'peer'::text]))),
-    CONSTRAINT tx_admissions_tx_full_hash_v1_check CHECK ((octet_length(tx_full_hash_v1) = 32)),
-    CONSTRAINT tx_admissions_tx_id_check CHECK ((octet_length(tx_id) = 32))
-)
-WITH (autovacuum_vacuum_scale_factor='0.01', autovacuum_vacuum_threshold='50000', autovacuum_analyze_scale_factor='0.02', autovacuum_analyze_threshold='50000', autovacuum_vacuum_cost_delay='0');
-
-CREATE SEQUENCE public.tx_admissions_arrival_seq_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE public.tx_admissions_arrival_seq_seq OWNED BY public.tx_admissions.arrival_seq;
 
 -- class: D-x; retention: a row lives while its rejection does (it cascades with the `tx_rejections` row)
 -- One row per rejected transaction a "dependent" or "batch" rejection
@@ -877,8 +835,6 @@ CREATE TABLE public.withdrawal_utxos (
 );
 
 ALTER TABLE ONLY public.blocks ALTER COLUMN height SET DEFAULT nextval('public.blocks_height_seq'::regclass);
-
-ALTER TABLE ONLY public.tx_admissions ALTER COLUMN arrival_seq SET DEFAULT nextval('public.tx_admissions_arrival_seq_seq'::regclass);
 
 ALTER TABLE ONLY public.address_history
     ADD CONSTRAINT address_history_tx_id_address_key UNIQUE (tx_id, address);
@@ -1036,12 +992,6 @@ ALTER TABLE ONLY public.settlement_owners
 ALTER TABLE ONLY public.state_queue_mutation_leases
     ADD CONSTRAINT state_queue_mutation_leases_pkey PRIMARY KEY (token);
 
-ALTER TABLE ONLY public.tx_admission_payloads
-    ADD CONSTRAINT tx_admission_payloads_pkey PRIMARY KEY (tx_id);
-
-ALTER TABLE ONLY public.tx_admissions
-    ADD CONSTRAINT tx_admissions_pkey PRIMARY KEY (tx_id);
-
 ALTER TABLE ONLY public.tx_rejection_causes
     ADD CONSTRAINT tx_rejection_causes_pkey PRIMARY KEY (tx_id, cause_tx_id);
 
@@ -1081,6 +1031,8 @@ CREATE INDEX idx_forced_transaction_utxos_tx_id ON public.forced_transaction_utx
 
 CREATE INDEX idx_immutable_time_stamp_tz ON public.immutable USING btree (time_stamp_tz);
 
+CREATE INDEX idx_mempool_accept_seq ON public.mempool USING btree (accept_seq);
+
 CREATE INDEX idx_mempool_included_by ON public.mempool USING btree (included_by) WHERE (included_by IS NOT NULL);
 
 CREATE INDEX idx_mempool_ledger_address_outref ON public.mempool_ledger USING btree (address, outref);
@@ -1108,14 +1060,6 @@ CREATE INDEX idx_processed_mempool_included_by ON public.processed_mempool USING
 CREATE INDEX idx_processed_mempool_time_stamp_tz_tx_id ON public.processed_mempool USING btree (time_stamp_tz, tx_id);
 
 CREATE INDEX idx_state_queue_mutation_leases_status_updated ON public.state_queue_mutation_leases USING btree (status, acquired_at);
-
-CREATE INDEX idx_tx_admissions_active_lease ON public.tx_admissions USING btree (lease_owner, tx_id) WHERE (status = 'validating'::public.tx_admission_status);
-
-CREATE INDEX idx_tx_admissions_lease ON public.tx_admissions USING btree (lease_expires_at) WHERE (status = 'validating'::public.tx_admission_status);
-
-CREATE INDEX idx_tx_admissions_queued_arrival ON public.tx_admissions USING btree (arrival_seq, tx_id) WHERE (status = 'queued'::public.tx_admission_status);
-
-CREATE INDEX idx_tx_admissions_terminal ON public.tx_admissions USING btree (terminal_at, tx_id) WHERE (status = ANY (ARRAY['accepted'::public.tx_admission_status, 'rejected'::public.tx_admission_status]));
 
 CREATE INDEX idx_tx_rejection_causes_cause ON public.tx_rejection_causes USING btree (cause_tx_id);
 
@@ -1192,9 +1136,6 @@ ALTER TABLE ONLY public.pending_block_finalization_withdrawals
 
 ALTER TABLE ONLY public.settlement_attempts
     ADD CONSTRAINT settlement_attempts_hub_oracle_policy_id_kind_event_id_fkey FOREIGN KEY (hub_oracle_policy_id, kind, event_id) REFERENCES public.settlement_jobs(hub_oracle_policy_id, kind, event_id);
-
-ALTER TABLE ONLY public.tx_admission_payloads
-    ADD CONSTRAINT tx_admission_payloads_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES public.tx_admissions(tx_id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.tx_rejection_causes
     ADD CONSTRAINT tx_rejection_causes_tx_id_fkey FOREIGN KEY (tx_id) REFERENCES public.tx_rejections(tx_id) ON DELETE CASCADE;

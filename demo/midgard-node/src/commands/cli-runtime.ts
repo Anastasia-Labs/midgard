@@ -279,8 +279,6 @@ export const provideNodeRuntimeServices = <A, E>(
     E,
     | Services.NodeConfig
     | Services.Database
-    | Services.AdmissionWriter
-    | Services.AdmissionSql
     | Services.BatchSql
     | Services.WriteBehind
     | Services.ContractDeploymentIdentity
@@ -298,7 +296,6 @@ export const provideNodeRuntimeServices = <A, E>(
     effect,
     // A CLI process runs no follower; `runNode` provides its own journal.
     Effect.provide(IntentJournalWithoutFollower),
-    Effect.provide(Services.AdmissionWriterLive),
     Effect.provide(Services.WriteBehindLive),
     Effect.provide(Services.NodeConfig.layer),
     Effect.provide(Services.Database.layer),

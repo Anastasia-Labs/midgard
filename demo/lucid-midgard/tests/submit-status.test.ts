@@ -170,7 +170,7 @@ describe("submit/status chaining", () => {
     );
   });
 
-  it("submits signed native bytes and exposes durable admission metadata", async () => {
+  it("submits signed native bytes and exposes admission metadata", async () => {
     const { completed, wallet } = await makeSignedFixture();
     let submittedHex: string | undefined;
     const provider = makeProvider({

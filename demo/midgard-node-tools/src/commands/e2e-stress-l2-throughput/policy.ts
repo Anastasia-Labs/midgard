@@ -19,7 +19,7 @@ export const measurementPolicyForConfig = (
       : "accepted",
   primaryStageMetric:
     config.loadModel === "open-loop-upper-bound"
-      ? "metrics.durableAdmission.perSecond"
+      ? "metrics.clientSubmission.perSecond"
       : "metrics.l2Admission.perSecond",
   finalityObservation:
     config.loadModel === "open-loop-upper-bound"

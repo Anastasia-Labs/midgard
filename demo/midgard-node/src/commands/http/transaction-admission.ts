@@ -1,5 +1,5 @@
 /**
- * The checks every transaction passes before durable admission, whoever sent
+ * The checks every transaction passes before admission, whoever sent
  * it: a user through `/submit` or another operator through `/peer/txs`. Both
  * routes run exactly these; the tx-queue processor then validates the
  * admitted bytes against this node's own ledger.

@@ -1,6 +1,6 @@
 import { hash, randomBytes } from "node:crypto";
 
-import type { Status } from "../database/txAdmissions.js";
+import type { AdmissionStatus as Status } from "./pending-pool.js";
 
 /** Recently written tx ids the admission path remembers. */
 export const ADMISSION_RECENT_TX_ID_CAPACITY = 1 << 20;
@@ -29,7 +29,7 @@ export type RecentTxIds = {
 };
 
 /**
- * The last `maxCapacity` tx ids the admission writer wrote, with their full
+ * The last `maxCapacity` tx ids the pending pool judged, with their full
  * hash, so a duplicate submission is answered without a database read. It is
  * a ring of fixed-width records with an open-addressing index (linear
  * probing, backward-shift deletion) over typed arrays: a million entries hold
