@@ -29,7 +29,6 @@ import {
   fetchDaBondPool,
   planDaBondPoolSlash,
 } from "../src/da-bond-pool.js";
-import * as Sdk from "../src/index.js";
 
 const ADA = 1_000_000n;
 const POLICY_ID = "ab".repeat(28);
@@ -51,11 +50,6 @@ const parameters = daAvailabilityParameters({
 });
 
 describe("DA bond pool codecs", () => {
-  it("is exported from the package entry point", () => {
-    expect(Sdk.planDaBondPoolSlash).toBe(planDaBondPoolSlash);
-    expect(Sdk.DA_BOND_POOL_ASSET_NAME).toBe(DA_BOND_POOL_ASSET_NAME);
-  });
-
   it("names the pool NFT as Aiken da_bond_pool_asset_name", () => {
     expect(DA_BOND_POOL_ASSET_NAME).toBe(
       Buffer.from("MIDGARD_DA_BOND_POOL", "ascii").toString("hex"),

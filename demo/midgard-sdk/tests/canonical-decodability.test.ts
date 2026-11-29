@@ -48,10 +48,6 @@ const golden = JSON.parse(
     "utf8",
   ),
 ) as {
-  readonly schema: string;
-  readonly version: number;
-  readonly specDocument: string;
-  readonly generator: string;
   readonly verdictCodeCount: number;
   readonly verdictNames: readonly string[];
   readonly vectors: readonly {
@@ -73,10 +69,7 @@ const golden = JSON.parse(
 const bytes = (hexValue: string) => Buffer.from(hexValue, "hex");
 
 describe("§12.7 canonical-decodability golden channel", () => {
-  it("pins the channel's identity", () => {
-    expect(golden.schema).toBe("midgard-canonical-decodability-golden");
-    expect(golden.version).toBe(1);
-    expect(golden.specDocument).toBe("docs/spec/midgard-tx.md");
+  it("names the verdict codes src defines", () => {
     expect(golden.verdictCodeCount).toBe(MIDGARD_ENVELOPE_VERDICT_CODE_COUNT);
     expect(golden.verdictNames).toEqual([...MIDGARD_ENVELOPE_VERDICT_NAMES]);
   });

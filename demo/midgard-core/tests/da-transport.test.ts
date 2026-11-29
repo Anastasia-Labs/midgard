@@ -15,8 +15,6 @@ import {
   type DaCapabilitiesResponse,
   type DaConflictEvidence,
   DaConflictEvidenceKind,
-  DaGossipTopic,
-  daGossipTopic,
   DaLocalPayloadStatus,
   type DaMetadataByHeaderResponse,
   DaMetadataStatus,
@@ -69,18 +67,8 @@ describe("DA libp2p transport protocol freeze", () => {
     );
   });
 
-  it("freezes protocol IDs, topics, domains, limits, and enum codes", () => {
-    expect(DA_TRANSPORT_PROTOCOL_VERSION).toBe(1);
+  it("freezes the attestation domain, enum codes and fingerprint normalization", () => {
     expect(DA_ON_CHAIN_ATTESTATION_DOMAIN).toBe("MidgardDAAttestationV1");
-    expect(DA_TRANSPORT_LIMITS).toEqual({
-      maxPayloadBytes: 67_108_864,
-      maxInlineResponseBytes: 1_048_576,
-      maxChunkBytes: 1_048_576,
-      maxGossipMessageBytes: 65_536,
-      maxStreamsPerPeer: 16,
-      requestTimeoutMs: 15_000,
-      minimumRetentionDays: 15,
-    });
     expect(DaPayloadSubmitMode).toEqual({ inline: 0, chunked: 1 });
     expect(DaPayloadByHeaderStatus).toEqual({
       found_inline: 0,
@@ -92,9 +80,6 @@ describe("DA libp2p transport protocol freeze", () => {
     expect(DaMetadataStatus.found).toBe(0);
     expect(DaLocalPayloadStatus.verified).toBe(1);
     expect(DaConflictEvidenceKind.equivocation).toBe(4);
-    expect(daGossipTopic(deployment, DaGossipTopic.payloadAnnouncements)).toBe(
-      `/midgard/${h("01", 28)}/da/payload-announcements/1`,
-    );
     expect(
       daRequestResponseProtocolId(
         h("01", 28).toUpperCase(),

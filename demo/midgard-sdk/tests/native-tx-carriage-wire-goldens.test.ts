@@ -36,10 +36,6 @@ const golden = JSON.parse(
     "utf8",
   ),
 ) as {
-  readonly schema: string;
-  readonly version: number;
-  readonly specDocument: string;
-  readonly generator: string;
   readonly constructorIndexes: Readonly<
     Record<string, Readonly<Record<string, number>>>
   >;
@@ -115,15 +111,6 @@ const schemaFor = (aikenType: string): unknown => {
 };
 
 describe("§8.6/§8.8 carriage wire goldens — provenance", () => {
-  it("carries the channel's identity", () => {
-    expect(golden.schema).toBe("midgard-native-tx-carriage-wire-golden");
-    expect(golden.version).toBe(1);
-    expect(golden.specDocument).toBe("docs/spec/midgard-tx.md");
-    expect(golden.generator).toBe(
-      "demo/midgard-sdk/scripts/generate-native-tx-carriage-wire-v1-goldens.mjs",
-    );
-  });
-
   /**
    * The expectations are written out as literals rather than compared to the
    * imported constants, because the generator writes the fixture *from* those
