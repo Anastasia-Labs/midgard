@@ -10,8 +10,6 @@ import type { DaCommitteeValidation } from "../signer.js";
 import type { CommitteeStore } from "../store.js";
 import {
   buildDaSignatureConflictEvidence,
-  type DaAvailabilityCommitmentAuthority,
-  deriveExpectedDaAvailabilityCommitment,
   validateDaSignatureRecord,
 } from "./signatures.js";
 import { attestationPeersExcludingLocal } from "./targets.js";
@@ -22,7 +20,6 @@ export type PeerSignaturePollerDeps = {
   readonly localPeerId?: string;
   readonly attestationExchange?: DaAttestationExchange;
   readonly signerValidation: DaCommitteeValidation;
-  readonly availabilityCommitmentAuthority: DaAvailabilityCommitmentAuthority;
   readonly store: Pick<
     CommitteeStore,
     | "getDaPayload"
@@ -72,18 +69,12 @@ export class PeerSignaturePoller {
           deploymentFingerprint: this.deps.deploymentFingerprint,
           headerHash,
         });
-      // Until this member holds the verified payload there is no commitment
-      // to judge peer signatures against; a record without verified bytes is
-      // a local gap, not the peer's fault, and the next poll retries.
-      const verifiedPayload = await this.deps.store.getDaPayload(headerHash);
-      if (!isVerifiedPayload(verifiedPayload)) {
+      // Peer signatures are stored only once this member holds the verified
+      // payload; a record without verified bytes is a local gap, not the
+      // peer's fault, and the next poll retries.
+      if (!isVerifiedPayload(await this.deps.store.getDaPayload(headerHash))) {
         return;
       }
-      const expectedCommitment = deriveExpectedDaAvailabilityCommitment({
-        authority: this.deps.availabilityCommitmentAuthority,
-        headerHash,
-        payloadCborHex: verifiedPayload.payloadCborHex,
-      });
       for (const signature of signatures) {
         if (typeof signature !== "object" || signature === null) {
           continue;
@@ -135,19 +126,6 @@ export class PeerSignaturePoller {
               conflict.gossipCbor,
             );
           }
-        }
-        const authorityValidationError = validateDaSignatureRecord({
-          body: canonicalCandidate,
-          headerHash,
-          deploymentFingerprint: this.deps.deploymentFingerprint,
-          signerValidation: this.deps.signerValidation,
-          verifiedPayload,
-          expectedAvailabilityCommitmentCbor: expectedCommitment.commitmentCbor,
-          expectedAvailabilityCommitmentDigest:
-            expectedCommitment.commitmentDigest,
-        });
-        if (authorityValidationError !== undefined) {
-          continue;
         }
       }
       await recordPeerSuccess(this.deps.store, peer);

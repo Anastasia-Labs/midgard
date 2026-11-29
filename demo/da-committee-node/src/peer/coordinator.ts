@@ -21,7 +21,6 @@ export type PeerSignatureCoordinatorDeps = {
   readonly signer: DaSigner;
   readonly signerIndex: number;
   readonly signerValidation: DaSignerValidation;
-  readonly availabilityCommitmentAuthority: import("./signatures.js").DaAvailabilityCommitmentAuthority;
   readonly store: CommitteeStore;
   readonly requestTimeoutMs?: number;
   readonly retryInitialDelayMs: number;
@@ -52,7 +51,6 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
         : { localPeerId: deps.localPeerId }),
       attestationExchange: deps.attestationExchange,
       signerValidation: deps.signerValidation,
-      availabilityCommitmentAuthority: deps.availabilityCommitmentAuthority,
       store: deps.store,
       requestTimeoutMs: deps.requestTimeoutMs,
     });

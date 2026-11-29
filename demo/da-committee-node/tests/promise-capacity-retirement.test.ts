@@ -83,6 +83,8 @@ const fixture = async () => {
 describe("durable recovery-safe capacity release", () => {
   it("releases at the observed cutoff, certifies only beyond 2160 blocks and reconstructs its protected floor on restart", async () => {
     const f = await fixture();
+    const beforeUsage = await f.getStore().promiseStoreResourceUsage();
+    expect(beforeUsage.storeRecords).toBe(1);
     const certifiedAt = async () =>
       (await f.getStore().getPromiseCapacityEvidence(f.key))?.certifiedAt;
     // Confirmed but unretired: the observation alone releases capacity.
@@ -102,6 +104,28 @@ describe("durable recovery-safe capacity release", () => {
     expect((await certifiedAt())?.blockNo).toBe(2260);
     await f.reopen();
     expect(await f.run()).toEqual(new Set([liability.commitmentDigest]));
+    expect(await f.getStore().getPromiseCapacityEvidence(f.key)).toEqual({
+      ...identity,
+      ...liability,
+      recoveryDepth: 2160,
+      retirementKind: "open_cutoff",
+      point: { slot: 100, blockNo: 100, blockHash: "56".repeat(32) },
+      certifiedAt: f.getBoundary(),
+    });
+    const afterUsage = await f.getStore().promiseStoreResourceUsage();
+    expect(afterUsage.storeRecords).toBe(2);
+    expect(afterUsage.storeEncodedBytes).toBeGreaterThan(
+      beforeUsage.storeEncodedBytes,
+    );
+    expect(
+      await f.getStore().getPromiseCapacityEvidence(
+        promiseCapacityEvidenceKey({
+          ...identity,
+          actorId: "de".repeat(28),
+          commitmentDigest: liability.commitmentDigest,
+        }),
+      ),
+    ).toBeUndefined();
     // The certified floor is monotonic even after the current tip becomes shallow.
     f.setBoundary({ slot: 110, blockNo: 110, blockHash: "bc".repeat(32) });
     expect(await f.run()).toEqual(new Set([liability.commitmentDigest]));

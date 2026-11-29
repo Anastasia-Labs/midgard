@@ -25,6 +25,11 @@ export type SignatureRecordValidationArgs = {
   readonly localSignerIndex?: number;
   readonly signerValidation?: DaCommitteeValidation;
   readonly verifiedPayload?: DaPayloadRecord;
+  /**
+   * Must be the commitment derived from `verifiedPayload` when both are given:
+   * equality with it then stands in for rebuilding the commitment from the
+   * payload.
+   */
   readonly expectedAvailabilityCommitmentCbor?: string;
   readonly expectedAvailabilityCommitmentDigest?: string;
 };
@@ -232,13 +237,25 @@ export const validateDaSignatureRecord = ({
   ) {
     return "expected availability commitment authority is incomplete";
   }
-  if (
-    expectedAvailabilityCommitmentCbor !== undefined &&
-    (record.availabilityCommitmentCbor !== expectedAvailabilityCommitmentCbor ||
+  if (expectedAvailabilityCommitmentCbor !== undefined) {
+    if (
+      record.availabilityCommitmentCbor !==
+        expectedAvailabilityCommitmentCbor ||
       record.availabilityCommitmentDigest !==
-        expectedAvailabilityCommitmentDigest)
+        expectedAvailabilityCommitmentDigest
+    ) {
+      return "signature availability commitment does not match authenticated release parameters";
+    }
+  } else if (
+    verifiedPayload !== undefined &&
+    !SDK.verifyDaAvailabilityPayloadCommitment({
+      commitment: SDK.parseDaAvailabilityCommitmentCbor(
+        record.availabilityCommitmentCbor,
+      ),
+      payload: Buffer.from(verifiedPayload.payloadCborHex, "hex"),
+    })
   ) {
-    return "signature availability commitment does not match authenticated release parameters";
+    return "signature availability commitment does not match local verified payload";
   }
   if (signerValidation === undefined) {
     return signerIndex === localSignerIndex
@@ -265,10 +282,7 @@ export const validateDaSignatureRecord = ({
 };
 
 export const validateSignatureMatchesVerifiedPayload = (
-  signature: Pick<
-    DaSignatureRecord,
-    "payloadHash" | "availabilityCommitmentCbor"
-  >,
+  signature: Pick<DaSignatureRecord, "payloadHash">,
   payload: DaPayloadRecord,
 ): string | undefined => {
   if (payload.validationStatus !== "verified") {
@@ -276,17 +290,6 @@ export const validateSignatureMatchesVerifiedPayload = (
   }
   if (payload.payloadSha256 !== signature.payloadHash) {
     return "signature payload hash does not match local verified payload";
-  }
-  const commitment = SDK.parseDaAvailabilityCommitmentCbor(
-    signature.availabilityCommitmentCbor,
-  );
-  if (
-    !SDK.verifyDaAvailabilityPayloadCommitment({
-      commitment,
-      payload: Buffer.from(payload.payloadCborHex, "hex"),
-    })
-  ) {
-    return "signature availability commitment does not match local verified payload";
   }
   return undefined;
 };

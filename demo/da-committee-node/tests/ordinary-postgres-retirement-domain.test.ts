@@ -32,18 +32,10 @@ describe("ordinary store has no adopted retirement floor", () => {
       try {
         store = await PostgresCommitteeStore.open(db.url);
         expect(await store.getRetirementFloor()).toBeUndefined();
-        let failure: unknown;
-        let completed = 0;
         for (let index = 0; index < 513; index++) {
-          try {
-            if (family === "peerHealth")
-              await store.savePeerHealth(health(index));
-            else expect(await store.recordPeerNonce(nonce(index))).toBe(true);
-            completed++;
-          } catch (error) {
-            failure = error;
-            break;
-          }
+          if (family === "peerHealth")
+            await store.savePeerHealth(health(index));
+          else expect(await store.recordPeerNonce(nonce(index))).toBe(true);
         }
         await observer.connect();
         const table =
@@ -54,18 +46,7 @@ describe("ordinary store has no adopted retirement floor", () => {
           (await observer.query(`SELECT COUNT(*) AS count FROM ${table}`))
             .rows[0].count,
         );
-        console.log(
-          JSON.stringify({
-            family,
-            completed,
-            records,
-            failure: failure instanceof Error ? failure.message : failure,
-            floorAbsent: (await store.getRetirementFloor()) === undefined,
-          }),
-        );
-        expect(records).toBe(completed); // Actual failed transition rolls back.
-        expect(failure).toBeUndefined();
-        expect(completed).toBe(513);
+        expect(records).toBe(513);
         await expect(store.readRetirementSnapshot()).rejects.toThrow(
           "bounded row domain",
         );
@@ -104,8 +85,6 @@ it("ordinary production header upsert also persists 513 exact linked headers", a
   try {
     const base = await makePayloadFixture(1);
     let previous = base.header.prevHeaderHash;
-    let completed = 0;
-    let failure: unknown;
     for (let index = 0; index < 513; index++) {
       const header = {
         ...base.header,
@@ -136,14 +115,8 @@ it("ordinary production header upsert also persists 513 exact linked headers", a
         validationErrors: [],
         updatedAt: "2026-10-02T00:00:00.000Z",
       };
-      try {
-        await store.upsertStateQueueHeader(record);
-        completed++;
-        previous = headerHash;
-      } catch (error) {
-        failure = error;
-        break;
-      }
+      await store.upsertStateQueueHeader(record);
+      previous = headerHash;
     }
     await observer.connect();
     const records = Number(
@@ -153,18 +126,8 @@ it("ordinary production header upsert also persists 513 exact linked headers", a
         )
       ).rows[0].count,
     );
-    console.log(
-      JSON.stringify({
-        family: "stateQueueHeaders",
-        completed,
-        records,
-        failure: failure instanceof Error ? failure.message : failure,
-        floorAbsent: (await store.getRetirementFloor()) === undefined,
-      }),
-    );
-    expect(records).toBe(completed);
-    expect(failure).toBeUndefined();
-    expect(completed).toBe(513);
+    expect(records).toBe(513);
+    expect(await store.getRetirementFloor()).toBeUndefined();
   } finally {
     await observer.end();
     await store.close();

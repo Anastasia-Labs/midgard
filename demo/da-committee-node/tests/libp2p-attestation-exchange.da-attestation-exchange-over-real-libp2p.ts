@@ -627,7 +627,6 @@ const runCommitteeLifecycle = async ({
         signer,
         signerIndex,
         signerValidation,
-        availabilityCommitmentAuthority,
         store,
         attestationExchange: member.exchange,
         requestTimeoutMs: REQUEST_TIMEOUT_MS,
