@@ -92,7 +92,6 @@
     "tests/field-preimage-length-raw-routing.test.ts": 0.9,
     "tests/field-preimage-length-recovery.test.ts": 3.4,
     "tests/field-preimage-publication-second-copy.test.ts": 0.8,
-    "tests/field-publication-lifecycle.test.ts": 1.3,
     "tests/forced-accepted-detection.test.ts": 1,
     "tests/forced-leaf-evidence.test.ts": 1,
     "tests/forced-order-datum-shape.test.ts": 3.8,
