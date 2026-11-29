@@ -107,25 +107,24 @@ export const buildAndSubmitCommitmentBlockAction = (
       nodeConfig.COMMIT_MAX_L2_TX_COUNT,
     );
     const worker = runCommitWorkerInThread({
-      workerOptions: {
-        workerData: {
-          nativeMpf: nativeMpfInput,
-          history,
-          data: {
-            availableConfirmedBlock: snapshot.tailCommitBase.utxo,
-            currentBlockStartTimeMs: snapshot.tailCommitBase.blockEndTimeMs,
-            forcedValidationSlotConfig: canonicalSlotConfigForLucid(lucid.api),
-            ledgerStoreLeaseOwner,
-            mempoolTxsCountSoFar: PROCESSED_UNSUBMITTED_TXS_COUNT,
-            sizeOfProcessedTxsSoFar: PROCESSED_UNSUBMITTED_TXS_SIZE,
-            stateQueueLeaseToken,
-            baseSnapshotId: snapshot.snapshotId,
-            stateQueueHasUnmergedTail:
-              snapshot.root.outRef !== snapshot.tailCommitBase.outRef,
-          },
-        } as WorkerInput, // TODO: Consider other approaches to avoid type assertion here.
-        transferList: [nativeMpfInput.port],
-      },
+      host: globals.COMMIT_WORKER,
+      input: {
+        nativeMpf: nativeMpfInput,
+        history,
+        data: {
+          availableConfirmedBlock: snapshot.tailCommitBase.utxo,
+          currentBlockStartTimeMs: snapshot.tailCommitBase.blockEndTimeMs,
+          forcedValidationSlotConfig: canonicalSlotConfigForLucid(lucid.api),
+          ledgerStoreLeaseOwner,
+          mempoolTxsCountSoFar: PROCESSED_UNSUBMITTED_TXS_COUNT,
+          sizeOfProcessedTxsSoFar: PROCESSED_UNSUBMITTED_TXS_SIZE,
+          stateQueueLeaseToken,
+          baseSnapshotId: snapshot.snapshotId,
+          stateQueueHasUnmergedTail:
+            snapshot.root.outRef !== snapshot.tailCommitBase.outRef,
+        },
+      } as WorkerInput,
+      transferList: [nativeMpfInput.port],
       takeOutput: (message: CommitWorkerMessage): WorkerOutput | undefined =>
         takeCommitWorkerOutput(globals, message, intentJournal.adopt),
       releaseLedgerLease: releaseTerminatedWorkerLedgerLease,

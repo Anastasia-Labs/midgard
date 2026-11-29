@@ -186,6 +186,7 @@ export const runNode = (
         // with this scope.
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
+            yield* Effect.promise(() => globals.COMMIT_WORKER.close());
             const owned = yield* Ref.get(globals.NATIVE_MPF_OWNER);
             if (owned !== undefined) {
               yield* Effect.promise(() => owned.close());

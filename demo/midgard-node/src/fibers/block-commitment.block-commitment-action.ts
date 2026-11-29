@@ -175,6 +175,8 @@ export const blockCommitmentFiber = (
   | IntentJournal
 > =>
   Effect.gen(function* () {
+    const globals = yield* Globals;
+    yield* Effect.sync(() => globals.COMMIT_WORKER.warm());
     yield* Effect.logInfo("🔵 Block commitment fiber started.");
     const action = blockCommitmentAction.pipe(
       Effect.withSpan("block-commitment-fiber"),

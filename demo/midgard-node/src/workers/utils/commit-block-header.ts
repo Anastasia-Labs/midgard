@@ -249,6 +249,29 @@ export type IntentRefusalHoldsNotice = {
   readonly holds: readonly UnwrittenHold[];
 };
 
+/** Messages sent from the parent node process to the warm commit worker. */
+export type CommitWorkerRequest<Input = WorkerInput> =
+  | {
+      readonly type: "run";
+      readonly jobId: number;
+      readonly input: Input;
+    }
+  | { readonly type: "shutdown" };
+
+/** Messages sent from the warm commit worker back to the parent node process. */
+export type CommitWorkerEnvelope<Notice = unknown, Output = WorkerOutput> =
+  | {
+      readonly type: "notice";
+      readonly jobId: number;
+      readonly message: Notice;
+    }
+  | {
+      readonly type: "result";
+      readonly jobId: number;
+      readonly output: Output;
+    }
+  | { readonly type: "shutdown_ack" };
+
 // Datatype to use CBOR hex of state queue UTxOs instead of `UTxO` from LE for
 // transferability.
 export type SerializedStateQueueUTxO = Omit<

@@ -4,7 +4,6 @@ import {
   LedgerSignatureVerifierUnavailableError,
 } from "@al-ft/midgard-core";
 import { Cause, Duration, Effect } from "effect";
-import { parentPort, workerData } from "worker_threads";
 
 import { LEDGER_SIGNATURE_VERIFIER_STARTUP_BOUNDS } from "../commands/listen-startup.await-ledger-signature-verifier.js";
 import {
@@ -17,7 +16,6 @@ import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
 import { FollowerWrite } from "../services/follower-write-gate.js";
 import type { IntentJournal } from "../services/intent-journal.js";
-import { FollowerL1ChainParametersLive } from "../services/l1-adapter.js";
 import {
   ContractDeploymentIdentity,
   MidgardContracts,
@@ -32,10 +30,7 @@ import { handOffUnwrittenRefusalHolds } from "./commit-block-header.hand-off-ref
 import {
   type CommitLucidFactory,
   CommitWorkerInvariantError,
-  followerCommitLucidFactory,
-  provideCommitBlockWorkerServices,
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
-import { postCommitWorkerOutput } from "./commit-block-header.post-commit-worker-output.js";
 import {
   type LocalFaultMark,
   VERIFIER_UNAVAILABLE_FAULT,
@@ -54,7 +49,7 @@ import { findWithdrawalUnclassifiable } from "./utils/mpf/withdrawal-classificat
  * failure boundary (`captureCommitWorkerFailure`) reports as a local fault
  * and the parent bounds.
  */
-const awaitCommitWorkerVerifier = (): Effect.Effect<
+export const awaitCommitWorkerVerifier = (): Effect.Effect<
   void,
   LedgerSignatureVerifierUnavailableError
 > => {
@@ -255,30 +250,3 @@ export const captureCommitWorkerFailure = <E, R>(
       } satisfies WorkerOutput),
     ),
   );
-
-if (parentPort !== null) {
-  const workerParentPort = parentPort;
-  const inputData = workerData as WorkerInput;
-
-  const notifyParent: NotifyCommitWorkerParent = (message) =>
-    Effect.sync(() => workerParentPort.postMessage(message));
-
-  // The follower Lucid's index is built from the worker's contracts, so
-  // they resolve first (their slot mapping a keyed ledger read).
-  const program = provideCommitBlockWorkerServices(
-    Effect.scoped(
-      Effect.flatMap(followerCommitLucidFactory, (commitLucidFactory) =>
-        runCommitBlockHeaderWorkerProgram(
-          inputData,
-          notifyParent,
-          commitLucidFactory,
-        ),
-      ),
-    ),
-    FollowerL1ChainParametersLive,
-  );
-
-  void Effect.runPromise(captureCommitWorkerFailure(program)).then((output) =>
-    postCommitWorkerOutput(workerParentPort, output),
-  );
-}

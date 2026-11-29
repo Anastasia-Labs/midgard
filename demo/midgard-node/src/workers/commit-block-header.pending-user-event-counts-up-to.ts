@@ -29,12 +29,34 @@ export class CommitWorkerInvariantError extends Data.TaggedError(
   readonly message: string;
 }> {}
 
-type CommitBlockWorkerServices =
+export type CommitBlockWorkerServices =
   | MidgardContracts
   | ContractDeploymentIdentity
   | Database
   | NodeConfig
   | IntentJournal;
+
+/**
+ * Composed layer for the commit worker's long-lived services (`NodeConfig`,
+ * Postgres worker pool, derived contracts, and intent journal).
+ */
+export const commitBlockWorkerServicesLayer = (
+  chainParameters: Layer.Layer<L1ChainParameters>,
+): Layer.Layer<
+  CommitBlockWorkerServices,
+  ConfigError | DatabaseInitializationError,
+  never
+> => {
+  const base = Layer.provideMerge(Database.workerLayer, NodeConfig.layer);
+  const contracts = MidgardContractServices.pipe(
+    Layer.provide(chainParameters),
+  );
+  return Layer.mergeAll(
+    base,
+    Layer.provide(contracts, base),
+    Layer.provide(IntentJournalLive, base),
+  );
+};
 
 /**
  * The commit program's services. `chainParameters` is what a derived
@@ -45,16 +67,7 @@ export const provideCommitBlockWorkerServices = <A, E>(
   effect: Effect.Effect<A, E, CommitBlockWorkerServices>,
   chainParameters: Layer.Layer<L1ChainParameters>,
 ): Effect.Effect<A, E | ConfigError | DatabaseInitializationError, never> =>
-  pipe(
-    effect,
-    // The worker journals in the node database; the node's S6 reconciles.
-    Effect.provide(IntentJournalLive),
-    Effect.provide(
-      MidgardContractServices.pipe(Layer.provide(chainParameters)),
-    ),
-    Effect.provide(Database.workerLayer),
-    Effect.provide(NodeConfig.layer),
-  );
+  pipe(effect, Effect.provide(commitBlockWorkerServicesLayer(chainParameters)));
 
 /**
  * The Lucid a commit program builds and submits with. There is no default:

@@ -3,7 +3,10 @@ import { EventEmitter } from "node:events";
 import { Deferred, Effect, Exit, Fiber, Option, Ref } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { runCommitWorkerInThread } from "../src/fibers/block-commitment.run-commit-worker-in-thread.js";
+import {
+  makeCommitWorkerHost,
+  runCommitWorkerInThread,
+} from "../src/fibers/block-commitment.run-commit-worker-in-thread.js";
 import type { SpawnWorker } from "../src/fibers/worker-lifecycle.js";
 import { Globals } from "../src/services/globals.globals.js";
 import {
@@ -30,28 +33,62 @@ const within = <A>(promise: Promise<A>, ms: number) =>
  * long native call.
  */
 const stubWorker = (options: { readonly terminateResolves: boolean }) => {
-  const emitter = new EventEmitter();
-  let finish: (code: number) => void = () => undefined;
-  const terminated = new Promise<number>((resolve) => {
-    finish = resolve;
-  });
-  const calls = { terminate: 0 };
-  const worker = {
-    on: emitter.on.bind(emitter),
-    off: emitter.off.bind(emitter),
-    terminate: () => {
-      calls.terminate += 1;
-      if (options.terminateResolves) finish(1);
-      return terminated;
-    },
+  const instances: Array<{
+    readonly emitter: EventEmitter;
+    readonly posted: unknown[];
+    readonly finishTermination: () => void;
+  }> = [];
+  const calls = { spawn: 0, terminate: 0 };
+  const spawnWorker: SpawnWorker = () => {
+    calls.spawn += 1;
+    const emitter = new EventEmitter();
+    const posted: unknown[] = [];
+    let finish: (code: number) => void = () => undefined;
+    const terminated = new Promise<number>((resolve) => {
+      finish = resolve;
+    });
+    const worker = {
+      on: emitter.on.bind(emitter),
+      once: emitter.once.bind(emitter),
+      off: emitter.off.bind(emitter),
+      ref: () => undefined,
+      unref: () => undefined,
+      postMessage: (message: unknown) => {
+        posted.push(message);
+        if (
+          typeof message === "object" &&
+          message !== null &&
+          (message as { readonly type?: unknown }).type === "shutdown" &&
+          options.terminateResolves
+        ) {
+          queueMicrotask(() => emitter.emit("exit", 0));
+        }
+      },
+      terminate: () => {
+        calls.terminate += 1;
+        if (options.terminateResolves) finish(1);
+        return terminated;
+      },
+    };
+    instances.push({
+      emitter,
+      posted,
+      finishTermination: () => finish(1),
+    });
+    return worker as unknown as ReturnType<SpawnWorker>;
   };
-  const spawnWorker: SpawnWorker = () =>
-    worker as unknown as ReturnType<SpawnWorker>;
   return {
     calls,
-    emitter,
+    instances,
+    get emitter() {
+      return instances[instances.length - 1]!.emitter;
+    },
+    get posted() {
+      return instances[instances.length - 1]!.posted;
+    },
     spawnWorker,
-    finishTermination: () => finish(1),
+    finishTermination: () =>
+      instances[instances.length - 1]!.finishTermination(),
   };
 };
 
@@ -150,18 +187,25 @@ describe("commitment worker with a termination that never completes", () => {
   ) =>
     Effect.gen(function* () {
       const globals = yield* Globals;
+      const host = makeCommitWorkerHost({
+        workerEntry: "unused",
+        workerOptions: {},
+        spawnWorker,
+      });
       return yield* withL1ControlPlane(
         globals,
         { scope: "block_commitment", maxHoldMs },
-        runCommitWorkerInThread<{ readonly done: true }, string>({
-          workerEntry: "unused",
-          workerOptions: {},
-          takeOutput: () => "committed",
+        runCommitWorkerInThread<
+          { readonly done?: true; readonly notice?: string },
+          string
+        >({
+          host,
+          input: {},
+          takeOutput: (msg) => (msg.done ? "committed" : undefined),
           releaseLedgerLease: async () => {
             releases.count += 1;
           },
           terminationWaitMs: 100,
-          spawnWorker,
         }),
       );
     });
@@ -206,7 +250,7 @@ describe("commitment worker with a termination that never completes", () => {
     expect(releases.count).toBe(1);
   });
 
-  it("fails a job whose output arrived but whose worker never stops, still withholding the lease", async () => {
+  it("fails a job whose worker crashes mid-run without confirming termination, still withholding the lease", async () => {
     const stub = stubWorker({ terminateResolves: false });
     const releases = { count: 0 };
     const exit = await within(
@@ -216,7 +260,7 @@ describe("commitment worker with a termination that never completes", () => {
             commitJob(stub.spawnWorker, releases, 5_000),
           );
           yield* Effect.sleep(20);
-          stub.emitter.emit("message", { done: true });
+          stub.emitter.emit("error", new Error("worker crash"));
           return yield* Fiber.await(job);
         }),
       ),
@@ -231,25 +275,6 @@ describe("commitment worker with a termination that never completes", () => {
       );
     }
     expect(releases.count).toBe(0);
-  });
-
-  it("a worker that stops normally releases its lease once and is terminated once", async () => {
-    const stub = stubWorker({ terminateResolves: true });
-    const releases = { count: 0 };
-    const output = await runWithGlobals(
-      Effect.gen(function* () {
-        const job = yield* Effect.fork(
-          commitJob(stub.spawnWorker, releases, 5_000),
-        );
-        yield* Effect.sleep(20);
-        stub.emitter.emit("message", { done: true });
-        stub.emitter.emit("exit", 1);
-        return yield* Fiber.join(job);
-      }),
-    );
-    expect(output).toBe("committed");
-    expect(stub.calls.terminate).toBe(1);
-    expect(releases.count).toBe(1);
   });
 });
 

@@ -52,14 +52,27 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
 vi.mock("worker_threads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("worker_threads")>()),
   Worker: class {
-    constructor(
-      _entry: URL,
-      options: {
-        readonly workerData: { data: { ledgerStoreLeaseOwner: string } };
-      },
-    ) {
-      captured.commitWorkerOwner =
-        options.workerData.data.ledgerStoreLeaseOwner;
+    on() {
+      return this;
+    }
+    once() {
+      return this;
+    }
+    off() {
+      return this;
+    }
+    ref() {}
+    unref() {}
+    terminate() {
+      return Promise.resolve(0);
+    }
+    postMessage(request: {
+      readonly type?: string;
+      readonly input?: { data: { ledgerStoreLeaseOwner: string } };
+    }) {
+      if (request.type === "run" && request.input !== undefined) {
+        captured.commitWorkerOwner = request.input.data.ledgerStoreLeaseOwner;
+      }
       throw new Error("stop at the commitment worker");
     }
   },

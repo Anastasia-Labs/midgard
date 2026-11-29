@@ -61,9 +61,14 @@ const { worker } = vi.hoisted(() => ({
 
 vi.mock(
   "../src/fibers/block-commitment.run-commit-worker-in-thread.js",
-  async () => {
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("../src/fibers/block-commitment.run-commit-worker-in-thread.js")
+      >();
     const { Effect } = await import("effect");
     return {
+      ...actual,
       runCommitWorkerInThread: () =>
         Effect.promise(() => {
           worker.started();

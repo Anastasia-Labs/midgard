@@ -9,7 +9,6 @@ import "@al-ft/midgard-sdk";
 import "@effect/sql";
 import "@lucid-evolution/lucid";
 import "effect";
-import "worker_threads";
 import "../database/index.js";
 import "../database/utils/common.js";
 import "../database/utils/ledger.js";
@@ -35,7 +34,15 @@ import "./commit-block-header.pending-user-event-counts-up-to.js";
 import "./commit-block-header.resolve-commit-base.js";
 import "./commit-block-header.commit-explicit-block-header-program.js";
 import "./commit-block-header.database-operations-program.js";
-import "./commit-block-header.run-commit-block-header-worker-program.js";
+
+import { parentPort } from "node:worker_threads";
+
+import { startProductionCommitWorker } from "./commit-block-header.warm-worker.js";
+
+if (parentPort !== null) {
+  startProductionCommitWorker(parentPort);
+}
+
 export {
   commitExplicitBlockHeaderProgram,
   type ExplicitBlockHeaderCommitOutput,
@@ -53,3 +60,7 @@ export {
   captureCommitWorkerFailure,
   runCommitBlockHeaderWorkerProgram,
 } from "./commit-block-header.run-commit-block-header-worker-program.js";
+export {
+  serveWarmCommitWorker,
+  startProductionCommitWorker,
+} from "./commit-block-header.warm-worker.js";

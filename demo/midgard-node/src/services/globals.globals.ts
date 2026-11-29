@@ -1,6 +1,10 @@
 import { TxHash } from "@lucid-evolution/lucid";
 import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
+import {
+  type CommitWorkerHost,
+  makeCommitWorkerHost,
+} from "../fibers/block-commitment.run-commit-worker-in-thread.js";
 import type { OperatorMembershipState } from "../l1-operator-set/membership.js";
 import type { PublishedOperatorSet } from "../l1-operator-set/snapshot.js";
 import {
@@ -83,6 +87,8 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
 
     // Prevents overlapping commitment workers (periodic + manual trigger).
     const COMMIT_WORKER_ACTIVE = yield* Ref.make<boolean>(false);
+    // Single warm reusable block-commitment worker thread for this node.
+    const COMMIT_WORKER: CommitWorkerHost = makeCommitWorkerHost();
 
     // Latest measured worker candidate, separate from liveness holds. Null is
     // unmeasured/idle, not evidence that the ledger has zero frame pressure.
@@ -291,6 +297,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       OPERATOR_SET,
       OPERATOR_REMOVED,
       COMMIT_WORKER_ACTIVE,
+      COMMIT_WORKER,
       COMMIT_DA_FRAME_PRESSURE,
       COMMIT_PLANNING,
       COMMIT_BUILD_ALARMS,

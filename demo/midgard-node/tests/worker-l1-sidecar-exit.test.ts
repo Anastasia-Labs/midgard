@@ -19,7 +19,7 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { runCommitWorkerInThread } from "../src/fibers/block-commitment.run-commit-worker-in-thread.js";
+import { makeCommitWorkerHost } from "../src/fibers/block-commitment.run-commit-worker-in-thread.js";
 
 const RUNS = 5;
 const MAGIC = 42;
@@ -43,7 +43,7 @@ const workerDataFor = async (worker: "commit" | "settlement", ends: RunEnd) => {
     ends,
     compiled: compiled(
       worker === "commit"
-        ? "commit-block-header.post-commit-worker-output.js"
+        ? "commit-block-header.warm-worker.js"
         : "settlement.run-settlement-worker.js",
     ),
     node: {
@@ -92,22 +92,41 @@ const defunctChildrenSince = async (
 describe.each<RunEnd>(["after-ready", "at-once"])(
   "a worker run that ends %s",
   (ends) => {
-    it("leaves no defunct sidecar when the commit worker's parent terminates it on its output", async () => {
+    it("reuses one warm commit worker across runs and leaves no defunct sidecar on shutdown", async () => {
       const workerData = await workerDataFor("commit", ends);
       const before = children();
-      for (let run = 0; run < RUNS; run += 1) {
-        const output = await Effect.runPromise(
-          runCommitWorkerInThread<{ readonly type: string }, string>({
-            workerEntry: WORKER,
-            // The compiled modules resolve their imports as production
-            // does, not through Vitest's source condition.
-            workerOptions: { workerData, execArgv: [] },
-            takeOutput: (message) => message.type,
-            releaseLedgerLease: () => Promise.resolve(),
-          }),
-        );
-        expect(output).toBe("NothingToCommitOutput");
+      const host = makeCommitWorkerHost({
+        workerEntry: WORKER,
+        // The compiled modules resolve their imports as production
+        // does, not through Vitest's source condition.
+        workerOptions: { workerData, execArgv: [] },
+      });
+      try {
+        for (let run = 0; run < RUNS; run += 1) {
+          const output = await Effect.runPromise(
+            host.run<{ readonly type: string }, string>({
+              input: { run },
+              takeOutput: (message) => message.type,
+              releaseLedgerLease: () => Promise.resolve(),
+            }),
+          );
+          expect(output).toBe("NothingToCommitOutput");
+        }
+      } finally {
+        await host.close();
       }
+      expect(await defunctChildrenSince(before)).toStrictEqual([]);
+    });
+
+    it("leaves no defunct sidecar when a warmed commit worker shuts down immediately without running a job", async () => {
+      const workerData = await workerDataFor("commit", ends);
+      const before = children();
+      const host = makeCommitWorkerHost({
+        workerEntry: WORKER,
+        workerOptions: { workerData, execArgv: [] },
+      });
+      host.warm();
+      await host.close();
       expect(await defunctChildrenSince(before)).toStrictEqual([]);
     });
 
