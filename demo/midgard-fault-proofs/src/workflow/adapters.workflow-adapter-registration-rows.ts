@@ -26,7 +26,7 @@ const missingRows: {
     existingSurface: [
       "prepare-double-spend.ts",
       "submit-init.ts",
-      "double-spend/submit-step-01.ts..double-spend/submit-step-04.ts",
+      "double-spend/submit-step-01.ts..double-spend/submit-step-04.*.ts",
       "remove-fraudulent-block.ts",
       "workflow/raw-l1-family-derivation.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.doubleSpend",
@@ -39,7 +39,7 @@ const missingRows: {
       "workflow/ledger-absence-artifact.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.nonExistentInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.nonExistentInput",
-      "non-existent-input/submit-step-01.ts..non-existent-input/submit-step-04.ts",
+      "non-existent-input/submit-step-01.ts..non-existent-input/submit-step-04.*.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
@@ -61,7 +61,7 @@ const missingRows: {
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.invalidRange",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.invalidRange",
       "submit-init.ts",
-      "submit-invalid-range-step-01.ts..submit-invalid-range-step-02.ts",
+      "submit-invalid-range-step-0{1,2}.*.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
@@ -78,7 +78,7 @@ const missingRows: {
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.zeroInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.zeroInput",
       "submit-init.ts",
-      "submit-zero-input-step-01.ts..submit-zero-input-step-02.ts",
+      "submit-zero-input-step-0{1,2}.*.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
