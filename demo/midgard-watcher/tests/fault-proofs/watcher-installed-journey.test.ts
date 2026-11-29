@@ -17,7 +17,6 @@ import {
   coreToTxOutput,
   Data,
   generateEmulatorAccount,
-  Kupmios,
   type Provider,
   toUnit,
 } from "@lucid-evolution/lucid";
@@ -228,8 +227,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
         },
       }),
     );
-    const kupo = await listener();
-    const ogmios = await listener();
     const operations = await listener();
     await closeServer(operations.server);
     cleanup.pop();
@@ -246,14 +243,10 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     }
     const native = await stage("native chain fixture", () =>
       createSyntheticUserEventOriginFixture({
-        queryEndpoints: {
-          kupo: `http://127.0.0.1:${kupo.port}`,
-          ogmios: `http://127.0.0.1:${ogmios.port}`,
-        },
         nativeTipBaseDepth: 40,
         blockSlotInterval: 20,
         nativeTipMode: "controlled",
-        // The defaults are the emulator's parameters below.
+        // The defaults are the emulator's protocol parameters.
         nodeProtocolParameters: {},
         published: {
           deployment: configuration.nativeDeployment,
@@ -271,22 +264,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
             .map(({ txHash }) => ({
               transactionCbor: recorder.signedCbors.get(txHash)!,
             })),
-        },
-        protocolParameters: {
-          minFeeCoefficient: 44,
-          minFeeConstant: { ada: { lovelace: 155381 } },
-          scriptExecutionPrices: { memory: "577/10000", cpu: "721/10000000" },
-          minUtxoDepositCoefficient: 4310,
-          collateralPercentage: 150,
-          maxCollateralInputs: 3,
-          maxTransactionSize: { bytes: 16384 },
-          maxValueSize: { bytes: 5000 },
-          maxExecutionUnitsPerTransaction: {
-            memory: 16_500_000,
-            cpu: 10_000_000_000,
-          },
-          minFeeReferenceScripts: { base: 15, range: 25_600, multiplier: 1.2 },
-          maxReferenceScriptsSizePerTransaction: { bytes: 204_800 },
         },
       }),
     );
@@ -311,33 +288,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     chain.start({ intervalMs: 20_000, blocksPerTick: 1 });
     const provider = deployment.emulator;
     transport.provider = provider;
-    vi.spyOn(Kupmios.prototype, "getProtocolParameters").mockImplementation(
-      () => provider.getProtocolParameters(),
-    );
-    vi.spyOn(Kupmios.prototype, "getUtxos").mockImplementation((address) =>
-      provider.getUtxos(address),
-    );
-    vi.spyOn(Kupmios.prototype, "getUtxosWithUnit").mockImplementation(
-      (address, unit) => provider.getUtxosWithUnit(address, unit),
-    );
-    vi.spyOn(Kupmios.prototype, "getUtxosByOutRef").mockImplementation(
-      (outRefs) => provider.getUtxosByOutRef(outRefs),
-    );
-    vi.spyOn(Kupmios.prototype, "getUtxoByUnit").mockImplementation((unit) =>
-      provider.getUtxoByUnit(unit),
-    );
-    vi.spyOn(Kupmios.prototype, "getDelegation").mockImplementation((address) =>
-      provider.getDelegation(address),
-    );
-    vi.spyOn(Kupmios.prototype, "getRewardAccount").mockImplementation(
-      (address) => provider.getRewardAccount(address),
-    );
-    vi.spyOn(Kupmios.prototype, "submitTx").mockImplementation((cbor) =>
-      provider.submitTx(cbor),
-    );
-    vi.spyOn(Kupmios.prototype, "awaitTx").mockImplementation((hash) =>
-      provider.awaitTx(hash),
-    );
     // The follower provider's node queries and submissions reach the
     // emulator; the synthetic native transport only serves chain-sync.
     vi.spyOn(

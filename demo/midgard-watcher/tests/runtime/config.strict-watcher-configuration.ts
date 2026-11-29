@@ -219,18 +219,6 @@ describe("strict watcher configuration", () => {
     },
   );
 
-  it("refuses the deleted rollback policy keys under finality", () => {
-    const input = validConfig();
-    Object.assign(input.l1.finality, {
-      rollback: {
-        beforeFinality: "rewind",
-        afterFinality: "quarantine",
-        maxDepth: 15,
-      },
-    });
-    rejected(() => parseWatcherConfig(input), "unknown_field", "$.l1.finality");
-  });
-
   it("requires deadlines to cover their corresponding request timeout", () => {
     const da = validConfig();
     da.da.requestTimeoutMs = 10_001;
@@ -413,21 +401,16 @@ describe("strict watcher configuration", () => {
     );
   });
 
-  it("rejects a configurable action depth while preserving the release finality policy", () => {
-    const input = validConfig();
-    const finality = parseWatcherConfig(input).l1.finality;
-    Object.assign(input.l1.finality, { actionDepth: 1 });
-    rejected(() => parseWatcherConfig(input), "unknown_field", "$.l1.finality");
-    expect(finality.depth).toBe(input.l1.finality.depth);
-    expect(finality).not.toHaveProperty("actionDepth");
-  });
-
   it("rejects unknown fields at every trust boundary", () => {
     const cases: ReadonlyArray<
       readonly [string, (input: ReturnType<typeof validConfig>) => void]
     > = [
       ["root", (input) => Object.assign(input, { compatibility: true })],
       ["L1", (input) => Object.assign(input.l1, { fallback: true })],
+      [
+        "finality",
+        (input) => Object.assign(input.l1.finality, { actionDepth: 1 }),
+      ],
       [
         "chain sync",
         (input) =>

@@ -222,33 +222,7 @@ export type SyntheticUserEventBlock = Readonly<{
 
 export type Creating = Readonly<{
   txHash: string;
-  transactionCbor: string;
   creatingPoint: Point;
-  predecessorPoint: Point;
-  creatingTransactionIndex: number;
-  inputOutRefs: readonly string[];
-  outputs: readonly CreatingOutput[];
-}>;
-
-export type CreatingOutput = Readonly<{
-  transaction_index: number;
-  transaction_id: string;
-  output_index: number;
-  address: string;
-  value: Readonly<{ coins: string; assets: Readonly<Record<string, string>> }>;
-  datum_hash: string | null;
-  datum_type?: "hash" | "inline";
-  script_hash: string | null;
-  created_at: Readonly<{ slot_no: number; header_hash: string }>;
-  datum: string | null;
-  script: Readonly<{ language: string; script: string }> | null;
-}>;
-
-export type Consumption = Readonly<{
-  transaction_id: string;
-  input_index: number;
-  slot_no: number;
-  header_hash: string;
 }>;
 
 // Keep only primitive data after indexing; CML child getters allocate independent
