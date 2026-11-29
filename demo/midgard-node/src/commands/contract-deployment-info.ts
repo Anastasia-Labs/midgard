@@ -8,13 +8,6 @@
  * corresponding script hash/policy id, and any matching reference-script UTxO
  * currently published in the dedicated reference-script wallet.
  */
-import "@al-ft/midgard-core/retention-window";
-import "../deployable-scripts.js";
-import "../e2e/run-state.js";
-import "../services/index.js";
-import "../transactions/initialization.js";
-import "./contract-deployment-info.build-contract-deployment-info-from-contracts.js";
-import "./contract-deployment-info.build-live-deployment-manifest-program.js";
 
 export {
   buildContractDeploymentInfoFromContracts,

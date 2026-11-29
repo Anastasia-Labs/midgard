@@ -1,6 +1,3 @@
-import "./command-utils.js";
-import "./transfer-build-core.make-static-midgard-provider.js";
-import "./transfer-build-core.build-terminal-drain-tx.js";
 export {
   buildTerminalDrainTx,
   buildTransferTx,

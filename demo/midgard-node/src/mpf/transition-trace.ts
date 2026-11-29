@@ -3,19 +3,6 @@
  * native production-root probe.
  */
 
-import "../services/mpf-native-owner/index.js";
-import "../workers/utils/mpf/phas.js";
-import "../workers/utils/mpf-root-pool.js";
-import "./engine-config.js";
-import "./errors.js";
-import "./store.js";
-import "./trace-events.js";
-import "./transition-cbor.js";
-import "./transition-trace.apply-trace-ledger-ops-to-mpf.js";
-import "./transition-trace.validate-transition-trace-source-events.js";
-import "./transition-trace.build-transition-trace-result.js";
-import "./transition-trace.build-native-transition-trace-result.js";
-import "./transition-trace.build-native-root-probe.js";
 export {
   applyTraceLedgerOpsToMpf,
   buildTransactionsSourceRoot,

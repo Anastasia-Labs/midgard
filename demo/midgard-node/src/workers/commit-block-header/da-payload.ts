@@ -1,10 +1,2 @@
-import "@al-ft/midgard-core/cek-proof";
-import "../../da/hardening-config.js";
-import "../../database/index.js";
-import "../../mpf/index.js";
-import "./transition-roots.js";
-import "./da-payload.compute-da-payload-roots.js";
-import "./da-payload.verify-payload-commitments.js";
-import "./da-payload.build-da-payload-insert.js";
 export { buildDaPayloadInsert } from "./da-payload.build-da-payload-insert.js";
 export { computeDaPayloadRoots } from "./da-payload.compute-da-payload-roots.js";

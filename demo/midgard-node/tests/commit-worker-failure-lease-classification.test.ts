@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * Journal-before-submit ordering is observed by running the real commit
  * submission programs. Only the collaborators that would need L1, a live
  * wallet, or a full ledger are replaced; the sequencing under test is the
- * production one in `src/workers/commit-block-header/submission.ts`.
+ * production one in `src/workers/commit-block-header/submission.submit-*.ts`.
  */
 const submissionTrace = vi.hoisted(() => ({
   calls: [] as string[],

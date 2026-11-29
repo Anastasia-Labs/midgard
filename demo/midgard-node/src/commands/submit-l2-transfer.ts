@@ -6,14 +6,6 @@
  * `/submit` endpoint.
  */
 
-import "../services/index.js";
-import "../sleep.js";
-import "./command-utils.js";
-import "./transfer-build-core.js";
-import "./submit-l2-transfer.compare-assets-by-coverage.js";
-import "./submit-l2-transfer.submit-native-transfer-tx.js";
-import "./submit-l2-transfer.prepare-l2-terminal-drain-program.js";
-import "./submit-l2-transfer.submission-journal.js";
 export {
   FANOUT_NATIVE_TRANSFER_SUBMIT_RETRY_POLICY,
   fetchNodeUtxos,

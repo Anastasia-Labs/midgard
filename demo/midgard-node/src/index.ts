@@ -1,29 +1,5 @@
 #!/usr/bin/env node
 
-import "../package.json" with { type: "json" };
-import "./commands/address-from-seed.js";
-import "./commands/audit-blocks-immutable.js";
-import "./commands/availability-challenge.js";
-import "./commands/cli-runtime.js";
-import "./commands/da-bond.js";
-import "./commands/deployment-run-state.js";
-import "./commands/l1-provider-preflight.js";
-import "./commands/l1-utxos.js";
-import "./commands/listen.js";
-import "./commands/mpf-audit.js";
-import "./commands/mpf-replay.make-seeded-adversarial-mpf-corpus-block.js";
-import "./commands/prepare-hub-oracle-nonce.js";
-import "./commands/reconcile.js";
-import "./commands/retention-check.js";
-import "./commands/state-reconciliation.js";
-import "./commands/submit-l2-transfer.js";
-import "./commands/withdrawal-status.js";
-import "./da/libp2p-runtime-manifest.js";
-import "./e2e/env.js";
-import "./runtime-env.js";
-import "./transactions/da-attestation.js";
-import "./transactions/reference-script-sweep.reference-script-fee.js";
-import "./transactions/reference-script-sweep.sweep-retired-reference-scripts-program.js";
 import "./index.registration.js";
 import "./index.registration-2.js";
 import "./index.registration-3.js";

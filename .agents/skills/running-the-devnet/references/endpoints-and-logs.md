@@ -25,7 +25,7 @@ Sources:
   (`HEALTH_ENDPOINT`, `PIPELINE_STATUS_ENDPOINT`) and
   `demo/midgard-node/src/commands/readiness.ts` (`READINESS_ENDPOINT`); port
   defaults in `demo/midgard-node/src/services/config.ts`; the metrics server in
-  `demo/midgard-node/src/commands/listen.ts`, which logs
+  `demo/midgard-node/src/commands/listen.run-node.ts`, which logs
   `Prometheus metrics available at http://0.0.0.0:<port>/metrics`.
 - DA committee: `demo/da-committee-node/src/api/server.ts`; port default in
   `demo/da-committee-node/src/config.ts`.

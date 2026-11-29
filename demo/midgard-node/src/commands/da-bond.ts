@@ -15,16 +15,6 @@
  * reference scripts and the DA params governor.
  */
 
-import "../transactions/utils.js";
-import "./address-from-seed.js";
-import "./availability-challenge-deployment.js";
-import "./contract-deployment-info.js";
-import "./da-bond-files.js";
-import "./l1-command-access.js";
-import "./da-bond.da-bond-context.js";
-import "./da-bond.refusal-message.js";
-import "./da-bond.da-bond-withdraw-build-command.js";
-import "./da-bond.load-da-bond-context.js";
 export {
   daBondAfterSubmitError,
   daBondChainSubmit,
