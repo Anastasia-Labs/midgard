@@ -1,7 +1,7 @@
 import { disposableDatabaseName } from "@al-ft/midgard-test-support/database-identity";
 import { describe, expect, it } from "vitest";
 
-describe("contributor fixtures", () => {
+describe("disposableDatabaseName", () => {
   it.each([
     "midgard",
     "production",
