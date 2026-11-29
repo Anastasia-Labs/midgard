@@ -26,6 +26,7 @@ import {
   DEMO,
   deploymentProfileInputs,
   indexAikenModules,
+  isInput,
   matchesAny,
   workspacePackages,
 } from "./derive.mjs";
@@ -45,6 +46,7 @@ const FIXED_INPUTS = [
   ".github/actions/demo-setup/",
   // The decision itself.
   "scripts/ci/traced-refusal-inputs.mjs",
+  "scripts/ci/pull-request-decision.mjs",
   "scripts/preflight/registry.traced-refusals.mjs",
   "scripts/preflight/derive.mjs",
   // The check: the runner, its plan, the traced-blueprint builder, every pin
@@ -64,11 +66,6 @@ const FIXED_INPUTS = [
   `${DEMO}/patches/`,
   `${DEMO}/vendor/`,
 ];
-
-export const isInput = (inputs, path) =>
-  inputs.some((input) =>
-    input.endsWith("/") ? path.startsWith(input) : path === input,
-  );
 
 /**
  * Every path whose change can move a traced refusal: the fixed inputs, the
