@@ -3,12 +3,12 @@
  * vectors — one source of truth, driven from two sides.
  *
  * The generator (`scripts/generate-ledger-output-proof-replay-goldens.mjs`)
- * drives these rows through the built `dist/` twins to emit the JSON fixture
- * and rebind the named constants of
- * `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak`; the vitest
- * suites (`tests/ledger-output-proof-empty-span.test.ts` and
- * `tests/ledger-output-proof-split-span.test.ts`) drive the same rows through
- * `src/` and check the result against the checked-in fixture. The Aiken tests
+ * drives these rows through the built `dist/` twins to rebind the named
+ * constants of `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak`;
+ * the vitest suites (`tests/ledger-output-proof-empty-span.test.ts`,
+ * `tests/ledger-output-proof-split-span.test.ts` and
+ * `tests/ledger-output-proof-long-asset-names.test.ts`) drive the same rows
+ * through `src/` and check each row's claims. The Aiken tests
  * replay each row's witness list through the typed and split on-chain steps to
  * the same terminal control, feeding the step planner's scalar claims to the
  * scalar attestation and the split stage yields on the way.
@@ -422,7 +422,6 @@ export const ledgerOutputProofReplayVector = (row, family, twins) => {
       trace.terminal,
     ),
     witnessesCborHex: witnessesCbor.toString("hex"),
-    witnessesHash: hash(witnessesCbor).toString("hex"),
     terminalHash: hash(terminal).toString("hex"),
     plannerClaimsCborHex: twins.plutusDataToCborHex(
       plannerScalarClaims(twins, trace),

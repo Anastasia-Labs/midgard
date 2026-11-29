@@ -1,5 +1,3 @@
-import "./validation-machine.semantic-resolver-definitions.js";
-
 import { deriveMidgardTxFieldPreimages } from "@al-ft/midgard-core";
 import { decodeSingleCbor } from "@al-ft/midgard-core/codec";
 import { describe, expect, it } from "vitest";

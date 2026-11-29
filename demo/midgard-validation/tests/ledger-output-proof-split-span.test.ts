@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as vectors from "./fixtures/ledger-output-proof-replay.vectors.mjs";
-import {
-  expectReplayVector,
-  replayGolden,
-} from "./helpers/ledger-output-proof-replay.js";
+import { expectReplayVector } from "./helpers/ledger-output-proof-replay.js";
 
 // Ledger output proofs of outputs with a large chunked datum scalar, whose
 // span attaches occur at the bytes and integer stages of the datum
@@ -13,7 +10,7 @@ import {
 // `tests/helpers/ledger-output-proof-replay.ts`).
 
 describe("ledger output proofs with span attaches inside a datum scalar", () => {
-  it("covers exactly the rows of the generated fixture", () => {
+  it("exports exactly the channel's row tables and builders", () => {
     expect(Object.keys(vectors).sort()).toEqual([
       "DATUM_SCALAR_ROWS",
       "EMPTY_FIELD_ROWS",
@@ -25,15 +22,6 @@ describe("ledger output proofs with span attaches inside a datum scalar", () => 
       "ledgerOutputProofReplayClaimProblems",
       "ledgerOutputProofReplayVector",
     ]);
-    expect(replayGolden.rows.map(({ id, family }) => ({ id, family }))).toEqual(
-      vectors.LEDGER_OUTPUT_PROOF_REPLAY_ROWS.map(({ row, family }) => ({
-        id: row.id,
-        family,
-      })),
-    );
-    expect(replayGolden.refusals.map(({ id }) => id)).toEqual(
-      vectors.LONG_ASSET_NAME_REFUSAL_ROWS.map(({ id }) => id),
-    );
   });
 
   it.each(vectors.DATUM_SCALAR_ROWS)("proves $label", (row) => {

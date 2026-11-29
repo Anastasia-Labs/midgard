@@ -1,11 +1,7 @@
-/** BLS expression fixtures shared by the BLS differential and depth tests. */
+/** BLS expression fixtures shared by the depth tests. */
 import { hashMidgardCekBlsExpressionNode } from "@al-ft/midgard-core";
 
-import {
-  evaluateMidgardCekDirectBuiltin,
-  type MidgardCekBlsExpressionWitness,
-  type MidgardCekDirectValueWitness,
-} from "../src/cek-builtin.js";
+import { type MidgardCekBlsExpressionWitness } from "../src/cek-builtin.js";
 import {
   hashMidgardCekConstantWitness,
   type MidgardCekConstantWitness,
@@ -25,25 +21,6 @@ export const G2: MidgardCekConstantWitness = {
     "hex",
   ),
 };
-
-/** `a + b` through the pinned reference evaluator (54 = G1 add, 61 = G2 add). */
-const add = (
-  tag: bigint,
-  a: MidgardCekConstantWitness,
-  b: MidgardCekConstantWitness,
-): MidgardCekConstantWitness => {
-  const sum = evaluateMidgardCekDirectBuiltin(tag, [
-    { kind: "constant", witness: a },
-    { kind: "constant", witness: b },
-  ] satisfies MidgardCekDirectValueWitness[]);
-  if (sum.kind !== "success" || sum.result.kind !== "constant") {
-    throw new Error("fixture point addition failed");
-  }
-  return sum.result.witness;
-};
-
-export const G1_POINTS = [G1, add(54n, G1, G1)];
-export const G2_POINTS = [G2, add(61n, G2, G2)];
 
 export const leafRoot = (
   leaf: Extract<MidgardCekBlsExpressionWitness, { kind: "millerLoop" }>,

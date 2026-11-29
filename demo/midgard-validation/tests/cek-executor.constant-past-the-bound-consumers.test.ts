@@ -1,25 +1,16 @@
 import { createHash } from "node:crypto";
 
-import { encodeCbor } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
 import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import { stageMidgardCekStagedBuiltinMaterial } from "../src/cek-staged-builtin.material.js";
-import { evaluateMidgardCekScript } from "../src/phase-b/cek-evaluation.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI, DataList, DataMap, DataPair } from "../src/uplc-data.js";
-import { ErrorUPLC, UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
+import { ErrorUPLC, type UPLCTerm } from "../src/uplc-term.js";
 import { forced } from "./cek-executor.semantic-presentation.shapes.js";
-import {
-  app,
-  data,
-  discard,
-  ifThenElse,
-  lam,
-  MIDGARD_CEK_TX_BUDGET,
-} from "./helpers/cek-uplc-terms.js";
+import { run } from "./helpers/cek-staged-route-terms.js";
+import { app, data, ifThenElse } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -49,25 +40,6 @@ const LONG_INTEGER = 2n ** BigInt(8 * LONG - 1) + 5n;
 
 /** `LONG / 3` three-byte characters. */
 const LONG_TEXT = "€".repeat(LONG / 3);
-
-const run = (body: UPLCTerm, mode: "proof" | "verdict") =>
-  evaluateMidgardCekScript(
-    {
-      scriptBytes: encodeCbor(
-        Buffer.from(
-          encodeMidgardCekCardanoFlatProgram(
-            new UPLCProgram([1, 1, 0], lam(discard(body))),
-          ),
-        ),
-      ),
-      scriptLanguage: "PlutusV3",
-      contextCbor: Buffer.from("d87980", "hex"),
-      executionIndex: 0n,
-      maxSteps: 10_000,
-      executionBudget: MIDGARD_CEK_TX_BUDGET,
-    },
-    mode,
-  );
 
 const call = (builtin: UPLCTerm, ...args: readonly UPLCTerm[]): UPLCTerm =>
   app(builtin, ...args);

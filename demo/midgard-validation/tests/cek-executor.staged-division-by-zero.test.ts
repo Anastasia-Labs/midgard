@@ -1,5 +1,3 @@
-import { PLUTUS_V3_CANONICAL_COST_MODEL_VIEW } from "@al-ft/midgard-core";
-import * as UPLC from "@lucid-evolution/uplc";
 import { describe, expect, it } from "vitest";
 
 import type { MidgardCekDirectValueWitness } from "../src/cek-builtin.argument-kinds.js";
@@ -18,21 +16,15 @@ import type { MidgardCekCoreStepWitness } from "../src/cek-machine.js";
 import { errorSuccessor } from "../src/cek-machine.midgard-cek-builtin-argument-count.js";
 import { MidgardCekErrorCodes } from "../src/cek-machine.midgard-cek-core-step-witness.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
-import type { MidgardUplcEvalProgram } from "../src/plutus-script-evaluator.js";
 import { UPLCConst } from "../src/uplc-constant.js";
-import { type Builtin, UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
+import type { Builtin } from "../src/uplc-term.js";
+import { evaluatorCharge } from "./helpers/cek-staged-failure-charge.js";
 import {
   builtinState,
   integerOperand,
   presented,
 } from "./helpers/cek-staged-failure-steps.js";
-import {
-  app,
-  discard,
-  lam,
-  MIDGARD_CEK_TX_BUDGET,
-} from "./helpers/cek-uplc-terms.js";
+import { app } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -125,43 +117,6 @@ const stagedWitness = (
 });
 
 const UNCHARGED: MidgardCekBuiltinBudget = { cpu: 0n, memory: 0n };
-
-const CONTEXT = Buffer.from("d87980", "hex");
-
-/** The PV11 evaluator's start-up charge, spent before the first step. */
-const STARTUP = { cpu: 100n, memory: 100n };
-
-/**
- * What the pinned PV11 evaluator charges the failing builtin of `body`. It
- * charges machine steps in batches, so a run that fails within its first
- * batch has spent only the start-up charge and the builtin's charge.
- */
-const evaluatorCharge = (body: UPLCTerm): MidgardCekBuiltinBudget => {
-  const evaluate = UPLC.eval_program_raw as MidgardUplcEvalProgram;
-  const result = evaluate(
-    Buffer.from(
-      encodeMidgardCekCardanoFlatProgram(
-        new UPLCProgram([1, 1, 0], lam(discard(body))),
-      ),
-    ),
-    [CONTEXT],
-    3,
-    11,
-    BigInt64Array.from(PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.map(BigInt)),
-    MIDGARD_CEK_TX_BUDGET.cpu,
-    MIDGARD_CEK_TX_BUDGET.memory,
-    false,
-  );
-  try {
-    expect(result.ok).toBe(false);
-    return {
-      cpu: BigInt(result.cpu) - STARTUP.cpu,
-      memory: BigInt(result.mem) - STARTUP.memory,
-    };
-  } finally {
-    result.free();
-  }
-};
 
 describe("a division by zero has one provable result", () => {
   it.each(ROWS)("%s", (_, tag, function_, value, arm, charged) => {

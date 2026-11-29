@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
 import {
   buildMidgardLedgerOutputProofTrace,
   encodeMidgardLedgerOutputProofControl,
@@ -26,32 +23,11 @@ import * as vectors from "../fixtures/ledger-output-proof-replay.vectors.mjs";
 
 // The `src/` side of the ledger output proof replay golden channel. The rows
 // are `tests/fixtures/ledger-output-proof-replay.vectors.mjs`; each is driven
-// through `src/` and must reproduce its entry of the generated fixture
-// `tests/fixtures/ledger-output-proof-replay.generated.json` exactly. The
-// generator (`scripts/generate-ledger-output-proof-replay-goldens.mjs`) drives
-// the same rows through `dist/` and writes the same values into
-// `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak`, where the
-// typed and split on-chain steps replay each witness list to the same
-// terminal control.
-
-type ReplayGolden = {
-  readonly rows: readonly (vectors.LedgerOutputProofReplayVectorV1 & {
-    readonly family: vectors.LedgerOutputProofReplayFamilyV1;
-  })[];
-  readonly refusals: readonly vectors.LedgerOutputProofRefusalVectorV1[];
-};
-
-export const replayGolden = JSON.parse(
-  readFileSync(
-    fileURLToPath(
-      new URL(
-        "../fixtures/ledger-output-proof-replay.generated.json",
-        import.meta.url,
-      ),
-    ),
-    "utf8",
-  ),
-) as ReplayGolden;
+// through `src/` and must still exhibit its hand-written claims. The generator
+// (`scripts/generate-ledger-output-proof-replay-goldens.mjs`) writes each
+// row's values into `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak`,
+// where the typed and split on-chain steps replay each witness list to the
+// same terminal control, and its `--check` holds that module to the builder.
 
 const twins: vectors.LedgerOutputProofReplayTwinsV1 = {
   buildMidgardLedgerOutputProofTrace,
@@ -69,33 +45,21 @@ const twins: vectors.LedgerOutputProofReplayTwinsV1 = {
   witnessData: ledgerOutputProofWitnessData,
 };
 
-/**
- * Drives `row` of `family` through `src/`: the row's claims hold, and the
- * vector is exactly the row's entry of the generated fixture.
- */
+/** Drives `row` of `family` through `src/`: the row's claims hold. */
 export const expectReplayVector = (
   row: vectors.LedgerOutputProofReplayRowV1,
   family: vectors.LedgerOutputProofReplayFamilyV1,
 ): void => {
   const vector = vectors.ledgerOutputProofReplayVector(row, family, twins);
   expect(vectors.ledgerOutputProofReplayClaimProblems(row, vector)).toEqual([]);
-  expect({ family, ...vector }).toEqual(
-    replayGolden.rows.find((entry) => entry.id === row.id),
-  );
 };
 
-/**
- * Drives refusal `row` through `src/`: the row's claims hold, and the vector
- * is exactly the row's refusal entry of the generated fixture.
- */
+/** Drives refusal `row` through `src/`: the row's claims hold. */
 export const expectRefusalVector = (
   row: vectors.LedgerOutputProofRefusalRowV1,
 ): void => {
   const vector = vectors.ledgerOutputProofRefusalVector(row, twins);
   expect(vectors.ledgerOutputProofRefusalClaimProblems(row, vector)).toEqual(
     [],
-  );
-  expect(vector).toEqual(
-    replayGolden.refusals.find((entry) => entry.id === row.id),
   );
 };

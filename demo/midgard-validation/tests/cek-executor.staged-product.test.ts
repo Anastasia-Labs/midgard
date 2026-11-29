@@ -1,9 +1,4 @@
-import {
-  encodeCbor,
-  hashMidgardCekValueNode,
-  PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
-} from "@al-ft/midgard-core";
-import * as UPLC from "@lucid-evolution/uplc";
+import { hashMidgardCekValueNode } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
 import { builtinValueToDirectWitness } from "../src/cek-builtin.evaluate-direct-builtin.js";
@@ -15,17 +10,10 @@ import {
   verifyMidgardCekDirectBuiltinFailure,
 } from "../src/cek-builtin.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
-import { evaluateMidgardCekScript } from "../src/phase-b/cek-evaluation.js";
-import type { MidgardUplcEvalProgram } from "../src/plutus-script-evaluator.js";
 import { UPLCConst } from "../src/uplc-constant.js";
-import { type Builtin, UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
-import {
-  app,
-  discard,
-  lam,
-  MIDGARD_CEK_TX_BUDGET,
-} from "./helpers/cek-uplc-terms.js";
+import type { Builtin, UPLCTerm } from "../src/uplc-term.js";
+import { evaluatorCharge } from "./helpers/cek-staged-failure-charge.js";
+import { call, int, run, wide } from "./helpers/cek-staged-route-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -33,59 +21,6 @@ import { builtin } from "./helpers/uplc-builtins.js";
  * carriage bound. The proof-mode run reaches the PV11 evaluator's verdict and
  * budget, including the budget a division by zero spends before it fails.
  */
-
-const CONTEXT = Buffer.from("d87980", "hex");
-
-const int = (value: bigint): UPLCTerm => UPLCConst.int(value);
-const call = (builtin: Builtin, ...args: readonly UPLCTerm[]): UPLCTerm =>
-  app(builtin as never, ...args);
-
-/** An integer of `size` magnitude bytes. */
-const wide = (size: number, low = 0n): bigint =>
-  (1n << BigInt(8 * size - 1)) + low;
-
-const flat = (body: UPLCTerm): Buffer =>
-  Buffer.from(
-    encodeMidgardCekCardanoFlatProgram(
-      new UPLCProgram([1, 1, 0], lam(discard(body))),
-    ),
-  );
-
-const run = (body: UPLCTerm, mode: "proof" | "verdict") =>
-  evaluateMidgardCekScript(
-    {
-      scriptBytes: encodeCbor(flat(body)),
-      scriptLanguage: "PlutusV3",
-      contextCbor: CONTEXT,
-      executionIndex: 0n,
-      maxSteps: 10_000,
-      executionBudget: MIDGARD_CEK_TX_BUDGET,
-    },
-    mode,
-  );
-
-/** The budget the pinned PV11 evaluator spends on `body`, failing or not. */
-const spent = (body: UPLCTerm) => {
-  const evaluate = UPLC.eval_program_raw as MidgardUplcEvalProgram;
-  const result = evaluate(
-    flat(body),
-    [CONTEXT],
-    3,
-    11,
-    BigInt64Array.from(PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.map(BigInt)),
-    MIDGARD_CEK_TX_BUDGET.cpu,
-    MIDGARD_CEK_TX_BUDGET.memory,
-    false,
-  );
-  try {
-    return { ok: result.ok, cpu: result.cpu, memory: result.mem };
-  } finally {
-    result.free();
-  }
-};
-
-/** The PV11 evaluator's start-up charge, spent before the first step. */
-const STARTUP = { cpu: 100n, memory: 100n };
 
 /**
  * The charge of the failing builtin step in the proof run. The PV11 evaluator
@@ -102,15 +37,6 @@ const failureCharge = (body: UPLCTerm) => {
   return {
     cpu: BigInt(step!.post.cpu) - BigInt(step!.pre.cpu),
     memory: BigInt(step!.post.memory) - BigInt(step!.pre.memory),
-  };
-};
-
-const evaluatorCharge = (body: UPLCTerm) => {
-  const wasm = spent(body);
-  expect(wasm.ok).toBe(false);
-  return {
-    cpu: BigInt(wasm.cpu) - STARTUP.cpu,
-    memory: BigInt(wasm.memory) - STARTUP.memory,
   };
 };
 
@@ -256,7 +182,9 @@ describe("division by zero", () => {
     (_, builtin, dividend) => {
       const body = call(builtin, int(dividend), int(0n));
       expect(run(body, "verdict").result.kind).toBe("script_invalid");
-      expect(failureCharge(body)).toEqual(evaluatorCharge(body));
+      const charge = failureCharge(body);
+      expect(charge.cpu).toBeGreaterThan(0n);
+      expect(charge).toEqual(evaluatorCharge(body));
     },
   );
 });

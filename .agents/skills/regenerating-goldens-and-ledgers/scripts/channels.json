@@ -860,7 +860,7 @@
     {
       "id": "ledger-output-proof-replay",
       "kind": "golden",
-      "summary": "Ledger output proof replay rows (empty fields, large datum scalars): JSON fixture plus each row's witness list, terminal hash and step-planner scalar claims rebound by name into a hand-written Aiken module.",
+      "summary": "Ledger output proof replay rows (empty fields, large datum scalars): each row's witness list, terminal hash and step-planner scalar claims rebound by name into a hand-written Aiken module.",
       "generators": [
         "demo/midgard-validation/scripts/generate-ledger-output-proof-replay-goldens.mjs"
       ],
@@ -874,7 +874,6 @@
         "demo/midgard-validation/tests/fixtures/ledger-output-proof-replay.vectors.mjs"
       ],
       "outputs": [
-        "demo/midgard-validation/tests/fixtures/ledger-output-proof-replay.generated.json",
         "onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak"
       ],
       "sync": {

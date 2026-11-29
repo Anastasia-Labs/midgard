@@ -1,5 +1,3 @@
-import { PLUTUS_V3_CANONICAL_COST_MODEL_VIEW } from "@al-ft/midgard-core";
-import * as UPLC from "@lucid-evolution/uplc";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { describe, expect, it } from "vitest";
@@ -17,22 +15,19 @@ import type { MidgardCekCoreStepWitness } from "../src/cek-machine.js";
 import { errorSuccessor } from "../src/cek-machine.midgard-cek-builtin-argument-count.js";
 import { MidgardCekErrorCodes } from "../src/cek-machine.midgard-cek-core-step-witness.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
-import type { MidgardUplcEvalProgram } from "../src/plutus-script-evaluator.js";
 import { UPLCConst } from "../src/uplc-constant.js";
-import { DataB } from "../src/uplc-data.js";
-import { type Builtin, UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
+import type { Builtin, UPLCTerm } from "../src/uplc-term.js";
+import {
+  builtBytes,
+  bytesConstant,
+  evaluatorCharge,
+} from "./helpers/cek-staged-failure-charge.js";
 import {
   builtinState,
   bytesOperand,
   presented,
 } from "./helpers/cek-staged-failure-steps.js";
 import { built, call, run, staged } from "./helpers/cek-staged-route-terms.js";
-import {
-  discard,
-  lam,
-  MIDGARD_CEK_TX_BUDGET,
-} from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -58,19 +53,6 @@ const BUILTINS = [
   ],
 ] as const;
 
-const PIECE = 8_000;
-
-/** The bytes `built(length, salt)` builds at run time. */
-const builtBytes = (length: number, salt = 0): Buffer =>
-  Buffer.concat(
-    Array.from({ length: Math.ceil(length / PIECE) }, (_, piece) =>
-      Uint8Array.from(
-        { length: Math.min(PIECE, length - piece * PIECE) },
-        (_, index) => (index * 7 + salt + piece) & 0xff,
-      ),
-    ),
-  );
-
 const ED25519_SECRET = Buffer.alloc(32, 7);
 const SCHNORR_SECRET = Buffer.alloc(32, 9);
 
@@ -88,53 +70,12 @@ const sign = (tag: bigint, message: Uint8Array): Buffer =>
       : schnorr.sign(message, SCHNORR_SECRET, Buffer.alloc(32, 1)),
   );
 
-const constant = (bytes: Uint8Array): UPLCTerm =>
-  UPLCConst.byteString(new DataB(bytes).bytes);
-
 /** A 32-byte x coordinate with no point on secp256k1. */
 const OFF_CURVE_KEY = Buffer.alloc(32, 0xff);
 
 const SIZES = [9_215, 9_216, 48_999, 49_000, 49_001, 65_536] as const;
 
 const UNCHARGED: MidgardCekBuiltinBudget = { cpu: 0n, memory: 0n };
-
-const CONTEXT = Buffer.from("d87980", "hex");
-
-/** The PV11 evaluator's start-up charge, spent before the first step. */
-const STARTUP = { cpu: 100n, memory: 100n };
-
-/**
- * What the pinned PV11 evaluator charges the failing builtin of `body`, whose
- * arguments are program constants. It charges machine steps in batches, so a
- * run that fails within its first batch has spent only the start-up charge
- * and the builtin's charge.
- */
-const evaluatorCharge = (body: UPLCTerm): MidgardCekBuiltinBudget => {
-  const evaluate = UPLC.eval_program_raw as MidgardUplcEvalProgram;
-  const result = evaluate(
-    Buffer.from(
-      encodeMidgardCekCardanoFlatProgram(
-        new UPLCProgram([1, 1, 0], lam(discard(body))),
-      ),
-    ),
-    [CONTEXT],
-    3,
-    11,
-    BigInt64Array.from(PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.map(BigInt)),
-    MIDGARD_CEK_TX_BUDGET.cpu,
-    MIDGARD_CEK_TX_BUDGET.memory,
-    false,
-  );
-  try {
-    expect(result.ok).toBe(false);
-    return {
-      cpu: BigInt(result.cpu) - STARTUP.cpu,
-      memory: BigInt(result.mem) - STARTUP.memory,
-    };
-  } finally {
-    result.free();
-  }
-};
 
 const steps = (
   outcome: ReturnType<typeof run>,
@@ -162,9 +103,9 @@ describe("a signature over a staged message", () => {
         ] as const) {
           const body = call(
             builtin,
-            constant(publicKey(tag)),
+            bytesConstant(publicKey(tag)),
             built(size, 3),
-            constant(claim),
+            bytesConstant(claim),
           );
           const verdict = run(body, "verdict");
           const proof = run(body, "proof");
@@ -217,9 +158,11 @@ const failing: readonly Failing[] = BUILTINS.flatMap(
         tag,
         builtin,
         [
-          longKey ? built(keyLength, 5) : constant(keyBytes),
-          messageLength <= 8_000 ? constant(message) : built(messageLength, 3),
-          constant(signatureBytes),
+          longKey ? built(keyLength, 5) : bytesConstant(keyBytes),
+          messageLength <= 8_000
+            ? bytesConstant(message)
+            : built(messageLength, 3),
+          bytesConstant(signatureBytes),
         ],
         [
           longKey ? builtBytes(keyLength, 5) : keyBytes,
@@ -314,7 +257,7 @@ describe("a signature builtin that fails beside a staged operand", () => {
         memory: last.post.memory - last.pre.memory,
       };
       expect(charge).toEqual(
-        evaluatorCharge(call(builtin, ...constants.map(constant))),
+        evaluatorCharge(call(builtin, ...constants.map(bytesConstant))),
       );
       expect(charge.cpu > 0n).toBe(charged);
       expect(

@@ -1,7 +1,6 @@
 /**
  * The recursive functions the iterative Plutus Data code replaced, kept here
- * as differential oracles (and nowhere in production source), plus
- * an explicit-stack structural comparison for harmonic `Data`.
+ * as differential oracles (and nowhere in production source).
  */
 
 import {
@@ -16,7 +15,6 @@ import {
   DataConstr,
   DataI,
   DataList,
-  DataMap,
 } from "../src/uplc-data.js";
 
 const encodeCardanoList = (items: readonly Buffer[]): Buffer =>
@@ -126,63 +124,4 @@ export const recursiveMidgardCekDataMemorySize = (value: Data): bigint => {
     return 4n + byteStringWords(value.bytes);
   }
   throw new Error("V1 data constant has an unknown node");
-};
-
-const describeBytes = (value: DataB): string => {
-  const raw = value.bytes;
-  return `${Buffer.isBuffer(raw) ? "Buffer" : raw.constructor.name}:${Buffer.from(raw).toString("hex")}`;
-};
-
-/**
- * Structural difference between two harmonic values, or undefined when they
- * are equal: same classes, constructor numbers, integers, byte strings (their
- * array class included), list lengths and map entries in order. Walks with
- * its own stack, so deep values compare.
- */
-export const harmonicDataDifference = (
-  expected: Data,
-  actual: Data,
-): string | undefined => {
-  const work: [Data, Data, string][] = [[expected, actual, "$"]];
-  while (work.length > 0) {
-    const [left, right, path] = work.pop()!;
-    if (left.constructor !== right.constructor) {
-      return `${path}: ${left.constructor.name} vs ${right.constructor.name}`;
-    }
-    if (left instanceof DataI) {
-      if (left.int !== (right as DataI).int) return `${path}: integer`;
-    } else if (left instanceof DataB) {
-      const a = describeBytes(left);
-      const b = describeBytes(right as DataB);
-      if (a !== b) return `${path}: bytes ${a} vs ${b}`;
-    } else if (left instanceof DataList) {
-      const other = (right as DataList).list;
-      if (left.list.length !== other.length) return `${path}: list length`;
-      left.list.forEach((item, index) => {
-        work.push([item, other[index]!, `${path}[${index.toString()}]`]);
-      });
-    } else if (left instanceof DataMap) {
-      const mine = (left as DataMap<Data, Data>).map;
-      const other = (right as DataMap<Data, Data>).map;
-      if (mine.length !== other.length) return `${path}: map length`;
-      mine.forEach((entry, index) => {
-        work.push(
-          [entry.fst, other[index]!.fst, `${path}{${index.toString()}}.k`],
-          [entry.snd, other[index]!.snd, `${path}{${index.toString()}}.v`],
-        );
-      });
-    } else if (left instanceof DataConstr) {
-      const other = right as DataConstr;
-      if (left.constr !== other.constr) return `${path}: constructor`;
-      if (left.fields.length !== other.fields.length) {
-        return `${path}: field count`;
-      }
-      left.fields.forEach((field, index) => {
-        work.push([field, other.fields[index]!, `${path}.${index.toString()}`]);
-      });
-    } else {
-      return `${path}: unknown node`;
-    }
-  }
-  return undefined;
 };
