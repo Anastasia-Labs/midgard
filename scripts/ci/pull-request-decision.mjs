@@ -8,8 +8,8 @@
 // needs `fetch-depth: 2`. When the merge commit, the diff or a package
 // manifest cannot be read the check runs: an unreadable input never skips it.
 //
-// This module imports derive.mjs only, so the traced-refusal decision still
-// runs before setup installs anything.
+// This module imports derive.mjs only, so the traced-refusal decision runs
+// before setup installs anything.
 
 import { isInput } from "../preflight/derive.mjs";
 

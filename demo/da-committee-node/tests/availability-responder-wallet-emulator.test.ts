@@ -18,8 +18,8 @@ import {
   selectAvailabilityResponderWallet,
 } from "../src/availability/factory.js";
 import {
+  emulatorCommitteeConfig,
   emulatorFollower,
-  noChainIndexCommitteeConfig,
 } from "./helpers/emulator-follower.js";
 import { testL1Clock } from "./helpers/l1-clock.js";
 
@@ -99,7 +99,7 @@ const fixture = async () => {
   if (protocolInput === undefined) throw new Error("protocol input missing");
 
   const config = {
-    ...(await noChainIndexCommitteeConfig(responder.seedPhrase)),
+    ...(await emulatorCommitteeConfig(responder.seedPhrase)),
     l1SubmitterKeySource: `mnemonic:${attestation.seedPhrase}`,
   };
   const follower = await emulatorFollower(config);

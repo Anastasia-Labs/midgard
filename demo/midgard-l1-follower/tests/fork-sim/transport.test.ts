@@ -16,10 +16,10 @@ import {
   buildForkSteps,
   forkCorpus,
   type ForkStep,
+  openSqlite,
   runForkScenario,
   SIM_ORIGIN,
 } from "../../src/testing/index.js";
-import { openSqlite } from "../../src/testing/run-scenario.js";
 import { FIXTURE_PROJECTION, SIM_K } from "../support/fork-sim.js";
 
 const handlerModule = fileURLToPath(

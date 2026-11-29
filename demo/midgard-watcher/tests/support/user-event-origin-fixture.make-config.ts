@@ -220,11 +220,6 @@ export type SyntheticUserEventBlock = Readonly<{
   nativeBlock: SyntheticNativeBlock;
 }>;
 
-export type Creating = Readonly<{
-  txHash: string;
-  creatingPoint: Point;
-}>;
-
 // Keep only primitive data after indexing; CML child getters allocate independent
 // WASM wrappers, so release every wrapper before leaving this synchronous scope.
 export const withFixtureCml = <Result>(

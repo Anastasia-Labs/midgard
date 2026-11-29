@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   forkCorpus,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
 } from "../../src/testing/index.js";
-import { openSqlite } from "../../src/testing/run-scenario.js";
 import { SIM_K } from "../support/fork-sim.js";
 import {
   type IntentSimStats,

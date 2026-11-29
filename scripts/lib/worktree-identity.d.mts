@@ -9,4 +9,3 @@ export function testDatabasePrefix(
   family: string,
   identity?: WorktreeIdentity,
 ): string;
-export function hostPortOffset(identity?: WorktreeIdentity): number;

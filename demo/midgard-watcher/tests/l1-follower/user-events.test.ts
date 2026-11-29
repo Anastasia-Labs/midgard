@@ -134,8 +134,11 @@ describe("watcher user events from follower facts", () => {
       ["withdrawal", ID.withdrawal, 1, deployment.scripts.withdrawal.policyId],
       ["forced_order", ID.forced, 2, deployment.scripts.forcedOrder.policyId],
     ] as const;
+    const read = new Map<string, WatcherUserEvent>();
     for (const [kind, event, transactionIndex, policyId] of cases) {
-      await expect(eventFor(setup, kind, event)).resolves.toMatchObject({
+      const found = await eventFor(setup, kind, event);
+      read.set(kind, found);
+      expect(found).toMatchObject({
         kind,
         eventId: event.cborHex,
         nonceOutRef: event.nonce,
@@ -150,10 +153,10 @@ describe("watcher user events from follower facts", () => {
         },
       });
     }
-    const deposit = await eventFor(setup, "deposit", ID.deposit);
+    const deposit = read.get("deposit")!;
     expect(deposit.inclusionTime).toBe(FIXTURE_LIST_INCLUSION_TIME.toString());
     expect(deposit.originalAssetsCborHex).not.toBeNull();
-    const forced = await eventFor(setup, "forced_order", ID.forced);
+    const forced = read.get("forced_order")!;
     expect(forced).toMatchObject({
       inclusionTime: FORCED_ORDER_INCLUSION_TIME.toString(),
       originalAssetsCborHex: null,

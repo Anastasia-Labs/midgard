@@ -6,9 +6,9 @@ import type { RewindFault } from "../../src/store/rewind.js";
 import {
   forkCorpus,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
 } from "../../src/testing/index.js";
-import { openSqlite } from "../../src/testing/run-scenario.js";
 import { FIXTURE_PROJECTION, SIM_K } from "../support/fork-sim.js";
 
 const RUNS = Number(process.env.L1_FORK_SIM_RUNS ?? "200");

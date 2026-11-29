@@ -208,6 +208,9 @@ export const validateDaSignatureRecord = ({
   ) {
     return "invalid signature record";
   }
+  const availabilityCommitment = SDK.parseDaAvailabilityCommitmentCbor(
+    record.availabilityCommitmentCbor,
+  );
   const signerIndex = record.signerIndex;
   const validation = record.validation;
   if (validation.headerHash !== headerHash || validation.rootsMatch !== true) {
@@ -223,12 +226,11 @@ export const validateDaSignatureRecord = ({
     return "signature witness signer index does not match record";
   }
   if (verifiedPayload !== undefined) {
-    const payloadError = validateSignatureMatchesVerifiedPayload(
-      record,
-      verifiedPayload,
-    );
-    if (payloadError !== undefined) {
-      return payloadError;
+    if (verifiedPayload.validationStatus !== "verified") {
+      return "local payload is not verified";
+    }
+    if (verifiedPayload.payloadSha256 !== record.payloadHash) {
+      return "signature payload hash does not match local verified payload";
     }
   }
   if (
@@ -249,9 +251,7 @@ export const validateDaSignatureRecord = ({
   } else if (
     verifiedPayload !== undefined &&
     !SDK.verifyDaAvailabilityPayloadCommitment({
-      commitment: SDK.parseDaAvailabilityCommitmentCbor(
-        record.availabilityCommitmentCbor,
-      ),
+      commitment: availabilityCommitment,
       payload: Buffer.from(verifiedPayload.payloadCborHex, "hex"),
     })
   ) {
@@ -269,9 +269,6 @@ export const validateDaSignatureRecord = ({
     return "signature signer index is outside the DA committee";
   }
   const publicKeyHex = signerValidation.committeeKeys[signerIndex]!;
-  const availabilityCommitment = SDK.parseDaAvailabilityCommitmentCbor(
-    record.availabilityCommitmentCbor,
-  );
   return verifyDaSignatureWitness({
     publicKeyHex,
     availabilityCommitment,
@@ -279,17 +276,4 @@ export const validateDaSignatureRecord = ({
   })
     ? undefined
     : "signature witness verification failed";
-};
-
-export const validateSignatureMatchesVerifiedPayload = (
-  signature: Pick<DaSignatureRecord, "payloadHash">,
-  payload: DaPayloadRecord,
-): string | undefined => {
-  if (payload.validationStatus !== "verified") {
-    return "local payload is not verified";
-  }
-  if (payload.payloadSha256 !== signature.payloadHash) {
-    return "signature payload hash does not match local verified payload";
-  }
-  return undefined;
 };

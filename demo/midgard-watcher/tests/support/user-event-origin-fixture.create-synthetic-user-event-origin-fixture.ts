@@ -32,7 +32,6 @@ import {
 } from "./user-event-origin-fixture.build-block.js";
 import {
   blueprintBytes,
-  type Creating,
   GENESIS_BYTES,
   makeConfig,
   makeOriginDeployment,
@@ -117,8 +116,8 @@ export const createSyntheticUserEventOriginFixture = async (
     });
   const watcherConfig = makeConfig(nodeConfig);
   const blocks: SyntheticUserEventBlock[] = [];
-  const creating: Creating[] = [];
-  const creatingByHash = new Map<string, Creating>();
+  // Each registered transaction's hash, with the block that carries it when known.
+  const creatingByHash = new Map<string, string | undefined>();
   const closed: (() => Promise<void>)[] = [];
   // The node's ledger, for `utxo_by_address`: the outputs the initialization
   // frames leave unspent, and each native block's spends and outputs.
@@ -150,10 +149,6 @@ export const createSyntheticUserEventOriginFixture = async (
       "Synthetic initialization has insufficient prior slots for its creating transactions",
     );
   }
-  // Reference-only prehistory must precede Init in both coordinates. A fixed
-  // native height of 100 placed later seeded references after live proof blocks.
-  const referenceStartSlot =
-    latestReferenceStartSlot < 100n ? latestReferenceStartSlot : 100n;
   const anchorHeight = seededReferenceSpan + 1n;
   const anchor = pointAt(
     "ab".repeat(32),
@@ -228,24 +223,12 @@ export const createSyntheticUserEventOriginFixture = async (
       const body = own(transaction.body());
       const txHash = own(CML.hash_transaction(body)).to_hex();
       if (creatingByHash.has(txHash)) return;
-      const position = BigInt(creating.length);
-      const creatingPoint =
-        knownBlock?.point ??
-        pointAt(
-          createHash("sha256")
-            .update(`synthetic-reference-child-${txHash}`)
-            .digest("hex"),
-          2n + position * 2n,
-          referenceStartSlot + 1n + position * 2n,
-        );
       const inputs = own(body.inputs());
       const inputOutRefs = Array.from({ length: inputs.len() }, (_, index) => {
         const input = own(inputs.get(index));
         return `${own(input.transaction_id()).to_hex()}#${input.index().toString()}`;
       });
       const bodyOutputs = own(body.outputs());
-      const source: Creating = Object.freeze({ txHash, creatingPoint });
-      creating.push(source);
       const created = Array.from({ length: bodyOutputs.len() }, (_, index) => {
         const output = own(bodyOutputs.get(index));
         return {
@@ -268,7 +251,7 @@ export const createSyntheticUserEventOriginFixture = async (
         for (const output of created)
           ledger.preOrigin.set(output.outRef, output);
       }
-      creatingByHash.set(txHash, source);
+      creatingByHash.set(txHash, knownBlock?.point.blockHash);
     });
   };
   for (const frame of initialization.creatingTransactions)
@@ -503,14 +486,9 @@ export const createSyntheticUserEventOriginFixture = async (
         blocks.length,
         ...blocks.filter((block) => retained.has(block.point.blockHash)),
       );
-      for (const row of creating)
-        if (removed.has(row.creatingPoint.blockHash))
-          creatingByHash.delete(row.txHash);
-      creating.splice(
-        0,
-        creating.length,
-        ...creating.filter((row) => !removed.has(row.creatingPoint.blockHash)),
-      );
+      for (const [hash, block] of creatingByHash)
+        if (block !== undefined && removed.has(block))
+          creatingByHash.delete(hash);
       control.canonicalBranchSelected = true;
       if (nativeTipMode === "controlled") control.tip = snapshotTip(tip);
       await persistBlocks();

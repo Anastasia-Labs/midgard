@@ -46,7 +46,7 @@ import {
  * A committee config loaded from the libp2p test environment and manifest,
  * with the emulator account's mnemonic as the availability submitter.
  */
-export const noChainIndexCommitteeConfig = async (
+export const emulatorCommitteeConfig = async (
   seedPhrase: string,
 ): Promise<LoadedCommitteeConfig> => {
   const dir = await tempDir();

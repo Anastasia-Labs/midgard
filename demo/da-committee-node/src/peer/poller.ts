@@ -41,6 +41,12 @@ export class PeerSignaturePoller {
   async pollPeerSignatures(headerHash: string): Promise<void> {
     // Before the per-peer catch: an unready verifier is not a peer failure.
     await ledgerEd25519SignatureReady();
+    // Peer signatures are stored only once this member holds the verified
+    // payload; a record without verified bytes is a local gap, not a peer's
+    // fault, and the next poll retries.
+    if (!isVerifiedPayload(await this.deps.store.getDaPayload(headerHash))) {
+      return;
+    }
     await Promise.all(
       this.deps.peers.map((peer) =>
         this.pollPeerSignaturesFrom(peer, headerHash),
@@ -62,12 +68,6 @@ export class PeerSignaturePoller {
           deploymentFingerprint: this.deps.deploymentFingerprint,
           headerHash,
         });
-      // Peer signatures are stored only once this member holds the verified
-      // payload; a record without verified bytes is a local gap, not the
-      // peer's fault, and the next poll retries.
-      if (!isVerifiedPayload(await this.deps.store.getDaPayload(headerHash))) {
-        return;
-      }
       for (const signature of signatures) {
         if (typeof signature !== "object" || signature === null) {
           continue;

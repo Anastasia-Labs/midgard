@@ -12,12 +12,12 @@ import {
   type ForkRunOptions,
   forkScenarioArbitrary,
   type ForkWalletSeed,
+  openSqlite,
   runForkScenario,
   type ScenarioTraffic,
   simUniverse,
   type SimUtxo,
 } from "../../src/testing/index.js";
-import { openSqlite } from "../../src/testing/run-scenario.js";
 import { FIXTURE_PROJECTION, SIM_K } from "../support/fork-sim.js";
 import { testDatabases } from "../support/postgres.js";
 
