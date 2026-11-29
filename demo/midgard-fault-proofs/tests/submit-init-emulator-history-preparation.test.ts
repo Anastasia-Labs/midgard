@@ -1,14 +1,12 @@
 /** Production preparation/journal boundaries over real history policies.
  * Hub issuance and the challenged header are explicit fixtures. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
-import { afterAll, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { type CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
 import {
@@ -29,7 +27,6 @@ import {
   promoteHistoryPair,
   setupHistoryPair,
 } from "./support/emulator/history-pair.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(
@@ -162,27 +159,6 @@ const fixture = async (
   } as unknown as CanonicalBlockEvidence;
   return { ...common, prepare, evidence };
 };
-
-afterAll(() => {
-  const dir = join(process.cwd(), "../../artifacts/event-history");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "history-preparation-applied.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Production preparation and retained artifact admission over actual list policies; fixture hub/header, not whole-family acceptance",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
 
 for (const kind of ["Deposit", "Withdrawal"] as const) {
   // Applying real history policies took 6.4 seconds under concurrent load.

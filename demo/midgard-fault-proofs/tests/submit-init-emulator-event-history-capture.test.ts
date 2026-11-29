@@ -8,14 +8,10 @@ import "./submit-init-emulator-event-history-capture.setup-proof.js";
 import "./submit-init-emulator-event-history-capture.build-capture.js";
 import "./submit-init-emulator-event-history-capture.submit-production-classification.js";
 
-import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import * as SDK from "@al-ft/midgard-sdk";
 import { CML, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fabricatedHistoryOpeningCbor } from "../src/fabricated-history-witness.js";
 import { workflowTransactionReferenceInputOutRefs } from "../src/workflow/transaction-boundary.js";
@@ -26,7 +22,6 @@ import {
 } from "./submit-init-emulator-event-history-capture.build-capture.js";
 import {
   blueprint,
-  blueprintBytes,
   deployment,
   familyIndex,
   fetchWitness,
@@ -47,29 +42,6 @@ import {
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 import * as fabricated from "./support/submit-steps.fabricated-event.js";
-
-afterAll(() => {
-  const dir = join(process.cwd(), "../../artifacts/event-history");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "history-capture-applied.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Actual list policies and fabricated steps 02/03; native fixture hub and initial CT issuer. Simulated bounded inclusion, not live or full-family acceptance.",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protectionDurationMs,
-        timing,
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
 
 for (const kind of ["Deposit", "Withdrawal"] as const)
   describe(`${kind} history proof capture`, () => {
