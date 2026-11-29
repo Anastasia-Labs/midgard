@@ -12,19 +12,6 @@ export type MidgardFieldItemFault = Readonly<{
   itemIndex: number;
 }>;
 
-export class MidgardFieldItemError extends MidgardTxCodecError {
-  readonly fault: MidgardFieldItemFault;
-
-  constructor(fault: MidgardFieldItemFault) {
-    super(
-      MidgardTxCodecErrorCodes.InvalidFieldType,
-      `field[${fault.fieldIndex}].item[${fault.itemIndex}] is not canonical`,
-    );
-    this.name = "MidgardFieldItemError";
-    this.fault = fault;
-  }
-}
-
 /** Twin of fixed-item-legality-v1.ak; width is the payload length. */
 export const midgardFieldItemWidthIsLegal = (
   fieldIndex: number,

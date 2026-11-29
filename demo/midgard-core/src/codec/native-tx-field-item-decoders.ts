@@ -32,9 +32,7 @@ import "./native-tx-field-item-decoders.decode-midgard-mint-policy-item.js";
 import "./native-tx-field-item-decoders.decode-midgard-field-items.js";
 export {
   decodeMidgardAddressWitnessFieldPreimage,
-  decodeMidgardFieldItemBytes,
   decodeMidgardFieldItems,
-  decodeMidgardHash28FieldPreimage,
   decodeMidgardInputFieldPreimage,
   decodeMidgardMintFieldPreimage,
   decodeMidgardOutputFieldPreimage,

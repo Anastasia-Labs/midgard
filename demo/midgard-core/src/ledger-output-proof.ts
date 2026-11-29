@@ -54,7 +54,6 @@ export {
   summarizeMidgardLedgerOutputMidgardTxOut,
   summarizeMidgardLedgerOutputSpendDatumOf,
   summarizeMidgardLedgerOutputTxOutOf,
-  summarizeMidgardLedgerOutputValue,
 } from "./ledger-output-proof.midgard-ledger-output-proof-fact-commitment.js";
 export {
   MIDGARD_LEDGER_OUTPUT_PROOF_FIELD_INDEX,

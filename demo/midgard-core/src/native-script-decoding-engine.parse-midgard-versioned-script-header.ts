@@ -29,22 +29,6 @@ export const MidgardNativeScriptDecodingDirections = Object.freeze({
 export type MidgardNativeScriptDecodingDirection =
   (typeof MidgardNativeScriptDecodingDirections)[keyof typeof MidgardNativeScriptDecodingDirections];
 
-export const MidgardNativeScriptDecodingSourceKinds = Object.freeze({
-  Normal: 0,
-  Forced: 1,
-} as const);
-
-export type MidgardNativeScriptDecodingSourceKind =
-  (typeof MidgardNativeScriptDecodingSourceKinds)[keyof typeof MidgardNativeScriptDecodingSourceKinds];
-
-export const MidgardNativeScriptDecodingOutpointSources = Object.freeze({
-  Spend: 0,
-  Reference: 1,
-} as const);
-
-export type MidgardNativeScriptDecodingOutpointSource =
-  (typeof MidgardNativeScriptDecodingOutpointSources)[keyof typeof MidgardNativeScriptDecodingOutpointSources];
-
 export const MidgardNativeScriptDecodingRefusalClasses = Object.freeze({
   Malformed: 0,
   NodeLimit: 1,
@@ -53,10 +37,6 @@ export const MidgardNativeScriptDecodingRefusalClasses = Object.freeze({
 
 export type MidgardNativeScriptDecodingRefusalClass =
   (typeof MidgardNativeScriptDecodingRefusalClasses)[keyof typeof MidgardNativeScriptDecodingRefusalClasses];
-
-export const MIDGARD_NATIVE_SCRIPT_DECODING_CLASS_PENDING = -1 as const;
-
-export const MIDGARD_NATIVE_SCRIPT_DECODING_LANGUAGE_UNBOUND = -2 as const;
 
 /// `engine.ak`'s conservative safe-read margin: the widest canonical token
 /// (`82 00 581c` + 28 key bytes = 32 bytes) plus one spare byte.

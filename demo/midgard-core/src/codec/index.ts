@@ -13,7 +13,6 @@ export * from "./native-tx-field-item-decoders.js";
 export {
   locateMidgardFieldItemFault,
   locateMidgardTransactionFieldItemFault,
-  MidgardFieldItemError,
   type MidgardFieldItemFault,
   midgardFieldItemWidthIsLegal,
   midgardFixedFieldItemIsLegal,

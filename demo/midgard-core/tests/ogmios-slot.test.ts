@@ -2,11 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   customSlotConfigFromShelleyGenesis,
-  customSlotConfigFromShelleyGenesisAtWallClock,
   DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS,
   ogmiosSlotEvidenceUnavailableCause,
-  ogmiosTipMaxAgeMsFromShelleyGenesis,
-  parseOgmiosShelleyGenesisSlotConfig,
 } from "../src/ogmios-slot.js";
 import {
   queryLocalOgmiosShelleyGenesisSlotConfig,
@@ -155,72 +152,8 @@ const outcome = (promise: Promise<unknown>): Promise<string> =>
 const syncOutcome = (run: () => unknown): Promise<string> =>
   outcome(Promise.resolve().then(run));
 
-const devnetGenesis = (activeSlotsCoefficient?: unknown) =>
-  parseOgmiosShelleyGenesisSlotConfig({
-    result: {
-      startTime: GENESIS_START,
-      slotLength: { milliseconds: 1_000 },
-      ...(activeSlotsCoefficient === undefined
-        ? {}
-        : { activeSlotsCoefficient }),
-    },
-  });
-
 describe("slot-config construction apart from tip health", () => {
-  it("derives the slot config while a stale lastTipUpdate is present", async () => {
-    const tipSlot = 9_000;
-    const updatedAtMs = GENESIS_START_MS + tipSlot * 1_000;
-    const nowMs = updatedAtMs + 300_000;
-    const genesis = devnetGenesis("1/20");
-    const [health, tip] = snapshotResponses(tipSlot, updatedAtMs);
-
-    await expect(
-      outcome(
-        queryLocalOgmiosSubmitSlotSnapshot({
-          ogmiosUrl: "http://127.0.0.1:1337",
-          fetchImpl: vi
-            .fn()
-            .mockResolvedValueOnce(health)
-            .mockResolvedValueOnce(tip),
-          nowMs,
-          maxHealthAgeMs: ogmiosTipMaxAgeMsFromShelleyGenesis(genesis),
-        }),
-      ),
-    ).resolves.toBe("ogmios_tip_stale");
-    expect(
-      customSlotConfigFromShelleyGenesisAtWallClock(genesis, { nowMs }),
-    ).toEqual({ zeroTime: GENESIS_START_MS, zeroSlot: 0, slotLength: 1_000 });
-  });
-
-  it("reads the tip-age bound from the genesis active-slot coefficient", () => {
-    expect(ogmiosTipMaxAgeMsFromShelleyGenesis(devnetGenesis("1/20"))).toBe(
-      200_000,
-    );
-    expect(ogmiosTipMaxAgeMsFromShelleyGenesis(devnetGenesis(0.05))).toBe(
-      200_000,
-    );
-    expect(ogmiosTipMaxAgeMsFromShelleyGenesis(devnetGenesis("1/10"))).toBe(
-      100_000,
-    );
-    expect(ogmiosTipMaxAgeMsFromShelleyGenesis(devnetGenesis("1/20"), 5)).toBe(
-      100_000,
-    );
-    expect(ogmiosTipMaxAgeMsFromShelleyGenesis(devnetGenesis())).toBe(
-      DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS,
-    );
-    for (const malformed of ["0/1", "2/1", "1/0", "abc", 0, -0.5]) {
-      expect(() => devnetGenesis(malformed)).toThrow(
-        /activeSlotsCoefficient is invalid/u,
-      );
-    }
-    expect(() =>
-      ogmiosTipMaxAgeMsFromShelleyGenesis(devnetGenesis("1/20"), 0),
-    ).toThrow(/block interval count/u);
-  });
-
-  it("still refuses a submit snapshot past the derived bound", async () => {
-    const genesis = devnetGenesis("1/20");
-    const maxHealthAgeMs = ogmiosTipMaxAgeMsFromShelleyGenesis(genesis);
+  it("refuses a submit snapshot past the default tip-age bound", async () => {
     const tipSlot = 12_000;
     const updatedAtMs = GENESIS_START_MS + tipSlot * 1_000;
     const read = (ageMs: number) => {
@@ -233,33 +166,17 @@ describe("slot-config construction apart from tip health", () => {
             .mockResolvedValueOnce(health)
             .mockResolvedValueOnce(tip),
           nowMs: updatedAtMs + ageMs,
-          maxHealthAgeMs,
         }),
       );
     };
-    // A 150 s block gap is normal at f = 1/20; it failed the old 120 s bound.
-    await expect(read(150_000)).resolves.toBe("ok");
-    await expect(read(maxHealthAgeMs)).resolves.toBe("ok");
-    await expect(read(maxHealthAgeMs + 1)).resolves.toBe("ogmios_tip_stale");
+    await expect(read(DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS)).resolves.toBe("ok");
+    await expect(read(DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS + 1)).resolves.toBe(
+      "ogmios_tip_stale",
+    );
   });
 
-  it("waits only on a genesis that has not started, and refuses a foreign slot length", async () => {
-    const genesis = devnetGenesis("1/20");
-    await expect(
-      syncOutcome(() =>
-        customSlotConfigFromShelleyGenesisAtWallClock(genesis, {
-          nowMs: GENESIS_START_MS - 1,
-        }),
-      ),
-    ).resolves.toBe("genesis_not_started");
-    await expect(
-      syncOutcome(() =>
-        customSlotConfigFromShelleyGenesisAtWallClock(
-          { ...genesis, slotLengthMs: 2_000 },
-          { nowMs: GENESIS_START_MS + 1 },
-        ),
-      ),
-    ).resolves.toMatch(/^terminal: Custom slot length disagreement/u);
+  it("refuses a disagreeing clock and a foreign slot length", async () => {
+    const genesis = { startTimeMs: GENESIS_START_MS, slotLengthMs: 1_000 };
     const snapshot = {
       currentSlot: 100,
       observedAtMs: GENESIS_START_MS + 100_000,

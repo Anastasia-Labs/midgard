@@ -131,8 +131,8 @@
   },
   {
     "file": "midgard-core/tests/cek-proof.test.ts",
-    "max": 1854,
-    "reason": "Test registration “V1 CEK commitments” (1778 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
+    "max": 775,
+    "reason": "Test registration “V1 CEK commitments” (718 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-core/tests/consensus-validation.test.ts",

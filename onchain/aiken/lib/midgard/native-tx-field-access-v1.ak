@@ -75,8 +75,8 @@ use midgard/fraud_proofs/native_tx/types.{
 /// The nine committed fields of §2.5. Field identity is positional.
 ///
 /// This is the tree's single definition. The counted modules
-/// (`bounded_collection_v1`, `bounded_item_v1`, `bounded_blob_v1`) import it
-/// from here, so §2.5's field count has one place to change.
+/// (`bounded_collection_v1`, `bounded_item_v1`) import it from here, so
+/// §2.5's field count has one place to change.
 pub const field_count: Int = 9
 
 /// §5.4.

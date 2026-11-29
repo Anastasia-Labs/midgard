@@ -20,7 +20,6 @@ export { buildMidgardMpfProofFoldTrace } from "./mpf-proof-fold.build-midgard-mp
 export {
   buildMidgardMpfProofDescriptor,
   buildMidgardMpfProofFrames,
-  encodeMidgardMpfProofDescriptor,
   encodeMidgardMpfProofFrame,
   hashMidgardMpfProofFrame,
 } from "./mpf-proof-fold.encode-midgard-mpf-proof-frame.js";

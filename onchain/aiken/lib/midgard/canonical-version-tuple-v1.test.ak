@@ -1,6 +1,5 @@
 use midgard/blake2b_224_trace_v1
 use midgard/blake2b_256_trace_v1
-use midgard/bounded_blob_v1
 use midgard/bounded_collection_v1
 use midgard/bounded_item_v1
 use midgard/cek_blob_frontier_v1
@@ -32,7 +31,6 @@ test canonical_v1_version_tuple_matches_typescript_profile() {
     validation_resolution_v1.resolution_version == 1,
     validation_resolution_v1.prepared_resolution_version == 1,
     validation_resolution_v1.winning_resolution_version == 1,
-    bounded_blob_v1.version == 1,
     bounded_collection_v1.version == 1,
     bounded_item_v1.version == 1,
     cek_blob_frontier_v1.version == 1,

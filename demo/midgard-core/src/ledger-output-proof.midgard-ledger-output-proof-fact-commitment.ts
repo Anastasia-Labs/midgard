@@ -66,13 +66,6 @@ export const summarizeMidgardLedgerOutputCardanoSpendDatum = (
     : summarizeMidgardLedgerOutputSpendDatumOf(datum.datum);
 };
 
-export const summarizeMidgardLedgerOutputValue = (
-  control: MidgardLedgerOutputProofControl,
-): MidgardCekDataSummary | null =>
-  isExactMidgardLedgerOutputProofTerminal(control)
-    ? finalizeMidgardLedgerOutputValue(control.value!)
-    : null;
-
 const summarizeDirectBytesData = (bytes: Uint8Array): MidgardCekDataSummary => {
   const trace = buildMidgardCekDataTraverseTrace({
     sourceStart: 0,

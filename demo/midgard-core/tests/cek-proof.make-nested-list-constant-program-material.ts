@@ -2,11 +2,9 @@ import {
   commitMidgardCekBlob,
   encodeMidgardCekTermNode,
   encodeMidgardCekValueNode,
-  hashMidgardCekProgramMaterialPreimage,
   hashMidgardCekTermNode,
   hashMidgardCekValueNode,
   type MidgardCekProgramMaterialEntry,
-  type MidgardCekProgramMaterialKind,
 } from "../src/cek-proof.js";
 import {
   encodeMidgardCekDataListNode,
@@ -26,15 +24,6 @@ export const byteStringWords = (length: number): bigint =>
 
 export const hex = (bytes: Uint8Array): string =>
   Buffer.from(bytes).toString("hex");
-
-export const programMaterialEntry = (
-  kind: MidgardCekProgramMaterialKind,
-  preimage: Buffer,
-): MidgardCekProgramMaterialEntry => ({
-  kind,
-  root: hashMidgardCekProgramMaterialPreimage(kind, preimage),
-  preimage,
-});
 
 export const makeUnaryProgramMaterial = (
   nodeCount: number,

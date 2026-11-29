@@ -10,7 +10,6 @@ import "./cek-proof.program-material.js";
 import "./cek-proof.decode-program-material-entry.js";
 import "./cek-proof.decode-midgard-cek-program-term-preimage.js";
 import "./cek-proof.decode-midgard-cek-program-blob-preimage.js";
-import "./cek-proof.midgard-cek-program-material-dependencies.js";
 import "./cek-proof.program-material-task.js";
 import "./cek-proof.commit-semantic-data.js";
 import "./cek-proof.semantic-constant-payload-matches-type.js";
@@ -60,7 +59,6 @@ export {
   MIDGARD_CEK_MAX_CONSTANT_TYPE_CBOR_BYTES,
   MIDGARD_CEK_MAX_CONSTR_FIELDS,
   MIDGARD_CEK_MAX_SOURCE_CONSTANT_PAYLOAD_BYTES,
-  MIDGARD_CEK_PROGRAM_UPLC_VERSIONS,
   MIDGARD_MAX_DA_PAYLOAD_BYTES,
   MidgardCekContinuationTags,
   MidgardCekMachineModes,
@@ -86,7 +84,6 @@ export {
   type MidgardCekContinuationFrame,
   type MidgardCekValueNode,
 } from "./cek-proof.encode-midgard-cek-value-node.js";
-export { midgardCekProgramMaterialDependencies } from "./cek-proof.midgard-cek-program-material-dependencies.js";
 export {
   encodeMidgardCekProgramMaterialEntry,
   hashMidgardCekProgramMaterialPreimage,
