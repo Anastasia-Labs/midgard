@@ -17,11 +17,6 @@
  * never be used as the retention floor.
  */
 
-import "./consensus-profile.js";
-import "./da-transport.js";
-import "./generated-deployment-profiles.js";
-import "./retention-window.assert-da-challenge-window-within-maturity.js";
-import "./retention-window.da-retention-prune-decision.js";
 export {
   assertDaChallengeWindowWithinMaturity,
   assertRetentionDaysCoverWindow,

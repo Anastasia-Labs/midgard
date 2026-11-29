@@ -86,14 +86,6 @@
  * it is honest about that rather than claiming a parity it does not have.
  */
 
-import "./errors.js";
-import "./hash.js";
-import "./native-tx-field-access.encode-midgard-definite-bytes.js";
-import "./native-tx-field-access.decode-midgard-field-array-header-at.js";
-import "./native-tx-field-access.build-midgard-whole-field-view.js";
-import "./native-tx-field-access.build-midgard-chunked-field-view.js";
-import "./native-tx-field-access.authenticated-midgard-field-view.js";
-import "./native-tx-field-access.field-grammar-certificate.js";
 export {
   authenticatedMidgardFieldView,
   midgardFieldItemAt,

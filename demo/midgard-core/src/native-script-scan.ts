@@ -1,8 +1,3 @@
-import "@noble/hashes/blake2.js";
-import "./codec/cbor.js";
-import "./native-script-scan.is-well-formed-midgard-native-script-structure-control.js";
-import "./native-script-scan.read-token.js";
-import "./native-script-scan.build-midgard-native-script-structure-trace.js";
 export {
   buildMidgardNativeScriptStructureTrace,
   traceMidgardNativeScriptStructure,

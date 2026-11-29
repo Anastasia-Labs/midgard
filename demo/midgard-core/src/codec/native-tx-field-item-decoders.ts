@@ -22,14 +22,6 @@
  * per-field entry point {@link decodeMidgardFieldItems} composes the two.
  */
 
-import "./cbor.js";
-import "./errors.js";
-import "./native-tx-field-access.js";
-import "./native-tx-field-items.js";
-import "./output.js";
-import "./versioned-script.js";
-import "./native-tx-field-item-decoders.decode-midgard-mint-policy-item.js";
-import "./native-tx-field-item-decoders.decode-midgard-field-items.js";
 export {
   decodeMidgardAddressWitnessFieldPreimage,
   decodeMidgardFieldItems,
