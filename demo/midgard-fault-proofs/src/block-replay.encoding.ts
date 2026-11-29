@@ -8,7 +8,7 @@
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxProofSourceFromCanonicalCbor,
+  deriveMidgardNativeTxProofSource,
   encodeCborBytes,
   encodeCborInteger,
   encodeCborTagRaw,
@@ -18,7 +18,7 @@ import {
   MIDGARD_CONSENSUS_PROFILE,
   type MidgardConsensusProfile,
 } from "@al-ft/midgard-core/consensus-profile";
-import { validateMidgardConsensusTxCbor } from "@al-ft/midgard-core/consensus-validation";
+import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -162,17 +162,15 @@ export const encodeTransactionRootValue = (
   if (!isMidgardConsensusProfile(consensusProfile)) {
     throw new Error("Refusing transaction under a non-V1 consensus profile");
   }
-  const violation = validateMidgardConsensusTxCbor(txCanonicalCbor);
+  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
+  const violation = validateMidgardConsensusTx(tx, txCanonicalCbor.length);
   if (violation !== null) {
     throw new Error(
       `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
     );
   }
-  const source =
-    deriveMidgardNativeTxProofSourceFromCanonicalCbor(txCanonicalCbor);
-  const transactionId = computeMidgardNativeTxId(
-    decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor),
-  );
+  const source = deriveMidgardNativeTxProofSource(tx);
+  const transactionId = computeMidgardNativeTxId(tx);
   const value: SDK.L2TransactionSource = {
     tx_id: transactionId.toString("hex"),
     source: {

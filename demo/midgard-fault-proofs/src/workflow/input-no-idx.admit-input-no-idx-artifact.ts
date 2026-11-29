@@ -27,7 +27,6 @@ import {
 import { normalizeWorkflowJson } from "./identity.js";
 import {
   type AdmittedArtifact,
-  exact,
   hex,
   HEX_28,
   HEX_32,
@@ -39,8 +38,11 @@ import {
   parseInputs,
   parseOutputCbors,
   record,
-  safeNatural,
 } from "./input-no-idx.parse-inclusion.js";
+import {
+  exactArtifactRecord,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsAccess } from "./proof-materials-view.js";
 
@@ -51,7 +53,7 @@ export const admitInputNoIdxArtifact = (
   if (!HEX_28.test(carriageOwner)) {
     throw new Error("input-no-idx carriage owner is malformed");
   }
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -75,8 +77,8 @@ export const admitInputNoIdxArtifact = (
     throw new Error("input-no-idx artifact identity changed");
   }
   const headerHash = hex(parsed.headerHash, HEX_28, "artifact header hash");
-  const position = safeNatural(parsed.position, "artifact position");
-  const badInputsIndex = safeNatural(
+  const position = safeNaturalNumber(parsed.position, "artifact position");
+  const badInputsIndex = safeNaturalNumber(
     parsed.badInputsIndex,
     "artifact bad input index",
   );

@@ -10,6 +10,7 @@ import {
 } from "../step-support.js";
 import { type MinFeeFieldItemCbors } from "../submit-min-fee-step-02.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import { canonicalHex, exactArtifactRecord } from "./native-index-artifact.js";
 
 export const MIN_FEE_ARTIFACT =
   "midgard-production-min-fee-artifact-v1" as const;
@@ -73,34 +74,6 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
 const naturalString = (value: unknown, label: string): string => {
   if (typeof value !== "string" || !NATURAL.test(value)) {
     throw new Error(`${label} is not a canonical natural decimal`);
@@ -122,7 +95,7 @@ export const witnessSetCore = (witnessSet: NativeTxWitnessSetCompact) => ({
 });
 
 const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     ["addr_tx_wits_hash", "script_tx_wits_hash", "redeemer_tx_wits_hash"],
     "min-fee witness set",
@@ -172,7 +145,7 @@ export const parseFieldItems = (value: unknown): MinFeeFieldItemCbors => {
 export const parseArtifact = (
   value: unknown,
 ): Omit<AdmittedMinFeeArtifact, "fieldPlans"> => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",

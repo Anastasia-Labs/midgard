@@ -120,7 +120,7 @@ export const registeredContracts = async (harness: Harness) => {
       maxPayloadBytes: 5000n,
       maxPayloadNodes: 512n,
     },
-    blueprint: parseFaultProofBlueprint(structuredClone(harness.realBlueprint)),
+    blueprint: parseFaultProofBlueprint(harness.realBlueprint),
     network,
     hubOraclePolicyId: harness.contracts.hubOracle.policyId,
     fraudProofCataloguePolicyId: harness.contracts.fraudProofCatalogue.policyId,

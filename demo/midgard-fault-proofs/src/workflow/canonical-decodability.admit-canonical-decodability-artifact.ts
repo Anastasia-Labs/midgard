@@ -34,6 +34,7 @@ import {
   type FamilyAssemblyContext,
 } from "./family-definition.family-adapter-arm.js";
 import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
+import { canonicalHex, exactArtifactRecord } from "./native-index-artifact.js";
 
 export type CanonicalDecodabilityArtifact = WorkflowJsonObject &
   CanonicalDecodabilityRawArtifact;
@@ -60,34 +61,6 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
 const natural = (value: unknown, label: string): number => {
   if (!Number.isSafeInteger(value) || (value as number) < 0) {
     throw new Error(`${label} is not a non-negative safe integer`);
@@ -98,7 +71,7 @@ const natural = (value: unknown, label: string): number => {
 export const parseArtifact = (
   value: unknown,
 ): CanonicalDecodabilityArtifact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -125,7 +98,7 @@ export const parseArtifact = (
   }
   const transactions = Object.freeze(
     parsed.transactions.map((value, index) => {
-      const transaction = exact(
+      const transaction = exactArtifactRecord(
         value,
         ["nodeTxId", "txCbor", "l2TransactionSourceCbor"],
         `canonical-decodability transaction ${index.toString()}`,

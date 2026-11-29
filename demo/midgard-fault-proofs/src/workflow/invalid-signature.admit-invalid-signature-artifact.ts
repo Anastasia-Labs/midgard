@@ -33,7 +33,6 @@ import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
 import {
   type AdmittedArtifact,
   EVEN_HEX,
-  exact,
   hex,
   HEX_28,
   HEX_32,
@@ -43,8 +42,11 @@ import {
   parseAddressWitnesses,
   parseWitnessSet,
   record,
-  safeNatural,
 } from "./invalid-signature.parse-address-witnesses.js";
+import {
+  exactArtifactRecord,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 
 export const admitInvalidSignatureArtifact = (
@@ -54,7 +56,7 @@ export const admitInvalidSignatureArtifact = (
   if (!HEX_28.test(carriageOwner)) {
     throw new Error("invalid-signature carriage owner is malformed");
   }
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -85,7 +87,7 @@ export const admitInvalidSignatureArtifact = (
     schemaVersion: INVALID_SIGNATURE_ARTIFACT,
     headerHash: hex(parsed.headerHash, HEX_28, "artifact header hash"),
     detectionId: parsed.detectionId,
-    position: safeNatural(parsed.position, "artifact position"),
+    position: safeNaturalNumber(parsed.position, "artifact position"),
     nativeTxId: hex(parsed.nativeTxId, HEX_32, "artifact transaction id"),
     nativeTxCompactCbor: hex(
       parsed.nativeTxCompactCbor,
@@ -109,7 +111,7 @@ export const admitInvalidSignatureArtifact = (
     ),
     witnessSet,
     addressWitnesses,
-    badWitnessIndex: safeNatural(
+    badWitnessIndex: safeNaturalNumber(
       parsed.badWitnessIndex,
       "artifact bad witness index",
     ),

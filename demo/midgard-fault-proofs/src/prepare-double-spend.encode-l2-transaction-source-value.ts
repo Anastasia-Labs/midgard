@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxProofSourceFromCanonicalCbor,
+  deriveMidgardNativeTxProofSource,
   encodeMidgardSpendInputItem,
   formatUnknownError,
   type MidgardNativeTxFull,
@@ -35,12 +35,11 @@ export type NodeTransactionPayload = {
 export const deriveL2TransactionSourceCbor = (
   canonicalTxCbor: Uint8Array,
 ): string => {
-  const proofSource =
-    deriveMidgardNativeTxProofSourceFromCanonicalCbor(canonicalTxCbor);
-  const txId = computeMidgardNativeTxId(
-    decodeMidgardNativeTxFullFromCanonicalCbor(canonicalTxCbor),
-  ).toString("hex");
-  return encodeL2TransactionSourceValue({ txId, proofSource });
+  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(canonicalTxCbor);
+  return encodeL2TransactionSourceValue({
+    txId: computeMidgardNativeTxId(tx).toString("hex"),
+    proofSource: deriveMidgardNativeTxProofSource(tx),
+  });
 };
 
 export const encodeL2TransactionSourceValue = ({

@@ -5,6 +5,7 @@ import { prepareDoubleWithdrawFromCommittedLeaves } from "../prepare-double-with
 import type { PreparedDoubleWithdrawOutput } from "../prepare-double-withdraw.require-selected-pair.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import { canonicalHex } from "./native-index-artifact.js";
 
 export const DOUBLE_WITHDRAW_ARTIFACT =
   "midgard-production-double-withdraw-artifact-v1" as const;
@@ -58,17 +59,6 @@ const exactKeys = (
   ) {
     throw new Error(`${label} has unknown or missing fields`);
   }
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
 };
 
 const natural = (value: unknown, label: string): number => {

@@ -5,7 +5,6 @@ import type { StateQueueMutationLease } from "../remove-fraudulent-block.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import type { CompleteCanonicalReplayContext } from "./complete-replay.js";
 import type { WorkflowJsonObject } from "./identity.js";
-import { normalizeWorkflowJson, workflowJsonDigest } from "./identity.js";
 import type {
   FraudProofFamilyWorkflowAdapter,
   FraudProofWorkflowAction,
@@ -62,12 +61,6 @@ const TX_HASH = /^[0-9a-f]{64}$/u;
 const SCRIPT_HASH = /^[0-9a-f]{56}$/u;
 
 const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-export const sameJson = (left: unknown, right: unknown): boolean =>
-  left === undefined || right === undefined
-    ? left === right
-    : workflowJsonDigest(normalizeWorkflowJson(left)) ===
-      workflowJsonDigest(normalizeWorkflowJson(right));
 
 const admitReferenceScripts = ({
   category,

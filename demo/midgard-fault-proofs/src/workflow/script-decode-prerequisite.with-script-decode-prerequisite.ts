@@ -1,10 +1,8 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import { WorkflowActionChangedError } from "./action-changed.js";
-import {
-  sameJson,
-  TX_HASH,
-} from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
+import { TX_HASH } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
+import { sameJson } from "./identity.js";
 import {
   FRAUD_PROOF_WORKFLOW_ADAPTER,
   FRAUD_PROOF_WORKFLOW_SAFETY,

@@ -1,4 +1,9 @@
 import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  exactArtifactRecord,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 
 export const NATIVE_INCLUSION_TWO_STEP_ARTIFACT =
   "midgard-production-native-inclusion-two-step-artifact-v1" as const;
@@ -52,45 +57,10 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
-const naturalNumber = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a non-negative safe integer`);
-  }
-  return value as number;
-};
-
 export const parseArtifact = (
   value: unknown,
 ): NativeInclusionTwoStepArtifact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -150,7 +120,7 @@ export const parseArtifact = (
     category: parsed.category,
     headerHash: canonicalHex(parsed.headerHash, HEX_28, "artifact header"),
     detectionId: parsed.detectionId,
-    position: naturalNumber(parsed.position, "artifact position"),
+    position: safeNaturalNumber(parsed.position, "artifact position"),
     blockSlot,
     violationReason,
     nativeTxId: canonicalHex(parsed.nativeTxId, HEX_32, "artifact tx id"),

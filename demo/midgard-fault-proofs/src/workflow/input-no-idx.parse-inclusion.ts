@@ -16,6 +16,7 @@ import {
   type SubmitInputNoIdxOutputsPreimage,
 } from "../submit-input-no-idx-step-04.make-input-no-idx-step04-spend-redeemer.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import { exactArtifactRecord } from "./native-index-artifact.js";
 
 export const INPUT_NO_IDX_ARTIFACT =
   "midgard-production-input-no-idx-artifact-v1" as const;
@@ -76,23 +77,6 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-export const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
 export const hex = (value: unknown, pattern: RegExp, label: string): string => {
   if (typeof value !== "string" || !pattern.test(value)) {
     throw new Error(`${label} is not canonical lowercase hex`);
@@ -107,13 +91,6 @@ export const naturalString = (value: unknown, label: string): string => {
   return value;
 };
 
-export const safeNatural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a non-negative safe integer`);
-  }
-  return value as number;
-};
-
 export const parseInclusion = (
   value: unknown,
   label: string,
@@ -121,7 +98,7 @@ export const parseInclusion = (
   artifact: InclusionJson;
   inclusion: ReturnType<typeof parseSubmitStep01TxInclusion>;
 }> => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "nativeTxId",
@@ -198,7 +175,7 @@ export const parseInputs = (
   }
   const json = Object.freeze(
     value.map((entry, index) => {
-      const parsed = exact(
+      const parsed = exactArtifactRecord(
         entry,
         ["tx_id", "output_index"],
         `input-no-idx artifact input ${index.toString()}`,

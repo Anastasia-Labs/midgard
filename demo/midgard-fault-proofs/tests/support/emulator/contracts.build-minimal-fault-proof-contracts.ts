@@ -106,7 +106,6 @@ import { type WithdrawnReferenceInputContracts } from "../../../src/withdrawn-re
 import {
   applyCompiledScript,
   type Blueprint,
-  cloneBlueprint,
   getCompiledScript,
   network,
 } from "./blueprints.js";
@@ -370,7 +369,7 @@ export const buildMinimalFaultProofContracts = async (
   // nonce and the shared computation-thread policy alone.
   const disputeBondLovelace = 10_000_000_000n;
   const caseContracts = buildValidationCaseContracts({
-    blueprint: parseFaultProofBlueprint(cloneBlueprint(realBlueprint)),
+    blueprint: parseFaultProofBlueprint(realBlueprint),
     network,
     hubOraclePolicyId: hubOracle.policyId,
     computationThreadPolicyId: doubleSpendContracts.computationThread.policyId,
@@ -422,7 +421,7 @@ export const buildMinimalFaultProofContracts = async (
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace,
         caseConfigInitializationNonce: nonceUtxo,
-        blueprint: parseFaultProofBlueprint(cloneBlueprint(realBlueprint)),
+        blueprint: parseFaultProofBlueprint(realBlueprint),
         network,
         hubOraclePolicyId: hubOracle.policyId,
         fraudProofCataloguePolicyId: fraudProofCatalogue.policyId,

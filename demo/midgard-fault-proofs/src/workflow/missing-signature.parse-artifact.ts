@@ -10,6 +10,7 @@ import { missingSignatureVkeyHash } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import { canonicalHex } from "./native-index-artifact.js";
 
 export const MISSING_SIGNATURE_ARTIFACT =
   "midgard-production-missing-signature-artifact-v1" as const;
@@ -76,17 +77,6 @@ const exactKeys = (
   ) {
     throw new Error(`${label} has unknown or missing fields`);
   }
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
 };
 
 const natural = (value: unknown, label: string): number => {

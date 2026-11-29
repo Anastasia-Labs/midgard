@@ -4,10 +4,10 @@ import { WorkflowActionChangedError } from "./action-changed.js";
 import {
   FIELD_CARRIAGE_PREREQUISITE,
   type FieldCarriagePrerequisitePort,
-  sameJson,
   TX_HASH,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import { isCarriagePrerequisiteAction } from "./field-carriage-prerequisite.requirement-identity.js";
+import { sameJson } from "./identity.js";
 import {
   FRAUD_PROOF_WORKFLOW_ADAPTER,
   FRAUD_PROOF_WORKFLOW_SAFETY,
