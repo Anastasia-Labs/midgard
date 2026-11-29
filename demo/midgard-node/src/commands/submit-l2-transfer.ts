@@ -6,12 +6,6 @@
  * `/submit` endpoint.
  */
 
-import "@al-ft/midgard-core/assets";
-import "@al-ft/midgard-core/cek-proof";
-import "@al-ft/midgard-core/codec";
-import "@lucid-evolution/lucid";
-import "effect";
-import "@al-ft/midgard-core/asset-specs";
 import "../services/index.js";
 import "../sleep.js";
 import "./command-utils.js";

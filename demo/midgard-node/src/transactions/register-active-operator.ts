@@ -4,27 +4,6 @@
  * composes the shared layout and clock helpers extracted from the monolith.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/operators";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/deployment";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../services/index.js";
-import "../workers/utils/commit-end-time.js";
-import "./operators/exit.js";
-import "./operators/funding-preflight.js";
-import "./reference-scripts.js";
-import "./register-active-operator/activation.js";
-import "./register-active-operator/clock.js";
-import "./utils.js";
-import "./register-active-operator.fetch-hub-oracle-ref-input.js";
-import "./register-active-operator.to-lifecycle-result.js";
-import "./register-active-operator.operator-lifecycle-program.js";
-import "./register-active-operator.activate-registered-operator-program.js";
 export type { ReferenceScriptCommandName } from "./reference-scripts.js";
 export {
   deployReferenceScriptCommandProgram,

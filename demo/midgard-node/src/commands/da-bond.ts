@@ -15,15 +15,6 @@
  * reference scripts and the DA params governor.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/deployment";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/scalus-uplc";
-import "effect";
 import "../transactions/utils.js";
 import "./address-from-seed.js";
 import "./availability-challenge-deployment.js";

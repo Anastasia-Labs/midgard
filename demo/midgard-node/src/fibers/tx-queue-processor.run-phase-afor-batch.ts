@@ -1,5 +1,3 @@
-import "./tx-queue-processor.classify-plutus-evaluation-failure.js";
-
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { type PhaseAResult, QueuedTx } from "@al-ft/midgard-validation/types";
 import { Cause, Chunk, Effect, Ref, Schedule } from "effect";

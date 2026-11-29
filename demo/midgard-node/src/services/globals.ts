@@ -1,6 +1,3 @@
-import "./globals.next-l1-provider-health-evidence.js";
-import "./globals.globals.js";
-import "./globals.with-l1-control-plane-held.js";
 export { Globals, withL1ControlPlane } from "./globals.globals.js";
 export {
   type AdmissionBacklogGauge,

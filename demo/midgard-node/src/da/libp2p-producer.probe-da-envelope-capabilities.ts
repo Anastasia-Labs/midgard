@@ -1,5 +1,3 @@
-import "./libp2p-producer.publication-transport.js";
-
 import {
   type DaCapabilitiesResponse,
   daDeploymentFingerprintFromHex,

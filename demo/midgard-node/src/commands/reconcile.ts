@@ -1,6 +1,3 @@
-import "@al-ft/midgard-core/error-format";
-import "@al-ft/midgard-sdk";
-import "effect";
 import "../artifact-schema.js";
 import "../database/index.js";
 import "../phas-membership.js";
@@ -9,7 +6,6 @@ import "../transactions/phas-membership-registration.js";
 import "../transactions/reference-scripts.js";
 import "../workers/commit-block-header.js";
 import "../workers/commit-block-header/da-payload-backfill.js";
-import "../workers/utils/commit-block-header.js";
 import "./command-utils.js";
 import "./tx-status.js";
 import "./reconcile.parse-reconciliation-result.js";

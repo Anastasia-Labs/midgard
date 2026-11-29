@@ -1,8 +1,3 @@
-import "@al-ft/lucid-midgard";
-import "@al-ft/midgard-core/assets";
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/consensus-profile";
-import "@lucid-evolution/lucid";
 import "./command-utils.js";
 import "./transfer-build-core.make-static-midgard-provider.js";
 import "./transfer-build-core.build-terminal-drain-tx.js";

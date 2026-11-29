@@ -1,5 +1,3 @@
-import "./register-active-operator.to-lifecycle-result.js";
-
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { LucidEvolution } from "@lucid-evolution/lucid";

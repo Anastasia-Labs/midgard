@@ -8,31 +8,11 @@
  * corresponding script hash/policy id, and any matching reference-script UTxO
  * currently published in the dedicated reference-script wallet.
  */
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-core/deployment-profile";
 import "@al-ft/midgard-core/retention-window";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/deployment";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
 import "../deployable-scripts.js";
 import "../e2e/run-state.js";
-import "../environment.js";
-import "@al-ft/midgard-core/atomic-write";
-import "@al-ft/midgard-core/ogmios-slot";
 import "../services/index.js";
 import "../transactions/initialization.js";
-import "../transactions/reference-scripts.js";
-import "../transactions/script-reward-registration.js";
-import "./contract-deployment-info.build-reference-script-out-ref-map.js";
-import "./contract-deployment-info.exact-protocol-parameter-snapshot.js";
-import "./contract-deployment-info.build-deployment-manifest.js";
 import "./contract-deployment-info.build-contract-deployment-info-from-contracts.js";
 import "./contract-deployment-info.build-live-deployment-manifest-program.js";
 

@@ -1,5 +1,3 @@
-import "./pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
-
 import { Effect, Option } from "effect";
 
 import { Database } from "../services/database.js";

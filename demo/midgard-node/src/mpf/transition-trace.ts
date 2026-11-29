@@ -3,9 +3,6 @@
  * native production-root probe.
  */
 
-import "@al-ft/midgard-core/consensus-profile";
-import "@al-ft/midgard-sdk/core";
-import "effect";
 import "../services/mpf-native-owner/index.js";
 import "../workers/utils/mpf/phas.js";
 import "../workers/utils/mpf-root-pool.js";

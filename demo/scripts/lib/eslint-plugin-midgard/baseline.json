@@ -608,21 +608,9 @@
         "import * as SDK from \"@al-ft/midgard-sdk\";"
       ]
     },
-    "midgard-node/src/commands/reconcile.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/workers/commit-block-header.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node/src/index.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/commands/reconcile.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-node/src/mpf/event-window.classify-forced-transactions.ts": {
       "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseAValidation, runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
-    },
-    "midgard-node/src/mpf/event-window.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/mpf/event-window.classify-forced-transactions.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-validation\";"]
     },
     "midgard-node/src/mpf/process.evaluate-normal-block-candidates.ts": {
       "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
@@ -645,21 +633,9 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/src/transactions/state-queue/merge-to-confirmed-state.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/transactions/state-queue/merge-to-confirmed-state.build-and-submit-merge-tx.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node/src/workers/commit-block-header.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/workers/utils/scheduler-refresh.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-node/src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node/src/workers/utils/scheduler-refresh.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node/tests/availability-challenge-command.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",

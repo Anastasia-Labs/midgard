@@ -1,13 +1,3 @@
-import "@al-ft/midgard-core/availability-operation-journal";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/da";
-import "@al-ft/midgard-sdk/users";
-import "@al-ft/midgard-sdk/deployment";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/scalus-uplc";
-import "effect";
 import "./availability-challenge-deployment.js";
 import "./availability-challenge-source.js";
 import "./contract-deployment-info.js";
