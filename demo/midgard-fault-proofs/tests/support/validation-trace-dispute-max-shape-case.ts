@@ -14,16 +14,11 @@
 import { validationTraceDepthForStepCount } from "@al-ft/midgard-core";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import type { MidgardVersionedScript } from "@al-ft/midgard-core/codec/versioned-script";
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { plutusV3ScriptWitness } from "@al-ft/midgard-validation/tests/validation-fixtures";
-import {
-  CML,
-  credentialToAddress,
-  Data,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, credentialToAddress, Data } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -424,9 +419,6 @@ export const deepestCase = ({
   });
 };
 
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /**
  * The failing transaction of `failingScript`, its redeemer `failingRedeemerData`
  * when given, in an honest block, which stamps it TxIsInvalid: the runner
@@ -457,7 +449,7 @@ export const honestBlock = ({
         const unspent = () =>
           Object.values(scene.h.emulator.ledger)
             .filter(({ spent }) => !spent)
-            .map(({ utxo }) => outRefOf(utxo));
+            .map(({ utxo }) => outRefLabel(utxo));
         const signed = new Set(scene.l1.signedCbors.keys());
         const before = unspent();
         const result = await makeRunner(scene).runOnce(scene.failing);

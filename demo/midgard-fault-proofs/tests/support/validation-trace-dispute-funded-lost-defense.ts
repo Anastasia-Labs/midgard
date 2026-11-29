@@ -23,9 +23,6 @@ export type TwoDefended = FundedMoves & Readonly<{ second: SecondDefense }>;
 
 export const SLASH = "validation-trace-slash-lost-defense:";
 
-export const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /** The defender's operator node, in whichever operator set holds it. */
 export const defenderNodes = async ({ scene, defender }: FundedMoves) => {
   const { h } = scene;

@@ -174,9 +174,6 @@ export const outRef = (text: string) => ({
   outputIndex: Number(text.split("#")[1]),
 });
 
-export const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /** The address of the first output of the signed transaction `cbor`. */
 export const firstOutputAddress = (cbor: string) =>
   CML.Address.from_hex(

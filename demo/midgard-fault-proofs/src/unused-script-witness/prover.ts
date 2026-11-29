@@ -8,12 +8,6 @@
  * recording this reason convicts when its witness is used or absent; a
  * rejection recording another reason convicts when a witness is unused and
  * that reason ranks after the witness's phase-8 audit position. */
-import {
-  decodeMidgardAddressBytes,
-  decodeMidgardLedgerOutputCommitment,
-  decodeMidgardMintPolicyItem,
-  decodeMidgardVersionedScriptEnvelope,
-} from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { DirectPurposeTransition } from "../direct-purpose-family/custody.js";
@@ -26,14 +20,17 @@ import {
   directPurposePaging,
   withDirectPurposeWalkPages,
 } from "../direct-purpose-family/paging.js";
-import { directPurposeInputDescriptorsPresent } from "../direct-purpose-family/script-purposes.js";
+import {
+  directPurposeInputDescriptorsPresent,
+  purposeScriptHashes,
+  witnessesDecode,
+} from "../direct-purpose-family/script-purposes.js";
 import {
   directPurposeBindTransitions,
   type DirectPurposeSourceEvidence,
   directPurposeSourceTransitions,
 } from "../direct-purpose-family/source-walk.js";
 import type { DirectScriptMaterial } from "../direct-script-derivation/material.js";
-import { directOutputAddress } from "../direct-script-derivation/purposes.js";
 import { buildDirectSourceIndexEvidence } from "../direct-script-derivation/source-index.js";
 import {
   UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL,
@@ -57,67 +54,6 @@ export class UnusedScriptWitnessHonestLeaf extends Error {
     this.name = "UnusedScriptWitnessHonestLeaf";
   }
 }
-
-/** A spent ledger value, mint item or output not in the shape the walk
- * reads; a decoding or canonicality phase refuses it first. */
-class UnreadableItem extends Error {}
-
-/** `decode` over one committed item, refused as unreadable when it does not
- * decode. */
-const readItem = <T>(decode: () => T): T => {
-  try {
-    return decode();
-  } catch (error) {
-    throw new UnreadableItem(
-      `${UNUSED_SCRIPT_WITNESS_CATEGORY_LABEL}: ${String(error)}`,
-    );
-  }
-};
-
-/** The script hash of every purpose the walk resolves: spends with a script
- * credential, mint policies, required observers, then protected-script
- * receive outputs. `null` when a spent input has no predecessor descriptor,
- * which the walk cannot show, or when a spent ledger value, mint item or
- * output does not decode, which makes an earlier phase the first fault. */
-const purposeScriptHashes = (
-  material: DirectScriptMaterial,
-): readonly string[] | null => {
-  const spends: string[] = [];
-  try {
-    for (const item of material.fields[0]!) {
-      const leaf = material.resolvedInputs.byKey.get(
-        item.toString("hex"),
-      )?.leaf;
-      if (leaf === undefined) return null;
-      const credential = readItem(
-        () =>
-          decodeMidgardAddressBytes(
-            decodeMidgardLedgerOutputCommitment(leaf).address,
-          ).paymentCredential,
-      );
-      if (credential.kind === "Script")
-        spends.push(credential.hash.toString("hex"));
-    }
-    return [
-      ...spends,
-      ...material.fields[5]!.map((item) =>
-        Buffer.from(
-          readItem(() => decodeMidgardMintPolicyItem(item)).policyId,
-        ).toString("hex"),
-      ),
-      ...material.fields[3]!.map((item) => item.toString("hex")),
-      ...material.fields[2]!.flatMap((item) => {
-        const address = readItem(() => directOutputAddress(item));
-        return address.protected && address.paymentCredential.kind === "Script"
-          ? [address.paymentCredential.hash.toString("hex")]
-          : [];
-      }),
-    ];
-  } catch (error) {
-    if (error instanceof UnreadableItem) return null;
-    throw error;
-  }
-};
 
 /** What the terminal reads about the witness at `scriptIndex`, from the
  * selected sources and the purposes the walk reaches. */
@@ -189,18 +125,6 @@ const chooseWitness = (
   }
   return null;
 };
-
-/** Whether every field-6 item carries a versioned script envelope; the
- * source walk refuses a binding whose witness field does not. */
-const witnessesDecode = (material: DirectScriptMaterial): boolean =>
-  material.fields[6]!.every((item) => {
-    try {
-      decodeMidgardVersionedScriptEnvelope(item);
-      return true;
-    } catch {
-      return false;
-    }
-  });
 
 export type UnusedScriptWitnessProofPlan = {
   readonly evidence: DirectPurposeSourceEvidence;

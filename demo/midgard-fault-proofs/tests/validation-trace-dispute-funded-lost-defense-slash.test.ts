@@ -17,6 +17,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
   CML,
@@ -37,7 +38,6 @@ import {
   defenderNodes,
   landForeignSlash,
   nodeBondUnlock,
-  outRefOf,
   playToDefenderWon,
   receiptUnit,
   SLASH,
@@ -74,7 +74,7 @@ const captureSlashes =
           signed,
           wallet: new Map(
             (await h.emulator.getUtxos(h.proverSigner.address)).map(
-              (utxo) => [outRefOf(utxo), utxo] as const,
+              (utxo) => [outRefLabel(utxo), utxo] as const,
             ),
           ),
         });
@@ -101,7 +101,7 @@ describe("the slash of a defender who lost a thread of our case", () => {
           ...(await h.emulator.getUtxos(
             h.contracts.scheduler.spendingScriptAddress,
           )),
-        ].map((utxo) => [outRefOf(utxo), utxo] as const),
+        ].map((utxo) => [outRefLabel(utxo), utxo] as const),
       );
       const slashes: CapturedSlash[] = [];
       const { alarms, history } = await playToDefenderWon(
@@ -164,10 +164,12 @@ describe("the slash of a defender who lost a thread of our case", () => {
         const input = inputs.get(index);
         return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
       });
-      expect(spent).toContain(outRefOf(receipt));
-      expect(spent).toContain(outRefOf(node!));
+      expect(spent).toContain(outRefLabel(receipt));
+      expect(spent).toContain(outRefLabel(node!));
       for (const outRef of spent)
-        expect(outRef === outRefOf(receipt) || before.has(outRef)).toBe(true);
+        expect(outRef === outRefLabel(receipt) || before.has(outRef)).toBe(
+          true,
+        );
       // The anchor, the directory output it continues, keeps the bond
       // beyond fee and reward, and the receipt's lovelace.
       const directoryUnit = (utxo: UTxO) =>

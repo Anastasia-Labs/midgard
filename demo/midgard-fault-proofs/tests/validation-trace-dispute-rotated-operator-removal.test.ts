@@ -10,7 +10,7 @@
  * the retired operator's retired-directory node: the prover receives the
  * reward, the fee is the slashing penalty, and the retired directory's
  * anchor continues with what the node held beyond both, here nothing. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
@@ -70,9 +70,6 @@ let secondNodeBefore: UTxO;
 let retiredBefore: UTxO[];
 let schedulerBefore: UTxO;
 const history: string[] = [];
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const proverAddress = () =>
   credentialToAddress(network, {
@@ -277,8 +274,8 @@ describe("validation-trace dispute runner: removal of a block whose operator ret
       h.contracts.retiredOperators.spendingScriptAddress,
     ];
     const operatorNodes = [
-      outRefOf(secondNodeBefore),
-      ...retiredBefore.map(outRefOf),
+      outRefLabel(secondNodeBefore),
+      ...retiredBefore.map(outRefLabel),
     ];
     for (const prune of prunes) {
       expect(
@@ -325,7 +322,7 @@ describe("validation-trace dispute runner: removal of a block whose operator ret
     expect(node.assets.lovelace).toBe(economics.required_bond);
     const retiredAddress = h.contracts.retiredOperators.spendingScriptAddress;
     const spent = inputsOf(target);
-    expect(spent).toContain(outRefOf(node));
+    expect(spent).toContain(outRefLabel(node));
     // The node is burned; its directory anchor is the other retired input,
     // continued with what the node held beyond the fee and the reward.
     expect(
@@ -336,7 +333,7 @@ describe("validation-trace dispute runner: removal of a block whose operator ret
         ?.get(CML.AssetName.from_hex(retiredNodeUnit.slice(56))),
     ).toBe(-1n);
     const anchors = retiredBefore.filter(
-      (utxo) => utxo !== node && spent.includes(outRefOf(utxo)),
+      (utxo) => utxo !== node && spent.includes(outRefLabel(utxo)),
     );
     expect(anchors).toHaveLength(1);
     const continued = outputsOf(target).filter(
@@ -368,7 +365,7 @@ describe("validation-trace dispute runner: removal of a block whose operator ret
     ).toEqual([]);
     expect(result.terminal.economics).toMatchObject({
       operatorCredential: scene.operator.vkey,
-      operatorBondInputOutRef: outRefOf(node),
+      operatorBondInputOutRef: outRefLabel(node),
       operatorBondInputLovelace: node.assets.lovelace!.toString(),
     });
     await expectStateQueueHeaderOrder({

@@ -2,6 +2,7 @@
  * unspent, a provider that does not yet show some outputs the ledger holds,
  * and the ledger dropping a transaction it took, as a rollback within
  * release depth would. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type { Emulator, LucidEvolution, UTxO } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
@@ -9,12 +10,6 @@ import type { Scene } from "./validation-trace-dispute-open-scene.js";
 
 const keyOf = ({ txHash, outputIndex }: Pick<UTxO, "txHash" | "outputIndex">) =>
   `${txHash}${outputIndex.toString()}`;
-
-const outRefOf = ({
-  txHash,
-  outputIndex,
-}: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${txHash}#${outputIndex.toString()}`;
 
 /** Whether the ledger holds `utxo` unspent. */
 export const onLedger = (
@@ -36,7 +31,7 @@ export const hideFromProvider = (
   const spy = vi
     .spyOn(lucid, "utxosByOutRef")
     .mockImplementation(async (refs) =>
-      (await read(refs)).filter((utxo) => !hidden.has(outRefOf(utxo))),
+      (await read(refs)).filter((utxo) => !hidden.has(outRefLabel(utxo))),
     );
   return () => spy.mockRestore();
 };

@@ -19,7 +19,7 @@
  * closes it Convicted with our bond back. */
 import { hashMidgardValidationMachineState } from "@al-ft/midgard-core";
 import type { MidgardVersionedScript } from "@al-ft/midgard-core/codec/versioned-script";
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { MIDGARD_CEK_MAX_DIRECT_CONSTANT_PAYLOAD_BYTES } from "@al-ft/midgard-validation/cek-constant";
 import { credentialToAddress, Data } from "@lucid-evolution/lucid";
@@ -40,7 +40,6 @@ import { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 import {
   firstOutputAddress,
   hopFrom,
-  outRefOf,
   place,
   secondCaseWithSuccessor,
 } from "./validation-trace-dispute-compute-constant-step.js";
@@ -124,7 +123,7 @@ const resolveToTheArm = async (
   );
   const after = await place(dispute, unit);
   expect(after.holder).toBe("semanticDataScalar");
-  expect(outRefOf(after.utxo)).toBe(outRefOf(before.utxo));
+  expect(outRefLabel(after.utxo)).toBe(outRefLabel(before.utxo));
 };
 
 /** The dispute a journey runs: our case, defended on both threads, and for

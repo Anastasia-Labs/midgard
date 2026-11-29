@@ -8,6 +8,7 @@
  * before the slash raises the slash's alarm, naming the bond unlock. A
  * slash another watcher lands while our process is stopped at our own
  * submit is found after the restart, and the run stops cleanly. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data, type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
@@ -33,7 +34,6 @@ import {
   defenderNodes,
   landForeignSlash,
   nodeBondUnlock,
-  outRefOf,
   playToDefenderWon,
   SLASH,
   turnCollecting,
@@ -301,7 +301,7 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
             caseHistory,
             warn: (message) => warned.push(message),
           }),
-          receipts: [{ outRef: outRefOf(receipt!), utxo: receipt! }],
+          receipts: [{ outRef: outRefLabel(receipt!), utxo: receipt! }],
           now,
         });
       // The case's bound stands for the unlock the node does not name.
@@ -372,7 +372,7 @@ describe("the deadline of the slash of a defender who lost a thread of our case"
             deployment: dispute.deployment,
             headerHash,
             deadlines,
-            receipts: [{ outRef: outRefOf(receipt!), utxo: receipt! }],
+            receipts: [{ outRef: outRefLabel(receipt!), utxo: receipt! }],
             now: 0,
           }),
         ).toBeUndefined();

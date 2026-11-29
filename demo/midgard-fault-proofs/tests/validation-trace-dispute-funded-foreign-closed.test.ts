@@ -9,6 +9,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
@@ -20,10 +21,7 @@ import {
   validationTraceFraudProofUnit,
 } from "../src/validation-trace-dispute/close.js";
 import { validationTraceDefenseDeadlineMs } from "../src/validation-trace-dispute/waiting.js";
-import {
-  anotherParty,
-  outRefOf,
-} from "./support/validation-trace-dispute-foreign-verify.js";
+import { anotherParty } from "./support/validation-trace-dispute-foreign-verify.js";
 import {
   type ForeignClose,
   openForeignVerifiedCase,
@@ -69,8 +67,8 @@ describe("validation-trace dispute case of ours closed by another party", () => 
         signer: { selectWallet: () => undefined } as never,
         deployment: dispute.deployment,
         artifact,
-        caseOutRef: outRefOf(verified.caseOutput),
-        bondOutRef: outRefOf(verified.bond),
+        caseOutRef: outRefLabel(verified.caseOutput),
+        bondOutRef: outRefLabel(verified.bond),
         validFrom: lucid.slotToUnixTime(lucid.currentSlot()),
       });
       const closeHash = await (

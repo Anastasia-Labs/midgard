@@ -14,7 +14,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { VALIDATION_TRACE_CASE_OPEN } from "../src/validation-trace-dispute/adapter.js";
@@ -78,9 +78,6 @@ let side: Side;
 const moves: CapturedMove[] = [];
 /** The stage of each action the watcher preflighted, in order. */
 const order: string[] = [];
-
-const outRefOf = (utxo: { txHash: string; outputIndex: number }) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The watcher process's turns, each move it builds captured. */
 const turns = () => ({
@@ -197,7 +194,7 @@ describe("validation-trace dispute one-step resolution through a CEK script sele
       const landed = confirmedOneStepMoves(await dispute.confirmed());
       expect(landed.at(-1)?.stage).toBe("close_awarded");
       const hops = landed.filter(
-        ({ consumes }) => consumes === outRefOf(before),
+        ({ consumes }) => consumes === outRefLabel(before),
       );
       expect(hops).toHaveLength(1);
       const hop = hops[0]!.txHash;

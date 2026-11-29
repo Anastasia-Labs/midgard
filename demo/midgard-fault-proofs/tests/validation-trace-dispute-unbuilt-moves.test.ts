@@ -9,6 +9,7 @@
  * thread; once the move builds and is funded, the runner makes it. A move
  * that does not build gives way, in the same run, to the move ranked after
  * it, and the run still raises its alarm. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -50,9 +51,6 @@ const ADA = 1_000_000n;
 /** A transaction size limit under which none of the moves here builds: the
  * smallest, a timeout, is about 605 bytes. */
 const UNBUILDABLE = 500;
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const reasonOf = (result: FraudProofWorkflowRunResult) => {
   if (result.kind !== "pending") throw new Error("the run is not pending");
@@ -111,7 +109,7 @@ const expectAlarm = (
   },
 ) => {
   expect(reasonOf(result)).toContain(
-    `${state}: the ${stage} move on thread ${outRefOf(thread)} of case ${caseUnit} does not build, and must land by ${deadline.toString()}: `,
+    `${state}: the ${stage} move on thread ${outRefLabel(thread)} of case ${caseUnit} does not build, and must land by ${deadline.toString()}: `,
   );
   const runState = validationTraceRunState(result);
   expect("namedState" in runState && runState.namedState).toStrictEqual({
@@ -226,7 +224,7 @@ describe("validation-trace dispute runner: our reveal and entry into the one-ste
       dispute,
       VALIDATION_TRACE_ONE_STEP_REQUIRED,
     );
-    expect(outRefOf((await ready())!.utxo)).toBe(outRefOf(place.utxo));
+    expect(outRefLabel((await ready())!.utxo)).toBe(outRefLabel(place.utxo));
     expectAlarm(result, {
       state: VALIDATION_TRACE_ONE_STEP_REQUIRED,
       stage: "enter_resolution",
@@ -263,7 +261,7 @@ describe("validation-trace dispute runner: our reveal and entry into the one-ste
     );
     const entry = validationTraceActionId({
       stage: "enter_resolution",
-      consumes: outRefOf(entered.utxo),
+      consumes: outRefLabel(entered.utxo),
     });
     const signed = dispute.prepared.length;
     stuck.add(entry);
@@ -273,7 +271,7 @@ describe("validation-trace dispute runner: our reveal and entry into the one-ste
     expect(dispute.prepared.slice(signed)).toStrictEqual([
       expect.objectContaining({
         stage: "reveal",
-        consumes: outRefOf(revealed.utxo),
+        consumes: outRefLabel(revealed.utxo),
       }),
     ]);
     expect(result).toMatchObject({
@@ -282,7 +280,7 @@ describe("validation-trace dispute runner: our reveal and entry into the one-ste
         {
           actionId: entry,
           reason: expect.stringContaining(
-            `${VALIDATION_TRACE_ONE_STEP_REQUIRED}: the enter_resolution move on thread ${outRefOf(entered.utxo)} `,
+            `${VALIDATION_TRACE_ONE_STEP_REQUIRED}: the enter_resolution move on thread ${outRefLabel(entered.utxo)} `,
           ),
         },
       ],
@@ -293,11 +291,11 @@ describe("validation-trace dispute runner: our reveal and entry into the one-ste
       namedState: { name: VALIDATION_TRACE_ONE_STEP_REQUIRED, alarm: true },
     });
     scene.h.emulator.awaitBlock();
-    expect(outRefOf((await placeOf(dispute, a.unit)).utxo)).not.toBe(
-      outRefOf(revealed.utxo),
+    expect(outRefLabel((await placeOf(dispute, a.unit)).utxo)).not.toBe(
+      outRefLabel(revealed.utxo),
     );
-    expect(outRefOf((await placeOf(dispute, b.unit)).utxo)).toBe(
-      outRefOf(entered.utxo),
+    expect(outRefLabel((await placeOf(dispute, b.unit)).utxo)).toBe(
+      outRefLabel(entered.utxo),
     );
   }, 600_000);
 
@@ -307,15 +305,15 @@ describe("validation-trace dispute runner: our reveal and entry into the one-ste
     await emptyProverWallet(scene);
     const result = await runner.runOnce(scene.failing);
     expect(reasonOf(result)).toContain(
-      `${VALIDATION_DISPUTE_WALLET_MOVE_UNFUNDED}: the prover wallet cannot fund ${validationTraceActionId({ stage: "enter_resolution", consumes: outRefOf(before.utxo) })} on thread ${outRefOf(before.utxo)}`,
+      `${VALIDATION_DISPUTE_WALLET_MOVE_UNFUNDED}: the prover wallet cannot fund ${validationTraceActionId({ stage: "enter_resolution", consumes: outRefLabel(before.utxo) })} on thread ${outRefLabel(before.utxo)}`,
     );
     const runState = validationTraceRunState(result);
     expect("namedState" in runState && runState.namedState).toStrictEqual({
       name: VALIDATION_DISPUTE_WALLET_MOVE_UNFUNDED,
       alarm: true,
     });
-    expect(outRefOf((await placeOf(dispute, b.unit)).utxo)).toBe(
-      outRefOf(before.utxo),
+    expect(outRefLabel((await placeOf(dispute, b.unit)).utxo)).toBe(
+      outRefLabel(before.utxo),
     );
   }, 600_000);
 
@@ -368,7 +366,7 @@ describe("validation-trace dispute runner: our timeout and our close of a thread
     const result = await runUnbuilt(dispute, VALIDATION_TRACE_MOVE_UNBUILT);
     const named = before.find((utxo) =>
       reasonOf(result).includes(
-        `the timeout move on thread ${outRefOf(utxo)} `,
+        `the timeout move on thread ${outRefLabel(utxo)} `,
       ),
     );
     expect(named).toBeDefined();
@@ -384,7 +382,9 @@ describe("validation-trace dispute runner: our timeout and our close of a thread
       caseUnit,
       deadline: await caseExpiryOf(dispute),
     });
-    expect((await threads()).map(outRefOf)).toStrictEqual(before.map(outRefOf));
+    expect((await threads()).map(outRefLabel)).toStrictEqual(
+      before.map(outRefLabel),
+    );
     expect(
       dispute.prepared.filter(({ stage }) => stage === "timeout"),
     ).toStrictEqual([]);
@@ -404,7 +404,7 @@ describe("validation-trace dispute runner: our timeout and our close of a thread
         (await timedOut()).every(({ holder }) => holder === "timeout"),
       limit: 6,
     });
-    const before = (await timedOut()).map(({ utxo }) => outRefOf(utxo));
+    const before = (await timedOut()).map(({ utxo }) => outRefLabel(utxo));
     const result = await runUnbuilt(dispute, VALIDATION_TRACE_MOVE_UNBUILT);
     const named = before.find((outRef) =>
       reasonOf(result).includes(`the close_thread move on thread ${outRef} `),
@@ -423,9 +423,9 @@ describe("validation-trace dispute runner: our timeout and our close of a thread
       caseUnit,
       deadline: await caseExpiryOf(dispute),
     });
-    expect((await timedOut()).map(({ utxo }) => outRefOf(utxo))).toStrictEqual(
-      before,
-    );
+    expect(
+      (await timedOut()).map(({ utxo }) => outRefLabel(utxo)),
+    ).toStrictEqual(before);
     expect(
       dispute.prepared.filter(({ stage }) => stage === "close_thread"),
     ).toStrictEqual([]);

@@ -13,6 +13,7 @@
  * case's receipt for that operator: a slash by any other receipt is no
  * terminal of ours, and a failed history read reaches the caller
  * unchanged. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   CML,
   credentialToAddress,
@@ -72,9 +73,6 @@ let terminal: FraudProofWorkflowTerminal;
 let unbuildable = false;
 /** Each run while our slash did not build, and whether any was terminal. */
 const held: FraudProofWorkflowRunResult[] = [];
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** Each defender's lost-defense receipt token. */
 const receiptUnit = (unit: string) =>
@@ -216,7 +214,7 @@ describe("validation-trace dispute runner: removal of a block whose operator was
       signer,
       deployment,
       removal: removal!.removal,
-      receiptOutRef: outRefOf(receipt!),
+      receiptOutRef: outRefLabel(receipt!),
     });
     const inputs = transaction.signed.toTransaction().body().inputs();
     foreign = {
@@ -277,11 +275,11 @@ describe("validation-trace dispute runner: removal of a block whose operator was
     const { scene, a } = dispute;
     const { h } = scene;
     expect(await nodeOf(a.defender.nodeUnit)).toStrictEqual([]);
-    expect(foreign.spent).toContain(outRefOf(operatorNode));
+    expect(foreign.spent).toContain(outRefLabel(operatorNode));
     expect(terminal.correction.removalTxHash).not.toBe(foreign.txHash);
     expect(terminal.economics).toMatchObject({
       operatorCredential: a.defender.vkey,
-      operatorBondInputOutRef: outRefOf(operatorNode),
+      operatorBondInputOutRef: outRefLabel(operatorNode),
       operatorBondInputLovelace: operatorNode.assets.lovelace!.toString(),
     });
     expect(

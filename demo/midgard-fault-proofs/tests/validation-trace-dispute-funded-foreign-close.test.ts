@@ -13,7 +13,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { credentialToAddress, Data, type UTxO } from "@lucid-evolution/lucid";
@@ -31,10 +31,7 @@ import {
 import { validationTraceDefenseDeadlineMs } from "../src/validation-trace-dispute/waiting.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import {
-  outRefOf,
-  spentBy,
-} from "./support/validation-trace-dispute-foreign-verify.js";
+import { spentBy } from "./support/validation-trace-dispute-foreign-verify.js";
 import {
   type ForeignClose,
   openForeignVerifiedCase,
@@ -82,8 +79,8 @@ describe("validation-trace dispute close of our case after another party verifie
         signer: h.proverSigner,
         deployment: dispute.deployment,
         artifact,
-        caseOutRef: outRefOf(verified.caseOutput),
-        bondOutRef: outRefOf(verified.bond),
+        caseOutRef: outRefLabel(verified.caseOutput),
+        bondOutRef: outRefLabel(verified.bond),
         validFrom,
       });
       await expectOnchainRefusal(() => tx.complete({ localUPLCEval: true }), {
@@ -96,7 +93,7 @@ describe("validation-trace dispute close of our case after another party verifie
         new RegExp(`^${VALIDATION_TRACE_CASE_OPEN}`, "u"),
       );
       expect(closes).toHaveLength(0);
-      expect(await liveAt(outRefOf(verified.caseOutput))).toBeDefined();
+      expect(await liveAt(outRefLabel(verified.caseOutput))).toBeDefined();
     },
     TIMEOUT,
   );
@@ -107,8 +104,8 @@ describe("validation-trace dispute close of our case after another party verifie
       const { scene, dispute, verified, removal, artifact, closes } = journey;
       const { h } = scene;
       const lucid = h.proverLucid;
-      const caseOutRef = outRefOf(verified.caseOutput);
-      const bondOutRef = outRefOf(verified.bond);
+      const caseOutRef = outRefLabel(verified.caseOutput);
+      const bondOutRef = outRefLabel(verified.bond);
       const ahead =
         lucid.unixTimeToSlot(deadlineOf(verified.caseOutput)) -
         lucid.currentSlot() +
@@ -181,8 +178,8 @@ describe("validation-trace dispute close of our case after another party verifie
       expect(
         validationTraceCaseOrigin({ transactions, caseUnit }),
       ).toStrictEqual({
-        caseOutRef: outRefOf(verified.caseOutput),
-        bondOutRef: outRefOf(verified.bond),
+        caseOutRef: outRefLabel(verified.caseOutput),
+        bondOutRef: outRefLabel(verified.bond),
       });
       const verifySourceHash = verified.caseOutput.txHash;
       expect(() =>
