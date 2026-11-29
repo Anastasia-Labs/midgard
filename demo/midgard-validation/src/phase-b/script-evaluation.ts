@@ -181,7 +181,7 @@ export const runLocalScriptEvaluation = (
       | {
           readonly kind: "ran";
           readonly task: RunTask;
-          readonly contextCbor: Buffer;
+          readonly contextCbor: Uint8Array;
           readonly outcome: ScriptRunOutcome;
         };
 
@@ -220,7 +220,7 @@ export const runLocalScriptEvaluation = (
 
     const inspectRunOutcome = (
       task: RunTask,
-      contextCbor: Buffer,
+      contextCbor: Uint8Array,
       outcome: ScriptRunOutcome,
     ): Effect.Effect<
       | Extract<LocalScriptValidationResult, { readonly kind: "rejected" }>
