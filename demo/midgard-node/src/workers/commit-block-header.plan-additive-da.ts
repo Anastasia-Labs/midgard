@@ -109,15 +109,21 @@ export const commitDaSourceContributions = (input: {
         ),
     });
   }
+  // An L2 transaction's trace entries are sized by the length of its id alone.
+  const traceBytesByIdLength = new Map<number, bigint>();
   const ordinaryBytes = input.candidates.map((row) => {
     const id = row[TxColumns.TX_ID];
-    return (
-      ordinarySourceBytes(id, row[TxColumns.TX], input.profile) +
-      additiveEventTraceBytes(
+    let traceBytes = traceBytesByIdLength.get(id.length);
+    if (traceBytes === undefined) {
+      traceBytes = additiveEventTraceBytes(
         { L2TransactionEventKey: { tx_id: id.toString("hex") } },
         "L2Transaction",
         true,
-      )
+      );
+      traceBytesByIdLength.set(id.length, traceBytes);
+    }
+    return (
+      ordinarySourceBytes(id, row[TxColumns.TX], input.profile) + traceBytes
     );
   });
   return { events, ordinaryBytes, fixedBytes: additiveDaFixedBytes() };

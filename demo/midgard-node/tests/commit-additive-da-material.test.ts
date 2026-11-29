@@ -1,10 +1,8 @@
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { commitDaSourceContributions } from "../src/workers/commit-block-header.plan-additive-da.js";
-import { commitDaPayloadForSizing } from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { selectAdditiveCommitFrame } from "../src/workers/utils/commit-block-planner.additive-frame.js";
 import { additiveDaFixedBytes } from "../src/workers/utils/commit-da-material.encoding.js";
 import {
@@ -12,6 +10,7 @@ import {
   header,
   mkCandidate,
 } from "./helpers/commit-da-frame-fixtures.js";
+import { daPayloadOf } from "./helpers/commit-da-payload.js";
 
 it("the additive full source budget covers real canonical DA encoding", async () => {
   const candidates = [mkCandidate(1), mkCandidate(2), mkCandidate(3)];
@@ -23,22 +22,20 @@ it("the additive full source budget covers real canonical DA encoding", async ()
     profile: MIDGARD_CONSENSUS_PROFILE,
   });
   const content = blockContentFor(candidates);
-  const actual = await Effect.runPromise(
-    commitDaPayloadForSizing({
-      ...content,
-      headerHash: "44".repeat(28),
-      header: {
-        ...header,
-        l2TransactionCount: 3n,
-        totalEventCount: 3n,
-        transitionStepCount: 3n,
-        validationTraceCount: 3n,
-      },
-    }),
-  );
+  const actual = daPayloadOf({
+    ...content,
+    headerHash: "44".repeat(28),
+    header: {
+      ...header,
+      l2TransactionCount: 3n,
+      totalEventCount: 3n,
+      transitionStepCount: 3n,
+      validationTraceCount: 3n,
+    },
+  });
   expect(
     budget.fixedBytes + budget.ordinaryBytes.reduce((a, b) => a + b, 0n),
-  ).toBeGreaterThanOrEqual(BigInt(SDK.daPayloadEncodedSize(actual)));
+  ).toBeGreaterThanOrEqual(BigInt(SDK.encodeDaPayload(actual).length));
 });
 
 const counts = { deposits: 3, withdrawals: 0, forcedTransactions: 0 };

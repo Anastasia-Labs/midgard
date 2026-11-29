@@ -11,7 +11,7 @@ import {
   daPayloadEncodedSizeFromEntryAggregates,
   daPayloadEntriesEncodedSizeFromAggregate,
   type DaPayloadEntry,
-  daPayloadEntryEncodedSize,
+  daPayloadEntryEncodedSizeOfByteLengths,
   type DaPayloadEntryField,
   type DaPayloadEntrySizeAggregate,
   decodeDaPayload,
@@ -270,7 +270,12 @@ describe("DaPayloadV1 canonical codec", () => {
           {
             entryCount: value.block_body[field].length,
             encodedTupleBytes: value.block_body[field].reduce(
-              (sum, entry) => sum + daPayloadEntryEncodedSize(entry),
+              (sum, [key, value]) =>
+                sum +
+                daPayloadEntryEncodedSizeOfByteLengths(
+                  key.length / 2,
+                  value.length / 2,
+                ),
               0,
             ),
           },

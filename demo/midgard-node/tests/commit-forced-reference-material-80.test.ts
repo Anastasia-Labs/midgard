@@ -27,13 +27,13 @@ import {
   hashBlockHeaderLocal,
   updateLatestBlocksDatumAndGetTheNewHeaderLocal,
 } from "../src/workers/commit-block-header/state-queue.js";
-import { commitDaPayloadForSizing } from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { makeEventCommitments } from "../src/workers/commit-block-header/transition-commitments.js";
 import {
   delayProgram,
   openNativeFrameFixture,
   runNativeFrameDatabase,
 } from "./helpers/commit-additive-native-fixture.js";
+import { daPayloadOf } from "./helpers/commit-da-payload.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
 import { openPublishedLifecycle } from "./helpers/published-lifecycle.js";
 
@@ -214,13 +214,7 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
       ),
     );
     const headerHash = await Effect.runPromise(hashBlockHeaderLocal(header));
-    const payload = await Effect.runPromise(
-      commitDaPayloadForSizing({
-        ...processed,
-        header,
-        headerHash,
-      }),
-    );
+    const payload = daPayloadOf({ ...processed, header, headerHash });
     expect(Object.keys(payload.block_body)).not.toContain(
       "cek_program_material",
     );

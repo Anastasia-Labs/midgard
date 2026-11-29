@@ -32,11 +32,6 @@ import {
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
 } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
 
-const daEntry = (key: Buffer, value: Buffer): SDK.DaPayloadEntry => [
-  key.toString("hex"),
-  value.toString("hex"),
-];
-
 export type DaPayloadBlockContent = {
   readonly includedDepositEntries: readonly DepositsDB.Entry[];
   readonly includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[];
@@ -47,8 +42,24 @@ export type DaPayloadBlockContent = {
   readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
 };
 
-/** Exact inner DaPayloadV1 bytes of the block the node submits. */
-export const commitDaPayloadForSizing = ({
+const entriesSize = <Row>(
+  rows: readonly Row[],
+  key: (row: Row) => Uint8Array,
+  value: (row: Row) => Uint8Array,
+): SDK.DaPayloadEntrySizeAggregate => {
+  let encodedTupleBytes = 0;
+  for (const row of rows) {
+    encodedTupleBytes += SDK.daPayloadEntryEncodedSizeOfByteLengths(
+      key(row).length,
+      value(row).length,
+    );
+  }
+  return { entryCount: rows.length, encodedTupleBytes };
+};
+
+/** Exact inner DaPayloadV1 size of the block the node submits, from the byte
+ * lengths of its entries. */
+export const commitDaPayloadInnerBytes = ({
   headerHash,
   header,
   includedDepositEntries,
@@ -61,18 +72,18 @@ export const commitDaPayloadForSizing = ({
 }: DaPayloadBlockContent & {
   readonly headerHash: string;
   readonly header: SDKCore.Header;
-}): Effect.Effect<SDK.DaPayload, DatabaseError> =>
+}): Effect.Effect<number, DatabaseError> =>
   Effect.gen(function* () {
-    const transactionSources = yield* Effect.try({
+    const transactions = yield* Effect.try({
       try: () =>
-        processedMempoolTxs.map((entry) =>
-          daEntry(
-            entry[TxColumns.TX_ID],
+        entriesSize(
+          processedMempoolTxs,
+          (entry) => entry[TxColumns.TX_ID],
+          (entry) =>
             transactionRootValue(
               entry[TxColumns.TX],
               MIDGARD_CONSENSUS_PROFILE,
             ),
-          ),
         ),
       catch: (cause) =>
         new DatabaseError({
@@ -81,14 +92,7 @@ export const commitDaPayloadForSizing = ({
           cause,
         }),
     });
-    const forcedTransactionPreimages = includedForcedTransactionEntries.map(
-      (entry) =>
-        daEntry(
-          entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
-          entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
-        ),
-    );
-    const withdrawals = yield* Effect.forEach(
+    const withdrawalValues = yield* Effect.forEach(
       includedWithdrawalEntries,
       (entry) => {
         const value = entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
@@ -103,61 +107,80 @@ export const commitDaPayloadForSizing = ({
                 ].toString("hex")}`,
               }),
             )
-          : Effect.succeed(
-              daEntry(entry[WithdrawalsDB.Columns.ID], Buffer.from(value)),
-            );
+          : Effect.succeed({ id: entry[WithdrawalsDB.Columns.ID], value });
       },
     );
-    const commonBody = {
-      header_hash: headerHash,
-      withdrawals,
-      forced_transactions: includedForcedTransactionEntries.map((entry) =>
-        daEntry(
-          entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
-          entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE],
-        ),
-      ),
-      transactions: transactionSources,
-      deposits: includedDepositEntries.map((entry) =>
-        daEntry(entry[DepositsDB.Columns.ID], entry[DepositsDB.Columns.INFO]),
-      ),
-      transition_trace: transitionTraceMembers.map((entry) =>
-        daEntry(entry.keyCbor, entry.valueCbor),
-      ),
-      event_to_step: eventToStepMembers.map((entry) =>
-        daEntry(entry.keyCbor, entry.valueCbor),
-      ),
-      validation_trace_witnesses: [],
-    };
-    return {
-      version: SDK.DA_PAYLOAD_VERSION,
-      block_body: {
-        ...commonBody,
-        header,
-        transaction_preimages: processedMempoolTxs.map((entry) =>
-          daEntry(entry[TxColumns.TX_ID], entry[TxColumns.TX]),
-        ),
-        forced_transaction_preimages: forcedTransactionPreimages,
-        validation_traces: validationTraceMembers.map((entry) =>
-          daEntry(entry.keyCbor, entry.valueCbor),
-        ),
-        counts: {
-          withdrawalCount: header.withdrawalCount,
-          forcedTransactionCount: header.forcedTransactionCount,
-          l2TransactionCount: header.l2TransactionCount,
-          depositCount: header.depositCount,
-          totalEventCount: header.totalEventCount,
-          transitionStepCount: header.transitionStepCount,
-          validationTraceCount: header.validationTraceCount,
+    const memberSize = (
+      members: readonly {
+        readonly keyCbor: Uint8Array;
+        readonly valueCbor: Uint8Array;
+      }[],
+    ) =>
+      entriesSize(
+        members,
+        (member) => member.keyCbor,
+        (member) => member.valueCbor,
+      );
+    return SDK.daPayloadEncodedSizeFromEntryAggregates(
+      {
+        version: SDK.DA_PAYLOAD_VERSION,
+        block_body: {
+          header_hash: headerHash,
+          header,
+          withdrawals: [],
+          forced_transactions: [],
+          transactions: [],
+          transaction_preimages: [],
+          forced_transaction_preimages: [],
+          deposits: [],
+          transition_trace: [],
+          event_to_step: [],
+          validation_traces: [],
+          validation_trace_witnesses: [],
+          counts: {
+            withdrawalCount: header.withdrawalCount,
+            forcedTransactionCount: header.forcedTransactionCount,
+            l2TransactionCount: header.l2TransactionCount,
+            depositCount: header.depositCount,
+            totalEventCount: header.totalEventCount,
+            transitionStepCount: header.transitionStepCount,
+            validationTraceCount: header.validationTraceCount,
+          },
         },
       },
-    };
+      {
+        withdrawals: entriesSize(
+          withdrawalValues,
+          (entry) => entry.id,
+          (entry) => entry.value,
+        ),
+        forced_transactions: entriesSize(
+          includedForcedTransactionEntries,
+          (entry) => entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
+          (entry) => entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE],
+        ),
+        transactions,
+        transaction_preimages: entriesSize(
+          processedMempoolTxs,
+          (entry) => entry[TxColumns.TX_ID],
+          (entry) => entry[TxColumns.TX],
+        ),
+        forced_transaction_preimages: entriesSize(
+          includedForcedTransactionEntries,
+          (entry) => entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
+          (entry) => entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
+        ),
+        deposits: entriesSize(
+          includedDepositEntries,
+          (entry) => entry[DepositsDB.Columns.ID],
+          (entry) => entry[DepositsDB.Columns.INFO],
+        ),
+        transition_trace: memberSize(transitionTraceMembers),
+        event_to_step: memberSize(eventToStepMembers),
+        validation_traces: memberSize(validationTraceMembers),
+      },
+    );
   });
-
-const daPayloadInnerBytes = (
-  content: Parameters<typeof commitDaPayloadForSizing>[0],
-) =>
-  commitDaPayloadForSizing(content).pipe(Effect.map(SDK.daPayloadEncodedSize));
 
 export const DA_FRAME_REFUSAL_MESSAGE =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";
@@ -172,7 +195,7 @@ export const assertPreSubmitDaPayloadSize = ({
 }): Effect.Effect<number, DatabaseError, NodeConfig> =>
   Effect.gen(function* () {
     const envelopeMode = (yield* NodeConfig).MIDGARD_DA_PAYLOAD_ENVELOPE;
-    const encodedBytes = yield* daPayloadInnerBytes({
+    const encodedBytes = yield* commitDaPayloadInnerBytes({
       headerHash,
       header,
       ...content,
@@ -229,7 +252,7 @@ export const measureCommitDaPayloadUpperBound = (
     const txs = content.processedMempoolTxs.length;
     const deposits = content.includedDepositEntries.length;
     const events = BigInt(withdrawals + forced + txs + deposits);
-    const payload = yield* commitDaPayloadForSizing({
+    const innerBytesUpperBound = yield* commitDaPayloadInnerBytes({
       ...content,
       headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
       header: {
@@ -243,10 +266,7 @@ export const measureCommitDaPayloadUpperBound = (
         validationTraceCount: BigInt(forced + txs),
       },
     });
-    return {
-      innerBytesUpperBound: SDK.daPayloadEncodedSize(payload),
-      acceptedTxCount: txs,
-    };
+    return { innerBytesUpperBound, acceptedTxCount: txs };
   }).pipe(
     Effect.catchAll((cause) =>
       Effect.as(

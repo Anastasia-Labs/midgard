@@ -12,7 +12,6 @@ import { describe, expect, it } from "vitest";
 import * as DepositsDB from "../src/database/deposits.js";
 import * as ForcedDB from "../src/database/forcedTransactions.js";
 import {
-  commitDaPayloadForSizing,
   type DaPayloadBlockContent,
   measureCommitDaPayloadUpperBound,
 } from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
@@ -25,6 +24,7 @@ import {
   mkCandidate,
   traceFor,
 } from "./helpers/commit-da-frame-fixtures.js";
+import { daPayloadOf } from "./helpers/commit-da-payload.js";
 
 const source = (
   key: SDKCore.EventKey,
@@ -132,13 +132,11 @@ describe("the DA size of a built block", () => {
         transitionStepCount: BigInt(txs + 4),
         validationTraceCount: BigInt(txs + 1),
       };
-      const block = await Effect.runPromise(
-        commitDaPayloadForSizing({
-          ...content,
-          headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-          header: { ...DA_PAYLOAD_UPPER_BOUND_HEADER, ...counts },
-        }),
-      );
+      const block = daPayloadOf({
+        ...content,
+        headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
+        header: { ...DA_PAYLOAD_UPPER_BOUND_HEADER, ...counts },
+      });
       expect(
         await Effect.runPromise(measureCommitDaPayloadUpperBound(content)),
       ).toEqual({

@@ -16,7 +16,7 @@ export {
   daPayloadEncodedSize,
   daPayloadEncodedSizeFromEntryAggregates,
   daPayloadEntriesEncodedSizeFromAggregate,
-  daPayloadEntryEncodedSize,
+  daPayloadEntryEncodedSizeOfByteLengths,
   type DaPayloadEntryField,
   type DaPayloadEntrySizeAggregate,
   encodeDaPayload,

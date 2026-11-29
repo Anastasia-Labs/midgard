@@ -25,10 +25,7 @@ const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 const HASH32 = "ff".repeat(32);
 export const daEntryTupleBytes = (key: Uint8Array, value: Uint8Array): bigint =>
   BigInt(
-    SDKDa.daPayloadEntryEncodedSize([
-      Buffer.from(key).toString("hex"),
-      Buffer.from(value).toString("hex"),
-    ]),
+    SDKDa.daPayloadEntryEncodedSizeOfByteLengths(key.length, value.length),
   );
 
 /** Widest native header/count integers, fixed hash widths, every outer wrapper,

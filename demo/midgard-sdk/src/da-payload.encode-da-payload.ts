@@ -17,9 +17,7 @@ import {
 const integerSize = (value: bigint): number =>
   cborArgumentSize(value >= 0n ? value : -1n - value);
 
-const bytesSize = (value: string): number => {
-  assertBytesHex(value);
-  const length = value.length / 2;
+const bytesSizeOfLength = (length: number): number => {
   if (length <= PLUTUS_BYTES_CHUNK) {
     return cborArgumentSize(BigInt(length)) + length;
   }
@@ -33,15 +31,24 @@ const bytesSize = (value: string): number => {
   );
 };
 
-/** Exact canonical Plutus-Data CBOR bytes occupied by one `[key, value]` tuple. */
-export const daPayloadEntryEncodedSize = ([
-  key,
-  value,
-]: DaPayloadEntry): number => 2 + bytesSize(key) + bytesSize(value);
+const bytesSize = (value: string): number => {
+  assertBytesHex(value);
+  return bytesSizeOfLength(value.length / 2);
+};
+
+const entrySize = ([key, value]: DaPayloadEntry): number =>
+  2 + bytesSize(key) + bytesSize(value);
+
+/** Exact canonical Plutus-Data CBOR bytes occupied by one `[key, value]` tuple
+ * whose key and value have these byte lengths. */
+export const daPayloadEntryEncodedSizeOfByteLengths = (
+  keyBytes: number,
+  valueBytes: number,
+): number => 2 + bytesSizeOfLength(keyBytes) + bytesSizeOfLength(valueBytes);
 
 export type DaPayloadEntrySizeAggregate = {
   readonly entryCount: number;
-  /** Sum of `daPayloadEntryEncodedSize` for every entry. */
+  /** Sum of `daPayloadEntryEncodedSizeOfByteLengths` over every entry. */
   readonly encodedTupleBytes: number;
 };
 
@@ -77,7 +84,7 @@ const listSize = (entries: readonly DaPayloadEntry[]): number =>
     : daPayloadEntriesEncodedSizeFromAggregate({
         entryCount: entries.length,
         encodedTupleBytes: entries.reduce(
-          (size, entry) => size + daPayloadEntryEncodedSize(entry),
+          (size, entry) => size + entrySize(entry),
           0,
         ),
       });
