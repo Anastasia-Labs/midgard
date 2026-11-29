@@ -19,20 +19,16 @@ import {
   requireConvictingExecutionNativeScriptInvalidProof,
 } from "../src/execution-native-script-invalid/prover.js";
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
-import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  type DirectWalkHarness,
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
 } from "./support/direct-walk-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import {
   admissibleNativeObservers,
   machineNativeVerdict,
@@ -75,31 +71,6 @@ const twoOfThreeShape = () =>
   admissibleNativeObservers([TWO_OF_THREE], { signers: [COSIGNER] });
 
 const OBSERVER = { kind: 2n, index: 0n };
-
-const removeBlock = async (harness: DirectWalkHarness, headerHash: string) => {
-  const removalReferenceScripts = await publishRemovalReferenceScripts({
-    lucid: harness.proverLucid,
-    contracts: harness.contracts,
-  });
-  const now = BigInt(harness.emulator.now());
-  return submitRemoveFraudulentBlock({
-    lucid: harness.proverLucid,
-    blueprint: harness.realBlueprint,
-    deploymentInfo: buildRemovalDeploymentInfo(
-      harness.contracts,
-      harness.catalogue,
-      { removalReferenceScripts: removalReferenceScripts.published },
-    ),
-    network,
-    signer: harness.proverSigner,
-    fraudCategory: "executionNativeScriptInvalid",
-    fraudulentHeaderHash: headerHash,
-    awaitConfirmation: true,
-    requireReferenceScripts: true,
-    validFrom: now > 120_000n ? now - 120_000n : 0n,
-    validTo: now + 300_000n,
-  });
-};
 
 /** Drives a convicting thread to its terminal and checks the token. */
 const convictAndCheck = async (
@@ -155,7 +126,11 @@ describe("execution-native-script-invalid genuine-Init verticals", () => {
       "A-N",
     );
     expect(run.prepared.final.fact).toStrictEqual(evaluated(false));
-    const removal = await removeBlock(harness, scenario.setup.headerHash);
+    const removal = await removeDirectWalkBlock(
+      harness,
+      scenario.setup.headerHash,
+      "executionNativeScriptInvalid",
+    );
     expect(removal.fraudCategory).toBe("executionNativeScriptInvalid");
     expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
       "remove-target",

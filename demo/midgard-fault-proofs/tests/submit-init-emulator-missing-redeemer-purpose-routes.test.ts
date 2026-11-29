@@ -19,11 +19,12 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
-import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { driveMissingRedeemerThread } from "./support/missing-redeemer-emulator.js";
+import {
+  convictAndCheck,
+  driveMissingRedeemerThread,
+} from "./support/missing-redeemer-emulator.js";
 import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
   honestForcedObserverShape,
@@ -34,33 +35,6 @@ import {
   redeemerMissingVerdict,
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
-
-const convictAndCheck = async (
-  harness: DirectWalkHarness,
-  scenario: Awaited<ReturnType<typeof setupMissingRedeemerScenario>>,
-  label: string,
-) => {
-  const references = await publishDirectWalkRoles(
-    harness,
-    MISSING_REDEEMER_DIRECT_WALK,
-  );
-  const run = await driveMissingRedeemerThread({
-    harness,
-    scenario,
-    references,
-  });
-  expect(run.prepared.convicts).toBe(true);
-  const outcome = await run.terminal();
-  console.log(`MR ${label} steps`, JSON.stringify(stepTable(run.steps)));
-  expectWithinBounds(run.steps);
-  expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
-  await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.direct.fraudProof.spendingScriptAddress,
-    outcome.fraudProofUnit,
-  );
-  return run;
-};
 
 const scenario = async (
   harness: DirectWalkHarness,

@@ -27,8 +27,7 @@ import {
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepTable,
+  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
@@ -107,21 +106,6 @@ const maximumShape = () => {
   return { count, scriptBytes, dataBytes };
 };
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
-};
-
 describe("receive-purpose-language consensus-maximum receive shape", () => {
   // The cap search builds a full transaction per step.
   it("fills every receive-route field to its cap", () => {
@@ -159,7 +143,7 @@ describe("receive-purpose-language consensus-maximum receive shape", () => {
     expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
     console.log(
       "RPL max-shape conviction",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
+      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
     );
   }, 3_600_000);
 
@@ -205,7 +189,7 @@ describe("receive-purpose-language consensus-maximum receive shape", () => {
     expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
     console.log(
       "RPL max-shape honest",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
+      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
     );
     await expectTerminalRefusal(harness, run);
   }, 3_600_000);

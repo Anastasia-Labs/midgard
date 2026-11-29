@@ -22,8 +22,7 @@ import {
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepTable,
+  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
@@ -63,21 +62,6 @@ const maximumCount = (): number => {
   return low;
 };
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
-};
-
 describe("unused-redeemer consensus-maximum redeemer shape", () => {
   it("fills the redeemer field to its cap", () => {
     const count = maximumCount();
@@ -105,7 +89,7 @@ describe("unused-redeemer consensus-maximum redeemer shape", () => {
     });
     console.log(
       "UR max-shape conviction",
-      JSON.stringify({ count, ...summary(run.steps) }),
+      JSON.stringify({ count, ...stepSummary(run.steps) }),
     );
   }, 3_600_000);
 
@@ -142,7 +126,7 @@ describe("unused-redeemer consensus-maximum redeemer shape", () => {
     });
     console.log(
       "UR max-shape honest",
-      JSON.stringify({ count, ...summary(run.steps) }),
+      JSON.stringify({ count, ...stepSummary(run.steps) }),
     );
     await expectTerminalRefusal(harness, run);
   }, 3_600_000);

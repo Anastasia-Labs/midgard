@@ -30,6 +30,7 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
+  stepSummary,
   stepTable,
 } from "./support/direct-walk-emulator.js";
 import {
@@ -150,24 +151,13 @@ const pages = (steps: readonly StepMeasurement[], prefix: string) => {
   };
 };
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-    inputsTake: pages(steps, "inputs take"),
-    inputsResolve: pages(steps, "inputs resolve"),
-    outputs: pages(steps, "outputs"),
-    mint: pages(steps, "mint"),
-  };
-};
+const summary = (steps: readonly StepMeasurement[]) => ({
+  ...stepSummary(steps),
+  inputsTake: pages(steps, "inputs take"),
+  inputsResolve: pages(steps, "inputs resolve"),
+  outputs: pages(steps, "outputs"),
+  mint: pages(steps, "mint"),
+});
 
 /** Most reference inputs the field admits. */
 const maximumReferences = (): number =>

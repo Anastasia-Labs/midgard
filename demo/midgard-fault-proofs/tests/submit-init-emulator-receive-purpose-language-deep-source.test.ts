@@ -17,9 +17,9 @@ import {
   deepSourceLedgerDepths,
   deepSourcePageSizes,
   deepSourcePeak,
-  expectDeepSourceWithinBounds,
 } from "./support/direct-purpose-deep-source.js";
 import {
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
@@ -90,7 +90,7 @@ describe("receive-purpose-language source walk over a deep ledger", () => {
         transactions: run.steps.length,
       }),
     );
-    expectDeepSourceWithinBounds(run.steps);
+    expectWithinBounds(run.steps);
     expect(sizes.spend.reduce((sum, size) => sum + size, 0)).toBe(
       DEEP_SOURCE_SPENDS,
     );

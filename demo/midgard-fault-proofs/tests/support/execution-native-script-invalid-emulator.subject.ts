@@ -48,6 +48,7 @@ import {
   type MissingRedeemerPurposeScript,
   type MissingRedeemerPurposeShape,
   redeemerItem,
+  scriptAddress,
 } from "./missing-redeemer-emulator.purposes.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 import type { IntegritySource } from "./script-integrity-hash-mismatch-emulator.subject.js";
@@ -191,6 +192,20 @@ export const buildNativeSubject = (
     },
   });
 };
+
+/** A committed output locked by `script`'s enterprise script address. */
+export const scriptLocked = (script: MidgardVersionedScript): LedgerEntry[] => [
+  {
+    outRef: encodeMidgardSpendInputItem({
+      txId: Buffer.alloc(32, 0x41),
+      outputIndex: 0,
+    }),
+    output: encodeMidgardTxOutput({
+      address: scriptAddress(script),
+      value: { lovelace: 5_000_000n, assets: new Map() },
+    }),
+  },
+];
 
 /** Predecessor outputs at `key`'s enterprise address; `scripts[i]` (when
  * present) is carried as output `i`'s reference script. */

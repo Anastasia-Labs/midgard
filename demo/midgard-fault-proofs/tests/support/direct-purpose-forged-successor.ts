@@ -36,6 +36,7 @@ import {
   type DirectWalkCategory,
   type DirectWalkHarness,
   type DirectWalkPlan,
+  type DirectWalkScenario,
   driveDirectWalkThread,
   type RoleReference,
 } from "./direct-walk-emulator.js";
@@ -45,10 +46,24 @@ import type { MissingRedeemerScenario } from "./missing-redeemer-emulator.subjec
 import { submitDirectPurposeTransition } from "./submit-steps.direct-purpose.js";
 import { buildAndSubmit } from "./submit-steps.js";
 
+/** The binding and source prefix of a subject with inputs and witnesses. */
+export const DIRECT_PURPOSE_SOURCE_ROLES = [
+  "bindEvent",
+  "bindPreState",
+  "sourceStart",
+  "sourceResolved",
+  "sourceAuthenticate",
+  "sourceMap",
+  "sourceInputFinish",
+  "sourceGrammar",
+  "sourceWitnesses",
+  "sourceFinish",
+] as const satisfies readonly DirectPurposeRole[];
+
 /** Step-01 from the Init `thread`, paying `bindEvent` the `forged` datum. */
-const forgedStep01 = async (
+export const forgedStep01 = async (
   harness: DirectWalkHarness,
-  scenario: MissingRedeemerScenario,
+  scenario: DirectWalkScenario & Readonly<{ setup: { headerHash: string } }>,
   reference: UTxO,
   thread: UTxO,
   unit: string,
@@ -128,7 +143,7 @@ const forgedStep01 = async (
 
 /** The terminal from `thread`, minting the fraud-proof token to an output
  * whose datum names another prover. */
-const forgedTerminal = async (
+export const forgedTerminal = async (
   harness: DirectWalkHarness,
   reference: UTxO,
   thread: UTxO,

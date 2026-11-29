@@ -1,6 +1,6 @@
-/** Path grinding for deep-trie max-shape subjects of the
- * `unusedScriptWitness` tests: out-refs and native scripts whose trie paths
- * follow or leave a chosen cluster, and a bisection for field caps. */
+/** Path grinding for deep-trie max-shape subjects: out-refs and native
+ * scripts whose trie paths follow or leave a chosen cluster, and a bisection
+ * for field caps. */
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,

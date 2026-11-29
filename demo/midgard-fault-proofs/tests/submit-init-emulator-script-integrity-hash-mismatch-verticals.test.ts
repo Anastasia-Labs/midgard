@@ -14,7 +14,6 @@ import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
   prepareScriptIntegrityHashMismatchProof,
   requireConvictingScriptIntegrityHashMismatchProof,
@@ -22,18 +21,15 @@ import {
 } from "../src/script-integrity-hash-mismatch/prover.js";
 import { SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK } from "../src/script-integrity-hash-mismatch/workflow.js";
 import {
-  type DirectWalkHarness,
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
 } from "./support/direct-walk-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import {
   buildIntegritySubject,
   expectedHash,
@@ -81,31 +77,6 @@ const admissibleForced = (
     null,
   );
   return shape;
-};
-
-const removeBlock = async (harness: DirectWalkHarness, headerHash: string) => {
-  const removalReferenceScripts = await publishRemovalReferenceScripts({
-    lucid: harness.proverLucid,
-    contracts: harness.contracts,
-  });
-  const now = BigInt(harness.emulator.now());
-  return submitRemoveFraudulentBlock({
-    lucid: harness.proverLucid,
-    blueprint: harness.realBlueprint,
-    deploymentInfo: buildRemovalDeploymentInfo(
-      harness.contracts,
-      harness.catalogue,
-      { removalReferenceScripts: removalReferenceScripts.published },
-    ),
-    network,
-    signer: harness.proverSigner,
-    fraudCategory: "scriptIntegrityHashMismatch",
-    fraudulentHeaderHash: headerHash,
-    awaitConfirmation: true,
-    requireReferenceScripts: true,
-    validFrom: now > 120_000n ? now - 120_000n : 0n,
-    validTo: now + 300_000n,
-  });
 };
 
 /** Drives a convicting thread to its terminal and checks the token. */
@@ -159,7 +130,11 @@ describe("script-integrity-hash-mismatch genuine-Init verticals", () => {
     );
     expect(run.prepared.final.facts.language_bitmap).toBe(3n);
     expect(run.prepared.mismatch).toBe(true);
-    const removal = await removeBlock(harness, scenario.setup.headerHash);
+    const removal = await removeDirectWalkBlock(
+      harness,
+      scenario.setup.headerHash,
+      "scriptIntegrityHashMismatch",
+    );
     expect(removal.fraudCategory).toBe("scriptIntegrityHashMismatch");
     expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
       "remove-target",

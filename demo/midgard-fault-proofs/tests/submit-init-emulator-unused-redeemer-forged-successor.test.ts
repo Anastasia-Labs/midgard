@@ -16,7 +16,10 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DirectPurposeRole } from "../src/direct-purpose-family/index.js";
 import { UNUSED_REDEEMER_DIRECT_WALK } from "../src/unused-redeemer/index.js";
 import { prepareUnusedRedeemerProof } from "../src/unused-redeemer/prover.js";
-import { forgeEveryDirectPurposeRole } from "./support/direct-purpose-forged-successor.js";
+import {
+  DIRECT_PURPOSE_SOURCE_ROLES as SOURCE,
+  forgeEveryDirectPurposeRole,
+} from "./support/direct-purpose-forged-successor.js";
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
@@ -64,20 +67,6 @@ const forgeEveryRole = async (
 };
 
 const DATA = Buffer.from(Data.to(0n), "hex");
-
-/** The binding and source prefix of a subject with inputs and witnesses. */
-const SOURCE = [
-  "bindEvent",
-  "bindPreState",
-  "sourceStart",
-  "sourceResolved",
-  "sourceAuthenticate",
-  "sourceMap",
-  "sourceInputFinish",
-  "sourceGrammar",
-  "sourceWitnesses",
-  "sourceFinish",
-] as const satisfies readonly DirectPurposeRole[];
 
 /** The prefix of a subject with no input: no descriptor to authenticate. */
 const INPUTLESS_SOURCE = SOURCE.filter((role) => role !== "sourceAuthenticate");
