@@ -20,7 +20,7 @@ const roots: string[] = [];
 /**
  * A fresh journal directory on a local disk; `/tmp` is refused as durable.
  * `memory` puts it on `/dev/shm` where that exists, for tests that commit
- * hundreds of thousands of times and measure growth, not durability.
+ * tens of thousands of times and measure growth, not durability.
  */
 export const journalDirectory = async (
   prefix: string,

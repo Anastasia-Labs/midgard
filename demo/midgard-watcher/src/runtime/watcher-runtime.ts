@@ -1,5 +1,3 @@
-import "../availability/runtime.js";
-import "../fault-proofs/fault-decision-bridge.js";
 export {
   createWatcherDecisionDriver,
   WATCHER_DECISION_PASS_FAILED,

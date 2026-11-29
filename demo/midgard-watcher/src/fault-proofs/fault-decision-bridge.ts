@@ -1,4 +1,3 @@
-import "./fault-proof-supervisor.js";
 export {
   createWatcherFaultDecisionBridge,
   unsafeCreateWatcherFaultDecisionBridgeForTest,
