@@ -117,23 +117,6 @@ export const validateSubmitTxCanonicalCbor = (
 };
 
 /**
- * Normalized result of accepting Midgard-native canonical transaction CBOR.
- */
-export type NormalizedSubmitTx =
-  | {
-      readonly ok: true;
-      readonly txId: Buffer;
-      readonly txIdHex: string;
-      readonly txCanonicalCbor: Buffer;
-      readonly source: "native";
-    }
-  | {
-      readonly ok: false;
-      readonly error: string;
-      readonly detail: string;
-    };
-
-/**
  * A submitted tx payload decoded once: the core full decode and the
  * submitted-tx envelope built from it.
  */
@@ -169,23 +152,4 @@ export const decodeSubmitTxCanonicalCbor = (
       detail: "canonical native transaction decode failed",
     };
   }
-};
-
-/**
- * Normalizes a submitted tx payload into canonical Midgard-native bytes and
- * derives the canonical tx id from the materialized compact form.
- */
-export const normalizeSubmitTxCanonicalCborToNative = (
-  txCanonicalCbor: Uint8Array,
-): NormalizedSubmitTx => {
-  const decoded = decodeSubmitTxCanonicalCbor(txCanonicalCbor);
-  if (!decoded.ok) return decoded;
-  const txId = decoded.submittedTx.ledgerTx.txId;
-  return {
-    ok: true,
-    txId,
-    txIdHex: txId.toString("hex"),
-    txCanonicalCbor: decoded.submittedTx.txCbor,
-    source: "native",
-  };
 };

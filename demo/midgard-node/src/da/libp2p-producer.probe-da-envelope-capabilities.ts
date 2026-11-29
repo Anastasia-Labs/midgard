@@ -164,49 +164,4 @@ export const probeDaEnvelopeCapabilities = async ({
   );
 };
 
-export const assertDaEnvelopeCapabilityQuorum = async ({
-  manifest,
-  mode,
-  transport: providedTransport,
-}: {
-  readonly manifest: DaProducerPublicationManifest;
-  readonly mode: DaEnvelopeCapabilityMode;
-  readonly transport?: DaProducerProbeTransport;
-}): Promise<readonly DaEnvelopeCapabilityPeerResult[]> => {
-  const transport =
-    providedTransport ??
-    (await createDaLibp2pProducerProbeTransport(manifest, {
-      mode: "dial-only",
-    }));
-  try {
-    const results = await probeDaEnvelopeCapabilities({
-      manifest,
-      mode,
-      transport,
-    });
-    const capableSignerIndexes = new Set(
-      results
-        .filter((result) => result.capable)
-        .map((result) => result.signerIndex),
-    );
-    if (capableSignerIndexes.size < manifest.threshold) {
-      const details = results
-        .filter((result) => !result.capable)
-        .map(
-          (result) =>
-            `${result.peerId}[${result.signerIndex.toString()}]=${result.error ?? "incapable"}`,
-        )
-        .join(",");
-      throw new Error(
-        `DA ${mode} envelope capability quorum failed: capable_signers=${capableSignerIndexes.size.toString()},threshold=${manifest.threshold.toString()},peers=${details}`,
-      );
-    }
-    return results;
-  } finally {
-    if (providedTransport === undefined) {
-      await transport.close?.();
-    }
-  }
-};
-
 export const writeSharedDaFrameChunksForTest = writeSharedFrameChunks;

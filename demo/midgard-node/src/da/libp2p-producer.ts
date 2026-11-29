@@ -55,7 +55,6 @@ export {
   parseDaProducerPublicationManifest,
 } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 export {
-  assertDaEnvelopeCapabilityQuorum,
   probeDaEnvelopeCapabilities,
   runDaLibp2pPreflightFromEnv,
   writeSharedDaFrameChunksForTest,

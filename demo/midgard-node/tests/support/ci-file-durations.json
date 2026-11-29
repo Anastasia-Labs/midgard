@@ -256,7 +256,6 @@
     "tests/l1-follower.plan.test.ts": 1.6,
     "tests/l1-follower.recorded-origin-restart.test.ts": 1.4,
     "tests/l1-head-trigger.test.ts": 1.8,
-    "tests/l1-heads-covered-tip.test.ts": 0.7,
     "tests/l1-heads.test.ts": 1.1,
     "tests/l1-node-ledger-access.test.ts": 0.7,
     "tests/l1-operator-set-activity-prune.test.ts": 10.9,

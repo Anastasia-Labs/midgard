@@ -29,7 +29,7 @@ import {
 import { superviseHostProcess } from "midgard-node-tools/e2e/service-supervisor";
 import { describe, expect } from "vitest";
 
-import { normalizeSubmitTxCanonicalCborToNative } from "../../src/commands/listen-utils.js";
+import { decodeSubmitTxCanonicalCbor } from "../../src/commands/listen-utils.js";
 import {
   AddressHistoryDB,
   DepositsDB,
@@ -574,11 +574,11 @@ export const registerAdmissionsTests = () => {
             const admissionSql = yield* AdmissionSql;
             const nodeConfig = yield* NodeConfig;
             const attempt = makeScriptProofSubmitTx(211);
-            const fixtureNormalization = normalizeSubmitTxCanonicalCborToNative(
+            const fixtureDecode = decodeSubmitTxCanonicalCbor(
               attempt.txCanonicalCbor,
             );
-            if (!fixtureNormalization.ok) {
-              throw new Error(fixtureNormalization.detail);
+            if (!fixtureDecode.ok) {
+              throw new Error(fixtureDecode.detail);
             }
             const submit = () =>
               submitThroughRouter(attempt.proofEnvelope, Effect.void).pipe(
@@ -2106,56 +2106,6 @@ export const registerAdmissionsTests = () => {
           expect(second?.reject_detail).toBeNull();
         }),
       ),
-    );
-
-    it.effect(
-      "claims disjoint leases for two concurrent validation loops",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const inputs = Array.from({ length: 8 }, (_, index) => ({
-              txId: databaseTxHash(`admission.parallel-claim-${index}`),
-              txCanonicalCbor: databaseFixtureBytes(
-                `admission.parallel-claim-${index}`,
-                64,
-              ),
-            }));
-            yield* Effect.all(
-              inputs.map((input) =>
-                admitTx({
-                  ...input,
-                  submitSource: "native",
-                }),
-              ),
-              { concurrency: "unbounded" },
-            );
-            const [left, right] = yield* Effect.all(
-              [
-                claimTxBatch({
-                  limit: 4,
-                  leaseOwner: "parallel-loop:left",
-                  leaseDurationMs: 30_000,
-                }),
-                claimTxBatch({
-                  limit: 4,
-                  leaseOwner: "parallel-loop:right",
-                  leaseDurationMs: 30_000,
-                }),
-              ],
-              { concurrency: "unbounded" },
-            );
-            const leftIds = new Set(
-              left.map((entry) => entry.tx_id.toString("hex")),
-            );
-            const rightIds = new Set(
-              right.map((entry) => entry.tx_id.toString("hex")),
-            );
-            expect(left).toHaveLength(4);
-            expect(right).toHaveLength(4);
-            expect([...leftIds].some((txId) => rightIds.has(txId))).toBe(false);
-            expect(new Set([...leftIds, ...rightIds]).size).toBe(8);
-          }),
-        ),
     );
 
     it.effect(

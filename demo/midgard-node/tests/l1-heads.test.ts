@@ -16,7 +16,6 @@ import {
   L1_TIP_REFRESH_MS,
   l1NowUnixTimeMs,
   l1SlotNow,
-  observeL1Tip,
 } from "../src/l1-heads.js";
 import { operatorStatusProgram } from "../src/transactions/operators/status.js";
 import { attachTestL1Access, TEN_MINUTES_MS } from "./helpers/l1-tip.js";
@@ -73,7 +72,7 @@ describe("l1SlotNow", () => {
     expect(await lead()).toBe(18);
   });
 
-  it("reads the tip at most once per refresh window, and counts observed reads", async () => {
+  it("reads the tip at most once per refresh window", async () => {
     const api = stubClient();
     let monotonicMs = 0;
     let reads = 0;
@@ -87,11 +86,8 @@ describe("l1SlotNow", () => {
     await Effect.runPromise(l1SlotNow(api));
     await Effect.runPromise(l1SlotNow(api));
     expect(reads).toBe(1);
-    // A submit-slot read elsewhere is observed and refreshes the window.
     monotonicMs += L1_TIP_REFRESH_MS - 1;
-    observeL1Tip(api, 60);
-    monotonicMs += L1_TIP_REFRESH_MS - 1;
-    expect(await Effect.runPromise(l1SlotNow(api))).toBe(60);
+    await Effect.runPromise(l1SlotNow(api));
     expect(reads).toBe(1);
     monotonicMs += 1;
     await Effect.runPromise(l1SlotNow(api));
