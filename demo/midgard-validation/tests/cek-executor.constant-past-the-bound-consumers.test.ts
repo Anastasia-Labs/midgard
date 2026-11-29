@@ -2,14 +2,12 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
-import { stageMidgardCekStagedBuiltinMaterial } from "../src/cek-staged-builtin.material.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI, DataList, DataMap, DataPair } from "../src/uplc-data.js";
 import { ErrorUPLC, type UPLCTerm } from "../src/uplc-term.js";
 import { forced } from "./cek-executor.semantic-presentation.shapes.js";
-import { run } from "./helpers/cek-staged-route-terms.js";
+import { run, staged } from "./helpers/cek-staged-route-terms.js";
 import { app, data, ifThenElse } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
@@ -47,34 +45,13 @@ const call = (builtin: UPLCTerm, ...args: readonly UPLCTerm[]): UPLCTerm =>
 const check = (condition: UPLCTerm): UPLCTerm =>
   ifThenElse(condition, UPLCConst.unit, new ErrorUPLC());
 
-/** The step's witness with its operands staged on made-up outputs. */
-const staged = (step: MidgardCekExecutionStep) => {
-  const witness = step.witness;
-  if (witness.kind !== "executeBuiltinStaged") throw new Error("not staged");
-  let index = 0;
-  const staging = witness.stagedOperands.map((operand) =>
-    Array.from({ length: Math.ceil(operand.length / 12_285) }, () => ({
-      transactionId: Buffer.alloc(32, 9),
-      outputIndex: index++,
-    })),
-  );
-  return {
-    ...witness,
-    material: stageMidgardCekStagedBuiltinMaterial(
-      witness.material,
-      witness.stagedOperands,
-      staging,
-    ),
-  };
-};
-
 const everyStepVerifies = (proof: ReturnType<typeof run>): boolean =>
   (proof.execution?.steps ?? []).every((step) =>
     verifyMidgardCekCoreStep(
       step.pre,
       step.post,
       step.witness.kind === "executeBuiltinStaged"
-        ? staged(step)
+        ? staged(step, 9)
         : step.witness,
     ),
   );

@@ -6,12 +6,15 @@ import { describe, expect, it } from "vitest";
 
 import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import {
-  type MidgardCekStagedOperandSource,
-  stageMidgardCekStagedBuiltinMaterial,
-} from "../src/cek-staged-builtin.material.js";
+import type { MidgardCekStagedOperandSource } from "../src/cek-staged-builtin.material.js";
 import type { Builtin, UPLCTerm } from "../src/uplc-term.js";
-import { call, int, run, wide } from "./helpers/cek-staged-route-terms.js";
+import {
+  call,
+  int,
+  run,
+  staged,
+  wide,
+} from "./helpers/cek-staged-route-terms.js";
 import { app, lam, v } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
@@ -149,27 +152,6 @@ const stagedSteps = (
   (outcome.execution?.steps ?? []).filter(
     (step) => step.witness.kind === "executeBuiltinStaged",
   );
-
-/** The step's witness with its operands staged on outputs of `seed`. */
-const staged = (step: MidgardCekExecutionStep, seed: number) => {
-  const witness = step.witness;
-  if (witness.kind !== "executeBuiltinStaged") throw new Error("not staged");
-  let index = 0;
-  const staging = witness.stagedOperands.map((operand) =>
-    Array.from({ length: Math.ceil(operand.length / 12_285) }, () => ({
-      transactionId: Buffer.alloc(32, seed),
-      outputIndex: index++,
-    })),
-  );
-  return {
-    ...witness,
-    material: stageMidgardCekStagedBuiltinMaterial(
-      witness.material,
-      witness.stagedOperands,
-      staging,
-    ),
-  };
-};
 
 const inlineInteger = (value: bigint): MidgardCekStagedOperandSource => ({
   kind: "inline",

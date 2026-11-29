@@ -253,7 +253,9 @@ const toLedgerOutput = (output: MidgardTxOutput): MidgardLedgerOutput => ({
   ...(output.script_ref === undefined ? {} : { scriptRef: output.script_ref }),
 });
 
-const toCodecOutput = (output: MidgardLedgerOutput): MidgardTxOutput => ({
+export const ledgerOutputToTxOutput = (
+  output: MidgardLedgerOutput,
+): MidgardTxOutput => ({
   address: output.address,
   value: output.value,
   ...(output.datum === undefined ? {} : { datum: output.datum }),
@@ -288,7 +290,9 @@ export const encodeOutputs = (
   outputs: readonly MidgardLedgerOutput[],
 ): Buffer =>
   encodeByteList(
-    outputs.map((output) => encodeMidgardTxOutput(toCodecOutput(output))),
+    outputs.map((output) =>
+      encodeMidgardTxOutput(ledgerOutputToTxOutput(output)),
+    ),
   );
 
 export const decodeHashList = (
