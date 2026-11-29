@@ -100,21 +100,7 @@ describe("unused-script-witness genuine-Init verticals", () => {
     );
     expect(run.prepared.scriptIndex).toBe(EVERY_PURPOSE_FIRST_EXTRA);
     expect(run.prepared.unused).toBe(true);
-    const removal = await removeDirectWalkBlock(
-      harness,
-      scenario.setup.headerHash,
-      "unusedScriptWitness",
-    );
-    expect(removal.fraudCategory).toBe("unusedScriptWitness");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
+    await removeDirectWalkBlock(harness, scenario.setup, "unusedScriptWitness");
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance carrying an unused native witness that holds", async () => {

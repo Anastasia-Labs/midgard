@@ -82,21 +82,7 @@ describe("missing-redeemer genuine-Init verticals", () => {
         ),
       ).resolves.toHaveLength(0);
 
-    const removal = await removeDirectWalkBlock(
-      harness,
-      scenario.setup.headerHash,
-      "missingRedeemer",
-    );
-    expect(removal.fraudCategory).toBe("missingRedeemer");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
+    await removeDirectWalkBlock(harness, scenario.setup, "missingRedeemer");
   }, 1_200_000);
 
   it("C-4: convicts an accepted transaction whose redeemer field is empty", async () => {

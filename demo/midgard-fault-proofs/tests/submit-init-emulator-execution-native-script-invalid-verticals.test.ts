@@ -126,21 +126,11 @@ describe("execution-native-script-invalid genuine-Init verticals", () => {
       "A-N",
     );
     expect(run.prepared.final.fact).toStrictEqual(evaluated(false));
-    const removal = await removeDirectWalkBlock(
+    await removeDirectWalkBlock(
       harness,
-      scenario.setup.headerHash,
+      scenario.setup,
       "executionNativeScriptInvalid",
     );
-    expect(removal.fraudCategory).toBe("executionNativeScriptInvalid");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance whose observer's native script is false", async () => {

@@ -1,6 +1,6 @@
 /** Shared row drivers for the `unusedRedeemer` genuine-Init emulator
- * suites: bounds, conviction to a fraud-proof token, the terminal's refusal
- * of an honest leaf, and removal of the convicted block. */
+ * suites: bounds, conviction to a fraud-proof token and the terminal's refusal
+ * of an honest leaf. */
 import { expect } from "vitest";
 
 import { UNUSED_REDEEMER_DIRECT_WALK } from "../../src/unused-redeemer/index.js";
@@ -10,7 +10,6 @@ import {
   publishDirectWalkRoles,
   stepTable,
 } from "./direct-walk-emulator.js";
-import { removeDirectWalkBlock } from "./direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 import type { MissingRedeemerScenario } from "./missing-redeemer-emulator.subject.js";
@@ -65,24 +64,4 @@ export const expectTerminalRefusal = async (
       run.unit,
     ),
   ).resolves.toHaveLength(1);
-};
-
-/** Removes the convicted block and checks it left the state queue. */
-export const removeConvictedBlock = async (
-  harness: DirectWalkHarness,
-  scenario: MissingRedeemerScenario,
-) => {
-  const removal = await removeDirectWalkBlock(
-    harness,
-    scenario.setup.headerHash,
-    "unusedRedeemer",
-  );
-  expect(removal.fraudCategory).toBe("unusedRedeemer");
-  await expect(
-    harness.proverLucid.utxosAtWithUnit(
-      harness.contracts.stateQueue.spendingScriptAddress,
-      scenario.setup.stateQueueBlockUnit,
-    ),
-  ).resolves.toHaveLength(0);
-  return removal;
 };

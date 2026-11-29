@@ -106,21 +106,11 @@ describe("execution-source-script-decoding genuine-Init verticals", () => {
           ),
         ).resolves.toHaveLength(0);
       if (!remove) return;
-      const removal = await removeDirectWalkBlock(
+      await removeDirectWalkBlock(
         harness,
-        scenario.setup.headerHash,
+        scenario.setup,
         "executionSourceScriptDecoding",
       );
-      expect(removal.fraudCategory).toBe("executionSourceScriptDecoding");
-      expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-        "remove-target",
-      ]);
-      await expect(
-        harness.proverLucid.utxosAtWithUnit(
-          harness.contracts.stateQueue.spendingScriptAddress,
-          scenario.setup.stateQueueBlockUnit,
-        ),
-      ).resolves.toHaveLength(0);
     },
     1_200_000,
   );

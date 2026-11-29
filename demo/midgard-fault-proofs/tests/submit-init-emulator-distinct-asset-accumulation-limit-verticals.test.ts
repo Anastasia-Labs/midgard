@@ -185,21 +185,11 @@ describe("distinct-asset-accumulation-limit genuine-Init verticals", () => {
       inputIndex: 12n,
       assetIndex: 1_024n,
     });
-    const removal = await removeDirectWalkBlock(
+    await removeDirectWalkBlock(
       harness,
-      scenario.setup.headerHash,
+      scenario.setup,
       "distinctAssetAccumulationLimit",
     );
-    expect(removal.fraudCategory).toBe("distinctAssetAccumulationLimit");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
   }, 1_800_000);
 
   it("A-N: convicts an accepted transaction crossing in an output's later policy", async () => {

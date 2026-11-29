@@ -130,21 +130,11 @@ describe("script-integrity-hash-mismatch genuine-Init verticals", () => {
     );
     expect(run.prepared.final.facts.language_bitmap).toBe(3n);
     expect(run.prepared.mismatch).toBe(true);
-    const removal = await removeDirectWalkBlock(
+    await removeDirectWalkBlock(
       harness,
-      scenario.setup.headerHash,
+      scenario.setup,
       "scriptIntegrityHashMismatch",
     );
-    expect(removal.fraudCategory).toBe("scriptIntegrityHashMismatch");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance whose hash is not the expected one", async () => {
