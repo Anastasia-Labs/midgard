@@ -4,6 +4,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { type LucidEvolution, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { getOperatorKeyHash } from "../../transactions/register-active-operator.fetch-hub-oracle-ref-input.js";
 import { outRefLabel } from "../../tx-context.js";
 import type {
   CommitSchedulerDiscoveryStage,
@@ -13,7 +14,6 @@ import type {
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 import { planEarliestCommitSchedulerDueWork } from "./commit-block-planner.plan-earliest-commit-scheduler-due-work.js";
 import {
-  getOperatorKeyHash,
   getSchedulerDatumFromUTxO,
   requireExistingSchedulerWitnessUtxo,
 } from "./scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";

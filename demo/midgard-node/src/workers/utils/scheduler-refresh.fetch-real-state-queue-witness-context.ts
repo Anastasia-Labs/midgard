@@ -15,6 +15,7 @@ import {
   fetchReferenceScriptUtxosProgram,
   referenceScriptByName,
 } from "../../transactions/reference-scripts.js";
+import { getOperatorKeyHash } from "../../transactions/register-active-operator.fetch-hub-oracle-ref-input.js";
 import {
   type TxSignError,
   type TxSubmitError,
@@ -24,7 +25,6 @@ import { ensureSchedulerAlignedForCommit } from "./scheduler-refresh.ensure-sche
 import {
   fetchActiveOperatorUtxos,
   fetchFreshActiveOperatorInputForCommit,
-  getOperatorKeyHash,
   requireExistingSchedulerWitnessUtxo,
 } from "./scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
 import {
