@@ -99,7 +99,7 @@ export const evaluatorCharge = (
       memory: BigInt(result.mem) - STARTUP.memory,
     };
   } finally {
-    result.free();
+    result.free?.();
   }
 };
 

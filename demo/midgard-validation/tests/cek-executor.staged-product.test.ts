@@ -80,7 +80,7 @@ const spent = (body: UPLCTerm) => {
   try {
     return { ok: result.ok, cpu: result.cpu, memory: result.mem };
   } finally {
-    result.free();
+    result.free?.();
   }
 };
 

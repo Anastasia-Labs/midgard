@@ -253,10 +253,7 @@ export const startProductionCommitWorker = (port: CommitWorkerPort): void => {
         );
         lucidFiber = undefined;
         verifierFiber = undefined;
-        yield* Effect.forEach(active, Fiber.interrupt, {
-          concurrency: "unbounded",
-          discard: true,
-        });
+        yield* Fiber.interruptAll(active);
       });
 
     return { scope, services, getCommitLucid, interruptWarmups };

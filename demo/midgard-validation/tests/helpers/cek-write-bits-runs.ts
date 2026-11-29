@@ -101,7 +101,7 @@ const evaluate = (
       memory: BigInt(result.mem),
     };
   } finally {
-    result.free();
+    result.free?.();
   }
 };
 

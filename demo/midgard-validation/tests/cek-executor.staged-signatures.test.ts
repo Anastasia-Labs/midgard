@@ -132,7 +132,7 @@ const evaluatorCharge = (body: UPLCTerm): MidgardCekBuiltinBudget => {
       memory: BigInt(result.mem) - STARTUP.memory,
     };
   } finally {
-    result.free();
+    result.free?.();
   }
 };
 

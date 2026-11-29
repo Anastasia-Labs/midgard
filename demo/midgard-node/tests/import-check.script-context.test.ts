@@ -14,17 +14,17 @@ vi.mock("@al-ft/midgard-validation/script-context", async (importOriginal) => {
     >();
   return {
     ...actual,
-    buildPlutusV3ScriptContext: (
-      ...args: Parameters<typeof actual.buildPlutusV3ScriptContext>
+    encodePlutusV3ScriptContextCbor: (
+      ...args: Parameters<typeof actual.encodePlutusV3ScriptContextCbor>
     ) => {
       contexts.built += 1;
-      return actual.buildPlutusV3ScriptContext(...args);
+      return actual.encodePlutusV3ScriptContextCbor(...args);
     },
-    buildMidgardScriptContext: (
-      ...args: Parameters<typeof actual.buildMidgardScriptContext>
+    encodeMidgardScriptContextCbor: (
+      ...args: Parameters<typeof actual.encodeMidgardScriptContextCbor>
     ) => {
       contexts.built += 1;
-      return actual.buildMidgardScriptContext(...args);
+      return actual.encodeMidgardScriptContextCbor(...args);
     },
   };
 });

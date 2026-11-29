@@ -279,7 +279,7 @@ export const discoverLocalScriptExecutions = (
       validityIntervalEnd: ledgerTx.validityIntervalEnd,
       l1SlotConfig,
       observers,
-      signatories: witnessKeyHashes,
+      signatories: [...witnessKeyHashes],
       mint: mintValue,
       // Ledger order, (tag, index) ascending: executions are discovered
       // spends, mints, observers, then receives, each by pointer index. A

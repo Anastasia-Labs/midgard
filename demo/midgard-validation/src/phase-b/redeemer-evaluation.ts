@@ -1,7 +1,4 @@
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 
 import { decodeMidgardSubmittedTxFromCanonicalCbor } from "../ledger-tx/codec.js";
@@ -50,7 +47,10 @@ export const evaluateMidgardTxRedeemers = (input: {
     outRefHexes: readonly string[],
   ) => Effect.Effect<ReadonlyMap<string, Buffer>, Error>;
   readonly expectedNetworkId: bigint;
-  readonly limits: MidgardConsensusProfile["limits"];
+  readonly limits: {
+    readonly minSupportedTransactionExecutionMemoryUnits: number;
+    readonly minSupportedTransactionExecutionCpuUnits: number;
+  };
   readonly config: Pick<
     PhaseBConfig,
     "l1SlotConfig" | "evaluateCekVerdict" | "maxScriptExecutionSteps"
