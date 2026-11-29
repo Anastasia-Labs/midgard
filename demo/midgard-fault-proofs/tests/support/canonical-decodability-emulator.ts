@@ -2,8 +2,6 @@ import { network } from "./emulator/blueprints.js";
 export {
   buildCanonicalDecodabilityBodyFixture,
   buildCanonicalDecodabilityWitnessFixture,
-  CANONICAL_DECODABILITY_BODY_FIELD_INDEX,
-  CANONICAL_DECODABILITY_WITNESS_FIELD_INDEX,
   type CanonicalDecodabilityCommittedFieldFixture,
   makeCanonicalDecodabilityEmulatorHarness,
   publishCanonicalDecodabilityReferenceScripts,

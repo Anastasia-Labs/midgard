@@ -29,33 +29,23 @@
  * and one Verdict cover the whole machine route.
  */
 
-export { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 export {
   buildDecodingLedgerFixture,
-  DECODING_SIGNER_KEY,
   type DecodingBlockFixture,
   decodingCanonicalItem,
-  decodingItemFromPayload,
-  type DecodingLedgerFixture,
-  decodingMalformedMaximumItem,
   decodingMalformedMultiChunkItem,
   decodingPlutusItem,
-  type DecodingSubjectSource,
-  decodingSubjectTransaction,
 } from "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
 export {
   DECODING_ACCUSED_TX_ID,
-  DECODING_EMULATOR_PROVER_POLICY,
   decodingProverDeps,
   type DecodingScenario,
-  type DecodingScenarioSource,
   makeDecodingEmulatorHarness,
   publishDecodingReferenceScripts,
   setupDecodingScenario,
 } from "./native-script-decoding-emulator.setup-decoding-scenario.js";
 export {
   fundDecodingOutsider,
-  type RawDecodingStepLayout,
   submitRawDecodingCancel,
   submitRawDecodingStep,
 } from "./native-script-decoding-emulator.submit-raw-decoding-step.js";

@@ -18,16 +18,13 @@
  * preimage's own length, never forced.
  */
 
-import { network } from "./emulator/blueprints.js";
 export { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
 export {
   buildMintAuthorizationLedgerFixture,
   buildMintAuthorizationSubject,
   makeMintAuthorizationEmulatorHarness,
   type MintAuthorizationHarness,
-  type MintAuthorizationScenario,
   publishMintAuthorizationReferenceScripts,
-  publishRawFieldPreimageCarriage,
   setupMintAuthorizationScenario,
   tamperFieldPreimageBytes,
 } from "./mint-authorization-emulator.build-mint-authorization-subject.js";
@@ -38,12 +35,8 @@ export {
   directionBSatisfiedNativeScript,
   largeAddressWitnessItemCbors,
   largeMintItemCbors,
-  type MintAuthorizationSubject,
   mintItemCborV1,
-  policyIdByte,
   referenceInputItemCbor,
   smallMintItemCbors,
 } from "./mint-authorization-emulator.large-mint-item-cbors.js";
 export { submitRawMintAuthorizationStep02TamperedMint } from "./mint-authorization-emulator.submit-raw-mint-authorization-step02-tampered-mint.js";
-
-export { network };

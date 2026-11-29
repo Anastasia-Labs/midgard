@@ -11,7 +11,6 @@ export { createValidationTraceDisputeCompleteCanonicalReplay } from "../../src/w
 export { expectStateQueueHeaderOrder } from "./submit-init/queue-assertions.js";
 export {
   makeRunner,
-  type Runner,
   runnerDeployment,
   runUntil,
 } from "./validation-trace-dispute-runner.js";

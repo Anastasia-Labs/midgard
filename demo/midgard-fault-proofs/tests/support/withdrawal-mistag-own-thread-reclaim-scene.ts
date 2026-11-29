@@ -49,8 +49,8 @@ import {
   network,
   publishRemovalReferenceScripts,
 } from "./submit-init-emulator-shared.js";
+import { makeWithdrawalMistagEmulatorHarness } from "./withdrawal-mistag-emulator.build-withdrawal-mistag-evidence-material.js";
 import { publishWithdrawalMistagScripts } from "./withdrawal-mistag-emulator.drive-withdrawal-mistag-to-fraud.js";
-import { makeWithdrawalMistagEmulatorHarness } from "./withdrawal-mistag-emulator.js";
 import { withdrawalMistagRetainedFixture } from "./withdrawal-mistag-retained.js";
 import {
   HUB_ORACLE_POLICY_ID,

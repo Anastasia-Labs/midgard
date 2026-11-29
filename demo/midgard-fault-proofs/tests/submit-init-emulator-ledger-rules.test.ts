@@ -55,7 +55,6 @@ import {
 } from "./support/submit-init-emulator-shared.js";
 import {
   parseSubmitStep01TxInclusion,
-  submitInit,
   submitInvalidRangeStep01,
   submitInvalidRangeStep02V1,
   submitNonExistentInputStep01,
@@ -65,6 +64,7 @@ import {
   submitZeroInputStep01,
   submitZeroInputStep02V1,
 } from "./support/submit-steps.diagnostic.js";
+import { submitInit } from "./support/submit-steps.init.js";
 
 describe("fault-proof emulator integration", () => {
   it("proves and removes a tail invalid-range block end to end", async () => {

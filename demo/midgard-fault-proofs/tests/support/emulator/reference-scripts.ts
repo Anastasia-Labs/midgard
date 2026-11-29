@@ -8,7 +8,6 @@ export {
 export {
   publishFaultProofWitnessReferenceScripts,
   publishRemovalReferenceScripts,
-  type RemovalReferenceScriptMeasurements,
   type RemovalReferenceScriptName,
   type RemovalReferenceScriptPublications,
 } from "./reference-scripts.publish-fault-proof-witness-reference-scripts.js";

@@ -21,7 +21,6 @@ export {
   witnessSetCompactCborHex,
 } from "./observer-order-invalid-raw.resolve-observer-opening.js";
 export {
-  type ObserverOrderScanSuccessor,
   submitObserverOrderInvalidStep01ForcedRaw,
   submitObserverOrderInvalidStep02Raw,
 } from "./observer-order-invalid-raw.submit-observer-order-invalid-step02-raw.js";

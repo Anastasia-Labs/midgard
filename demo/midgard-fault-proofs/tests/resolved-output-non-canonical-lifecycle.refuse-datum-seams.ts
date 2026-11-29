@@ -8,7 +8,7 @@ import type { ResolvedOutputEvidence } from "../src/resolved-output-non-canonica
 import { resolvedOutputDatumStepArgs } from "../src/resolved-output-non-canonical/submit-step-04-datum.js";
 import { coverage } from "./resolved-output-non-canonical-lifecycle.record-carriage.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import type { makeResolvedOutputStages } from "./support/resolved-output-non-canonical-emulator.js";
+import type { makeResolvedOutputStages } from "./support/resolved-output-non-canonical-emulator.make-resolved-output-stages.js";
 
 type Stages = Awaited<ReturnType<typeof makeResolvedOutputStages>>;
 

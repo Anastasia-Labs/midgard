@@ -30,7 +30,7 @@ import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deploymen
 import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
-import { type Common } from "./support/transaction-output-non-canonical-emulator.js";
+import { type Common } from "./support/transaction-output-non-canonical-emulator.continue-raw.js";
 
 export const network = "Custom" as const;
 

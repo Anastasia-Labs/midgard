@@ -432,9 +432,6 @@
       "midgard-source": "./tests/support/raw-l1-terminal-fixture.ts",
       "types": "./tests/support/raw-l1-terminal-fixture.ts"
     },
-    "./testing/installed-workflow": {
-      "midgard-source": "./tests/support/installed-workflow.ts"
-    },
     "./test-support/fixture-ledger": {
       "midgard-source": "./tests/support/fixture-ledger.ts",
       "types": "./tests/support/fixture-ledger.ts"
