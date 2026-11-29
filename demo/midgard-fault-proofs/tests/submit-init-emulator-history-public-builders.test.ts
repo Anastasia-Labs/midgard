@@ -63,7 +63,7 @@ it.each([
 ])(
   "builds public $kind external=$external reference=$reference",
   async ({ kind, external, reference }) => {
-    const h = await setupHistoryPair({ blueprint, records: [] });
+    const h = await setupHistoryPair({ blueprint });
     h.emulator.awaitSlot(100);
     const contracts = publicContracts(h);
     const index = kind === "Deposit" ? 0 : 1;
@@ -247,7 +247,7 @@ it.each([
 );
 
 it("quotes structural ADA without adding it to the requested deposit Value", async () => {
-  const h = await setupHistoryPair({ blueprint, records: [] });
+  const h = await setupHistoryPair({ blueprint });
   h.emulator.awaitSlot(100);
   const config: SDKUsers.SubmitDepositConfig = {
     l2Address: h.wallet.address,
@@ -299,7 +299,7 @@ it("quotes structural ADA without adding it to the requested deposit Value", asy
 }, 180_000);
 
 it("refuses external admission before actual publication and preserves the nonce", async () => {
-  const h = await setupHistoryPair({ blueprint, records: [] });
+  const h = await setupHistoryPair({ blueprint });
   const nonce = h.eventNonces[0]!;
   const config: SDKUsers.SubmitDepositConfig = {
     l2Address: h.wallet.address,
@@ -328,7 +328,7 @@ it("refuses external admission before actual publication and preserves the nonce
 it.each(["Deposit", "Withdrawal"] as const)(
   "runs automatic external %s from the public configuration",
   async (kind) => {
-    const h = await setupHistoryPair({ blueprint, records: [] });
+    const h = await setupHistoryPair({ blueprint });
     const contracts = publicContracts(h);
     const withdrawal = historyPairPayloads(h)[1]!;
     if (!("WithdrawalPayload" in withdrawal))
@@ -399,7 +399,7 @@ it.each(["Deposit", "Withdrawal"] as const)(
 );
 
 it("refuses a public deposit that cannot fund future pointer changes with the requested structural ADA", async () => {
-  const h = await setupHistoryPair({ blueprint, records: [] });
+  const h = await setupHistoryPair({ blueprint });
   await expect(
     Effect.runPromise(
       SDKUsers.prepareDepositSubmissionProgram(h.lucid, publicContracts(h), {

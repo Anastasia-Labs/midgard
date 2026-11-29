@@ -52,21 +52,11 @@ export const buildWidthForcedFixture = async ({
   now,
   nativeTx,
   rejectionReason,
-  finalOutputCbor,
-  priorUtxosRoot = EMPTY_MERKLE_TREE_ROOT,
-  prevHeaderHash,
-  minFeeB,
-  fieldPreimageLengthsCbor,
 }: {
   readonly operatorVkey: string;
   readonly now: number;
   readonly nativeTx: MidgardNativeTxFull;
   readonly rejectionReason: RejectionReason;
-  readonly finalOutputCbor?: Buffer;
-  readonly priorUtxosRoot?: string;
-  readonly prevHeaderHash?: string;
-  readonly minFeeB?: bigint;
-  readonly fieldPreimageLengthsCbor?: Buffer;
 }) => {
   const txOrderId = transitionTraceOutRef("f1");
   const eventKey = { ForcedTransactionEventKey: { tx_order_id: txOrderId } };
@@ -74,8 +64,7 @@ export const buildWidthForcedFixture = async ({
     outputReferenceCbor({ transactionId: h32("01"), outputIndex: 0n }).toString(
       "hex",
     ),
-    finalOutputCbor?.toString("hex") ??
-      "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
+    "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0",
   );
   const descriptor = buildCanonicalMidgardLedgerEntryOutputMaterial({
     outRef: Buffer.from(finalUtxo[0], "hex"),
@@ -93,9 +82,8 @@ export const buildWidthForcedFixture = async ({
     submitted_source: {
       compact_cbor: source.compactCbor.toString("hex"),
       witness_set_compact_cbor: source.witnessSetCompactCbor.toString("hex"),
-      field_preimage_lengths_cbor: (
-        fieldPreimageLengthsCbor ?? source.fieldPreimageLengthsCbor
-      ).toString("hex"),
+      field_preimage_lengths_cbor:
+        source.fieldPreimageLengthsCbor.toString("hex"),
     },
     verdict: { ForcedTxInvalid: { reason: rejectionReason } },
   } as const;
@@ -116,7 +104,7 @@ export const buildWidthForcedFixture = async ({
         step_index: 0n,
         event_key: eventKey,
         phase: "ForcedTransaction",
-        pre_utxos_root: priorUtxosRoot,
+        pre_utxos_root: EMPTY_MERKLE_TREE_ROOT,
         post_utxos_root: finalRoot.root,
       },
       valueSchema: TransitionStepSchema,
@@ -174,9 +162,7 @@ export const buildWidthForcedFixture = async ({
   };
   const header = {
     ...makeHeader(operatorVkey, now),
-    ...(minFeeB === undefined ? {} : { minFeeB }),
-    prevUtxosRoot: priorUtxosRoot,
-    ...(prevHeaderHash === undefined ? {} : { prevHeaderHash }),
+    prevUtxosRoot: EMPTY_MERKLE_TREE_ROOT,
     utxosRoot: finalRoot.root,
     forcedTransactionsRoot: forcedRoot.root,
     transitionTraceRoot: transitionRoot.root,

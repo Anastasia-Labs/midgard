@@ -28,7 +28,7 @@ const blueprint = SDK.parseFaultProofBlueprint(
 );
 
 it("reclaims both retained event kinds only through their exact published authorization script", async () => {
-  const h = await setupHistoryPair({ blueprint, records: [] });
+  const h = await setupHistoryPair({ blueprint });
   const history = h.applied.map(
     (applied, i): SDKUsers.EventHistoryContracts => ({
       recipe: h.recipes[i]!,

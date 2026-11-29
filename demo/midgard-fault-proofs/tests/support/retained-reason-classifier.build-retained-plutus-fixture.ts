@@ -15,16 +15,13 @@ import {
   encodeMidgardForcedTxCanonical as forcedTraceBytes,
   materializeMidgardForcedTxFromCanonical as forcedTraceView,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { asLucidSchema } from "@al-ft/midgard-core/lucid-data";
 import {
   type EventKey,
   EventKeySchema,
   GENESIS_HEADER_HASH,
-  hashBlockHeader,
 } from "@al-ft/midgard-sdk/core";
-import { encodeDaPayload } from "@al-ft/midgard-sdk/da";
 import { replayValidationMachineEvent } from "@al-ft/midgard-validation/tests/validation-machine-event-replay.trace";
 import { Constr, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -40,37 +37,6 @@ import {
   type RetainedPlutusFixtureOptions,
 } from "./retained-reason-classifier.build-retained-validation-block-fixture.js";
 
-/** Re-frames a predecessor fixture under another operator and block window. */
-const framePredecessor = async (
-  fixture: Awaited<ReturnType<typeof buildCanonicalBlockFixture>>,
-  frame: NonNullable<RetainedPlutusFixtureOptions["predecessorFrame"]>,
-) => {
-  const header = {
-    ...fixture.header,
-    operatorVkey: frame.operatorVkey,
-    startTime: frame.startTime,
-    endTime: frame.endTime,
-  };
-  const headerHash = await Effect.runPromise(hashBlockHeader(header));
-  const payload = {
-    ...fixture.payload,
-    block_body: {
-      ...fixture.payload.block_body,
-      header,
-      header_hash: headerHash,
-    },
-  };
-  return {
-    ...fixture,
-    header,
-    headerHash,
-    payload,
-    payloadEnvelopeCbor: await wrapDaPayload(encodeDaPayload(payload), {
-      mode: "identity",
-    }),
-  };
-};
-
 const buildRetainedPlutusFixture = async (
   claim: Parameters<typeof placeholderValidationTraceEntries>[0]["claim"],
   flatProgramHex: string,
@@ -80,22 +46,20 @@ const buildRetainedPlutusFixture = async (
     language: "PlutusV3" as const,
     scriptBytes: encodeCbor(Buffer.from(flatProgramHex, "hex")),
   };
-  const spent = options.ledgerInput?.outRef ?? outRefCbor(0x1d, 0n);
+  const spent = outRefCbor(0x1d, 0n);
   const value = {
     lovelace: 10_000_000n,
     assets: new Map<string, Map<string, bigint>>(),
   };
-  const inputOutput =
-    options.ledgerInput?.output ??
-    encodeMidgardTxOutput({
-      address: protectMidgardAddress(
-        Buffer.concat([
-          Buffer.from([0x70]),
-          Buffer.from(hashMidgardVersionedScript(script), "hex"),
-        ]),
-      ),
-      value,
-    });
+  const inputOutput = encodeMidgardTxOutput({
+    address: protectMidgardAddress(
+      Buffer.concat([
+        Buffer.from([0x70]),
+        Buffer.from(hashMidgardVersionedScript(script), "hex"),
+      ]),
+    ),
+    value,
+  });
   const output = encodeMidgardTxOutput({
     address: Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x11)]),
     value,
@@ -128,20 +92,13 @@ const buildRetainedPlutusFixture = async (
       ["PlutusV3"],
     ),
   });
-  const predecessor =
-    options.predecessor ??
-    (await (async () => {
-      const fixture = await buildCanonicalBlockFixture({
-        transactions: [],
-        utxos: [{ key: spent, value: inputOutput }],
-        prevHeaderHash: GENESIS_HEADER_HASH,
-      });
-      return options.predecessorFrame === undefined
-        ? fixture
-        : await framePredecessor(fixture, options.predecessorFrame);
-    })());
+  const predecessor = await buildCanonicalBlockFixture({
+    transactions: [],
+    utxos: [{ key: spent, value: inputOutput }],
+    prevHeaderHash: GENESIS_HEADER_HASH,
+  });
   const sourceKind = options.sourceKind ?? "normal";
-  const orderKey = options.orderKey ?? {
+  const orderKey = {
     transactionId: "52".repeat(32),
     outputIndex: 0n,
   };
@@ -151,8 +108,8 @@ const buildRetainedPlutusFixture = async (
           L2TransactionEventKey: { tx_id: transaction.txId },
         }
       : { ForcedTransactionEventKey: { tx_order_id: orderKey } };
-  const blockEndTimeMs = options.blockEndTimeMs ?? 1_750_000_000_000;
-  const blockSlot = options.blockSlot ?? 100n;
+  const blockEndTimeMs = 1_750_000_000_000;
+  const blockSlot = 100n;
   const canonicalTransactionCbor =
     sourceKind === "forced"
       ? forcedTraceBytes(
@@ -210,12 +167,6 @@ const buildRetainedPlutusFixture = async (
     prevHeaderHash: predecessor.headerHash,
     blockEndTimeMs,
     blockSlot,
-    ...(options.operatorVkey === undefined
-      ? {}
-      : { operatorVkey: options.operatorVkey }),
-    ...(options.blockStartTimeMs === undefined
-      ? {}
-      : { blockStartTimeMs: options.blockStartTimeMs }),
     ...placeholderValidationTraceEntries({
       eventKey,
       canonicalTransactionCbor,
@@ -243,9 +194,3 @@ export const buildRetainedPlutusIdentityFixture = (
   claim: Parameters<typeof placeholderValidationTraceEntries>[0]["claim"],
   options: RetainedPlutusFixtureOptions = {},
 ) => buildRetainedPlutusFixture(claim, "0101002324980041", options);
-
-/** Exact existing bounded CEK unbound-variable refusal from cek-executor.test.ts. */
-export const buildRetainedPlutusUnboundVariableFixture = (
-  claim: Parameters<typeof placeholderValidationTraceEntries>[0]["claim"],
-  options: RetainedPlutusFixtureOptions = {},
-) => buildRetainedPlutusFixture(claim, "0101000011", options);

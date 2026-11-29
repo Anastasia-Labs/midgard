@@ -15,13 +15,11 @@ import { Effect } from "effect";
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
 import { setupHistoryPair } from "./support/emulator/history-pair.js";
 
-export const blueprintBytes = readFileSync(realBlueprintPath);
+const blueprintBytes = readFileSync(realBlueprintPath);
 
 export const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-
-export const records: unknown[] = [];
 
 export const protectionDurationMs = 120_000n;
 

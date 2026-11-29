@@ -24,7 +24,6 @@ import {
   fetchWitness,
   type Harness,
   protectionDurationMs,
-  records,
   setupProof,
   timing,
 } from "./submit-init-emulator-event-history-capture.setup-proof.js";
@@ -39,7 +38,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   it(`${kind}: re-including an honestly committed event in the next block convicts as ineligible`, async () => {
     const h = await setupHistoryPair({
       blueprint,
-      records,
       protectionDurationMs,
     });
     const payloads = await promoteHistoryPair(h);

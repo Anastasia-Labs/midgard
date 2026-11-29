@@ -140,9 +140,9 @@ export type DecodingScenario = {
 
 /**
  * Commits the disputed block on the emulator over a pre-state ledger holding
- * the accused outpoint's descriptor. `accusedSourceKind` picks the §2.5 field
- * the accused ordinal indexes (0 = spend inputs, 1 = reference inputs). With
- * no decoys the accused outpoint sits at ordinal 0 of that field; decoys are
+ * the accused outpoint's descriptor. The accused ordinal indexes §2.5 field 1
+ * (reference inputs). With no decoys the accused outpoint sits at ordinal 0
+ * of that field; decoys are
  * sorted in canonically, and `accusedOrdinal` reports where it landed.
  */
 export const setupDecodingScenario = async ({
@@ -150,8 +150,6 @@ export const setupDecodingScenario = async ({
   referenceScriptItemBytes,
   referenceScriptLanguage = 0,
   source,
-  accusedSourceKind = 1n,
-  accusedOutputIndex = 0,
   decoyTransactionCount = 0,
   decoySubjectInputCount = 0,
 }: {
@@ -162,8 +160,6 @@ export const setupDecodingScenario = async ({
     -1
   >;
   readonly source: DecodingScenarioSource;
-  readonly accusedSourceKind?: bigint;
-  readonly accusedOutputIndex?: number;
   /** Extra committed L2 transactions, so the transactions trie proves in steps. */
   readonly decoyTransactionCount?: number;
   /**
@@ -176,13 +172,13 @@ export const setupDecodingScenario = async ({
   const { emulator, funderLucid, contracts, catalogue, nonceUtxo } = harness;
   const ledger = await buildDecodingLedgerFixture({
     txIdHex: DECODING_ACCUSED_TX_ID,
-    outputIndex: accusedOutputIndex,
+    outputIndex: 0,
     referenceScriptItemBytes,
     referenceScriptLanguage,
   });
   const accused: MidgardTxInput = {
     tx_id: DECODING_ACCUSED_TX_ID,
-    output_index: BigInt(accusedOutputIndex),
+    output_index: 0n,
   };
   const subjectFieldInputs = [
     accused,
@@ -207,11 +203,10 @@ export const setupDecodingScenario = async ({
   const subjectFieldCbors = subjectFieldInputs.map(
     encodeMidgardTxInputCanonical,
   );
-  const nativeTx = decodingSubjectTransaction(
-    accusedSourceKind === 0n
-      ? { spendInputCbors: subjectFieldCbors, fee: 1_000n }
-      : { referenceInputCbors: subjectFieldCbors, fee: 1_000n },
-  );
+  const nativeTx = decodingSubjectTransaction({
+    referenceInputCbors: subjectFieldCbors,
+    fee: 1_000n,
+  });
   const funderKeyHash = await funderPaymentKeyHash(funderLucid);
   const startTime = BigInt(
     alignUnixTimeToEmulatorSlotBoundary(funderLucid, emulator.now() + 120_000) -
@@ -248,7 +243,7 @@ export const setupDecodingScenario = async ({
     setup,
     subjectFieldInputs,
     accusedOrdinal,
-    accusedSourceKind,
+    accusedSourceKind: 1n,
     referenceScriptItemBytes,
   };
 };

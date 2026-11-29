@@ -65,7 +65,6 @@ export const submitRawInputExistenceStep = async ({
   publishedProofChunks = [],
   beforeSubmit,
   awaitConfirmation = true,
-  mutateArgs,
   claimedPreUtxosRoot,
 }: {
   readonly lucid: LucidEvolution;
@@ -91,7 +90,6 @@ export const submitRawInputExistenceStep = async ({
     transaction: LocallyEvaluatedTransaction,
   ) => Promise<void>;
   readonly awaitConfirmation?: boolean;
-  readonly mutateArgs?: (args: unknown) => unknown;
   readonly claimedPreUtxosRoot?: string;
 }) => {
   const family =
@@ -413,9 +411,7 @@ export const submitRawInputExistenceStep = async ({
       };
     }
     return Data.to(
-      {
-        Continue: [mutateArgs === undefined ? args : mutateArgs(args)],
-      } as never,
+      { Continue: [args] } as never,
       redeemerSchemas[stepIndex] as never,
     );
   }) satisfies BuildTxWithRedeemer;

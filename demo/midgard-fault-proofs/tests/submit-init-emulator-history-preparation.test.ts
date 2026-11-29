@@ -32,7 +32,6 @@ const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-const records: unknown[] = [];
 type Kind = "Deposit" | "Withdrawal";
 type Harness = Awaited<ReturnType<typeof setupHistoryPair>>;
 const which = (kind: Kind) => (kind === "Deposit" ? 0 : 1);
@@ -163,7 +162,7 @@ const fixture = async (
 for (const kind of ["Deposit", "Withdrawal"] as const) {
   // Applying real history policies took 6.4 seconds under concurrent load.
   it(`${kind}: prepares arbitrary nonexistent IDs without querying nonce UTxOs`, async () => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint });
     const payloads = await promoteHistoryPair(h);
     const id = { transactionId: "ff".repeat(32), outputIndex: 999_999n };
     const nonceLookup = vi
@@ -197,7 +196,7 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   }, 60_000);
 
   it(`${kind}: persists original Value and reopens after pointer churn without history access`, async () => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint });
     const payloads = await promoteHistoryPair(h);
     const n = h.eventNonces[which(kind)]!;
     const id = { transactionId: n.txHash, outputIndex: BigInt(n.outputIndex) };
@@ -306,7 +305,7 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   });
 
   it(`${kind}: refuses wrong hub/list authentication and records semantic changes before capture`, async () => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint });
     const n = h.eventNonces[which(kind)]!;
     const id = { transactionId: n.txHash, outputIndex: BigInt(n.outputIndex) };
     const before = await read(h, kind, id);

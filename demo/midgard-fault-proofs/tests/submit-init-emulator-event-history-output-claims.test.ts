@@ -44,8 +44,7 @@ const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-const records: unknown[] = [];
-const setup = () => setupHistoryPair({ blueprint, records });
+const setup = () => setupHistoryPair({ blueprint });
 
 type Attack =
   | "shared-refund"
