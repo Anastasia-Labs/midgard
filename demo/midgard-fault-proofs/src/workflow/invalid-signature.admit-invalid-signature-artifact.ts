@@ -16,6 +16,7 @@ import {
   admitInvalidSignatureForcedArtifact,
   INVALID_SIGNATURE_FORCED_ARTIFACT,
 } from "../invalid-signature/artifact.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import {
@@ -41,7 +42,6 @@ import {
   NATURAL,
   parseAddressWitnesses,
   parseWitnessSet,
-  proofSteps,
   record,
   safeNatural,
 } from "./invalid-signature.parse-address-witnesses.js";

@@ -51,7 +51,7 @@ import {
 } from "./min-fee-submit-common.js";
 import { type ResolvedProverSigner } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "./tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -73,16 +73,6 @@ export type MinFeeFieldItemCbors = readonly [
   readonly Uint8Array[],
   readonly Uint8Array[],
 ];
-
-const uniqueUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  return utxos.filter((utxo) => {
-    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-};
 
 const witnessSetCore = (witnessSet: NativeTxWitnessSetCompact) => ({
   addrTxWitsHash: Buffer.from(witnessSet.addr_tx_wits_hash, "hex"),

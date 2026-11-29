@@ -30,13 +30,15 @@ import {
   resolveInvalidSignatureDeploymentContracts,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
-import { requireComputationThreadToken } from "./step-support.js";
+import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
+  requireComputationThreadToken,
+} from "./step-support.js";
 import {
   type InvalidSignatureStep02Build,
   type InvalidSignatureStep02ResolvedLayout,
   type InvalidSignatureStep02SpendLayout,
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeInvalidSignatureStep02SpendRedeemer,
   requireStep02Datum,
 } from "./submit-invalid-signature-step-02.make-invalid-signature-step02-spend-redeemer.js";
@@ -247,6 +249,7 @@ export const buildInvalidSignatureStep02 = async ({
     .mintAssets(
       { [threadToken.unit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "invalid-signature step 02",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,
       }),
@@ -254,6 +257,7 @@ export const buildInvalidSignatureStep02 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "invalid-signature step 02",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

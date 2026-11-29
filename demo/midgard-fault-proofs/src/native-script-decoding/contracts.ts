@@ -28,6 +28,8 @@
  */
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in every local failure message. */
 export const NATIVE_SCRIPT_DECODING_CATEGORY_LABEL = "native-script-decoding";
 
@@ -45,12 +47,6 @@ export const NATIVE_SCRIPT_DECODING_BLUEPRINT_TITLES = {
 } as const;
 
 /** One deployed step of the `native-script-decoding` chain. */
-export type NativeScriptDecodingStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /**
  * The already-resolved contracts a `native-script-decoding` submission needs.
  *
@@ -62,12 +58,12 @@ export type NativeScriptDecodingStepContract = {
 export type NativeScriptDecodingContracts = {
   /** Steps 01, 02, the three step-03 validators, and 04, in order. */
   readonly steps: readonly [
-    NativeScriptDecodingStepContract,
-    NativeScriptDecodingStepContract,
-    NativeScriptDecodingStepContract,
-    NativeScriptDecodingStepContract,
-    NativeScriptDecodingStepContract,
-    NativeScriptDecodingStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

@@ -21,12 +21,12 @@ import {
 } from "./runtime.js";
 import { finishStep } from "./step-completion.js";
 import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
   requireComputationThreadToken,
   selectFeeInput,
 } from "./step-support.js";
 import {
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeZeroInputStep02SpendRedeemer,
   requireStep02Datum,
   type ZeroInputStep02Build,
@@ -181,6 +181,7 @@ export const buildZeroInputStep02V1 = async ({
     .mintAssets(
       { [threadToken.unit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "zero-input step 02",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,
       }),
@@ -188,6 +189,7 @@ export const buildZeroInputStep02V1 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "zero-input step 02",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

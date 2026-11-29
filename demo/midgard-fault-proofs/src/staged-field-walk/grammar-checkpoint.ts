@@ -52,7 +52,7 @@ const assertU24 = (value: number, label: string): number => {
   return value;
 };
 
-const u24 = (value: number, label: string): Buffer => {
+export const u24 = (value: number, label: string): Buffer => {
   const exact = assertU24(value, label);
   const encoded = Buffer.alloc(3);
   encoded.writeUIntBE(exact, 0, 3);

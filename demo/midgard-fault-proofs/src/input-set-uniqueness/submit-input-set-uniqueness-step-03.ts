@@ -25,7 +25,7 @@ import {
 } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
-import { computationThreadOutputPredicate } from "../tx-layout.js";
+import { computationThreadOutputPredicate, uniqueUtxos } from "../tx-layout.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import type { InputSetUniquenessContracts } from "./contracts.js";
 import {
@@ -37,16 +37,6 @@ import {
   inputSetUniquenessCheckpoint,
   type InputSetUniqueScanState,
 } from "./wrongful-rejection.js";
-
-const uniqueUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  return utxos.filter((utxo) => {
-    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-};
 
 export const buildInputSetUniquenessStep03 = async ({
   lucid,

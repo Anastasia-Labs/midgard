@@ -12,6 +12,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { Data } from "@lucid-evolution/lucid";
 
+import { proofSteps } from "../mpf-proof-steps.js";
 import {
   nativeTxFromCoreCompact,
   parseSubmitStep01TxInclusion,
@@ -50,30 +51,6 @@ export type ValueConservationArtifact = WorkflowJsonObject &
     })[];
   }>;
 
-const proofSteps = (proof: SDK.Proof) =>
-  proof.map((step) =>
-    "Branch" in step
-      ? {
-          type: "branch" as const,
-          skip: Number(step.Branch.skip),
-          neighbors: step.Branch.neighbors,
-        }
-      : "Fork" in step
-        ? {
-            type: "fork" as const,
-            skip: Number(step.Fork.skip),
-            neighbor: {
-              nibble: Number(step.Fork.neighbor.nibble),
-              prefix: step.Fork.neighbor.prefix,
-              root: step.Fork.neighbor.root,
-            },
-          }
-        : {
-            type: "leaf" as const,
-            skip: Number(step.Leaf.skip),
-            neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-          },
-  );
 const verifyMpf = (
   root: string,
   key: Buffer,

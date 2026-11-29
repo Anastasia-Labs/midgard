@@ -23,6 +23,8 @@ import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-valida
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { proofSteps } from "../mpf-proof-steps.js";
+
 const domain = Buffer.from("MidgardWithdrawalV1", "utf8");
 
 const sameOutRef = (
@@ -31,33 +33,6 @@ const sameOutRef = (
 ): boolean =>
   left.transactionId === right.transactionId &&
   left.outputIndex === right.outputIndex;
-
-const proofSteps = (proof: SDK.Proof) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
 
 const verifyMpf = ({
   root,

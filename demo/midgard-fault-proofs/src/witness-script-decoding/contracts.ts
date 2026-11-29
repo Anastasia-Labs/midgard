@@ -10,6 +10,8 @@ import {
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 export const WITNESS_SCRIPT_DECODING_CATEGORY_LABEL = "witness-script-decoding";
 
 export const WITNESS_SCRIPT_DECODING_BLUEPRINT_TITLES = {
@@ -19,19 +21,13 @@ export const WITNESS_SCRIPT_DECODING_BLUEPRINT_TITLES = {
   step04: "fraud_proofs/witness_script_decoding/step_04.main.spend",
 } as const;
 
-export type WitnessScriptDecodingStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /** Manifest-bound contracts consumed by every concrete family submitter. */
 export type WitnessScriptDecodingContracts = {
   readonly steps: readonly [
-    WitnessScriptDecodingStepContract,
-    WitnessScriptDecodingStepContract,
-    WitnessScriptDecodingStepContract,
-    WitnessScriptDecodingStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

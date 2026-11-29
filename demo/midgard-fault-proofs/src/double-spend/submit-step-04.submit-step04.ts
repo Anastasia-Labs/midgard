@@ -29,7 +29,11 @@ import {
 } from "../runtime.js";
 import { spendInputsWitnessFromCbors } from "../spend-input-witness.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
-import { requireComputationThreadToken } from "../step-support.js";
+import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
+  requireComputationThreadToken,
+} from "../step-support.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -38,8 +42,6 @@ import {
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import {
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeStep04SpendRedeemer,
   requireStep04Datum,
   sameMidgardTxInput,
@@ -213,6 +215,7 @@ export const buildStep04 = async ({
   let computationThreadMintRedeemerIndex: bigint | undefined;
   const computationThreadSuccessRedeemer = makeComputationThreadSuccessRedeemer(
     {
+      label: "step 04",
       computationThreadPolicyId: contracts.computationThread.policyId,
       computationThreadAssetName: threadToken.assetName,
     },
@@ -250,6 +253,7 @@ export const buildStep04 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "step 04",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

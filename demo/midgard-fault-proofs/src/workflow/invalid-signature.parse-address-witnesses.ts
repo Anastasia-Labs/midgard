@@ -153,35 +153,6 @@ export const parseAddressWitnesses = (
   );
 };
 
-export const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
 export const witnessSetCbor = (witnessSet: NativeTxWitnessSetCompact): string =>
   encodeMidgardNativeTxWitnessSetCompact({
     addrTxWitsHash: Buffer.from(witnessSet.addr_tx_wits_hash, "hex"),

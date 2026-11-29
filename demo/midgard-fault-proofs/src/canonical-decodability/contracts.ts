@@ -18,6 +18,8 @@
  */
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in every local failure message. */
 export const CANONICAL_DECODABILITY_CATEGORY_LABEL = "canonical-decodability";
 
@@ -28,12 +30,6 @@ export const CANONICAL_DECODABILITY_BLUEPRINT_TITLES = {
 } as const;
 
 /** One deployed step of the `canonical-decodability` chain. */
-export type CanonicalDecodabilityStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /**
  * The already-resolved contracts a `canonical-decodability` submission needs.
  *
@@ -44,10 +40,7 @@ export type CanonicalDecodabilityStepContract = {
  */
 export type CanonicalDecodabilityContracts = {
   /** Steps 01..02, in order. */
-  readonly steps: readonly [
-    CanonicalDecodabilityStepContract,
-    CanonicalDecodabilityStepContract,
-  ];
+  readonly steps: readonly [LinearFaultStepContract, LinearFaultStepContract];
   readonly computationThread: {
     readonly policyId: string;
     readonly mintingScript: Script;

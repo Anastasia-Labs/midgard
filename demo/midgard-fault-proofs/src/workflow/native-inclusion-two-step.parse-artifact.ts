@@ -1,4 +1,3 @@
-import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
 
 export const NATIVE_INCLUSION_TWO_STEP_ARTIFACT =
@@ -87,35 +86,6 @@ const naturalNumber = (value: unknown, label: string): number => {
   }
   return value as number;
 };
-
-export const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
 
 export const parseArtifact = (
   value: unknown,

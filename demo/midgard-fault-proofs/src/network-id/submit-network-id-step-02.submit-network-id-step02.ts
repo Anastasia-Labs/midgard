@@ -36,7 +36,7 @@ import {
 } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -58,7 +58,6 @@ import {
   type PreparedNetworkIdFinalProof,
   sameFault,
   STEP_LABEL,
-  uniqueUtxos,
 } from "./submit-network-id-step-02.same-fault.js";
 import { networkIdWrongfulRejectionCloses } from "./wrongful-rejection.js";
 

@@ -135,21 +135,6 @@ export const TRANSITION_TRACE_FINAL_REFERENCE_SCRIPT_ENTRIES = [
   "fraudProofTransitionTraceDuplicate",
 ] as const;
 
-export const fraudProofOutputPredicate = ({
-  fraudProofAddress,
-  fraudProofUnit,
-  fraudProofDatum,
-}: {
-  readonly fraudProofAddress: string;
-  readonly fraudProofUnit: string;
-  readonly fraudProofDatum: string;
-}) =>
-  outputWithDatumAndUnitPredicate({
-    address: fraudProofAddress,
-    datum: fraudProofDatum,
-    unit: fraudProofUnit,
-  });
-
 export const makeTransitionTraceRouteSpendRedeemer = ({
   threadUtxo,
   routeAddress,

@@ -9,13 +9,11 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import {
-  type NetworkIdContracts,
-  type NetworkIdStepContract,
-} from "./contracts.js";
+import { type NetworkIdContracts } from "./contracts.js";
 import type {
   NetworkIdForcedScanPlan,
   NetworkIdForcedScanStep,
@@ -63,7 +61,7 @@ export type NetworkIdForcedScanBuild = {
 
 export const requireForcedScanContract = (
   contracts: NetworkIdContracts,
-): NetworkIdStepContract => {
+): LinearFaultStepContract => {
   const forcedScan = contracts.forcedScan;
   if (forcedScan === undefined) {
     throw networkIdSubmitError(

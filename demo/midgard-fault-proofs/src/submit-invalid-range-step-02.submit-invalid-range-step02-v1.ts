@@ -19,6 +19,8 @@ import {
 } from "./runtime.js";
 import { finishStep } from "./step-completion.js";
 import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
   requireComputationThreadToken,
   selectFeeInput,
 } from "./step-support.js";
@@ -26,8 +28,6 @@ import type { InvalidRangeStep02Build } from "./submit-invalid-range-step-02.mak
 import {
   type InvalidRangeStep02ResolvedLayout,
   type InvalidRangeStep02SpendLayout,
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeInvalidRangeStep02SpendRedeemer,
   requireStep02Datum,
 } from "./submit-invalid-range-step-02.make-invalid-range-step02-spend-redeemer.js";
@@ -153,6 +153,7 @@ export const buildInvalidRangeStep02V1 = async ({
     .mintAssets(
       { [threadToken.unit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "invalid-range step 02",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,
       }),
@@ -160,6 +161,7 @@ export const buildInvalidRangeStep02V1 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "invalid-range step 02",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

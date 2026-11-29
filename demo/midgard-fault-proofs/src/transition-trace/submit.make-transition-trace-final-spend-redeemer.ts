@@ -1,14 +1,11 @@
 import {
   requireInputIndex,
   requireMintRedeemerIndex,
-  requireOwnMintPurpose,
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
-  FraudProofComputationThreadRedeemer,
-  FraudProofTokenMintRedeemer,
   TransitionFaultProof,
   TransitionTraceFinalSpendRedeemer,
   TransitionTraceL1EventFinalSpendRedeemer,
@@ -22,15 +19,13 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import { transitionTraceError } from "./errors.js";
 import {
   readTransitionProof,
   type TransitionProofMaterial,
 } from "./proof-material.js";
-import {
-  fraudProofOutputPredicate,
-  type TransitionTraceFinalSpendLayout,
-} from "./submit.make-transition-trace-route-spend-redeemer.js";
+import { type TransitionTraceFinalSpendLayout } from "./submit.make-transition-trace-route-spend-redeemer.js";
 
 export const makeTransitionTraceFinalSpendRedeemer = ({
   threadUtxo,
@@ -71,10 +66,10 @@ export const makeTransitionTraceFinalSpendRedeemer = ({
       ),
       outputIndex: requireUniqueOutputIndex(
         ctx.outputs,
-        fraudProofOutputPredicate({
-          fraudProofAddress,
-          fraudProofUnit,
-          fraudProofDatum,
+        outputWithDatumAndUnitPredicate({
+          address: fraudProofAddress,
+          datum: fraudProofDatum,
+          unit: fraudProofUnit,
         }),
         "transition-trace fraud-proof output",
       ),
@@ -270,57 +265,3 @@ export const transitionTraceHistoryTimingTarget = (
   }
   return null;
 };
-
-export const makeFraudProofMintRedeemer = ({
-  fraudProofPolicyId,
-  computationThreadPolicyId,
-  computationThreadAssetName,
-  onComputationThreadMintRedeemerIndex,
-}: {
-  readonly fraudProofPolicyId: string;
-  readonly computationThreadPolicyId: string;
-  readonly computationThreadAssetName: string;
-  readonly onComputationThreadMintRedeemerIndex: (index: bigint) => void;
-}): BuildTxWithRedeemer =>
-  ((ctx) => {
-    requireOwnMintPurpose(
-      ctx,
-      fraudProofPolicyId,
-      "transition-trace fraud-proof mint",
-    );
-    const computationThreadMintRedeemerIndex = requireMintRedeemerIndex(
-      ctx,
-      computationThreadPolicyId,
-      "transition-trace computation-thread burn",
-    );
-    onComputationThreadMintRedeemerIndex(computationThreadMintRedeemerIndex);
-    return Data.to(
-      {
-        computation_thread_token_asset_name: computationThreadAssetName,
-        computation_thread_mint_redeemer_index:
-          computationThreadMintRedeemerIndex,
-      },
-      FraudProofTokenMintRedeemer,
-    );
-  }) satisfies BuildTxWithRedeemer;
-
-export const makeComputationThreadSuccessRedeemer = ({
-  computationThreadPolicyId,
-  computationThreadAssetName,
-}: {
-  readonly computationThreadPolicyId: string;
-  readonly computationThreadAssetName: string;
-}): BuildTxWithRedeemer =>
-  ((ctx) => {
-    requireOwnMintPurpose(
-      ctx,
-      computationThreadPolicyId,
-      "transition-trace computation-thread burn",
-    );
-    return Data.to(
-      {
-        Success: { burning_token_asset_name: computationThreadAssetName },
-      },
-      FraudProofComputationThreadRedeemer,
-    );
-  }) satisfies BuildTxWithRedeemer;

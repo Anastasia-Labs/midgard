@@ -6,54 +6,18 @@ import {
   midgardFieldCommitment,
 } from "@al-ft/midgard-core";
 
+import {
+  assertHash32,
+  type FieldGrammarCheckpoint,
+  type FieldSemanticCheckpoint,
+  u24,
+} from "../staged-field-walk/grammar-checkpoint.js";
+
 export const MIN_ADA_STAGED_BATCH_LIMIT = 32;
 export const MIN_ADA_OUTPUT_FIELD_INDEX = 2;
 
-const U24_MAX = 0xff_ff_ff;
-const HASH_32 = /^[0-9a-f]{64}$/u;
 const GRAMMAR_DOMAIN = Buffer.from("MidgardFieldGrammarCheckpointV1", "ascii");
 const SEMANTIC_DOMAIN = Buffer.from("MidgardFieldWalkCheckpointV1", "ascii");
-
-export type MinAdaGrammarCheckpoint = Readonly<{
-  txId: string;
-  fieldIndex: number;
-  fieldCommitment: string;
-  totalLength: number;
-  declaredCount: number;
-  nextItemIndex: number;
-  nextOffset: number;
-}>;
-
-export type MinAdaSemanticCheckpoint = Readonly<{
-  txId: string;
-  fieldIndex: number;
-  totalLength: number;
-  itemCount: number;
-  nextItemIndex: number;
-  nextOffset: number;
-}>;
-
-const assertHash32 = (value: string, label: string): string => {
-  const normalized = value.toLowerCase();
-  if (!HASH_32.test(normalized)) {
-    throw new Error(`${label} must be a 32-byte hexadecimal hash`);
-  }
-  return normalized;
-};
-
-const assertU24 = (value: number, label: string): number => {
-  if (!Number.isSafeInteger(value) || value < 0 || value > U24_MAX) {
-    throw new Error(`${label} must be an unsigned 24-bit integer`);
-  }
-  return value;
-};
-
-const u24 = (value: number, label: string): Buffer => {
-  const exact = assertU24(value, label);
-  const encoded = Buffer.alloc(3);
-  encoded.writeUIntBE(exact, 0, 3);
-  return encoded;
-};
 
 const assertBudget = (budget: number): number => {
   if (
@@ -87,7 +51,7 @@ const offsetAt = (items: readonly Uint8Array[], itemIndex: number): number => {
 };
 
 export const encodeMinAdaGrammarCheckpoint = (
-  checkpoint: MinAdaGrammarCheckpoint,
+  checkpoint: FieldGrammarCheckpoint,
 ): Buffer => {
   const txId = Buffer.from(
     assertHash32(checkpoint.txId, "grammar tx id"),
@@ -121,7 +85,7 @@ export const encodeMinAdaGrammarCheckpoint = (
 };
 
 export const hashMinAdaGrammarCheckpoint = (
-  checkpoint: MinAdaGrammarCheckpoint,
+  checkpoint: FieldGrammarCheckpoint,
 ): string =>
   computeHash32(
     Buffer.concat([GRAMMAR_DOMAIN, encodeMinAdaGrammarCheckpoint(checkpoint)]),
@@ -133,7 +97,7 @@ export const initialMinAdaGrammarCheckpoint = ({
 }: {
   readonly txId: string;
   readonly items: readonly Uint8Array[];
-}): MinAdaGrammarCheckpoint => {
+}): FieldGrammarCheckpoint => {
   const preimage = canonicalPreimage(items);
   return {
     txId: assertHash32(txId, "grammar tx id"),
@@ -150,7 +114,7 @@ const assertGrammarBound = ({
   checkpoint,
   items,
 }: {
-  readonly checkpoint: MinAdaGrammarCheckpoint;
+  readonly checkpoint: FieldGrammarCheckpoint;
   readonly items: readonly Uint8Array[];
 }): void => {
   const initial = initialMinAdaGrammarCheckpoint({
@@ -176,10 +140,10 @@ export const advanceMinAdaGrammarCheckpoint = ({
   items,
   budget,
 }: {
-  readonly checkpoint: MinAdaGrammarCheckpoint;
+  readonly checkpoint: FieldGrammarCheckpoint;
   readonly items: readonly Uint8Array[];
   readonly budget: number;
-}): MinAdaGrammarCheckpoint => {
+}): FieldGrammarCheckpoint => {
   assertGrammarBound({ checkpoint, items });
   const nextItemIndex = Math.min(
     checkpoint.declaredCount,
@@ -193,13 +157,13 @@ export const advanceMinAdaGrammarCheckpoint = ({
 };
 
 export const minAdaGrammarCheckpointIsComplete = (
-  checkpoint: MinAdaGrammarCheckpoint,
+  checkpoint: FieldGrammarCheckpoint,
 ): boolean =>
   checkpoint.nextItemIndex === checkpoint.declaredCount &&
   checkpoint.nextOffset === checkpoint.totalLength;
 
 export const encodeMinAdaSemanticCheckpoint = (
-  checkpoint: MinAdaSemanticCheckpoint,
+  checkpoint: FieldSemanticCheckpoint,
 ): Buffer => {
   const txId = Buffer.from(
     assertHash32(checkpoint.txId, "semantic tx id"),
@@ -227,7 +191,7 @@ export const encodeMinAdaSemanticCheckpoint = (
 };
 
 export const hashMinAdaSemanticCheckpoint = (
-  checkpoint: MinAdaSemanticCheckpoint,
+  checkpoint: FieldSemanticCheckpoint,
 ): string =>
   computeHash32(
     Buffer.concat([
@@ -240,9 +204,9 @@ export const initialMinAdaSemanticCheckpoint = ({
   grammar,
   items,
 }: {
-  readonly grammar: MinAdaGrammarCheckpoint;
+  readonly grammar: FieldGrammarCheckpoint;
   readonly items: readonly Uint8Array[];
-}): MinAdaSemanticCheckpoint => {
+}): FieldSemanticCheckpoint => {
   assertGrammarBound({ checkpoint: grammar, items });
   if (!minAdaGrammarCheckpointIsComplete(grammar)) {
     throw new Error(
@@ -264,7 +228,7 @@ const assertSemanticBound = ({
   txId,
   items,
 }: {
-  readonly checkpoint: MinAdaSemanticCheckpoint;
+  readonly checkpoint: FieldSemanticCheckpoint;
   readonly txId: string;
   readonly items: readonly Uint8Array[];
 }): void => {
@@ -289,11 +253,11 @@ export const advanceMinAdaSemanticCheckpoint = ({
   items,
   budget,
 }: {
-  readonly checkpoint: MinAdaSemanticCheckpoint;
+  readonly checkpoint: FieldSemanticCheckpoint;
   readonly txId: string;
   readonly items: readonly Uint8Array[];
   readonly budget: number;
-}): MinAdaSemanticCheckpoint => {
+}): FieldSemanticCheckpoint => {
   assertSemanticBound({ checkpoint, txId, items });
   const nextItemIndex = Math.min(
     checkpoint.itemCount,
@@ -307,7 +271,7 @@ export const advanceMinAdaSemanticCheckpoint = ({
 };
 
 export const minAdaSemanticCheckpointIsComplete = (
-  checkpoint: MinAdaSemanticCheckpoint,
+  checkpoint: FieldSemanticCheckpoint,
 ): boolean => checkpoint.nextItemIndex === checkpoint.itemCount;
 
 export const resolveMinAdaGrammarCheckpoint = ({
@@ -320,7 +284,7 @@ export const resolveMinAdaGrammarCheckpoint = ({
   readonly items: readonly Uint8Array[];
   readonly committedHash: string;
   readonly budget?: number;
-}): MinAdaGrammarCheckpoint => {
+}): FieldGrammarCheckpoint => {
   let checkpoint = initialMinAdaGrammarCheckpoint({
     txId,
     items,
@@ -352,7 +316,7 @@ export const resolveMinAdaSemanticCheckpoint = ({
   readonly items: readonly Uint8Array[];
   readonly committedHash: string;
   readonly budget?: number;
-}): MinAdaSemanticCheckpoint => {
+}): FieldSemanticCheckpoint => {
   let grammar = initialMinAdaGrammarCheckpoint({
     txId,
     items,

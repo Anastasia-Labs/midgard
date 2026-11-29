@@ -42,7 +42,7 @@ import {
 } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -62,7 +62,6 @@ import {
   type InputSetUniquenessStep02Build,
   STEP_LABEL,
   type Step02SpendLayout,
-  uniqueUtxos,
 } from "./submit-input-set-uniqueness-step-02.assert-input-set-uniqueness-claim-convicts.js";
 
 export const buildInputSetUniquenessStep02 = async ({
