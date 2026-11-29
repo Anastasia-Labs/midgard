@@ -64,6 +64,30 @@ import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
+/** postgres.js refuses a statement with 65,534 or more bind parameters. */
+const MAX_STATEMENT_PARAMETERS = 65_533;
+
+/**
+ * Inserts the members of one journal table. A block holds up to the
+ * consensus maximum of each member kind, so the rows go in as many
+ * statements as the bind-parameter limit needs.
+ */
+const insertMembers = (
+  sql: SqlClient.SqlClient,
+  table: string,
+  members: readonly Record<string, unknown>[],
+) =>
+  Effect.gen(function* () {
+    if (members.length === 0) return;
+    const rowsPerStatement = Math.floor(
+      MAX_STATEMENT_PARAMETERS / Object.keys(members[0]!).length,
+    );
+    for (let at = 0; at < members.length; at += rowsPerStatement)
+      yield* sql`INSERT INTO ${sql(table)} ${sql.insert(
+        members.slice(at, at + rowsPerStatement) as never,
+      )}`;
+  });
+
 export const preparePendingSubmission = (
   input: PrepareInput,
   options?: {
@@ -400,16 +424,12 @@ export const preparePendingSubmission = (
               Effect.map((association) => ({ ...member, ...association })),
             ),
         );
-        if (depositMembers.length > 0) {
-          yield* sql`INSERT INTO ${sql(depositsTableName)} ${sql.insert(
-            associatedDeposits,
-          )}`;
-        }
-        if (forcedTransactionMembers.length > 0) {
-          yield* sql`INSERT INTO ${sql(
-            forcedTransactionsTableName,
-          )} ${sql.insert(forcedTransactionMembers)}`;
-        }
+        yield* insertMembers(sql, depositsTableName, associatedDeposits);
+        yield* insertMembers(
+          sql,
+          forcedTransactionsTableName,
+          forcedTransactionMembers,
+        );
         for (const member of withdrawalMembers) {
           const association = yield* memberHistory(
             WithdrawalsDB.tableName,
@@ -438,24 +458,18 @@ export const preparePendingSubmission = (
           ] as const;
           yield* sql`INSERT INTO ${sql(withdrawalsTableName)} (${sql.csv(columns.map((column) => sql`${sql(column)}`))}) VALUES (${sql.csv(columns.map((column) => sql`${values[column]}`))})`;
         }
-        if (txMembers.length > 0) {
-          yield* sql`INSERT INTO ${sql(txsTableName)} ${sql.insert(txMembers)}`;
-        }
-        if (transitionTraceMembers.length > 0) {
-          yield* sql`INSERT INTO ${sql(
-            transitionTraceTableName,
-          )} ${sql.insert(transitionTraceMembers)}`;
-        }
-        if (eventToStepMembers.length > 0) {
-          yield* sql`INSERT INTO ${sql(eventToStepTableName)} ${sql.insert(
-            eventToStepMembers,
-          )}`;
-        }
-        if (validationTraceMembers.length > 0) {
-          yield* sql`INSERT INTO ${sql(
-            validationTracesTableName,
-          )} ${sql.insert(validationTraceMembers)}`;
-        }
+        yield* insertMembers(sql, txsTableName, txMembers);
+        yield* insertMembers(
+          sql,
+          transitionTraceTableName,
+          transitionTraceMembers,
+        );
+        yield* insertMembers(sql, eventToStepTableName, eventToStepMembers);
+        yield* insertMembers(
+          sql,
+          validationTracesTableName,
+          validationTraceMembers,
+        );
         return { kind: "prepared" as const };
       }),
     );
