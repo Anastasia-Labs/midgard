@@ -170,7 +170,6 @@ describe("GET /readyz liveness reasons", () => {
             globals,
             commitDaFrameNoticeForOutcome({
               outcome: "fits",
-              passes: 1,
               maxInnerBytes: 100_000,
               measurement: {
                 innerBytesUpperBound: stage * 1_000,
@@ -244,7 +243,6 @@ describe("GET /readyz liveness reasons", () => {
           const before = yield* readyz;
           const notice = commitDaFrameNoticeForOutcome({
             outcome: "no_transactions_to_drop",
-            passes: 3,
             maxInnerBytes: 100_000,
           })!;
           expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();

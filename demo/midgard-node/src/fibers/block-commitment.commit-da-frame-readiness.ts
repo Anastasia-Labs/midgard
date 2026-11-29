@@ -21,9 +21,6 @@ export const commitDaFrameStageGauge = Metric.gauge(
 const commitDaFrameObservedAtGauge = Metric.gauge(
   "midgard_commit_da_frame_observed_at_ms",
 );
-const commitDaFramePassesGauge = Metric.gauge(
-  "midgard_commit_da_frame_step_down_passes",
-);
 // Zero bytes/stage is unavailable when this bounded kind's measured gauge is zero.
 const commitDaFrameMeasuredGauge = Metric.gauge(
   "midgard_commit_da_frame_measured",
@@ -58,7 +55,6 @@ export const applyCommitDaFrameNotice = (
         commitDaFrameObservedAtGauge,
         pressure === null ? 0 : observedAtMs,
       );
-      yield* Metric.set(commitDaFramePassesGauge, pressure?.passes ?? 0);
       for (const [kind, bytes, stage] of [
         [
           "candidate",
@@ -100,7 +96,7 @@ export const applyCommitDaFrameNotice = (
           prior?.requiredWorkStagePercent !== pressure.requiredWorkStagePercent)
       ) {
         yield* Effect.logWarning(
-          `commit_da_frame_pressure candidate_stage_percent=${pressure.candidateStagePercent.toString()} initial_candidate_stage_percent=${pressure.initialCandidateStagePercent.toString()} required_work_stage_percent=${pressure.requiredWorkStagePercent?.toString() ?? "unknown"} candidate_inner_bytes_upper_bound=${pressure.candidateInnerBytesUpperBound.toString()} required_work_inner_bytes_upper_bound=${pressure.requiredWorkInnerBytesUpperBound?.toString() ?? "unknown"} effective_inner_limit=${pressure.effectiveInnerLimit.toString()} passes=${pressure.passes.toString()}`,
+          `commit_da_frame_pressure candidate_stage_percent=${pressure.candidateStagePercent.toString()} initial_candidate_stage_percent=${pressure.initialCandidateStagePercent.toString()} required_work_stage_percent=${pressure.requiredWorkStagePercent?.toString() ?? "unknown"} candidate_inner_bytes_upper_bound=${pressure.candidateInnerBytesUpperBound.toString()} required_work_inner_bytes_upper_bound=${pressure.requiredWorkInnerBytesUpperBound?.toString() ?? "unknown"} effective_inner_limit=${pressure.effectiveInnerLimit.toString()}`,
         );
       }
     }

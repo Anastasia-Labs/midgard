@@ -60,7 +60,6 @@ export const verifyAdditiveCommitDaFrame = (input: {
     ) {
       const notice = commitDaFrameNoticeForOutcome({
         outcome: "incomplete",
-        passes: 1,
         measurement,
         maxInnerBytes: daFrameInnerLimit,
       });
@@ -123,7 +122,6 @@ export const verifyAdditiveCommitDaFrame = (input: {
     }
     const notice = commitDaFrameNoticeForOutcome({
       outcome: "fits",
-      passes: 1,
       measurement,
       maxInnerBytes: daFrameInnerLimit,
     });

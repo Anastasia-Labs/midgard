@@ -42,8 +42,8 @@ export type CommitWorkerMessage =
  * names stale in the ledger cache, or every key when its payload is
  * malformed. A DA frame notice raises or
  * clears the commit DA frame liveness reason; the worker's output never does,
- * because a "nothing to commit" output also ends a tick whose step-down
- * dropped every transaction from an over-frame ledger. A notice of refusal
+ * because a "nothing to commit" output also ends a tick that had transactions
+ * pending when none reached the block. A notice of refusal
  * holds the worker could not write goes to `adoptRefusalHolds` (the node
  * journal's `adopt`), which names them on `/readyz` and writes them. An
  * output also counts toward the bound on attempts failing on this process's

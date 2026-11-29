@@ -18,7 +18,6 @@ export type CommitDaFramePressure = {
   readonly initialCandidateStagePercent: DaPayloadFramePressureStage;
   readonly requiredWorkStagePercent: DaPayloadFramePressureStage | null;
   readonly acceptedTxCount: number;
-  readonly passes: number;
 };
 
 export type CommitDaFramePressureSnapshot = CommitDaFramePressure & {
@@ -26,17 +25,15 @@ export type CommitDaFramePressureSnapshot = CommitDaFramePressure & {
 };
 
 /**
- * Posted by the commit worker once its DA frame step-down has decided, ahead
- * of its output. When a block's conservative size estimate overflows with no
- * transaction left to drop, the block is refused on every tick (by the
- * pre-submit check, or, when only transactions were pending, by committing
- * nothing while they stay in the mempool), so the parent raises a liveness
- * reason. Exact pre-submit admission clears that reason immediately; the
+ * Posted by the commit worker once it has measured its block against the DA
+ * frame, ahead of its output. When a block's required events alone overflow
+ * the frame, the block is refused on every tick, so the parent raises a
+ * liveness reason. Exact pre-submit admission clears that reason immediately; the
  * estimate can exceed the frame while the final header fits. A tick with no
  * transaction or user event pending posts `COMMIT_DA_FRAME_IDLE_NOTICE`
  * (`nothingToCommitWithNoWork`), since no block is refused. Every other tick
- * that returns before the step-down posts nothing and leaves the reason as it
- * is.
+ * that returns before that measurement posts nothing and leaves the reason as
+ * it is.
  */
 export type CommitDaFrameNotice = {
   readonly type: "CommitDaFrameNotice";
@@ -68,11 +65,10 @@ export const COMMIT_DA_FRAME_IDLE_NOTICE: CommitDaFrameNotice = {
   pressure: null,
 };
 
-/** The notice for a step-down's `outcome`; none when the block was left
+/** The notice for a DA frame measurement's `outcome`; none when the block was left
  * unmeasured, which the pre-submit check decides as before. */
 export const commitDaFrameNoticeForOutcome = ({
   outcome,
-  passes,
   maxInnerBytes,
   measurement,
   initialCandidateInnerBytesUpperBound,
@@ -83,7 +79,6 @@ export const commitDaFrameNoticeForOutcome = ({
     | "exact_check_required"
     | "incomplete"
     | "unmeasured";
-  readonly passes: number;
   readonly maxInnerBytes: number;
   readonly measurement?: Pick<
     CommitDaFrameMeasurement,
@@ -124,7 +119,6 @@ export const commitDaFrameNoticeForOutcome = ({
                 )
               : null,
           acceptedTxCount: measurement.acceptedTxCount,
-          passes,
         };
   return {
     type: "CommitDaFrameNotice",
@@ -138,7 +132,7 @@ export const commitDaFrameNoticeForOutcome = ({
     detail:
       outcome === "fits"
         ? ""
-        : `passes=${passes.toString()} effective_inner_limit=${maxInnerBytes.toString()}`,
+        : `effective_inner_limit=${maxInnerBytes.toString()}`,
   };
 };
 
@@ -146,8 +140,8 @@ export const commitDaFrameNoticeForOutcome = ({
  * The output of a tick with no transaction or user event pending. No block is
  * refused then, so it posts `COMMIT_DA_FRAME_IDLE_NOTICE` first, clearing a
  * standing DA frame reason and the frame diagnostics. Only these ticks do: the deposit-only path's
- * "nothing to commit" also ends a step-down that dropped every transaction
- * from an over-frame block, and must leave its reason standing.
+ * "nothing to commit" also ends a tick that had transactions pending when none
+ * reached the block, and must leave its reason standing.
  */
 export const nothingToCommitWithNoWork = (
   notify: ((notice: CommitDaFrameNotice) => Effect.Effect<void>) | undefined,

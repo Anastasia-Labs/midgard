@@ -106,7 +106,6 @@ const reasonsOf = (globals: Globals) =>
 const refused = () =>
   commitDaFrameNoticeForOutcome({
     outcome: "no_transactions_to_drop",
-    passes: 3,
     maxInnerBytes: 100_000,
   })!;
 
@@ -132,7 +131,6 @@ describe("commit DA frame readiness", () => {
       const heldReasons = reasonsOf(globals);
       const notice = commitDaFrameNoticeForOutcome({
         outcome,
-        passes: 1,
         maxInnerBytes: 100_000,
         measurement: {
           innerBytesUpperBound: stage * 1_000,
@@ -197,7 +195,6 @@ describe("commit DA frame readiness", () => {
     const globals = node();
     const notice = commitDaFrameNoticeForOutcome({
       outcome: "fits",
-      passes: 2,
       maxInnerBytes: 100_000,
       measurement: {
         innerBytesUpperBound: 91_000,
@@ -306,7 +303,6 @@ describe("commit DA frame readiness", () => {
       };
       const measuredRefusal = commitDaFrameNoticeForOutcome({
         outcome: "no_transactions_to_drop",
-        passes: 3,
         maxInnerBytes: 100_000,
         measurement: {
           innerBytesUpperBound: 105_000,
@@ -403,14 +399,12 @@ describe("commit DA frame readiness", () => {
     expect(
       commitDaFrameNoticeForOutcome({
         outcome: "fits",
-        passes: 2,
         maxInnerBytes: 100_000,
       }),
     ).toBe(COMMIT_DA_FRAME_FITS_NOTICE);
     expect(
       commitDaFrameNoticeForOutcome({
         outcome: "unmeasured",
-        passes: 1,
         maxInnerBytes: 100_000,
       }),
     ).toBeUndefined();

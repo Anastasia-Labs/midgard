@@ -19,6 +19,7 @@ import {
   type FollowStep,
   intersectionPoints,
   stepLocked,
+  stepSettled,
   storePoint,
 } from "./chain-sync.js";
 import { classifyFailure, classifyStreamFailure } from "./failure.js";
@@ -233,12 +234,8 @@ export const followChain = async (
         : "backoff";
     }
     if (stepLocked(step)) return "relock";
-    const result = step.result;
-    if (
-      result.kind !== "applied" &&
-      result.kind !== "rewound" &&
-      result.kind !== "noop"
-    ) {
+    if (!stepSettled(step)) {
+      const result = step.result;
       if (result.kind === "intervention") {
         await stopOn(result);
         return "intervention";
@@ -269,7 +266,7 @@ export const followChain = async (
       return stopped ? "intervention" : "backoff";
     }
     settled();
-    const { cursor } = result;
+    const { cursor } = step.result;
     const tip = event.tip.point;
     const atTip =
       tip.kind === "point" &&
