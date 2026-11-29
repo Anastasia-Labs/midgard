@@ -2,8 +2,6 @@ import type {
   Hash32,
   MidgardAddress,
   MidgardDatum,
-  MidgardNativeTxCompact,
-  MidgardNativeTxWitnessSetCompact,
   MidgardTxValidity,
   MidgardValue,
   MidgardVersionedScript,
@@ -281,10 +279,8 @@ export type MidgardLedgerTx = {
  * Normal validation-facing decode result for submitted transaction CBOR.
  *
  * `ledgerTx` is the semantic transaction that ledger rules consume.
- * `commitments` is the proof/hash evidence derived from the canonical
- * submitted preimages: transaction body compact for tx-id commitments, and
- * witness-set compact for witness roots such as the redeemer root used by
- * script integrity checks.
+ * `commitments` holds the hash evidence derived from the canonical submitted
+ * preimages: the redeemer witness root used by script integrity checks.
  *
  * This keeps `MidgardLedgerTx` pure while avoiding Phase A having to traffic in
  * the lower-level canonical preimage object on its happy path.
@@ -299,14 +295,6 @@ export type MidgardSubmittedTx = {
 
   /** Hash commitments derived from the submitted canonical transaction. */
   readonly commitments: {
-    /** Compact transaction commitment whose body hash is the transaction id. */
-    readonly transactionCompact: Omit<MidgardNativeTxCompact, "validity"> & {
-      readonly validity?: MidgardTxValidity;
-    };
-
-    /** Compact witness-set roots derived from submitted witness preimages. */
-    readonly witnessSetCompact: MidgardNativeTxWitnessSetCompact;
-
     /** Redeemer witness root committed by script-integrity validation. */
     readonly redeemerWitnessHash: Blake2b256Hash;
   };

@@ -17,7 +17,6 @@ import "./validation-machine-data.build-validation-one-step-argument.js";
 export {
   buildValidationOneStepArgument,
   encodeValidationAuxiliaryWitnessCbor,
-  encodeValidationOneStepWitnessCbor,
 } from "./validation-machine-data.build-validation-one-step-argument.js";
 export {
   cekKind,

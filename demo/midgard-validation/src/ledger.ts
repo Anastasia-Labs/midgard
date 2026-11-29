@@ -5,21 +5,14 @@ export enum LedgerColumns {
   OUTREF = "outref",
   OUTPUT = "output",
   ADDRESS = "address",
-  TIMESTAMPTZ = "time_stamp_tz",
 }
 
-export type LedgerEntryNoTimeStamp = {
+export type LedgerEntry = {
   [LedgerColumns.TX_ID]: Buffer;
   [LedgerColumns.OUTREF]: Buffer;
   [LedgerColumns.OUTPUT]: Buffer;
   [LedgerColumns.ADDRESS]: Address;
 };
-
-export type LedgerEntryWithTimeStamp = LedgerEntryNoTimeStamp & {
-  [LedgerColumns.TIMESTAMPTZ]: Date;
-};
-
-export type LedgerEntry = LedgerEntryNoTimeStamp | LedgerEntryWithTimeStamp;
 
 export type ProcessedTx = {
   txId: Buffer;

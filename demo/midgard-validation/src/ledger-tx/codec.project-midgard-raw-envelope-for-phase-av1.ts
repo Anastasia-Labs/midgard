@@ -328,11 +328,6 @@ export const computeMidgardTxIdFromCanonicalCbor = (
 ): Buffer =>
   Buffer.from(decodeMidgardSubmittedTxFromCanonicalCbor(txCbor).ledgerTx.txId);
 
-export const decodeMidgardTxCommitmentsFromCanonicalCbor = (
-  txCbor: Uint8Array,
-): MidgardSubmittedTx["commitments"] =>
-  decodeMidgardSubmittedTxFromCanonicalCbor(txCbor).commitments;
-
 export const decodeMidgardLedgerTxFromCanonicalCbor = (
   txCbor: Uint8Array,
   sourceKind: "normal" | "forced" = "normal",

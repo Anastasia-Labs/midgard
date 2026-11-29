@@ -107,7 +107,7 @@ export const midgardOutRefToCbor = (outRef: MidgardOutRef): Buffer =>
 export const midgardOutRefToCborHex = (outRef: MidgardOutRef): string =>
   midgardOutRefToCbor(outRef).toString("hex");
 
-const ledgerOutputToTxOutput = (
+export const ledgerOutputToTxOutput = (
   output: MidgardLedgerOutput,
 ): MidgardTxOutput => ({
   address: output.address,

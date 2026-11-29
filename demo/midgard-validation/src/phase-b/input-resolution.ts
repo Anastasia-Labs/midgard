@@ -25,6 +25,10 @@ import {
 } from "./script-sources.js";
 
 export type ResolvedCandidateInputs = ResolvedReferenceInputs & {
+  /** The ResolveInputs schedule the inputs were resolved in. */
+  readonly schedule: ReturnType<
+    typeof orderMidgardInputResolutionSchedule<string>
+  >;
   /** The value of every spent output, keyed by out-ref. */
   readonly spentValues: ReadonlyMap<string, MidgardValue>;
   /** Key hashes of key-owned spent inputs (used by draft `/tx/evaluate`). */
@@ -55,9 +59,9 @@ export const resolveCandidateInputs = (
   } = {},
 ): ResolvedCandidateInputs | RejectedTx => {
   const { ledgerTx } = node.candidate;
+  const spent: ResolvedReferenceInput[] = [];
   const inputs: ResolvedReferenceInput[] = [];
   const scriptSources: ScriptSource[] = [];
-  const scriptHashes = new Set<string>();
   const spentValues = new Map<string, MidgardValue>();
   const spentSignerHashes = new Set<string>();
   let spendsScriptOutput = false;
@@ -127,25 +131,27 @@ export const resolveCandidateInputs = (
         );
       }
       if (signer !== undefined) spentSignerHashes.add(signer);
+      spent.push({ outRefHex, output });
       spentValues.set(outRefHex, output.value);
       continue;
     }
     inputs.push({ outRefHex, output });
     if (output.script_ref !== undefined) {
-      const source = scriptSourceFromVersionedScript(
-        output.script_ref,
-        "reference",
-        outRefHex,
+      scriptSources.push(
+        scriptSourceFromVersionedScript(
+          output.script_ref,
+          "reference",
+          outRefHex,
+        ),
       );
-      scriptSources.push(source);
-      scriptHashes.add(source.scriptHash);
     }
   }
 
   return {
+    spent,
     inputs,
     scriptSources,
-    scriptHashes,
+    schedule,
     spentValues,
     spentSignerHashes,
     spendsScriptOutput,

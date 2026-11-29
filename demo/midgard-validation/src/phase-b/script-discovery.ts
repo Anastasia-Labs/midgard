@@ -1,8 +1,4 @@
-import {
-  decodeMidgardAddressBytes,
-  decodeMidgardTxOutput,
-  type MidgardTxOutput,
-} from "@al-ft/midgard-core/codec";
+import { decodeMidgardAddressBytes } from "@al-ft/midgard-core/codec";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 
 import { forcedTxOutputFaultRejection } from "../ledger-tx/codec.locate-forced-tx-item-fault.js";
@@ -13,18 +9,16 @@ import {
   MidgardRedeemerTag,
   MidgardScriptPurpose,
 } from "../midgard-redeemers.js";
-import { inputOrdinalOf, REJECT_SOURCE_KIND_SPEND } from "../reject-subject.js";
 import { ScriptContextView } from "../script-context.js";
 import { resolveScriptSource, ScriptSource } from "../script-source.js";
-import { sortTxOutRefHexes } from "../tx-out-ref.js";
 import { RejectCodes } from "../types.js";
+import { ledgerOutputToTxOutput } from "../validation-candidate.js";
 import { mintDeltaToScriptMintValue } from "../value-accounting.js";
 import { type CandidateNode } from "./candidate-graph.js";
 import {
-  ledgerOutputToTxOutput,
   type LocalScriptValidationResult,
   type RequiredScriptExecution,
-  type ResolvedReferenceInput,
+  type ResolvedReferenceInputs,
 } from "./script-sources.js";
 
 /** `purpose_kind` coordinate of a script purpose (0 spend .. 3 receive). */
@@ -37,9 +31,8 @@ export const PURPOSE_KIND: Record<MidgardScriptPurpose["kind"], bigint> = {
 
 export const discoverLocalScriptExecutions = (
   node: CandidateNode,
-  stateValue: (outRefHex: string) => Buffer | undefined,
   sources: readonly ScriptSource[],
-  resolvedReferenceInputs: readonly ResolvedReferenceInput[],
+  resolvedInputs: ResolvedReferenceInputs,
   witnessKeyHashes: ReadonlySet<string>,
   l1SlotConfig: L1SlotConfig,
 ):
@@ -56,11 +49,6 @@ export const discoverLocalScriptExecutions = (
   const candidate = node.candidate;
   const { ledgerTx } = candidate;
   const redeemers = ledgerTx.redeemers;
-  const sortedSpent = sortTxOutRefHexes(node.spentOutRefs);
-  const resolvedInputs: {
-    readonly outRefHex: string;
-    readonly output: MidgardTxOutput;
-  }[] = [];
   const executions: RequiredScriptExecution[] = [];
   // Raw field-8 positions of the redeemers selected executions use: the first
   // redeemer at each non-native purpose's pointer, as the machine's stage-10
@@ -125,24 +113,7 @@ export const discoverLocalScriptExecutions = (
     readonly purpose: MidgardScriptPurpose;
     readonly pointer: MidgardRedeemerPointer;
   }[] = [];
-  for (let index = 0; index < sortedSpent.length; index += 1) {
-    const outRefHex = sortedSpent[index];
-    const outputBytes = stateValue(outRefHex);
-    if (outputBytes === undefined) {
-      return {
-        kind: "rejected",
-        code: RejectCodes.InputNotFound,
-        detail: outRefHex,
-        consensusPhase: "resolveInputs",
-        subject: {
-          arm: "InputNotFound",
-          sourceKind: REJECT_SOURCE_KIND_SPEND,
-          index: inputOrdinalOf(ledgerTx, REJECT_SOURCE_KIND_SPEND, outRefHex),
-        },
-      };
-    }
-    const output = decodeMidgardTxOutput(outputBytes);
-    resolvedInputs.push({ outRefHex, output });
+  for (const [index, { outRefHex, output }] of resolvedInputs.spent.entries()) {
     const paymentCred = decodeMidgardAddressBytes(
       output.address,
     ).paymentCredential;
@@ -271,8 +242,8 @@ export const discoverLocalScriptExecutions = (
     unusedRedeemer,
     contextView: {
       txId: ledgerTx.txId,
-      inputs: resolvedInputs,
-      referenceInputs: resolvedReferenceInputs,
+      inputs: resolvedInputs.spent,
+      referenceInputs: resolvedInputs.inputs,
       outputs,
       fee: ledgerTx.fee,
       validityIntervalStart: ledgerTx.validityIntervalStart,

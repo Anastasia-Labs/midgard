@@ -39,8 +39,6 @@ export {
   runMidgardCekMintFold,
 } from "./cek-context.mint-item-step.js";
 export {
-  asMidgardCekListSummary,
-  asMidgardCekMapSummary,
   composeMidgardCekContextSummary,
   decodeMidgardCekContext,
   encodeMidgardCekContextControl,

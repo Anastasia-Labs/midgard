@@ -34,7 +34,6 @@ export {
   midgardCekConstantMemorySize,
   midgardCekConstantWitnessFromUplc,
   midgardCekConstantWitnessToUplc,
-  midgardCekUplcConstantMemorySize,
 } from "./cek-constant.semantic-uplc-constant.js";
 export {
   isMidgardCekCanonicalValueData,

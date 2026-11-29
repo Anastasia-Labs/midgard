@@ -3,22 +3,17 @@ import {
   decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
   deriveMidgardNativeTxFaultEvidenceMaterial,
-  deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardFieldPreimage,
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
   MIDGARD_MAX_OUTPUT_INDEX,
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_POSIX_TIME_NONE,
-  type MidgardNativeTxFull,
   MidgardTxCodecError,
   MidgardTxCodecErrorCodes,
   type MidgardTxOutput,
 } from "@al-ft/midgard-core/codec";
-import {
-  deriveMidgardForcedTxFaultEvidenceMaterial,
-  type MidgardForcedTxFull,
-} from "@al-ft/midgard-core/codec/forced";
+import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 
 import type {
   MidgardLedgerOutput,
@@ -181,44 +176,6 @@ export const assertBufferArrayEquals = (
     assertBufferEquals(`${fieldName}[${i}]`, actual[i], expected[i]);
   }
 };
-
-export const copyNativeTxCompact = (
-  compact: MidgardNativeTxFull["compact"] | MidgardForcedTxFull["compact"],
-): MidgardSubmittedTx["commitments"]["transactionCompact"] => ({
-  version: compact.version,
-  transactionBody: {
-    spendInputsHash: copyBuffer(compact.transactionBody.spendInputsHash),
-    referenceInputsHash: copyBuffer(
-      compact.transactionBody.referenceInputsHash,
-    ),
-    outputsHash: copyBuffer(compact.transactionBody.outputsHash),
-    fee: compact.transactionBody.fee,
-    validityIntervalStart: compact.transactionBody.validityIntervalStart,
-    validityIntervalEnd: compact.transactionBody.validityIntervalEnd,
-    requiredObserversHash: copyBuffer(
-      compact.transactionBody.requiredObserversHash,
-    ),
-    requiredSignersHash: copyBuffer(
-      compact.transactionBody.requiredSignersHash,
-    ),
-    mintHash: copyBuffer(compact.transactionBody.mintHash),
-    scriptIntegrityHash: copyBuffer(
-      compact.transactionBody.scriptIntegrityHash,
-    ),
-    auxiliaryDataHash: copyBuffer(compact.transactionBody.auxiliaryDataHash),
-    networkId: compact.transactionBody.networkId,
-  },
-  transactionWitnessSetHash: copyBuffer(compact.transactionWitnessSetHash),
-  ...("validity" in compact ? { validity: compact.validity } : {}),
-});
-
-export const copyNativeWitnessSetCompact = (
-  witnessSet: ReturnType<typeof deriveMidgardNativeTxWitnessSetCompact>,
-): ReturnType<typeof deriveMidgardNativeTxWitnessSetCompact> => ({
-  addrTxWitsHash: copyBuffer(witnessSet.addrTxWitsHash),
-  scriptTxWitsHash: copyBuffer(witnessSet.scriptTxWitsHash),
-  redeemerTxWitsHash: copyBuffer(witnessSet.redeemerTxWitsHash),
-});
 
 /**
  * The §5.1 envelope over `enc_i` bytes the caller already has. Routed through

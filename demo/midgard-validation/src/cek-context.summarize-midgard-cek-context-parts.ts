@@ -23,8 +23,6 @@ import {
   type MidgardCekDataSequenceSummary,
   type MidgardCekDataSummary,
   prependMidgardCekDataListSummary,
-  summarizeMidgardCekListData,
-  summarizeMidgardCekMapData,
   summarizeMidgardCekSmallConstrData,
 } from "./script-context-proof.js";
 import { type Data as PlutusData, DataConstr, DataList } from "./uplc-data.js";
@@ -245,7 +243,3 @@ export const composeMidgardCekContextSummary = (
       emptyMidgardCekDataListSummary(),
     ),
   );
-
-export const asMidgardCekListSummary = summarizeMidgardCekListData;
-
-export const asMidgardCekMapSummary = summarizeMidgardCekMapData;

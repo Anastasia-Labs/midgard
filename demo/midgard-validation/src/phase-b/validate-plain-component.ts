@@ -103,8 +103,7 @@ const validatePlainCandidateAgainstState = (
 
   const valueAndMint = checkValueAndMint({
     candidate,
-    spentOutRefs: node.spentOutRefs,
-    referenceOutRefs: node.referenceOutRefs,
+    schedule: resolvedInputs.schedule,
     spentValues: resolvedInputs.spentValues,
   });
   if (valueAndMint !== null) {

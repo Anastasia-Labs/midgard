@@ -1,14 +1,10 @@
 import { type MidgardValidationPhaseName } from "@al-ft/midgard-core";
 import {
-  decodeMidgardTxOutput,
   type MidgardTxOutput,
   type ScriptLanguageName,
 } from "@al-ft/midgard-core/codec";
 
-import {
-  type MidgardLedgerOutput,
-  type MidgardLedgerTx,
-} from "../ledger-tx/types.js";
+import { type MidgardLedgerTx } from "../ledger-tx/types.js";
 import {
   MidgardRedeemerPointer,
   MidgardScriptPurpose,
@@ -29,9 +25,10 @@ export type ResolvedReferenceInput = {
 };
 
 export type ResolvedReferenceInputs = {
+  /** The spent outputs, in canonical out-ref order. */
+  readonly spent: readonly ResolvedReferenceInput[];
   readonly inputs: readonly ResolvedReferenceInput[];
   readonly scriptSources: readonly ScriptSource[];
-  readonly scriptHashes: ReadonlySet<string>;
 };
 
 export type RequiredScriptExecution = {
@@ -50,15 +47,6 @@ export type LocalScriptValidationResult =
       readonly subject?: RejectSubject;
     };
 
-export const ledgerOutputToTxOutput = (
-  output: MidgardLedgerOutput,
-): MidgardTxOutput => ({
-  address: output.address,
-  value: output.value,
-  ...(output.datum === undefined ? {} : { datum: output.datum }),
-  ...(output.scriptRef === undefined ? {} : { script_ref: output.scriptRef }),
-});
-
 const collectInlineScriptSources = (
   ledgerTx: MidgardLedgerTx,
 ): readonly ScriptSource[] =>
@@ -70,25 +58,12 @@ const collectInlineScriptSources = (
     ),
   );
 
-/**
- * Script sources carried by spent outputs, in canonical out-ref order. A spent
- * output that is absent or does not decode contributes nothing here: input
- * resolution refuses the transaction before any source is looked up.
- */
+/** Script sources carried by the resolved spent outputs, in their order. */
 const spentOutputScriptSources = (
-  node: CandidateNode,
-  stateValue: (outRefHex: string) => Buffer | undefined,
+  resolved: ResolvedReferenceInputs,
 ): readonly ScriptSource[] =>
-  sortTxOutRefHexes(node.spentOutRefs).flatMap((outRefHex) => {
-    const outputBytes = stateValue(outRefHex);
-    if (outputBytes === undefined) return [];
-    let output: MidgardTxOutput;
-    try {
-      output = decodeMidgardTxOutput(outputBytes);
-    } catch {
-      return [];
-    }
-    return output.script_ref === undefined
+  resolved.spent.flatMap(({ outRefHex, output }) =>
+    output.script_ref === undefined
       ? []
       : [
           scriptSourceFromVersionedScript(
@@ -96,8 +71,8 @@ const spentOutputScriptSources = (
             "reference",
             outRefHex,
           ),
-        ];
-  });
+        ],
+  );
 
 /**
  * The transaction's script-source universe in lookup order: the reference
@@ -108,11 +83,10 @@ const spentOutputScriptSources = (
  */
 export const collectScriptSources = (
   node: CandidateNode,
-  stateValue: (outRefHex: string) => Buffer | undefined,
   references: ResolvedReferenceInputs,
 ): readonly ScriptSource[] => {
   const resolved = [
-    ...spentOutputScriptSources(node, stateValue),
+    ...spentOutputScriptSources(references),
     ...references.scriptSources,
   ];
   const order = new Map(

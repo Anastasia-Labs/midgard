@@ -2,10 +2,10 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxCompact,
-  deriveMidgardNativeTxWitnessSetCompact,
   EMPTY_NULL_ROOT,
   encodeMidgardFieldPreimageForField,
   MIDGARD_NATIVE_TX_VERSION,
+  midgardFieldCommitment,
   type MidgardNativeTxBodyCanonical,
   type MidgardNativeTxFull,
   type MidgardNativeTxWitnessSetCanonical,
@@ -23,8 +23,6 @@ import {
   assertHash28,
   assertHash32,
   copyBuffer,
-  copyNativeTxCompact,
-  copyNativeWitnessSetCompact,
   decodeHashList,
   decodeOutputs,
   decodeOutRefList,
@@ -303,21 +301,16 @@ const envelopeFromNativeTx = (
   txCbor: Uint8Array,
   sourceKind: "normal" | "forced",
   outputCount: number | undefined,
-): MidgardSubmittedTx => {
-  const witnessSetCompact = copyNativeWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
-  );
-  return {
-    txCbor: Buffer.from(txCbor),
-    sourceKind,
-    ledgerTx: decodeMidgardLedgerTxFromNativeTx(nativeTx, outputCount),
-    commitments: {
-      transactionCompact: copyNativeTxCompact(nativeTx.compact),
-      witnessSetCompact,
-      redeemerWitnessHash: copyBuffer(witnessSetCompact.redeemerTxWitsHash),
-    },
-  };
-};
+): MidgardSubmittedTx => ({
+  txCbor: Buffer.from(txCbor),
+  sourceKind,
+  ledgerTx: decodeMidgardLedgerTxFromNativeTx(nativeTx, outputCount),
+  commitments: {
+    redeemerWitnessHash: midgardFieldCommitment(
+      nativeTx.witnessSet.redeemerTxWitsPreimageCbor,
+    ),
+  },
+});
 
 const envelopeOrLedgerDecodeError = (
   nativeTx: MidgardNativeTxFull | MidgardForcedTxFull,
