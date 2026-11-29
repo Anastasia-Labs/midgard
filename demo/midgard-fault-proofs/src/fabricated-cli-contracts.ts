@@ -19,16 +19,26 @@ import { type FabricatedWithdrawalContracts } from "./submit-fabricated-withdraw
 import type { FaultProofWitnessReferenceScripts } from "./witness-reference-scripts.js";
 
 /**
- * Deployment-info names of each fabricated family's four step scripts, in step
- * order: core's deployment step names, the same names `submit-init` registers,
- * so a thread opened by the CLI and one opened by the emulator resolve
- * identical script hashes.
+ * Per-family constants of the two fabricated families. The step names are the
+ * deployment-info names of the family's four step scripts, in step order:
+ * core's deployment step names, the same names `submit-init` registers, so a
+ * thread opened by the CLI and one opened by the emulator resolve identical
+ * script hashes.
  */
-const FABRICATED_DEPOSIT_STEP_DEPLOYMENT_NAMES =
-  deploymentFamilyStepNames("fabricatedDeposit");
-const FABRICATED_WITHDRAWAL_STEP_DEPLOYMENT_NAMES = deploymentFamilyStepNames(
-  "fabricatedWithdrawal",
-);
+const FABRICATED_FAMILIES = {
+  fabricatedDeposit: {
+    label: "fabricated-deposit",
+    categoryId: FABRICATED_DEPOSIT_FRAUD_CATEGORY_ID,
+    stepDeploymentNames: deploymentFamilyStepNames("fabricatedDeposit"),
+  },
+  fabricatedWithdrawal: {
+    label: "fabricated-withdrawal",
+    categoryId: FABRICATED_WITHDRAWAL_FRAUD_CATEGORY_ID,
+    stepDeploymentNames: deploymentFamilyStepNames("fabricatedWithdrawal"),
+  },
+} as const;
+
+type FabricatedFamilyName = keyof typeof FABRICATED_FAMILIES;
 
 export type FabricatedCliContractsConfig = SubmitProviderConfig & {
   readonly blueprintPath: string;
@@ -64,19 +74,27 @@ const resolveStepReferenceScript = async ({
   });
 };
 
-export const resolveFabricatedDepositCliContracts = async ({
-  config,
-  stepIndex,
-}: {
+type FabricatedCliContractsParams = {
   readonly config: FabricatedCliContractsConfig;
   readonly stepIndex: FabricatedStepIndex;
-}): Promise<{
-  readonly contracts: FabricatedDepositContracts;
+};
+
+type FabricatedCliContracts<Contracts> = {
+  readonly contracts: Contracts;
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts & {
     readonly stateQueueSpend: UTxO;
   };
-}> => {
+};
+
+const resolveFabricatedCliContracts = async <
+  Name extends FabricatedFamilyName,
+>({
+  config,
+  stepIndex,
+  categoryName,
+}: FabricatedCliContractsParams & { readonly categoryName: Name }) => {
+  const family = FABRICATED_FAMILIES[categoryName];
   const [blueprint, deploymentInfo] = await Promise.all([
     readJsonFile(config.blueprintPath),
     readJsonFile(config.deploymentInfoPath),
@@ -85,29 +103,33 @@ export const resolveFabricatedDepositCliContracts = async ({
     blueprint,
     deploymentInfo,
     network: config.network,
-    categoryName: "fabricatedDeposit",
+    categoryName,
     requireStateQueueMint: true,
     requireFraudProofSpend: true,
   });
-  const chain = resolved.contracts as FabricatedDepositFaultProofContracts;
+  const chain = resolved.contracts as Pick<
+    FabricatedDepositFaultProofContracts &
+      FabricatedWithdrawalFaultProofContracts,
+    "computationThread" | "fraudProof" | Name
+  >;
   if (resolved.stateQueuePolicyId === undefined) {
     throw new Error(
-      "Deployment info resolved no stateQueueMint policy id for fabricated-deposit.",
+      `Deployment info resolved no stateQueueMint policy id for ${family.label}.`,
     );
   }
-  const contracts: FabricatedDepositContracts = {
-    steps: chain.fabricatedDeposit.steps,
-    history: chain.fabricatedDeposit.history,
+  const contracts = {
+    steps: chain[categoryName].steps,
+    history: chain[categoryName].history,
     computationThread: chain.computationThread,
     fraudProof: chain.fraudProof,
     hubOraclePolicyId: resolved.hubOraclePolicyId,
     stateQueuePolicyId: resolved.stateQueuePolicyId,
-    categoryId: FABRICATED_DEPOSIT_FRAUD_CATEGORY_ID,
+    categoryId: family.categoryId,
   };
   const referenceScriptUtxo = await resolveStepReferenceScript({
     config,
     deploymentInfo: resolved.deploymentInfo,
-    name: FABRICATED_DEPOSIT_STEP_DEPLOYMENT_NAMES[stepIndex],
+    name: family.stepDeploymentNames[stepIndex],
   });
   if (stepIndex !== 3) return { contracts, referenceScriptUtxo };
   const [stateQueueSpend, computationThreadMint, fraudProofMint] =
@@ -132,70 +154,18 @@ export const resolveFabricatedDepositCliContracts = async ({
   };
 };
 
-export const resolveFabricatedWithdrawalCliContracts = async ({
-  config,
-  stepIndex,
-}: {
-  readonly config: FabricatedCliContractsConfig;
-  readonly stepIndex: FabricatedStepIndex;
-}): Promise<{
-  readonly contracts: FabricatedWithdrawalContracts;
-  readonly referenceScriptUtxo: UTxO;
-  readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts & {
-    readonly stateQueueSpend: UTxO;
-  };
-}> => {
-  const [blueprint, deploymentInfo] = await Promise.all([
-    readJsonFile(config.blueprintPath),
-    readJsonFile(config.deploymentInfoPath),
-  ]);
-  const resolved = await resolveFaultProofDeploymentContracts({
-    blueprint,
-    deploymentInfo,
-    network: config.network,
+export const resolveFabricatedDepositCliContracts = (
+  params: FabricatedCliContractsParams,
+): Promise<FabricatedCliContracts<FabricatedDepositContracts>> =>
+  resolveFabricatedCliContracts({
+    ...params,
+    categoryName: "fabricatedDeposit",
+  });
+
+export const resolveFabricatedWithdrawalCliContracts = (
+  params: FabricatedCliContractsParams,
+): Promise<FabricatedCliContracts<FabricatedWithdrawalContracts>> =>
+  resolveFabricatedCliContracts({
+    ...params,
     categoryName: "fabricatedWithdrawal",
-    requireStateQueueMint: true,
-    requireFraudProofSpend: true,
   });
-  const chain = resolved.contracts as FabricatedWithdrawalFaultProofContracts;
-  if (resolved.stateQueuePolicyId === undefined) {
-    throw new Error(
-      "Deployment info resolved no stateQueueMint policy id for fabricated-withdrawal.",
-    );
-  }
-  const contracts: FabricatedWithdrawalContracts = {
-    steps: chain.fabricatedWithdrawal.steps,
-    history: chain.fabricatedWithdrawal.history,
-    computationThread: chain.computationThread,
-    fraudProof: chain.fraudProof,
-    hubOraclePolicyId: resolved.hubOraclePolicyId,
-    stateQueuePolicyId: resolved.stateQueuePolicyId,
-    categoryId: FABRICATED_WITHDRAWAL_FRAUD_CATEGORY_ID,
-  };
-  const referenceScriptUtxo = await resolveStepReferenceScript({
-    config,
-    deploymentInfo: resolved.deploymentInfo,
-    name: FABRICATED_WITHDRAWAL_STEP_DEPLOYMENT_NAMES[stepIndex],
-  });
-  if (stepIndex !== 3) return { contracts, referenceScriptUtxo };
-  const [stateQueueSpend, computationThreadMint, fraudProofMint] =
-    await Promise.all(
-      ["stateQueueSpend", "computationThreadMint", "fraudProofMint"].map(
-        (name) =>
-          resolveStepReferenceScript({
-            config,
-            deploymentInfo: resolved.deploymentInfo,
-            name,
-          }),
-      ),
-    );
-  return {
-    contracts,
-    referenceScriptUtxo,
-    witnessReferenceScripts: {
-      stateQueueSpend: stateQueueSpend!,
-      computationThreadMint: computationThreadMint!,
-      fraudProofMint: fraudProofMint!,
-    },
-  };
-};
