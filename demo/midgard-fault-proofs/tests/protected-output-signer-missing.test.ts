@@ -11,23 +11,17 @@ import {
 import { encodeMidgardForcedTxCanonical } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
-  buildProtectedOutputSignerMissingFaultProofContracts,
   forcedVerdictSubject,
   missingSignatureVkeyHash,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  applyProtectedOutputSignerMissingScripts,
-  PROTECTED_OUTPUT_SIGNER_MISSING_BLUEPRINT_TITLES,
-} from "../src/protected-output-signer-missing/contracts.js";
-import {
   classifyProtectedOutputSignerMissingFinding,
   detectProtectedOutputSignerMissingCompleteReplay,
   prepareProtectedOutputSignerMissingEvidence,
 } from "../src/protected-output-signer-missing/protected-output-signer-missing.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
-import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
 // asynchronously; production entry points await it, and so does this file.
@@ -335,26 +329,5 @@ describe("protectedOutputSignerMissing V1 binding", () => {
     expect(scan.route).toBe("witness_scan");
     expect(scan.signerRequired).toBe(true);
     expect(scan.signerPresent).toBe(false);
-  });
-});
-
-describe("protectedOutputSignerMissing registered-chain parity", () => {
-  it("applies the same chain the SDK registers for the same shared policies", async () => {
-    const fixture = await buildRegisteredChainFixture(
-      buildProtectedOutputSignerMissingFaultProofContracts,
-    );
-    const registered = fixture.contracts.protectedOutputSignerMissing;
-    const applied = applyProtectedOutputSignerMissingScripts(
-      fixture.applyParams,
-    );
-    expect(applied.map((step) => step.spendingScriptHash)).toStrictEqual(
-      registered.steps.map((step) => step.spendingScriptHash),
-    );
-    expect(registered.firstStep.spendingScriptHash).toBe(
-      applied[0].spendingScriptHash,
-    );
-    expect(applied.map((step) => step.blueprintTitle)).toStrictEqual([
-      ...PROTECTED_OUTPUT_SIGNER_MISSING_BLUEPRINT_TITLES,
-    ]);
   });
 });

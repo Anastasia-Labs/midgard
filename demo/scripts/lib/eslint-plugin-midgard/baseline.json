@@ -801,14 +801,6 @@
     }
   },
   "midgard/no-own-package-barrel": {
-    "midgard-fault-proofs/tests/canonical-evidence-source.provenance-admission.ts": {
-      "reason": "Asserts the names the package root publishes, so it imports the root barrel on purpose.",
-      "sites": ["import * as FaultProofs from \"../src/index.js\";"]
-    },
-    "midgard-fault-proofs/tests/prepare-input-no-idx.input-no-idx-evidence-gates.ts": {
-      "reason": "Asserts the names the package root publishes, so it imports the root barrel on purpose.",
-      "sites": ["import * as FaultProofs from \"../src/index.js\";"]
-    },
     "midgard-fault-proofs/tests/submit-init-emulator-fabricated-deposit.test.ts": {
       "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
       "sites": [

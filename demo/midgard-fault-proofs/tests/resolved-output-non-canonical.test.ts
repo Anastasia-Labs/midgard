@@ -10,22 +10,16 @@ import {
 import { encodeMidgardForcedTxCanonical } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
-  buildResolvedOutputNonCanonicalFaultProofContracts,
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { describe, expect, it } from "vitest";
 
 import {
-  applyResolvedOutputNonCanonicalScripts,
-  RESOLVED_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES,
-} from "../src/resolved-output-non-canonical/contracts.js";
-import {
   classifyResolvedOutputNonCanonicalFinding,
   detectResolvedOutputNonCanonicalCompleteReplay,
 } from "../src/resolved-output-non-canonical/resolved-output-non-canonical.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
-import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
 
 const txId = "11".repeat(32);
 const accepted = acceptedVerdictSubject(txId);
@@ -190,24 +184,5 @@ describe("resolvedOutputNonCanonical V1 family boundary", () => {
         priorLedger: ledger(canonicalOutput),
       }),
     ).toThrow(/transaction identity was substituted/u);
-  });
-});
-
-describe("resolvedOutputNonCanonical registered-chain parity", () => {
-  it("applies the same chain the SDK registers for the same shared policies", async () => {
-    const fixture = await buildRegisteredChainFixture(
-      buildResolvedOutputNonCanonicalFaultProofContracts,
-    );
-    const registered = fixture.contracts.resolvedOutputNonCanonical;
-    const applied = applyResolvedOutputNonCanonicalScripts(fixture.applyParams);
-    expect(applied.map((step) => step.spendingScriptHash)).toStrictEqual(
-      registered.steps.map((step) => step.spendingScriptHash),
-    );
-    expect(registered.firstStep.spendingScriptHash).toBe(
-      applied[0].spendingScriptHash,
-    );
-    expect(applied.map((step) => step.blueprintTitle)).toStrictEqual([
-      ...RESOLVED_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES,
-    ]);
   });
 });

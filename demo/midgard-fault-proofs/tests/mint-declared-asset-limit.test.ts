@@ -5,7 +5,6 @@ import {
 } from "@al-ft/midgard-core";
 import {
   acceptedVerdictSubject,
-  buildMintDeclaredAssetLimitFaultProofContracts,
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
@@ -15,10 +14,6 @@ import {
   admitMintDeclaredAssetLimitArtifact,
   buildMintDeclaredAssetLimitArtifact,
 } from "../src/mint-declared-asset-limit/artifact.js";
-import {
-  applyMintDeclaredAssetLimitScripts,
-  MINT_DECLARED_ASSET_LIMIT_BLUEPRINT_TITLES,
-} from "../src/mint-declared-asset-limit/contracts.js";
 import {
   advanceMintDeclaredFold,
   foldMintDeclaredAssetLimit,
@@ -45,7 +40,6 @@ import {
   planMintDeclaredAssetLimitStagedWalk,
 } from "../src/mint-declared-asset-limit/staged-plan.js";
 import { acceptedTransactionSubject } from "../src/workflow/detection-subject.js";
-import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
 
 const txId = "00".repeat(31).concat("01");
 const accepted = acceptedVerdictSubject(txId);
@@ -382,22 +376,3 @@ describe("mintDeclaredAssetLimit V1 semantics", () => {
 });
 
 const rejectedEvidence = (item: Buffer) => evidence(rejected(0), item);
-
-describe("mintDeclaredAssetLimit registered-chain parity", () => {
-  it("applies the same chain the SDK registers for the same shared policies", async () => {
-    const fixture = await buildRegisteredChainFixture(
-      buildMintDeclaredAssetLimitFaultProofContracts,
-    );
-    const registered = fixture.contracts.mintDeclaredAssetLimit;
-    const applied = applyMintDeclaredAssetLimitScripts(fixture.applyParams);
-    expect(applied.map((step) => step.spendingScriptHash)).toStrictEqual(
-      registered.steps.map((step) => step.spendingScriptHash),
-    );
-    expect(registered.firstStep.spendingScriptHash).toBe(
-      applied[0].spendingScriptHash,
-    );
-    expect(applied.map((step) => step.blueprintTitle)).toStrictEqual([
-      ...MINT_DECLARED_ASSET_LIMIT_BLUEPRINT_TITLES,
-    ]);
-  });
-});

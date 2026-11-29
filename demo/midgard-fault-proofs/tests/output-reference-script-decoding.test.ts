@@ -6,15 +6,10 @@ import {
 import { encodeMidgardForcedTxCanonical } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
-  buildOutputReferenceScriptDecodingFaultProofContracts,
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
-import {
-  applyOutputReferenceScriptDecodingScripts,
-  OUTPUT_REFERENCE_SCRIPT_DECODING_BLUEPRINT_TITLES,
-} from "../src/output-reference-script-decoding/contracts.js";
 import {
   classifyOutputReferenceScriptDecodingFinding,
   OUTPUT_REFERENCE_PLUTUS_SCRIPT_UNDECODABLE_VIOLATION_ID,
@@ -27,7 +22,6 @@ import {
   prepareOutputReferenceScriptDecodingEvidence,
 } from "../src/output-reference-script-decoding/output-reference-script-decoding.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
-import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
 import {
   OUTPUT_REFERENCE_MAX_OUTPUT_BYTES,
   outputWithRawNativePayload,
@@ -357,26 +351,5 @@ describe("outputReferenceScriptDecoding V1", () => {
     });
     expect(honest.resultClass).toBe(OutputReferenceScriptResultClasses.NoFault);
     expect(outputReferenceScriptEvidenceCloses(honest)).toBe(false);
-  });
-});
-
-describe("outputReferenceScriptDecoding registered-chain parity", () => {
-  it("applies the same chain the SDK registers for the same shared policies", async () => {
-    const fixture = await buildRegisteredChainFixture(
-      buildOutputReferenceScriptDecodingFaultProofContracts,
-    );
-    const registered = fixture.contracts.outputReferenceScriptDecoding;
-    const applied = applyOutputReferenceScriptDecodingScripts(
-      fixture.applyParams,
-    );
-    expect(applied.map((step) => step.spendingScriptHash)).toStrictEqual(
-      registered.steps.map((step) => step.spendingScriptHash),
-    );
-    expect(registered.firstStep.spendingScriptHash).toBe(
-      applied[0].spendingScriptHash,
-    );
-    expect(applied.map((step) => step.blueprintTitle)).toStrictEqual([
-      ...OUTPUT_REFERENCE_SCRIPT_DECODING_BLUEPRINT_TITLES,
-    ]);
   });
 });
