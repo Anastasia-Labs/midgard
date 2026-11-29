@@ -14,7 +14,6 @@ import {
 } from "../database/utils/tx.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
 import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
-import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
@@ -34,7 +33,6 @@ import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
 import { outRefLabel } from "../tx-context.js";
 import {
   type NotifyCommitWorkerParent,
-  resetTransactionsMpf,
   shouldShortCircuitIdleCommitAttempt,
   workerPreIngestionDueWorkOutputFromPlan,
 } from "./commit-block-header.commit-explicit-block-header-program.js";
@@ -96,7 +94,6 @@ import { resolveEarliestCommitSchedulerDueWorkPlan } from "./utils/scheduler-ref
 
 export const buildOnVerifiedCommitBaseProgram = (
   workerInput: WorkerInput,
-  transactionsMpf: MidgardMpf,
   notifyParent: NotifyCommitWorkerParent | undefined,
   nativeMpfClient: NativeMpfWorkerPortClient | undefined,
   nativeMpfState:
@@ -442,7 +439,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       openLedger: (root, outputs) =>
         workerLedger(nativeMpfClient, root, outputs),
     });
-    yield* resetTransactionsMpf(transactionsMpf, commitBase.source);
     const nativeMpfOwnerBinarySha256 = workerInput.nativeMpf.ownerBinarySha256;
     const forkNativeMpfContext = Effect.gen(function* () {
       const context: NativeMpfBuildContext = {
@@ -527,56 +523,52 @@ export const buildOnVerifiedCommitBaseProgram = (
     // Exactly one native build. No failed frame can restart a descending replay
     // against this fixed commit clock; an underestimate is a visible bound defect.
     mpfProcessingStartedAtMs = Date.now();
-    const processed = yield* processMpfs(
-      transactionsMpf,
-      candidateSelection.candidateTxs,
-      {
-        fixedBlockEndTime: fixedHistoryEndTime,
-        fixedBlockTime: new Date(blockTimeMs),
-        currentBlockStartTime: canBuildOnConfirmedBlock
-          ? currentBlockStartTime
+    const processed = yield* processMpfs(candidateSelection.candidateTxs, {
+      fixedBlockEndTime: fixedHistoryEndTime,
+      fixedBlockTime: new Date(blockTimeMs),
+      currentBlockStartTime: canBuildOnConfirmedBlock
+        ? currentBlockStartTime
+        : undefined,
+      processedOnlyEndTime:
+        candidateSelection.sourceTable === ProcessedMempoolDB.tableName
+          ? candidateSelection.candidateTxs[0]?.[TxColumns.TIMESTAMPTZ]
           : undefined,
-        processedOnlyEndTime:
-          candidateSelection.sourceTable === ProcessedMempoolDB.tableName
-            ? candidateSelection.candidateTxs[0]?.[TxColumns.TIMESTAMPTZ]
-            : undefined,
-        depositVisibilityBarrierTime: canBuildOnConfirmedBlock
-          ? depositIngestionBarrierTime
-          : undefined,
-        withdrawalVisibilityBarrierTime: canBuildOnConfirmedBlock
-          ? withdrawalIngestionBarrierTime
-          : undefined,
-        txOrderVisibilityBarrierTime: canBuildOnConfirmedBlock
-          ? depositIngestionBarrierTime
-          : undefined,
-        depositOnlyEndTime: canBuildOnConfirmedBlock
-          ? effectiveUserEventOnlyEndTime
-          : undefined,
-        baseLedger: commitBase.ledger,
-        consensusProfile: deploymentIdentity.consensusProfile,
-        forcedValidation: {
-          expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-          minFeeA: nodeConfig.MIN_FEE_A,
-          minFeeB: nodeConfig.MIN_FEE_B,
-          bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
-          slotForUnixTime: (unixTimeMs) =>
-            BigInt(
-              unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
-            ),
-          l1SlotConfig: proofValidationSlotConfig,
-        },
-        recordCorpusPath: nodeConfig.MPF_RECORD_CORPUS,
-        onMempoolLedgerReverted:
-          notifyParent === undefined
-            ? undefined
-            : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
-        onCommitBuildAlarm: (alarm, stage) =>
-          notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
-          Effect.void,
-        commitEvictions,
-        nativeMpf: nativeMpfContext,
+      depositVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? depositIngestionBarrierTime
+        : undefined,
+      withdrawalVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? withdrawalIngestionBarrierTime
+        : undefined,
+      txOrderVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? depositIngestionBarrierTime
+        : undefined,
+      depositOnlyEndTime: canBuildOnConfirmedBlock
+        ? effectiveUserEventOnlyEndTime
+        : undefined,
+      baseLedger: commitBase.ledger,
+      consensusProfile: deploymentIdentity.consensusProfile,
+      forcedValidation: {
+        expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+        minFeeA: nodeConfig.MIN_FEE_A,
+        minFeeB: nodeConfig.MIN_FEE_B,
+        bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+        slotForUnixTime: (unixTimeMs) =>
+          BigInt(
+            unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
+          ),
+        l1SlotConfig: proofValidationSlotConfig,
       },
-    );
+      recordCorpusPath: nodeConfig.MPF_RECORD_CORPUS,
+      onMempoolLedgerReverted:
+        notifyParent === undefined
+          ? undefined
+          : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
+      onCommitBuildAlarm: (alarm, stage) =>
+        notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
+        Effect.void,
+      commitEvictions,
+      nativeMpf: nativeMpfContext,
+    });
     yield* verifyAdditiveCommitDaFrame({
       processed,
       profile: deploymentIdentity.consensusProfile,
@@ -807,7 +799,6 @@ export const buildOnVerifiedCommitBaseProgram = (
           validationTraceCount,
           ledgerDelta,
           selectedBaseUtxosRoot: commitBase.root,
-          transactionsMpf,
           processedMempoolTxs,
           mempoolTxHashes,
           mempoolTxSourceTable,

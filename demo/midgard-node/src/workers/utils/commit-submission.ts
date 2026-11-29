@@ -12,7 +12,6 @@ import {
   TxUtils as TxTable,
 } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
-import type { MidgardMpf } from "../../mpf/index.js";
 import { type Database } from "../../services/index.js";
 import { batchProgram } from "../../utils.js";
 import type {
@@ -65,25 +64,13 @@ export const skippedSubmissionProgram = (
   );
 
 export const failedSubmissionProgram = (
-  transactionsMpf: MidgardMpf,
   mempoolTxsCount: number,
   sizeOfProcessedTxs: number,
   submitRefusal: CommitSubmitRefusal,
 ): Effect.Effect<WorkerOutput> =>
-  Effect.gen(function* () {
-    yield* Effect.logError(
-      "🔹 ⚠️  Transactions MPF root marker will be preserved for recovery.",
-    );
-    const diagnostics = yield* transactionsMpf
-      .diagnostics()
-      .pipe(Effect.catchAll(() => Effect.succeed({ entries: -1 })));
-    yield* Effect.logInfo(
-      `🔹 Transactions MPF diagnostics: entries=${diagnostics.entries}`,
-    );
-    return {
-      type: "SkippedSubmissionOutput",
-      mempoolTxsCount,
-      sizeOfProcessedTxs,
-      submitRefusal,
-    };
+  Effect.succeed({
+    type: "SkippedSubmissionOutput",
+    mempoolTxsCount,
+    sizeOfProcessedTxs,
+    submitRefusal,
   });

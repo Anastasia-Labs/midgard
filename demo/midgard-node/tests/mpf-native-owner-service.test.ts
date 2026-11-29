@@ -248,14 +248,14 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
     expect(roots).toMatchObject({
       utxoRoot: expectedRoots.at(-1),
       rawTxRoot: expectedRawTxRoot,
-      txRoot: expectedTxRoot,
+      txRoot: expectedTxRoot.root,
       transitionTraceRoot: expectedTrace.transitionTraceRoot,
       eventToStepRoot: expectedTrace.eventToStepRoot,
       depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     });
-    expect(roots.rawTxRoot).toMatch(/^[0-9a-f]{64}$/);
+    expect(expectedTxRoot.phasRoot).toBe(expectedRawTxRoot);
     expect(roots.txRoot).toMatch(/^[0-9a-f]{64}$/);
     expect(roots.depositsRoot).toMatch(/^[0-9a-f]{64}$/);
     expect(roots.withdrawalsRoot).toMatch(/^[0-9a-f]{64}$/);

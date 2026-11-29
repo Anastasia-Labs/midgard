@@ -196,7 +196,8 @@ export const replayTypeScriptReference = (
     }));
     yield* transactions.applyBatch(transactionBatch);
     const rawTxRoot = yield* transactions.rootHex();
-    const txRoot = yield* buildTransactionsSourceRoot(transactionBatch);
+    const { root: txRoot } =
+      yield* buildTransactionsSourceRoot(transactionBatch);
     const counted = (
       domain: SDK.RootDomain,
       entries: readonly { readonly key: string; readonly value: string }[],

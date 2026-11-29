@@ -4,7 +4,6 @@ import { SqlClient } from "@effect/sql";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect, Schedule } from "effect";
 
-import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import type { IntentJournal } from "../services/intent-journal.js";
 import {
@@ -38,19 +37,6 @@ import {
 import { type CommitDaFrameNotice } from "./utils/commit-block-planner.commit-da-frame-notice.js";
 import { type EarliestCommitSchedulerPlan } from "./utils/commit-block-planner.js";
 import { resolveExplicitCommitCandidateEndTimeMs } from "./utils/commit-end-time.js";
-
-/** Empties the per-block transactions MPF before a build on `source`. */
-export const resetTransactionsMpf = (
-  transactionsMpf: MidgardMpf,
-  source: string,
-) =>
-  Effect.gen(function* () {
-    if (yield* transactionsMpf.rootIsEmpty()) return;
-    yield* transactionsMpf.resetToEmpty();
-    yield* Effect.logInfo(
-      `🔹 Reset per-block transactions MPF before building on ${source}.`,
-    );
-  });
 
 export const shouldPreserveCommitMpfRoots = (output: WorkerOutput): boolean => {
   switch (output.type) {

@@ -219,7 +219,6 @@ const runWorker = async (
   const commitClocks: (number | undefined)[] = [];
   vi.mocked(processMpfs).mockReset();
   vi.mocked(processMpfs).mockImplementation(((
-    _transactionsMpf: unknown,
     txs: readonly EntryWithTimeStamp[],
     config: {
       readonly nativeMpf?: NativeMpfBuildContext;

@@ -138,8 +138,8 @@ export const buildNativeTransitionTraceResult = ({
     const retainedRootsMs = performance.now() - retainedRootsStartedAt;
     return {
       finalUtxosRoot: runningUtxosRoot,
-      transitionTraceRoot,
-      eventToStepRoot,
+      transitionTraceRoot: transitionTraceRoot.root,
+      eventToStepRoot: eventToStepRoot.root,
       transitionTraceMembers,
       eventToStepMembers,
       withdrawalCount,

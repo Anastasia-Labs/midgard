@@ -40,6 +40,7 @@ import {
   outputReferenceFromHash,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 const time = new Date("2026-07-23T12:01:00.000Z");
 const validation = {
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
@@ -238,8 +239,10 @@ describe("forced admission screens", () => {
           ],
         }),
       );
-      expect(member!.value.verdict).toBe(accepts ? "Accepted" : "Rejected");
-      expect(member!.value.rejection_code_hash).toBe(
+      expect(validationTraceDescriptor(member!).verdict).toBe(
+        accepts ? "Accepted" : "Rejected",
+      );
+      expect(validationTraceDescriptor(member!).rejection_code_hash).toBe(
         accepts
           ? "00".repeat(32)
           : hashMidgardValidationRejectionReasonV1(

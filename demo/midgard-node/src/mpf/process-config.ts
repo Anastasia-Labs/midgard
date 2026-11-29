@@ -6,14 +6,8 @@ import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
-import { DatabaseError } from "../database/utils/common.js";
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.js";
-import { MpfError } from "./errors.js";
 import { type NativeMpfBuildContext } from "./transition-trace.js";
-import {
-  type RetainedValidationTraceMember,
-  type ValidationTraceBuildInput,
-} from "./validation-trace.js";
 
 export type ProcessMpfsConfig = {
   readonly consensusProfile?: ContractDeploymentIdentityValue["consensusProfile"];
@@ -62,16 +56,4 @@ export type ProcessMpfsConfig = {
   readonly baseLedger: Ledger;
   /** The native owner generation every commit builds its ledger root on. */
   readonly nativeMpf: NativeMpfBuildContext;
-  /**
-   * V1 blocks must retain a descriptor for every forced and included
-   * normal transaction. The provider is deliberately mandatory for that
-   * generation: a header must never substitute an empty or synthetic trace
-   * when the deterministic validation machine is unavailable.
-   */
-  readonly validationTraceBuilder?: (
-    input: ValidationTraceBuildInput,
-  ) => Effect.Effect<
-    readonly RetainedValidationTraceMember[],
-    MpfError | DatabaseError
-  >;
 };

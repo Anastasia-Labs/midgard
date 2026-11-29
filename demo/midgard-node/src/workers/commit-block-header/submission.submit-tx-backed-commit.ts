@@ -76,7 +76,6 @@ export const submitTxBackedCommit = ({
   validationTraceCount,
   ledgerDelta,
   selectedBaseUtxosRoot,
-  transactionsMpf,
   processedMempoolTxs,
   mempoolTxHashes,
   mempoolTxSourceTable,
@@ -193,7 +192,6 @@ export const submitTxBackedCommit = ({
             "🔹 Commit submission was refused while the selected tx payload was already in ProcessedMempoolDB; preserving durable retry rows without another transfer.",
           );
           return yield* failedSubmissionProgram(
-            transactionsMpf,
             newlyDeferredTxsCount,
             newlyDeferredTxsSize,
             submitRefusal,
@@ -212,7 +210,6 @@ export const submitTxBackedCommit = ({
         }
 
         return yield* failedSubmissionProgram(
-          transactionsMpf,
           newlyDeferredTxsCount,
           newlyDeferredTxsSize,
           submitRefusal,

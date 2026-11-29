@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 
 import { makePayloadFixture } from "../../da-committee-node/tests/helpers.js";
 import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 /**
  * A committed block whose single forced transaction carries the validation
@@ -129,7 +130,7 @@ describe("node-produced validation traces pass DA committee admission", () => {
   it("admits the node's placeholder descriptor with an empty retained-witness section", async () => {
     const { member, header, headerHash, payload } =
       await nodeTracedForcedPayload();
-    expect(member.value.step_count).toBe(1n);
+    expect(validationTraceDescriptor(member).step_count).toBe(1n);
     const verified = await verifyDaPayloadAgainstHeader(
       await wrapDaPayload(SDKDa.encodeDaPayload(payload), { mode: "identity" }),
       headerHash,

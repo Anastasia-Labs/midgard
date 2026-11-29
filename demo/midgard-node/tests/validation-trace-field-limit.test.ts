@@ -8,6 +8,7 @@ import {
 } from "da-committee-node/da/payload";
 import { describe, expect, it } from "vitest";
 
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 import { fixture } from "./validation-trace-field-limit.fixture.js";
 
 describe(
@@ -22,7 +23,7 @@ describe(
       "admits and reconstructs %i signatures with %i output bytes and %i observers",
       async (signatureCount, outputBytes, observerCount) => {
         const built = await fixture(signatureCount, outputBytes, observerCount);
-        expect(built.member.value.step_count).toBe(1n);
+        expect(validationTraceDescriptor(built.member).step_count).toBe(1n);
         const bytes = SDK.encodeDaPayload(built.payload);
         expect(bytes.length).toBeLessThan(
           MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,

@@ -35,7 +35,6 @@ import {
   resetMpfArenaLimits,
   setMpfScratchBuild,
   type TransitionTraceSourceEvent,
-  validateValidationTraceEventKeySet,
   verifyKeyValuePhasMembershipProof,
   verifyKeyValuePhasNonMembershipProof,
 } from "../src/mpf/index.js";
@@ -220,59 +219,6 @@ describe("Midgard MPF wrapper", () => {
         lucidEncode(transitionStep, SDK.TransitionStepSchema),
       );
     }
-  });
-
-  it("rejects a validation-trace provider that substitutes a non-transaction transition event", async () => {
-    const expectedEventKey: SDK.EventKey = {
-      L2TransactionEventKey: { tx_id: "22".repeat(32) },
-    };
-    const substitutedEventKey: SDK.EventKey = {
-      DepositEventKey: {
-        deposit_id: {
-          transactionId: "33".repeat(32),
-          outputIndex: 0n,
-        },
-      },
-    };
-    const expectedKeyCbor =
-      encodeTransitionEventKeyCbor(expectedEventKey).toString("hex");
-    const substitutedKeyCbor =
-      encodeTransitionEventKeyCbor(substitutedEventKey);
-    const transitionEventKeyCbors = new Set([
-      expectedKeyCbor,
-      substitutedKeyCbor.toString("hex"),
-    ]);
-
-    await expect(
-      Effect.runPromise(
-        validateValidationTraceEventKeySet({
-          expectedEventKeys: [expectedEventKey],
-          transitionEventKeyCbors,
-          members: [
-            {
-              eventKey: substitutedEventKey,
-              keyCbor: substitutedKeyCbor,
-            },
-          ],
-        }),
-      ),
-    ).rejects.toThrow(
-      "Validation trace provider returned a duplicate, foreign, or non-canonical event key",
-    );
-    await expect(
-      Effect.runPromise(
-        validateValidationTraceEventKeySet({
-          expectedEventKeys: [expectedEventKey],
-          transitionEventKeyCbors,
-          members: [
-            {
-              eventKey: expectedEventKey,
-              keyCbor: Buffer.from(expectedKeyCbor, "hex"),
-            },
-          ],
-        }),
-      ),
-    ).resolves.toBeUndefined();
   });
 
   it.effect("initializes to the Midgard MPF empty root", () =>

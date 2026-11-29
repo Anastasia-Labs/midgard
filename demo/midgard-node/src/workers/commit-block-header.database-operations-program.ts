@@ -18,7 +18,6 @@ export const databaseOperationsProgram = (
     yield* assertFollowerWrite(args[0].history);
     const [
       workerInput,
-      transactionsMpf,
       notifyParent,
       nativeMpfClient,
       nativeMpfState,
@@ -28,7 +27,6 @@ export const databaseOperationsProgram = (
       build: (evictions) =>
         buildOnVerifiedCommitBaseProgram(
           workerInput,
-          transactionsMpf,
           notifyParent,
           nativeMpfClient,
           nativeMpfState,

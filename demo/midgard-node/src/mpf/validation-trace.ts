@@ -1,5 +1,5 @@
 /**
- * Validation-trace member construction and event-key set validation.
+ * Validation-trace member construction.
  *
  * The node commits a placeholder descriptor per transaction event and retains no
  * validation-machine state.
@@ -30,7 +30,6 @@ export type RetainedValidationTraceMember = {
   readonly eventKey: SDK.EventKey;
   readonly keyCbor: Buffer;
   readonly valueCbor: Buffer;
-  readonly value: SDK.ValidationTraceDescriptor;
 };
 
 export type ValidationTraceBuildResult = {
@@ -38,6 +37,43 @@ export type ValidationTraceBuildResult = {
   readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
   readonly validationTraceCount: number;
 };
+
+/**
+ * One transaction's validation-trace value bytes: the placeholder descriptor
+ * for its event key, its canonical bytes and source, and its verdict. Throws
+ * when the descriptor cannot be derived.
+ */
+export const validationTraceValueCbor = (
+  input: Omit<ValidationTraceTransactionInput, "eventKey"> & {
+    readonly eventKeyCbor: Buffer;
+  },
+): Buffer =>
+  Buffer.from(
+    LucidData.to(
+      SDKDa.validationTraceDescriptorDataFromCore(
+        placeholderValidationTraceDescriptorV1(
+          {
+            eventKeyCbor: input.eventKeyCbor,
+            transactionCommitment: validationTransactionCommitmentV1({
+              canonicalTransactionCbor: input.canonicalTransactionCbor,
+              sourceKind: input.sourceKind,
+            }),
+          },
+          input.verdict,
+          input.rejectionReason,
+        ),
+      ),
+      SDK.ValidationTraceDescriptor,
+    ),
+    "hex",
+  );
+
+export const validationTraceDescriptorError = (cause: unknown) =>
+  new DatabaseError({
+    table: PendingBlockFinalizationsDB.tableName,
+    message: "Failed to derive a placeholder validation descriptor",
+    cause,
+  });
 
 export const buildPlaceholderValidationTraceMembers = (
   input: ValidationTraceBuildInput,
@@ -48,108 +84,11 @@ export const buildPlaceholderValidationTraceMembers = (
   Effect.forEach(input.transactions, (transaction) =>
     Effect.gen(function* () {
       const keyCbor = yield* eventKeyCbor(transaction.eventKey);
-      const value = yield* Effect.try({
+      const valueCbor = yield* Effect.try({
         try: () =>
-          SDKDa.validationTraceDescriptorDataFromCore(
-            placeholderValidationTraceDescriptorV1(
-              {
-                eventKeyCbor: keyCbor,
-                transactionCommitment: validationTransactionCommitmentV1({
-                  canonicalTransactionCbor:
-                    transaction.canonicalTransactionCbor,
-                  sourceKind: transaction.sourceKind,
-                }),
-              },
-              transaction.verdict,
-              transaction.rejectionReason,
-            ),
-          ),
-        catch: (cause) =>
-          new DatabaseError({
-            table: PendingBlockFinalizationsDB.tableName,
-            message: "Failed to derive a placeholder validation descriptor",
-            cause,
-          }),
+          validationTraceValueCbor({ ...transaction, eventKeyCbor: keyCbor }),
+        catch: validationTraceDescriptorError,
       });
-      return {
-        eventKey: transaction.eventKey,
-        keyCbor,
-        valueCbor: Buffer.from(
-          LucidData.to(value, SDK.ValidationTraceDescriptor),
-          "hex",
-        ),
-        value,
-      };
+      return { eventKey: transaction.eventKey, keyCbor, valueCbor };
     }),
   );
-
-export const validateValidationTraceEventKeySet = ({
-  expectedEventKeys,
-  transitionEventKeyCbors,
-  members,
-}: {
-  readonly expectedEventKeys: readonly SDK.EventKey[];
-  readonly transitionEventKeyCbors: ReadonlySet<string>;
-  readonly members: readonly Pick<
-    RetainedValidationTraceMember,
-    "eventKey" | "keyCbor"
-  >[];
-}): Effect.Effect<void, DatabaseError | MpfError> =>
-  Effect.gen(function* () {
-    const expected = new Set<string>();
-    for (const eventKey of expectedEventKeys) {
-      const keyHex = (yield* eventKeyCbor(eventKey)).toString("hex");
-      if (expected.has(keyHex)) {
-        return yield* Effect.fail(
-          new DatabaseError({
-            table: PendingBlockFinalizationsDB.tableName,
-            message:
-              "Validation trace inputs contain a duplicate canonical event key",
-            cause: `event_key_cbor=${keyHex}`,
-          }),
-        );
-      }
-      expected.add(keyHex);
-    }
-    if (members.length !== expected.size) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: PendingBlockFinalizationsDB.tableName,
-          message:
-            "Validation trace provider returned the wrong descriptor count",
-          cause: `expected=${expected.size.toString()},actual=${members.length.toString()}`,
-        }),
-      );
-    }
-
-    const seen = new Set<string>();
-    for (const member of members) {
-      const keyHex = member.keyCbor.toString("hex");
-      if (
-        seen.has(keyHex) ||
-        !expected.has(keyHex) ||
-        !transitionEventKeyCbors.has(keyHex) ||
-        !member.keyCbor.equals(yield* eventKeyCbor(member.eventKey))
-      ) {
-        return yield* Effect.fail(
-          new DatabaseError({
-            table: PendingBlockFinalizationsDB.tableName,
-            message:
-              "Validation trace provider returned a duplicate, foreign, or non-canonical event key",
-            cause: `event_key_cbor=${keyHex}`,
-          }),
-        );
-      }
-      seen.add(keyHex);
-    }
-    if (seen.size !== expected.size) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: PendingBlockFinalizationsDB.tableName,
-          message:
-            "Validation trace provider omitted a required canonical event key",
-          cause: `expected=${expected.size.toString()},actual=${seen.size.toString()}`,
-        }),
-      );
-    }
-  });

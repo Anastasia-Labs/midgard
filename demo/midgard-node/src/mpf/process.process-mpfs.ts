@@ -19,7 +19,6 @@ import * as ForcedTransactionsDB from "../database/forcedTransactions.js";
 import * as MempoolDB from "../database/mempool.js";
 import * as MempoolLedgerDB from "../database/mempoolLedger.js";
 import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
-import * as PendingBlockFinalizationsDB from "../database/pendingBlockFinalizations.js";
 import * as TxRejectionsDB from "../database/txRejections.js";
 import { DatabaseError } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
@@ -85,7 +84,6 @@ import {
   type CorpusLedgerOp,
   type MpfReplayCorpusBlock,
 } from "./replay-corpus.js";
-import { MidgardMpf } from "./store.js";
 import {
   eventKeyCbor,
   forcedTransactionTraceEventKey,
@@ -105,14 +103,13 @@ import {
 import { buildNativeTransitionTraceResult } from "./transition-trace.js";
 import { type MpfBatchOp, type MpfInsertBatchOp } from "./types.js";
 import {
-  buildPlaceholderValidationTraceMembers,
   type RetainedValidationTraceMember,
-  validateValidationTraceEventKeySet,
   type ValidationTraceBuildResult,
+  validationTraceDescriptorError,
+  validationTraceValueCbor,
 } from "./validation-trace.js";
 
 export const processMpfs = (
-  transactionsMpf: MidgardMpf,
   mempoolTxs: readonly Tx.EntryWithTimeStamp[],
   config: ProcessMpfsConfig,
 ): Effect.Effect<
@@ -159,7 +156,6 @@ export const processMpfs = (
     const rejectedTxHashes: Buffer[] = [];
     const rejectionEntries: TxRejectionsDB.EntryNoTimestamp[] = [];
     const mempoolTxHashes: Buffer[] = [];
-    const transactionOps: MpfBatchOp[] = [];
     const transactionSourceOps: MpfInsertBatchOp[] = [];
     const decodedMempoolTxs: DecodedMempoolTxForCommit[] = [];
     let txDeltaCacheHitCount = 0;
@@ -496,8 +492,6 @@ export const processMpfs = (
     );
     const proofNormalLedgerOpsByTxId = new Map<string, readonly MpfBatchOp[]>();
 
-    const validationTraceBuilder =
-      config.validationTraceBuilder ?? buildPlaceholderValidationTraceMembers;
     const rejectNormalTx = (
       rejection: TxRejectionsDB.EntryNoTimestamp,
     ): Effect.Effect<void> => {
@@ -793,7 +787,6 @@ export const processMpfs = (
       );
       processedMempoolTxs.length = 0;
       mempoolTxHashes.length = 0;
-      transactionOps.length = 0;
       transactionSourceOps.length = 0;
       sizeOfProcessedTxs = 0;
       // The block commits its normal transactions in exactly the order Phase B
@@ -834,13 +827,11 @@ export const processMpfs = (
         processedMempoolTxs.push(decoded.entry);
         mempoolTxHashes.push(Buffer.from(decoded.txHash));
         sizeOfProcessedTxs += decoded.txCbor.length;
-        const transactionInsertOp = {
+        transactionSourceOps.push({
           type: "insert",
           key: Buffer.from(decoded.txHash),
           value: transactionRootValues.get(txIdHex)!,
-        } as const satisfies MpfInsertBatchOp;
-        transactionOps.push(transactionInsertOp);
-        transactionSourceOps.push(transactionInsertOp);
+        });
       }
     }
 
@@ -863,7 +854,6 @@ export const processMpfs = (
         onLedgerReverted: config.onMempoolLedgerReverted,
       });
 
-    const transactionRootBeforeApply = yield* transactionsMpf.root();
     const withdrawalSourceEvents = yield* Effect.forEach(
       includedWithdrawalEntries,
       (entry) =>
@@ -975,24 +965,12 @@ export const processMpfs = (
     const transitionLedgerOps = sourceEvents.flatMap((event) =>
       event.ledgerOps.map((op) => ({ ...op })),
     );
+    // The transaction root builds on its own fiber while the native owner
+    // builds the transition trace; `rawTxRoot` is its PHAS root.
     const txRootFiber = yield* buildTransactionsSourceRoot(
       transactionSourceOps,
       SDK.ROOT_DOMAINS.transactionsV1,
     ).pipe(Effect.fork);
-    // The transactions trie applies on its own fiber while the native owner
-    // builds the transition trace; both roots are joined before use.
-    const transactionMpfFiber = yield* Effect.gen(function* () {
-      const startedAtMs = Date.now();
-      yield* transactionsMpf.applyBatch(transactionOps).pipe(
-        Effect.catchAll((error) =>
-          transactionsMpf.resetToRoot(transactionRootBeforeApply).pipe(
-            Effect.catchAll(() => Effect.void),
-            Effect.flatMap(() => Effect.fail(error)),
-          ),
-        ),
-      );
-      return { durationMs: Date.now() - startedAtMs };
-    }).pipe(Effect.fork);
     const transitionTraceStartedAtMs = Date.now();
     const transitionTraceBuild = yield* buildNativeTransitionTraceResult({
       nativeMpf,
@@ -1001,17 +979,7 @@ export const processMpfs = (
       forcedTransactionCount: includedForcedTransactionEntries.length,
       l2TransactionCount: processedMempoolTxs.length,
       depositCount: includedDepositEntries.length,
-    }).pipe(
-      Effect.catchAll((error) =>
-        Effect.gen(function* () {
-          yield* Fiber.interrupt(transactionMpfFiber);
-          yield* transactionsMpf
-            .resetToRoot(transactionRootBeforeApply)
-            .pipe(Effect.catchAll(() => Effect.void));
-          return yield* Effect.fail(error);
-        }),
-      ),
-    );
+    });
     yield* logCommitMpfPhaseTiming(
       "transition_trace_build",
       transitionTraceStartedAtMs,
@@ -1051,19 +1019,8 @@ export const processMpfs = (
           transitionTraceBuild.pathHydration.peakDecodedNodes,
       },
     );
-    const transactionMpfApplyDurationMs = (yield* Fiber.join(
-      transactionMpfFiber,
-    )).durationMs;
-    yield* logCommitMpfPhaseTiming(
-      "transaction_mpf_apply",
-      Date.now() - transactionMpfApplyDurationMs,
-      {
-        transaction_op_count: transactionOps.length,
-      },
-    );
-
-    const rawTxRoot = yield* transactionsMpf.rootHex();
-    const txRoot = yield* Fiber.join(txRootFiber);
+    const { root: txRoot, phasRoot: rawTxRoot } =
+      yield* Fiber.join(txRootFiber);
     const utxoRoot = nativeMpf.candidateRoot!;
     if (transitionTraceBuild.finalUtxosRoot !== utxoRoot) {
       return yield* Effect.fail(
@@ -1087,26 +1044,13 @@ export const processMpfs = (
             validationTraceCount: 0,
           };
         }
-        const traceByEventKey = new Map<
-          string,
-          RetainedTransitionTraceMember
-        >();
-        for (const member of transitionTraceBuild.transitionTraceMembers) {
-          const keyHex = (yield* eventKeyCbor(member.value.event_key)).toString(
-            "hex",
-          );
-          if (traceByEventKey.has(keyHex)) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: PendingBlockFinalizationsDB.tableName,
-                message:
-                  "Transition trace contains a duplicate validation-trace event key",
-                cause: `event_key_cbor=${keyHex}`,
-              }),
-            );
-          }
-          traceByEventKey.set(keyHex, member);
-        }
+        // The transition trace encoded every source event's key once, in
+        // source order: withdrawals, forced transactions, L2 transactions,
+        // deposits.
+        const eventMembers = transitionTraceBuild.eventToStepMembers;
+        const forcedOffset = includedWithdrawalEntries.length;
+        const normalOffset =
+          forcedOffset + includedForcedTransactionEntries.length;
         const forcedByOrderId = new Map(
           classifiedForcedTransactions.map((classified) => [
             classified.entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString(
@@ -1119,7 +1063,6 @@ export const processMpfs = (
           includedForcedTransactionEntries,
           (entry) =>
             Effect.gen(function* () {
-              const eventKey = yield* forcedTransactionTraceEventKey(entry);
               const classified = forcedByOrderId.get(
                 entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex"),
               );
@@ -1141,7 +1084,6 @@ export const processMpfs = (
                 );
               }
               return {
-                eventKey,
                 canonicalTransactionCbor: Buffer.from(canonicalTransactionCbor),
                 sourceKind: "forced" as const,
                 verdict:
@@ -1152,39 +1094,39 @@ export const processMpfs = (
               };
             }),
         );
-        const normalValidationInputs = processedMempoolTxs.map((entry) => ({
-          eventKey: l2TransactionTraceEventKey(entry[Tx.Columns.TX_ID]),
-          canonicalTransactionCbor: Buffer.from(entry[Tx.Columns.TX]),
-          sourceKind: "normal" as const,
-          verdict: "accepted" as const,
-          rejectionReason: null,
-        }));
-        const validationInputs = [
-          ...forcedValidationInputs,
-          ...normalValidationInputs,
-        ];
-        const validationTraceMembers = yield* validationTraceBuilder({
-          transactions: validationInputs,
+        const validationTraceMembers = yield* Effect.try({
+          try: (): RetainedValidationTraceMember[] => [
+            ...forcedValidationInputs.map((input, index) => {
+              const { eventKey, keyCbor } = eventMembers[forcedOffset + index]!;
+              const valueCbor = validationTraceValueCbor({
+                ...input,
+                eventKeyCbor: keyCbor,
+              });
+              return { eventKey, keyCbor, valueCbor };
+            }),
+            ...processedMempoolTxs.map((entry, index) => {
+              const { eventKey, keyCbor } = eventMembers[normalOffset + index]!;
+              const valueCbor = validationTraceValueCbor({
+                eventKeyCbor: keyCbor,
+                canonicalTransactionCbor: Buffer.from(entry[Tx.Columns.TX]),
+                sourceKind: "normal",
+                verdict: "accepted",
+                rejectionReason: null,
+              });
+              return { eventKey, keyCbor, valueCbor };
+            }),
+          ],
+          catch: validationTraceDescriptorError,
         });
-        yield* validateValidationTraceEventKeySet({
-          expectedEventKeys: validationInputs.map(
-            (transaction) => transaction.eventKey,
-          ),
-          transitionEventKeyCbors: new Set(traceByEventKey.keys()),
-          members: validationTraceMembers,
-        });
-        const validationTracesRoot =
-          validationTraceMembers.length === 0
-            ? SDK.EMPTY_MERKLE_TREE_ROOT
-            : yield* countedRootFromEncodedEntries(
-                SDK.ROOT_DOMAINS.validationTraces,
-                validationTraceMembers.map((member) => ({
-                  key: member.keyCbor,
-                  value: member.valueCbor,
-                })),
-              );
+        const validationTracesRoot = yield* countedRootFromEncodedEntries(
+          SDK.ROOT_DOMAINS.validationTraces,
+          validationTraceMembers.map((member) => ({
+            key: member.keyCbor,
+            value: member.valueCbor,
+          })),
+        );
         return {
-          validationTracesRoot,
+          validationTracesRoot: validationTracesRoot.root,
           validationTraceMembers,
           validationTraceCount: validationTraceMembers.length,
         };
@@ -1323,9 +1265,9 @@ export const processMpfs = (
           txRoot,
           transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
           eventToStepRoot: transitionTraceBuild.eventToStepRoot,
-          depositsRoot,
-          withdrawalsRoot,
-          forcedTransactionsRoot,
+          depositsRoot: depositsRoot.root,
+          withdrawalsRoot: withdrawalsRoot.root,
+          forcedTransactionsRoot: forcedTransactionsRoot.root,
           transitionRoots: transitionTraceBuild.transitionTraceMembers.map(
             (member) => ({
               pre: member.value.pre_utxos_root,

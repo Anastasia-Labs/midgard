@@ -49,6 +49,7 @@ import {
   TEST_ADDRESS,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 const time = new Date("2026-07-23T12:01:00.000Z");
 const validation = {
@@ -141,7 +142,7 @@ const singleForcedBlockPayload = async ({
       ],
     }),
   );
-  expect(member!.value.rejection_code_hash).toBe(
+  expect(validationTraceDescriptor(member!).rejection_code_hash).toBe(
     rejectionReason === null
       ? "00".repeat(32)
       : hashMidgardValidationRejectionReasonV1(rejectionReason).toString("hex"),

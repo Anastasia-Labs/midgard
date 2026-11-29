@@ -32,6 +32,7 @@ import {
   TEST_ADDRESS,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOf, ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 describe("V1 forced transaction material", () => {
   it("keeps the submitted source and identity identical across operator verdicts", async () => {
@@ -394,7 +395,7 @@ describe("V1 forced transaction material", () => {
 
     expect(members).toHaveLength(2);
     for (const member of members) {
-      expect(member.value).toMatchObject({
+      expect(validationTraceDescriptor(member)).toMatchObject({
         machine_version: 1n,
         step_count: 1n,
         verdict: "Accepted",

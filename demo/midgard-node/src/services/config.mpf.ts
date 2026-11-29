@@ -20,7 +20,7 @@ export const mpfConfig = Config.all({
   MPF_SCRATCH_BUILD: Config.literal(
     "insert",
     "fromlist",
-  )("MPF_SCRATCH_BUILD").pipe(Config.withDefault("insert")),
+  )("MPF_SCRATCH_BUILD").pipe(Config.withDefault("fromlist")),
   MPF_PARALLEL_ROOTS: Config.boolean("MPF_PARALLEL_ROOTS").pipe(
     Config.withDefault(false),
   ),

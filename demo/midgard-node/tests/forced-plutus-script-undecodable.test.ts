@@ -25,6 +25,7 @@ import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-tr
 import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { fixture, rebind, verdict } from "./foreign-block-import.fixture.js";
 import { ledgerOf, ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 /**
  * A forced transaction carrying a Plutus item whose stored program does not
@@ -167,7 +168,7 @@ describe.each(SHAPES)(
           ],
         }),
       );
-      expect(member!.value.verdict).toBe("Rejected");
+      expect(validationTraceDescriptor(member!).verdict).toBe("Rejected");
     }, 60_000);
 
     it("is imported by a foreign node at its committed verdict", async () => {

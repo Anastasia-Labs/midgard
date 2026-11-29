@@ -109,7 +109,6 @@ export {
 export {
   buildPlaceholderValidationTraceMembers,
   type RetainedValidationTraceMember,
-  validateValidationTraceEventKeySet,
   type ValidationTraceBuildInput,
   type ValidationTraceBuildResult,
 } from "./validation-trace.js";

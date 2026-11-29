@@ -27,6 +27,7 @@ import {
   type makeSignedEffectfulTransaction,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 const time = new Date("2026-07-23T12:01:00.000Z");
 
@@ -151,7 +152,7 @@ describe("forced admission at the tx-order mint", () => {
           ],
         }),
       );
-      expect(member!.value.rejection_code_hash).toBe(
+      expect(validationTraceDescriptor(member!).rejection_code_hash).toBe(
         hashMidgardValidationRejectionReasonV1(
           result.rejectionReason!,
         ).toString("hex"),

@@ -14,6 +14,7 @@ import { classifyForcedTransactions } from "../src/mpf/event-window.classify-for
 import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 it.each([
   "present",
@@ -98,7 +99,7 @@ it.each([
         ],
       }),
     );
-    expect(member!.value.verdict).toBe("Rejected");
+    expect(validationTraceDescriptor(member!).verdict).toBe("Rejected");
   },
   60000,
 );

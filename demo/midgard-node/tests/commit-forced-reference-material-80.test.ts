@@ -20,7 +20,6 @@ import { ForcedTransactionsDB } from "../src/database/index.js";
 import { Columns as LedgerColumns } from "../src/database/utils/ledger.js";
 import { forcedOrderEntry } from "../src/forced-orders/entry.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
-import { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import { FollowerWriteFixture } from "../src/services/follower-write-gate.js";
 import { resolveForcedTransactionsRoot } from "../src/workers/commit-block-header/event-roots.js";
 import {
@@ -133,11 +132,8 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
         return h.native.applyEvents(...args);
       },
     };
-    const txMpf = await runNativeFrameDatabase(
-      MidgardMpf.createScratch("forced-reference-80"),
-    );
     const processed = await runNativeFrameDatabase(
-      processMpfs(txMpf, [], {
+      processMpfs([], {
         currentBlockStartTime: new Date(h.time - 1_000),
         fixedBlockEndTime: new Date(clock),
         fixedBlockTime: new Date(clock),
@@ -240,7 +236,6 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
       ),
     );
     await h.native.discard(handle);
-    await runNativeFrameDatabase(txMpf.close());
   } finally {
     await h.close();
     vi.useRealTimers();

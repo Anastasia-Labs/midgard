@@ -44,7 +44,7 @@ export type MpfPathHydrationConfig = {
   readonly retainDepth: number;
 };
 
-let configuredMpfScratchBuild: MpfScratchBuild = "insert";
+let configuredMpfScratchBuild: MpfScratchBuild = "fromlist";
 
 let configuredMpfPathHydration: MpfPathHydrationConfig = {
   mode: "whole_block",

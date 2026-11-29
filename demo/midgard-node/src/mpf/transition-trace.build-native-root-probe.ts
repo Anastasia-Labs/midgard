@@ -44,7 +44,7 @@ export const buildNativeRootProbe = ({
         const startedAt = performance.now();
         const timedTransactionSourceRoot = yield* Effect.gen(function* () {
           const phaseStartedAt = performance.now();
-          const root = yield* buildTransactionsSourceRoot(transactionOps);
+          const { root } = yield* buildTransactionsSourceRoot(transactionOps);
           return { root, durationMs: performance.now() - phaseStartedAt };
         }).pipe(Effect.fork);
         const timedTransactionMpfApply = yield* Effect.gen(function* () {
@@ -82,7 +82,9 @@ export const buildNativeRootProbe = ({
         ): Effect.Effect<string, MpfError> =>
           entries.length === 0
             ? Effect.succeed(SDK.EMPTY_MERKLE_TREE_ROOT)
-            : countedRootFromEncodedEntries(domain, entries);
+            : countedRootFromEncodedEntries(domain, entries).pipe(
+                Effect.map((counted) => counted.root),
+              );
         const [depositsRoot, withdrawalsRoot, forcedTransactionsRoot] =
           yield* Effect.all(
             [
