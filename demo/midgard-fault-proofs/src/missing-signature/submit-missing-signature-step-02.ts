@@ -42,6 +42,11 @@ import {
   publishFaultProofFieldCarriage,
   resolveFaultProofFieldPreimageCertificate,
 } from "../field-opening.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
@@ -50,14 +55,14 @@ import {
   type LocallyEvaluatedTransaction,
   workflowReferenceScript,
 } from "../workflow/transaction-boundary.js";
-import type { MissingSignatureContracts } from "./contracts.js";
+import {
+  MISSING_SIGNATURE_CATEGORY_LABEL,
+  type MissingSignatureContracts,
+} from "./contracts.js";
 import { planMissingSignatureRequiredSignersOpening } from "./evidence.js";
 import {
   missingSignatureStepLabel,
   missingSignatureSubmitError,
-  requireMissingSignatureReferenceScript,
-  requireMissingSignatureStepState,
-  requireMissingSignatureThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = missingSignatureStepLabel(1);
@@ -114,14 +119,16 @@ export const buildMissingSignatureStep02 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<MissingSignatureStep02Build>> => {
-  const { threadUtxo, threadToken } = await requireMissingSignatureThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state: MissingSignatureStep02State = requireMissingSignatureStepState({
+  const state: MissingSignatureStep02State = requireLinearFaultStepState({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: MissingSignatureStep02Datum,
@@ -171,7 +178,8 @@ export const buildMissingSignatureStep02 = async ({
   ];
   const referenceInputs = [
     ...fieldReferenceInputs,
-    requireMissingSignatureReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: MISSING_SIGNATURE_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[1].spendingScriptHash,
       stepIndex: 1,

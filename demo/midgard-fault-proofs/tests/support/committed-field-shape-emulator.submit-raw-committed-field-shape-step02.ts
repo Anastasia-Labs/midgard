@@ -21,8 +21,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import type { CommittedFieldShapeContracts } from "../../src/committed-field-shape/contracts.js";
-import { requireCommittedFieldShapeThreadUtxo } from "../../src/committed-field-shape/submit-common.js";
+import {
+  COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+  type CommittedFieldShapeContracts,
+} from "../../src/committed-field-shape/contracts.js";
+import { requireLinearFaultThreadUtxo } from "../../src/linear-fault-family.js";
 import { type ResolvedProverSigner } from "../../src/runtime.js";
 import { selectFeeInput } from "../../src/step-support.js";
 import { outputWithDatumAndUnitPredicate } from "../../src/tx-layout.js";
@@ -42,14 +45,14 @@ export const submitRawCommittedFieldShapeStep02 = async ({
   readonly threadOutRef: string;
   readonly referenceScriptUtxo: UTxO;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } =
-    await requireCommittedFieldShapeThreadUtxo({
-      lucid: harness.proverLucid,
-      contracts: harness.committedFieldShape,
-      categoryId: harness.category.categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+    lucid: harness.proverLucid,
+    contracts: harness.committedFieldShape,
+    categoryId: harness.category.categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
   harness.proverSigner.selectWallet(harness.proverLucid);
   const feeInput = selectFeeInput(
     await harness.proverLucid.wallet().getUtxos(),

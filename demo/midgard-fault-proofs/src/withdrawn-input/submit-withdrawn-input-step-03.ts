@@ -22,6 +22,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -35,12 +40,7 @@ import {
   WITHDRAWN_INPUT_CATEGORY_LABEL,
   type WithdrawnInputContracts,
 } from "./contracts.js";
-import {
-  requireWithdrawnInputReferenceScript,
-  requireWithdrawnInputStepState,
-  requireWithdrawnInputThreadUtxo,
-  withdrawnInputSubmitError,
-} from "./submit-common.js";
+import { withdrawnInputSubmitError } from "./submit-common.js";
 
 export type WithdrawnInputStep03Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -69,22 +69,25 @@ export const buildWithdrawnInputStep03 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<WithdrawnInputStep03Build> => {
-  const { threadUtxo, threadToken } = await requireWithdrawnInputThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 2,
     threadOutRef,
   });
-  const state = requireWithdrawnInputStepState({
+  const state = requireLinearFaultStepState({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: WithdrawnInputStep03Datum,
     stepIndex: 2,
   });
-  const stepReference = requireWithdrawnInputReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
-    contracts,
+    expectedScriptHash: contracts.steps[2].spendingScriptHash,
     stepIndex: 2,
   });
   if (

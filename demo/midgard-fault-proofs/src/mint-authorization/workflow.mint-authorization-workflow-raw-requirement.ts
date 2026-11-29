@@ -18,6 +18,7 @@ import {
   resolveFaultProofFieldCarriagePublications,
   resolveFaultProofFieldPreimageCertificate,
 } from "../field-opening.js";
+import { requireLinearFaultStepState } from "../linear-fault-family.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import {
   fetchUtxoByOutRef,
@@ -35,10 +36,12 @@ import {
   createStructuredDataPreimageRequirement,
 } from "../workflow/raw-datum-preimage.js";
 import { admitMintAuthorizationWorkflowArtifact } from "./artifact.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import {
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import { mintAuthorizationEvaluationPreimage } from "./evaluate.js";
 import { buildMintAuthorizationStep02Evidence } from "./evidence.js";
-import { requireMintAuthorizationStepState } from "./submit-common.js";
 
 export type MintAuthorizationWorkflowReferenceScripts = Readonly<{
   steps: readonly [UTxO, UTxO, UTxO, UTxO, UTxO, UTxO, UTxO];
@@ -101,18 +104,17 @@ export const readMintAuthorizationStep04ScanField = async ({
   readonly signer: ResolvedProverSigner;
   readonly threadOutRef: string;
 }) => {
-  const state = requireMintAuthorizationStepState<MintAuthorizationStep04State>(
-    {
-      threadUtxo: await fetchUtxoByOutRef({
-        lucid,
-        outRef: parseOutRef(threadOutRef, "step-04 thread outRef"),
-        label: "mint authorization step-04 thread",
-      }),
-      signer,
-      schema: MintAuthorizationStep04Datum,
-      stepIndex: 3,
-    },
-  );
+  const state = requireLinearFaultStepState<MintAuthorizationStep04State>({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+    threadUtxo: await fetchUtxoByOutRef({
+      lucid,
+      outRef: parseOutRef(threadOutRef, "step-04 thread outRef"),
+      label: "mint authorization step-04 thread",
+    }),
+    signer,
+    schema: MintAuthorizationStep04Datum,
+    stepIndex: 3,
+  });
   return mintAuthorizationStep04ScanField({
     [MINT_AUTHORIZATION_STEP_04_SCAN_FIELD]: Number(state.field_index),
   });

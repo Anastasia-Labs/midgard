@@ -21,18 +21,21 @@ import {
   faultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { buildLinearFaultFinalize } from "../linear-fault-finalize.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import type { InputSetUniquenessContracts } from "./contracts.js";
 import {
-  requireInputSetUniquenessReferenceScript,
-  requireInputSetUniquenessStepState,
-  requireInputSetUniquenessThreadUtxo,
-} from "./submit-common.js";
+  INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+  type InputSetUniquenessContracts,
+} from "./contracts.js";
 import {
   inputSetPairNamesNoDuplicate,
   inputSetUnionIsStrictlyIncreasing,
@@ -83,16 +86,16 @@ export const buildInputSetUniquenessStep04Advance = async ({
   readonly materials?: ProofMaterialsAccess;
 }) => {
   const stepIndex = 3 as const;
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex,
-      threadOutRef,
-    },
-  );
-  const state = requireInputSetUniquenessStepState<InputSetUniqueScanState>({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex,
+    threadOutRef,
+  });
+  const state = requireLinearFaultStepState<InputSetUniqueScanState>({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: InputSetUniquenessStep04DatumSchema as never,
@@ -176,7 +179,8 @@ export const buildInputSetUniquenessStep04Advance = async ({
     datum: nextDatum,
     unit: threadToken.unit,
   });
-  const stepReference = requireInputSetUniquenessReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
     stepIndex,
@@ -258,16 +262,16 @@ export const buildInputSetUniquenessStep04Finalize = async ({
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }) => {
   const stepIndex = 3 as const;
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex,
-      threadOutRef,
-    },
-  );
-  const state = requireInputSetUniquenessStepState<InputSetUniqueScanState>({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex,
+    threadOutRef,
+  });
+  const state = requireLinearFaultStepState<InputSetUniqueScanState>({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: InputSetUniquenessStep04DatumSchema as never,

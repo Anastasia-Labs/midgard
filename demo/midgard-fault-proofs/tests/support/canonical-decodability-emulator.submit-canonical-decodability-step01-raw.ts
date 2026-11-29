@@ -25,11 +25,14 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import type { CanonicalDecodabilityContracts } from "../../src/canonical-decodability/contracts.js";
 import {
-  requireCanonicalDecodabilityReferenceScript,
-  requireCanonicalDecodabilityThreadUtxo,
-} from "../../src/canonical-decodability/submit-common.js";
+  CANONICAL_DECODABILITY_CATEGORY_LABEL,
+  type CanonicalDecodabilityContracts,
+} from "../../src/canonical-decodability/contracts.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
 import {
   DEFAULT_CONFIRMATION_POLL_MS,
   encodeRawPhasMembershipProofRedeemer,
@@ -110,14 +113,14 @@ export const submitCanonicalDecodabilityStep01Raw = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<{ readonly txHash: string; readonly nextThreadOutRef: string }> => {
-  const { threadUtxo, threadToken } =
-    await requireCanonicalDecodabilityThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   if (threadUtxo.datum == null) {
     throw new Error("raw canonical step-01 thread has no inline datum");
   }
@@ -141,7 +144,8 @@ export const submitCanonicalDecodabilityStep01Raw = async ({
       label: "raw canonical-decodability hub oracle",
     }),
   ]);
-  const stepReference = requireCanonicalDecodabilityReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

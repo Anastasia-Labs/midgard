@@ -31,15 +31,18 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import type { L2TxMistagContracts } from "../../src/l2-tx-mistag/contracts.js";
+import {
+  L2_TX_MISTAG_CATEGORY_LABEL,
+  type L2TxMistagContracts,
+} from "../../src/l2-tx-mistag/contracts.js";
 import {
   L2TxMistagStep01SpendRedeemer,
   L2TxMistagStep02Datum,
 } from "../../src/l2-tx-mistag/schemas.js";
 import {
-  requireL2TxMistagReferenceScript,
-  requireL2TxMistagThreadUtxo,
-} from "../../src/l2-tx-mistag/submit-common.js";
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
 import {
   DEFAULT_CONFIRMATION_POLL_MS,
   encodeRawPhasMembershipProofRedeemer,
@@ -204,7 +207,8 @@ export const forceL2TxMistagStep01ForAdversarialTest = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } = await requireL2TxMistagThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -213,7 +217,8 @@ export const forceL2TxMistagStep01ForAdversarialTest = async ({
   });
   requireInitialStepDatum({ threadUtxo, signer });
   requireNativeTxMatchesCompactCbor(txInclusion);
-  const reference = requireL2TxMistagReferenceScript({
+  const reference = requireLinearFaultReferenceScript({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

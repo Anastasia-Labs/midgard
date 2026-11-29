@@ -31,6 +31,10 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
   getCompiledScript,
@@ -55,18 +59,16 @@ import {
 } from "../witness-reference-scripts.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { NetworkIdContracts } from "./contracts.js";
+import {
+  NETWORK_ID_CATEGORY_LABEL,
+  type NetworkIdContracts,
+} from "./contracts.js";
 import {
   findNetworkIdFaults,
   type RetainedDaNetworkIdEvidence,
 } from "./evidence.js";
 import type { PreparedNetworkIdProof } from "./prepare.js";
-import {
-  networkIdStepLabel,
-  networkIdSubmitError,
-  requireNetworkIdReferenceScript,
-  requireNetworkIdThreadUtxo,
-} from "./submit-common.js";
+import { networkIdStepLabel, networkIdSubmitError } from "./submit-common.js";
 
 const STEP_LABEL = networkIdStepLabel(0);
 
@@ -169,7 +171,8 @@ export const buildNetworkIdStep01 = async ({
     );
   }
 
-  const { threadUtxo, threadToken } = await requireNetworkIdThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: NETWORK_ID_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -177,7 +180,8 @@ export const buildNetworkIdStep01 = async ({
     threadOutRef,
   });
   requireInitialStepDatum({ threadUtxo, signer });
-  const stepReference = requireNetworkIdReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: NETWORK_ID_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

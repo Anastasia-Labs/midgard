@@ -208,7 +208,7 @@ describe("withdrawn-reference-input cancel, restart, resume and outsider negativ
         badReferenceInputIndex: 0n,
         referenceScriptUtxo: refs[1],
       }),
-    ).rejects.toThrow(/not the signing wallet/);
+    ).rejects.toThrow(/does not name the signer/);
     await expect(
       buildAndSubmit(buildLinearFaultCancel, {
         lucid: outsiderLucid,

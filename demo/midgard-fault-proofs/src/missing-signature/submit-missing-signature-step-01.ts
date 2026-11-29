@@ -46,6 +46,10 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
   getCompiledScript,
@@ -76,8 +80,6 @@ import {
 import {
   missingSignatureStepLabel,
   missingSignatureSubmitError,
-  requireMissingSignatureReferenceScript,
-  requireMissingSignatureThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = missingSignatureStepLabel(0);
@@ -138,7 +140,8 @@ export const buildMissingSignatureStep01 = async ({
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<MissingSignatureStep01Build> => {
-  const { threadUtxo, threadToken } = await requireMissingSignatureThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -201,7 +204,8 @@ export const buildMissingSignatureStep01 = async ({
   const referenceInputs = [
     hubOracleUtxo,
     stateQueueBlockUtxo,
-    requireMissingSignatureReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: MISSING_SIGNATURE_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[0].spendingScriptHash,
       stepIndex: 0,

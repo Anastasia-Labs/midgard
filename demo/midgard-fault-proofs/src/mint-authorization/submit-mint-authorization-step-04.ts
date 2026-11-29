@@ -55,12 +55,20 @@ import {
   planFaultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import {
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import {
   buildMintAuthorizationLedgerMembership,
   type MintAuthorizationLedgerTrieHandle,
@@ -68,9 +76,6 @@ import {
 import {
   mintAuthorizationStepLabel,
   mintAuthorizationSubmitError,
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
 } from "./submit-common.js";
 import {
   type MintAuthorizationStep04Build,
@@ -106,21 +111,21 @@ type Step04Shared = {
 };
 
 const prepareStep04 = async (shared: Step04Shared) => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid: shared.lucid,
     contracts: shared.contracts,
     categoryId: shared.categoryId,
     stepIndex: 3,
     threadOutRef: shared.threadOutRef,
   });
-  const state: MintAuthorizationStep04State = requireMintAuthorizationStepState(
-    {
-      threadUtxo,
-      signer: shared.signer,
-      schema: MintAuthorizationStep04Datum,
-      stepIndex: 3,
-    },
-  );
+  const state: MintAuthorizationStep04State = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+    threadUtxo,
+    signer: shared.signer,
+    schema: MintAuthorizationStep04Datum,
+    stepIndex: 3,
+  });
   // The §8.8 door: plan the scanned input field against the bound tx id,
   // then let the byte length pick the tier — a scan over a large committed
   // input list publishes tier-2 carriage rather than forcing it.
@@ -202,7 +207,8 @@ const buildPreparedStep04 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[3].spendingScriptHash,
           stepIndex: 3,

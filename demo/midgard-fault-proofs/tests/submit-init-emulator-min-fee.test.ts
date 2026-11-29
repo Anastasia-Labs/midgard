@@ -89,7 +89,7 @@ describe("min-fee emulator lifecycle", () => {
         referenceScriptUtxo: scenario.refs[1],
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
-    ).rejects.toThrow(/reference script .* hashes to/u);
+    ).rejects.toThrow(/reference script hashes to/u);
     await buildAndSubmit(buildLinearFaultCancel, {
       ...sharedCancel,
       threadOutRef: wrongReference.nextThreadOutRef,

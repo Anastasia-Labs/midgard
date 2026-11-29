@@ -15,16 +15,19 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { PreparedNetworkIdAcceptedForced } from "./accepted-forced.js";
-import type { NetworkIdContracts } from "./contracts.js";
 import {
-  requireNetworkIdReferenceScript,
-  requireNetworkIdThreadUtxo,
-} from "./submit-common.js";
+  NETWORK_ID_CATEGORY_LABEL,
+  type NetworkIdContracts,
+} from "./contracts.js";
 import type { PreparedNetworkIdWrongfulRejection } from "./wrongful-rejection.js";
 
 export const buildNetworkIdForcedStep01 = async ({
@@ -61,7 +64,8 @@ export const buildNetworkIdForcedStep01 = async ({
       (!("OutputNetwork" in fault) || fault.OutputNetwork.output_index < 0n))
   )
     throw new Error("networkId: forced claim does not match its verdict");
-  const { threadUtxo, threadToken } = await requireNetworkIdThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: NETWORK_ID_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -70,7 +74,8 @@ export const buildNetworkIdForcedStep01 = async ({
   });
   requireInitialStepDatum({ threadUtxo, signer });
   signer.selectWallet(lucid);
-  const stepReference = requireNetworkIdReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: NETWORK_ID_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

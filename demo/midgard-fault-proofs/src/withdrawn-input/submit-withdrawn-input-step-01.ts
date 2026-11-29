@@ -25,6 +25,10 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { prepareNativeTxInclusionCarriage } from "../native-inclusion-carriage.js";
 import { type PublishedProofChunk } from "../proof-chunk-carriage.js";
 import {
@@ -48,11 +52,7 @@ import {
   WITHDRAWN_INPUT_CATEGORY_LABEL,
   type WithdrawnInputContracts,
 } from "./contracts.js";
-import {
-  requireWithdrawnInputReferenceScript,
-  requireWithdrawnInputThreadUtxo,
-  withdrawnInputSubmitError,
-} from "./submit-common.js";
+import { withdrawnInputSubmitError } from "./submit-common.js";
 
 export type WithdrawnInputStep01Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -92,7 +92,8 @@ export const buildWithdrawnInputStep01 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<WithdrawnInputStep01Build> => {
-  const { threadUtxo, threadToken } = await requireWithdrawnInputThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -100,9 +101,10 @@ export const buildWithdrawnInputStep01 = async ({
     threadOutRef,
   });
   requireInitialStepDatum({ threadUtxo, signer });
-  const stepReference = requireWithdrawnInputReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
-    contracts,
+    expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,
   });
   const stateQueueBlockUtxo = await fetchUtxoByOutRef({

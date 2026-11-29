@@ -31,6 +31,11 @@ import {
 import { Effect } from "effect";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   fetchUtxoByOutRef,
   parseOutRef,
   requireSingletonUtxo,
@@ -45,13 +50,11 @@ import {
   witnessMintingPolicyCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { DoubleWithdrawContracts } from "./contracts.js";
 import {
-  doubleWithdrawSubmitError,
-  requireDoubleWithdrawReferenceScript,
-  requireDoubleWithdrawStepState,
-  requireDoubleWithdrawThreadUtxo,
-} from "./submit-common.js";
+  DOUBLE_WITHDRAW_CATEGORY_LABEL,
+  type DoubleWithdrawContracts,
+} from "./contracts.js";
+import { doubleWithdrawSubmitError } from "./submit-common.js";
 import {
   deriveDoubleWithdrawMembership,
   type SubmitDoubleWithdrawInclusion,
@@ -118,7 +121,8 @@ export const buildDoubleWithdrawStep02 = async ({
 }): Promise<DoubleWithdrawStep02Build> => {
   const [{ threadUtxo, threadToken }, hubOracleUtxo, stateQueueBlockUtxo] =
     await Promise.all([
-      requireDoubleWithdrawThreadUtxo({
+      requireLinearFaultThreadUtxo({
+        family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
         lucid,
         contracts,
         categoryId,
@@ -143,7 +147,8 @@ export const buildDoubleWithdrawStep02 = async ({
         label: "double-withdraw step-02 state-queue block",
       }),
     ]);
-  const state = requireDoubleWithdrawStepState({
+  const state = requireLinearFaultStepState({
+    family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: DoubleWithdrawStep02Datum,
@@ -283,7 +288,8 @@ export const buildDoubleWithdrawStep02 = async ({
   const referenceInputs = [
     hubOracleUtxo,
     stateQueueBlockUtxo,
-    requireDoubleWithdrawReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[1].spendingScriptHash,
       stepIndex: 1,

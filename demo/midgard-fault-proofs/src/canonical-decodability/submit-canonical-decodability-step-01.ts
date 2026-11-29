@@ -33,6 +33,10 @@ import { Effect } from "effect";
 
 import { faultProofRawFieldCarriage } from "../field-opening.publish-fault-proof-field-carriage.js";
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   builtChunkReferenceIndices,
   chunkedMembershipClaimRedeemer,
   chunkedVerifyWithdrawalScript,
@@ -60,14 +64,15 @@ import {
   witnessWithdrawalValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { CanonicalDecodabilityContracts } from "./contracts.js";
+import {
+  CANONICAL_DECODABILITY_CATEGORY_LABEL,
+  type CanonicalDecodabilityContracts,
+} from "./contracts.js";
 import { deriveCanonicalDecodabilityNextOutput } from "./derive-canonical-decodability-next-output.js";
 import { prepareCanonicalDecodability } from "./prepare-canonical-decodability.js";
 import {
   canonicalDecodabilityStepLabel,
   canonicalDecodabilitySubmitError,
-  requireCanonicalDecodabilityReferenceScript,
-  requireCanonicalDecodabilityThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = canonicalDecodabilityStepLabel(0);
@@ -136,16 +141,17 @@ export const buildCanonicalDecodabilityStep01 = async ({
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<CanonicalDecodabilityStep01Build> => {
-  const { threadUtxo, threadToken } =
-    await requireCanonicalDecodabilityThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   requireNativeTxMatchesCompactCbor(txInclusion);
-  const stepReference = requireCanonicalDecodabilityReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

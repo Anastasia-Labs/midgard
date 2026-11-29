@@ -31,6 +31,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { finishStep } from "../step-completion.js";
 import { selectFeeInput } from "../step-support.js";
@@ -42,7 +47,10 @@ import {
 } from "../witness-reference-scripts.js";
 import { workflowReferenceScriptsUsedByTransaction } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { ValueNotPreservedContracts } from "./contracts.js";
+import {
+  VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+  type ValueNotPreservedContracts,
+} from "./contracts.js";
 import {
   valueNotPreservedFaultIsEstablished,
   ValueNotPreservedStep04Datum,
@@ -50,9 +58,6 @@ import {
   type ValueNotPreservedStep04State,
 } from "./schemas.js";
 import {
-  requireValueNotPreservedReferenceScript,
-  requireValueNotPreservedStepState,
-  requireValueNotPreservedThreadUtxo,
   valueNotPreservedStepLabel,
   valueNotPreservedSubmitError,
 } from "./submit-common.js";
@@ -105,21 +110,21 @@ export const buildValueNotPreservedStep04 = async ({
   /** Published witness reference scripts required by this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<ValueNotPreservedStep04Build> => {
-  const { threadUtxo, threadToken } = await requireValueNotPreservedThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 3,
     threadOutRef,
   });
-  const state: ValueNotPreservedStep04State = requireValueNotPreservedStepState(
-    {
-      threadUtxo,
-      signer,
-      schema: ValueNotPreservedStep04Datum,
-      stepIndex: 3,
-    },
-  );
+  const state: ValueNotPreservedStep04State = requireLinearFaultStepState({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: ValueNotPreservedStep04Datum,
+    stepIndex: 3,
+  });
   if (
     !valueNotPreservedFaultIsEstablished({
       claimedDirection: state.claimed_direction,
@@ -229,7 +234,8 @@ export const buildValueNotPreservedStep04 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireValueNotPreservedReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[3].spendingScriptHash,
           stepIndex: 3,
