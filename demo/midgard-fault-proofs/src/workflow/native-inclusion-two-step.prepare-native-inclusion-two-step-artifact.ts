@@ -32,12 +32,11 @@ import {
 import { normalizeWorkflowJson } from "./identity.js";
 import { admitNativeInclusionTwoStepArtifact } from "./native-inclusion-two-step.admit-native-inclusion-two-step-artifact.js";
 import {
-  HEX_32,
   NATIVE_INCLUSION_TWO_STEP_ARTIFACT,
   type NativeInclusionTwoStepArtifact,
   type NativeInclusionTwoStepCategory,
-  NATURAL,
 } from "./native-inclusion-two-step.parse-artifact.js";
+import { HEX_32, NATURAL_DECIMAL } from "./native-index-artifact.js";
 
 const selectedTxId = (
   classification: Extract<
@@ -52,7 +51,7 @@ const selectedTxId = (
     const fields = classification.selected.detectionId.split(":");
     if (
       fields.length !== 5 ||
-      !NATURAL.test(fields[2] ?? "") ||
+      !NATURAL_DECIMAL.test(fields[2] ?? "") ||
       !HEX_32.test(fields[3] ?? "") ||
       classification.selected.position !== BigInt(fields[2]!)
     )
@@ -66,7 +65,7 @@ const selectedTxId = (
     const fields = classification.selected.detectionId.split(":");
     if (
       fields.length !== 4 ||
-      !NATURAL.test(fields[2] ?? "") ||
+      !NATURAL_DECIMAL.test(fields[2] ?? "") ||
       !HEX_32.test(fields[3] ?? "") ||
       classification.selected.position !== BigInt(fields[2]!)
     )
@@ -80,7 +79,7 @@ const selectedTxId = (
   if (
     fields.length !== expectedLength ||
     fields[0] !== prefix ||
-    !NATURAL.test(fields[1] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[1] ?? "") ||
     !HEX_32.test(fields[2] ?? "") ||
     classification.selected.position !== BigInt(fields[1]!)
   ) {

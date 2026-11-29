@@ -19,7 +19,12 @@ import {
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import { type WorkflowJsonObject } from "./identity.js";
-import { canonicalHex } from "./native-index-artifact.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  HEX_28,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const COMMITTED_FIELD_SHAPE_ARTIFACT =
   "midgard-production-committed-field-shape-artifact-v1" as const;
@@ -41,12 +46,6 @@ export type CommittedFieldShapeArtifact = WorkflowJsonObject & {
   readonly txMembershipProofCbor: string;
   readonly transactions: readonly ArtifactTransaction[];
 };
-
-const HEX_28 = /^[0-9a-f]{56}$/u;
-
-const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
 
 export const record = (
   value: unknown,

@@ -10,7 +10,12 @@ import { missingSignatureVkeyHash } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
-import { canonicalHex } from "./native-index-artifact.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  HEX_28,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const MISSING_SIGNATURE_ARTIFACT =
   "midgard-production-missing-signature-artifact-v1" as const;
@@ -42,12 +47,6 @@ export type AdmittedMissingSignatureArtifact = Readonly<{
   accusedRequiredSignerIndex: bigint;
   resolvedVkey: string;
 }>;
-
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-export const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
 
 export const record = (
   value: unknown,

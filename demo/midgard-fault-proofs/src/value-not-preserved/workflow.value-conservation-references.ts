@@ -12,7 +12,7 @@ import { type CompleteCanonicalReplayContext } from "../workflow/complete-replay
 import { type WorkflowJsonObject } from "../workflow/identity.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import { type FraudProofRawL1Utxo } from "../workflow/raw-l1-snapshot.js";
-import type { ConservationPosition } from "./union-plan.js";
+import type { ConservationPosition } from "./union-plan.conservation-position.js";
 
 export type ValueConservationReferences = Readonly<{
   steps: readonly [UTxO, UTxO, UTxO, UTxO];

@@ -7,7 +7,11 @@ import {
 import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
-import { exactArtifactRecord } from "./native-index-artifact.js";
+import {
+  canonicalHex,
+  exactArtifactRecord,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const INVALID_SIGNATURE_ARTIFACT =
   "midgard-production-invalid-signature-artifact-v1" as const;
@@ -43,15 +47,7 @@ export type AdmittedArtifact = Readonly<{
   fieldPlan: FaultProofFieldOpeningPlan;
 }>;
 
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
 const HEX_64 = /^[0-9a-f]{128}$/u;
-
-export const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const record = (
   value: unknown,
@@ -69,13 +65,6 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-export const hex = (value: unknown, pattern: RegExp, label: string): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
 export const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
   const parsed = exactArtifactRecord(
     value,
@@ -83,17 +72,17 @@ export const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
     "invalid-signature witness set",
   );
   return Object.freeze({
-    addr_tx_wits_hash: hex(
+    addr_tx_wits_hash: canonicalHex(
       parsed.addr_tx_wits_hash,
       HEX_32,
       "address-witness hash",
     ),
-    script_tx_wits_hash: hex(
+    script_tx_wits_hash: canonicalHex(
       parsed.script_tx_wits_hash,
       HEX_32,
       "script-witness hash",
     ),
-    redeemer_tx_wits_hash: hex(
+    redeemer_tx_wits_hash: canonicalHex(
       parsed.redeemer_tx_wits_hash,
       HEX_32,
       "redeemer-witness hash",
@@ -115,12 +104,12 @@ export const parseAddressWitnesses = (
         `invalid-signature address witness ${index.toString()}`,
       );
       return Object.freeze({
-        verification_key: hex(
+        verification_key: canonicalHex(
           parsed.verification_key,
           HEX_32,
           `address witness ${index.toString()} verification key`,
         ),
-        signature: hex(
+        signature: canonicalHex(
           parsed.signature,
           HEX_64,
           `address witness ${index.toString()} signature`,

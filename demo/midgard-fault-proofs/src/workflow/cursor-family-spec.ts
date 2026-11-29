@@ -18,17 +18,6 @@ export const NATIVE_SCRIPT_DECODING_CURSOR_SPEC = Object.freeze({
   }),
 }) satisfies CursorFamilySpec<"nativeScriptDecoding">;
 
-export const VALUE_NOT_PRESERVED_CURSOR_SPEC = Object.freeze({
-  category: "valueNotPreserved",
-  stepCount: 4,
-  successors: Object.freeze({
-    1: Object.freeze([2] as const),
-    2: Object.freeze([2, 3] as const),
-    3: Object.freeze([4] as const),
-    4: Object.freeze(["proof_token"] as const),
-  }),
-}) satisfies CursorFamilySpec<"valueNotPreserved">;
-
 export const MINT_AUTHORIZATION_CURSOR_SPEC = Object.freeze({
   category: "mintAuthorization",
   stepCount: 7,
@@ -411,21 +400,3 @@ export const COMMITTED_FIELD_SHAPE_CURSOR_SPEC = Object.freeze({
     2: Object.freeze(["proof_token"] as const),
   }),
 }) satisfies CursorFamilySpec<"committedFieldShape">;
-
-export const CURSOR_FAMILY_SPECS = Object.freeze({
-  nativeScriptDecoding: NATIVE_SCRIPT_DECODING_CURSOR_SPEC,
-  withdrawalMistag: WITHDRAWAL_MISTAG_CURSOR_SPEC,
-  valueNotPreserved: VALUE_NOT_PRESERVED_CURSOR_SPEC,
-  mintAuthorization: MINT_AUTHORIZATION_CURSOR_SPEC,
-  missingRedeemer: MISSING_REDEEMER_CURSOR_SPEC,
-  missingScriptSource: MISSING_SCRIPT_SOURCE_CURSOR_SPEC,
-  unusedRedeemer: UNUSED_REDEEMER_CURSOR_SPEC,
-  receivePurposeLanguage: RECEIVE_PURPOSE_LANGUAGE_CURSOR_SPEC,
-  scriptIntegrityHashMismatch: SCRIPT_INTEGRITY_HASH_MISMATCH_CURSOR_SPEC,
-  executionSourceScriptDecoding: EXECUTION_SOURCE_SCRIPT_DECODING_CURSOR_SPEC,
-  executionNativeScriptInvalid: EXECUTION_NATIVE_SCRIPT_INVALID_CURSOR_SPEC,
-  distinctAssetAccumulationLimit: DISTINCT_ASSET_ACCUMULATION_LIMIT_CURSOR_SPEC,
-  unusedScriptWitness: UNUSED_SCRIPT_WITNESS_CURSOR_SPEC,
-  canonicalDecodability: CANONICAL_DECODABILITY_CURSOR_SPEC,
-  committedFieldShape: COMMITTED_FIELD_SHAPE_CURSOR_SPEC,
-});

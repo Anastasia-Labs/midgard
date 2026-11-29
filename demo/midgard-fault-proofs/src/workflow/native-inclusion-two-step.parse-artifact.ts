@@ -1,7 +1,11 @@
 import { type WorkflowJsonObject } from "./identity.js";
 import {
   canonicalHex,
+  EVEN_HEX,
   exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+  NATURAL_DECIMAL,
   safeNaturalNumber,
 } from "./native-index-artifact.js";
 
@@ -31,15 +35,7 @@ export type NativeInclusionTwoStepArtifact = WorkflowJsonObject &
     forcedSourceCbor: string;
   }>;
 
-const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
 const OPTIONAL_HEX = /^(?:[0-9a-f]{2})*$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const record = (
   value: unknown,
@@ -97,7 +93,7 @@ export const parseArtifact = (
   if (parsed.category === "invalidRange") {
     if (
       typeof parsed.blockSlot !== "string" ||
-      !NATURAL.test(parsed.blockSlot) ||
+      !NATURAL_DECIMAL.test(parsed.blockSlot) ||
       typeof parsed.violationReason !== "string"
     ) {
       throw new Error(

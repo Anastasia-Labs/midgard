@@ -10,7 +10,14 @@ import {
 } from "../step-support.js";
 import { type MinFeeFieldItemCbors } from "../submit-min-fee-step-02.js";
 import { type WorkflowJsonObject } from "./identity.js";
-import { canonicalHex, exactArtifactRecord } from "./native-index-artifact.js";
+import {
+  canonicalHex,
+  canonicalNaturalString,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const MIN_FEE_ARTIFACT =
   "midgard-production-min-fee-artifact-v1" as const;
@@ -48,14 +55,6 @@ export type AdmittedMinFeeArtifact = Readonly<{
   fieldPlans: readonly FaultProofFieldOpeningPlan[];
 }>;
 
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
-
 export const FIELD_COUNT = 9;
 
 export const record = (
@@ -72,13 +71,6 @@ export const record = (
     throw new Error(`${label} must be a plain string-keyed object`);
   }
   return value as Readonly<Record<string, unknown>>;
-};
-
-const naturalString = (value: unknown, label: string): string => {
-  if (typeof value !== "string" || !NATURAL.test(value)) {
-    throw new Error(`${label} is not a canonical natural decimal`);
-  }
-  return value;
 };
 
 const naturalNumber = (value: unknown, label: string): number => {
@@ -207,12 +199,15 @@ export const parseArtifact = (
           Array.isArray(items) ? Object.freeze([...items] as string[]) : [],
         )
       : [],
-    minFeeA: naturalString(parsed.minFeeA, "minFeeA"),
-    minFeeB: naturalString(parsed.minFeeB, "minFeeB"),
-    fee: naturalString(parsed.fee, "fee"),
-    canonicalTxSize: naturalString(parsed.canonicalTxSize, "canonicalTxSize"),
-    minimumFee: naturalString(parsed.minimumFee, "minimumFee"),
-    shortfall: naturalString(parsed.shortfall, "shortfall"),
+    minFeeA: canonicalNaturalString(parsed.minFeeA, "minFeeA"),
+    minFeeB: canonicalNaturalString(parsed.minFeeB, "minFeeB"),
+    fee: canonicalNaturalString(parsed.fee, "fee"),
+    canonicalTxSize: canonicalNaturalString(
+      parsed.canonicalTxSize,
+      "canonicalTxSize",
+    ),
+    minimumFee: canonicalNaturalString(parsed.minimumFee, "minimumFee"),
+    shortfall: canonicalNaturalString(parsed.shortfall, "shortfall"),
   });
   const fieldItemCbors = parseFieldItems(parsed.fieldItemCbors);
   const compact = decodeMidgardNativeTxCompact(

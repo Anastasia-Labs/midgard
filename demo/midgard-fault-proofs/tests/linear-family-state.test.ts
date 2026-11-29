@@ -1,7 +1,6 @@
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
-import { CURSOR_FAMILY_SPECS } from "../src/workflow/cursor-family-spec.js";
 import type { FraudProofWorkflowTerminal } from "../src/workflow/identity.js";
 import {
   LINEAR_FAMILY_CATEGORIES,
@@ -105,15 +104,6 @@ describe("production linear family authenticated state machine V1", () => {
     expect(() =>
       linearFamilySpec("missingSignature" as "daHashPreimage"),
     ).toThrow("no production linear family spec");
-  });
-
-  it("refuses every family whose workflow runs on the cursor adapter", () => {
-    for (const category of Object.keys(CURSOR_FAMILY_SPECS)) {
-      expect(LINEAR_FAMILY_CATEGORIES).not.toContain(category);
-      expect(() => linearFamilySpec(category as "daHashPreimage")).toThrow(
-        "no production linear family spec",
-      );
-    }
   });
 
   it("content-addresses init, every exact step, and removal", () => {

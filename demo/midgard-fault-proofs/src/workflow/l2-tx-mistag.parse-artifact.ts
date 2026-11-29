@@ -32,7 +32,10 @@ import {
 } from "./identity.js";
 import {
   canonicalHex,
+  EVEN_HEX,
   exactArtifactRecord,
+  HEX_28,
+  HEX_32,
   safeNaturalNumber,
 } from "./native-index-artifact.js";
 import type { WorkflowRawFamilyEvidence } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -54,12 +57,6 @@ export type L2TxMistagArtifact = WorkflowJsonObject &
     l2TransactionSourceCbor: string;
     txMembershipProofCbor: string;
   }>;
-
-const HEX_28 = /^[0-9a-f]{56}$/u;
-
-const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
 
 export const record = (
   value: unknown,

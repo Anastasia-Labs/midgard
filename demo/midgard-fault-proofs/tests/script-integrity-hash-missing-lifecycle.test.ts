@@ -56,7 +56,6 @@ import {
 } from "../src/script-integrity-hash-missing/submit-direct.js";
 import { buildScriptIntegrityHashMissingInit } from "../src/script-integrity-hash-missing/submit-init.js";
 import {
-  buildScriptIntegrityHashMissingCancel,
   buildScriptIntegrityHashMissingRedeemerGrammar,
   buildScriptIntegrityHashMissingScriptGrammar,
   buildScriptIntegrityHashMissingScriptScan,
@@ -112,6 +111,7 @@ import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-sc
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { installFieldCarriage } from "./support/install-field-carriage.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { TEST_PROOF_MATERIALS_HOLDER } from "./support/proof-materials-holder.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
@@ -292,7 +292,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       });
     const cancel = (threadOutRef: string, referenceScriptUtxo: UTxO) =>
-      buildAndSubmit(buildScriptIntegrityHashMissingCancel, {
+      submitFamilyCancel("script-integrity-hash-missing", {
         lucid: harness.proverLucid,
         contracts: family,
         categoryId: category.categoryId,
