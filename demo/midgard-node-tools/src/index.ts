@@ -11,11 +11,6 @@
  * per-module dist for anything else to resolve.
  */
 
-import "midgard-node/commands/cli-runtime";
-import "midgard-node/commands/submit-l2-transfer";
-import "midgard-node/transactions/reference-scripts";
-import "./commands/e2e-finalize-summary.js";
-import "./commands/stress-corpus-generate.js";
 import "./index.registration.js";
 import "./index.registration-2.js";
 import "./index.registration-3.js";
