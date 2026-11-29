@@ -1,8 +1,9 @@
 /**
  * Imported first by a test file, before anything loads
  * `@al-ft/midgard-core`: libsodium's initialisation fails in this process,
- * as it does when its WebAssembly cannot instantiate. The ledger signature
- * verifier reads `sodium.ready` when its module loads
+ * as it does when its WebAssembly cannot instantiate. A test file that
+ * hides the native addon (sodium-native) leaves the ledger signature verifier
+ * on that WebAssembly build: it reads `sodium.ready` when its module loads
  * (`ed25519-ledger-signature.ts`) and shares this file's libsodium instance,
  * so it sees the failure; `libsodiumReadyReads` counts the reads, so a test
  * can tell the failure reached it. Validation workers are threads with their

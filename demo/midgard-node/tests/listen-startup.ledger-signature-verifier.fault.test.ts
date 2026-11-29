@@ -14,7 +14,9 @@
  * would wait at the instance lock. Its validation workers are threads, which
  * verify no signatures, and start; their runtime services use the shared test
  * Postgres. The one seam is libsodium's initialisation in this process
- * (`helpers/ledger-signature-verifier-fails.ts`, imported first).
+ * (`helpers/ledger-signature-verifier-fails.ts`, imported first), with the
+ * native addon hidden from this file so the verifier initialises libsodium's
+ * WebAssembly build.
  */
 import "./helpers/ledger-signature-verifier-fails.js";
 
@@ -27,7 +29,7 @@ import { HttpServer } from "@effect/platform";
 import { PgClient } from "@effect/sql-pg";
 import { generateSeedPhrase } from "@lucid-evolution/lucid";
 import { Deferred, Effect, Exit, Fiber, Logger, Redacted } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { runNode } from "../src/commands/listen.run-node.js";
 import { withStartupHttpServer } from "../src/commands/listen.startup-http.js";
@@ -46,6 +48,10 @@ import {
   libsodiumReadyReads,
 } from "./helpers/ledger-signature-verifier-fails.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+
+vi.mock("../../midgard-core/node_modules/sodium-native", () => {
+  throw new Error("sodium-native is hidden from this file");
+});
 
 // Every check in the local preflight before the verifier passes: one
 // validation worker that answers its readiness job within the verifier's own

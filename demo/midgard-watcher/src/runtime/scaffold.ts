@@ -1,4 +1,7 @@
-import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import {
+  ledgerEd25519SignatureBackend,
+  ledgerEd25519SignatureReady,
+} from "@al-ft/midgard-core";
 import {
   armExitDeadline,
   ROLE_EXIT_DEADLINE_MS,
@@ -285,6 +288,14 @@ export const runWatcherCommand = async (
   // The watcher's replay verifies Ed25519 signatures with libsodium, which
   // answers only once it has initialised.
   await ledgerEd25519SignatureReady();
+  io.writeError(
+    commandStatus({
+      command,
+      state: "ledger_signature_verifier_ready",
+      productionReady: false,
+      ...ledgerEd25519SignatureBackend(),
+    }),
+  );
   return await execute(command, configPath, io, productionDependencies);
 };
 

@@ -8,7 +8,13 @@
   "type": "module",
   "imports": {
     "#availability-operation-journal-schema": "./src/availability-operation-journal.schema.ts",
-    "#availability-operation-journal-storage": "./src/availability-operation-journal.storage.ts"
+    "#availability-operation-journal-storage": "./src/availability-operation-journal.storage.ts",
+    "#sodium-native": {
+      "node": "sodium-native",
+      "midgard-source": "./src/sodium-native.non-node.ts",
+      "import": "./dist/sodium-native.non-node.js",
+      "require": "./dist/sodium-native.non-node.cjs"
+    }
   },
   "files": [
     "dist",
@@ -983,7 +989,13 @@
         }
       }
     },
-    "imports": {}
+    "imports": {
+      "#sodium-native": {
+        "node": "sodium-native",
+        "import": "./dist/sodium-native.non-node.js",
+        "require": "./dist/sodium-native.non-node.cjs"
+      }
+    }
   },
   "scripts": {
     "clean": "rimraf dist",
@@ -1041,6 +1053,7 @@
     "@lucid-evolution/lucid": "0.8.9",
     "@noble/hashes": "^2.0.1",
     "libsodium-wrappers-sumo": "0.7.15",
+    "sodium-native": "5.2.2",
     "yaml": "2.9.0"
   },
   "devDependencies": {
@@ -1087,6 +1100,7 @@
             "src/deployment-release.ts",
             "src/deployment-release-bindings.ts",
             "src/ed25519-ledger-signature.ts",
+            "src/sodium-native.non-node.ts",
             "src/ledger-output-commitment.ts",
             "src/ledger-output-proof.ts",
             "src/ledger-output-scan.ts",
@@ -1134,6 +1148,8 @@
             "src/codec/script-language-views.ts",
             "src/codec/value.ts",
             "src/codec/versioned-script.ts",
+            "--external",
+            "#sodium-native",
             "--format",
             "esm,cjs",
             "--dts",

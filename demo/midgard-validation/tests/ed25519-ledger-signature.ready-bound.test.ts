@@ -48,6 +48,12 @@ vi.mock(
   },
 );
 
+// The native addon is hidden from this file, so the verifier initialises
+// libsodium's WebAssembly build, whose initialisation the mock above sets.
+vi.mock("../../midgard-core/node_modules/sodium-native", () => {
+  throw new Error("sodium-native is hidden from this file");
+});
+
 /** A fresh load of the verifier, whose libsodium initialisation is
  * `released` (libsodium's own, delivered when the row releases it), `never`
  * settles, or `fails`. */

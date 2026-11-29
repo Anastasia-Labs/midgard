@@ -150,6 +150,23 @@ test("refuses package imports whose targets are not shipped", () => {
   );
 });
 
+test("accepts a package import of a declared dependency only", () => {
+  const manifest = cleanManifest();
+  manifest.imports = {
+    "#effect": { node: "effect/Schema", default: "./dist/index.js" },
+  };
+  assert.deepEqual(
+    packedManifestProblems(manifest, cleanFiles, publishNames),
+    [],
+  );
+  manifest.imports = {
+    "#native": { node: "@x/native", default: "./dist/index.js" },
+  };
+  assert.deepEqual(packedManifestProblems(manifest, cleanFiles, publishNames), [
+    "imports #native -> @x/native is not a dependency",
+  ]);
+});
+
 test("refuses specifiers the registry cannot install", () => {
   for (const specifier of [
     "workspace:*",

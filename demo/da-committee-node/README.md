@@ -88,7 +88,9 @@ retried with backoff for at most 15 minutes in a row, under
 the backoff. The startup first waits for the ledger's Ed25519 verifier
 (libsodium) to initialise, for at most 10 s; if it does not, the process exits
 non-zero at once with `committee_startup_verifier_unavailable`, and the
-supervisor's restart is the retry. A system error a restart may clear, such
+supervisor's restart is the retry. Once it can answer, the process writes
+`committee_ledger_signature_verifier_ready` with the libsodium build that
+answers (`native` or `webassembly`). A system error a restart may clear, such
 as a port in use (the libp2p listener's included), exits non-zero at once
 with `committee_startup_system_error`. Any other failure, such as a store holding another deployment's
 state (`stale_deployment_state_requires_fresh_redeploy`), bad credentials, a

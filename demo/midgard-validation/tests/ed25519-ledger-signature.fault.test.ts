@@ -28,7 +28,7 @@ import { makeNativeTx } from "./validation-fixtures.js";
 const injected = vi.hoisted(() => ({ verifyFault: false }));
 
 vi.mock(
-  "../../midgard-core/node_modules/libsodium-wrappers-sumo",
+  "../../midgard-core/node_modules/sodium-native",
   async (importOriginal) => {
     const actual = (await importOriginal<{ default: object }>()).default;
     return {

@@ -249,7 +249,15 @@ export const packedManifestProblems = (
   }
   for (const [specifier, target] of Object.entries(manifest.imports ?? {}))
     for (const { target: path } of exportEntries(target)[0]?.targets ?? [])
-      if (!shipped.has(stripDot(path)))
+      if (!path.startsWith("./")) {
+        // A package target: the registry installs it as a dependency.
+        const [scopeOrName, name] = path.split("/");
+        const dependency = path.startsWith("@")
+          ? `${scopeOrName}/${name}`
+          : scopeOrName;
+        if (manifest.dependencies?.[dependency] === undefined)
+          problems.push(`imports ${specifier} -> ${path} is not a dependency`);
+      } else if (!shipped.has(stripDot(path)))
         problems.push(`imports ${specifier} -> ${path} is not in the tarball`);
   for (const file of files) {
     const reason = forbiddenPackedPath(file);

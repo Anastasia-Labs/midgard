@@ -50,6 +50,12 @@ vi.mock(
   },
 );
 
+// The native addon is hidden from this file, so the verifier initialises
+// libsodium's WebAssembly build, whose initialisation the mock above sets.
+vi.mock("../../midgard-core/node_modules/sodium-native", () => {
+  throw new Error("sodium-native is hidden from this file");
+});
+
 const expectLocalFault = (error: unknown) => {
   expect((error as Error).name).toBe("LedgerSignatureVerifierUnavailableError");
   expect((error as Error).message).toContain("injected initialisation failure");

@@ -1,8 +1,10 @@
-// The ambient declaration has to travel with this file: every workspace
+// The ambient declarations have to travel with this file: every workspace
 // package type-checks midgard-core from source, and only a reference pulls
-// the declaration into their programs.
+// a declaration into their programs.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./codec/libsodium-wrappers-sumo.d.ts" />
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./sodium-native.d.ts" />
 import sodium from "libsodium-wrappers-sumo";
 
 const ED25519_PUBLIC_KEY_BYTES = 32;
@@ -63,14 +65,37 @@ export const ledgerSignatureVerifierUnavailable = (
     { cause },
   );
 
-let sodiumReady = false;
+/**
+ * The libsodium build that answers {@link verifyLedgerEd25519Signature} in
+ * this process: `native`, the native Node addon, or `webassembly`, libsodium
+ * compiled to WebAssembly, which every runtime but Node uses and Node falls
+ * back to. Both are libsodium's `crypto_sign_verify_detached`.
+ */
+export type LedgerEd25519SignatureBackend = {
+  readonly backend: "native" | "webassembly";
+  /** In Node on the WebAssembly build: why the native addon did not load. */
+  readonly nativeUnavailable?: string;
+};
+
+type ActiveVerifier = {
+  readonly backend: LedgerEd25519SignatureBackend;
+  /** `crypto_sign_verify_detached(signature, message, publicKey)`. */
+  readonly verify: (
+    signature: Uint8Array,
+    message: Uint8Array,
+    publicKey: Uint8Array,
+  ) => boolean;
+};
+
+/** Set once the verifier can answer, and never changed after. */
+let active: ActiveVerifier | undefined;
 
 /**
  * How long a wait for the verifier may take, measured from the first wait
  * (`ledgerEd25519SignatureReady()`), before the verifier is unavailable for
- * the life of the process. Initialisation is a local WebAssembly
- * instantiation with nothing external to wait on; the node's startup attempt
- * uses the same bound.
+ * the life of the process. Initialisation loads a local native addon or
+ * instantiates local WebAssembly, with nothing external to wait on; the
+ * node's startup attempt uses the same bound.
  */
 export const LEDGER_ED25519_READY_TIMEOUT_MS = 10_000;
 
@@ -78,19 +103,52 @@ export const LEDGER_ED25519_READY_TIMEOUT_MS = 10_000;
  * makes the verifier answer. */
 let readinessTimedOut = false;
 
-/** libsodium's initialisation, started when this module loads. Its failure
- * is the verifier's local fault. */
-const initialisation: Promise<void> = sodium.ready.then(
-  () => {
-    if (!readinessTimedOut) sodiumReady = true;
-  },
-  (cause: unknown) => {
-    throw ledgerSignatureVerifierUnavailable(cause);
-  },
-);
+const webAssemblyVerifier = (
+  nativeUnavailable: string | undefined,
+): Promise<ActiveVerifier> =>
+  sodium.ready.then(
+    () => ({
+      backend:
+        nativeUnavailable === undefined
+          ? { backend: "webassembly" }
+          : { backend: "webassembly", nativeUnavailable },
+      verify: (signature, message, publicKey) =>
+        sodium.crypto_sign_verify_detached(signature, message, publicKey),
+    }),
+    (cause: unknown) => {
+      throw ledgerSignatureVerifierUnavailable(cause);
+    },
+  );
+
+/** The verifier's initialisation, started when this module loads: the
+ * native addon where the runtime is Node and its prebuilt binary loads, else
+ * the WebAssembly build, whose failure is the verifier's local fault. */
+const initialisation: Promise<void> = import("#sodium-native")
+  .then(
+    ({ default: native }): ActiveVerifier | Promise<ActiveVerifier> =>
+      native === undefined
+        ? webAssemblyVerifier(undefined)
+        : {
+            backend: { backend: "native" },
+            verify: (signature, message, publicKey) =>
+              native.crypto_sign_verify_detached(signature, message, publicKey),
+          },
+    (cause: unknown) =>
+      webAssemblyVerifier(
+        cause instanceof Error ? cause.message : String(cause),
+      ),
+  )
+  .then((verifier) => {
+    if (!readinessTimedOut) active = verifier;
+  });
 // A failed initialisation surfaces at the wait and at every verification; it
 // must not also end the process as an unhandled rejection.
 initialisation.catch(() => undefined);
+
+/** The backend answering verifications, once the verifier is ready. */
+export const ledgerEd25519SignatureBackend = ():
+  | LedgerEd25519SignatureBackend
+  | undefined => active?.backend;
 
 let readiness: Promise<void> | undefined;
 
@@ -150,7 +208,8 @@ export const ledgerEd25519SignatureReady = (): Promise<void> => {
  *
  * Cardano's `verifyEd25519Signature` builtin, and the L1 ledger's witness
  * check, is libsodium's `crypto_sign_verify_detached`; this calls that same
- * function. Every Midgard verdict on an L2 signature goes through here, so
+ * function, built as the backend {@link ledgerEd25519SignatureBackend} names.
+ * Every Midgard verdict on an L2 signature goes through here, so
  * the node, the trace builder and the fault-proof tooling answer as
  * `verify_ed25519_signature` does on chain.
  *
@@ -170,13 +229,13 @@ export const verifyLedgerEd25519Signature = (
   ) {
     return false;
   }
-  if (!sodiumReady) {
+  if (active === undefined) {
     throw new LedgerSignatureVerifierUnavailableError(
       "Ed25519 verification is unavailable: libsodium has not initialised",
     );
   }
   try {
-    return sodium.crypto_sign_verify_detached(signature, message, publicKey);
+    return active.verify(signature, message, publicKey);
   } catch (cause) {
     throw ledgerSignatureVerifierUnavailable(cause);
   }

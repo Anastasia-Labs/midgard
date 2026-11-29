@@ -34,7 +34,7 @@ import { withdrawalFixture } from "./foreign-block-import.withdrawal-fixture.js"
 const injected = vi.hoisted(() => ({ fault: undefined as Error | undefined }));
 
 vi.mock(
-  "../../midgard-core/node_modules/libsodium-wrappers-sumo",
+  "../../midgard-core/node_modules/sodium-native",
   async (importOriginal) => {
     const actual = (await importOriginal<{ default: object }>()).default;
     return {

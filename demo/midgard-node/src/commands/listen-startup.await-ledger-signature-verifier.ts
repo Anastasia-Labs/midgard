@@ -1,7 +1,9 @@
 /**
  * Startup's wait for the ledger signature verifier
  * (`ledgerEd25519SignatureReady()`): libsodium answers every Ed25519 check
- * the node makes, and initialises asynchronously once per process.
+ * the node makes, and initialises asynchronously once per process. Once it
+ * can answer, the step logs which libsodium build answers
+ * (`ledgerEd25519SignatureBackend()`).
  *
  * - It runs in `local_preflight`, before the instance lock, the database and
  *   the L1 follower, so the node follows, processes and holds no block until
@@ -21,13 +23,14 @@
  *   first. A restart is the retry that can clear it, and the node never runs
  *   without it.
  *
- * The bound is a constant, not configuration: initialisation is a local
- * WebAssembly instantiation with nothing external to wait on, so a short
- * bound (about half a minute at most) hands a failure to the supervisor
- * quickly.
+ * The bound is a constant, not configuration: initialisation loads a local
+ * native addon or instantiates local WebAssembly, with nothing external to
+ * wait on, so a short bound (about half a minute at most) hands a failure to
+ * the supervisor quickly.
  */
 import {
   LEDGER_ED25519_READY_TIMEOUT_MS,
+  ledgerEd25519SignatureBackend,
   ledgerEd25519SignatureReady,
 } from "@al-ft/midgard-core";
 import { Duration, Effect } from "effect";
@@ -91,5 +94,11 @@ export const awaitLedgerSignatureVerifierOnStartup = (
       initialMs: retryDelayMs,
       maxMs: retryDelayMs,
     },
+  ).pipe(
+    Effect.tap(() =>
+      Effect.logInfo("Startup ledger signature verifier ready").pipe(
+        Effect.annotateLogs({ ...ledgerEd25519SignatureBackend() }),
+      ),
+    ),
   );
 };

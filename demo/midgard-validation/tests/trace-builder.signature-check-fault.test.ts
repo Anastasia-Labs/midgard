@@ -28,7 +28,7 @@ const injected = vi.hoisted(() => ({
 }));
 
 vi.mock(
-  "../../midgard-core/node_modules/libsodium-wrappers-sumo",
+  "../../midgard-core/node_modules/sodium-native",
   async (importOriginal) => {
     const actual = (await importOriginal<{ default: object }>()).default;
     return {
@@ -124,7 +124,7 @@ describe("trace builder signature check fault", { timeout: 60_000 }, () => {
   });
 
   it("stops as unavailable, never building a rejection, when the check fails", async () => {
-    const fault = new WebAssembly.RuntimeError("unreachable");
+    const fault = new Error("injected libsodium fault");
     injected.fault = fault;
     injected.faultKey = validVerificationKey;
     // The build's Phase A replay checks the key first; that check answers,
