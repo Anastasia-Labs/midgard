@@ -49,7 +49,6 @@ vi.mock("../src/database/index.js", async () => {
               submissionTrace.intentJournaled
                 ? Buffer.from("22".repeat(32), "hex")
                 : null,
-            utxoPayloadAggregate: { entryCount: 0, encodedTupleBytes: 0 },
           }),
         ),
       ),

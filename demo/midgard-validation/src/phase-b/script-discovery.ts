@@ -1,6 +1,7 @@
 import { decodeMidgardAddressBytes } from "@al-ft/midgard-core/codec";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 
+import { ledgerOutputToTxOutput } from "../ledger-tx/codec.copy-native-tx-compact.js";
 import { forcedTxOutputFaultRejection } from "../ledger-tx/codec.locate-forced-tx-item-fault.js";
 import {
   findRedeemerByPointer,
@@ -12,7 +13,6 @@ import {
 import { ScriptContextView } from "../script-context.js";
 import { resolveScriptSource, ScriptSource } from "../script-source.js";
 import { RejectCodes } from "../types.js";
-import { ledgerOutputToTxOutput } from "../validation-candidate.js";
 import { mintDeltaToScriptMintValue } from "../value-accounting.js";
 import { type CandidateNode } from "./candidate-graph.js";
 import {

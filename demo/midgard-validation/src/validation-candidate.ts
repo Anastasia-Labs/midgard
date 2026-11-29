@@ -107,8 +107,6 @@ export const midgardOutRefToCbor = (outRef: MidgardOutRef): Buffer =>
 export const midgardOutRefToCborHex = (outRef: MidgardOutRef): string =>
   midgardOutRefToCbor(outRef).toString("hex");
 
-export { ledgerOutputToTxOutput };
-
 export const ledgerOutputToCbor = (output: MidgardLedgerOutput): Buffer =>
   encodeMidgardTxOutput(ledgerOutputToTxOutput(output));
 
