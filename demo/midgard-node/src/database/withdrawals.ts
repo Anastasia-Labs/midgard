@@ -1,4 +1,3 @@
-import "node:util";
 import "@al-ft/lucid-midgard";
 import "@effect/sql";
 import "@lucid-evolution/lucid";

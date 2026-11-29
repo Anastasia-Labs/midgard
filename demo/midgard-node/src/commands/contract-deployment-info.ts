@@ -8,10 +8,6 @@
  * corresponding script hash/policy id, and any matching reference-script UTxO
  * currently published in the dedicated reference-script wallet.
  */
-import "node:crypto";
-import "node:fs";
-import "node:path";
-import "node:url";
 import "@al-ft/midgard-core/consensus-profile";
 import "@al-ft/midgard-core/da-transport";
 import "@al-ft/midgard-core/deployment-manifest-identity";

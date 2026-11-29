@@ -1,5 +1,3 @@
-import "node:fs";
-import "node:path";
 import "@al-ft/midgard-sdk/core";
 import "@al-ft/midgard-sdk/state-queue";
 import "@al-ft/midgard-sdk/da";

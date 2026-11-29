@@ -2,7 +2,6 @@
  * The commit-time MPF pipeline: processMpfs and the root-transaction and block-overlay scopes.
  */
 
-import "node:path";
 import "@aiken-lang/merkle-patricia-forestry";
 import "@al-ft/midgard-core/consensus-profile";
 import "@al-ft/midgard-sdk/core";
@@ -10,7 +9,6 @@ import "@al-ft/midgard-sdk/da";
 import "@al-ft/midgard-sdk/users";
 import "@al-ft/midgard-validation/phase-a";
 import "effect";
-import "fs";
 import "../database/confirmedLedger.js";
 import "../database/deposits.js";
 import "../database/forcedTransactions.js";

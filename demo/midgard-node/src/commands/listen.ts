@@ -4,7 +4,6 @@
  * but should stay free of endpoint logic and other domain-specific details.
  */
 
-import "node:http";
 import "@al-ft/midgard-core/error-format";
 import "@effect/opentelemetry";
 import "@effect/platform";
