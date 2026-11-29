@@ -276,7 +276,8 @@ WITH (autovacuum_vacuum_scale_factor='0.01', autovacuum_vacuum_threshold='50000'
 CREATE UNLOGGED TABLE public.mempool_tx_deltas (
     tx_id bytea NOT NULL,
     spent_cbor bytea NOT NULL,
-    produced_cbor bytea NOT NULL
+    produced_cbor bytea NOT NULL,
+    material bytea
 );
 
 CREATE TABLE public.mpf_engine_state (

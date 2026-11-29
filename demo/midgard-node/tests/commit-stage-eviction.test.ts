@@ -170,6 +170,7 @@ vi.mock("../src/mpf/transaction-root-value.js", () => ({
     if (failure !== undefined) throw failure.error;
     return Buffer.from(txCbor);
   }),
+  rememberTransactionRootValue: vi.fn(),
 }));
 vi.mock("../src/database/forcedTransactions.js", async () => {
   const actual = await vi.importActual<

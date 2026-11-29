@@ -31,6 +31,11 @@ import {
   classifyWithdrawalsInOrder,
 } from "../workers/utils/mpf/withdrawal-classification.js";
 import {
+  admittedPhaseACandidate,
+  type CommitMaterial,
+  decodeCommitMaterial,
+} from "./commit-material.js";
+import {
   attempt,
   causeError,
   confirmTransactionFailure,
@@ -93,7 +98,10 @@ import {
   type TransitionTraceSourceEvent,
   withdrawalTraceEventKey,
 } from "./trace-events.js";
-import { transactionRootValue } from "./transaction-root-value.js";
+import {
+  rememberTransactionRootValue,
+  transactionRootValue,
+} from "./transaction-root-value.js";
 import {
   buildTransactionsSourceRoot,
   countedRootFromEncodedEntries,
@@ -160,6 +168,9 @@ export const processMpfs = (
     const decodedMempoolTxs: DecodedMempoolTxForCommit[] = [];
     let txDeltaCacheHitCount = 0;
     let txDeltaFallbackDecodedCount = 0;
+    // Commit material stored with a delta, by transaction id hex; a row
+    // whose material does not frame is derived as if it had none.
+    const materialByTxHash = new Map<string, CommitMaterial>();
     let sizeOfProcessedTxs = 0;
     const txDeltaResolutionStartedAtMs = Date.now();
     const txDeltasByTxHash = yield* MempoolTxDeltasDB.retrieveByTxIds(
@@ -189,6 +200,11 @@ export const processMpfs = (
         } else {
           txDeltaCacheHitCount += 1;
         }
+        const material =
+          existingDelta?.material === undefined
+            ? undefined
+            : decodeCommitMaterial(existingDelta.material);
+        if (material !== undefined) materialByTxHash.set(txHashHex, material);
         const { spent, produced } = resolved;
         decodedMempoolTxs.push({
           entry,
@@ -216,6 +232,8 @@ export const processMpfs = (
         cache_hit_tx_count: txDeltaCacheHitCount,
         fallback_decoded_tx_count: txDeltaFallbackDecodedCount,
         rejected_tx_count: rejectedTxHashes.length,
+        material_hit_count: materialByTxHash.size,
+        material_miss_count: decodedMempoolTxs.length - materialByTxHash.size,
       },
     );
 
@@ -608,7 +626,14 @@ export const processMpfs = (
         // transaction alone; one that cannot be derived leaves the block
         // here. Its validation descriptor commits to the transaction's
         // hashes only, so it fails only on a node fault, which holds the
-        // build where the block derives it.
+        // build where the block derives it. Stored material carries it.
+        const material = materialByTxHash.get(txHashHex);
+        if (material !== undefined)
+          rememberTransactionRootValue(
+            decoded.txCbor,
+            consensusProfile,
+            material.rootValue,
+          );
         const rootValue = () =>
           Effect.try(() =>
             transactionRootValue(decoded.txCbor, consensusProfile),
@@ -687,6 +712,19 @@ export const processMpfs = (
         rejected: { txId: Uint8Array; code: string; detail: string | null }[];
       } = { accepted: [], rejected: [] };
       for (const [index, entry] of phaseAInputs.entries()) {
+        // A transaction stored with material passed Phase A in this process.
+        const admitted = materialByTxHash.has(hexOf(entry[Tx.Columns.TX_ID]))
+          ? admittedPhaseACandidate({
+              txCbor: entry[Tx.Columns.TX],
+              arrivalSeq: BigInt(index),
+              createdAt: entry[Tx.Columns.TIMESTAMPTZ],
+              expectedNetworkId: validation.expectedNetworkId,
+            })
+          : undefined;
+        if (admitted !== undefined) {
+          proofPhaseA.accepted.push(admitted);
+          continue;
+        }
         const validate = () =>
           runPhaseAValidation(
             [
@@ -805,16 +843,29 @@ export const processMpfs = (
             }),
           );
         }
+        // Stored leaves are the produced outputs' leaf values by output
+        // index; leaves that do not match the outputs one for one are unused.
+        const leaves = materialByTxHash.get(txIdHex)?.leaves;
+        const storedLeaves =
+          leaves?.length === accepted.graph.produced.length
+            ? leaves
+            : undefined;
         const ledgerOps: readonly MpfBatchOp[] = [
           ...accepted.graph.spentOutRefHexes.map((outRef) => ({
             type: "delete" as const,
             key: Buffer.from(outRef, "hex"),
           })),
-          ...accepted.graph.produced.map((produced) =>
-            ledgerOutputToInsertBatchOp({
-              outRef: produced[Ledger.Columns.OUTREF],
-              outputCbor: produced[Ledger.Columns.OUTPUT],
-            }),
+          ...accepted.graph.produced.map((produced, index) =>
+            storedLeaves === undefined
+              ? ledgerOutputToInsertBatchOp({
+                  outRef: produced[Ledger.Columns.OUTREF],
+                  outputCbor: produced[Ledger.Columns.OUTPUT],
+                })
+              : {
+                  type: "insert" as const,
+                  key: Buffer.from(produced[Ledger.Columns.OUTREF]),
+                  value: storedLeaves[index]!,
+                },
           ),
         ];
         proofNormalLedgerOpsByTxId.set(txIdHex, ledgerOps);
@@ -1106,13 +1157,16 @@ export const processMpfs = (
             }),
             ...processedMempoolTxs.map((entry, index) => {
               const { eventKey, keyCbor } = eventMembers[normalOffset + index]!;
-              const valueCbor = validationTraceValueCbor({
-                eventKeyCbor: keyCbor,
-                canonicalTransactionCbor: Buffer.from(entry[Tx.Columns.TX]),
-                sourceKind: "normal",
-                verdict: "accepted",
-                rejectionReason: null,
-              });
+              const valueCbor =
+                materialByTxHash.get(hexOf(entry[Tx.Columns.TX_ID]))
+                  ?.traceValue ??
+                validationTraceValueCbor({
+                  eventKeyCbor: keyCbor,
+                  canonicalTransactionCbor: Buffer.from(entry[Tx.Columns.TX]),
+                  sourceKind: "normal",
+                  verdict: "accepted",
+                  rejectionReason: null,
+                });
               return { eventKey, keyCbor, valueCbor };
             }),
           ],

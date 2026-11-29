@@ -24,18 +24,23 @@ enum Columns {
   TX_ID = "tx_id",
   SPENT_CBOR = "spent_cbor",
   PRODUCED_CBOR = "produced_cbor",
+  MATERIAL = "material",
 }
 
 type Entry = {
   [Columns.TX_ID]: Buffer;
   [Columns.SPENT_CBOR]: Buffer;
   [Columns.PRODUCED_CBOR]: Buffer;
+  [Columns.MATERIAL]: Buffer | null;
 };
 
 export type TxDelta = {
   readonly txId: Buffer;
   readonly spent: readonly Buffer[];
   readonly produced: readonly Ledger.MinimalEntry[];
+  /** Commit material (`mpf/commit-material.ts`), held only by a transaction
+   * that passed Phase A in this node process. */
+  readonly material?: Buffer;
 };
 
 export const mempoolTxDeltasPreparationDurationTimer = Metric.timer(
@@ -88,12 +93,16 @@ const toEntry = (delta: TxDelta): Entry => ({
   [Columns.TX_ID]: Buffer.from(delta.txId),
   [Columns.SPENT_CBOR]: encodeSpentCbor(delta.spent),
   [Columns.PRODUCED_CBOR]: encodeProducedCbor(delta.produced),
+  [Columns.MATERIAL]: delta.material ?? null,
 });
 
 const fromEntry = (entry: Entry): TxDelta => ({
   txId: Buffer.from(entry[Columns.TX_ID]),
   spent: decodeSpentCbor(entry[Columns.SPENT_CBOR]),
   produced: decodeProducedCbor(entry[Columns.PRODUCED_CBOR]),
+  ...(entry[Columns.MATERIAL] === null
+    ? {}
+    : { material: entry[Columns.MATERIAL] }),
 });
 
 export const upsertMany = (
@@ -114,7 +123,8 @@ export const upsertMany = (
       yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(part)}
       ON CONFLICT (${sql(Columns.TX_ID)}) DO UPDATE SET
         ${sql(Columns.SPENT_CBOR)} = EXCLUDED.${sql(Columns.SPENT_CBOR)},
-        ${sql(Columns.PRODUCED_CBOR)} = EXCLUDED.${sql(Columns.PRODUCED_CBOR)}`;
+        ${sql(Columns.PRODUCED_CBOR)} = EXCLUDED.${sql(Columns.PRODUCED_CBOR)},
+        ${sql(Columns.MATERIAL)} = EXCLUDED.${sql(Columns.MATERIAL)}`;
     yield* mempoolTxDeltasSqlDurationTimer(
       Effect.succeed(Duration.millis(performance.now() - sqlStartedAt)),
     );
@@ -136,7 +146,9 @@ export const retrieveByTxIds = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<Entry>`SELECT ${sql(
       Columns.TX_ID,
-    )}, ${sql(Columns.SPENT_CBOR)}, ${sql(Columns.PRODUCED_CBOR)}
+    )}, ${sql(Columns.SPENT_CBOR)}, ${sql(Columns.PRODUCED_CBOR)}, ${sql(
+      Columns.MATERIAL,
+    )}
       FROM ${sql(tableName)}
       WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
 
@@ -198,3 +210,17 @@ export const deleteOrphans: Effect.Effect<number, DatabaseError, Database> =
   );
 
 export const clear = clearTable(tableName);
+
+/**
+ * Drops every row's commit material. Material is valid only for the node
+ * process that wrote it, so node start clears it before any commit reads it.
+ */
+export const clearMaterial: Effect.Effect<void, DatabaseError, Database> =
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE ${sql(tableName)} SET ${sql(Columns.MATERIAL)} = NULL
+      WHERE ${sql(Columns.MATERIAL)} IS NOT NULL`;
+  }).pipe(
+    Effect.withLogSpan(`clearMaterial ${tableName}`),
+    sqlErrorToDatabaseError(tableName, "Failed to clear tx-delta material"),
+  );

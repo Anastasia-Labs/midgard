@@ -22,3 +22,16 @@ export const transactionRootValue = (
   derived.set(txCbor, { profile, value });
   return value;
 };
+
+/**
+ * Records `value`, derived earlier from the same bytes under `profile`, as the
+ * buffer's transaction root value unless one is already known.
+ */
+export const rememberTransactionRootValue = (
+  txCbor: Buffer,
+  profile: MidgardConsensusProfile,
+  value: Buffer,
+): void => {
+  if (derived.get(txCbor)?.profile !== profile)
+    derived.set(txCbor, { profile, value });
+};
