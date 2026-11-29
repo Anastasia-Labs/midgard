@@ -44,7 +44,8 @@ import {
 } from "./submit-init/transaction-material.js";
 
 // ---------------------------------------------------------------------------
-// Forced block: one rejected forced leaf carrying the family's typed reason
+// Forced block: one forced leaf, rejected for the typed reason or accepted
+// when the reason is null
 // ---------------------------------------------------------------------------
 
 export const buildWidthForcedFixture = async ({
@@ -56,7 +57,7 @@ export const buildWidthForcedFixture = async ({
   readonly operatorVkey: string;
   readonly now: number;
   readonly nativeTx: MidgardNativeTxFull;
-  readonly rejectionReason: RejectionReason;
+  readonly rejectionReason: RejectionReason | null;
 }) => {
   const txOrderId = transitionTraceOutRef("f1");
   const eventKey = { ForcedTransactionEventKey: { tx_order_id: txOrderId } };
@@ -85,8 +86,11 @@ export const buildWidthForcedFixture = async ({
       field_preimage_lengths_cbor:
         source.fieldPreimageLengthsCbor.toString("hex"),
     },
-    verdict: { ForcedTxInvalid: { reason: rejectionReason } },
-  } as const;
+    verdict:
+      rejectionReason === null
+        ? ("ForcedTxValid" as const)
+        : { ForcedTxInvalid: { reason: rejectionReason } },
+  };
   const forcedEntries = [
     transitionTraceDaEntry({
       key: txOrderId,
