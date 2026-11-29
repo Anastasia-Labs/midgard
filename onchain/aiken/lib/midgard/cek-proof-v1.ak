@@ -18,8 +18,6 @@ const environment_node_domain =
 const continuation_node_domain =
   #"4d69646761726443656b436f6e74696e756174696f6e4e6f64655631"
 
-const blob_chunk_domain = #"4d69646761726443656b426c6f624368756e6b5631"
-
 const blob_branch_domain = #"4d69646761726443656b426c6f624272616e63685631"
 
 const machine_state_domain = #"4d69646761726443656b4d616368696e6553746174655631"
@@ -33,9 +31,6 @@ pub const max_bounded_blob_bytes = 9215
 
 /// Cardano's PV 11 builtin indices: 0-100.
 pub const max_builtin_tag = 100
-
-/// Cardano's PV 11 bound on a constr's field count (`mbConstr`).
-pub const max_constr_fields = 1024
 
 pub const empty_sequence_root_v1 =
   sequence_node_domain

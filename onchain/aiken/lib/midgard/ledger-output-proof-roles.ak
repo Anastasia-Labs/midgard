@@ -98,7 +98,3 @@ pub fn stage_attestation_roles(index: Int) -> List<AssetName> {
 }
 
 pub const stage_role_count: Int = 24
-
-pub const descriptor_role_count: Int = 4
-
-pub const attestation_role_count: Int = 2

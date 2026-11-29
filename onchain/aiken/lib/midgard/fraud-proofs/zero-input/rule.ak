@@ -3,8 +3,6 @@
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/rejection_reason_v1.{EmptyInputs}
 
-pub const spend_inputs_field_index: Int = 0
-
 pub type StateV1 {
   subject: substrate.VerdictSubjectV1,
 }

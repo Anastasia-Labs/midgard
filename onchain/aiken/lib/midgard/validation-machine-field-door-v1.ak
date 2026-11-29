@@ -120,10 +120,9 @@ use midgard/native_tx_field_access_v1.{
   authenticated_materialised_field_preimage_by_commitment,
   authenticated_materialised_resumable_field_view_by_commitment,
   authenticated_materialised_resumable_field_view_with_commitment,
-  authenticated_whole_field_view, authenticated_whole_field_view_by_commitment,
-  authenticated_whole_fixed_field_view, field_fixed_item_extent,
-  field_item_count, field_item_extent, field_read_range, field_stride,
-  walk_derived_stride, walked_field_view, whole_view_item_count,
+  authenticated_whole_field_view, authenticated_whole_fixed_field_view,
+  field_fixed_item_extent, field_item_count, field_item_extent, field_read_range,
+  field_stride, walk_derived_stride, walked_field_view, whole_view_item_count,
   whole_view_read_range,
 }
 
@@ -177,28 +176,6 @@ pub fn open_machine_field_item(
     verified,
     witness_set,
     field_index,
-    carriage,
-    door.reference_inputs,
-    door.certificate_policy_id,
-  )
-  let Pair(item_offset, item_length) = field_item_extent(view, item_index)
-  MachineFieldItemV1 { view, field_index, item_index, item_offset, item_length }
-}
-
-/// Open a commitment extracted from an already authenticated machine control.
-/// The caller still pins the field index to the selected semantic arm.
-pub fn open_machine_field_item_by_commitment(
-  door: MachineFieldDoorV1,
-  tx_id: ByteArray,
-  field_commitment: ByteArray,
-  field_index: Int,
-  item_index: Int,
-  carriage: FieldCarriageV1,
-) -> MachineFieldItemV1 {
-  let view = authenticated_whole_field_view_by_commitment(
-    tx_id,
-    field_index,
-    field_commitment,
     carriage,
     door.reference_inputs,
     door.certificate_policy_id,
@@ -283,9 +260,8 @@ pub fn open_machine_variable_field_item(
 }
 
 /// `open_machine_variable_field_item` for a commitment extracted from an
-/// already authenticated machine control, as
-/// `open_machine_field_item_by_commitment` is to `open_machine_field_item`.
-/// The caller still pins the field index to the commitment it extracted.
+/// already authenticated machine control. The caller still pins the field
+/// index to the commitment it extracted.
 pub fn open_machine_variable_field_item_by_commitment(
   door: MachineFieldDoorV1,
   grammar_certificate_policy_id: PolicyId,
@@ -387,39 +363,9 @@ pub fn open_machine_certified_field_item(
 
 /// `open_machine_variable_field_item_by_commitment` on the certified route
 /// alone, for a stage that reads its variable-width field only through the
-/// field grammar certificate at reference input `cert_ref_input_index`.
-pub fn open_machine_certified_field_item_by_commitment(
-  door: MachineFieldDoorV1,
-  grammar_certificate_policy_id: PolicyId,
-  cert_ref_input_index: Int,
-  tx_id: ByteArray,
-  field_commitment: ByteArray,
-  field_index: Int,
-  item_index: Int,
-  carriage: FieldCarriageV1,
-) -> MachineFieldItemV1 {
-  certified_machine_field_item(
-    door,
-    grammar_certificate_policy_id,
-    cert_ref_input_index,
-    tx_id,
-    field_commitment,
-    field_index,
-    item_index,
-    authenticated_materialised_resumable_field_view_by_commitment(
-      tx_id,
-      field_index,
-      field_commitment,
-      carriage,
-      door.reference_inputs,
-      door.certificate_policy_id,
-    ),
-  )
-}
-
-/// `open_machine_certified_field_item_by_commitment`, read straight to the
-/// two things a stage that only commits to the item needs: the certified item
-/// count and the item's payload bytes. The payload is the one
+/// field grammar certificate at reference input `cert_ref_input_index`, read
+/// straight to the two things a stage that only commits to the item needs:
+/// the certified item count and the item's payload bytes. The payload is the one
 /// `machine_field_item_bytes` reads from the opened item, and its length is
 /// that item's `machine_field_item_length`.
 ///

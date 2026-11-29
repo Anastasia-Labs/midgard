@@ -386,11 +386,3 @@ pub fn terminal_contradiction_v1(state: WitnessScriptScanStateV1) -> Bool {
     substrate.terminal_contradiction_v1(state.bound.subject, fault_holds)
   }
 }
-
-pub fn encode_bound_v1(bound: BoundWitnessScriptV1) -> ByteArray {
-  cbor.serialise(bound)
-}
-
-pub fn encode_scan_state_v1(state: WitnessScriptScanStateV1) -> ByteArray {
-  cbor.serialise(state)
-}

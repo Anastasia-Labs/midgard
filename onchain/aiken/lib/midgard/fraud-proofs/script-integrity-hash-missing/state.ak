@@ -7,8 +7,6 @@ use midgard/fraud_proofs/proof_thread_substrate_v1.{
   VerdictSubjectV1, encode_verdict_subject_v1,
 }
 
-pub const source_pending_forced: Int = 1
-
 pub type BindStateV1 {
   BoundAccepted { subject: VerdictSubjectV1, witness_set_hash: ByteArray }
   PendingForced
