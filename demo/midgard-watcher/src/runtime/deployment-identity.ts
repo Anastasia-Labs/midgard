@@ -1,18 +1,4 @@
-import "node:crypto";
-import "@al-ft/midgard-core/deployment-manifest-identity";
-import "@al-ft/midgard-core/out-ref";
-import "@al-ft/midgard-fault-proofs/workflow/release-economics-policy";
-import "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/users";
-import "@lucid-evolution/lucid";
 import "./config.js";
-import "./deployment-identity.catalogue-category-to-contract.js";
-import "./deployment-identity.parse-policy.js";
-import "./deployment-identity.parse-trust-roots.js";
-import "./deployment-identity.verify-watcher-user-event-script-binding.js";
-import "./deployment-identity.watcher-deployment-availability-challenge-authority.js";
-import "./deployment-identity.verify-watcher-deployment-identity.js";
 export {
   WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION,
   WATCHER_DEPLOYMENT_IDENTITY_SIGNATURE_DOMAIN,

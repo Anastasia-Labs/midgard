@@ -1,5 +1,3 @@
-import "./config.l1-submitter-preflight-config.js";
-
 import { type DaLibp2pRuntimeManifest } from "@al-ft/midgard-core/da-transport";
 import { multiaddr } from "@multiformats/multiaddr";
 

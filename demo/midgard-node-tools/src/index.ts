@@ -11,27 +11,11 @@
  * per-module dist for anything else to resolve.
  */
 
-import "@effect/sql";
-import "commander";
-import "effect";
 import "midgard-node/commands/cli-runtime";
-import "midgard-node/commands/command-utils";
 import "midgard-node/commands/submit-l2-transfer";
-import "midgard-node/e2e/env";
-import "midgard-node/runtime-env";
-import "midgard-node/services/index";
 import "midgard-node/transactions/reference-scripts";
-import "../package.json" with { type: "json" };
 import "./commands/e2e-finalize-summary.js";
-import "./commands/e2e-service.js";
-import "./commands/e2e-stress-l2-throughput/index.js";
 import "./commands/stress-corpus-generate.js";
-import "./commands/stress-db-metrics.js";
-import "./commands/stress-environment-fingerprint.js";
-import "./commands/stress-stage-metrics.js";
-import "./commands/stress-wallets/index.js";
-import "./e2e/runner.js";
-import "./environment.js";
 import "./index.registration.js";
 import "./index.registration-2.js";
 import "./index.registration-3.js";

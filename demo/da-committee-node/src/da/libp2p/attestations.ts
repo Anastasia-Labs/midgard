@@ -1,11 +1,3 @@
-import "@al-ft/midgard-core/da-stream-codec";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-sdk/da";
-import "../../peer/signatures.js";
-import "./DaProtocols.js";
-import "./attestations.store-backed-da-attestation-protocol.js";
-import "./attestations.da-signature-record-from-attestation.js";
-import "./attestations.create-da-libp2p-attestation-gossip-handlers.js";
 export { createDaLibp2pAttestationGossipHandlers } from "./attestations.create-da-libp2p-attestation-gossip-handlers.js";
 export {
   createDaLibp2pAttestationRequestHandlers,

@@ -410,10 +410,6 @@
       "reason": "Kept on the root because da-committee-node/tests/availability-responder-lagging-tip.test.ts and da-committee-node/tests/availability-responder-wall-ahead.test.ts stub buildPublishDaAvailabilityChunkTxProgram on the root entry together with a `signingCompleted` property the SDK does not export, and the stub reaches this module only through the root import. Narrowing waits on those tests being rewritten.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "da-committee-node/src/availability/factory.ts": {
-      "reason": "Evaluation-order preamble: da-committee-node/src/availability/factory.discover-availability-responder-challenges.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "da-committee-node/tests/availability-responder-lagging-tip.test.ts": {
       "reason": "The test stubs buildPublishDaAvailabilityChunkTxProgram on the SDK root (vi.mock with a spread of the actual module) and adds a `signingCompleted` property the SDK does not export, which it reads back through the root namespace; a mock of the `/da` layer would carry that property only on the layer, so the test and the modules its stub reaches keep the root until the test is rewritten.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
@@ -697,10 +693,6 @@
       "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-decision-bridge.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
-    },
     "midgard-watcher/src/fault-proofs/fault-proof-application.create-application.ts": {
       "reason": "Kept on the root because midgard-watcher/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs bindFraudProofTerminalDeployment, bindFraudProofWorkflowDeployment, createHeaderClassifier, createTransitionTraceEventAuthority, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub. createTransitionTraceEventAuthority also has no subpath.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
@@ -721,10 +713,6 @@
       "reason": "Kept on the root because midgard-watcher/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs classifyHeader, createHeaderClassifier, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-application.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
-    },
     "midgard-watcher/src/fault-proofs/fault-proof-execution.ts": {
       "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
@@ -733,19 +721,11 @@
       "reason": "Kept on the root because midgard-node-tools/devnet/watcher-journeys/readiness-evidence.test.ts, midgard-watcher/tests/fault-proofs/fault-proof-progress-authority-recovery-bound.test.ts, midgard-watcher/tests/fault-proofs/fault-proof-progress-authority-retention.test.ts stub createWorkflowReconciliationPermitController, validateFraudProofWorkflowJournal on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-supervisor.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/src/fault-proofs/fault-proof-objective-journal.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
-    },
     "midgard-watcher/src/runtime/watcher-runtime.prepare-authority.ts": {
       "reason": "Kept on the root because midgard-watcher/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import { resolveProverSigner } from \"@al-ft/midgard-fault-proofs\";"
       ]
-    },
-    "midgard-watcher/src/runtime/watcher-runtime.ts": {
-      "reason": "Evaluation-order preamble: midgard-watcher/src/fault-proofs/fault-proof-execution.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
     },
     "midgard-watcher/tests/availability/completion-refresh.fixture.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`vi.importActual<typeof SDK>`); narrowing it is a test-body change.",

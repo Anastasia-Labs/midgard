@@ -1,17 +1,5 @@
-import "midgard-node/commands/command-utils";
-import "midgard-node/fibers/resolve-worker-entry";
-import "../../package.json" with { type: "json" };
 import "../workers/corpus-chain-builder.js";
-import "./stress-corpus/assemble.js";
-import "./stress-corpus/plan.js";
-import "./stress-corpus/verify.js";
-import "./stress-corpus/wallet-set-identity.js";
-import "./stress-wallets/index.js";
-import "./stress-corpus-generate.stress-corpus-generate-config.js";
-import "./stress-corpus-generate.parse-stress-corpus-generation-artifact.js";
-import "./stress-corpus-generate.parse-stress-corpus-generate-config.js";
 import "./stress-corpus-generate.generate-stress-corpus.js";
-import "./stress-corpus-generate.parse-stress-corpus-verify-config.js";
 
 import { verifyStressCorpus } from "./stress-corpus/verify.js";
 export { generateStressCorpus } from "./stress-corpus-generate.generate-stress-corpus.js";

@@ -1,5 +1,3 @@
-import "./config.parse-providers.js";
-
 import { parseStrictJson } from "@al-ft/midgard-l1-follower";
 
 import { parseWatcherConfig } from "./config.parse-watcher-config.js";
