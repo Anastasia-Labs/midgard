@@ -377,7 +377,6 @@ describe("transition trace installed retained-history workflow", () => {
               // The companion spends the wallet's spare UTxO; the proof
               // workflow needs a second one.
               await history.submit(
-                "split-prover-funds",
                 await lucid
                   .newTx()
                   .pay.ToAddress(h.proverSigner.address, {
@@ -747,7 +746,7 @@ describe("transition trace installed retained-history workflow", () => {
                   "ff".repeat(32),
                   [],
                 );
-                await history.submit("installed-pointer-churn", churn);
+                await history.submit(churn);
                 expect(
                   await lucid.utxosByOutRef([witness.anchor.utxo]),
                 ).toHaveLength(0);

@@ -25,7 +25,7 @@ const setup = async () => {
   const emulator = new Emulator([wallet], EMULATOR_PROTOCOL_PARAMETERS);
   const lucid = await Lucid(emulator, "Custom");
   lucid.selectWallet.fromSeed(wallet.seedPhrase);
-  const submit = async (_label: string, tx: TxSignBuilder) => {
+  const submit = async (tx: TxSignBuilder) => {
     const signed = await tx.sign.withWallet().complete();
     const transactionCbor = signed.toCBOR();
     const measurement = measureCompleteSignedTransaction(transactionCbor);
@@ -43,7 +43,6 @@ const setup = async () => {
     return txHash;
   };
   const split = await submit(
-    "reserve-shared-nonce",
     await lucid
       .newTx()
       .pay.ToAddress(wallet.address, { lovelace: 2_000_000n })
@@ -74,7 +73,6 @@ const setup = async () => {
   const scripts = {} as Record<"deposit" | "withdrawal", typeof nonce>;
   for (const kind of ["deposit", "withdrawal"] as const) {
     const hash = await submit(
-      `publish-${kind}-observer`,
       await lucid
         .newTx()
         .collectFrom(await funding())
@@ -106,7 +104,6 @@ const setup = async () => {
         SDK.scriptRewardAddress("Custom", list.withdrawalScript),
       );
     await submit(
-      "register-before-bootstrap",
       await tx.complete({ coinSelection: false, localUPLCEval: true }),
     );
     expect(await lucid.utxosByOutRef([nonce])).toHaveLength(1);
@@ -139,7 +136,7 @@ it("initializes both genuine lists with one nonce after composition and wallet c
   );
   // The nonce cannot fund the outputs alone: completion must add wallet inputs.
   const signed = await tx.complete({ localUPLCEval: true });
-  await h.submit("atomic-both-history-roots", signed);
+  await h.submit(signed);
   expect(await h.lucid.utxosByOutRef([h.nonce])).toHaveLength(0);
   expect(h.contracts.deposit.list.policyId).not.toBe(
     h.contracts.withdrawal.list.policyId,
