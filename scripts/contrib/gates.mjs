@@ -16,10 +16,7 @@ export const GATES = {
         "tests/reference-publication-chain.test.ts",
       ],
     ],
-    [
-      "@al-ft/midgard-fault-proofs",
-      ["tests/*publication-fit.test.ts", "tests/workflow.test.ts"],
-    ],
+    ["@al-ft/midgard-fault-proofs", ["tests/workflow.test.ts"]],
   ],
   "recovery-scenarios": [
     [

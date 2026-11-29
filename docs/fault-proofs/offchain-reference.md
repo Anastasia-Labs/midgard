@@ -59,7 +59,7 @@ for the operational CLI. Source installation is distinct from public acceptance.
 
 ## Emulator acceptance basis
 
-Real proof families in envelope, publication-fit, and emulator tests use the
+Real proof families in envelope and emulator tests use the
 public `build*FaultProofContracts` SDK builders. Keep low-level chain assembly
 internal to the SDK; parameter-sensitivity tests that require it belong there.
 Node deployment and the main and seeded-timeout emulator scenarios share

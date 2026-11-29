@@ -10,7 +10,7 @@
  * Leaving publication fit unmeasured is how two resolvers grew past the reliable publication target
  * without any test noticing. This file closes it permanently: it publishes all
  * 83 applied semantic resolvers as reference scripts through the same helper
- * every other publication-fit suite uses, asserts the real 512-byte reserve on
+ * every family lifecycle test uses, asserts the real 512-byte reserve on
  * each, so a regression fails a test instead of surviving to delivery.
  */
 import {
