@@ -59,7 +59,6 @@ const startupConfig = makeTestNodeConfig({
   NETWORK: "Preprod",
   MIN_FEE_A: 0n,
   MIN_FEE_B: 0n,
-  VALIDATION_STRICTNESS_PROFILE: "phase1_midgard",
   IMPORT_CHECK: DEFAULT_IMPORT_CHECK_CONFIG,
   L1_OPERATOR_SEED_PHRASE: generateSeedPhrase(),
   L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX: generateSeedPhrase(),

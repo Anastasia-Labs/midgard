@@ -67,10 +67,6 @@ export const validationConfig = Config.all({
   VALIDATION_G4_BUCKET_CONCURRENCY: Config.option(
     Config.integer("VALIDATION_G4_BUCKET_CONCURRENCY"),
   ),
-  VALIDATION_STRICTNESS_PROFILE: stringConfig(
-    "VALIDATION_STRICTNESS_PROFILE",
-    "phase1_midgard",
-  ),
   VALIDATION_WORKER_POOL_SIZE: Config.option(
     Config.integer("VALIDATION_WORKER_POOL_SIZE"),
   ).pipe(
