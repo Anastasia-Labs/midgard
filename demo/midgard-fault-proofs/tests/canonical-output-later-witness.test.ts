@@ -65,7 +65,6 @@ it.each([16384, 16385])(
         minFeeA: 0n,
         minFeeB: 0n,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       },
     );
     expect(phaseA).toMatchObject({

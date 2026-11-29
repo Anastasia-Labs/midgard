@@ -146,7 +146,6 @@ export const runPhaseAForBatch = (
     minFeeA: nodeConfig.MIN_FEE_A,
     minFeeB: nodeConfig.MIN_FEE_B,
     concurrency: nodeConfig.VALIDATION_PHASE_A_CONCURRENCY,
-    strictnessProfile: nodeConfig.VALIDATION_STRICTNESS_PROFILE,
     consensusProfile: pool.consensusProfile,
   };
   if (

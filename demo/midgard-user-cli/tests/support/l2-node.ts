@@ -112,7 +112,6 @@ export const inProcessL2Node = ({
           minFeeA: MIN_FEE_A,
           minFeeB: MIN_FEE_B,
           concurrency: 1,
-          strictnessProfile,
           consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         },
       ),

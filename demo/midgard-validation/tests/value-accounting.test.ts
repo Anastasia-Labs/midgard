@@ -123,7 +123,6 @@ describe("minimum-fee boundary (target-snapshot parameterized)", () => {
       minFeeA,
       minFeeB,
       concurrency: 1,
-      strictnessProfile: "value-accounting-min-fee-boundary",
     };
 
     // Probe at a fee already in the same CBOR-width bucket (>= 65_536, a

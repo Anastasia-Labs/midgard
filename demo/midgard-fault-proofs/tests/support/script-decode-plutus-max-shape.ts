@@ -284,7 +284,6 @@ export const producerVerdict = async (
       minFeeA: 0n,
       minFeeB: 0n,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     },
   );
   if (!("ledgerTx" in phaseA)) return rejected(phaseA);

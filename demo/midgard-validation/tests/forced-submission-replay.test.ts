@@ -37,7 +37,6 @@ const config = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "forced-submission-test",
 };
 const fixture = (options: Parameters<typeof makeNativeTx>[0] = {}) =>
   makeNativeTx({

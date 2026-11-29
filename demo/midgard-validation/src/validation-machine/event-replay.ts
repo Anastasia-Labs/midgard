@@ -136,7 +136,6 @@ export const replayValidationVerdictEvent = (
           minFeeA: input.minFeeA,
           minFeeB: input.minFeeB,
           concurrency: 1,
-          strictnessProfile: "phase1_midgard",
         }),
       catch: (cause) =>
         findLedgerSignatureVerifierUnavailable(cause) ??

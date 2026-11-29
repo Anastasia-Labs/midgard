@@ -122,7 +122,6 @@ export const replayValidationTransaction = (
       minFeeA: input.minFeeA,
       minFeeB: input.minFeeB,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
       consensusProfile: input.consensusProfile,
     });
 

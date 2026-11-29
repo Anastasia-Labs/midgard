@@ -139,7 +139,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA: 0n,
         minFeeB: 0n,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       }),
     );
     expect(validation.rejected).toHaveLength(0);
@@ -182,7 +181,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA,
         minFeeB,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);
@@ -239,7 +237,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA: 44n,
         minFeeB: 155_381n,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
@@ -301,7 +298,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA,
         minFeeB,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);
