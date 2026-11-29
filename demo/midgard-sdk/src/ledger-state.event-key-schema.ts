@@ -89,12 +89,6 @@ export const ValidationVerdictSchema = Data.Enum([
   Data.Literal("Rejected"),
 ]);
 
-export type ValidationVerdict = Data.Static<typeof ValidationVerdictSchema>;
-
-export const ValidationVerdict = asDataType<ValidationVerdict>(
-  ValidationVerdictSchema,
-);
-
 export const ValidationTraceDescriptorSchema = Data.Object({
   schema_version: Data.Integer(),
   machine_version: Data.Integer(),

@@ -40,7 +40,6 @@
  */
 
 export {
-  findMissingRequiredSignerIndex,
   MISSING_SIGNATURE_VIOLATION_ID,
   missingSignatureRequiredSignerIsPresent,
   MissingSignatureStep01Args,

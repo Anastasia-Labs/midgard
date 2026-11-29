@@ -38,7 +38,6 @@ export {
   type AvailabilityChallengeYieldValidators,
   type BeaconUTxO,
   bufferToHex,
-  H32,
   H32Schema,
   hashHexWithBlake2b,
   isHexString,

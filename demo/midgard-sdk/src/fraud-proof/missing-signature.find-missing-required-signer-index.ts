@@ -80,31 +80,6 @@ export const missingSignatureRequiredSignerIsPresent = ({
       witness.verification_key.toLowerCase() === verificationKey.toLowerCase(),
   );
 
-/**
- * First required-signer ordinal (field 4's fixed 28-byte stride) whose hash
- * matches no witness's `blake2b_224(verification_key)`, or `null` when every
- * required signer is witnessed. This is presence-by-hash — the detection-side
- * classification — where the fold above is presence-by-key over an already
- * lifted accusation.
- */
-export const findMissingRequiredSignerIndex = ({
-  requiredSignerHashes,
-  addrTxWits,
-}: {
-  readonly requiredSignerHashes: readonly string[];
-  readonly addrTxWits: readonly MidgardAddressWitnessData[];
-}): number | null => {
-  const witnessKeyHashes = new Set(
-    addrTxWits.map((witness) =>
-      missingSignatureVkeyHash(witness.verification_key),
-    ),
-  );
-  const index = requiredSignerHashes.findIndex(
-    (hash) => !witnessKeyHashes.has(hash.toLowerCase()),
-  );
-  return index === -1 ? null : index;
-};
-
 // ## Step 01 — bind the bad transaction and anchor its witness-set hash
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so

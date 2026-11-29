@@ -41,7 +41,6 @@ export {
   type StateQueueTimeoutRemovalReferenceScriptUTxOs,
 } from "./state-queue.incomplete-remove-fraudulent-blocks-link-tx-program.js";
 export {
-  AttestationTimeoutRemovalApproach,
   AttestationTimeoutRemovalApproachSchema,
   BlockRemovalApproach,
   BlockRemovalApproachSchema,
@@ -58,7 +57,6 @@ export {
   StateQueueSpendRedeemerSchema,
   type StateQueueUTxO,
   type StateQueueYieldWitness,
-  UnattestedTimeoutRemovalApproach,
   UnattestedTimeoutRemovalApproachSchema,
 } from "./state-queue.state-queue-redeemer-schema.js";
 export {
@@ -67,6 +65,5 @@ export {
   fetchLatestCommittedBlockProgram,
   fetchSortedStateQueueUTxOs,
   fetchSortedStateQueueUTxOsProgram,
-  fetchUnsortedStateQueueUTxOsProgram,
   updateLatestBlocksDatumAndGetTheNewHeaderProgram,
 } from "./state-queue.update-latest-blocks-datum-and-get-the-new-header-program.js";

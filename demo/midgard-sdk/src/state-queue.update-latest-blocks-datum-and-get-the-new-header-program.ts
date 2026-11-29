@@ -157,7 +157,7 @@ export const updateLatestBlocksDatumAndGetTheNewHeaderProgram = (
     };
   });
 
-export const fetchUnsortedStateQueueUTxOsProgram = (
+const fetchUnsortedStateQueueUTxOsProgram = (
   lucid: LucidEvolution,
   config: StateQueueFetchConfig,
 ): Effect.Effect<StateQueueUTxO[], LucidError> =>

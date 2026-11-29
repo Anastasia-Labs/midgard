@@ -32,9 +32,6 @@ export {
   ValidationSourceSpendRedeemerSchema,
 } from "./validation-dispute.validation-game-action-schema.js";
 export {
-  AssetDescriptorClaimSchema,
-  AssetFoldClaim,
-  AssetFoldClaimSchema,
   PreparedValidationResolutionDatum,
   PreparedValidationResolutionDatumSchema,
   PreparedValidationResolutionStateSchema,
@@ -52,8 +49,6 @@ export {
   ValidationResolutionStateSchema,
   ValidationTraceProof,
   ValidationTraceProofSchema,
-  ValueAccumulatorSchema,
-  ValueAccumulatorUpdateSchema,
   WinningValidationResolutionDatum,
   WinningValidationResolutionDatumSchema,
   WinningValidationResolutionStateSchema,

@@ -44,7 +44,6 @@ export {
   TransitionStepV1Schema,
   ValidationTraceDescriptor,
   ValidationTraceDescriptorSchema,
-  ValidationVerdict,
   ValidationVerdictSchema,
   WithdrawalBody,
   WithdrawalBodySchema,
