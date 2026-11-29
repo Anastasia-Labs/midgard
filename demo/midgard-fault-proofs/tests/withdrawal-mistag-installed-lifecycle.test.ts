@@ -39,19 +39,12 @@ import {
   submitSetupTx,
 } from "./support/emulator/setup-tx.js";
 import { installedWorkflowEmulatorClock } from "./support/installed-workflow.advance-emulator-observation.js";
+import { economicsPolicy } from "./support/raw-l1-terminal-fixture.output.js";
 import { makeWithdrawalMistagEmulatorHarness } from "./support/withdrawal-mistag-emulator.build-withdrawal-mistag-evidence-material.js";
 import { publishWithdrawalMistagScripts } from "./support/withdrawal-mistag-emulator.drive-withdrawal-mistag-to-fraud.js";
 import { runWithdrawalMistagMaximumProof } from "./support/withdrawal-mistag-maximum-proof.js";
 import { withdrawalMistagRetainedFixture } from "./support/withdrawal-mistag-retained.js";
 const finalityPolicy = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
-} as const;
 describe("withdrawalMistag installed cursor actuator", () => {
   it.each([
     {

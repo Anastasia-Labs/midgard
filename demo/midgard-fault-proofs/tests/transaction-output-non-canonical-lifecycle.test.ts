@@ -26,6 +26,11 @@ import { describe, expect, it } from "vitest";
 
 import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
+import {
+  committedInclusions,
+  type Inclusion,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -66,17 +71,14 @@ import {
   recordPublication,
 } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
-  committedInclusions,
   coverage,
   type Evidence,
   evidenceOf,
-  type Inclusion,
   MAXIMUM_OUTPUT_BYTES,
   type NativeTx,
   network,
   registeredContracts,
   stepLabel,
-  witnessSetCborOf,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 import { scanToTerminal } from "./transaction-output-non-canonical-lifecycle.scan-to-terminal.js";
 

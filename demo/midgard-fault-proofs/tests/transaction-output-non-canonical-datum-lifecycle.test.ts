@@ -17,6 +17,10 @@ import {
   transactionOutputDatumStepArgs,
 } from "../src/transaction-output-non-canonical/submit-step-03-datum.js";
 import { buildTransactionOutputNonCanonicalStep04 } from "../src/transaction-output-non-canonical/submit-step-04.js";
+import {
+  committedInclusions,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { densePlutusData } from "./support/dense-plutus-data.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import {
@@ -51,13 +55,11 @@ import {
 } from "./transaction-output-non-canonical-datum-lifecycle.scenario.js";
 import { record } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
-  committedInclusions,
   coverage,
   evidenceOf,
   MAXIMUM_OUTPUT_BYTES,
   network,
   registeredContracts,
-  witnessSetCborOf,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 import { datumToVerdict } from "./transaction-output-non-canonical-lifecycle.scan-to-terminal.js";
 

@@ -39,6 +39,11 @@ import {
 } from "../src/l1/submitter.js";
 import { deriveExpectedDaAvailabilityCommitment } from "../src/peer/signatures.js";
 import { tempDir } from "./helpers.js";
+import {
+  availabilityChallengeValidator,
+  stateQueueValidator,
+  validator,
+} from "./tx-builders.state-queue-validator.js";
 
 // Wrapped, not replaced: each call runs the real builder unless a test queues
 // a stub for it.
@@ -991,24 +996,6 @@ const availabilityParameters = SDK.daAvailabilityParameters({
   maxTimeoutFeeLovelace: 1_200_000n,
 });
 
-const availabilityChallengeValidator =
-  (): DaAttestationValidatorSet["availabilityChallenge"] => ({
-    ...validator("ee".repeat(28), "addr_test1availability"),
-    yields: Object.fromEntries(
-      ["open", "settle", "close", "timeout"].map((arm) => [
-        arm,
-        {
-          withdrawalScriptCBOR: "49480100002221200101",
-          withdrawalScript: {
-            type: "PlutusV3",
-            script: "49480100002221200101",
-          },
-          withdrawalScriptHash: "f1".repeat(28),
-        },
-      ]),
-    ) as SDK.AvailabilityChallengeYieldValidators,
-  });
-
 const contracts: DaAttestationValidatorSet = {
   hubOracle: validator("99".repeat(28), "addr_test1huboracle"),
   availabilityChallenge: availabilityChallengeValidator(),
@@ -1017,44 +1004,6 @@ const contracts: DaAttestationValidatorSet = {
   daParamsGovernor: validator("bb".repeat(28), "addr_test1daparams"),
   stateQueue: stateQueueValidator("cc".repeat(28), "addr_test1statequeue"),
 };
-
-function stateQueueValidator(
-  policyId: string,
-  spendingScriptAddress: string,
-): DaAttestationValidatorSet["stateQueue"] {
-  const yieldValidator = (
-    role: string,
-  ): DaAttestationValidatorSet["stateQueue"]["yields"]["commit"] => ({
-    withdrawalScriptCBOR: "",
-    withdrawalScript: { type: "PlutusV3", script: "00" } as never,
-    withdrawalScriptHash: role,
-  });
-  return {
-    ...validator(policyId, spendingScriptAddress),
-    yields: {
-      commit: yieldValidator("c1".repeat(28)),
-      unattestedTimeout: yieldValidator("c2".repeat(28)),
-      unavailableTimeout: yieldValidator("c3".repeat(28)),
-      fraudRemoval: yieldValidator("c4".repeat(28)),
-      merge: yieldValidator("c5".repeat(28)),
-    },
-  };
-}
-
-function validator(
-  policyId: string,
-  spendingScriptAddress: string,
-): DaAttestationValidatorSet["daAttestation"] {
-  return {
-    mintingScriptCBOR: "",
-    mintingScript: { type: "PlutusV3", script: "00" } as never,
-    policyId,
-    spendingScriptCBOR: "",
-    spendingScript: { type: "PlutusV3", script: "00" } as never,
-    spendingScriptHash: policyId,
-    spendingScriptAddress,
-  };
-}
 
 const utxo = (
   hashPrefix: string,

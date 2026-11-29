@@ -1,16 +1,5 @@
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
-import {
-  computeMidgardNativeTxId,
-  deriveMidgardNativeTxWitnessSetCompact,
-  encodeMidgardNativeTxCompact,
-  encodeMidgardNativeTxWitnessSetCompact,
-  midgardFieldCommitment,
-} from "@al-ft/midgard-core";
-import {
-  AddressData,
-  addressDataFromBech32,
-  Proof,
-} from "@al-ft/midgard-sdk/core";
+import { midgardFieldCommitment } from "@al-ft/midgard-core";
+import { AddressData, addressDataFromBech32 } from "@al-ft/midgard-sdk/core";
 import { type VerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -18,7 +7,6 @@ import { expect } from "vitest";
 
 import { buildCommittedFieldShapeInit } from "../src/committed-field-shape/submit-committed-field-shape-init.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
-import { nativeTxFromCoreCompact } from "../src/step-support.js";
 import {
   applyTransactionOutputNonCanonicalScripts,
   TRANSACTION_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES,
@@ -31,10 +19,7 @@ import {
   captureEmulatorSubmission,
   type CompleteSignedTransactionMeasurement,
 } from "./support/emulator/measurement.js";
-import {
-  l2TransactionSourceCbor,
-  makeNativeTx,
-} from "./support/emulator/native-tx.js";
+import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import {
@@ -249,48 +234,6 @@ export const evidenceOf = (
       nativeTx.body.outputsPreimageCbor,
     ).toString("hex"),
   });
-
-export const witnessSetCborOf = (nativeTx: NativeTx): string =>
-  encodeMidgardNativeTxWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
-  ).toString("hex");
-
-/** Commits every transaction in one transactions trie and proves each of them. */
-export const committedInclusions = async (nativeTxs: readonly NativeTx[]) => {
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  const ids = nativeTxs.map((nativeTx) =>
-    computeMidgardNativeTxId(nativeTx).toString("hex"),
-  );
-  for (const [index, nativeTx] of nativeTxs.entries()) {
-    await trie.insert(
-      Buffer.from(ids[index]!, "hex"),
-      Buffer.from(l2TransactionSourceCbor(nativeTx), "hex"),
-    );
-  }
-  const transactionsRoot = Buffer.from(trie.hash).toString("hex");
-  const inclusions = [];
-  for (const [index, nativeTx] of nativeTxs.entries()) {
-    const proof = await trie.prove(Buffer.from(ids[index]!, "hex"));
-    inclusions.push({
-      nativeTxId: ids[index]!,
-      nativeTx: nativeTxFromCoreCompact(nativeTx.compact),
-      nativeTxCompactCbor: encodeMidgardNativeTxCompact(
-        nativeTx.compact,
-      ).toString("hex"),
-      l2TransactionSourceCbor: l2TransactionSourceCbor(nativeTx),
-      transactionsPhasRoot: transactionsRoot,
-      txMembershipProof: Data.from(proof.toCBOR().toString("hex"), Proof),
-      txMembershipProofCbor: proof.toCBOR().toString("hex"),
-    });
-  }
-  return { transactionsRoot, inclusions };
-};
-
-export type Inclusion = Awaited<
-  ReturnType<typeof committedInclusions>
->["inclusions"][number];
 
 export const controlCbor = (control: unknown): string =>
   Data.to(control as never, TransactionOutputScanControlSchema as never);

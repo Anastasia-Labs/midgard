@@ -19,6 +19,7 @@ import { buildMintItemNonCanonicalStep02 } from "../src/mint-item-non-canonical/
 import { buildMintItemNonCanonicalStep03 } from "../src/mint-item-non-canonical/submit-step-03.js";
 import { buildMintItemNonCanonicalStep04 } from "../src/mint-item-non-canonical/submit-step-04.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
+import { witnessSetCborOf } from "./support/committed-inclusions.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -28,7 +29,6 @@ import { submitMintStep01ForcedRaw } from "./support/mint-item-non-canonical-emu
 import {
   evidenceOf,
   registeredContracts,
-  witnessSetCborOf,
 } from "./support/mint-item-non-canonical-lifecycle.js";
 import { mintField } from "./support/mint-item-vectors.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";

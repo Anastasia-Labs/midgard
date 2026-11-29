@@ -13,6 +13,7 @@ import {
   walletFromPrivateKey,
   walletFromSeedPhrase,
 } from "../src/index.js";
+import { enterpriseAddressFor } from "./finalization.fake-provider.js";
 
 const seedPhrase =
   "test test test test test test test test test test test junk";
@@ -20,14 +21,6 @@ const expectedPreviewAddress =
   "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
 const bodyHash = Buffer.from("11".repeat(32), "hex");
 const otherHash = Buffer.from("22".repeat(32), "hex");
-
-const enterpriseAddressFor = (privateKey: CML.PrivateKey): string =>
-  CML.EnterpriseAddress.new(
-    0,
-    CML.Credential.new_pub_key(privateKey.to_public().hash()),
-  )
-    .to_address()
-    .to_bech32();
 
 describe("Midgard wallets and signers", () => {
   it("derives seed wallet address and key hash", async () => {

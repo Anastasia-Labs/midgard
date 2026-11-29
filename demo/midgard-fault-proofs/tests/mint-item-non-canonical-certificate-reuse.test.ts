@@ -11,13 +11,15 @@ import { describe, expect, it } from "vitest";
 import { buildMintItemNonCanonicalStep01Accepted } from "../src/mint-item-non-canonical/submit-step-01-accepted.js";
 import { buildMintItemNonCanonicalStep02 } from "../src/mint-item-non-canonical/submit-step-02.js";
 import { fieldPreimageCertificateCount } from "./support/captured-step-turns.js";
+import {
+  committedInclusions,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import {
-  committedInclusions,
   evidenceOf,
   registeredContracts,
-  witnessSetCborOf,
 } from "./support/mint-item-non-canonical-lifecycle.js";
 import {
   lateMalformedMintItems,

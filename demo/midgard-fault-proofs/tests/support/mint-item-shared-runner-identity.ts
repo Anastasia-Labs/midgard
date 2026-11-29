@@ -24,16 +24,18 @@ import {
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../../src/workflow/raw-l1-publication-observation.js";
 import { FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY } from "../../src/workflow/raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import { workflowPreflightTransaction } from "../../src/workflow/transaction-boundary.js";
+import {
+  committedInclusions,
+  witnessSetCborOf,
+} from "./committed-inclusions.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
 import { makeHeader } from "./emulator/header-fixtures.js";
 import { makeNativeTx } from "./emulator/native-tx.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
 import {
-  committedInclusions,
   evidenceOf,
   registeredContracts,
-  witnessSetCborOf,
 } from "./mint-item-non-canonical-lifecycle.js";
 import { mintField } from "./mint-item-vectors.js";
 import { fixtureLeaseCoordinator } from "./script-decode-installed-host.js";

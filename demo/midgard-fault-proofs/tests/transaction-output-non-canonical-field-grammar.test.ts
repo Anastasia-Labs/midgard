@@ -27,6 +27,10 @@ import {
   type TransactionOutputNonCanonicalStage,
 } from "../src/transaction-output-non-canonical/workflow.transaction-output-non-canonical-config-from-binding.js";
 import type { FraudProofWorkflowDeploymentBinding } from "../src/workflow/deployment-manifest-binding.js";
+import {
+  committedInclusions,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
@@ -35,11 +39,9 @@ import { setupFraudulentBlock } from "./support/submit-init/removal.js";
 import { submitBound, submitTurns } from "./support/submit-steps.js";
 import { MALFORMED_OUTPUT } from "./support/transaction-output-non-canonical-emulator.continue-raw.js";
 import {
-  committedInclusions,
   evidenceOf,
   network,
   registeredContracts,
-  witnessSetCborOf,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 
 /** 761 outputs fill field 2 to the tier-3 maximum; the accused one is 751. */

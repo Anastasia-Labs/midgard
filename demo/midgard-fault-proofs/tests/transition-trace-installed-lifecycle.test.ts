@@ -22,6 +22,7 @@ import {
   headerDecisionReplayContext,
 } from "../src/workflow/header-classifier.create-header-classifier.js";
 import * as orchestrator from "../src/workflow/orchestrator.js";
+import { economicsPolicy } from "./support/raw-l1-terminal-fixture.output.js";
 import type { SentTransaction } from "./support/workflow-process.js";
 
 const hooks = vi.hoisted(() => ({
@@ -111,14 +112,6 @@ const HISTORY_BOUNDS = {
 const DEPLOYMENT = "11".repeat(28);
 // The release-finality check requires the selected profile's policy exactly.
 const finalityPolicy = DEPLOYMENT_MANIFEST_L1_FINALITY;
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
-} as const;
 const installedCases = [
   {
     name: "deposit",
