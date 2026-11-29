@@ -173,8 +173,7 @@ export const midgardBlake2b = (
  * Blake2b-256 of the concatenation of `parts`, as a fresh 32-byte `Buffer`:
  * the bytes of `Buffer.from(midgardBlake2b(Buffer.concat(parts.map((part) =>
  * Buffer.from(part))), { dkLen: 32 }))`, for any parts, without building the
- * concatenation or copying the digest twice. For the hashes taken once per
- * validation-machine step.
+ * concatenation or copying the digest twice.
  */
 export const midgardBlake2b256 = (
   inputParts: readonly Uint8Array[],
