@@ -14,7 +14,6 @@ import "@al-ft/midgard-sdk/fraud-proof";
 import "@lucid-evolution/lucid";
 import "effect";
 import "../services/index.js";
-import "../tx-context.js";
 import "../workers/utils/commit-end-time.js";
 import "./operators/exit.js";
 import "./operators/funding-preflight.js";

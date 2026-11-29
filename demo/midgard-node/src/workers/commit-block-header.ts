@@ -4,7 +4,6 @@
  * assembly, submission, and recovery by composing the smaller worker helpers.
  */
 
-import "node:crypto";
 import "@al-ft/midgard-sdk";
 import "@effect/sql";
 import "@lucid-evolution/lucid";
@@ -20,7 +19,6 @@ import "../services/history-commit-window.js";
 import "../services/index.js";
 import "../transactions/state-queue/confirmed-ledger-snapshot.js";
 import "../transactions/utils.js";
-import "../tx-context.js";
 import "./commit-block-header/build-unsigned-tx.js";
 import "./commit-block-header/event-roots.js";
 import "./commit-block-header/state-queue.js";

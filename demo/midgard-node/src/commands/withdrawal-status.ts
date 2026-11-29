@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { type Assets, Data as LucidData, toUnit } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
@@ -9,7 +10,6 @@ import { Database } from "../services/database.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { valueToAssets } from "../transactions/reserve-payout.js";
-import { outRefLabel } from "../tx-context.js";
 import { parseEventId, parseHexBytes } from "./command-utils.js";
 import { addressDataToBech32 } from "./withdrawal-utils.js";
 

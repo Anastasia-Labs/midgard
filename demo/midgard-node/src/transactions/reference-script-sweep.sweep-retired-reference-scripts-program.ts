@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -13,7 +14,6 @@ import {
   journaledIntent,
   openPlan,
 } from "../services/intent-journal.js";
-import { outRefLabel } from "../tx-context.js";
 import {
   buildReferenceScriptSweepPlan,
   negateAssets,

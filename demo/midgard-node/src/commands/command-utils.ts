@@ -8,7 +8,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { hexToBytes } from "@al-ft/midgard-core/hex";
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { type OutRefLike, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   type Assets,
@@ -20,7 +20,6 @@ import {
   walletFromSeed,
 } from "@lucid-evolution/lucid";
 
-import type { OutRefLike } from "../tx-context.js";
 import {
   paceUtxoPage,
   readUtxoPage,

@@ -13,7 +13,6 @@ import "../../transactions/reference-scripts.js";
 import "../../transactions/submit-timing.js";
 import "../../transactions/submit-timing-due-work.js";
 import "../../transactions/utils.js";
-import "../../tx-context.js";
 import "./commit-block-planner.js";
 import "./commit-end-time.js";
 import "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";

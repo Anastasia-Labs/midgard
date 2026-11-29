@@ -10,7 +10,6 @@ import "../da/local-signers.js";
 import "../database/index.js";
 import "../services/config.js";
 import "../services/index.js";
-import "../tx-context.js";
 import "./reference-scripts.js";
 import "./utils.js";
 import "./da-attestation.fetch-da-attestation-reference-scripts.js";

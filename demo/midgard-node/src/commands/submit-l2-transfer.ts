@@ -14,7 +14,6 @@ import "effect";
 import "@al-ft/midgard-core/asset-specs";
 import "../services/index.js";
 import "../sleep.js";
-import "../tx-context.js";
 import "./command-utils.js";
 import "./transfer-build-core.js";
 import "./submit-l2-transfer.compare-assets-by-coverage.js";

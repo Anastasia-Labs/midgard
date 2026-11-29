@@ -18,9 +18,9 @@ import {
   MIDGARD_CONSENSUS_PROFILE,
   type MidgardConsensusProfile,
 } from "@al-ft/midgard-core/consensus-profile";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets, CML, type Network } from "@lucid-evolution/lucid";
 
-import { outRefLabel } from "../tx-context.js";
 import { type NodeUtxo } from "./command-utils.js";
 
 export type TransferNetworkName = Network;

@@ -11,6 +11,7 @@
  * and the deployment's reserved initialization nonces are left out of the
  * view before planning, so neither a strip input nor a fee input is one.
  */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -27,7 +28,6 @@ import {
   openPlan,
 } from "../services/intent-journal.js";
 import type { WalletViewUnavailable } from "../services/intent-journal.wallet-view.js";
-import { outRefLabel } from "../tx-context.js";
 import {
   buildOperatorWalletScriptRefStripPlan,
   type OperatorWalletScriptRefStripBatch,

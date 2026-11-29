@@ -1,11 +1,11 @@
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { type LucidEvolution, toUnit } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { getOperatorKeyHash } from "../../transactions/register-active-operator.fetch-hub-oracle-ref-input.js";
-import { outRefLabel } from "../../tx-context.js";
 import type {
   CommitSchedulerDiscoveryStage,
   CommitSchedulerState,

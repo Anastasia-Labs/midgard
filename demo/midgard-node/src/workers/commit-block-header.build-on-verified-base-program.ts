@@ -1,4 +1,5 @@
 import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
 
@@ -31,7 +32,6 @@ import {
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.js";
 import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
-import { outRefLabel } from "../tx-context.js";
 import {
   type NotifyCommitWorkerParent,
   resetTransactionsMpf,

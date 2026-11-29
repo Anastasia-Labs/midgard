@@ -1,3 +1,4 @@
+import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { type ReferenceScriptAuthPolicyRef } from "@al-ft/midgard-sdk/state-queue";
@@ -19,7 +20,6 @@ import {
   journaledIntent,
   openPlan,
 } from "../services/intent-journal.js";
-import { compareOutRefs } from "../tx-context.js";
 import {
   buildReferenceScriptWalletStatus,
   filterPlainWalletUtxos,

@@ -1,3 +1,4 @@
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -9,7 +10,6 @@ import {
 import { Effect } from "effect";
 
 import { getOperatorKeyHash } from "../../transactions/register-active-operator.fetch-hub-oracle-ref-input.js";
-import { compareOutRefs, outRefLabel } from "../../tx-context.js";
 import { type CurrentOperatorSchedulerWindow } from "./commit-block-planner.js";
 import {
   activeSchedulerState,

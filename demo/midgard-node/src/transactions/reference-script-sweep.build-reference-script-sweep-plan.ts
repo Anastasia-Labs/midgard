@@ -1,6 +1,6 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets, type UTxO } from "@lucid-evolution/lucid";
 
-import { outRefLabel } from "../tx-context.js";
 import {
   assertRetiredPolicyIsNotLive,
   ledgerMinimumFee,

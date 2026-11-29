@@ -4,13 +4,13 @@ import {
   encodeMidgardAddressText,
   midgardValueToCmlValue,
 } from "@al-ft/midgard-core/codec";
+import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import { type Assets, type UTxO, valueToAssets } from "@lucid-evolution/lucid";
 import { Data as EffectData, Effect } from "effect";
 
 import * as MempoolLedgerDB from "../database/mempoolLedger.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { Database } from "../services/database.js";
-import { compareOutRefs } from "../tx-context.js";
 import { parseTxOutRefLabel } from "./command-utils.js";
 
 /**

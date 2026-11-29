@@ -16,7 +16,6 @@ import "../services/config.js";
 import "../services/lucid.js";
 import "../services/midgard-contracts.js";
 import "../services/landed-state-queue.js";
-import "../tx-context.js";
 import "./availability-challenge-registration.js";
 import "./phas-membership-registration.js";
 import "./reference-scripts.js";

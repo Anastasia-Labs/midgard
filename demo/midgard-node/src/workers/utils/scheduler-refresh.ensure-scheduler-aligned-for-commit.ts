@@ -1,5 +1,6 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import type { SubmitSlotSnapshot } from "@al-ft/midgard-core/ogmios-slot";
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { Effect, Schedule } from "effect";
@@ -20,7 +21,6 @@ import type {
   NoInlineSubmitRecoveryOptions,
 } from "../../transactions/utils.submit-recovery-options.js";
 import { readSelectedWalletView } from "../../transactions/utils.wallet-view.js";
-import { compareOutRefs, outRefLabel } from "../../tx-context.js";
 import { getSchedulerDatumFromUTxO } from "./scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
 import {
   appointedSchedulerOperator,

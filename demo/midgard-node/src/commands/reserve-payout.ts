@@ -9,7 +9,6 @@ import "@al-ft/midgard-core/ogmios-slot";
 import "../services/index.js";
 import "../transactions/reference-scripts.js";
 import "../transactions/reserve-payout.js";
-import "../tx-context.js";
 import "./command-utils.js";
 import "./event-settlement-proof.js";
 import "./withdrawal-utils.js";

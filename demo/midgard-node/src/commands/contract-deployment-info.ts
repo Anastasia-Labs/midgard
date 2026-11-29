@@ -30,7 +30,6 @@ import "../services/index.js";
 import "../transactions/initialization.js";
 import "../transactions/reference-scripts.js";
 import "../transactions/script-reward-registration.js";
-import "../tx-context.js";
 import "./contract-deployment-info.build-reference-script-out-ref-map.js";
 import "./contract-deployment-info.exact-protocol-parameter-snapshot.js";
 import "./contract-deployment-info.build-deployment-manifest.js";

@@ -1,9 +1,9 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { getAddressDetails, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
 import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { outRefLabel } from "../tx-context.js";
 import {
   networkIdFromName,
   type ResolvedWalletSeedPhrase,

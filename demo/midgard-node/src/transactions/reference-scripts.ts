@@ -4,7 +4,6 @@ import "@al-ft/midgard-sdk/users";
 import "effect";
 import "../deployable-scripts.js";
 import "../provider-retry.js";
-import "../tx-context.js";
 import "./reference-publication.publish-reference-scripts.js";
 import "./reference-publication.reference-publication-funding-required.js";
 import "./utils.await-submitted-transaction-confirmation.js";

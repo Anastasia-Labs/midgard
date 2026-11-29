@@ -519,7 +519,6 @@
     "tests/tx-admissions-claim-load.test.ts": 8,
     "tests/tx-admissions-monotone-timestamps.test.ts": 2.6,
     "tests/tx-admissions-retention.test.ts": 3.4,
-    "tests/tx-context.test.ts": 0,
     "tests/tx-order-material-chain.test.ts": 1.6,
     "tests/tx-queue-drain-slot.test.ts": 1.8,
     "tests/tx-queue-processor.deep-data-verdict.test.ts": 11.9,
