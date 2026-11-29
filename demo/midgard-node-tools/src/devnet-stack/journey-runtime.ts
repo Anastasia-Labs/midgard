@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { walletFromSeed } from "@lucid-evolution/lucid";
+import { sleep } from "midgard-node/sleep";
 
 import type { DeployContext } from "./deploy.js";
 import {
@@ -24,7 +25,6 @@ import {
   firstLine,
   JourneyDeadlineError,
   journeyRunKey,
-  sleep,
 } from "./journey-cli.js";
 import { describeNodeReadiness } from "./journey-node-readiness.js";
 import {

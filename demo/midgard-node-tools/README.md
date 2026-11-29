@@ -11,8 +11,8 @@ options still require their explicit configuration gates.
 - `src/commands/`: the e2e finalizer and state-correction acceptance, the
   managed-service commands, stress wallets, the corpus
   generator/verifier, and the bounded L2 stress harness.
-- `src/e2e/`: the process supervisor, structured step runner, run summary,
-  owned-process-group records and DA gates.
+- `src/e2e/`: the process supervisor, structured step runner, run summary
+  and DA gates.
 - `devnet/isolated-chain/`: the private local chain the watcher journeys and
   `devnet-stack` run on (see its [README](devnet/isolated-chain/README.md)).
 - `tests/`: the suites for all of the above.
@@ -52,14 +52,14 @@ This is the only live acceptance flow; the operating runbook is
 
 ## Commands
 
-| Command                                              | Purpose                                                                                            |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `e2e-stack`                                          | One-command persistent Preprod setup, resume and wallet journeys                                   |
-| `e2e-start-service`, `e2e-clean-owned-process-group` | Managed service start, fail-closed process cleanup                                                 |
-| `e2e-finalize-summary`                               | Re-derives an `e2e-stack` run into the release-readiness dashboard (`summary.json` + `summary.md`) |
-| `e2e-stress-l2-throughput`                           | Opt-in bounded L2 transfer stress with SQL-grounded stage metrics                                  |
-| `create-l2-wallet`, `stress-wallets:*`               | Persisted stress wallets: create, prepare, fan-out, consolidate, drain                             |
-| `stress-corpus-generate`, `stress-corpus-verify`     | Signed NDJSON transaction corpus for repeatable benchmarks                                         |
+| Command                                          | Purpose                                                                                            |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `e2e-stack`                                      | One-command persistent Preprod setup, resume and wallet journeys                                   |
+| `e2e-start-service`                              | Managed service start                                                                              |
+| `e2e-finalize-summary`                           | Re-derives an `e2e-stack` run into the release-readiness dashboard (`summary.json` + `summary.md`) |
+| `e2e-stress-l2-throughput`                       | Opt-in bounded L2 transfer stress with SQL-grounded stage metrics                                  |
+| `create-l2-wallet`, `stress-wallets:*`           | Persisted stress wallets: create, prepare, fan-out, consolidate, drain                             |
+| `stress-corpus-generate`, `stress-corpus-verify` | Signed NDJSON transaction corpus for repeatable benchmarks                                         |
 
 `e2e-stack` records every command it runs through the structured step runner
 in its run directory's `attempts/`. `e2e-start-service` supervises
@@ -147,7 +147,7 @@ pnpm test
 The vitest suite reuses `midgard-node`'s per-worker Postgres shard scheme under
 its own database prefix (`midgard_tools_test_w<N>`), so it never shares a
 database with a concurrently running node suite. `pnpm test` also runs the
-offline summary-verifier tests and the process devnet asset tests.
+isolated-chain asset tests (`test:isolated-chain:assets`).
 
 `pnpm run journey-replay:warm-up` fills a stack fault drill's replay store
 before the drill. It runs from source through

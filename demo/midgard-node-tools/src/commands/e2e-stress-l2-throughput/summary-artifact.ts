@@ -1,4 +1,3 @@
-import "node:util";
 import "midgard-node/artifact-schema";
 import "../stress-stage-metrics.js";
 import "./config-artifact.js";

@@ -1,5 +1,3 @@
-import "node:fs/promises";
-import "node:path";
 import "@al-ft/midgard-core/codec";
 import "@al-ft/midgard-core/codec/native";
 import "@al-ft/midgard-validation/ledger-tx/codec";

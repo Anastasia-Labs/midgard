@@ -1,4 +1,3 @@
-import "node:util";
 import "midgard-node/artifact-schema";
 import "@al-ft/midgard-core/atomic-write";
 import "./runner.js";

@@ -1,5 +1,3 @@
-import "node:fs";
-import "node:path";
 import "@al-ft/midgard-core/da-payload-envelope";
 import "@al-ft/midgard-core/da-transport";
 import "@al-ft/midgard-fault-proofs/test-support/transition-trace-retained";

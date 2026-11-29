@@ -83,7 +83,7 @@ export const parseIntersectionCandidates = (
 
 /**
  * One native chain-sync read over the process's shared node transport: a
- * following stream, or one exact-point query. The node and the intersection
+ * following stream. The node and the intersection
  * are admitted before the returned authority exists. Every delivered event is
  * checked for order and carries a receipt that a rollback, a stream failure
  * or close revokes.
@@ -140,7 +140,6 @@ export const startNativeSupervisor = async (
     socketPath: source.chainSync.socketPath,
   });
   const startupDigest = sha256(watcherCanonicalJson(startup));
-  const exact = input.operation.kind === "exact_point";
 
   const eventProvenance = { active: true, generation: 0n };
   let revocationFailure: Error | undefined;
@@ -188,7 +187,7 @@ export const startNativeSupervisor = async (
     if (closing) throw new Error("native chain-sync read was closed");
     const owned = transport.openChainSync({
       points: intersections.map(toChainPoint),
-      credit: exact ? 1 : STREAM_CREDIT,
+      credit: STREAM_CREDIT,
       resume: false,
     });
     stream = owned;
@@ -266,38 +265,6 @@ export const startNativeSupervisor = async (
           blockNo: -1n,
         })
       : null;
-  let queryAcknowledged = false;
-  let queryCaptured = false;
-
-  const checkExact = (event: WatcherNativeChainSyncEvent): void => {
-    if (input.operation.kind !== "exact_point") return;
-    if (queryCaptured) {
-      throw new Error("native exact-point query emitted an extra event");
-    }
-    if (event.kind === "roll_backward") {
-      if (
-        queryAcknowledged ||
-        watcherCanonicalJson(event.point) !==
-          watcherCanonicalJson(selectedIntersection)
-      ) {
-        throw new Error("native exact-point query rolled back");
-      }
-      queryAcknowledged = true;
-      return;
-    }
-    const target = input.operation.target;
-    if (
-      selectedIntersection.kind !== "point" ||
-      event.blockHash !== target.blockHash ||
-      event.slot !== target.slot ||
-      event.blockNo !== target.blockNo ||
-      event.prevHash !== selectedIntersection.blockHash
-    ) {
-      throw new Error("native exact-point query returned a different target");
-    }
-    queryCaptured = true;
-  };
-
   const checkOrder = (event: WatcherNativeChainSyncEvent): void => {
     if (event.kind === "roll_forward") {
       const slot = BigInt(event.slot);
@@ -351,7 +318,6 @@ export const startNativeSupervisor = async (
   };
 
   const deliver = async (event: WatcherNativeChainSyncEvent): Promise<void> => {
-    checkExact(event);
     checkOrder(event);
     if (eventProvenance.active) {
       const generation = eventProvenance.generation;
@@ -418,8 +384,7 @@ export const startNativeSupervisor = async (
           continue;
         }
         await deliver(watcherEvent(next));
-        // An exact-point query holds its single credit: no block follows.
-        if (!exact && !closing) owned.ack(next.seq);
+        if (!closing) owned.ack(next.seq);
       }
       if (!closing)
         throw new Error("native chain-sync stream ended unexpectedly");

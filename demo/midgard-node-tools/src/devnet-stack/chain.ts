@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { sleep } from "midgard-node/sleep";
+
 import { writeDurableFile, writeDurableJson } from "./durable.js";
 import { execLogged, type ExecResult, requireSuccess } from "./exec.js";
 import { type Layout, readRunEnv, type RunEnv } from "./layout.js";
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Generates the private chain once. A directory left behind by a generation

@@ -85,45 +85,8 @@ export default (options, controls) => {
       if (step.startsWith("fail:"))
         return { error: { code: step.slice("fail:".length) } };
       if (step === "no_ready") return await new Promise(() => {});
-      if (step === "retry_intersection") {
-        // Only the Origin is on this node's chain; it stays idle there.
-        return points.includes("origin")
-          ? { intersection: "origin", tip }
-          : { notFound: tip };
-      }
       const intersection = points[0];
       if (intersection === "origin") return { intersection, tip };
-      if (step.startsWith("query_")) {
-        if (step !== "query_wait")
-          stream.rollForward({
-            ...forward,
-            ...(step === "query_wrong_target" ? { blockNo: 11 } : {}),
-            ...(step === "query_old"
-              ? {
-                  tip: {
-                    point: { slot: 6000, hash: hash("44") },
-                    blockNo: 5000,
-                  },
-                }
-              : {}),
-            ...(step === "query_bad_tip"
-              ? { tip: { ...tip, blockNo: 9 } }
-              : {}),
-          });
-        if (step === "query_exit") later(100, () => controls.exit(23));
-        if (step === "query_extra")
-          later(50, () =>
-            stream.rollForward({
-              ...forward,
-              point: { slot: 102, hash: hash("cc") },
-              prevHash: hash("bb"),
-              blockNo: 11,
-            }),
-          );
-        if (step === "query_fail")
-          later(100, () => stream.fail("node_connection_lost", "fake fault"));
-        return { intersection, tip };
-      }
       switch (step) {
         case "runtime_failure":
           later(25, () =>

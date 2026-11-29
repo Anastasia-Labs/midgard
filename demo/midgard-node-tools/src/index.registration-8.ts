@@ -10,38 +10,8 @@ import {
 } from "midgard-node/commands/cli-runtime";
 import { parseEnvOverrides } from "midgard-node/e2e/env";
 
-import * as E2EProcessCleanupCommand from "./commands/e2e-process-cleanup.js";
 import * as E2EServiceCommand from "./commands/e2e-service.js";
 import { program } from "./index.registration.js";
-
-program
-  .command("e2e-clean-owned-process-group")
-  .description(
-    "Fail-closed cleanup of a detached e2e process group after validating its durable /proc ownership record",
-  )
-  .requiredOption("--record <path>", "Owned process-group record path")
-  .requiredOption(
-    "--run-token-env <name>",
-    "Environment variable containing the private run token",
-  )
-  .action(
-    async (options: {
-      readonly record: string;
-      readonly runTokenEnv: string;
-    }) => {
-      try {
-        const result =
-          await E2EProcessCleanupCommand.cleanupOwnedProcessGroupFromEnv({
-            recordPath: options.record,
-            runTokenEnv: options.runTokenEnv,
-          });
-        writeJson(result);
-        if (!result.success) process.exitCode = 1;
-      } catch (error) {
-        failCli("e2e-clean-owned-process-group", error);
-      }
-    },
-  );
 
 program
   .command("e2e-start-service")

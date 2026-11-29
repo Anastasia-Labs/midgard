@@ -1,5 +1,3 @@
-import "node:fs/promises";
-import "node:path";
 import "midgard-node/commands/command-utils";
 import "midgard-node/sleep";
 import "../stress-open-loop.js";

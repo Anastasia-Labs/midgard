@@ -70,7 +70,6 @@ export const GATES = {
     [
       "midgard-node-tools",
       [
-        "tests/process-ownership.test.ts",
         "tests/e2e-service-supervisor.test.ts",
       ],
     ],

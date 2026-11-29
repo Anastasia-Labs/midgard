@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { abortableSleep } from "./chaos-restore.js";
 import type { DeployContext } from "./deploy.js";
+import { alive } from "./lock.js";
 import type { HubOracleOneShot } from "./node-env.js";
 import { serviceSpecs, supervisorPaths } from "./services.js";
 import {
@@ -302,15 +303,6 @@ export const readSupervisorEvents =
       ? readFileSync(events, "utf8").split("\n").flatMap(parseJsonLine)
       : [];
   };
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /**
  * Probes every supervised service once. A dead supervisor reads as a service

@@ -250,15 +250,6 @@ export const parseOpenLoopCorpusLine = (
   };
 };
 
-export const parseOpenLoopCorpusNdjson = (
-  raw: string,
-): readonly OpenLoopCorpusRow[] =>
-  raw
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .map((line, index) => parseOpenLoopCorpusLine(line, index + 1));
-
 export type CorpusFundingUtxo = {
   readonly txHash: string;
   readonly outputIndex: number;

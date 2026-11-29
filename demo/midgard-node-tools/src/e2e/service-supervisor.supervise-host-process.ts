@@ -158,7 +158,6 @@ const runAttempt = async (
       at,
       cleanup,
     }),
-    ownership: spec.ownership,
   });
   const classification: ServiceErrorClassification =
     attemptResult.outputTermination !== null

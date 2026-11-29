@@ -1,9 +1,3 @@
-import "node:child_process";
-import "node:fs/promises";
-import "node:os";
-import "node:path";
-import "node:util";
-import "node:worker_threads";
 import "midgard-node/commands/command-utils";
 import "midgard-node/fibers/resolve-worker-entry";
 import "../../package.json" with { type: "json" };

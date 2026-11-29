@@ -1,4 +1,3 @@
-import "node:path";
 import "midgard-node/commands/command-utils";
 import "./config-artifact.js";
 import "./constants.js";

@@ -1,5 +1,3 @@
-import "node:fs/promises";
-import "node:path";
 import "@effect/sql";
 import "effect";
 import "../e2e/runner.js";

@@ -1,10 +1,16 @@
-export {
-  openWatcherNativeExactPointQuery,
-  readWatcherNativeExactPointQuery,
-  startWatcherNativeChainSync,
-  type WatcherNativeExactPointQueryReceipt,
-} from "./native-chain-sync.open-watcher-native-exact-point-query.js";
-export {
-  startWatcherNativeChainSyncWithRetry,
-  watcherNativeChainSyncStartupTimeoutMs,
-} from "./native-chain-sync.start-watcher-native-chain-sync-with-retry.js";
+import {
+  type NativeStreamInput,
+  type WatcherNativeChainSyncRuntime,
+} from "./native-chain-sync.exact-record.js";
+import { startNativeSupervisor } from "./native-chain-sync.start-native-supervisor.js";
+
+export const startWatcherNativeChainSync = async (
+  input: NativeStreamInput,
+): Promise<WatcherNativeChainSyncRuntime> => {
+  const { intersection, ...rest } = input;
+  return await startNativeSupervisor({
+    ...rest,
+    intersections: [intersection],
+    operation: Object.freeze({ kind: "stream" }),
+  });
+};
