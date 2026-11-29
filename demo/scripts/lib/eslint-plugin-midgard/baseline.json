@@ -619,11 +619,7 @@
       ]
     },
     "midgard-node/src/commands/reconcile.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/fibers/merge.ts, midgard-node/src/workers/commit-block-header.ts import the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when those modules are narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node/src/fibers/merge.ts": {
-      "reason": "Evaluation-order preamble: midgard-node/src/transactions/state-queue/merge-to-confirmed-state.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
+      "reason": "Evaluation-order preamble: midgard-node/src/workers/commit-block-header.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
       "sites": ["import \"@al-ft/midgard-sdk\";"]
     },
     "midgard-node/src/index.ts": {

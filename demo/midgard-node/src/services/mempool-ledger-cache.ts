@@ -1,5 +1,3 @@
-import "@effect/sql";
-import "effect";
 import "../database/index.js";
 import "./globals.js";
 import "./mempool-ledger-cache.mempool-ledger-cache-service.js";

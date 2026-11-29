@@ -3,8 +3,6 @@
 import "@al-ft/midgard-core/error-format";
 import "@al-ft/midgard-core/hex";
 import "@al-ft/midgard-sdk";
-import "commander";
-import "effect";
 import "../package.json" with { type: "json" };
 import "./commands/address-from-seed.js";
 import "./commands/audit-blocks-immutable.js";

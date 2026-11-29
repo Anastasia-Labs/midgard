@@ -1,5 +1,3 @@
-import "@effect/sql";
-import "effect";
 import "../database/addressHistory.js";
 import "../database/mempoolTxDeltas.js";
 import "../database/utils/common.js";

@@ -4,7 +4,6 @@ import "@al-ft/midgard-sdk";
 import "effect";
 import "../artifact-schema.js";
 import "../database/index.js";
-import "../fibers/merge.js";
 import "../phas-membership.js";
 import "../services/index.js";
 import "../transactions/phas-membership-registration.js";

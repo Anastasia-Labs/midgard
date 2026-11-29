@@ -58,19 +58,6 @@ export const repeatScheduledWithCauseLogging = <R>(
     );
   });
 
-export const withAdmissionLeaseRecovery = <A, E, R, E2, R2>(
-  effect: Effect.Effect<A, E, R>,
-  releaseForRetry: Effect.Effect<void, E2, R2>,
-): Effect.Effect<A, E, R | R2> =>
-  effect.pipe(
-    Effect.catchAllCause((cause) =>
-      releaseForRetry.pipe(
-        Effect.catchAllCause(Effect.logWarning),
-        Effect.zipRight(Effect.failCause(cause)),
-      ),
-    ),
-  );
-
 /**
  * Normalizes one queued payload into either a validated queue entry or an
  * immediate rejection describing malformed binary fields.

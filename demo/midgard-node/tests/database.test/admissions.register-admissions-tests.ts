@@ -47,7 +47,6 @@ import {
   readAdmissionBacklogSize,
   refreshAdmissionBacklogGauge,
 } from "../../src/fibers/admission-backlog-gauge.js";
-import { withAdmissionLeaseRecovery } from "../../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
 import { requestTxQueueProcessorWakeup } from "../../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import {
   COMMIT_REJECT_CODE_SPENDS_REJECTED_OUTPUT,
@@ -66,7 +65,6 @@ import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.memp
 import {
   ValidationPool,
   type ValidationPoolService,
-  ValidationWorkerError,
 } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
 import { breakDownTx, ProcessedTx } from "../../src/utils.js";
@@ -2263,7 +2261,7 @@ export const registerAdmissionsTests = () => {
     );
 
     it.effect(
-      "releases a validation lease after a worker infrastructure crash",
+      "returns a released validation lease to the queue for a retry claim",
       () =>
         isolatedDb(
           Effect.gen(function* () {
@@ -2280,22 +2278,12 @@ export const registerAdmissionsTests = () => {
               leaseOwner,
               leaseDurationMs: 30_000,
             });
-            const exit = yield* Effect.exit(
-              withAdmissionLeaseRecovery(
-                Effect.die(
-                  new ValidationWorkerError({
-                    message: "worker crashed during UPLC evaluation",
-                  }),
-                ),
-                TxAdmissionsDB.releaseForRetry({
-                  txIds: claimed.map((entry) => entry.tx_id),
-                  leaseOwner,
-                  baseDelayMs: 0,
-                  maxDelayMs: 0,
-                }),
-              ),
-            );
-            expect(exit._tag).toBe("Failure");
+            yield* TxAdmissionsDB.releaseForRetry({
+              txIds: claimed.map((entry) => entry.tx_id),
+              leaseOwner,
+              baseDelayMs: 0,
+              maxDelayMs: 0,
+            });
             const recovered = yield* TxAdmissionsDB.getByTxId(txId);
             expect(recovered?.status).toBe(TxAdmissionsDB.Status.Queued);
             expect(recovered?.lease_owner).toBeNull();

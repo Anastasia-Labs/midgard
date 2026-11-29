@@ -1,5 +1,3 @@
-import "@effect/sql";
-import "effect";
 import "../database/txAdmissions.js";
 import "./database.js";
 import "./admission-writer.validate-options.js";
