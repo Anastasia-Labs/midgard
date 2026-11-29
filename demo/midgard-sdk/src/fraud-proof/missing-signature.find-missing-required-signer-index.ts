@@ -105,20 +105,6 @@ export const findMissingRequiredSignerIndex = ({
   return index === -1 ? null : index;
 };
 
-/**
- * The adjudicated violation predicate over authenticated evidence: some
- * required signer of the committed transaction has no witness whose key
- * hashes to it.
- */
-export const nativeTxHasMissingSignatureViolation = ({
-  requiredSignerHashes,
-  addrTxWits,
-}: {
-  readonly requiredSignerHashes: readonly string[];
-  readonly addrTxWits: readonly MidgardAddressWitnessData[];
-}): boolean =>
-  findMissingRequiredSignerIndex({ requiredSignerHashes, addrTxWits }) !== null;
-
 // ## Step 01 — bind the bad transaction and anchor its witness-set hash
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so

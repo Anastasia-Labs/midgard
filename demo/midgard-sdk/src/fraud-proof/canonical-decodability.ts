@@ -28,14 +28,6 @@
  * and are recomputed on both sides.
  */
 
-import "@al-ft/midgard-core/lucid-data";
-import "@lucid-evolution/lucid";
-import "../common.js";
-import "../native-tx-field-access.js";
-import "./native.js";
-import "./canonical-decodability.walk-midgard-envelope-items.js";
-import "./canonical-decodability.canonical-decodability-evidence-from-committed-field.js";
-import "./canonical-decodability.advance-canonical-decodability-walk.js";
 export {
   advanceCanonicalDecodabilityWalk,
   type CanonicalDecodabilityWalkTransition,

@@ -24,16 +24,11 @@ import {
 import { CompletedFraudWitnessSchema } from "../state-queue.js";
 import { WithdrawalOrderDatum } from "../user-events/withdrawal.js";
 import {
-  type CommittedWithdrawalSourceProof,
-  type FabricatedWithdrawalChallengedHeaderHash,
   FabricatedWithdrawalChallengedHeaderHashSchema,
   FabricatedWithdrawalEvidenceVerdict,
   FabricatedWithdrawalFault,
   FabricatedWithdrawalFaultSchema,
-  FabricatedWithdrawalStep01DatumSchema,
-  FabricatedWithdrawalStep02DatumSchema,
   FabricatedWithdrawalStep02State,
-  FabricatedWithdrawalStep03DatumSchema,
   FabricatedWithdrawalStep03State,
 } from "./fabricated-withdrawal.fabricated-withdrawal-fault-schema.js";
 import {
@@ -98,37 +93,6 @@ export const FabricatedWithdrawalStep04SpendRedeemer =
   asDataType<FabricatedWithdrawalStep04SpendRedeemer>(
     FabricatedWithdrawalStep04SpendRedeemerSchema,
   );
-
-// ## Step resolver
-
-export const FABRICATED_WITHDRAWAL_STEP_NAMES = [
-  "step_01",
-  "step_02",
-  "step_03",
-  "step_04",
-] as const;
-
-export type FabricatedWithdrawalStepName =
-  (typeof FABRICATED_WITHDRAWAL_STEP_NAMES)[number];
-
-/**
- * Explicit, exhaustive step-datum resolver. There is no fallback branch: adding a
- * step without adding its schema fails to compile.
- */
-export const fabricatedWithdrawalStepDatumSchema = (
-  step: FabricatedWithdrawalStepName,
-) => {
-  switch (step) {
-    case "step_01":
-      return FabricatedWithdrawalStep01DatumSchema;
-    case "step_02":
-      return FabricatedWithdrawalStep02DatumSchema;
-    case "step_03":
-      return FabricatedWithdrawalStep03DatumSchema;
-    case "step_04":
-      return FabricatedWithdrawalStep04DatumSchema;
-  }
-};
 
 // ## Commitments
 //
@@ -245,39 +209,6 @@ export const withdrawalEventNonce = (
   hashHexWithBlake2b(committedWithdrawalKeyBytes(withdrawalId), 32);
 
 // ## Handoffs
-
-/**
- * The step-01 → step-02 handoff, derived from the authenticated header facts and
- * the committed leaf the membership witness opens. Twin of the step-01 validator's
- * `expected_output_state`.
- */
-export const fabricatedWithdrawalStep02State = ({
-  stateQueuePolicy,
-  challengedHeaderHash,
-  headerStartTime,
-  headerEndTime,
-  headerBlockTime,
-  committedWithdrawal,
-}: {
-  readonly stateQueuePolicy: string;
-  readonly challengedHeaderHash: FabricatedWithdrawalChallengedHeaderHash;
-  readonly headerStartTime: bigint;
-  readonly headerEndTime: bigint;
-  readonly headerBlockTime: bigint;
-  readonly committedWithdrawal: CommittedWithdrawalSourceProof;
-}): Effect.Effect<FabricatedWithdrawalStep02State, HashingError> =>
-  Effect.map(
-    withdrawalContentCommitment(committedWithdrawal.value),
-    (committed_withdrawal_content_hash) => ({
-      state_queue_policy: stateQueuePolicy,
-      challenged_header_hash: challengedHeaderHash,
-      header_start_time: headerStartTime,
-      header_end_time: headerEndTime,
-      header_block_time: headerBlockTime,
-      committed_withdrawal_id: committedWithdrawal.key,
-      committed_withdrawal_content_hash,
-    }),
-  );
 
 /** The step-02 → step-03 handoff: the same facts plus the authenticated verdict. */
 export const fabricatedWithdrawalStep03State = (

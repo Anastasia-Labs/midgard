@@ -30,7 +30,6 @@ import {
   TransitionTraceMembershipProofSchema,
   WithdrawalSourceMembershipProofSchema,
 } from "../transition-trace.js";
-import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "./catalogue.js";
 import {
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
@@ -38,16 +37,6 @@ import {
 
 export const WITHDRAWAL_MISTAG_VIOLATION_ID = "withdrawal-mistag" as const;
 export const WITHDRAWAL_MISTAG_MAXIMUM_ASSET_COUNT = 100;
-export const withdrawalMistagThreadTokenAssetName = (
-  challengedHeaderHash: string,
-): string => {
-  if (!/^[0-9a-f]{56}$/u.test(challengedHeaderHash)) {
-    throw new Error(
-      "withdrawal-mistag header hash must be 28-byte lowercase hex",
-    );
-  }
-  return `${FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.withdrawalMistag}${challengedHeaderHash}`;
-};
 
 export const WithdrawalMistagStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),

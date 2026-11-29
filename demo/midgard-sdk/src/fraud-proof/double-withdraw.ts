@@ -62,16 +62,6 @@ export type DoubleWithdrawChallengedHeaderHash = Data.Static<
   typeof DoubleWithdrawChallengedHeaderHashSchema
 >;
 
-/**
- * A double-withdraw computation-thread token's asset name under a given
- * (deployment-chosen) category id: the id followed by the challenged header
- * hash. The id is a parameter — this family has no registered production id.
- */
-export const doubleWithdrawThreadTokenAssetName = (
-  categoryId: string,
-  challengedHeaderHash: DoubleWithdrawChallengedHeaderHash,
-): string => `${categoryId}${challengedHeaderHash}`;
-
 // ## Membership witness
 
 /**

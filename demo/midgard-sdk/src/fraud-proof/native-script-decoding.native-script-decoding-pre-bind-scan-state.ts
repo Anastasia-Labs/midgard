@@ -8,13 +8,8 @@ import {
   NATIVE_SCRIPT_DECODING_CLASS_PENDING,
   NATIVE_SCRIPT_DECODING_LANGUAGE_UNBOUND,
   NativeScriptDecodingScanThreadState,
-  NativeScriptDecodingStep01DatumSchema,
-  NativeScriptDecodingStep02DatumSchema,
-  NativeScriptDecodingStep03AdvanceOrCloseDatum,
   NativeScriptDecodingStep03AdvanceOrCloseSpendRedeemerSchema,
-  NativeScriptDecodingStep03BindDescriptorDatum,
   NativeScriptDecodingStep03DatumSchema,
-  NativeScriptDecodingStep03OpenSubjectDatum,
 } from "./native-script-decoding.native-script-decoding-scan-thread-state-schema.js";
 
 export type NativeScriptDecodingStep03AdvanceOrCloseSpendRedeemer = Data.Static<
@@ -67,43 +62,6 @@ export const NativeScriptDecodingStep04SpendRedeemer =
   asDataType<NativeScriptDecodingStep04SpendRedeemer>(
     NativeScriptDecodingStep04SpendRedeemerSchema,
   );
-
-// ## Step resolver
-
-export const NATIVE_SCRIPT_DECODING_STEP_NAMES = [
-  "step_01",
-  "step_02",
-  "step_03_open_subject",
-  "step_03_bind_descriptor",
-  "step_03_advance_or_close",
-  "step_04",
-] as const;
-
-export type NativeScriptDecodingStepName =
-  (typeof NATIVE_SCRIPT_DECODING_STEP_NAMES)[number];
-
-/**
- * Explicit, exhaustive step-datum resolver. There is no fallback branch:
- * adding a step without adding its schema fails to compile.
- */
-export const nativeScriptDecodingStepDatumSchema = (
-  step: NativeScriptDecodingStepName,
-) => {
-  switch (step) {
-    case "step_01":
-      return NativeScriptDecodingStep01DatumSchema;
-    case "step_02":
-      return NativeScriptDecodingStep02DatumSchema;
-    case "step_03_open_subject":
-      return NativeScriptDecodingStep03OpenSubjectDatum;
-    case "step_03_bind_descriptor":
-      return NativeScriptDecodingStep03BindDescriptorDatum;
-    case "step_03_advance_or_close":
-      return NativeScriptDecodingStep03AdvanceOrCloseDatum;
-    case "step_04":
-      return NativeScriptDecodingStep04DatumSchema;
-  }
-};
 
 // ## Handoffs (twins of the split engine state constructors)
 

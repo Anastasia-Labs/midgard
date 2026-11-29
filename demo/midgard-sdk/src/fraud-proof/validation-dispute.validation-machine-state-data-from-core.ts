@@ -245,14 +245,6 @@ export const validationTraceProofDataFromCore = (
   siblings: proof.siblings.map(bytesHex),
 });
 
-export const validationTraceProofCoreFromData = (
-  proof: ValidationTraceProof,
-): MidgardValidationTraceProof => ({
-  stateIndex: safeNumber(proof.state_index, "proof.state_index"),
-  stateHash: Buffer.from(proof.state_hash, "hex"),
-  siblings: proof.siblings.map((sibling) => Buffer.from(sibling, "hex")),
-});
-
 export const validationMachineStateDataFromCore = (
   state: MidgardValidationMachineState,
 ): ValidationMachineState => ({

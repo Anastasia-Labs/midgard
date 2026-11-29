@@ -7,8 +7,6 @@ import {
   type DeriveStateQueueCorrectionTransitionInput,
   parseStateQueueAuthenticatedTransition,
   parseStateQueueCorrectionTransition,
-  withStateQueueAuthenticatedTransitionFinalityDepth,
-  withStateQueueCorrectionTransitionFinalityDepth,
 } from "../src/index.js";
 import {
   common,
@@ -183,21 +181,6 @@ describe("state-queue correction transition V1", () => {
         completedAuthority: true,
       }),
     ).toBeNull();
-    const advanced = withStateQueueCorrectionTransitionFinalityDepth(
-      transition,
-      "2161",
-    );
-    expect(advanced?.finalityDepth).toBe("2161");
-    expect(advanced?.transitionDigest).not.toBe(transition?.transitionDigest);
-    expect(
-      withStateQueueCorrectionTransitionFinalityDepth(advanced, "2160"),
-    ).toBeNull();
-    expect(
-      withStateQueueCorrectionTransitionFinalityDepth(
-        { ...advanced, authority: true },
-        "2162",
-      ),
-    ).toBeNull();
   });
 
   it("strictly parses shared removal provenance and rejects forged-but-rehashed semantics", () => {
@@ -278,16 +261,6 @@ describe("state-queue correction transition V1", () => {
           ].reverse(),
         }),
       ),
-    ).toBeNull();
-    const advanced = withStateQueueAuthenticatedTransitionFinalityDepth(
-      observation,
-      "2161",
-    );
-    expect(advanced?.finalityDepth).toBe("2161");
-    expect(advanced?.correctionTransition?.finalityDepth).toBe("2161");
-    expect(parseStateQueueAuthenticatedTransition(advanced)).toEqual(advanced);
-    expect(
-      withStateQueueAuthenticatedTransitionFinalityDepth(advanced, "2160"),
     ).toBeNull();
 
     const descendant = h28(0x22);

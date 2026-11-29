@@ -12,7 +12,6 @@ import {
   HashingError,
   InvalidUtxoError,
   LucidError,
-  makeReturn,
   MidgardValidators,
   type OutputReference,
   outputReferenceFromUTxO,
@@ -300,12 +299,3 @@ export const unsignedTxOrderTxProgram = (
   buildUnsignedTxOrderTxWithMetadataProgram(lucid, contracts, config).pipe(
     Effect.map(({ tx }) => tx),
   );
-
-export const unsignedTxOrderTx = (
-  lucid: LucidEvolution,
-  contracts: TxOrderContracts,
-  txOrderParams: SubmitTxOrderConfig,
-): Promise<TxSignBuilder> =>
-  makeReturn(
-    unsignedTxOrderTxProgram(lucid, contracts, txOrderParams),
-  ).unsafeRun();

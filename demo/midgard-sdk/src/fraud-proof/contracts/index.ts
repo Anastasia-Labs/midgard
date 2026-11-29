@@ -367,7 +367,6 @@ export {
   type UnusedScriptWitnessRoles,
   unusedScriptWitnessRoles,
 } from "./families/unused-script-witness.js";
-export { canonicalValidationTraceReferenceScripts } from "./families/validation-trace-dispute.canonical-references.js";
 export {
   buildValidationCaseContracts,
   buildValidationThreadExpiry,

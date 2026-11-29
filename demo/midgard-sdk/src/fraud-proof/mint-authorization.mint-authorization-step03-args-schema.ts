@@ -4,9 +4,6 @@ import { Data } from "@lucid-evolution/lucid";
 import { ProofSchema } from "../common.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  MintAuthorizationStep01DatumSchema,
-  MintAuthorizationStep02ThreadDatumSchema,
-  MintAuthorizationStep03DatumSchema,
   MintAuthorizationStep04StateSchema,
   MintAuthorizationStep05StateSchema,
 } from "./mint-authorization.mint-authorization-thread-token-asset-name.js";
@@ -304,43 +301,3 @@ export const MintAuthorizationWitnessScanSpendRedeemer =
   asDataType<MintAuthorizationWitnessScanSpendRedeemer>(
     MintAuthorizationWitnessScanSpendRedeemerSchema,
   );
-
-// ## Step resolver
-
-export const MINT_AUTHORIZATION_STEP_NAMES = [
-  "step_01",
-  "step_02",
-  "step_03",
-  "step_04",
-  "step_05",
-  "step_06",
-  "step_07",
-] as const;
-
-export type MintAuthorizationStepName =
-  (typeof MINT_AUTHORIZATION_STEP_NAMES)[number];
-
-/**
- * Explicit, exhaustive step-datum resolver. There is no fallback branch:
- * adding a step without adding its schema fails to compile.
- */
-export const mintAuthorizationStepDatumSchema = (
-  step: MintAuthorizationStepName,
-) => {
-  switch (step) {
-    case "step_01":
-      return MintAuthorizationStep01DatumSchema;
-    case "step_02":
-      return MintAuthorizationStep02ThreadDatumSchema;
-    case "step_03":
-      return MintAuthorizationStep03DatumSchema;
-    case "step_04":
-      return MintAuthorizationStep04DatumSchema;
-    case "step_05":
-      return MintAuthorizationStep05DatumSchema;
-    case "step_07":
-      return MintAuthorizationWitnessScanDatum;
-    case "step_06":
-      return MintAuthorizationEvaluateDatumSchema;
-  }
-};

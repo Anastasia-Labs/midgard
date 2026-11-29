@@ -13,7 +13,6 @@ import {
   ForcedLeafMembershipV1Schema,
   rootMembershipProofSchema,
 } from "../transition-trace.js";
-import { type ChallengedHeaderHash } from "./fabricated-deposit.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
   faultProofStepDatumSchema,
@@ -52,27 +51,6 @@ export const NATIVE_SCRIPT_DECODING_CLASS_PENDING = -1n;
 
 /** Sentinel for the descriptor fields before the bind step froze them. */
 export const NATIVE_SCRIPT_DECODING_LANGUAGE_UNBOUND = -2n;
-
-// ## Thread NFT asset name
-
-/**
- * A decoding-fault computation-thread token's asset name: the family's
- * deployed category id (4 bytes) followed by the challenged header hash.
- */
-export const nativeScriptDecodingThreadTokenAssetName = (
-  categoryId: string,
-  challengedHeaderHash: ChallengedHeaderHash,
-): string => {
-  if (!/^[0-9a-f]{8}$/u.test(categoryId)) {
-    throw new Error(
-      "native-script-decoding category id must be 4 bytes of lowercase hex",
-    );
-  }
-  if (!/^[0-9a-f]{56}$/u.test(challengedHeaderHash)) {
-    throw new Error("challenged header hash must be 28 bytes of lowercase hex");
-  }
-  return `${categoryId}${challengedHeaderHash}`;
-};
 
 // ## Thread states (twin of `engine.ak:111-152`)
 

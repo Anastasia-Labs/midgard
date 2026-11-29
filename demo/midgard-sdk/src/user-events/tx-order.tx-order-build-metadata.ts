@@ -11,5 +11,3 @@ export type TxOrderBuildMetadata = {
   readonly validTo: number;
   readonly inclusionTime: number;
 };
-
-export const DEFAULT_TX_ORDER_LOVELACE = 3_000_000n;

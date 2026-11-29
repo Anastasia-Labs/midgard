@@ -14,27 +14,6 @@
  * `./exact-fee.ts`.
  */
 
-import "@lucid-evolution/lucid";
-import "effect";
-import "../active-operators.js";
-import "../common.js";
-import "../linked-list.js";
-import "../registered-operators.js";
-import "../retired-operators.js";
-import "../scheduler.js";
-import "../scheduler-refresh.js";
-import "../tx-completion.js";
-import "../tx-context-redeemer.js";
-import "./directory.js";
-import "./exact-fee.js";
-import "./layout.js";
-import "./output-selectors.js";
-import "./exit.complete-in-two-passes.js";
-import "./exit.derive-retire-scheduler-sync-layout.js";
-import "./exit.derive-retire-layout.js";
-import "./exit.build-retire-operator-tx.js";
-import "./exit.derive-retire-operator-witnesses.js";
-import "./exit.build-slash-duplicate-operator-tx.js";
 export {
   buildRetireOperatorTx,
   buildUnsignedRetireOperatorTxProgram,

@@ -12,7 +12,6 @@ import {
   type DoubleWithdrawStep02State,
   DoubleWithdrawStep02State as DoubleWithdrawStep02StateSchema,
   doubleWithdrawStep02State,
-  doubleWithdrawThreadTokenAssetName,
   isDoubleWithdrawFault,
   isPayableWithdrawalLeaf,
 } from "../src/fraud-proof/double-withdraw.js";
@@ -102,12 +101,6 @@ describe("double-withdraw v1 codec twin", () => {
     const canonical = committedWithdrawalValueBytes(PAYABLE_INFO);
     expect(canonical).toMatch(/^d8799f/u);
     expect(canonical).not.toBe("");
-  });
-
-  it("keeps the unregistered category id caller-supplied", () => {
-    expect(doubleWithdrawThreadTokenAssetName("a1b2c3d4", HEADER_HASH)).toBe(
-      `a1b2c3d4${HEADER_HASH}`,
-    );
   });
 });
 

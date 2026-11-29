@@ -195,11 +195,6 @@ export const fetchSortedStateQueueUTxOs = (
   config: StateQueueFetchConfig,
 ) => makeReturn(fetchSortedStateQueueUTxOsProgram(lucid, config)).unsafeRun();
 
-export const fetchUnsortedStateQueueUTxOs = (
-  lucid: LucidEvolution,
-  config: StateQueueFetchConfig,
-) => makeReturn(fetchUnsortedStateQueueUTxOsProgram(lucid, config)).unsafeRun();
-
 export const fetchConfirmedStateAndItsLinkProgram = (
   lucid: LucidEvolution,
   config: StateQueueFetchConfig,
@@ -242,20 +237,6 @@ export const fetchConfirmedStateAndItsLinkProgram = (
       );
     }
   });
-
-/**
- * Attempts fetching the confirmed state, i.e. the root node of the state queue
- * linked list, along with its link (i.e. first non-root node in the list).
- *
- * @param lucid - The `LucidEvolution` API object.
- * @param config - Configuration values required to know where to look for which NFT.
- * @returns {UTxO} - The authentic UTxO which is the root node.
- */
-export const fetchConfirmedStateAndItsLink = (
-  lucid: LucidEvolution,
-  config: StateQueueFetchConfig,
-) =>
-  makeReturn(fetchConfirmedStateAndItsLinkProgram(lucid, config)).unsafeRun();
 
 export const fetchLatestCommittedBlockProgram = (
   lucid: LucidEvolution,

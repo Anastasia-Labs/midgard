@@ -128,13 +128,6 @@ export const serialiseData = (value) => {
 
 export const toHex = (value) => Buffer.from(value).toString("hex");
 
-export const fromHex = (value) => {
-  if (!/^(?:[0-9a-f]{2})*$/u.test(value)) {
-    throw new Error(`not lowercase even-length hex: ${value}`);
-  }
-  return Uint8Array.from(Buffer.from(value, "hex"));
-};
-
 export const concatBytes = (...parts) =>
   Uint8Array.from(Buffer.concat(parts.map((part) => Buffer.from(part))));
 

@@ -39,17 +39,6 @@
  * silently produce redeemers the validators reject.
  */
 
-import "@al-ft/midgard-core/lucid-data";
-import "@lucid-evolution/lucid";
-import "@noble/hashes/blake2.js";
-import "../common.js";
-import "../ledger-state.js";
-import "../transition-trace.js";
-import "./field-opening.js";
-import "./native.js";
-import "./missing-signature.find-missing-required-signer-index.js";
-import "./missing-signature.missing-signature-field-walk-checkpoint.js";
-import "./missing-signature.missing-signature-forced-signer-datum.js";
 export {
   findMissingRequiredSignerIndex,
   MISSING_SIGNATURE_VIOLATION_ID,
@@ -80,7 +69,6 @@ export {
   MissingSignatureStep04StateSchema,
   missingSignatureThreadTokenAssetName,
   missingSignatureVkeyHash,
-  nativeTxHasMissingSignatureViolation,
 } from "./missing-signature.find-missing-required-signer-index.js";
 export {
   MISSING_SIGNATURE_ADDRESS_WITNESS_STRIDE,
