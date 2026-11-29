@@ -1,5 +1,4 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
-import { type MidgardValue } from "@al-ft/midgard-core/codec";
 
 import { LedgerColumns } from "../ledger.js";
 import { type RejectSubject } from "../reject-subject.js";
@@ -53,17 +52,17 @@ export type ValueAndMintRejection = {
  * `valueAndMint` consensus phase: the rules are stateless, but reaching them
  * earlier would name a rejection the machine never reaches.
  *
- * `spentValues` holds the resolved value of every spend input by its out-ref
- * key; the schedule is the one input resolution walked, ordered by
+ * `spent` holds every resolved spend input in schedule order; the schedule
+ * is the one input resolution walked, ordered by
  * `orderMidgardInputResolutionSchedule`, the same function the trace builder
  * orders its schedule with.
  */
 export const checkValueAndMint = (input: {
   readonly candidate: PhaseAValidatedTx;
   readonly schedule: ResolvedCandidateInputs["schedule"];
-  readonly spentValues: ReadonlyMap<string, MidgardValue>;
+  readonly spent: ResolvedCandidateInputs["spent"];
 }): ValueAndMintRejection | null => {
-  const { candidate, schedule, spentValues } = input;
+  const { candidate, schedule, spent } = input;
   const limit = MIDGARD_CONSENSUS_LIMITS.maxDistinctAssetCount;
   let entries = 0;
   /** True when one more asset entry would cross the bound; counts it otherwise. */
@@ -75,15 +74,11 @@ export const checkValueAndMint = (input: {
   const crossingDetail = (where: string): string =>
     `${where} is an asset entry after ${limit.toString()} have been folded`;
 
+  let spendCursor = 0;
   for (let index = 0; index < schedule.length; index += 1) {
-    const node = schedule[index]!;
-    if (node.sourceKind !== "spend") continue;
-    const value = spentValues.get(node.item);
-    if (value === undefined) {
-      throw new Error(
-        `phase B value walk: spend input ${node.item} has no resolved value`,
-      );
-    }
+    if (schedule[index]!.sourceKind !== "spend") continue;
+    const { value } = spent[spendCursor]!.output;
+    spendCursor += 1;
     const assetCount = midgardValueAssets(value).length;
     for (let assetIndex = 0; assetIndex < assetCount; assetIndex += 1) {
       if (crosses()) {
@@ -149,7 +144,7 @@ export const checkValueAndMint = (input: {
   }
 
   const delta = valuePreservationDelta(
-    sumMidgardValues([...spentValues.values()]),
+    sumMidgardValues(spent.map(({ output }) => output.value)),
     candidate.ledgerTx.fee,
     candidate.derived.mintDelta,
     candidate.derived.outputSum,

@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -38,7 +39,7 @@ export const MISSING_REDEEMER_FAULT_PROOF_TITLES = {
 /** Each spending role bound once to its deployment member, in deployment step
  * order. Off-chain code reads named roles through `missingRedeemerRoles`, so a
  * manifest-restored chain carries them. */
-const MISSING_REDEEMER_ROLE_MEMBERS = [
+export const MISSING_REDEEMER_ROLE_MEMBERS = [
   ["step01", "fraudProofMissingRedeemer"],
   ["bindEvent", "fraudProofMissingRedeemerBindEvent"],
   ["bindPreState", "fraudProofMissingRedeemerBindPreState"],
@@ -89,23 +90,6 @@ export type MissingRedeemerRole =
 export const MISSING_REDEEMER_ROLE_ORDER: readonly MissingRedeemerRole[] =
   Object.freeze(MISSING_REDEEMER_ROLE_MEMBERS.map(([role]) => role));
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `missingRedeemer` family. */
-export const checkMissingRedeemerRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== MISSING_REDEEMER_ROLE_MEMBERS.length)
-    throw new Error(
-      `missing-redeemer has ${MISSING_REDEEMER_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  MISSING_REDEEMER_ROLE_MEMBERS.forEach(([role, member], index) => {
-    if (steps[index] !== member)
-      throw new Error(
-        `missing-redeemer role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-      );
-  });
-};
-
 export type MissingRedeemerChain = FraudProofChain;
 
 export type MissingRedeemerRoles = Readonly<
@@ -116,7 +100,11 @@ export type MissingRedeemerRoles = Readonly<
 export const missingRedeemerRoles = (
   chain: FraudProofChain,
 ): MissingRedeemerRoles => {
-  checkMissingRedeemerRoleOrder(deploymentFamilyStepNames("missingRedeemer"));
+  checkFamilyRoleOrder(
+    "missing-redeemer",
+    MISSING_REDEEMER_ROLE_MEMBERS,
+    deploymentFamilyStepNames("missingRedeemer"),
+  );
   if (chain.steps.length !== MISSING_REDEEMER_ROLE_ORDER.length)
     throw new Error(
       `missing-redeemer chain has ${chain.steps.length} steps; expected ${MISSING_REDEEMER_ROLE_ORDER.length}`,

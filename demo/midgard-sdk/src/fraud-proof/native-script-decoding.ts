@@ -52,7 +52,6 @@ export {
   NativeScriptDecodingScanThreadStateSchema,
   NativeScriptDecodingStep01Args,
   NativeScriptDecodingStep01ArgsSchema,
-  NativeScriptDecodingStep01DatumSchema,
   NativeScriptDecodingStep01SpendRedeemer,
   NativeScriptDecodingStep01SpendRedeemerSchema,
   NativeScriptDecodingStep02Args,

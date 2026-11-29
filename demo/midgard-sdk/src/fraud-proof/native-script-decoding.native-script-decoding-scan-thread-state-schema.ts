@@ -109,10 +109,6 @@ export const NativeScriptDecodingScanThreadState =
 
 // ## Step 01 — bind the verdict subject
 
-export const NativeScriptDecodingStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-
 /**
  * Twin of `step_01.Args`: `BindNormalTransaction` (direction A over a normal
  * leaf, bound through the counted `transactions_root`) is constructor 0,

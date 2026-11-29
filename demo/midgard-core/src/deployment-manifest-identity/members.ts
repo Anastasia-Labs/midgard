@@ -140,6 +140,25 @@ export const deploymentFamilyStepNames = (
     .sort((a, b) => a.index - b.index)
     .map((entry) => entry.contract);
 
+/** Refuses, by role name, a role whose member the given manifest step order
+ * places at another step of the `label` family. */
+export const checkFamilyRoleOrder = (
+  label: string,
+  members: readonly (readonly [string, DeploymentContract])[],
+  steps: readonly DeploymentContract[],
+): void => {
+  if (steps.length !== members.length)
+    throw new Error(
+      `${label} has ${members.length} roles; the manifest has ${steps.length} steps`,
+    );
+  members.forEach(([role, member], index) => {
+    if (steps[index] !== member)
+      throw new Error(
+        `${label} role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
+      );
+  });
+};
+
 /** The compiler title used by a member's SDK construction recipe. */
 export const deploymentValidatorTitle = <Contract extends DeploymentContract>(
   contract: Contract,

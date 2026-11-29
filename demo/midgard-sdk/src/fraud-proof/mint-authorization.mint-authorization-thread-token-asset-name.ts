@@ -107,10 +107,6 @@ export const MintAuthorizationStep05State =
 
 // ## Step 01 — bind the accepted committed transaction
 
-export const MintAuthorizationStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-
 /** Twin of `step_01.Args`. */
 export const MintAuthorizationStep01ArgsSchema = Data.Object({
   carriage: NativeTxInclusionCarriageSchema,

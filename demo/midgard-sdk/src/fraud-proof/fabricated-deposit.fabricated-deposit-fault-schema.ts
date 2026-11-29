@@ -3,16 +3,11 @@ import { Data } from "@lucid-evolution/lucid";
 
 import {
   H32Schema,
-  OutputReference,
   OutputReferenceSchema,
   POSIXTimeSchema,
   ValueSchema,
 } from "../common.js";
-import { DepositInfo } from "../ledger-state.js";
-import {
-  DepositSourceMembershipProofSchema,
-  type RootMembershipProof,
-} from "../transition-trace.js";
+import { DepositSourceMembershipProofSchema } from "../transition-trace.js";
 import {
   EventHistoryCommitmentSchema,
   EventHistoryPayloadSchema,
@@ -60,11 +55,6 @@ export const fabricatedDepositThreadTokenAssetName = (
 /** Membership witness for one `(DepositId, DepositInfo)` leaf of `deposits_root`. */
 export const CommittedDepositSourceProofSchema =
   DepositSourceMembershipProofSchema;
-
-export type CommittedDepositSourceProof = RootMembershipProof<
-  OutputReference,
-  DepositInfo
->;
 
 export const FabricatedDepositStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),

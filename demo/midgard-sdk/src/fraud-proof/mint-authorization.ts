@@ -67,7 +67,6 @@ export {
   MintAuthorizationMintScanState,
   MintAuthorizationMintScanStateSchema,
   MintAuthorizationStep01ArgsSchema,
-  MintAuthorizationStep01DatumSchema,
   MintAuthorizationStep01SpendRedeemer,
   MintAuthorizationStep01SpendRedeemerSchema,
   MintAuthorizationStep02ArgsSchema,

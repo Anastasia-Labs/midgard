@@ -104,7 +104,7 @@ const validatePlainCandidateAgainstState = (
   const valueAndMint = checkValueAndMint({
     candidate,
     schedule: resolvedInputs.schedule,
-    spentValues: resolvedInputs.spentValues,
+    spent: resolvedInputs.spent,
   });
   if (valueAndMint !== null) {
     return fail(

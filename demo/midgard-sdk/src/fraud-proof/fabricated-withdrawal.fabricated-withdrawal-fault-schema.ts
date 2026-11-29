@@ -3,16 +3,11 @@ import { Data } from "@lucid-evolution/lucid";
 
 import {
   H32Schema,
-  OutputReference,
   OutputReferenceSchema,
   POSIXTimeSchema,
   ValueSchema,
 } from "../common.js";
-import { WithdrawalInfo } from "../ledger-state.js";
-import {
-  type RootMembershipProof,
-  WithdrawalSourceMembershipProofSchema,
-} from "../transition-trace.js";
+import { WithdrawalSourceMembershipProofSchema } from "../transition-trace.js";
 import {
   EventHistoryCommitmentSchema,
   EventHistoryPayloadSchema,
@@ -70,11 +65,6 @@ export const fabricatedWithdrawalThreadTokenAssetName = (
  */
 export const CommittedWithdrawalSourceProofSchema =
   WithdrawalSourceMembershipProofSchema;
-
-export type CommittedWithdrawalSourceProof = RootMembershipProof<
-  OutputReference,
-  WithdrawalInfo
->;
 
 export const FabricatedWithdrawalStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),

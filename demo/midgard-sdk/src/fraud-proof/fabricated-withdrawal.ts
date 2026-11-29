@@ -46,7 +46,6 @@
  */
 
 export {
-  type CommittedWithdrawalSourceProof,
   CommittedWithdrawalSourceProofSchema,
   FABRICATED_WITHDRAWAL_FRAUD_CATEGORY_ID,
   FABRICATED_WITHDRAWAL_VIOLATION_ID,

@@ -20,7 +20,6 @@
 export {
   type ChallengedHeaderHash,
   ChallengedHeaderHashSchema,
-  type CommittedDepositSourceProof,
   CommittedDepositSourceProofSchema,
   FABRICATED_DEPOSIT_FRAUD_CATEGORY_ID,
   FABRICATED_DEPOSIT_VIOLATION_ID,
