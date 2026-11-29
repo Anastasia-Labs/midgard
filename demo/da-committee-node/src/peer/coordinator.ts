@@ -11,7 +11,6 @@ import {
   recordPeerFailure,
   recordPeerSuccess,
 } from "./poller.js";
-import { attestationPeersExcludingLocal } from "./targets.js";
 
 export type PeerSignatureCoordinatorDeps = {
   readonly deploymentFingerprint: string;
@@ -38,14 +37,10 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
   private readonly lastErrors = new Map<string, string>();
 
   constructor(deps: PeerSignatureCoordinatorDeps) {
-    const peers =
-      deps.localPeerId === undefined
-        ? deps.peers
-        : attestationPeersExcludingLocal(deps.peers, deps.localPeerId);
-    this.deps = { ...deps, peers };
+    this.deps = deps;
     this.poller = new PeerSignaturePoller({
       deploymentFingerprint: deps.deploymentFingerprint,
-      peers,
+      peers: deps.peers,
       ...(deps.localPeerId === undefined
         ? {}
         : { localPeerId: deps.localPeerId }),

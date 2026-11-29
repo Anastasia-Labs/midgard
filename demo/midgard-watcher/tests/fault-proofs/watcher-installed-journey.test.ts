@@ -17,7 +17,6 @@ import {
   coreToTxOutput,
   Data,
   generateEmulatorAccount,
-  type Provider,
   toUnit,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -55,31 +54,6 @@ type ProbeBody = {
   supervisor?: { journalIntegrity: string | null };
 };
 
-const transport = vi.hoisted(() => ({
-  provider: undefined as Provider | undefined,
-}));
-vi.mock("@al-ft/midgard-fault-proofs", async (loadOriginal) => {
-  const actual =
-    await loadOriginal<typeof import("@al-ft/midgard-fault-proofs")>();
-  return {
-    ...actual,
-    makeLucidForSubmit: async (
-      config: Parameters<typeof actual.makeLucidForSubmit>[0],
-    ) => {
-      if (
-        transport.provider === undefined ||
-        config.provider !== "Kupmios" ||
-        config.network !== "Preprod"
-      ) {
-        throw new Error(
-          "Watcher fixture received an unexpected provider configuration",
-        );
-      }
-      const { Lucid } = await import("@lucid-evolution/lucid");
-      return await Lucid(transport.provider, config.network);
-    },
-  };
-});
 // Real watcher/validators execute against Lucid; only chain transport is simulated.
 it("detects an invalid commitment, confirms correction, and classifies the honest successor as healthy", async () => {
   const directory = await mkdtemp("/var/tmp/watcher-installed-journey-");
@@ -287,7 +261,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     await chain.grow(native.watcherConfig.l1.finality.depth + 1);
     chain.start({ intervalMs: 20_000, blocksPerTick: 1 });
     const provider = deployment.emulator;
-    transport.provider = provider;
     // The follower provider's node queries and submissions reach the
     // emulator; the synthetic native transport only serves chain-sync.
     vi.spyOn(
@@ -806,7 +779,6 @@ it("detects an invalid commitment, confirms correction, and classifies the hones
     await watcher?.close();
     for (const close of cleanup.reverse()) await close();
     vi.restoreAllMocks();
-    transport.provider = undefined;
     vi.unstubAllEnvs();
     recorder.restore();
     if (succeeded) await rm(directory, { recursive: true, force: true });

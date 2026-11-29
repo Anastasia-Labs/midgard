@@ -971,8 +971,8 @@
   },
   {
     "file": "midgard-watcher/tests/fault-proofs/watcher-installed-journey.test.ts",
-    "max": 814,
-    "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
+    "max": 786,
+    "reason": "Test registration “detects an invalid commitment, confirms correction, and classifies the honest successor as healthy” (729 lines): one journey whose stages share suite-local fixtures, spies and cleanup. Dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-watcher/tests/runtime/config.strict-watcher-configuration.ts",

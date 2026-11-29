@@ -12,7 +12,6 @@ import {
   buildDaSignatureConflictEvidence,
   validateDaSignatureRecord,
 } from "./signatures.js";
-import { attestationPeersExcludingLocal } from "./targets.js";
 
 export type PeerSignaturePollerDeps = {
   readonly deploymentFingerprint: string;
@@ -36,13 +35,7 @@ export class PeerSignaturePoller {
   private readonly deps: PeerSignaturePollerDeps;
 
   constructor(deps: PeerSignaturePollerDeps) {
-    this.deps = {
-      ...deps,
-      peers:
-        deps.localPeerId === undefined
-          ? deps.peers
-          : attestationPeersExcludingLocal(deps.peers, deps.localPeerId),
-    };
+    this.deps = deps;
   }
 
   async pollPeerSignatures(headerHash: string): Promise<void> {
