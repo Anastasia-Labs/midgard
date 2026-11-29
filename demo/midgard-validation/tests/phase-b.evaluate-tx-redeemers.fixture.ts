@@ -141,7 +141,7 @@ export const makeEvaluateProgramDraft = (
   scriptFlat: Uint8Array,
   opts: {
     readonly requiredSignerItems?: readonly Uint8Array[];
-    readonly omitVkeyWitness?: boolean;
+    readonly omitVkeyWitness?: true;
     readonly spent?: readonly Buffer[];
   } = {},
 ) => {

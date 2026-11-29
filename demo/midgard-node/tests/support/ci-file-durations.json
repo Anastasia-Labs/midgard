@@ -207,7 +207,6 @@
     "tests/import-check.process.test.ts": 3.7,
     "tests/import-check.retries.test.ts": 14.1,
     "tests/import-check.saturation.test.ts": 12.4,
-    "tests/import-check.script-context.test.ts": 6.8,
     "tests/import-check.storage.test.ts": 157.8,
     "tests/initialization-emulator-family-scripts-publish.test.ts": 16.8,
     "tests/initialization-emulator.test.ts": 47,
