@@ -88,10 +88,8 @@
     "tests/fault-proofs/watcher-journal-integrity.test.ts": 2.8,
     "tests/funding/protocol-parameter-retry.test.ts": 0,
     "tests/funding/workflow-funding-profile-overlay.test.ts": 2.1,
-    "tests/indexers/attestation-timeout-observation.test.ts": 0.7,
     "tests/indexers/authenticated-state-queue-observation.test.ts": 1,
     "tests/indexers/state-queue-catchup-finality.test.ts": 2.2,
-    "tests/indexers/state-queue-snapshot-pinned-header.test.ts": 0.8,
     "tests/l1-follower/da-attestation-signatures.test.ts": 1.1,
     "tests/l1-follower/decision-driver-fork-sim.test.ts": 1.4,
     "tests/l1-follower/decision-driver-generations.test.ts": 2.9,
@@ -178,7 +176,6 @@
     "tests/storage/retained-da-transport-alert-subject.test.ts": 0.9,
     "tests/storage/retained-da-transport-bridge.test.ts": 3.4,
     "tests/storage/retained-da-transport-restart.test.ts": 3,
-    "tests/storage/retention-window.test.ts": 0.8,
     "tests/support/published-deposit-history.test.ts": 0.9,
     "tests/verification/rule-bundle-l1-slot-config.test.ts": 1.5,
     "tests/verification/rule-bundle.test.ts": 2.9

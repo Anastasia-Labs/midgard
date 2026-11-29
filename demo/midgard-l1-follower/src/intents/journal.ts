@@ -277,19 +277,6 @@ export const readIntentsByWorkflowIn = async (
     )
   ).map((row) => intentFromRow(dialect, row));
 
-/** The intents committing to one piece of content (an own block's header hash). */
-export const readIntentsByContentIn = async (
-  tx: SqlTx,
-  dialect: Dialect,
-  contentRef: Buffer,
-): Promise<Intent[]> =>
-  (
-    await tx.query(
-      `SELECT ${INTENT_COLUMNS} FROM l1_intents WHERE content_ref = ? ORDER BY tx_hash`,
-      [contentRef],
-    )
-  ).map((row) => intentFromRow(dialect, row));
-
 const eventFromRow = (row: SqlRow): IntentEvent => ({
   txHash: asBuffer(row.tx_hash),
   seq: asNumber(row.seq),

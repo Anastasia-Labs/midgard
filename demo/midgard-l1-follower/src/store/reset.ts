@@ -161,11 +161,6 @@ export const resetIn = async (
     await tx.query(
       "UPDATE l1_follower_tracked_set SET replaying = 1 WHERE id = 1",
     );
-  if (dialect.name === "postgres")
-    // Delivered on commit, like a rewind's.
-    await tx.query("SELECT pg_notify('l1_generation', ?)", [
-      String(nextGeneration),
-    ]);
   const rewound: Rewound | null =
     cursor === null || originHeight === null
       ? null
@@ -199,8 +194,8 @@ export const resetIn = async (
  *
  * Takes the writer lease first and refuses with `store_locked` while a
  * follower holds it. Raises the next generation above every generation the
- * store used and notifies `l1_generation`, so no view taken before the reset
- * validates by generation after it. Idempotent: a second reset deletes
+ * store used, so no view taken before the reset validates by generation
+ * after it. Idempotent: a second reset deletes
  * nothing and leaves the next generation as it was. D-x rows are deleted;
  * the external stores they version (MPF roots, Level nodes) are not touched.
  * Like a tracked-set reset, it marks the replay on the tracked-set record

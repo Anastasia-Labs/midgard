@@ -1,13 +1,8 @@
 import { createHash } from "node:crypto";
 import { isProxy } from "node:util/types";
 
-const LOWER_HEX_BYTES = /^(?:[0-9a-f]{2})+$/u;
-
 const sha256Utf8 = (value: string): string =>
   createHash("sha256").update(value, "utf8").digest("hex");
-
-const sha256Bytes = (value: Uint8Array): string =>
-  createHash("sha256").update(value).digest("hex");
 
 export type WatcherDurableStoreErrorCode = "invalid_field";
 
@@ -181,35 +176,3 @@ export const watcherSameCanonicalJson = (
     return false;
   }
 };
-
-export type WatcherDurablePayload = Readonly<{
-  cborHex: string;
-  sha256: string;
-}>;
-
-export const makeWatcherDurablePayload = (
-  cborHex: string,
-): WatcherDurablePayload => {
-  if (!LOWER_HEX_BYTES.test(cborHex)) {
-    fail("invalid_field", "$.cborHex");
-  }
-  return {
-    cborHex,
-    sha256: sha256Bytes(Buffer.from(cborHex, "hex")),
-  };
-};
-
-export type WatcherDaProofInput = Readonly<{
-  inputId: string;
-  kind: "da_payload" | "proof_input";
-  payload: WatcherDurablePayload;
-}>;
-
-export type WatcherReconstructedState = Readonly<{
-  blockHash: string;
-  chainPointId: string;
-  priorStateRoot: string;
-  postStateRoot: string;
-  inputIds: readonly string[];
-  state: WatcherDurablePayload;
-}>;

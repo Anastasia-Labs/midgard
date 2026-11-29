@@ -17,8 +17,7 @@ This package owns:
   witness set, datum and redeemer (no dependency on the N2C transport);
 - `rewind(target)`: one transaction that truncates every registered temporal
   (D-t) table, un-spends and deletes facts above the target (seed rows by
-  their seed point), bumps the generation, logs the rollback and notifies
-  `l1_generation`;
+  their seed point), bumps the generation and logs the rollback;
 - the temporal registry, which generates the rewind and prune SQL;
 - invariants INV1–INV6, checked at start and (scoped) inside every rewind;
 - views `(generation, point)` and their validity check;
@@ -234,9 +233,8 @@ transaction it:
   for any chain and are kept while referenced: the next `prune()`
   removes the `l1_scripts` rows no retained output references, and a role's
   own retention removes its class C rows;
-- raises the next generation above every generation the store used, and
-  notifies `l1_generation`, so no view taken before the reset validates by
-  generation after it;
+- raises the next generation above every generation the store used, so no
+  view taken before the reset validates by generation after it;
 - bumps the fencing epoch.
 
 It refuses while a follower holds the writer lease (stop the follower
@@ -378,11 +376,7 @@ between the check and the write; on SQLite the writer's `BEGIN IMMEDIATE`
 does). Intents bind to views too: `recordIntentIn` takes the planner's view
 (`builtAt`) and records a stale one with a `stale_at_write` event, and
 `decideSubmitIn` is a role's own send decision, taken with the view
-check in one transaction. Another process learns
-of rewinds, and of resets, with `listenForGenerations(pool, (generation) =>
-…, onConnectionLost?)`, which returns an async `stop()`. If Postgres drops
-the listening connection, listening has stopped: `onConnectionLost(error)` is
-told (never an uncaught `'error'`) and the caller listens again. Generations never repeat: `initialize`
+check in one transaction. Generations never repeat: `initialize`
 starts at the writer row's next generation (0 on a new store), and a reset
 raises it above every generation used before.
 

@@ -2,10 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { type BlockSummary, listenForGenerations } from "../src/index.js";
+import type { BlockSummary } from "../src/index.js";
 import { matching } from "./support/matchers.js";
 import { testDatabases } from "./support/postgres.js";
 import {
@@ -457,35 +456,4 @@ describe.each(adapters)("fact store ($name)", (adapter) => {
       await store.close();
     }
   });
-
-  if (adapter.name === "postgres")
-    it("notifies other processes of a committed rewind", async () => {
-      const { store, url } = await started(adapter);
-      const pool = new pg.Pool({ connectionString: url, max: 1 });
-      const seen: number[] = [];
-      const stop = await listenForGenerations(pool, (generation) =>
-        seen.push(generation),
-      );
-      try {
-        expect(await store.rewind(point(chain()[1]))).toMatchObject({
-          kind: "rewound",
-          generation: 1,
-        });
-        // A refused rewind rolls back and notifies nothing.
-        expect(
-          await store.rewind({ slot: 50, hash: fill(0xee) }),
-        ).toMatchObject({ kind: "intervention" });
-        expect(await store.rewind(point(chain()[0]))).toMatchObject({
-          kind: "rewound",
-          generation: 2,
-        });
-        for (let i = 0; i < 50 && seen.length < 2; i += 1)
-          await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(seen).toEqual([1, 2]);
-      } finally {
-        await stop();
-        await pool.end();
-        await store.close();
-      }
-    });
 });

@@ -6,7 +6,6 @@ import {
   parseWatcherStrictJsonValue,
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
-  watcherConfigDiagnostic,
 } from "../../src/runtime/config.js";
 import {
   PEER_A,
@@ -527,7 +526,7 @@ describe("strict watcher configuration", () => {
     rejected(() => parseWatcherConfigJson(text), "duplicate_field", "$");
   });
 
-  it("keeps secrets and rejected values out of all diagnostics", () => {
+  it("keeps secrets and rejected values out of the error", () => {
     const secret = "correct horse battery staple";
     const input = validConfig();
     Object.assign(input.proverWallet.keySource, { seed: secret });
@@ -535,19 +534,7 @@ describe("strict watcher configuration", () => {
       () => parseWatcherConfig(input),
       "inline_secret_forbidden",
     );
-    const diagnostic = watcherConfigDiagnostic(error);
 
     expect(error.message).not.toContain(secret);
-    expect(JSON.stringify(diagnostic)).not.toContain(secret);
-    expect(diagnostic).toEqual({
-      code: "inline_secret_forbidden",
-      path: "$.proverWallet.keySource",
-      message:
-        "Watcher configuration rejected: inline_secret_forbidden at $.proverWallet.keySource",
-    });
-
-    const foreign = watcherConfigDiagnostic(new Error(secret));
-    expect(JSON.stringify(foreign)).not.toContain(secret);
-    expect(foreign.code).toBe("invalid_configuration");
   });
 });

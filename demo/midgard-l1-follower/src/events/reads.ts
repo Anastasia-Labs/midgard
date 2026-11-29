@@ -4,10 +4,6 @@
  * store and answers from the temporal rows as of that point, in one
  * transaction, so it never mixes two chain states.
  */
-import * as SDK from "@al-ft/midgard-sdk/users";
-import { Data } from "@lucid-evolution/lucid";
-
-import type { SlotClock } from "../heads.js";
 import type { SqlTx } from "../sql/backend.js";
 import type { FactStore } from "../store/fact-store.js";
 import {
@@ -17,12 +13,7 @@ import {
 } from "../store/reads.js";
 import type { OutRef, Point, StoredOutput } from "../types.js";
 import { eventKeyOfId } from "./by-id.js";
-import {
-  type EventKind,
-  type EventListConfig,
-  type SlotTime,
-  slotToPosixMs,
-} from "./config.js";
+import { type EventKind, type EventListConfig } from "./config.js";
 import type { RetirementReason } from "./derive.js";
 import { EVENTS_TABLE, RETIREMENTS_TABLE } from "./schema.js";
 
@@ -59,8 +50,7 @@ export type ProjectedEvent = Readonly<{
 
 export type ProjectionRead<T> =
   | Readonly<{ kind: "ok"; value: T }>
-  | PointRefusal
-  | Readonly<{ kind: "unhealthy"; detail: string }>;
+  | PointRefusal;
 
 const buf = (value: unknown): Buffer => Buffer.from(value as Uint8Array);
 const num = (value: unknown): number => Number(value as number | string);
@@ -247,69 +237,6 @@ export const eventAdmittedThrough = (
     };
   });
 
-/** One deposit the block builder must include by its end time. */
-export type DueDeposit = Readonly<{
-  key: string;
-  idCbor: string;
-  inclusionTime: bigint;
-  retired: boolean;
-}>;
-
-/**
- * The block builder's eligibility read: the deposits admitted at the point
- * whose inclusion time is due by `cutoffSlot` (`inclusion_time <= endTime`).
- * Being due says which events a block must include; it is not spendability
- * (`spendableAt`). The caller passes the heads module's `slotNow`; a wall
- * clock never reaches here. Retired deposits are included, marked, while
- * their rows are retained.
- */
-export const dueByCutoff = (
-  store: FactStore,
-  list: EventListConfig,
-  at: Point,
-  cutoff: Readonly<{ slot: number; slotTime: SlotTime }>,
-): Promise<ProjectionRead<DueDeposit[]>> => {
-  if (list.kind !== "deposit")
-    throw new Error("due deposits read the deposit list");
-  const cutoffMs = slotToPosixMs(cutoff.slotTime, cutoff.slot);
-  return atPoint(store, at, async (tx) =>
-    (
-      await tx.query(
-        `SELECT event_key, event_id, inclusion_time, retired_slot FROM ${EVENTS_TABLE}
-          WHERE kind = ? AND inclusion_time <= ? AND admitted_slot <= ?
-          ORDER BY inclusion_time, event_id`,
-        [list.kind, cutoffMs, at.slot],
-      )
-    ).map((row) => ({
-      key: hex(row.event_key),
-      idCbor: hex(row.event_id),
-      inclusionTime: BigInt(row.inclusion_time as string | number | bigint),
-      retired:
-        row.retired_slot !== null &&
-        row.retired_slot !== undefined &&
-        num(row.retired_slot) <= at.slot,
-    })),
-  );
-};
-
-/**
- * `dueByCutoff` with the heads module's `slotNow` as the cutoff. Before the
- * clock has observed a tip there is no "now", so nothing is due.
- */
-export const dueByCutoffNow = async (
-  store: FactStore,
-  list: EventListConfig,
-  at: Point,
-  clock: Pick<SlotClock, "slotNow">,
-  slotTime: SlotTime,
-): Promise<
-  ProjectionRead<DueDeposit[]> | Readonly<{ kind: "no_slot_now" }>
-> => {
-  const slot = clock.slotNow();
-  if (slot === null) return { kind: "no_slot_now" };
-  return dueByCutoff(store, list, at, { slot, slotTime });
-};
-
 /** One deposit spendable on L2 at the point. */
 export type SpendableDeposit = Readonly<{ key: string; idCbor: string }>;
 
@@ -341,67 +268,3 @@ export const spendableAt = (
       .filter((deposit) => included.has(deposit.idCbor)),
   );
 };
-
-/** The list's linked walk at the point. */
-export type EventList = Readonly<{
-  /** Keys in list order, root excluded. */
-  keys: readonly string[];
-  orders: number;
-  fillers: number;
-}>;
-
-/**
- * Walks the list from its root at the point. Healthy means one root and a
- * walk through strictly increasing keys that visits every live list output
- * exactly once; anything else is `unhealthy` with the reason.
- */
-export const eventListAt = (
-  store: FactStore,
-  list: EventListConfig,
-  at: Point,
-): Promise<ProjectionRead<EventList>> =>
-  store.transaction("read", async (tx) => {
-    const status = await pointStatusIn(tx, store.dialect, at);
-    if (status.kind !== "canonical") return status;
-    const unhealthy = (detail: string) =>
-      ({ kind: "unhealthy", detail }) as const;
-    const nodes = await liveListNodes(tx, store, list, at);
-    for (const [name, holders] of nodes)
-      if (holders.length !== 1)
-        return unhealthy(`${holders.length} live outputs hold token ${name}`);
-    const decoded = new Map<string, SDK.EventHistoryNode>();
-    for (const [name, [holder]] of nodes) {
-      const datum = holder!.output.datum;
-      if (datum === null) return unhealthy(`node ${name} has no inline datum`);
-      try {
-        decoded.set(
-          name,
-          Data.from(datum.toString("hex"), SDK.EventHistoryNode),
-        );
-      } catch (error) {
-        return unhealthy(`node ${name} datum: ${String(error)}`);
-      }
-    }
-    if (!decoded.has("")) return unhealthy("no root");
-    const keys: string[] = [];
-    let orders = 0;
-    let fillers = 0;
-    let next = decoded.get("")!.next;
-    while (next !== null) {
-      const node = decoded.get(next);
-      if (node === undefined) return unhealthy(`missing node ${next}`);
-      if (keys.length > 0 && next <= keys[keys.length - 1]!)
-        return unhealthy(`keys out of order at ${next}`);
-      keys.push(next);
-      if (node.payload !== "RootContent" && "Order" in node.payload)
-        orders += 1;
-      else fillers += 1;
-      next = node.next;
-      if (keys.length > decoded.size) return unhealthy("cycle");
-    }
-    if (keys.length + 1 !== decoded.size)
-      return unhealthy(
-        `${decoded.size - 1 - keys.length} nodes are off the walk`,
-      );
-    return { kind: "ok", value: { keys, orders, fillers } };
-  });

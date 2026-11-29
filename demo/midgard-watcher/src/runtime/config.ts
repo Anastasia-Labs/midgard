@@ -13,12 +13,9 @@ export {
   parseWatcherStrictJsonValue,
 } from "./config.strict-json-reader.js";
 export {
-  WATCHER_CARDANO_SECURITY_PARAMETER_K,
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
   type WatcherConfig,
-  type WatcherConfigDiagnostic,
-  watcherConfigDiagnostic,
   WatcherConfigError,
   type WatcherConfigErrorCode,
   type WatcherConfigMode,

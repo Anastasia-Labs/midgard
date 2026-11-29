@@ -119,7 +119,6 @@ export const eventOrder = (
   options: Readonly<{
     external?: boolean;
     inclusionTime?: bigint;
-    next?: string | null;
     /** A deposit's L2 network id; 0 unless set. */
     l2NetworkId?: bigint;
     /** A deposit's L2 address; the owner's enterprise address unless set. */
@@ -143,7 +142,7 @@ export const eventOrder = (
   const datum = Data.to(
     {
       position: { Key: [key] },
-      next: options.next ?? null,
+      next: null,
       protected_until: 0n,
       payload: {
         Order: {
@@ -177,23 +176,6 @@ export const eventOrder = (
             datum: Buffer.from(plan.datumCbor, "hex"),
           }
         : null,
-  };
-};
-
-/** The list root (token name ""), pointing at `next`. */
-export const rootOutput = (kind: EventKind, next: string | null): SimOutput => {
-  const config = listOf(kind);
-  return {
-    address: Buffer.from(config.listAddress, "hex"),
-    lovelace: 2_000_000n,
-    assets: new Map([[config.policyId, new Map([["", 1n]])]]),
-    datum: Buffer.from(
-      Data.to(
-        { position: "Root", next, protected_until: 0n, payload: "RootContent" },
-        SDK.EventHistoryNode,
-      ),
-      "hex",
-    ),
   };
 };
 

@@ -78,8 +78,8 @@ const outRefsFrom = (rows: readonly Record<string, unknown>[]): OutRef[] =>
  * `rewind(target)`, in the caller's write transaction:
  * cursor row lock, target resolution (R1/R2), registry-driven D-t truncation
  * in reverse dependency order, fact un-spend and delete, cursor and
- * generation, the `l1_rollbacks` row, the scoped invariant check (R5), and
- * `pg_notify` (delivered on commit). Interventions roll the transaction back.
+ * generation, the `l1_rollbacks` row and the scoped invariant check (R5).
+ * Interventions roll the transaction back.
  */
 export const rewindIn = async (
   tx: SqlTx,
@@ -204,10 +204,6 @@ export const rewindIn = async (
         `after rewind: ${describeViolations(report)}`,
       ),
     );
-  if (dialect.name === "postgres")
-    await tx.query("SELECT pg_notify('l1_generation', ?)", [
-      String(generation),
-    ]);
   const unspent =
     fault === "skip_unspend_cache_patch"
       ? []

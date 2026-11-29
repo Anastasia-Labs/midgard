@@ -5,7 +5,6 @@ import {
   DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
   type DeploymentManifest,
   type DeploymentManifestAvailabilityChallenge,
-  type DeploymentManifestCardanoProtocolParameters,
   type DeploymentManifestEventHistoryRecipe,
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
@@ -26,7 +25,6 @@ import {
   type ParsedPolicy,
   REFERENCE_SCRIPT_ROLES,
   WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION,
-  WATCHER_DEPLOYMENT_PROTOCOL_PARAMETER_AUTHORITY_SCHEMA_VERSION,
   WATCHER_DEPLOYMENT_PROTOCOL_SCRIPT_AUTHORITY_SCHEMA_VERSION,
   type WatcherDeploymentTrustRoot,
   type WatcherFraudProofCatalogueIdentity,
@@ -253,14 +251,6 @@ export type WatcherDeploymentProtocolScriptAuthority = Readonly<{
   authorityDigest: string;
 }>;
 
-export type WatcherDeploymentProtocolParameterAuthority = Readonly<{
-  schemaVersion: typeof WATCHER_DEPLOYMENT_PROTOCOL_PARAMETER_AUTHORITY_SCHEMA_VERSION;
-  hubOraclePolicyId: string;
-  snapshot: DeploymentManifestCardanoProtocolParameters;
-  snapshotDigest: string;
-  authorityDigest: string;
-}>;
-
 export type WatcherDeploymentAvailabilityChallengeAuthority = Readonly<{
   schemaVersion: typeof WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION;
   hubOraclePolicyId: string;
@@ -271,19 +261,10 @@ export type WatcherDeploymentAvailabilityChallengeAuthority = Readonly<{
 
 export const authenticatedWatcherDeploymentIdentities = new WeakSet<object>();
 
-export const authenticatedWatcherProtocolScriptAuthorities =
-  new WeakSet<object>();
-
-export const authenticatedWatcherProtocolParameterAuthorities =
-  new WeakSet<object>();
-
 export const authenticatedWatcherReleaseFinalityAuthorities =
   new WeakSet<object>();
 
 export const authenticatedWatcherReleaseEconomicsAuthorities =
-  new WeakSet<object>();
-
-export const authenticatedWatcherAvailabilityChallengeAuthorities =
   new WeakSet<object>();
 
 export const protocolScriptAuthorityByDeploymentIdentity = new WeakMap<
@@ -309,11 +290,6 @@ export const releaseFinalityByDeploymentIdentity = new WeakMap<
 export const releaseEconomicsAuthorityByDeploymentIdentity = new WeakMap<
   object,
   FraudProofReleaseEconomicsAuthority
->();
-
-export const protocolParameterAuthorityByDeploymentIdentity = new WeakMap<
-  object,
-  WatcherDeploymentProtocolParameterAuthority
 >();
 
 export const availabilityChallengeAuthorityByDeploymentIdentity = new WeakMap<

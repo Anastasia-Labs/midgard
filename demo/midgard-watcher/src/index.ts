@@ -3,10 +3,7 @@ export {
   deriveWatcherDaBondPoolObservation,
   type WatcherDaBondPoolObservation,
 } from "./availability/pool-observation.js";
-export {
-  createWatcherFaultDecisionBridge,
-  unsafeCreateWatcherFaultDecisionBridgeForTest,
-} from "./fault-proofs/fault-decision-bridge.create-watcher-fault-decision-bridge.js";
+export { createWatcherFaultDecisionBridge } from "./fault-proofs/fault-decision-bridge.create-watcher-fault-decision-bridge.js";
 export {
   WATCHER_FAULT_DECISION_BRIDGE_SCHEMA_VERSION,
   type WatcherFaultDecisionBridge,
@@ -16,10 +13,8 @@ export {
 export {
   openWatcherFaultDecisionJournal,
   readWatcherFaultDecisionEvidence,
-  unsafeOpenWatcherFaultDecisionJournalForTest,
 } from "./fault-proofs/fault-decision-journal.create-journal.js";
 export {
-  type UnsafeWatcherFaultDecisionJournalForTest,
   WATCHER_FAULT_DECISION_JOURNAL_SCHEMA_VERSION,
   WATCHER_FAULT_DECISION_RECORD_SCHEMA_VERSION,
   type WatcherFaultDecisionJournal,
@@ -28,7 +23,6 @@ export {
 export {
   createWatcherFaultProofApplication,
   createWatcherFaultProofReadinessApplication,
-  unsafeCreateWatcherFaultProofApplicationForTest,
 } from "./fault-proofs/fault-proof-application.create-watcher-fault-proof-readiness-application.js";
 export {
   WATCHER_FAULT_PROOF_APPLICATION,
@@ -45,12 +39,8 @@ export {
   type WatcherInstalledWorkflowCategory,
 } from "./fault-proofs/fault-proof-application.production-dependencies.js";
 export type { WatcherFaultProofProgressRequest } from "./fault-proofs/fault-proof-progress-authority.types.js";
+export { createWatcherFaultProofSupervisor } from "./fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
 export {
-  createWatcherFaultProofSupervisor,
-  unsafeCreateWatcherFaultProofSupervisorForTest,
-} from "./fault-proofs/fault-proof-supervisor.create-watcher-fault-proof-supervisor.js";
-export {
-  type UnsafeWatcherFaultProofSupervisorForTest,
   WATCHER_FAULT_PROOF_SUPERVISOR_SCHEMA_VERSION,
   type WatcherFaultProofDeadline,
   watcherFaultProofDeadline,
@@ -71,32 +61,11 @@ export {
   workflowFundingProfileFromOverlay,
 } from "./funding/workflow-funding-profile-overlay.js";
 export {
-  deriveWatcherAttestationTimeoutObservation,
-  type WatcherAttestationTimeoutObservation,
-} from "./indexers/attestation-timeout-observation.js";
-export {
   assertWatcherStateQueueObservation,
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherCorrectionLockObservation,
   type WatcherStateQueueHeaderObservation,
 } from "./indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-export {
-  WATCHER_STATE_QUEUE_SNAPSHOT_SCHEMA_VERSION,
-  type WatcherConfirmedState,
-  type WatcherIndexedActiveOperator,
-  type WatcherIndexedRetiredOperator,
-  type WatcherIndexedScheduler,
-  type WatcherStateQueueHeader,
-  type WatcherStateQueueSnapshot,
-} from "./indexers/state-queue-snapshot.header-view.js";
-export {
-  makeWatcherStateQueueHeader,
-  parseWatcherStateQueueHeader,
-} from "./indexers/state-queue-snapshot.parse-watcher-state-queue-header.js";
-export {
-  makeWatcherStateQueueSnapshot,
-  parseWatcherStateQueueSnapshot,
-} from "./indexers/state-queue-snapshot.parse-watcher-state-queue-snapshot.js";
 export {
   deriveWatcherNativeGenesisIdentity,
   type WatcherNativeNodeConfig,
@@ -117,12 +86,9 @@ export {
   parseWatcherStrictJsonValue,
 } from "./runtime/config.strict-json-reader.js";
 export {
-  WATCHER_CARDANO_SECURITY_PARAMETER_K,
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
   type WatcherConfig,
-  type WatcherConfigDiagnostic,
-  watcherConfigDiagnostic,
   WatcherConfigError,
   type WatcherConfigErrorCode,
   type WatcherConfigMode,
@@ -140,8 +106,6 @@ export {
 } from "./runtime/deployment-authority.js";
 export {
   WATCHER_DEPLOYMENT_PROTOCOL_SCRIPT_AUTHORITY_SCHEMA_VERSION,
-  type WatcherDeploymentIdentityDiagnostic,
-  watcherDeploymentIdentityDiagnostic,
   WatcherDeploymentIdentityError,
   type WatcherDeploymentIdentityErrorCode,
   type WatcherDeploymentIdentityPolicy,
@@ -152,20 +116,14 @@ export {
 export { makeWatcherDeploymentIdentitySignaturePayload } from "./runtime/deployment-identity.parse-policy.js";
 export type {
   VerifiedWatcherDeploymentIdentity,
-  WatcherDeploymentProtocolParameterAuthority,
   WatcherDeploymentProtocolScriptAuthority,
 } from "./runtime/deployment-identity.parse-trust-roots.js";
 export { verifyWatcherDeploymentIdentity } from "./runtime/deployment-identity.verify-watcher-deployment-identity.js";
+export { watcherDeploymentProtocolScriptAuthority } from "./runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 export {
-  assertWatcherDeploymentProtocolScriptAuthority,
-  watcherDeploymentProtocolScriptAuthority,
-} from "./runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
-export {
-  assertWatcherDeploymentProtocolParameterAuthority,
   matchesWatcherSignedDeploymentManifest,
   watcherDeploymentAppliedScriptHashes,
   watcherDeploymentAvailabilityChallengeAuthority,
-  watcherDeploymentProtocolParameterAuthority,
   watcherDeploymentReleaseEconomicsAuthority,
   watcherDeploymentReleaseFinalityAuthority,
   watcherDeploymentReleaseFinalityPolicy,
@@ -218,7 +176,6 @@ export {
 } from "./runtime/process-config.js";
 export {
   runWatcherCommand,
-  unsafeRunWatcherCommandForTest,
   WATCHER_COMMAND_FAILURE_EXIT_CODE,
   type WatcherCommand,
   type WatcherCommandIo,
@@ -239,13 +196,9 @@ export {
 } from "./runtime/watcher-runtime.launch-checks.js";
 export { createWatcherRuntime } from "./runtime/watcher-runtime.startup-hold.js";
 export {
-  makeWatcherDurablePayload,
   watcherCanonicalJson,
-  type WatcherDaProofInput,
-  type WatcherDurablePayload,
   WatcherDurableStoreError,
   type WatcherDurableStoreErrorCode,
-  type WatcherReconstructedState,
 } from "./storage/durable-store.canonical-json.js";
 export type {
   WatcherPublicDaLibp2pTransportV1,
@@ -289,7 +242,6 @@ export {
 } from "./verification/rule-bundle.canonical-json-value.js";
 export {
   computeWatcherRuleBundleCommitment,
-  encodeWatcherRuleBundle,
   loadWatcherRuleBundle,
   makeWatcherCanonicalRuleBundle,
   parseWatcherRuleBundle,

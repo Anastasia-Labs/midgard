@@ -32,13 +32,8 @@ export {
 export { eventProjection } from "./projection.js";
 export {
   type AdmittedEventAt,
-  dueByCutoff,
-  dueByCutoffNow,
-  type DueDeposit,
   eventAdmittedThrough,
   type EventCutoff,
-  type EventList,
-  eventListAt,
   eventsAt,
   type Placement,
   type ProjectedEvent,

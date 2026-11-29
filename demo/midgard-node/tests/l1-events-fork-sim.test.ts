@@ -72,7 +72,6 @@ const expectEveryCase = (stats: EventSimStats): void => {
     "readmissions",
     "retiredKeyRefusals",
     "sameKeyOtherKind",
-    "notYetDue",
     "prunedRetirements",
     "refusedAfterPrune",
     "admittedAfterPrune",

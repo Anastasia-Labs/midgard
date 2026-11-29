@@ -16,7 +16,6 @@ import "../funding/workflow-funding-profile-overlay.js";
 import "../l1-follower/follower-runtime.js";
 import "../l1-follower/observation.js";
 import "../l1-follower/user-events.js";
-import "../storage/durable-store.js";
 import "../storage/retained-da-runtime.js";
 import "./config.js";
 import "./deployment-authority.js";

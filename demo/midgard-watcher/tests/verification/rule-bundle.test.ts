@@ -20,7 +20,6 @@ import {
 } from "../../src/verification/rule-bundle.canonical-json-value.js";
 import {
   computeWatcherRuleBundleCommitment,
-  encodeWatcherRuleBundle,
   loadWatcherRuleBundle,
   parseWatcherRuleBundle,
 } from "../../src/verification/rule-bundle.parse-watcher-rule-bundle.js";
@@ -90,14 +89,22 @@ describe("watcher canonical V1 rule bundle", () => {
 
   it("has deterministic bytes and survives exact JSON restart serialization", () => {
     const { authority, bundle, verifiedIdentity } = fixture();
-    const firstBytes = encodeWatcherRuleBundle(bundle);
+    const firstBytes = Buffer.from(
+      JSON.stringify(parseWatcherRuleBundle(bundle)),
+      "utf8",
+    );
     const restarted = JSON.parse(firstBytes.toString("utf8")) as unknown;
     const loaded = loadWatcherRuleBundle({
       ...clone(authority),
       ruleBundle: restarted,
     });
 
-    expect(encodeWatcherRuleBundle(loaded.ruleBundle)).toEqual(firstBytes);
+    expect(
+      Buffer.from(
+        JSON.stringify(parseWatcherRuleBundle(loaded.ruleBundle)),
+        "utf8",
+      ),
+    ).toEqual(firstBytes);
     expect(computeWatcherRuleBundleCommitment(restarted)).toBe(
       verifiedIdentity.ruleBundleCommitment,
     );

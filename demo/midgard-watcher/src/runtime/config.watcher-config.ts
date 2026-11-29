@@ -5,8 +5,6 @@ import { type WatcherCustomNetwork } from "./custom-network.js";
 export const WATCHER_CONFIG_SCHEMA_VERSION =
   "midgard-watcher-config-v1" as const;
 
-export const WATCHER_CARDANO_SECURITY_PARAMETER_K = 2_160 as const;
-
 export const WATCHER_CONFIG_BOUNDS = {
   configJsonBytes: { min: 2, max: 262_144 },
   daPeers: { min: 1, max: 32 },
@@ -98,7 +96,6 @@ export type WatcherConfig = Readonly<{
 export type WatcherConfigErrorCode =
   | "duplicate_field"
   | "inline_secret_forbidden"
-  | "invalid_configuration"
   | "invalid_endpoint"
   | "invalid_value"
   | "malformed_json"
@@ -111,12 +108,6 @@ export type WatcherConfigErrorCode =
   | "unsafe_path"
   | "unsafe_value"
   | "unknown_field";
-
-export type WatcherConfigDiagnostic = Readonly<{
-  code: WatcherConfigErrorCode;
-  path: string;
-  message: string;
-}>;
 
 export class WatcherConfigError extends Error {
   readonly code: WatcherConfigErrorCode;
@@ -135,23 +126,6 @@ export const admittedWatcherConfigs = new WeakSet<object>();
 export function fail(code: WatcherConfigErrorCode, path: string): never {
   throw new WatcherConfigError(code, path);
 }
-
-export const watcherConfigDiagnostic = (
-  error: unknown,
-): WatcherConfigDiagnostic => {
-  if (error instanceof WatcherConfigError) {
-    return {
-      code: error.code,
-      path: error.path,
-      message: error.message,
-    };
-  }
-  return {
-    code: "invalid_configuration",
-    path: "$",
-    message: "Watcher configuration rejected: invalid_configuration at $",
-  };
-};
 
 const INLINE_SECRET_FIELD =
   /^(?:api[-_]?key|key|mnemonic|passphrase|password|private[-_]?key|secret|seed|seed[-_]?phrase|token|value)$/iu;

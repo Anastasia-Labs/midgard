@@ -7,7 +7,6 @@ import "@al-ft/midgard-sdk/state-queue";
 import "@al-ft/midgard-sdk/users";
 import "@lucid-evolution/lucid";
 import "../indexers/authenticated-state-queue-observation.js";
-import "../storage/durable-store.js";
 import "./fault-proof-application.js";
 import "./fault-proof-objective-journal.js";
 import "./fault-proof-progress-authority.js";

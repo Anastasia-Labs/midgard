@@ -7,7 +7,6 @@ import "@al-ft/midgard-sdk/users";
 import "@al-ft/midgard-sdk/fraud-proof";
 import "@lucid-evolution/lucid";
 import "../indexers/authenticated-state-queue-observation.js";
-import "../storage/durable-store.js";
 import "./fault-decision-journal.js";
 import "./fault-proof-application.js";
 import "./fault-proof-supervisor.js";
