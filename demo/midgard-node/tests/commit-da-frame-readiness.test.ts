@@ -393,15 +393,6 @@ describe("commit DA frame readiness", () => {
     );
   });
 
-  it("posts the plain fitting notice for an unmeasured fitting block", () => {
-    expect(
-      commitDaFrameNoticeForOutcome({
-        outcome: "fits",
-        maxInnerBytes: 100_000,
-      }),
-    ).toBe(COMMIT_DA_FRAME_FITS_NOTICE);
-  });
-
   it("holds no fiber, so the commit loop keeps ticking toward the clear", () => {
     for (const sources of Object.values(FIBER_HALT_SOURCES)) {
       expect(sources as readonly string[]).not.toContain(

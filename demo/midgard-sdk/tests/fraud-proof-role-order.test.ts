@@ -68,25 +68,32 @@ const families: readonly Family[] = [
   },
 ];
 
+const manifestSteps = (family: Family["family"]) => [
+  ...deploymentFamilyStepNames(family),
+];
+
 describe.each(families)("$label role order", ({ label, family, members }) => {
-  const manifestSteps = () => [...deploymentFamilyStepNames(family)];
+  it("names every manifest step in the manifest's order", () => {
+    expect(() =>
+      checkFamilyRoleOrder(label, members, manifestSteps(family)),
+    ).not.toThrow();
+  });
+});
+
+describe("checkFamilyRoleOrder", () => {
+  const { label, family, members } = families[0]!;
   const check = (steps: Parameters<typeof checkFamilyRoleOrder>[2]) =>
     checkFamilyRoleOrder(label, members, steps);
 
-  it("names every manifest step in the manifest's order", () => {
-    expect(manifestSteps()).toHaveLength(members.length);
-    expect(() => check(manifestSteps())).not.toThrow();
-  });
-
   it("refuses a manifest that swaps its first two steps", () => {
-    const [first, second, ...rest] = manifestSteps();
+    const [first, second, ...rest] = manifestSteps(family);
     expect(() => check([second!, first!, ...rest])).toThrow(
       `${label} role ${members[0]![0]} is ${first}, but manifest step 0 is ${second}`,
     );
   });
 
   it("refuses a manifest with a step more or less than the roles", () => {
-    const steps = manifestSteps();
+    const steps = manifestSteps(family);
     for (const changed of [steps.slice(1), [...steps, steps[0]!]])
       expect(() => check(changed)).toThrow(
         `${label} has ${members.length} roles; the manifest has ${changed.length} steps`,

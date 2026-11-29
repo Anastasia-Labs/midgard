@@ -16,8 +16,6 @@ export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const MAX_BLOCK_CBOR_HEX = 8 * 1024 * 1024;
 
-export const MAX_INTERSECTIONS = 128;
-
 export class NativeChainSyncStartupFailure extends Error {
   readonly code: string;
 
@@ -69,15 +67,12 @@ export type WatcherNativeChainSyncAuthority = Readonly<{
   authorityDigest: string;
 }>;
 
-export type NativeOperation = Readonly<{ kind: "stream" }>;
-
 export type WatcherNativeChainSyncAuthorityDetails = Readonly<{
   network: WatcherConfig["targetNetwork"];
   authorityNodeId: string;
   genesisIdentitySha256: string;
   socketPath: string;
   startupDigest: string;
-  operation: NativeOperation;
   selectedIntersection: WatcherNativeChainSyncPoint;
   currentTip: NativeTip;
 }>;

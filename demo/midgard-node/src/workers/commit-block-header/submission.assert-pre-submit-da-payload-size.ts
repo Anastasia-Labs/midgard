@@ -224,28 +224,25 @@ export const measureCommitDaPayloadUpperBound = (
   content: DaPayloadBlockContent,
 ): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
   Effect.gen(function* () {
-    const payload = yield* commitDaPayloadForSizing({
-      ...content,
-      headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header: DA_PAYLOAD_UPPER_BOUND_HEADER,
-    });
-    const body = payload.block_body;
+    const w = content.includedWithdrawalEntries.length;
+    const f = content.includedForcedTransactionEntries.length;
     const n = content.processedMempoolTxs.length;
-    const f = body.forced_transactions.length;
-    const events = body.withdrawals.length + f + n + body.deposits.length;
-    const counts = {
-      withdrawalCount: BigInt(body.withdrawals.length),
-      forcedTransactionCount: BigInt(f),
-      l2TransactionCount: BigInt(n),
-      depositCount: BigInt(body.deposits.length),
-      totalEventCount: BigInt(events),
-      transitionStepCount: BigInt(events),
-      validationTraceCount: BigInt(f + n),
-    };
+    const d = content.includedDepositEntries.length;
+    const events = w + f + n + d;
     return {
-      innerBytesUpperBound: SDK.daPayloadEncodedSize({
-        ...payload,
-        block_body: { ...body, header: { ...body.header, ...counts }, counts },
+      innerBytesUpperBound: yield* daPayloadInnerBytes({
+        ...content,
+        headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
+        header: {
+          ...DA_PAYLOAD_UPPER_BOUND_HEADER,
+          withdrawalCount: BigInt(w),
+          forcedTransactionCount: BigInt(f),
+          l2TransactionCount: BigInt(n),
+          depositCount: BigInt(d),
+          totalEventCount: BigInt(events),
+          transitionStepCount: BigInt(events),
+          validationTraceCount: BigInt(f + n),
+        },
       }),
       acceptedTxCount: n,
     };

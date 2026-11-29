@@ -70,8 +70,6 @@ export const commitDaFrameNoticeForOutcome = ({
   readonly maxInnerBytes: number;
   readonly measurement?: CommitDaFrameMeasurement;
 }): CommitDaFrameNotice => {
-  if (outcome === "fits" && measurement === undefined)
-    return COMMIT_DA_FRAME_FITS_NOTICE;
   const pressure: CommitDaFramePressure | undefined =
     measurement === undefined
       ? undefined

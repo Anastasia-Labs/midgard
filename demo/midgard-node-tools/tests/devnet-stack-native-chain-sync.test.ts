@@ -172,7 +172,6 @@ describe("native Cardano node-to-client chain-sync supervisor", () => {
         {
           network: "Preprod",
           authorityNodeId: "watcher-node",
-          operation: { kind: "stream" },
           genesisIdentitySha256: GENESIS,
           socketPath: "/run/cardano/node.socket",
           startupDigest: expect.stringMatching(/^[0-9a-f]{64}$/u),

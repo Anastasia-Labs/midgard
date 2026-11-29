@@ -1,5 +1,5 @@
 // The node behind the watcher's fake node transport. Every chain-sync open
-// follows `options.mode` ("honest" by default). Taken steps and closed streams
+// follows `options.mode`. Taken steps and closed streams
 // are appended to `options.journal` so a test can see what the node was asked.
 // SIGUSR1 fails every open stream, as a lost node connection would.
 import { appendFileSync, writeFileSync } from "node:fs";
@@ -16,17 +16,8 @@ const forward = {
 };
 
 export default (options, controls) => {
-  const journal = (line) => {
-    if (options.journal !== undefined)
-      appendFileSync(options.journal, `${line}\n`);
-  };
-  const take = () => {
-    const step = options.mode ?? "honest";
-    journal(`step ${step}`);
-    return step;
-  };
-  if (options.pidFile !== undefined)
-    writeFileSync(options.pidFile, String(process.pid));
+  const journal = (line) => appendFileSync(options.journal, `${line}\n`);
+  writeFileSync(options.pidFile, String(process.pid));
   const later = (ms, action) => setTimeout(action, ms);
   const open = new Set();
   process.on("SIGUSR1", () => {
@@ -37,7 +28,7 @@ export default (options, controls) => {
 
   return {
     hello: ({ networkMagic }) => {
-      if (networkMagic !== (options.magic ?? 1))
+      if (networkMagic !== options.magic)
         return {
           fatal: {
             code: "node_handshake_failed",
@@ -48,7 +39,8 @@ export default (options, controls) => {
       return undefined;
     },
     openStream: async ({ points }, stream) => {
-      const step = take();
+      const step = options.mode;
+      journal(`step ${step}`);
       open.add(stream);
       stream.onClose(() => {
         open.delete(stream);

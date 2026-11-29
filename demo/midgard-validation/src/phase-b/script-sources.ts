@@ -58,22 +58,6 @@ const collectInlineScriptSources = (
     ),
   );
 
-/** Script sources carried by the resolved spent outputs, in their order. */
-const spentOutputScriptSources = (
-  resolved: ResolvedReferenceInputs,
-): readonly ScriptSource[] =>
-  resolved.spent.flatMap(({ outRefHex, output }) =>
-    output.script_ref === undefined
-      ? []
-      : [
-          scriptSourceFromVersionedScript(
-            output.script_ref,
-            "reference",
-            outRefHex,
-          ),
-        ],
-  );
-
 /**
  * The transaction's script-source universe in lookup order: the reference
  * scripts of every resolved output (spent and reference inputs, in canonical
@@ -86,7 +70,17 @@ export const collectScriptSources = (
   references: ResolvedReferenceInputs,
 ): readonly ScriptSource[] => {
   const resolved = [
-    ...spentOutputScriptSources(references),
+    ...references.spent.flatMap(({ outRefHex, output }) =>
+      output.script_ref === undefined
+        ? []
+        : [
+            scriptSourceFromVersionedScript(
+              output.script_ref,
+              "reference",
+              outRefHex,
+            ),
+          ],
+    ),
     ...references.scriptSources,
   ];
   const order = new Map(

@@ -145,7 +145,6 @@ export const captureAcceptanceNativeRead = async <T>(
       details.genesisIdentitySha256 !==
         source.chainSync.genesisIdentitySha256 ||
       details.network !== config.watcherConfig.targetNetwork ||
-      details.operation.kind !== "stream" ||
       observed.startupDigest !== details.startupDigest ||
       observed.event.kind !== "roll_forward" ||
       !same(captured.point, observed.event)

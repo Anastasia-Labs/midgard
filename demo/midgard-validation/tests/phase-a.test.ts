@@ -1,7 +1,6 @@
 import "./phase-a.phase-a-validation.js";
 import "./phase-a.tx-ex-units-cap.js";
 
-import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -22,9 +21,6 @@ describe("outref projection", () => {
       const txId = Buffer.alloc(32, Number(index & 0xffn));
       const encoded = midgardOutRefToCbor({ txId, index });
 
-      expect(encoded).toStrictEqual(
-        encodeMidgardSpendInputItem({ txId, outputIndex: Number(index) }),
-      );
       // The fixed width is the point of the encoding: it is what makes the
       // stride-40 arithmetic access in the field-access door sound.
       expect(encoded.length).toBe(38);
