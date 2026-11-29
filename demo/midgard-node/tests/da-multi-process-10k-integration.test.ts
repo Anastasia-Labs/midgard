@@ -176,7 +176,6 @@ describe("real separate-process canonical V1 DA publication", () => {
         const transportConfig: Libp2pDaTransportConfig = {
           kind: "libp2p",
           deploymentFingerprint: DEPLOYMENT,
-          noHttpDaTransport: true,
           threshold: THRESHOLD,
           listenMultiaddrs: [`/ip4/127.0.0.1/tcp/${ports[index]!.toString()}`],
           announceMultiaddrs: committeePeers[index]!.multiaddrs,
@@ -184,9 +183,6 @@ describe("real separate-process canonical V1 DA publication", () => {
             committeePeers[(index + 1) % committeePeers.length]!.multiaddrs[0]!,
           ],
           gossip: {
-            strictSign: true,
-            emitSelf: false,
-            allowedTopicsOnly: true,
             maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
           },
           limits: {

@@ -216,15 +216,11 @@ export const conflictTopic = (): string =>
 const libp2pConfig = (daVkey: string): Libp2pDaTransportConfig => ({
   kind: "libp2p",
   deploymentFingerprint: DEPLOYMENT_FINGERPRINT,
-  noHttpDaTransport: true,
   threshold: 1,
   listenMultiaddrs: ["/ip4/0.0.0.0/tcp/0"],
   announceMultiaddrs: [`/dns4/da-a.example/tcp/4001/p2p/${REPORTER_PEER_ID}`],
   bootstrapMultiaddrs: [],
   gossip: {
-    strictSign: true,
-    emitSelf: false,
-    allowedTopicsOnly: true,
     maxGossipMessageBytes: 65_536,
   },
   limits: {

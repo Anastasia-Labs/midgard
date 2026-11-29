@@ -266,7 +266,7 @@ export const daSignatureRecordFromAttestation = async ({
     : { status: "rejected", reason: validationError };
 };
 
-const validationSummaryFromHeader = (
+export const validationSummaryFromHeader = (
   header: StateQueueHeaderRecord,
   rootSummary: DaStoredPayloadRootSet,
 ): DaStoredValidationSummary => ({
@@ -289,7 +289,7 @@ const validationSummaryFromHeader = (
  * The validation-trace pair comes from the header, so it is the pinned empty
  * root and zero count, not the body-built pair a locally verified record holds.
  */
-const rootSummaryFromHeader = (
+export const rootSummaryFromHeader = (
   header: StateQueueHeaderRecord,
   rootSummary?: PayloadRootSet,
 ): DaStoredPayloadRootSet => ({

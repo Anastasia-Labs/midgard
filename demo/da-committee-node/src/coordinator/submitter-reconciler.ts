@@ -1,13 +1,13 @@
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import * as SDK from "@al-ft/midgard-sdk/da";
 
+import {
+  rootSummaryFromHeader,
+  validationSummaryFromHeader,
+} from "../da/libp2p/attestations.da-signature-record-from-attestation.js";
+import { isVerifiedPayload } from "../da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import type {
   DaPayloadRecord,
   DaSignatureRecord,
-  DaStoredPayloadCountSet,
-  DaStoredPayloadRootSet,
-  DaStoredValidationSummary,
-  PayloadRootSet,
   StateQueueHeaderRecord,
 } from "../domain.js";
 import {
@@ -139,13 +139,6 @@ const isReconcilableHeader = (header: StateQueueHeaderRecord): boolean =>
   header.finalized &&
   (header.status === "unattested" || header.status === "attesting");
 
-const isVerifiedPayload = (
-  payload: DaPayloadRecord | undefined,
-): payload is DaPayloadRecord =>
-  payload !== undefined &&
-  payload.validationStatus === "verified" &&
-  payload.payloadSha256.length > 0;
-
 const contextFromHeader = ({
   deploymentFingerprint,
   committeeSignersHash,
@@ -172,55 +165,4 @@ const contextFromHeader = ({
     header,
     rootSummaryFromHeader(header, payload.rootSummary),
   ),
-});
-
-const validationSummaryFromHeader = (
-  header: StateQueueHeaderRecord,
-  rootSummary: DaStoredPayloadRootSet,
-): DaStoredValidationSummary => ({
-  payloadVersion: Number(SDK.DA_PAYLOAD_VERSION),
-  rootsMatch: true,
-  stateQueueOutRef: header.stateQueueOutRef,
-  headerHash: header.headerHash,
-  rootSummary,
-  countSummary: countSummaryFromHeader(header),
-  l1Header: {
-    startTime: header.header.startTime.toString(),
-    endTime: header.header.endTime.toString(),
-    operatorVkey: header.header.operatorVkey,
-    prevHeaderHash: header.header.prevHeaderHash,
-    protocolVersion: header.header.protocolVersion.toString(),
-  },
-});
-
-/**
- * The validation-trace pair comes from the header, so it is the pinned empty
- * root and zero count, not the body-built pair a locally verified record holds.
- */
-const rootSummaryFromHeader = (
-  header: StateQueueHeaderRecord,
-  rootSummary?: PayloadRootSet,
-): DaStoredPayloadRootSet => ({
-  ...(rootSummary ?? {
-    utxosRoot: header.header.utxosRoot,
-    transactionsRoot: header.header.transactionsRoot,
-    depositsRoot: header.header.depositsRoot,
-    withdrawalsRoot: header.header.withdrawalsRoot,
-    forcedTransactionsRoot: header.header.forcedTransactionsRoot,
-    transitionTraceRoot: header.header.transitionTraceRoot,
-    eventToStepRoot: header.header.eventToStepRoot,
-  }),
-  validationTracesRoot: header.header.validationTracesRoot,
-});
-
-const countSummaryFromHeader = (
-  header: StateQueueHeaderRecord,
-): DaStoredPayloadCountSet => ({
-  withdrawalCount: header.header.withdrawalCount,
-  forcedTransactionCount: header.header.forcedTransactionCount,
-  l2TransactionCount: header.header.l2TransactionCount,
-  depositCount: header.header.depositCount,
-  totalEventCount: header.header.totalEventCount,
-  transitionStepCount: header.header.transitionStepCount,
-  validationTraceCount: header.header.validationTraceCount,
 });

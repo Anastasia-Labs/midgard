@@ -107,16 +107,10 @@ export type CommitteeConfig = {
   readonly stateQueueAddress: string;
   readonly hubOraclePolicyId: string;
   readonly correctionLockAddress: string;
-  readonly fraudProofPolicyId: string;
-  readonly fraudProofAddress: string;
   readonly peerRequestTimeoutMs: number;
-  readonly peerReplayWindowMs: number;
-  readonly peerMaxBodyBytes: number;
   readonly peerRetryInitialDelayMs: number;
   readonly peerRetryMaxDelayMs: number;
   readonly peerRetryMaxAttempts: number;
-  readonly peerRateLimitWindowMs: number;
-  readonly peerRateLimitMaxRequests: number;
   readonly apiHost: string;
   readonly apiPort: number;
   readonly pollIntervalMs: number;
@@ -168,9 +162,6 @@ export type Libp2pDaTransportLimits = {
 };
 
 export type Libp2pDaGossipConfig = {
-  readonly strictSign: true;
-  readonly emitSelf: false;
-  readonly allowedTopicsOnly: true;
   readonly maxGossipMessageBytes: number;
 };
 
@@ -185,7 +176,6 @@ export type Libp2pDaPeerConfig = {
 export type Libp2pDaTransportConfig = {
   readonly kind: "libp2p";
   readonly deploymentFingerprint: string;
-  readonly noHttpDaTransport: true;
   readonly threshold: number;
   readonly listenMultiaddrs: readonly string[];
   readonly announceMultiaddrs: readonly string[];

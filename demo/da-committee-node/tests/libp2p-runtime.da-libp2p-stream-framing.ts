@@ -257,15 +257,11 @@ export const peerId = (value: string): never =>
 export const libp2pConfig = (): Libp2pDaTransportConfig => ({
   kind: "libp2p",
   deploymentFingerprint: DEPLOYMENT_FINGERPRINT,
-  noHttpDaTransport: true,
   threshold: 1,
   listenMultiaddrs: ["/ip4/0.0.0.0/tcp/0"],
   announceMultiaddrs: [`/dns4/da-a.example/tcp/4001/p2p/${PEER_ID_A}`],
   bootstrapMultiaddrs: [`/dns4/bootstrap.example/tcp/4001/p2p/${PEER_ID_B}`],
   gossip: {
-    strictSign: true,
-    emitSelf: false,
-    allowedTopicsOnly: true,
     maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
   },
   limits: {

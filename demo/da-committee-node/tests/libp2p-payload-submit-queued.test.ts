@@ -45,15 +45,11 @@ const startPair = async (
     (_, index): Libp2pDaTransportConfig => ({
       kind: "libp2p",
       deploymentFingerprint,
-      noHttpDaTransport: true,
       threshold: 1,
       listenMultiaddrs: [`/ip4/127.0.0.1/tcp/${ports[index]!.toString()}`],
       announceMultiaddrs: [multiaddrs[index]!],
       bootstrapMultiaddrs: [multiaddrs[1 - index]!],
       gossip: {
-        strictSign: true,
-        emitSelf: false,
-        allowedTopicsOnly: true,
         maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
       },
       limits: {

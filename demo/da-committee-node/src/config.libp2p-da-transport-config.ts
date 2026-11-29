@@ -46,7 +46,6 @@ export const libp2pDaTransportConfig = ({
   return {
     kind: "libp2p",
     deploymentFingerprint,
-    noHttpDaTransport: true,
     threshold,
     listenMultiaddrs: requiredMultiaddrList(
       daTransport.listen_multiaddrs,
@@ -64,9 +63,6 @@ export const libp2pDaTransportConfig = ({
       { requirePeerId: true },
     ),
     gossip: {
-      strictSign: true,
-      emitSelf: false,
-      allowedTopicsOnly: true,
       maxGossipMessageBytes: daTransport.gossip.max_gossip_message_bytes,
     },
     limits: {

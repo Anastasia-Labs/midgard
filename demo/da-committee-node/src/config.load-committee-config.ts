@@ -97,9 +97,6 @@ export const loadCommitteeConfig = async (
   const stateQueueAddress =
     midgardNodeDeployment.stateQueue.spendingScriptAddress;
   const correctionLockAddress = midgardNodeDeployment.correctionLockAddress;
-  const fraudProofPolicyId = midgardNodeDeployment.fraudProof.policyId;
-  const fraudProofAddress =
-    midgardNodeDeployment.fraudProof.spendingScriptAddress;
   const cardanoL1Source = cardanoL1SourceConfig({ env, network });
   const daCommitteeMembers = libp2pDaTransport.peers.map((member) => ({
     index: member.signerIndex,
@@ -152,7 +149,5 @@ export const loadCommitteeConfig = async (
     stateQueueAddress,
     hubOraclePolicyId,
     correctionLockAddress,
-    fraudProofPolicyId,
-    fraudProofAddress,
   };
 };

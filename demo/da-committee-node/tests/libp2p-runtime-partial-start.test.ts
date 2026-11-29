@@ -45,7 +45,6 @@ const loopbackConfig = async (
   return {
     kind: "libp2p",
     deploymentFingerprint: DEPLOYMENT_FINGERPRINT,
-    noHttpDaTransport: true,
     threshold: 1,
     listenMultiaddrs: [`/ip4/127.0.0.1/tcp/${port.toString()}`],
     announceMultiaddrs: [multiaddr],
@@ -53,9 +52,6 @@ const loopbackConfig = async (
       `/ip4/127.0.0.1/tcp/${bootstrapPort.toString()}/p2p/${bootstrap.peerId}`,
     ],
     gossip: {
-      strictSign: true,
-      emitSelf: false,
-      allowedTopicsOnly: true,
       maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
     },
     limits: {

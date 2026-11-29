@@ -267,10 +267,6 @@ const main = async (): Promise<void> => {
   };
   await starting?.close();
   api = createCommitteeApiServer({
-    deploymentFingerprint: config.deploymentFingerprint,
-    signerIndex: config.signerIndex,
-    signerValidation: local.committeeValidation,
-    store,
     readiness,
     // A tick that has not settled past the L1-view deadline cannot recover
     // in-process; the supervisor's restart is the repair.
@@ -284,10 +280,6 @@ const main = async (): Promise<void> => {
           };
     },
     manifest: config.deploymentManifest,
-    peerReplayWindowMs: config.peerReplayWindowMs,
-    peerMaxBodyBytes: config.peerMaxBodyBytes,
-    peerRateLimitWindowMs: config.peerRateLimitWindowMs,
-    peerRateLimitMaxRequests: config.peerRateLimitMaxRequests,
   });
   await api.listen(config.apiPort, config.apiHost);
   process.stdout.write(

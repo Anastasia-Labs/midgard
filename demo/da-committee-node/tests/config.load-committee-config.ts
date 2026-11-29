@@ -407,7 +407,6 @@ describe("loadCommitteeConfig", () => {
     }
     expect(config.daTransport).toMatchObject({
       deploymentFingerprint: DEPLOYMENT_HUB_ORACLE_POLICY_ID,
-      noHttpDaTransport: true,
       threshold: 1,
       listenMultiaddrs: ["/ip4/0.0.0.0/tcp/0"],
       announceMultiaddrs: [
@@ -417,9 +416,6 @@ describe("loadCommitteeConfig", () => {
         `/dns4/bootstrap.example/tcp/4001/p2p/${LIBP2P_PEER_ID_B}`,
       ],
       gossip: {
-        strictSign: true,
-        emitSelf: false,
-        allowedTopicsOnly: true,
         maxGossipMessageBytes: LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
       },
       limits: LIBP2P_DA_TRANSPORT_LIMITS,
