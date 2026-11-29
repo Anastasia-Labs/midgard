@@ -1,12 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/cbor";
-import "./cek-data-tree.js";
-import "./plutus-data-narrowing.js";
-import "./cek-constant.semantic-data.js";
-import "./cek-constant.value.js";
-import "./cek-constant.pv11-classes.js";
-import "./cek-constant.payload-matches-type.js";
-import "./cek-constant.semantic-uplc-constant.js";
 export {
   decodeMidgardCekConstantTypeCbor,
   decodeMidgardCekConstantWitness,

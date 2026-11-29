@@ -1,4 +1,3 @@
-import "./mpf-proof-fold.js";
 export {
   buildMidgardValidationTraceTree,
   validationTraceDepthForStepCount,

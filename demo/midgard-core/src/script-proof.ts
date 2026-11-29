@@ -1,5 +1,3 @@
-import "./cek-proof.js";
-import "./codec/native.js";
 export {
   hashMidgardMintAssetLeaf,
   hashMidgardOutputDescriptorLeaf,

@@ -36,12 +36,4 @@
  * usage: node scripts/generate-ordered-collection-boundary-aiken-goldens.mjs [--check]
  */
 
-import "node:child_process";
-import "node:fs";
-import "node:os";
-import "node:path";
-import "node:url";
-import "@al-ft/midgard-core/scripts/golden-channel.mjs";
-import "@al-ft/midgard-core";
-import "./generate-ordered-collection-boundary-aiken-goldens.terminal-fixture-constants.mjs";
 import "./generate-ordered-collection-boundary-aiken-goldens.aiken-families.mjs";

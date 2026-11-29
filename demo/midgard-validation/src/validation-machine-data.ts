@@ -1,4 +1,3 @@
-import "./validation-machine-data.validation-semantic-resolver-index.js";
 export {
   buildValidationOneStepArgument,
   encodeValidationAuxiliaryWitnessCbor,
