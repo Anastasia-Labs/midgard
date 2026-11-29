@@ -19,7 +19,7 @@ const outRefOf = ({ txHash, outputIndex }: UTxO) =>
   `${txHash}#${outputIndex.toString()}`;
 
 /** The out-refs the signed transaction `cbor` spends. */
-const inputsOf = (cbor: string): readonly string[] => {
+export const inputsOf = (cbor: string): readonly string[] => {
   const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();
   return Array.from({ length: inputs.len() }, (_, index) => {
     const input = inputs.get(index);

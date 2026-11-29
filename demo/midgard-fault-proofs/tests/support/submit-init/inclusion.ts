@@ -32,17 +32,53 @@ import {
   tx2InputsPreimage,
 } from "./transaction-material.js";
 
+/** A block holding only `badNativeTx`, and its inclusion record. */
+const singleTransactionInclusion = async (
+  badNativeTx: ReturnType<typeof makeNativeTx>,
+): Promise<{
+  readonly transactionsRoot: string;
+  readonly l2TransactionCount: bigint;
+  readonly badTx: TransactionInclusionEntry;
+}> => {
+  const badTx = compactTxEntry(badNativeTx);
+  const badTxSourceCbor = l2TransactionSourceCborV1(badNativeTx);
+  const store = new Store(undefined);
+  await store.ready();
+  const trie = new Trie(store);
+  await trie.insert(
+    Buffer.from(badTx.nativeTxId, "hex"),
+    Buffer.from(badTxSourceCbor, "hex"),
+  );
+  const proof = await trie.prove(Buffer.from(badTx.nativeTxId, "hex"));
+  return {
+    transactionsRoot: trieRootHex(trie),
+    l2TransactionCount: 1n,
+    badTx: {
+      inclusion: {
+        nativeTxId: badTx.nativeTxId,
+        nativeTx: badTx.nativeTx,
+        nativeTxCompactCbor: encodeMidgardNativeTxCompact(
+          badNativeTx.compact,
+        ).toString("hex"),
+        l2TransactionSourceCbor: badTxSourceCbor,
+        transactionsPhasRoot: trieRootHex(trie),
+        txMembershipProofCbor: proof.toCBOR().toString("hex"),
+      },
+      nativeTx: badTx.nativeTx,
+      nativeTxId: badTx.nativeTxId,
+      spendInputCbors: badTx.spendInputCbors,
+    },
+  };
+};
+
 export const buildInvalidRangeTransactionInclusionFixture = async ({
   blockSlot,
-  adversarialBranchLevels = 0,
 }: {
   readonly blockSlot: bigint;
-  readonly adversarialBranchLevels?: number;
 }): Promise<{
   readonly transactionsRoot: string;
   readonly l2TransactionCount: bigint;
   readonly badTx: TransactionInclusionEntry;
-  readonly badTxMembershipProof: MembershipProofShape;
   readonly normalizedValidityRange: ReturnType<
     typeof normalizeNativeTxValidityRange
   >;
@@ -59,10 +95,8 @@ export const buildInvalidRangeTransactionInclusionFixture = async ({
     validityIntervalStart: blockSlot + 1n,
     validityIntervalEnd: blockSlot + 101n,
   });
-  const badTx = compactTxEntry(badNativeTx);
-  const badTxSourceCbor = l2TransactionSourceCborV1(badNativeTx);
   const normalizedValidityRange = normalizeNativeTxValidityRange(
-    badTx.nativeTx.body,
+    compactTxEntry(badNativeTx).nativeTx.body,
   );
   const violationReason = invalidRangeViolationReason({
     blockSlot,
@@ -73,45 +107,8 @@ export const buildInvalidRangeTransactionInclusionFixture = async ({
       "Invalid-range fixture transaction does not exclude the block slot.",
     );
   }
-
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  await trie.insert(
-    Buffer.from(badTx.nativeTxId, "hex"),
-    Buffer.from(badTxSourceCbor, "hex"),
-  );
-  const siblingCount = await insertAdversarialMembershipSiblings({
-    trie,
-    targets: [{ key: Buffer.from(badTx.nativeTxId, "hex"), domain: 0x0c01 }],
-    branchLevels: adversarialBranchLevels,
-  });
-  const proof = await trie.prove(Buffer.from(badTx.nativeTxId, "hex"));
-
   return {
-    transactionsRoot: trieRootHex(trie),
-    l2TransactionCount: BigInt(1 + siblingCount),
-    badTx: {
-      inclusion: {
-        nativeTxId: badTx.nativeTxId,
-        nativeTx: badTx.nativeTx,
-        nativeTxCompactCbor: encodeMidgardNativeTxCompact(
-          badNativeTx.compact,
-        ).toString("hex"),
-        l2TransactionSourceCbor: badTxSourceCbor,
-        transactionsPhasRoot: trieRootHex(trie),
-        txMembershipProofCbor: proof.toCBOR().toString("hex"),
-      },
-      nativeTx: badTx.nativeTx,
-      nativeTxId: badTx.nativeTxId,
-      spendInputCbors: badTx.spendInputCbors,
-    },
-    badTxMembershipProof: await membershipProofShape({
-      trie,
-      key: Buffer.from(badTx.nativeTxId, "hex"),
-      branchLevels: adversarialBranchLevels,
-      siblingCount,
-    }),
+    ...(await singleTransactionInclusion(badNativeTx)),
     normalizedValidityRange,
     violationReason,
   };
@@ -121,15 +118,10 @@ export const buildInvalidRangeTransactionInclusionFixture = async ({
 // "at least one input" ledger rule. Its `spend_inputs_hash` is the hash of the
 // empty definite-length CBOR array, which is precisely the constant step-02
 // compares against.
-export const buildZeroInputTransactionInclusionFixture = async ({
-  adversarialBranchLevels = 0,
-}: {
-  readonly adversarialBranchLevels?: number;
-} = {}): Promise<{
+export const buildZeroInputTransactionInclusionFixture = async (): Promise<{
   readonly transactionsRoot: string;
   readonly l2TransactionCount: bigint;
   readonly badTx: TransactionInclusionEntry;
-  readonly badTxMembershipProof: MembershipProofShape;
 }> => {
   const badNativeTx = makeNativeTx({
     spendInputCbors: [],
@@ -139,8 +131,6 @@ export const buildZeroInputTransactionInclusionFixture = async ({
     witnessByte: "53",
   });
   const badTx = compactTxEntry(badNativeTx);
-  const badTxSourceCbor = l2TransactionSourceCborV1(badNativeTx);
-
   if (
     !nativeTxBodyHasZeroInputViolation({ txBody: badTx.nativeTx.body }) ||
     badTx.spendInputCbors.length !== 0
@@ -150,46 +140,7 @@ export const buildZeroInputTransactionInclusionFixture = async ({
     );
   }
   expect(badTx.nativeTx.body.spend_inputs_hash).toBe(EMPTY_SPEND_INPUTS_HASH);
-
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  await trie.insert(
-    Buffer.from(badTx.nativeTxId, "hex"),
-    Buffer.from(badTxSourceCbor, "hex"),
-  );
-  const siblingCount = await insertAdversarialMembershipSiblings({
-    trie,
-    targets: [{ key: Buffer.from(badTx.nativeTxId, "hex"), domain: 0x0e01 }],
-    branchLevels: adversarialBranchLevels,
-  });
-  const proof = await trie.prove(Buffer.from(badTx.nativeTxId, "hex"));
-
-  return {
-    transactionsRoot: trieRootHex(trie),
-    l2TransactionCount: BigInt(1 + siblingCount),
-    badTx: {
-      inclusion: {
-        nativeTxId: badTx.nativeTxId,
-        nativeTx: badTx.nativeTx,
-        nativeTxCompactCbor: encodeMidgardNativeTxCompact(
-          badNativeTx.compact,
-        ).toString("hex"),
-        l2TransactionSourceCbor: badTxSourceCbor,
-        transactionsPhasRoot: trieRootHex(trie),
-        txMembershipProofCbor: proof.toCBOR().toString("hex"),
-      },
-      nativeTx: badTx.nativeTx,
-      nativeTxId: badTx.nativeTxId,
-      spendInputCbors: badTx.spendInputCbors,
-    },
-    badTxMembershipProof: await membershipProofShape({
-      trie,
-      key: Buffer.from(badTx.nativeTxId, "hex"),
-      branchLevels: adversarialBranchLevels,
-      siblingCount,
-    }),
-  };
+  return await singleTransactionInclusion(badNativeTx);
 };
 
 export const buildTransactionInclusionFixture = async ({

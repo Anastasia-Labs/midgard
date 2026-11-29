@@ -360,9 +360,7 @@ export const buildCanonicalBlockFixture = async ({
   };
   return {
     payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
     header,
     headerHash,
     transactionsRootMode,

@@ -7,10 +7,8 @@ import {
   decodeMidgardNativeTxCanonical,
   materializeMidgardNativeTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
   Emulator,
@@ -26,6 +24,7 @@ import { resolveProverSigner } from "../../../src/runtime.resolve-prover-signer.
 import {
   buildCanonicalL2BlockFixture,
   buildFixtureTransaction,
+  reencodeFixturePayload,
 } from "../../helpers/canonical-block-evidence-fixture.js";
 import {
   alwaysSucceedsBlueprintPath,
@@ -415,8 +414,6 @@ export const bindCanonicalFixtureHeader = async (
     header,
     headerHash,
     payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
   };
 };

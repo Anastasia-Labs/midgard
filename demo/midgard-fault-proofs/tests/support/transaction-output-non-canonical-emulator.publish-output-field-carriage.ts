@@ -27,6 +27,7 @@ import {
   TransactionOutputStep04RedeemerSchema,
 } from "../../src/transaction-output-non-canonical/schemas.js";
 import type { FaultProofWitnessReferenceScripts } from "../../src/witness-reference-scripts.js";
+import { continueRaw, datumOf } from "./emulator/raw-forced-step-01.js";
 import {
   buildAndSubmit,
   certifyFieldCarriage,
@@ -34,8 +35,6 @@ import {
 } from "./submit-steps.js";
 import {
   type Common,
-  continueRaw,
-  datumOf,
   FAMILY,
   type OutputScanStateData,
 } from "./transaction-output-non-canonical-emulator.continue-raw.js";
@@ -59,6 +58,7 @@ export const submitOutputStep02Raw = async ({
   readonly coordinateAbsent?: boolean;
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 1,
     nextAddress: common.contracts.steps[nextStepIndex].spendingScriptAddress,
@@ -88,6 +88,7 @@ export const submitOutputStep03Raw = async ({
   readonly nextStepIndex: 2 | 3 | 4;
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 2,
     nextAddress: common.contracts.steps[nextStepIndex].spendingScriptAddress,
@@ -128,6 +129,7 @@ export const submitOutputStep03DatumRaw = async ({
   readonly nextStepIndex: 3 | 4;
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 3,
     nextAddress: common.contracts.steps[nextStepIndex].spendingScriptAddress,

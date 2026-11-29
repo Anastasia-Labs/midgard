@@ -48,6 +48,7 @@ import {
 } from "./support/distinct-asset-accumulation-limit-emulator.subject.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import { largest } from "./support/unused-script-witness-emulator.deep.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
 const VALUE_CAP = MIDGARD_CONSENSUS_LIMITS.maxOutputValueCborBytes;
@@ -103,22 +104,6 @@ const fits = (dimensions: Dimensions, key: keyof Dimensions): boolean => {
     dimensions.outputs * OUTPUT_POLICIES.length * POLICY_ASSETS;
   if (mintEntries < dimensions.mintPolicies) return false;
   return fieldBytes(dimensions)[key] <= FIELD_CAP;
-};
-
-/** The largest value in [low, high) for which `fits` holds (`fits(low)`
- * must). */
-const largest = (
-  low: number,
-  high: number,
-  fitsAt: (value: number) => boolean,
-): number => {
-  let [ok, bad] = [low, high];
-  while (bad - ok > 1) {
-    const mid = Math.floor((ok + bad) / 2);
-    if (fitsAt(mid)) ok = mid;
-    else bad = mid;
-  }
-  return ok;
 };
 
 /** Spends and outputs filled to their caps, then as many mint policies as

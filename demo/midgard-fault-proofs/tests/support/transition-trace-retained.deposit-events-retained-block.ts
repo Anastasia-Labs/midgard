@@ -2,21 +2,23 @@ import {
   computeHash28,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   plutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-validation/ledger-output-descriptor";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { type Assets, Data } from "@lucid-evolution/lucid";
 
 import { buildCountedRoot } from "../../src/transition-trace/phas.js";
-import { buildCanonicalBlockFixture } from "../helpers/canonical-block-evidence-fixture.js";
+import {
+  buildCanonicalBlockFixture,
+  reencodeFixturePayload,
+} from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
 import {
   EMULATOR_DEPLOYMENT_L1_SLOT_CONFIG,
@@ -37,9 +39,7 @@ export const sealDepositPayload = async (payload: SDKDa.DaPayload) => {
     payload: sealed,
     header,
     headerHash,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(sealed), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(sealed),
   };
 };
 

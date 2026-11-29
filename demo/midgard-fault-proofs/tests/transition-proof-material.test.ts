@@ -1,5 +1,4 @@
 import { computeHash28 } from "@al-ft/midgard-core";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as serialise,
   compactPlutusDataCarriageCbor,
@@ -7,7 +6,7 @@ import {
   replacePlutusConstrFieldCbor,
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -24,7 +23,10 @@ import {
   leafMembershipProof,
   membershipProof,
 } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
-import { buildCanonicalBlockFixture } from "./helpers/canonical-block-evidence-fixture.js";
+import {
+  buildCanonicalBlockFixture,
+  reencodeFixturePayload,
+} from "./helpers/canonical-block-evidence-fixture.js";
 
 const id = { transactionId: "11".repeat(32), outputIndex: 0n };
 const address: SDK.AddressData = {
@@ -171,9 +173,7 @@ beforeAll(async () => {
     },
   };
   reconstruction = await reconstructDaPayload({
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
     expectedHeaderHash: headerHash,
     committedHeader: header,
   });

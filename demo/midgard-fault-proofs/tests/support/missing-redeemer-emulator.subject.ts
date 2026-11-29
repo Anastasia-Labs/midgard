@@ -24,17 +24,12 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
+import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
 import { type LedgerEntry } from "../../src/ledger-at.js";
-import {
-  alignUnixTimeToEmulatorSlotBoundary,
-  funderPaymentKeyHash,
-} from "./emulator/emulator-context.js";
 import { nodeForcedVerdict } from "./emulator/node-forced-verdict.js";
-import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import {
@@ -44,12 +39,10 @@ import {
   redeemerItem,
 } from "./missing-redeemer-emulator.purposes.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
-import { setupFraudulentBlock } from "./submit-init/removal.js";
 import {
-  EMULATOR_HEADER_CLOCK_HEADROOM_MS,
-  emulatorSuccessorHeaderStart,
-  submitSuccessorBlockTx,
-} from "./submit-init/successor.js";
+  commitSubjectBlock,
+  type SubjectBlockHarness,
+} from "./submit-init/removal.js";
 
 export const plutusScript = (
   seed: number,
@@ -279,99 +272,26 @@ export const setupMissingRedeemerScenario = async ({
   source,
   ledger,
 }: {
-  readonly harness: {
-    readonly funderLucid: SetupFraudulentBlockArgs["funderLucid"];
-    readonly emulator: SetupFraudulentBlockArgs["emulator"];
-    readonly contracts: SetupFraudulentBlockArgs["contracts"];
-    readonly nonceUtxo: UTxO;
-    readonly catalogue: SetupFraudulentBlockArgs["catalogue"];
-  };
+  readonly harness: SubjectBlockHarness;
   readonly shape: MissingRedeemerSubjectShape;
   readonly source: MissingRedeemerSource;
   /** The predecessor ledger; every spent, referenced and padding entry when
    * absent. */
   readonly ledger?: readonly LedgerEntry[];
 }) => {
-  const root = await predecessorRoot(shape, ledger);
-  if (root === SDK.EMPTY_MERKLE_TREE_ROOT) {
-    const built = await buildMissingRedeemerBlock({
-      shape,
-      source,
-      ...(ledger === undefined ? {} : { ledger }),
-      operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
-      startTime: BigInt(
-        alignUnixTimeToEmulatorSlotBoundary(
-          harness.funderLucid,
-          harness.emulator.now() + 120_000,
-        ) - 1,
-      ),
-    });
-    const setup = await submitSetupTx({
-      lucid: harness.funderLucid,
-      contracts: harness.contracts,
-      nonceUtxo: harness.nonceUtxo,
-      catalogue: harness.catalogue,
-      header: built.block.header,
-    });
-    return {
-      subject: built.subject,
-      block: built.block,
-      setup,
-      material: built.material,
-    };
-  }
-  const anchor = await setupFraudulentBlock({
-    funderLucid: harness.funderLucid,
-    emulator: harness.emulator,
-    contracts: harness.contracts,
-    catalogue: harness.catalogue,
-    fixture: {
-      transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      l2TransactionCount: 0n,
-      utxosRoot: root,
-      headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
-    },
-  });
-  const built = await buildMissingRedeemerBlock({
-    shape,
-    source,
-    ...(ledger === undefined ? {} : { ledger }),
-    operatorVkey: anchor.header.operatorVkey,
-    startTime: BigInt(
-      emulatorSuccessorHeaderStart({
-        predecessorEndTime: anchor.header.endTime,
-        emulator: harness.emulator,
+  const { subject, block, setup, material } = await commitSubjectBlock({
+    harness,
+    root: await predecessorRoot(shape, ledger),
+    build: async (frame) =>
+      await buildMissingRedeemerBlock({
+        shape,
+        source,
+        ...(ledger === undefined ? {} : { ledger }),
+        ...frame,
       }),
-    ),
-    prevHeaderHash: anchor.headerHash,
   });
-  const target = await submitSuccessorBlockTx({
-    lucid: harness.funderLucid,
-    emulator: harness.emulator,
-    contracts: harness.contracts,
-    anchorBlockUnit: anchor.stateQueueBlockUnit,
-    header: built.block.header,
-    hubOracle: anchor.hubOracle,
-    scheduler: anchor.scheduler,
-    activeOperatorNode: anchor.activeOperatorNode,
-    activeOperatorNodeUnit: anchor.activeOperatorNodeUnit,
-  });
-  return {
-    subject: built.subject,
-    block: built.block,
-    setup: {
-      ...anchor,
-      header: target.header,
-      headerHash: target.successorHeaderHash,
-      fraudulentBlockOutRef: target.successorOutRef,
-      stateQueueBlockUnit: target.successorBlockUnit,
-      activeOperatorNode: target.activeOperatorNode,
-    },
-    material: built.material,
-  };
+  return { subject, block, setup, material };
 };
-
-type SetupFraudulentBlockArgs = Parameters<typeof setupFraudulentBlock>[0];
 
 /** The subject's committed block and derived material, without an L1
  * commit: the header hash is the one a commit would name. */

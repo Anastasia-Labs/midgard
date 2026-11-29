@@ -71,7 +71,7 @@ export const threadPlace = async (
   return undefined;
 };
 
-const describeRun = (result: FraudProofWorkflowRunResult) =>
+export const describeRun = (result: FraudProofWorkflowRunResult) =>
   "reason" in result ? `${result.kind}: ${result.reason}` : result.kind;
 
 /**

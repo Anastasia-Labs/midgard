@@ -1,11 +1,19 @@
 import { outRefLabel } from "@al-ft/midgard-core";
 import {
+  EMPTY_MERKLE_TREE_ROOT,
+  type Header,
   type MidgardValidators,
   SCHEDULER_ASSET_NAME,
   SchedulerDatum,
 } from "@al-ft/midgard-sdk/core";
 import { utxoToStateQueueUTxO } from "@al-ft/midgard-sdk/state-queue";
-import { Data, Emulator, Lucid, toUnit } from "@lucid-evolution/lucid";
+import {
+  Data,
+  Emulator,
+  Lucid,
+  toUnit,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
@@ -28,6 +36,11 @@ import {
 import { submitSetupTx } from "../emulator/setup-tx.submit-setup-tx.js";
 import { type ProvedDoubleSpendFixture } from "./double-spend.js";
 import { expectStateQueueHeaderOrder } from "./queue-assertions.js";
+import {
+  EMULATOR_HEADER_CLOCK_HEADROOM_MS,
+  emulatorSuccessorHeaderStart,
+  submitSuccessorBlockTx,
+} from "./successor.js";
 import { countedTransactionsRoot } from "./transaction-material.js";
 
 export type RemovalEvent =
@@ -323,4 +336,110 @@ export const setupFraudulentBlock = async ({
   });
   const fraudulentHeader = setup.header;
   return { ...setup, header: fraudulentHeader };
+};
+
+export type SubjectBlockHarness = Pick<
+  Parameters<typeof setupFraudulentBlock>[0],
+  "funderLucid" | "emulator" | "contracts" | "catalogue"
+> & { readonly nonceUtxo: UTxO };
+
+type SubjectBlockCommit<Built> = {
+  readonly harness: SubjectBlockHarness;
+  /** The subject's predecessor ledger root. */
+  readonly root: string;
+  /** Builds the subject's block on the header frame its commit gives it. */
+  readonly build: (frame: {
+    readonly operatorVkey: string;
+    readonly startTime: bigint;
+    readonly prevHeaderHash?: string;
+  }) => Promise<Built>;
+};
+
+/** Commits a queued anchor block whose UTxO root is `root`, then the
+ * subject's block after it. */
+export const commitSubjectBlockAfterAnchor = async <
+  Built extends { readonly block: { readonly header: Header } },
+>({
+  harness,
+  root,
+  build,
+}: SubjectBlockCommit<Built>) => {
+  const anchor = await setupFraudulentBlock({
+    funderLucid: harness.funderLucid,
+    emulator: harness.emulator,
+    contracts: harness.contracts,
+    catalogue: harness.catalogue,
+    fixture: {
+      transactionsRoot: EMPTY_MERKLE_TREE_ROOT,
+      l2TransactionCount: 0n,
+      utxosRoot: root,
+      headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
+    },
+  });
+  const built = await build({
+    operatorVkey: anchor.header.operatorVkey,
+    startTime: BigInt(
+      emulatorSuccessorHeaderStart({
+        predecessorEndTime: anchor.header.endTime,
+        emulator: harness.emulator,
+      }),
+    ),
+    prevHeaderHash: anchor.headerHash,
+  });
+  const target = await submitSuccessorBlockTx({
+    lucid: harness.funderLucid,
+    emulator: harness.emulator,
+    contracts: harness.contracts,
+    anchorBlockUnit: anchor.stateQueueBlockUnit,
+    header: built.block.header,
+    hubOracle: anchor.hubOracle,
+    scheduler: anchor.scheduler,
+    activeOperatorNode: anchor.activeOperatorNode,
+    activeOperatorNodeUnit: anchor.activeOperatorNodeUnit,
+  });
+  return {
+    ...built,
+    setup: {
+      ...anchor,
+      header: target.header,
+      headerHash: target.successorHeaderHash,
+      fraudulentBlockOutRef: target.successorOutRef,
+      stateQueueBlockUnit: target.successorBlockUnit,
+      activeOperatorNode: target.activeOperatorNode,
+    },
+  };
+};
+
+/**
+ * Commits the subject's block on the emulator. A subject whose predecessor
+ * ledger is empty commits directly after genesis; any other commits after a
+ * queued anchor block whose UTxO root is its predecessor root, since the
+ * genesis state's root is empty and a commit carries its anchor's root over.
+ */
+export const commitSubjectBlock = async <
+  Built extends { readonly block: { readonly header: Header } },
+>({
+  harness,
+  root,
+  build,
+}: SubjectBlockCommit<Built>) => {
+  if (root !== EMPTY_MERKLE_TREE_ROOT)
+    return await commitSubjectBlockAfterAnchor({ harness, root, build });
+  const built = await build({
+    operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
+    startTime: BigInt(
+      alignUnixTimeToEmulatorSlotBoundary(
+        harness.funderLucid,
+        harness.emulator.now() + 120_000,
+      ) - 1,
+    ),
+  });
+  const setup = await submitSetupTx({
+    lucid: harness.funderLucid,
+    contracts: harness.contracts,
+    nonceUtxo: harness.nonceUtxo,
+    catalogue: harness.catalogue,
+    header: built.block.header,
+  });
+  return { ...built, setup };
 };

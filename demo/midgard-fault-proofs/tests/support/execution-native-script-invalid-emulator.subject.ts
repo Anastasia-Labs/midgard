@@ -29,18 +29,13 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
+import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
 import { type LedgerEntry } from "../../src/ledger-at.js";
-import {
-  alignUnixTimeToEmulatorSlotBoundary,
-  funderPaymentKeyHash,
-} from "./emulator/emulator-context.js";
 import { nodeForcedVerdict } from "./emulator/node-forced-verdict.js";
-import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import {
@@ -52,12 +47,10 @@ import {
 } from "./missing-redeemer-emulator.purposes.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 import type { IntegritySource } from "./script-integrity-hash-mismatch-emulator.subject.js";
-import { setupFraudulentBlock } from "./submit-init/removal.js";
 import {
-  EMULATOR_HEADER_CLOCK_HEADROOM_MS,
-  emulatorSuccessorHeaderStart,
-  submitSuccessorBlockTx,
-} from "./submit-init/successor.js";
+  commitSubjectBlock,
+  type SubjectBlockHarness,
+} from "./submit-init/removal.js";
 
 export type NativeSource = IntegritySource;
 
@@ -370,8 +363,6 @@ export const buildNativeBlock = async ({
   };
 };
 
-type SetupFraudulentBlockArgs = Parameters<typeof setupFraudulentBlock>[0];
-
 /**
  * Commits the subject's block on the emulator and derives its material. A
  * subject that resolves no committed output commits directly after genesis;
@@ -383,84 +374,14 @@ export const setupNativeScenario = async ({
   shape,
   source,
 }: {
-  readonly harness: {
-    readonly funderLucid: SetupFraudulentBlockArgs["funderLucid"];
-    readonly emulator: SetupFraudulentBlockArgs["emulator"];
-    readonly contracts: SetupFraudulentBlockArgs["contracts"];
-    readonly nonceUtxo: UTxO;
-    readonly catalogue: SetupFraudulentBlockArgs["catalogue"];
-  };
+  readonly harness: SubjectBlockHarness;
   readonly shape: NativeSubjectShape;
   readonly source: NativeSource;
-}) => {
-  const root = await predecessorRoot(shape);
-  if (root === SDK.EMPTY_MERKLE_TREE_ROOT) {
-    const built = await buildNativeBlock({
-      shape,
-      source,
-      operatorVkey: await funderPaymentKeyHash(harness.funderLucid),
-      startTime: BigInt(
-        alignUnixTimeToEmulatorSlotBoundary(
-          harness.funderLucid,
-          harness.emulator.now() + 120_000,
-        ) - 1,
-      ),
-    });
-    const setup = await submitSetupTx({
-      lucid: harness.funderLucid,
-      contracts: harness.contracts,
-      nonceUtxo: harness.nonceUtxo,
-      catalogue: harness.catalogue,
-      header: built.block.header,
-    });
-    return { ...built, setup };
-  }
-  const anchor = await setupFraudulentBlock({
-    funderLucid: harness.funderLucid,
-    emulator: harness.emulator,
-    contracts: harness.contracts,
-    catalogue: harness.catalogue,
-    fixture: {
-      transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      l2TransactionCount: 0n,
-      utxosRoot: root,
-      headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
-    },
+}) =>
+  await commitSubjectBlock({
+    harness,
+    root: await predecessorRoot(shape),
+    build: async (frame) => await buildNativeBlock({ shape, source, ...frame }),
   });
-  const built = await buildNativeBlock({
-    shape,
-    source,
-    operatorVkey: anchor.header.operatorVkey,
-    startTime: BigInt(
-      emulatorSuccessorHeaderStart({
-        predecessorEndTime: anchor.header.endTime,
-        emulator: harness.emulator,
-      }),
-    ),
-    prevHeaderHash: anchor.headerHash,
-  });
-  const target = await submitSuccessorBlockTx({
-    lucid: harness.funderLucid,
-    emulator: harness.emulator,
-    contracts: harness.contracts,
-    anchorBlockUnit: anchor.stateQueueBlockUnit,
-    header: built.block.header,
-    hubOracle: anchor.hubOracle,
-    scheduler: anchor.scheduler,
-    activeOperatorNode: anchor.activeOperatorNode,
-    activeOperatorNodeUnit: anchor.activeOperatorNodeUnit,
-  });
-  return {
-    ...built,
-    setup: {
-      ...anchor,
-      header: target.header,
-      headerHash: target.successorHeaderHash,
-      fraudulentBlockOutRef: target.successorOutRef,
-      stateQueueBlockUnit: target.successorBlockUnit,
-      activeOperatorNode: target.activeOperatorNode,
-    },
-  };
-};
 
 export type NativeScenario = Awaited<ReturnType<typeof setupNativeScenario>>;

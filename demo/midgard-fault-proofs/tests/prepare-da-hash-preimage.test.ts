@@ -5,9 +5,8 @@
  * allowed to consume: an authenticated L1 header observation and public
  * retained-DA payload bytes. There is no operator REST/DB/file input.
  */
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -28,6 +27,7 @@ import {
   buildFixtureTransaction,
   type CanonicalBlockFixture,
   outRefCbor,
+  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 const FOREIGN_COMMITTED_KEY =
@@ -104,9 +104,7 @@ const recommitLeaf = async ({
     },
   };
   return {
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
     observation: authenticatedHeaderObservation({
       ...fixture,
       header,
@@ -378,10 +376,7 @@ describe("da-hash-preimage exact production evidence route", () => {
         ],
       },
     };
-    const forgedEnvelope = await wrapDaPayload(
-      SDKDa.encodeDaPayload(forgedPayload),
-      { mode: "identity" },
-    );
+    const forgedEnvelope = await reencodeFixturePayload(forgedPayload);
     await expect(
       fetchFraudProofEvidence({
         observation: authenticatedHeaderObservation(fixture),

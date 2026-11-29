@@ -45,6 +45,7 @@ import { recordCrossBlockRawEmulator } from "./cross-block-raw-emulator.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./emulator/emulator-context.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.js";
 import { submitSecondHeaderTx, submitSetupTx } from "./emulator/setup-tx.js";
+import { economicsPolicy } from "./raw-l1-terminal-fixture.output.js";
 import {
   network,
   publishRemovalReferenceScripts,
@@ -61,14 +62,6 @@ import { createTestWorkflowProcess } from "./workflow-process.js";
 
 const finalityPolicy = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
 export const FINAL_DEPTH = finalityPolicy.automaticRecoveryMaxDepth + 2;
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
-} as const;
 const ROLES = [
   "computation_thread_step_01",
   "computation_thread_step_02",

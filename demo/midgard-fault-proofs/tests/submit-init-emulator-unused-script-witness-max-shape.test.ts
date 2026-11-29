@@ -27,6 +27,7 @@ import {
   UnusedScriptWitnessHonestLeaf,
 } from "../src/unused-script-witness/prover.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
+import { KEY_LOCKED, pathStarts } from "./support/deep-ledger-trie.js";
 import {
   driveDirectWalkThread,
   expectWithinBounds,
@@ -50,11 +51,9 @@ import {
   CLUSTER_DIGITS,
   groundNatives,
   groundOutRef,
-  KEY_LOCKED,
   largest,
   leavesAt,
   LEDGER_CLUSTER,
-  pathStarts,
 } from "./support/unused-script-witness-emulator.deep.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;

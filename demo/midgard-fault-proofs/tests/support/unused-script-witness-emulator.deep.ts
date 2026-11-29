@@ -3,16 +3,15 @@
  * for field caps. */
 import {
   encodeMidgardSpendInputItem,
-  encodeMidgardTxOutput,
   hashMidgardVersionedScript,
   type MidgardVersionedScript,
 } from "@al-ft/midgard-core";
 import {
   computeHash28,
-  computeHash32,
   encodeMidgardNativeScript,
 } from "@al-ft/midgard-core/codec";
 
+import { pathStarts } from "./deep-ledger-trie.js";
 import { nativeScript } from "./script-integrity-hash-mismatch-emulator.subject.js";
 
 /** The largest value in [low, high) for which `fits` holds (`fits(low)`
@@ -31,17 +30,6 @@ export const largest = (
   return ok;
 };
 
-/** Whether a trie path (the Blake2b-256 of the key) starts with the hex
- * digits of `prefix`. */
-export const pathStarts = (key: Uint8Array, prefix: string): boolean => {
-  const path = computeHash32(key);
-  for (let digit = 0; digit < prefix.length; digit += 1) {
-    const nibble = (path[digit >> 1]! >> (digit % 2 === 0 ? 4 : 0)) & 0xf;
-    if (nibble !== Number.parseInt(prefix[digit]!, 16)) return false;
-  }
-  return true;
-};
-
 /** A path that follows `prefix` for exactly `depth` digits, then leaves it. */
 export const leavesAt = (key: Uint8Array, prefix: string, depth: number) =>
   pathStarts(key, prefix.slice(0, depth)) &&
@@ -52,11 +40,6 @@ export const leavesAt = (key: Uint8Array, prefix: string, depth: number) =>
  * branch at each shared digit before the cluster's own branches. */
 export const CLUSTER_DIGITS = 3;
 export const LEDGER_CLUSTER = "a5c";
-
-export const KEY_LOCKED = encodeMidgardTxOutput({
-  address: Buffer.from(`60${"44".repeat(28)}`, "hex"),
-  value: { lovelace: 5_000_000n, assets: new Map() },
-});
 
 /** The first out-ref at `outputIndex`, varying its transaction id, whose path
  * satisfies `accepts`. */
