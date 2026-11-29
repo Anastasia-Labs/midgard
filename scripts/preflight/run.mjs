@@ -418,7 +418,6 @@ export const runPreflight = async ({
   env = process.env,
   signal,
   exists = (path) => existsSync(resolve(root, path)),
-  ciEvidence = new Map(),
   sdkContext = currentSdkContext,
 }) => {
   const results = [];
@@ -451,15 +450,6 @@ export const runPreflight = async ({
       continue;
     }
 
-    const equivalent = ciEvidence.get(check.id);
-    if (equivalent && equivalent.command === command) {
-      record(
-        "passed",
-        `reused verified CI: ${equivalent.run}; coverage: ${equivalent.coverage}`,
-      );
-      results.at(-1).evidence = equivalent;
-      continue;
-    }
     const capabilityEnv = {};
     const missing = [];
     for (const name of check.capabilities) {
