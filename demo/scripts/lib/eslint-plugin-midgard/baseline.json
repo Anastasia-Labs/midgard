@@ -460,10 +460,6 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/src/workflow/complete-replay.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/src/validation-trace-dispute/replay.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-validation\";"]
-    },
     "midgard-fault-proofs/tests/bin.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]

@@ -21,9 +21,6 @@
  * alias over the family-wide type with the same meaning.
  */
 
-import "./linear-family-spec.js";
-import "./family-definition.family-adapter-arm.js";
-import "./family-definition.family-definition.js";
 export {
   CHUNKED_VERIFY_WITNESS_ROLES,
   CORE_WITNESS_ROLES,
