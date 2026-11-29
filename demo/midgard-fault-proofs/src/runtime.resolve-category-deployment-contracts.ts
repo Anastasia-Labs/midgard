@@ -7,7 +7,6 @@ import {
   type NoReferenceInputFaultProofContracts,
   type ReferenceInputNoIdxFaultProofContracts,
   type TransitionTraceFaultProofContracts,
-  type ZeroInputFaultProofContracts,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type LucidEvolution,
@@ -25,7 +24,6 @@ import {
   type ResolvedNoReferenceInputDeploymentContracts,
   type ResolvedReferenceInputNoIdxDeploymentContracts,
   type ResolvedTransitionTraceDeploymentContracts,
-  type ResolvedZeroInputDeploymentContracts,
 } from "./runtime.require-fault-proof-step-reference-script.js";
 import { resolveFaultProofDeploymentContracts } from "./runtime.resolve-fault-proof-deployment-contracts.js";
 
@@ -110,27 +108,6 @@ export const resolveTransitionTraceDeploymentContracts = async (params: {
     fraudProofCataloguePolicyId: resolved.fraudProofCataloguePolicyId,
     hubOraclePolicyId: resolved.hubOraclePolicyId,
     contracts: resolved.contracts as TransitionTraceFaultProofContracts,
-  };
-};
-
-export const resolveZeroInputDeploymentContracts = async (params: {
-  readonly blueprint: unknown;
-  readonly deploymentInfo: unknown;
-  readonly network: Network;
-  readonly requireStateQueueMint?: boolean;
-  readonly requireFraudProofSpend?: boolean;
-}): Promise<ResolvedZeroInputDeploymentContracts> => {
-  const resolved = await resolveFaultProofDeploymentContracts({
-    ...params,
-    categoryName: "zeroInput",
-  });
-  return {
-    deploymentInfo: resolved.deploymentInfo,
-    zeroInputCategory: resolved.category,
-    stateQueuePolicyId: resolved.stateQueuePolicyId,
-    fraudProofCataloguePolicyId: resolved.fraudProofCataloguePolicyId,
-    hubOraclePolicyId: resolved.hubOraclePolicyId,
-    contracts: resolved.contracts as ZeroInputFaultProofContracts,
   };
 };
 

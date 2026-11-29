@@ -17,9 +17,6 @@ import { neSubmitStep04 } from "../../src/non-existent-input/submit-step-04.ne-s
 import { parseSubmitStep01TxInclusion } from "../../src/step-support.js";
 import { buildInit } from "../../src/submit-init.submit-init.js";
 import { buildInvalidRangeStep01 } from "../../src/submit-invalid-range-step-01.submit-invalid-range-step01.js";
-import { buildInvalidRangeStep02V1 } from "../../src/submit-invalid-range-step-02.submit-invalid-range-step02-v1.js";
-import { buildZeroInputStep01 } from "../../src/submit-zero-input-step-01.submit-zero-input-step01.js";
-import { buildZeroInputStep02V1 } from "../../src/submit-zero-input-step-02.submit-zero-input-step02-v1.js";
 import { stepSubmitter, turnsSubmitter } from "./submit-steps.js";
 
 export {
@@ -32,9 +29,6 @@ export {
 };
 
 export const submitInvalidRangeStep01 = stepSubmitter(buildInvalidRangeStep01);
-export const submitInvalidRangeStep02V1 = stepSubmitter(
-  buildInvalidRangeStep02V1,
-);
 export const submitNonExistentInputStep01 = stepSubmitter(neSubmitStep01);
 export const submitNonExistentInputStep02 = stepSubmitter(neSubmitStep02);
 export const submitNonExistentInputStep03 = stepSubmitter(neSubmitStep03);
@@ -43,5 +37,3 @@ export const submitStep01 = stepSubmitter(buildStep01);
 export const submitStep02 = stepSubmitter(buildStep02);
 export const submitStep03 = turnsSubmitter(buildStep03);
 export const submitStep04 = turnsSubmitter(buildStep04);
-export const submitZeroInputStep01 = stepSubmitter(buildZeroInputStep01);
-export const submitZeroInputStep02V1 = stepSubmitter(buildZeroInputStep02V1);

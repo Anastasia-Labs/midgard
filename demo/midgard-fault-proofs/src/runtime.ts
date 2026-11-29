@@ -20,7 +20,6 @@ export {
   type ResolvedNoReferenceInputDeploymentContracts,
   type ResolvedReferenceInputNoIdxDeploymentContracts,
   type ResolvedTransitionTraceDeploymentContracts,
-  type ResolvedZeroInputDeploymentContracts,
   type SupportedFaultProofCategoryName,
 } from "./runtime.require-fault-proof-step-reference-script.js";
 export {
@@ -34,7 +33,6 @@ export {
   resolveNoReferenceInputDeploymentContracts,
   resolveReferenceInputNoIdxDeploymentContracts,
   resolveTransitionTraceDeploymentContracts,
-  resolveZeroInputDeploymentContracts,
 } from "./runtime.resolve-category-deployment-contracts.js";
 export {
   resolveDoubleSpendDeploymentContracts,

@@ -769,12 +769,6 @@
         "import { submitRemoveFraudulentBlock } from \"../src/index.js\";"
       ]
     },
-    "midgard-fault-proofs/tests/submit-init-emulator-ledger-rules.test.ts": {
-      "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
-      "sites": [
-        "import { submitRemoveFraudulentBlock } from \"../src/index.js\";"
-      ]
-    },
     "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts": {
       "reason": "At its recorded module-size cap: one import per declaring module would push it past the cap, so it keeps the root barrel until the suite is split.",
       "sites": ["} from \"../src/index.js\";"]

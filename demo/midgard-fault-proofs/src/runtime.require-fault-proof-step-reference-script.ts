@@ -13,7 +13,6 @@ import {
   type NoReferenceInputFaultProofContracts,
   type ReferenceInputNoIdxFaultProofContracts,
   type TransitionTraceFaultProofContracts,
-  type ZeroInputFaultProofContracts,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   type LucidEvolution,
@@ -143,15 +142,6 @@ export type ResolvedInputNoIdxDeploymentContracts = {
   readonly fraudProofCataloguePolicyId: string;
   readonly hubOraclePolicyId: string;
   readonly contracts: InputNoIdxFaultProofContracts;
-};
-
-export type ResolvedZeroInputDeploymentContracts = {
-  readonly deploymentInfo: ContractDeploymentInfo;
-  readonly zeroInputCategory: FraudProofCatalogueCategoryDeploymentInfo;
-  readonly stateQueuePolicyId: string | undefined;
-  readonly fraudProofCataloguePolicyId: string;
-  readonly hubOraclePolicyId: string;
-  readonly contracts: ZeroInputFaultProofContracts;
 };
 
 export type ResolvedNoReferenceInputDeploymentContracts = {

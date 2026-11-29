@@ -5,7 +5,6 @@ export {
 export {
   buildInvalidRangeTransactionInclusionFixture,
   buildTransactionInclusionFixture,
-  buildZeroInputTransactionInclusionFixture,
 } from "./submit-init/inclusion.js";
 export { buildNonExistentInputFixture } from "./submit-init/non-existent-input.js";
 export { expectStateQueueHeaderOrder } from "./submit-init/queue-assertions.js";

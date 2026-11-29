@@ -61,7 +61,8 @@ const missingRows: {
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.invalidRange",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.invalidRange",
       "submit-init.ts",
-      "submit-invalid-range-step-0{1,2}.*.ts",
+      "submit-invalid-range-step-01.*.ts",
+      "invalid-range/submit.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
@@ -78,7 +79,7 @@ const missingRows: {
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.zeroInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.zeroInput",
       "submit-init.ts",
-      "submit-zero-input-step-0{1,2}.*.ts",
+      "zero-input/submit-step-0{1,2}.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:

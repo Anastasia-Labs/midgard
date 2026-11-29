@@ -4,12 +4,9 @@ import {
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
 import {
-  EMPTY_SPEND_INPUTS_HASH,
   invalidRangeViolationReason,
-  nativeTxBodyHasZeroInputViolation,
   normalizeNativeTxValidityRange,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { expect } from "vitest";
 
 import { trieRootHex } from "../emulator/catalogue.js";
 import { h32 } from "../emulator/header-fixtures.js";
@@ -112,35 +109,6 @@ export const buildInvalidRangeTransactionInclusionFixture = async ({
     normalizedValidityRange,
     violationReason,
   };
-};
-
-// Zero-input fixture: a bad L2 tx that spends nothing at all, violating the
-// "at least one input" ledger rule. Its `spend_inputs_hash` is the hash of the
-// empty definite-length CBOR array, which is precisely the constant step-02
-// compares against.
-export const buildZeroInputTransactionInclusionFixture = async (): Promise<{
-  readonly transactionsRoot: string;
-  readonly l2TransactionCount: bigint;
-  readonly badTx: TransactionInclusionEntry;
-}> => {
-  const badNativeTx = makeNativeTx({
-    spendInputCbors: [],
-    fee: 5n,
-    referenceByte: "51",
-    outputByte: "52",
-    witnessByte: "53",
-  });
-  const badTx = compactTxEntry(badNativeTx);
-  if (
-    !nativeTxBodyHasZeroInputViolation({ txBody: badTx.nativeTx.body }) ||
-    badTx.spendInputCbors.length !== 0
-  ) {
-    throw new Error(
-      "Zero-input fixture transaction does not spend an empty input list.",
-    );
-  }
-  expect(badTx.nativeTx.body.spend_inputs_hash).toBe(EMPTY_SPEND_INPUTS_HASH);
-  return await singleTransactionInclusion(badNativeTx);
 };
 
 export const buildTransactionInclusionFixture = async ({

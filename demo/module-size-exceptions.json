@@ -336,8 +336,8 @@
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-ledger-rules.test.ts",
-    "max": 1061,
-    "reason": "Test registration “fault-proof emulator integration” (1046 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
+    "max": 664,
+    "reason": "Two end-to-end emulator journeys, invalid range and non-existent input, each one test whose stages build on the chain state the previous stage left, so neither test body divides. Independent fixture helpers already live in tests/support."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-adversarial.test.ts",
