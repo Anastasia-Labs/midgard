@@ -23,7 +23,6 @@ import "./complete-replay.js";
 import "./family-definition.js";
 import "./identity.js";
 import "./linear-family-adapter.js";
-import "./manifest-bound-family-assembly.js";
 import "./native-index-artifact.js";
 import "./proof-chunk-prerequisite.js";
 import "./transaction-boundary.js";
@@ -43,15 +42,8 @@ export {
   admitInputSetUniquenessArtifact,
   admitInputSetUniquenessForcedArtifact,
 } from "./input-set-uniqueness.admit-input-set-uniqueness-forced-artifact.js";
-export {
-  type ManifestBoundInputSetUniquenessWorkflow,
-  type ManifestBoundInputSetUniquenessWorkflowConfig,
-} from "./input-set-uniqueness.create-transaction-port.js";
-export {
-  createManifestBoundInputSetUniquenessWorkflow,
-  INPUT_SET_UNIQUENESS_FAMILY_DEFINITION,
-  runOrResumeManifestBoundInputSetUniquenessWorkflow,
-} from "./input-set-uniqueness.input-set-uniqueness-family-definition.js";
+export { type ManifestBoundInputSetUniquenessWorkflowConfig } from "./input-set-uniqueness.create-transaction-port.js";
+export { INPUT_SET_UNIQUENESS_FAMILY_DEFINITION } from "./input-set-uniqueness.input-set-uniqueness-family-definition.js";
 export {
   type InputSetUniquenessWorkflowReferenceScripts,
   prepareInputSetUniquenessArtifact,

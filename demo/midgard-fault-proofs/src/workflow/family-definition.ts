@@ -1,6 +1,6 @@
 /**
  * Family definition: the frozen, per-family data that the manifest-bound
- * family assembly (`manifest-bound-family-assembly.ts`) turns into a running
+ * family assembly (`assembleManifestBoundFamilyWorkflow`) turns into a running
  * workflow. It is separate from the family's spec, which stays pure data for
  * the spec-driven state machine: a linear family's `LinearFamilySpec` names
  * its step contracts and chain shape, a cursor family's `CursorFamilySpec`
@@ -44,8 +44,6 @@ export {
   type LinearFamilyPrerequisiteInput,
   type LinearFamilyReferenceScripts,
   type LinearFamilyStepDatumSchema,
-  type LinearFamilyStepDatumSchemas,
-  type LinearFamilyStepReferenceScripts,
   type ManifestBoundFamilyWorkflowConfig,
   type ManifestBoundLinearFamilyWorkflowConfig,
   MEMBERSHIP_WITNESS_ROLES,
@@ -56,7 +54,6 @@ export {
   defineLinearFamily,
   type FamilyDefinition,
   familyStepContractNames,
-  type LinearFamilyAdapterArm,
   type LinearFamilyDefinition,
   type LinearFamilyDefinitionOf,
   type ManifestBoundFamilyWorkflow,

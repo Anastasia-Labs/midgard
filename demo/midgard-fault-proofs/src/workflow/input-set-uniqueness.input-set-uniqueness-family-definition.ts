@@ -15,15 +15,11 @@ import { admitAnyInputSetUniquenessArtifact } from "./input-set-uniqueness.admit
 import {
   contracts,
   createTransactionPort,
-  type ManifestBoundInputSetUniquenessWorkflow,
-  type ManifestBoundInputSetUniquenessWorkflowConfig,
 } from "./input-set-uniqueness.create-transaction-port.js";
 import {
   actionInput,
   WITNESS_ROLES,
 } from "./input-set-uniqueness.prepare-input-set-uniqueness-artifact.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 
 /**
  * One field-carriage requirement per input field. The accepted artifact opens
@@ -116,14 +112,3 @@ export const INPUT_SET_UNIQUENESS_FAMILY_DEFINITION = defineLinearFamily({
       : null;
   },
 });
-
-export const createManifestBoundInputSetUniquenessWorkflow = (
-  config: ManifestBoundInputSetUniquenessWorkflowConfig,
-): Promise<ManifestBoundInputSetUniquenessWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    INPUT_SET_UNIQUENESS_FAMILY_DEFINITION,
-    config,
-  );
-
-export const runOrResumeManifestBoundInputSetUniquenessWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

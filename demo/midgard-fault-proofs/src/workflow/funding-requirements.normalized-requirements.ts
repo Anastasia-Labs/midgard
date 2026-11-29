@@ -10,7 +10,6 @@ import {
   type NormalizedRequirements,
 } from "./funding-requirements.funding-action.js";
 import {
-  digest,
   digestField,
   exact,
   isPlainObject,
@@ -19,7 +18,6 @@ import {
   PAYMENT_KEY_HASH,
   policyIdField,
   WORKFLOW_FUNDING_REQUIREMENTS,
-  type WorkflowFundingRequirementsInput,
   type WorkflowFundingScope,
 } from "./funding-requirements.workflow-funding-controlled-output.js";
 
@@ -318,7 +316,3 @@ export const digestInput = (value: NormalizedRequirements): unknown => ({
   measurementArtifactSha256: value.measurementArtifactSha256,
   actions: value.actions,
 });
-
-export const computeWorkflowFundingRequirementsDigest = (
-  value: WorkflowFundingRequirementsInput,
-): string => digest(digestInput(normalizedRequirements(value, false)));

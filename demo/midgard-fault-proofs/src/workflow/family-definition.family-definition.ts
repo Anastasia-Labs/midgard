@@ -29,12 +29,6 @@ import type {
 } from "./orchestrator.js";
 import type { FraudProofReleaseFinalityAuthority } from "./release-finality-policy.js";
 
-export type LinearFamilyAdapterArm<
-  Category extends LinearFamilyCategory,
-  Witness extends FaultProofWitnessRole,
-  Certificate extends boolean,
-> = FamilyAdapterArm<Category, Witness, Certificate>;
-
 /**
  * An assembled workflow. It is not parameterised by witness role: the stored
  * definition is widened to every role so a workflow assembled from a narrow

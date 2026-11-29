@@ -24,7 +24,7 @@ import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
-import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
+import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
 import type { MintAuthorizationContracts } from "./contracts.js";
 import {
   createMintAuthorizationEvaluationBatchIndex,

@@ -1,3 +1,33 @@
+/**
+ * Manifest-bound family assembly: one module that turns a family definition
+ * plus a runtime config into a manifest-bound workflow, and one generic
+ * run-or-resume that launches it. A fix to the signer assertion, the
+ * certificate requirement or the prerequisite order lands here once for
+ * every family.
+ *
+ * Assembly order, which the table-driven test locks at the interface:
+ *   1. bind the deployment with the definition's step datum schemas;
+ *   2. assert the signer is the manifest-network enterprise address;
+ *   3. require the field-preimage certificate when the definition declares it;
+ *   4. bind every reference script (step contract names, then declared
+ *      witness roles, then the certificate mint) against the finalized
+ *      manifest;
+ *   5. open the lazy L1 observation port and require its raw-L1 and
+ *      publication authorities;
+ *   6. ask the family for its transaction port and replayer, and build the
+ *      adapter the definition's arm names: linear, or cursor from the arm's
+ *      spec and action refiner;
+ *   7. decorate the adapter: the script decode record innermost, then field
+ *      carriage (in declared order), then proof chunks, each only when
+ *      declared;
+ *   8. attach the terminal verifier, release-finality authority and any
+ *      `extend` members, and freeze.
+ *
+ * Reference binding precedes provider startup so an offline unit test can
+ * assemble every definition, and so a wrong reference fails before a
+ * transport is opened.
+ */
+
 import { resolveFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { FaultProofFieldGrammarDeployment } from "../field-grammar-certificate.route-fault-proof-field-grammar.js";
 import {

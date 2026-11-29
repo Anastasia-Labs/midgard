@@ -20,5 +20,4 @@ export {
   FRAUD_PROOF_CLASSIFICATION_SCHEMA_VERSION,
   type FraudProofClassificationRule,
   NETWORK_ID_VIOLATION_ID,
-  type RegisteredFraudProofViolationId,
 } from "./classification.fraud-proof-classification-rules.js";

@@ -39,10 +39,6 @@ import {
   type FraudProofWorkflowIdentity,
 } from "../../src/workflow/identity.js";
 import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  withRawDatumPreimagePrerequisite,
-} from "../../src/workflow/raw-datum-preimage-prerequisite.js";
-import {
   FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER,
   type FraudProofAuthenticatedPublicationObserver,
 } from "../../src/workflow/raw-l1-publication-observation.js";
@@ -333,7 +329,7 @@ export const captureAndRestart = async (name: string): Promise<void> => {
         : { kind: "confirmed" as const, outRef: input.expectedOutRef };
     },
   };
-  const rawPrerequisite = createAuthenticatedRawDatumPreimagePrerequisitePort({
+  const rawPrerequisite = createAuthenticatedFieldCarriagePrerequisitePort({
     category: "mintAuthorization",
     lucid: h.proverLucid,
     network: "Custom",
@@ -481,8 +477,9 @@ export const captureAndRestart = async (name: string): Promise<void> => {
     },
   };
   const adapter = () =>
-    withRawDatumPreimagePrerequisite({
+    withFieldCarriagePrerequisite({
       category: "mintAuthorization",
+      rawDatum: true,
       prerequisite: rawPrerequisite,
       base: withFieldCarriagePrerequisite({
         category: "mintAuthorization",

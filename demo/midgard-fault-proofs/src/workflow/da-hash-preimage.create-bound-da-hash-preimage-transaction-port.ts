@@ -15,7 +15,6 @@ import {
   stringField,
   WITNESS_ROLES,
 } from "./da-hash-preimage.artifact-input.js";
-import type { ManifestBoundLinearFamilyWorkflowConfig } from "./family-definition.family-adapter-arm.js";
 import {
   defineLinearFamily,
   type ManifestBoundLinearFamilyWorkflow,
@@ -27,7 +26,6 @@ import {
   type LinearFamilyCapturedAction,
   type LinearFamilyTransactionPort,
 } from "./linear-family-adapter.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-workflow-run-result.js";
 import { createFraudProofWorkflowRegistry } from "./orchestrator.js";
@@ -164,13 +162,6 @@ const createBoundDaHashPreimageTransactionPort = ({
   });
 };
 
-export type ManifestBoundDaHashPreimageWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "daHashPreimage",
-    (typeof WITNESS_ROLES)[number],
-    false
-  >;
-
 export type ManifestBoundDaHashPreimageWorkflow =
   ManifestBoundLinearFamilyWorkflow<"daHashPreimage", false>;
 
@@ -213,14 +204,6 @@ export const DA_HASH_PREIMAGE_FAMILY_DEFINITION = defineLinearFamily({
       }),
   },
 });
-
-export const createManifestBoundDaHashPreimageWorkflow = (
-  config: ManifestBoundDaHashPreimageWorkflowConfig,
-): Promise<ManifestBoundDaHashPreimageWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    DA_HASH_PREIMAGE_FAMILY_DEFINITION,
-    config,
-  );
 
 /**
  * Exact public-DA da-hash-preimage route into the shared durable lifecycle. It does not

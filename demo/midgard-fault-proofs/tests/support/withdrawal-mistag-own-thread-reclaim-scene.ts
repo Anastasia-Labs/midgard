@@ -24,6 +24,8 @@ import { WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY } from "../../src/workflow/
 import { createCursorFamilyWorkflowAdapter } from "../../src/workflow/cursor-family-adapter.js";
 import { WITHDRAWAL_MISTAG_CURSOR_SPEC } from "../../src/workflow/cursor-family-spec.js";
 import { createFraudProofFamilyRawL1ObservationPort } from "../../src/workflow/family-l1-observation.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { withFieldCarriagePrerequisite } from "../../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
   createFraudProofWorkflowRegistry,
   type FraudProofWorkflowRunResult,
@@ -31,10 +33,6 @@ import {
 import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
 import { createLinearCancelReclaimPort } from "../../src/workflow/own-thread-reclaim.linear-cancel-port.js";
 import { withOwnThreadReclaim } from "../../src/workflow/own-thread-reclaim.with-own-thread-reclaim.js";
-import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  withRawDatumPreimagePrerequisite,
-} from "../../src/workflow/raw-datum-preimage-prerequisite.js";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
   FRAUD_PROOF_RELEASE_ECONOMICS_POLICY_SCHEMA_VERSION,
@@ -238,7 +236,7 @@ export const scene = async () => {
     const process = createTestWorkflowProcess();
     const adapter = (() => {
       const prerequisite = () =>
-        createAuthenticatedRawDatumPreimagePrerequisitePort({
+        createAuthenticatedFieldCarriagePrerequisitePort({
           category: "withdrawalMistag",
           lucid,
           network: "Custom",
@@ -246,8 +244,9 @@ export const scene = async () => {
           publications: l1.publications,
           requirementForAction: withdrawalMistagEvidenceRequirement,
         });
-      const base = withRawDatumPreimagePrerequisite({
+      const base = withFieldCarriagePrerequisite({
         category: "withdrawalMistag",
+        rawDatum: true,
         prerequisite: prerequisite(),
         base: createCursorFamilyWorkflowAdapter({
           spec: WITHDRAWAL_MISTAG_CURSOR_SPEC,

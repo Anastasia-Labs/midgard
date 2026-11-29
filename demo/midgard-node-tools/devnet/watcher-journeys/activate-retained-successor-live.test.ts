@@ -6,7 +6,6 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as pause } from "node:timers/promises";
 
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
-import type { SignedWorkflowTransaction } from "@al-ft/midgard-fault-proofs/workflow/signed-transaction-reconciliation";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   CML,
@@ -36,6 +35,11 @@ const outputFacts = (utxo: UTxO) => ({
   datumHash: utxo.datumHash ?? null,
   scriptRef: utxo.scriptRef ?? null,
 });
+
+type SignedWorkflowTransaction = Readonly<{
+  transactionHash: string;
+  signedTransactionCborHex: string;
+}>;
 
 type ActivationJournal = {
   schema: "retained-successor-activation-v1";

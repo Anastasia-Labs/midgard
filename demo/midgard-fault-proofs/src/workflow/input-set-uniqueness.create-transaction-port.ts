@@ -16,10 +16,7 @@ import {
   type InputSetUniqueScanState,
 } from "../input-set-uniqueness/wrongful-rejection.js";
 import { fetchUtxoByOutRef, parseOutRef } from "../runtime.js";
-import type {
-  ManifestBoundLinearFamilyWorkflow,
-  ManifestBoundLinearFamilyWorkflowConfig,
-} from "./family-definition.js";
+import type { ManifestBoundLinearFamilyWorkflowConfig } from "./family-definition.js";
 import { admitAnyInputSetUniquenessArtifact } from "./input-set-uniqueness.admit-input-set-uniqueness-forced-artifact.js";
 import {
   actionInput,
@@ -317,9 +314,6 @@ export type ManifestBoundInputSetUniquenessWorkflowConfig =
     (typeof WITNESS_ROLES)[number],
     true
   >;
-
-export type ManifestBoundInputSetUniquenessWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"inputSetUniqueness", true>;
 
 export const contracts = (
   context: AssemblyContext,

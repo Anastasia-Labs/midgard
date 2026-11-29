@@ -6,8 +6,6 @@ import {
 import type { CommittedFieldShapeContracts } from "../committed-field-shape/contracts.js";
 import {
   type AssemblyContext,
-  type BoundCommittedFieldShapeTransactionsConfig,
-  type CommittedFieldShapeBuilderSet,
   createBoundTransactionPort,
   fieldCarriageRequirementForAction,
   type ManifestBoundCommittedFieldShapeWorkflow,
@@ -16,7 +14,6 @@ import {
   WITNESS_ROLES,
 } from "./committed-field-shape.create-bound-transaction-port.js";
 import { COMMITTED_FIELD_SHAPE_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.detect-double-withdraws.js";
-import { type CursorFamilyTransactionPort } from "./cursor-family-adapter.js";
 import { COMMITTED_FIELD_SHAPE_CURSOR_SPEC } from "./cursor-family-spec.js";
 import {
   cursorStepContractNames,
@@ -128,9 +125,3 @@ export const createManifestBoundCommittedFieldShapeWorkflow = (
 
 export const runOrResumeManifestBoundCommittedFieldShapeWorkflow =
   runOrResumeManifestBoundFamilyWorkflow;
-
-export const unsafeCreateCommittedFieldShapeTransactionPortForTest = (input: {
-  readonly config: BoundCommittedFieldShapeTransactionsConfig;
-  readonly builders: CommittedFieldShapeBuilderSet;
-}): CursorFamilyTransactionPort<"committedFieldShape"> =>
-  createBoundTransactionPort(input);

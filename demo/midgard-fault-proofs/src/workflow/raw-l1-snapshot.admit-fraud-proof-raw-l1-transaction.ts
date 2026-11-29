@@ -72,11 +72,6 @@ export const point = (value: unknown, label: string): FraudProofRawL1Point => {
   return result;
 };
 
-export const admitFraudProofRawL1Point = (
-  value: unknown,
-  label = "raw L1 point",
-): FraudProofRawL1Point => point(value, label);
-
 export const computeFraudProofRawL1RollbackCursor = ({
   hubOraclePolicyId,
   blueprintHash,
@@ -156,11 +151,6 @@ export const utxo = (value: unknown, label: string): FraudProofRawL1Utxo => {
     referenceScriptCbor,
   };
 };
-
-export const admitFraudProofRawL1Utxo = (
-  value: unknown,
-  label = "raw L1 UTxO",
-): FraudProofRawL1Utxo => utxo(value, label);
 
 export const outputAddress = (candidate: FraudProofRawL1Utxo): string => {
   const output = CML.TransactionOutput.from_cbor_hex(candidate.outputCbor);

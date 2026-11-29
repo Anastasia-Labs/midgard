@@ -36,7 +36,7 @@ import { buildMintAuthorizationStep03WitnessAbsence } from "../src/mint-authoriz
 import { buildMintAuthorizationStep04AdvanceComplete } from "../src/mint-authorization/submit-mint-authorization-step-04.js";
 import { buildMintAuthorizationStep05 } from "../src/mint-authorization/submit-mint-authorization-step-05.js";
 import { buildResolvedInit } from "../src/submit-init.submit-resolved-init.js";
-import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage-prerequisite.js";
+import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage.js";
 import { network } from "./support/emulator/blueprints.js";
 import {
   buildMintAuthorizationSubject,

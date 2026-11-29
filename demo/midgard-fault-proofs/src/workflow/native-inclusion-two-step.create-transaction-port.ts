@@ -11,10 +11,6 @@ import {
   buildZeroInputStep01Forced,
 } from "../zero-input/submit-step-01.js";
 import { buildZeroInputStep02V1 } from "../zero-input/submit-step-02.js";
-import type {
-  ManifestBoundLinearFamilyWorkflow,
-  ManifestBoundLinearFamilyWorkflowConfig,
-} from "./family-definition.js";
 import {
   LINEAR_FAMILY_TRANSACTION_PORT,
   type LinearFamilyTransactionPort,
@@ -30,7 +26,6 @@ import {
   type AssemblyContext,
   type BoundConfig,
   prepareNativeInclusionTwoStepArtifact,
-  type WitnessRole,
 } from "./native-inclusion-two-step.prepare-native-inclusion-two-step-artifact.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "./proof-materials-view.js";
@@ -271,22 +266,6 @@ export const createTransactionPort = <
     );
   },
 });
-
-export type ManifestBoundInvalidRangeWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<"invalidRange", WitnessRole, false>;
-
-export type ManifestBoundZeroInputWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<"zeroInput", WitnessRole, false>;
-
-export type ManifestBoundNativeInclusionTwoStepWorkflow<
-  Category extends NativeInclusionTwoStepCategory,
-> = ManifestBoundLinearFamilyWorkflow<Category, false>;
-
-export type ManifestBoundInvalidRangeWorkflow =
-  ManifestBoundNativeInclusionTwoStepWorkflow<"invalidRange">;
-
-export type ManifestBoundZeroInputWorkflow =
-  ManifestBoundNativeInclusionTwoStepWorkflow<"zeroInput">;
 
 export const stepReferenceOutRef = <
   Category extends NativeInclusionTwoStepCategory,

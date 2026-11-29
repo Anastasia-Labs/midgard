@@ -27,9 +27,7 @@ import {
   CORE_WITNESS_ROLES,
   type LinearFamilyAssemblyContext,
   type LinearFamilyReferenceScripts,
-  type ManifestBoundLinearFamilyWorkflowConfig,
 } from "./family-definition.family-adapter-arm.js";
-import type { ManifestBoundLinearFamilyWorkflow } from "./family-definition.family-definition.js";
 import { normalizeWorkflowJson } from "./identity.js";
 import {
   LINEAR_FAMILY_TRANSACTION_PORT,
@@ -297,13 +295,3 @@ export const createBoundTransactionPort = ({
     );
   },
 });
-
-export type ManifestBoundDoubleWithdrawWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "doubleWithdraw",
-    (typeof WITNESS_ROLES)[number],
-    false
-  >;
-
-export type ManifestBoundDoubleWithdrawWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"doubleWithdraw", false>;

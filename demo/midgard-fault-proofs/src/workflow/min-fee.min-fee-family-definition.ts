@@ -6,8 +6,6 @@ import {
 import { MIN_FEE_FORCED_ARTIFACT } from "../min-fee-forced-artifact.js";
 import { MIN_FEE_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import {
   admitMinFeeArtifact,
   WITNESS_ROLES,
@@ -16,8 +14,6 @@ import {
   contracts,
   createTransactionPort,
   fieldCarriageForField,
-  type ManifestBoundMinFeeWorkflow,
-  type ManifestBoundMinFeeWorkflowConfig,
 } from "./min-fee.create-transaction-port.js";
 import { FIELD_COUNT, record } from "./min-fee.parse-artifact.js";
 
@@ -60,11 +56,3 @@ export const MIN_FEE_FAMILY_DEFINITION = defineLinearFamily({
       : null;
   },
 });
-
-export const createManifestBoundMinFeeWorkflow = (
-  config: ManifestBoundMinFeeWorkflowConfig,
-): Promise<ManifestBoundMinFeeWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(MIN_FEE_FAMILY_DEFINITION, config);
-
-export const runOrResumeManifestBoundMinFeeWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

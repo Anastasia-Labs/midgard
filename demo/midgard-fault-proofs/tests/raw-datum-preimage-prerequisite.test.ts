@@ -8,13 +8,13 @@ import { describe, expect, it } from "vitest";
 
 import { proofMaterialsAddress } from "../src/funding/proof-materials-address.js";
 import type { ResolvedProverSigner } from "../src/runtime.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
 import type { FraudProofWorkflowAction } from "../src/workflow/orchestrator.js";
 import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
   createChunkedRawDatumPreimageRequirement,
   createRawDatumPreimageRequirement,
   rawDatumPreimagePublicationPlan,
-} from "../src/workflow/raw-datum-preimage-prerequisite.js";
+} from "../src/workflow/raw-datum-preimage.js";
 import {
   FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER,
   type FraudProofAuthenticatedPublicationObserver,
@@ -89,7 +89,7 @@ describe("raw datum preimage publication prerequisite", () => {
         },
       };
       const port = () =>
-        createAuthenticatedRawDatumPreimagePrerequisitePort({
+        createAuthenticatedFieldCarriagePrerequisitePort({
           category: "mintAuthorization",
           lucid,
           network,

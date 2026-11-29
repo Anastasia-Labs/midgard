@@ -34,7 +34,7 @@ import type {
   FraudProofWorkflowObservation,
 } from "../workflow/orchestrator.js";
 import { workflowProofMaterialsHolder } from "../workflow/proof-materials-view.holder.js";
-import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
+import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
 import type { FraudProofAuthenticatedPublicationObserver } from "../workflow/raw-l1-publication-observation.js";
 import {
   parseValidationTraceAction,

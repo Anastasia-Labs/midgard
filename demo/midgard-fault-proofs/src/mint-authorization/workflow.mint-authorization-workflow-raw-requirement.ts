@@ -30,8 +30,10 @@ import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment
 import { type FieldCarriageRequirement } from "../workflow/field-carriage-prerequisite.js";
 import type { WorkflowJsonObject } from "../workflow/identity.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import { createStructuredDataPreimageRequirement } from "../workflow/raw-datum-preimage.js";
-import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
+import {
+  createRawDatumPreimageRequirement,
+  createStructuredDataPreimageRequirement,
+} from "../workflow/raw-datum-preimage.js";
 import { admitMintAuthorizationWorkflowArtifact } from "./artifact.js";
 import type { MintAuthorizationContracts } from "./contracts.js";
 import { mintAuthorizationEvaluationPreimage } from "./evaluate.js";

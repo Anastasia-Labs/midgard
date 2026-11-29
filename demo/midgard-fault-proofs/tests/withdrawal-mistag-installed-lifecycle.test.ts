@@ -15,14 +15,12 @@ import { WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/com
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { WITHDRAWAL_MISTAG_CURSOR_SPEC } from "../src/workflow/cursor-family-spec.js";
 import { createFraudProofFamilyRawL1ObservationPort } from "../src/workflow/family-l1-observation.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
   computeFraudProofWorkflowId,
   type FraudProofWorkflowIdentity,
 } from "../src/workflow/identity.js";
-import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  withRawDatumPreimagePrerequisite,
-} from "../src/workflow/raw-datum-preimage-prerequisite.js";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
   FRAUD_PROOF_RELEASE_ECONOMICS_POLICY_SCHEMA_VERSION,
@@ -226,7 +224,7 @@ describe("withdrawalMistag installed cursor actuator", () => {
           },
         });
         const prerequisite = () =>
-          createAuthenticatedRawDatumPreimagePrerequisitePort({
+          createAuthenticatedFieldCarriagePrerequisitePort({
             category: "withdrawalMistag",
             lucid: h.proverLucid,
             network: "Custom",
@@ -280,8 +278,9 @@ describe("withdrawalMistag installed cursor actuator", () => {
           h.category.categoryId + setup.headerHash,
         );
         const adapter = () =>
-          withRawDatumPreimagePrerequisite({
+          withFieldCarriagePrerequisite({
             category: "withdrawalMistag",
+            rawDatum: true,
             prerequisite: prerequisite(),
             base: createCursorFamilyWorkflowAdapter({
               spec: WITHDRAWAL_MISTAG_CURSOR_SPEC,

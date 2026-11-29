@@ -26,14 +26,12 @@ import {
   createFraudProofFamilyAuthenticatedL1TerminalVerifier,
   createFraudProofFamilyRawL1ObservationPort,
 } from "../src/workflow/family-l1-observation.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
   computeFraudProofWorkflowId,
   type FraudProofWorkflowIdentity,
 } from "../src/workflow/identity.js";
-import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  withRawDatumPreimagePrerequisite,
-} from "../src/workflow/raw-datum-preimage-prerequisite.js";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
   FRAUD_PROOF_RELEASE_ECONOMICS_POLICY_SCHEMA_VERSION,
@@ -194,7 +192,7 @@ const walkScene = async () => {
       },
     });
     const prerequisite = () =>
-      createAuthenticatedRawDatumPreimagePrerequisitePort({
+      createAuthenticatedFieldCarriagePrerequisitePort({
         category: "withdrawalMistag",
         lucid: h.proverLucid,
         network: "Custom",
@@ -256,8 +254,9 @@ const walkScene = async () => {
     });
     // A fresh adapter for every action: nothing is remembered between them.
     const adapter = () =>
-      withRawDatumPreimagePrerequisite({
+      withFieldCarriagePrerequisite({
         category: "withdrawalMistag",
+        rawDatum: true,
         prerequisite: prerequisite(),
         base: createCursorFamilyWorkflowAdapter({
           spec: WITHDRAWAL_MISTAG_CURSOR_SPEC,

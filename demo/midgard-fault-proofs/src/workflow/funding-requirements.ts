@@ -12,7 +12,6 @@ export {
   admitWorkflowFundingRequirements,
   createWorkflowFundingRequirements,
 } from "./funding-requirements.admit-workflow-funding-requirements.js";
-export { computeWorkflowFundingRequirementsDigest } from "./funding-requirements.normalized-requirements.js";
 export {
   isProtocolFundedWorkflowAction,
   WORKFLOW_FUNDING_REQUIREMENTS,
