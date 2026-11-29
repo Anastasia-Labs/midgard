@@ -1,15 +1,14 @@
 /**
  * The node's startup acquires its validation workers (`validationPoolLayer`)
- * before the first step of `runNode`, and each worker initialises its own
- * Ed25519 verifier. Here the node's real startup (`runNode` under its startup
- * HTTP listener, over the shared test Postgres) runs the built worker with
- * that initialisation set per case:
+ * before the first step of `runNode`, and each worker answers a readiness
+ * job once it has loaded. Here the node's real startup (`runNode` under its
+ * startup HTTP listener, over the shared test Postgres) runs a worker whose
+ * way of answering is set per case:
  *
- * - it fails, or never settles: the start is retried on a fresh worker a
- *   bounded number of times, then startup fails exhausted by step and reason
- *   in its first stage and the process exits non-zero;
- * - it fails once: the retry gets startup past the validation workers;
- * - it succeeds: startup gets past the validation workers on one worker.
+ * - it never answers: the start is retried on a fresh worker a bounded
+ *   number of times, then startup fails exhausted by step and reason in its
+ *   first stage and the process exits non-zero;
+ * - it answers: startup gets past the validation workers on one worker.
  *
  * Or a worker stops while it answers its readiness job, on an error it does
  * not handle or at its heap limit: that start is retried on a fresh worker
@@ -26,19 +25,15 @@
  * workers fails in the stage before (`runtime_services`).
  *
  * The worker thread is the one seam: `node:worker_threads` starts the test's
- * worker module, which sets libsodium's initialisation and then loads the
- * built `dist/validation.js`, in place of that module, and gives the
- * `out-of-memory` worker a small heap.
+ * worker module in place of the built `dist/validation.js`, and gives the
+ * `out-of-memory` worker a small heap. The module loads the built worker for
+ * a worker that answers, and otherwise takes the readiness job itself.
  */
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  findLedgerSignatureVerifierUnavailable,
-  LEDGER_ED25519_READY_TIMEOUT_MS,
-  ledgerEd25519SignatureReady,
-} from "@al-ft/midgard-core";
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServer } from "@effect/platform";
 import { PgClient } from "@effect/sql-pg";
@@ -92,14 +87,11 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   return { ...actual, default: { ...actual, Worker }, Worker };
 });
 
-// A worker answers its readiness job once it has loaded its module and its
-// verifier is ready: up to 8.3 s on a loaded two-core host. The job waits as
-// long as the verifier's own bound, which starts only once the worker has
-// loaded, so the job times out first when an initialisation never settles.
-const JOB_TIMEOUT_MS = LEDGER_ED25519_READY_TIMEOUT_MS;
-/** Worker starts in all: the ledger signature verifier's startup bound. */
+// A worker answers its readiness job once it has loaded its module, well
+// within this on a loaded host.
+const JOB_TIMEOUT_MS = 10_000;
+/** Worker starts in all: the validation workers' startup bound. */
 const ATTEMPTS = 3;
-const INJECTED = "injected worker libsodium initialisation failure";
 
 // The configuration a node is started with: one validation worker, and no
 // settlement wallet, so `local_preflight` holds the node.
@@ -126,9 +118,7 @@ const testPostgres = PgClient.layer({
 });
 
 type Mode =
-  | "fault"
   | "never"
-  | "fault-once"
   | "ready"
   | "crash"
   | "crash-once"
@@ -163,7 +153,7 @@ const listenerUrl = HttpServer.addressWith((address) =>
     : Effect.die("Expected a TCP listener"),
 );
 
-/** Starts the node with the workers' initialisation set to `mode`, runs
+/** Starts the node with its workers' readiness answer set to `mode`, runs
  * `observe` on it, then stops it. */
 const startNode = async (
   mode: Mode,
@@ -174,8 +164,6 @@ const startNode = async (
     readonly messages: readonly unknown[];
     /** How many validation workers the node started. */
     readonly workersStarted: () => number;
-    /** How many workers read their libsodium initialisation. */
-    readonly workersRead: () => number;
   }) => Promise<void>,
   jobTimeoutMs = JOB_TIMEOUT_MS,
 ) => {
@@ -184,7 +172,7 @@ const startNode = async (
     true,
   );
   const directory = mkdtempSync(join(tmpdir(), "midgard-worker-readiness-"));
-  const marker = join(directory, "read");
+  const marker = join(directory, "worker");
   vi.stubEnv("MIDGARD_TEST_WORKER_READINESS_MODE", mode);
   vi.stubEnv("MIDGARD_TEST_WORKER_READINESS_MARKER", marker);
   spawned.workers.splice(0);
@@ -231,9 +219,6 @@ const startNode = async (
       readyz: async () => (await fetch(`${url}/readyz`)).json(),
       messages,
       workersStarted: () => spawned.workers.length,
-      workersRead: () =>
-        readdirSync(directory).filter((name) => /^read\.\d+$/u.test(name))
-          .length,
     });
   } finally {
     await Effect.runPromise(Fiber.interrupt(fiber));
@@ -292,59 +277,31 @@ const nodeExit = (
     Fiber.await(fiber).pipe(Effect.timeout(`${withinMs} millis`)),
   );
 
-describe("node startup while its validation workers initialise", () => {
-  it.each([
-    [
-      "fails",
-      "fault",
-      (cause: unknown) => {
-        // The worker's typed verifier fault, its original text kept.
-        const fault = findLedgerSignatureVerifierUnavailable(cause);
-        expect(fault).toBeDefined();
-        expect(String((fault?.cause as Error | undefined)?.message)).toContain(
-          INJECTED,
-        );
-      },
-    ],
-    [
-      "never settles",
-      "never",
-      (cause: unknown) => {
-        expect(cause).toBeInstanceOf(ValidationWorkerError);
-        expect(String((cause as ValidationWorkerError).cause)).toContain(
-          `timed out after ${JOB_TIMEOUT_MS}ms`,
-        );
-      },
-    ],
-  ] as const)(
-    "a worker initialisation that %s is retried within the bound, then exits non-zero in the first startup stage",
-    async (_label, mode, lastCause) => {
-      await startNode(
-        mode,
-        async ({ fiber, messages, workersStarted, workersRead }) => {
-          const exit = await nodeExit(fiber);
-          expect(Exit.isFailure(exit)).toBe(true);
-          const step = Exit.isFailure(exit)
-            ? findStartupStepFailure(exit.cause)
-            : undefined;
-          expect(step).toMatchObject({
-            step: "validation_workers",
-            reason: "ledger_signature_verifier_unavailable",
-            exhausted: true,
-            attempts: ATTEMPTS,
-          });
-          lastCause(step?.cause);
-          expect(workersStarted()).toBe(ATTEMPTS);
-          expect(workersRead()).toBe(ATTEMPTS);
-          expect(messages).toContainEqual(
-            "node_startup_failed stage=runtime_services step=validation_workers reason=ledger_signature_verifier_unavailable; a transient failure outlived its bound; the node exits non-zero",
-          );
-          expect(messages).not.toContainEqual(HELD);
-        },
+describe("node startup while its validation workers start", () => {
+  it("a worker that never answers its readiness job is retried within the bound, then exits non-zero in the first startup stage", async () => {
+    await startNode("never", async ({ fiber, messages, workersStarted }) => {
+      const exit = await nodeExit(fiber);
+      expect(Exit.isFailure(exit)).toBe(true);
+      const step = Exit.isFailure(exit)
+        ? findStartupStepFailure(exit.cause)
+        : undefined;
+      expect(step).toMatchObject({
+        step: "validation_workers",
+        reason: "validation_worker_unresponsive",
+        exhausted: true,
+        attempts: ATTEMPTS,
+      });
+      expect(step?.cause).toBeInstanceOf(ValidationWorkerError);
+      expect(String((step?.cause as ValidationWorkerError).cause)).toContain(
+        `timed out after ${JOB_TIMEOUT_MS}ms`,
       );
-    },
-    120_000,
-  );
+      expect(workersStarted()).toBe(ATTEMPTS);
+      expect(messages).toContainEqual(
+        "node_startup_failed stage=runtime_services step=validation_workers reason=validation_worker_unresponsive; a transient failure outlived its bound; the node exits non-zero",
+      );
+      expect(messages).not.toContainEqual(HELD);
+    });
+  }, 120_000);
 
   it.each([
     [
@@ -429,25 +386,10 @@ describe("node startup while its validation workers initialise", () => {
     });
   }, 120_000);
 
-  it("a worker initialisation that fails once is retried and startup gets past the validation workers", async () => {
-    await startNode(
-      "fault-once",
-      async ({ workersStarted, workersRead, ...node }) => {
-        await pastTheValidationWorkers(node);
-        expect(workersStarted()).toBe(2);
-        expect(workersRead()).toBe(2);
-      },
-    );
-  }, 120_000);
-
-  it("a worker initialisation that succeeds gets startup past the validation workers on one worker", async () => {
-    await startNode(
-      "ready",
-      async ({ workersStarted, workersRead, ...node }) => {
-        await pastTheValidationWorkers(node);
-        expect(workersStarted()).toBe(1);
-        expect(workersRead()).toBe(1);
-      },
-    );
+  it("a worker that answers its readiness job gets startup past the validation workers on one worker", async () => {
+    await startNode("ready", async ({ workersStarted, ...node }) => {
+      await pastTheValidationWorkers(node);
+      expect(workersStarted()).toBe(1);
+    });
   }, 120_000);
 });

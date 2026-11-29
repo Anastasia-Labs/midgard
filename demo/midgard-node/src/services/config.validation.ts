@@ -6,11 +6,7 @@ import {
   rawImportCheckConfig,
   resolveImportCheckBacklogWorkers,
 } from "./config.import-check.js";
-import {
-  nonNegativeSafeIntegerConfig,
-  positiveSafeIntegerConfig,
-  stringConfig,
-} from "./config.parse.js";
+import { positiveSafeIntegerConfig, stringConfig } from "./config.parse.js";
 
 export const resolveValidationWorkerPoolSize = (
   configured: number | undefined,
@@ -59,10 +55,6 @@ export const validationConfig = Config.all({
     8_192,
   ),
   VALIDATION_MIN_BATCH: positiveSafeIntegerConfig("VALIDATION_MIN_BATCH", 128),
-  VALIDATION_PHASE_A_CONCURRENCY: positiveSafeIntegerConfig(
-    "VALIDATION_PHASE_A_CONCURRENCY",
-    32,
-  ),
   VALIDATION_G4_BUCKET_CONCURRENCY: Config.option(
     Config.integer("VALIDATION_G4_BUCKET_CONCURRENCY"),
   ),
@@ -76,14 +68,6 @@ export const validationConfig = Config.all({
     Config.mapAttempt((value) =>
       resolveValidationWorkerPoolSize(Option.getOrUndefined(value)),
     ),
-  ),
-  VALIDATION_WORKER_CHUNK_SIZE: positiveSafeIntegerConfig(
-    "VALIDATION_WORKER_CHUNK_SIZE",
-    64,
-  ),
-  VALIDATION_WORKER_INLINE_THRESHOLD: nonNegativeSafeIntegerConfig(
-    "VALIDATION_WORKER_INLINE_THRESHOLD",
-    32,
   ),
   VALIDATION_WORKER_JOB_TIMEOUT_MS: positiveSafeIntegerConfig(
     "VALIDATION_WORKER_JOB_TIMEOUT_MS",
@@ -114,14 +98,6 @@ export const validationConfig = Config.all({
     if (settings.VALIDATION_MIN_BATCH > settings.VALIDATION_BATCH_HARD_CAP) {
       throw new Error(
         "VALIDATION_MIN_BATCH must not exceed VALIDATION_BATCH_HARD_CAP",
-      );
-    }
-    if (
-      settings.VALIDATION_WORKER_INLINE_THRESHOLD >
-      settings.VALIDATION_BATCH_HARD_CAP
-    ) {
-      throw new Error(
-        "VALIDATION_WORKER_INLINE_THRESHOLD must not exceed VALIDATION_BATCH_HARD_CAP",
       );
     }
     if (

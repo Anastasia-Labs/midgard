@@ -11,8 +11,8 @@
  * The node is configured with distinct fresh wallets and a pinned native
  * owner, so every local preflight check before the verifier passes, and with
  * an L1 database no one listens on, so a startup that went past the verifier
- * would wait at the instance lock. Its validation workers are threads with
- * their own libsodium and start; their runtime services use the shared test
+ * would wait at the instance lock. Its validation workers are threads, which
+ * verify no signatures, and start; their runtime services use the shared test
  * Postgres. The one seam is libsodium's initialisation in this process
  * (`helpers/ledger-signature-verifier-fails.ts`, imported first).
  */

@@ -8,17 +8,10 @@ import { Effect, Metric } from "effect";
 /**
  * Background validation loop for queued L2 transactions.
  *
- * The processor batches queued payloads, runs phase-A and phase-B validation,
- * applies accepted state patches to the mempool ledger, and records rejections
- * for later inspection.
+ * The processor batches checked txs from the pending pool, judges their
+ * Phase A candidates against the ledger (Phase B), applies accepted state
+ * patches to the mempool ledger, and records rejections for later inspection.
  */
-export const validationPhaseALatencyGauge = Metric.gauge(
-  "validation_phase_a_latency_ms",
-  {
-    description: "Phase-A validation latency in milliseconds",
-  },
-);
-
 export const validationPhaseBLatencyGauge = Metric.gauge(
   "validation_phase_b_latency_ms",
   {
@@ -62,14 +55,6 @@ export const validationWorkerUtilizationGauge = Metric.gauge(
   {
     description:
       "Fraction of configured batch capacity used in the latest validation batch (0-1)",
-  },
-);
-
-export const validationPhaseAConcurrencyGauge = Metric.gauge(
-  "validation_phase_a_effective_concurrency",
-  {
-    description: "Effective Phase-A validation concurrency selected per batch",
-    bigint: true,
   },
 );
 
@@ -131,11 +116,6 @@ export const validationBatchDurationSummary = Metric.summary({
   quantiles: [0.5, 0.9, 0.99],
   description: "Validation batch duration quantiles in milliseconds",
 });
-
-export const validationPhaseADurationTimer = Metric.timer(
-  "validation_phase_a_duration",
-  "Phase-A validation duration in milliseconds",
-);
 
 export const validationPhaseBDurationTimer = Metric.timer(
   "validation_phase_b_duration",

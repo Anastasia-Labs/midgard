@@ -1,15 +1,8 @@
 import "./tx-queue-processor.classify-plutus-evaluation-failure.js";
 
-import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
-import { type PhaseAResult, QueuedTx } from "@al-ft/midgard-validation/types";
 import { Cause, Chunk, Effect, Ref, Schedule } from "effect";
 
 import { isFollowerWriteHeld } from "../services/follower-write-gate.js";
-import {
-  type NodeConfigDep,
-  type ValidationPoolService,
-} from "../services/index.js";
-import type { PendingTx } from "../services/pending-pool.js";
 
 /** True when every failure in `cause` is a write the follower write gate
  * held, with no defect: the concurrent drains of one iteration fail (and
@@ -57,14 +50,6 @@ export const repeatScheduledWithCauseLogging = <R>(
       schedule,
     );
   });
-
-/** A pending tx as validation takes it. */
-export const pendingTxToQueuedTx = (tx: PendingTx): QueuedTx => ({
-  txId: tx.txId,
-  txCbor: tx.txCbor,
-  arrivalSeq: BigInt(tx.seq),
-  createdAt: new Date(tx.admittedAtMs),
-});
 
 /**
  * Clamps a numeric value into an inclusive range.
@@ -129,46 +114,6 @@ export const sampleValidationQueueWaits = (
   return [...indices]
     .sort((left, right) => left - right)
     .map((index) => waits[index]!);
-};
-
-export const runPhaseAForBatch = (
-  queuedTxs: readonly QueuedTx[],
-  nodeConfig: NodeConfigDep,
-  pool: ValidationPoolService,
-): Effect.Effect<PhaseAResult, Error> => {
-  const phaseAConfig = {
-    expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-    minFeeA: nodeConfig.MIN_FEE_A,
-    minFeeB: nodeConfig.MIN_FEE_B,
-    concurrency: nodeConfig.VALIDATION_PHASE_A_CONCURRENCY,
-    strictnessProfile: nodeConfig.VALIDATION_STRICTNESS_PROFILE,
-    consensusProfile: pool.consensusProfile,
-  };
-  if (
-    pool.poolSize === 0 ||
-    queuedTxs.length < nodeConfig.VALIDATION_WORKER_INLINE_THRESHOLD
-  ) {
-    return runPhaseAValidation(queuedTxs, phaseAConfig);
-  }
-
-  const chunks: QueuedTx[][] = [];
-  for (
-    let offset = 0;
-    offset < queuedTxs.length;
-    offset += nodeConfig.VALIDATION_WORKER_CHUNK_SIZE
-  ) {
-    chunks.push(
-      queuedTxs.slice(offset, offset + nodeConfig.VALIDATION_WORKER_CHUNK_SIZE),
-    );
-  }
-  return Effect.forEach(chunks, pool.runPhaseAChunk, {
-    concurrency: pool.poolSize,
-  }).pipe(
-    Effect.map((results) => ({
-      accepted: results.flatMap((result) => result.accepted),
-      rejected: results.flatMap((result) => result.rejected),
-    })),
-  );
 };
 
 /**

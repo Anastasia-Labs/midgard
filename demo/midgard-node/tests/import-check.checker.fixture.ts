@@ -36,7 +36,6 @@ import { Globals } from "../src/services/globals.globals.js";
 import type { ImportCheckLane } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
 import { evaluateImportCheckOn } from "../src/services/validation-pool.make-validation-pool.js";
-import type { ValidationWorkerInit } from "../src/workers/utils/validation-pool.js";
 import { testWrite } from "./helpers/driver-recompute.js";
 import {
   committedBlock,
@@ -46,10 +45,7 @@ import {
 } from "./import-check.fixture.js";
 import { landedRow, run } from "./landed-blocks-rebase.fixture.js";
 import { resetApplicationTables } from "./utils.js";
-import {
-  init,
-  workerEntry,
-} from "./validation-worker-pool.build-adversarial-corpus.js";
+import { workerEntry } from "./validation-worker-pool.build-adversarial-corpus.js";
 
 let globals: Globals;
 export const db = <A, E>(effect: Parameters<typeof run<A, E>>[1]) =>
@@ -83,13 +79,7 @@ export const CONFIG: ImportCheckConfig = {
 
 /** The production pool on the production worker. */
 export const realEvaluator = async (size = 2) => {
-  const pool = new FixedValidationWorkerPool(
-    size,
-    8,
-    30_000,
-    workerEntry,
-    init,
-  );
+  const pool = new FixedValidationWorkerPool(size, 8, 30_000, workerEntry);
   pools.push(pool);
   await pool.start();
   const evaluator = poolImportCheckEvaluator({
@@ -127,6 +117,7 @@ export const injectedEvaluator = async (
     8,
     30_000,
     pathToFileURL(resolve("tests/fixtures/import-check-worker.mjs")),
+    options.backlogShare,
     {
       ...worker,
       log,
@@ -136,8 +127,7 @@ export const injectedEvaluator = async (
       overBudgetContexts: hexes(worker.overBudgetContexts),
       crashContexts: hexes(worker.crashContexts),
       starts: new Int32Array(new SharedArrayBuffer(4)),
-    } as unknown as ValidationWorkerInit,
-    options.backlogShare,
+    },
   );
   pools.push(pool);
   await pool.start();

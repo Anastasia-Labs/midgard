@@ -77,7 +77,6 @@ describe("stress environment fingerprint", () => {
       nodePostgresPoolMaxConnections: 20,
       validationBatchHardCap: 1600,
       validationMinBatch: 128,
-      validationPhaseAMaxEffectiveConcurrency: 8,
     });
   });
 });

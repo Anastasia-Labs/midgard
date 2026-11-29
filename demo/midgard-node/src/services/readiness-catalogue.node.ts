@@ -50,6 +50,7 @@ export const NODE_READINESS_ROWS: readonly ReadinessRow[] = [
   reason("attestation_timeout_correction_stalled", hex(56), COUNT, COUNT),
   reason("attestation_timeout_queue_unknown", COUNT, COUNT),
   // Why a validation worker last left the pool (`validation-pool`).
+  reason("validation_worker_unresponsive"),
   reason("validation_worker_crashed"),
   reason("validation_worker_load_failed"),
   reason("validation_worker_start_failed"),

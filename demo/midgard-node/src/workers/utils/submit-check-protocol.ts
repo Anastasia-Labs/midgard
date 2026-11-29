@@ -26,21 +26,29 @@ export type SubmitCheckBatch = {
   readonly bodies: readonly ArrayBuffer[];
 };
 
-/** Bytes 0–31 of an accepted result's `bytes`: the tx id. */
+/**
+ * An accepted result's `bytes`, in order: the tx id (bytes 0–31), the tx's
+ * full hash (bytes 32–63), its canonical bytes (`byteLength` of them), then
+ * its encoded Phase A candidate (`encodeCheckedCandidate`) to the end.
+ */
 export const SUBMIT_CHECK_TX_ID_BYTES = 32;
-/** Bytes 32–63: the tx's full hash; the canonical tx bytes follow. */
+/** Where the full hash ends and the canonical tx bytes begin. */
 export const SUBMIT_CHECK_FULL_HASH_END = 64;
 
 /** The check's verdict on one body, in body order. */
 export type SubmitCheckWireResult =
   | {
       readonly ok: true;
-      /** Tx id, full hash, then the canonical tx bytes; transferred. */
+      /**
+       * Tx id, full hash, canonical tx bytes, then the encoded candidate;
+       * transferred.
+       */
       readonly bytes: ArrayBuffer;
       readonly txIdHex: string;
       readonly spentOutRefs: readonly string[];
       readonly producedOutRefs: readonly string[];
       readonly fee: bigint;
+      /** The length of the canonical tx bytes within `bytes`. */
       readonly byteLength: number;
     }
   | {

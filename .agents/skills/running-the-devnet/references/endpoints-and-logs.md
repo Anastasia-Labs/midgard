@@ -150,16 +150,19 @@ deadline:
   cannot be built from its deployment and configuration; the log names the
   missing part. Check the deployment manifest and the node keys, then
   restart the node.
-- `ledger_signature_verifier_unavailable`: the Ed25519 signature verifier,
-  in the node or in a validation worker, has not initialised yet or failed
-  to. It is tried 3 times, 1 s apart; past that the node exits non-zero
-  and its supervisor restarts it. If it repeats, read the log for the
-  verifier's error.
+- `ledger_signature_verifier_unavailable`: the node's Ed25519 signature
+  verifier has not initialised yet or failed to. It is tried 3 times, 1 s
+  apart; past that the node exits non-zero and its supervisor restarts it.
+  If it repeats, read the log for the verifier's error.
+- `validation_worker_unresponsive`: a validation worker did not answer its
+  readiness job within `VALIDATION_WORKER_JOB_TIMEOUT_MS`. The workers are
+  started again on a fresh pool, 3 times in all, 1 s apart; past that the
+  node exits non-zero and its supervisor restarts it. If it repeats, check
+  the machine's load and the worker's log.
 - `validation_worker_crashed`: a validation worker stopped while it
   answered its readiness job (an error it did not handle, its heap limit,
   a non-zero exit). Retried and bounded as
-  `ledger_signature_verifier_unavailable`. Read the worker's error in the
-  log.
+  `validation_worker_unresponsive`. Read the worker's error in the log.
 - `validation_worker_load_failed`, `validation_worker_start_failed` (each a
   `failedReason`, step `validation_workers`): a validation worker's module,
   or one it imports, did not load, or the workers did not start for another

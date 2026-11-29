@@ -18,7 +18,6 @@ export {
   validationBatchDurationTimer,
   validationClaimDurationTimer,
   validationMempoolInsertDurationTimer,
-  validationPhaseADurationTimer,
   validationPhaseBDurationTimer,
 } from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
 export {

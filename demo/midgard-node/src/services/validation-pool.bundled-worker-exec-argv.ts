@@ -1,19 +1,12 @@
 import { Worker } from "node:worker_threads";
 
-import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import type { MidgardCekVerdictRequest } from "@al-ft/midgard-validation/phase-b";
-import type {
-  LocalScriptEvalResult,
-  PhaseAConfig,
-  PhaseAResult,
-  QueuedTx,
-} from "@al-ft/midgard-validation/types";
+import type { LocalScriptEvalResult } from "@al-ft/midgard-validation/types";
 import { Context, Data, Effect, Metric } from "effect";
 
 import {
   type ValidationJobRequest,
   type ValidationWorkerResponse,
-  type WorkerFailure,
 } from "../workers/utils/validation-pool.js";
 
 export class ValidationWorkerError extends Data.TaggedError(
@@ -27,22 +20,6 @@ export class ValidationWorkerError extends Data.TaggedError(
    * out) before the job was sent to it: the job never ran. */
   readonly workerUnavailable?: true;
 }> {}
-
-/** The failure a worker's `job_failed` response stands for: its Ed25519
- * verifier's fault when the worker marks one (`localFault`), otherwise an
- * error with the worker's text. */
-export const jobFailedError = (
-  slotIndex: number,
-  response: WorkerFailure,
-): Error => {
-  const error = new Error(response.error);
-  return response.localFault === undefined
-    ? error
-    : new LedgerSignatureVerifierUnavailableError(
-        `validation worker ${slotIndex}: Ed25519 verification is unavailable`,
-        { cause: error },
-      );
-};
 
 /** A validation job its worker did not answer within the pool's job
  * timeout. */
@@ -81,10 +58,6 @@ export class ValidationWorkerStoppedError extends Error {
 
 export type ValidationPoolService = {
   readonly poolSize: number;
-  readonly consensusProfile: NonNullable<PhaseAConfig["consensusProfile"]>;
-  readonly runPhaseAChunk: (
-    txs: readonly QueuedTx[],
-  ) => Effect.Effect<PhaseAResult, ValidationWorkerError>;
   /** Runs one Phase B script in verdict mode on a pool worker. */
   readonly evaluateCekVerdict: (
     request: MidgardCekVerdictRequest,
@@ -139,7 +112,6 @@ export class ValidationPool extends Context.Tag("ValidationPool")<
 
 export type PendingJob = {
   readonly request: ValidationJobRequest;
-  readonly transferList: readonly ArrayBuffer[];
   readonly resolve: (response: ValidationWorkerResponse) => void;
   readonly reject: (error: ValidationWorkerError) => void;
 };
@@ -188,21 +160,6 @@ export const busyWorkersGauge = Metric.gauge("validation_pool_busy_workers", {
 export const queueDepthGauge = Metric.gauge("validation_pool_queue_depth", {
   description: "Validation jobs waiting for a worker",
 });
-
-export const phaseAJobDuration = Metric.timer(
-  "validation_pool_phase_a_job_duration",
-  "Duration of Phase A worker jobs",
-);
-
-export const serializeDuration = Metric.timer(
-  "validation_pool_serialize_duration",
-  "Duration of worker request serialization",
-);
-
-export const deserializeDuration = Metric.timer(
-  "validation_pool_deserialize_duration",
-  "Duration of worker result deserialization",
-);
 
 export const restartCounter = Metric.counter(
   "validation_worker_restart_count",

@@ -30,10 +30,7 @@ import { decideAdmissionBatch } from "../src/fibers/tx-queue-processor.classify-
 import { pooledCekVerdictEvaluator } from "../src/fibers/tx-queue-processor.pooled-cek-verdict.js";
 import type { ValidationPoolService } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import {
-  init,
-  workerEntry,
-} from "./validation-worker-pool.build-adversarial-corpus.js";
+import { workerEntry } from "./validation-worker-pool.build-adversarial-corpus.js";
 
 let pool: FixedValidationWorkerPool;
 /** Verdicts the pool's workers computed. */
@@ -121,7 +118,7 @@ const expectAdmission = async (
 
 describe("admission of deeply nested script Data", () => {
   beforeAll(async () => {
-    pool = new FixedValidationWorkerPool(1, 8, 60_000, workerEntry, init);
+    pool = new FixedValidationWorkerPool(1, 8, 60_000, workerEntry);
     await pool.start();
   });
   afterAll(async () => {

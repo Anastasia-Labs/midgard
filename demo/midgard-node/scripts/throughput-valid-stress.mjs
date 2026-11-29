@@ -721,12 +721,9 @@ const metricSpecs = {
   mempoolTx: ["mempool_tx_count"],
   validationQueueDepth: ["validation_queue_depth"],
   validationBatchSize: ["validation_batch_size"],
-  validationPhaseALatencyMs: ["validation_phase_a_latency_ms"],
   validationPhaseBLatencyMs: ["validation_phase_b_latency_ms"],
   validationBatchDurationCount: ["validation_batch_duration_count"],
   validationBatchDurationSum: ["validation_batch_duration_sum"],
-  validationPhaseADurationCount: ["validation_phase_a_duration_count"],
-  validationPhaseADurationSum: ["validation_phase_a_duration_sum"],
   validationPhaseBDurationCount: ["validation_phase_b_duration_count"],
   validationPhaseBDurationSum: ["validation_phase_b_duration_sum"],
   submitHandlerLatencyCount: ["submit_handler_latency_count"],
@@ -784,10 +781,6 @@ const readCounters = async () => {
   counters.histograms.validationBatchDuration = extractHistogram(
     text,
     "validation_batch_duration",
-  );
-  counters.histograms.validationPhaseADuration = extractHistogram(
-    text,
-    "validation_phase_a_duration",
   );
   counters.histograms.validationPhaseBDuration = extractHistogram(
     text,

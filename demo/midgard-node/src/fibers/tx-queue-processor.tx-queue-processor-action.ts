@@ -3,6 +3,7 @@ import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation
 import { SqlClient } from "@effect/sql/SqlClient";
 import { Duration, Effect, Exit, Metric, Ref, SubscriptionRef } from "effect";
 
+import { decodeCheckedCandidate } from "../commands/http/checked-candidate.js";
 import {
   MempoolAcceptDB,
   TxRejectionsDB,
@@ -33,9 +34,6 @@ import {
   validationClaimDurationTimer,
   validationMempoolInsertDurationTimer,
   validationOldestQueuedTxAgeGauge,
-  validationPhaseAConcurrencyGauge,
-  validationPhaseADurationTimer,
-  validationPhaseALatencyGauge,
   validationPhaseBDurationTimer,
   validationPhaseBLatencyGauge,
   validationQueueDepthGauge,
@@ -47,8 +45,6 @@ import {
 } from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
 import { pooledCekVerdictEvaluator } from "./tx-queue-processor.pooled-cek-verdict.js";
 import {
-  pendingTxToQueuedTx,
-  runPhaseAForBatch,
   sampleValidationQueueWaits,
   selectValidationBatchSize,
   type TxQueueProcessorActionResult,
@@ -191,27 +187,11 @@ export const txQueueProcessorAction: Effect.Effect<
           return tx === undefined ? [] : [tx];
         };
 
-        const phaseAStart = Date.now();
-        const queuedTxs = batch.map(pendingTxToQueuedTx);
-        const phaseA = yield* runPhaseAForBatch(
-          queuedTxs,
-          nodeConfig,
-          validationPool,
-        );
-        const phaseAConcurrency =
-          validationPool.poolSize > 0 &&
-          queuedTxs.length >= nodeConfig.VALIDATION_WORKER_INLINE_THRESHOLD
-            ? validationPool.poolSize
-            : nodeConfig.VALIDATION_PHASE_A_CONCURRENCY;
-        yield* validationPhaseAConcurrencyGauge(
-          Effect.succeed(BigInt(phaseAConcurrency)),
-        );
-        yield* validationPhaseALatencyGauge(
-          Effect.succeed(Date.now() - phaseAStart),
-        );
-        yield* validationPhaseADurationTimer(
-          Effect.succeed(Duration.millis(Date.now() - phaseAStart)),
-        );
+        // Phase A ran when each tx was checked; its candidate came with it.
+        const phaseA = {
+          accepted: batch.map(decodeCheckedCandidate),
+          rejected: [],
+        };
 
         const pendingWithdrawalOutRefHexes =
           yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;

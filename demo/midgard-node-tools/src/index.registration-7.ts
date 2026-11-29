@@ -325,8 +325,6 @@ program
                         nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
                       waitBetweenMergeTxs: nodeConfig.WAIT_BETWEEN_MERGE_TXS,
                       validationBatchSize: nodeConfig.VALIDATION_BATCH_SIZE,
-                      validationPhaseAConcurrency:
-                        nodeConfig.VALIDATION_PHASE_A_CONCURRENCY,
                     },
                   }),
                 collectAggregateObserverSample: async ({ at }) =>

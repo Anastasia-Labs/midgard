@@ -1,31 +1,19 @@
 import { writeFileSync } from "node:fs";
 import { parentPort, threadId } from "node:worker_threads";
 
-import sodium from "libsodium-wrappers-sumo";
-
-// The validation worker as the node runs it (the built `dist/validation.js`),
-// with its own libsodium initialisation set by the test: `fault` rejects,
-// `never` never settles, `fault-once` rejects in the first worker only and
-// `ready` is libsodium's own. Each worker records that it read it.
-//
-// Or the worker stops while it answers its readiness job: `crash` throws an
-// error it does not handle (`crash-once`: in the first worker only),
-// `out-of-memory` allocates until the heap limit the test gives it; or
-// `load` imports a module that is not there in place of the validation
-// worker.
+// The validation worker, with the way it answers its readiness job set by
+// the test. `ready` is the worker as the node runs it (the built
+// `dist/validation.js`). The others take the job in its place: `never` never
+// answers; `crash` throws an error it does not handle (`crash-once`: in the
+// first worker only, the later ones being `ready`); `out-of-memory`
+// allocates until the heap limit the test gives it. `load` imports a module
+// that is not there.
 const mode = process.env.MIDGARD_TEST_WORKER_READINESS_MODE;
 const marker = process.env.MIDGARD_TEST_WORKER_READINESS_MARKER;
 if (
-  ![
-    "fault",
-    "never",
-    "fault-once",
-    "ready",
-    "crash",
-    "crash-once",
-    "out-of-memory",
-    "load",
-  ].includes(mode) ||
+  !["never", "ready", "crash", "crash-once", "out-of-memory", "load"].includes(
+    mode,
+  ) ||
   !marker
 ) {
   throw new Error("the worker readiness test sets its mode and marker");
@@ -41,36 +29,23 @@ const firstWorker = () => {
     return false;
   }
 };
-if (mode === "crash" || (mode === "crash-once" && firstWorker())) {
-  parentPort.once("message", () => {
-    throw new Error("injected worker crash");
-  });
-}
-if (mode === "out-of-memory") {
-  parentPort.once("message", () => {
-    const held = [];
-    for (;;) held.push(new Array(1_000_000).fill(held.length));
-  });
-}
-const faults = (() => {
-  if (mode === "fault") return true;
-  return mode === "fault-once" && firstWorker();
+const answer = (() => {
+  if (mode === "never")
+    return () => {
+      for (;;) {
+        // Never answers.
+      }
+    };
+  if (mode === "crash" || (mode === "crash-once" && firstWorker()))
+    return () => {
+      throw new Error("injected worker crash");
+    };
+  if (mode === "out-of-memory")
+    return () => {
+      const held = [];
+      for (;;) held.push(new Array(1_000_000).fill(held.length));
+    };
+  return undefined;
 })();
-const originalReady = sodium.ready;
-const ready = faults
-  ? Promise.reject(
-      new Error("injected worker libsodium initialisation failure"),
-    )
-  : mode === "never"
-    ? new Promise(() => undefined)
-    : originalReady;
-ready.catch(() => undefined);
-Object.defineProperty(sodium, "ready", {
-  configurable: true,
-  get() {
-    writeFileSync(`${marker}.${threadId}`, mode);
-    return ready;
-  },
-});
-
-await import("../dist/validation.js");
+if (answer === undefined) await import("../dist/validation.js");
+else parentPort.once("message", answer);

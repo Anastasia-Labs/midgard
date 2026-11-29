@@ -2,35 +2,62 @@
  * Test access to the pending pool, and to the verdicts the tx-queue
  * processor stores for the txs it took from it.
  */
+import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
+import { encodeCheckedCandidate } from "../../src/commands/http/checked-candidate.js";
 import { admitCheckedTransactions } from "../../src/commands/http/checked-transaction-admission.js";
+import { NodeConfig } from "../../src/services/config.js";
 import {
   PendingPool,
   type SubmitSource,
 } from "../../src/services/pending-pool.js";
 
 /**
- * Admits signed txs into the pending pool, in order, past the checks
- * `/submit` runs first; fails with the first refusal. The txs take no input
- * claims.
+ * Admits signed txs into the pending pool, in order, with the Phase A
+ * candidate `/submit`'s checks would carry, under the node's network and fee
+ * rules; fails with the first refusal. A tx Phase A rejects is a defect: the
+ * node refuses it at ingress. The txs take no input claims.
  */
 export const admitToPool = (
   txs: readonly { readonly txId: Buffer; readonly txCbor: Uint8Array }[],
   submitSource: SubmitSource = "native",
 ) =>
-  admitCheckedTransactions({
-    candidates: txs.map((tx) => ({
-      txId: tx.txId,
-      txIdHex: tx.txId.toString("hex"),
-      txCanonicalCbor: Buffer.from(tx.txCbor),
-      spentOutRefs: [],
-      producedOutRefs: [],
-    })),
-    submitSource,
-    wakeTxQueueProcessor: Effect.void,
-  }).pipe(Effect.flatMap((results) => Effect.all(results)));
+  Effect.gen(function* () {
+    const config = yield* NodeConfig;
+    const candidates = yield* Effect.forEach(txs, (tx) => {
+      const txCbor = Buffer.from(tx.txCbor);
+      const verdict = validatePhaseASingle(
+        { txId: tx.txId, txCbor, arrivalSeq: 0n, createdAt: new Date(0) },
+        {
+          expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
+          minFeeA: config.MIN_FEE_A,
+          minFeeB: config.MIN_FEE_B,
+          concurrency: 1,
+          strictnessProfile: "phase1_midgard",
+        },
+      );
+      return "code" in verdict
+        ? Effect.dieMessage(
+            `Phase A rejects ${tx.txId.toString("hex")}: ${verdict.code}`,
+          )
+        : Effect.succeed({
+            txId: tx.txId,
+            txIdHex: tx.txId.toString("hex"),
+            txCanonicalCbor: txCbor,
+            spentOutRefs: [],
+            producedOutRefs: [],
+            candidate: encodeCheckedCandidate(verdict),
+          });
+    });
+    const results = yield* admitCheckedTransactions({
+      candidates,
+      submitSource,
+      wakeTxQueueProcessor: Effect.void,
+    });
+    return yield* Effect.all(results);
+  });
 
 /** The ids among `txIds` the pool still holds, queued or validating. */
 export const pendingAmong = (txIds: readonly Buffer[]) =>

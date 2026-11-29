@@ -249,7 +249,6 @@ export const assertEnvironmentFingerprint = (
     "nodePostgresPoolMaxConnections",
     "validationBatchHardCap",
     "validationMinBatch",
-    "validationPhaseAMaxEffectiveConcurrency",
   ]);
   positiveInteger(
     fixedKnobs.nodePostgresPoolMaxConnections,
@@ -262,10 +261,6 @@ export const assertEnvironmentFingerprint = (
   positiveInteger(
     fixedKnobs.validationMinBatch,
     `${label}.fixedKnobs.validationMinBatch`,
-  );
-  positiveInteger(
-    fixedKnobs.validationPhaseAMaxEffectiveConcurrency,
-    `${label}.fixedKnobs.validationPhaseAMaxEffectiveConcurrency`,
   );
   isoTimestamp(input.capturedAt, `${label}.capturedAt`);
   stringArray(input.notes, `${label}.notes`);

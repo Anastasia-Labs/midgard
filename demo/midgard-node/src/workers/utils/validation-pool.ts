@@ -1,32 +1,11 @@
 import type { MidgardCekVerdictRequest } from "@al-ft/midgard-validation/phase-b";
-import type {
-  LocalScriptEvalResult,
-  PhaseAConfig,
-  RejectCode,
-} from "@al-ft/midgard-validation/types";
-import type { WirePhaseACandidateV1 } from "@al-ft/midgard-validation/wire";
+import type { LocalScriptEvalResult } from "@al-ft/midgard-validation/types";
 
-export type ValidationWorkerInit = {
-  readonly config: {
-    readonly expectedNetworkId: bigint;
-    readonly minFeeA: bigint;
-    readonly minFeeB: bigint;
-    readonly strictnessProfile: string;
-    readonly consensusProfile: NonNullable<PhaseAConfig["consensusProfile"]>;
-  };
-};
-
-export type PhaseAJobRequest = {
-  readonly kind: "phase_a";
+/** Answered once the worker has loaded and takes jobs: the pool's start and
+ * a respawned worker's warm-up. */
+export type ReadyJobRequest = {
+  readonly kind: "ready";
   readonly jobId: number;
-  readonly arena: ArrayBuffer;
-  readonly txs: ReadonlyArray<{
-    readonly txIdOffset: number;
-    readonly cborOffset: number;
-    readonly cborLength: number;
-    readonly arrivalSeq: bigint;
-    readonly createdAtMs: number;
-  }>;
 };
 
 /** One Phase B script run in verdict mode. */
@@ -36,40 +15,17 @@ export type CekVerdictJobRequest = {
   readonly request: MidgardCekVerdictRequest;
 };
 
-export type ValidationJobRequest = PhaseAJobRequest | CekVerdictJobRequest;
+export type ValidationJobRequest = ReadyJobRequest | CekVerdictJobRequest;
 
-type ValidationCacheStats = {
-  readonly size: number;
-  readonly maxEntries: number;
-  readonly hits: number;
-  readonly misses: number;
-  readonly evictions: number;
-};
-
-export type PhaseAJobResponse = {
-  readonly kind: "phase_a";
+export type ReadyJobResponse = {
+  readonly kind: "ready";
   readonly jobId: number;
-  readonly workerThreadId: number;
-  readonly addressCache: ValidationCacheStats;
-  readonly results: ReadonlyArray<
-    | { readonly ok: true; readonly candidate: WirePhaseACandidateV1 }
-    | {
-        readonly ok: false;
-        readonly txId: Uint8Array;
-        readonly code: RejectCode;
-        readonly detail: string | null;
-      }
-  >;
 };
 
 export type WorkerFailure = {
   readonly kind: "job_failed";
   readonly jobId: number;
   readonly error: string;
-  /** Set when the failure is the worker's Ed25519 verifier fault
-   * (`LedgerSignatureVerifierUnavailableError`): its libsodium did not
-   * initialise, or the verifier raised. */
-  readonly localFault?: "verifier_unavailable";
 };
 
 export type CekVerdictJobResponse = {
@@ -79,49 +35,6 @@ export type CekVerdictJobResponse = {
 };
 
 export type ValidationWorkerResponse =
-  | PhaseAJobResponse
+  | ReadyJobResponse
   | CekVerdictJobResponse
   | WorkerFailure;
-
-export type PhaseAWorkerInput = {
-  readonly txId: Buffer;
-  readonly txCbor: Buffer;
-  readonly arrivalSeq: bigint;
-  readonly createdAt: Date;
-};
-
-export const packPhaseAJob = (
-  jobId: number,
-  txs: readonly PhaseAWorkerInput[],
-): PhaseAJobRequest => {
-  for (const tx of txs) {
-    if (tx.txId.byteLength !== 32) {
-      throw new Error(
-        `validation Phase A tx id must be 32 bytes, got ${tx.txId.byteLength}`,
-      );
-    }
-  }
-  const totalBytes = txs.reduce(
-    (total, tx) => total + tx.txId.byteLength + tx.txCbor.byteLength,
-    0,
-  );
-  const arena = new ArrayBuffer(totalBytes);
-  const bytes = new Uint8Array(arena);
-  let offset = 0;
-  const descriptors = txs.map((tx) => {
-    const txIdOffset = offset;
-    bytes.set(tx.txId, offset);
-    offset += tx.txId.byteLength;
-    const cborOffset = offset;
-    bytes.set(tx.txCbor, offset);
-    offset += tx.txCbor.byteLength;
-    return {
-      txIdOffset,
-      cborOffset,
-      cborLength: tx.txCbor.byteLength,
-      arrivalSeq: tx.arrivalSeq,
-      createdAtMs: tx.createdAt.getTime(),
-    };
-  });
-  return { kind: "phase_a", jobId, arena, txs: descriptors };
-};

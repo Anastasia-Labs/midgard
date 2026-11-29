@@ -5,12 +5,13 @@
 export const DEFAULT_PENDING_POOL_MAX_TXS = 300_000;
 
 /**
- * Default `PENDING_POOL_MAX_BYTES`: the default tx bound at
- * 1 KiB per tx, so txs averaging up to 1 KiB reach the tx bound first.
- * Provisional with the tx bound.
+ * Default `PENDING_POOL_MAX_BYTES`: the default tx bound at 4 KiB per tx.
+ * A pending tx counts its bytes plus its encoded Phase A candidate, so txs
+ * averaging up to 4 KiB of both reach the tx bound first. Provisional with
+ * the tx bound.
  */
 export const DEFAULT_PENDING_POOL_MAX_BYTES =
-  DEFAULT_PENDING_POOL_MAX_TXS * 1024;
+  DEFAULT_PENDING_POOL_MAX_TXS * 4096;
 
 /**
  * Percent of both pool bounds that anonymous submissions (`/submit`) may

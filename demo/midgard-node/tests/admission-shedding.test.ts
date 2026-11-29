@@ -7,6 +7,8 @@
 
 import { createHash } from "node:crypto";
 
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -16,6 +18,7 @@ import {
   loadOutRef,
   makeLoadKey,
 } from "../scripts/submit-ingress-load.tx.mjs";
+import { checkSubmittedTransaction } from "../src/commands/http/transaction-admission.js";
 import { PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
 import { makeDatabaseUnreachable } from "./helpers/l2-peer-database.js";
 import {
@@ -34,6 +37,8 @@ const nodes: PeerNode[] = [];
 
 beforeAll(async () => {
   lucid = await Lucid(new Emulator([]), "Custom");
+  // `pooledBytes` checks signatures on this thread.
+  await ledgerEd25519SignatureReady();
 });
 
 afterEach(async () => {
@@ -69,6 +74,27 @@ const loadTx = (node: PeerNode, label: string) => {
     minFeeA: node.config.MIN_FEE_A,
     minFeeB: node.config.MIN_FEE_B,
   });
+};
+
+/** The bytes `tx` holds in the pending pool: its own and those of the
+ * Phase A candidate the node's check gives it. */
+const pooledBytes = (node: PeerNode, tx: { readonly txCbor: Uint8Array }) => {
+  const check = checkSubmittedTransaction(
+    tx.txCbor,
+    Number.MAX_SAFE_INTEGER,
+    {
+      expectedNetworkId: node.config.NETWORK === "Mainnet" ? 1n : 0n,
+      minFeeA: node.config.MIN_FEE_A,
+      minFeeB: node.config.MIN_FEE_B,
+      // The txs have no validity interval, so no slot mapping reads them.
+      slotConfig: { ...NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod },
+    },
+    Date.now(),
+  );
+  if (!check.ok) throw new Error(JSON.stringify(check.body));
+  return (
+    check.normalized.txCanonicalCbor.length + check.normalized.candidate.length
+  );
 };
 
 const offer = (node: PeerNode, tx: { readonly txCbor: Uint8Array }) =>
@@ -137,8 +163,9 @@ describe("admission load shedding", () => {
     const txs = Array.from({ length: 64 }, (_, index) =>
       loadTx(node, `shed-bytes-${index.toString()}`),
     );
-    const txBytes = txs[0]!.txCbor.length;
-    expect(txs.every((tx) => tx.txCbor.length === txBytes)).toBe(true);
+    // A tx takes its own bytes and its Phase A candidate's of the bound.
+    const txBytes = pooledBytes(node, txs[0]!);
+    expect(txs.every((tx) => pooledBytes(node, tx) === txBytes)).toBe(true);
     // The anonymous share is 8,000 bytes; peers may fill all 10,000.
     const anonymousFit = Math.floor(8_000 / txBytes);
     const allFit = Math.floor(10_000 / txBytes);

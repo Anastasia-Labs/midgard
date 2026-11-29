@@ -24,11 +24,7 @@ import {
   ValidationWorkerError,
 } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import { packPhaseAJob } from "../src/workers/utils/validation-pool.js";
-import {
-  init,
-  workerEntry,
-} from "./validation-worker-pool.build-adversarial-corpus.js";
+import { workerEntry } from "./validation-worker-pool.build-adversarial-corpus.js";
 
 const request = (
   body: UPLCTerm,
@@ -72,7 +68,7 @@ const REQUESTS = {
 
 describe("validation pool CEK verdicts", () => {
   it("dispatches one advisory job on two workers while production progresses without waiting", async () => {
-    const pool = new FixedValidationWorkerPool(2, 8, 30_000, workerEntry, init);
+    const pool = new FixedValidationWorkerPool(2, 8, 30_000, workerEntry);
     try {
       await pool.start();
       const advisory = pool.trySubmitAdvisory({
@@ -91,7 +87,11 @@ describe("validation pool CEK verdicts", () => {
         ).toBeUndefined();
       expect(pool.capacityWaiters).toHaveLength(0);
       expect(pool.queue).toHaveLength(0);
-      const production = pool.submit(packPhaseAJob(pool.allocateJobId(), []));
+      const production = pool.submit({
+        kind: "cek_verdict",
+        jobId: pool.allocateJobId(),
+        request: REQUESTS.success,
+      });
       expect(pool.stats().busyWorkers).toBe(2);
       const [advisoryResult, productionResult] = await Promise.all([
         advisory!,
@@ -100,20 +100,14 @@ describe("validation pool CEK verdicts", () => {
       expect(advisoryResult.kind).toBe("cek_verdict");
       if (advisoryResult.kind === "cek_verdict")
         expect(advisoryResult.result.kind).toBe("accepted");
-      expect(productionResult.kind).toBe("phase_a");
+      expect(productionResult.kind).toBe("cek_verdict");
       expect(pool.capacityWaiters).toHaveLength(0);
     } finally {
       await pool.close();
     }
   });
   it.each([0, 1])("refuses advisory work with %i workers", async (size) => {
-    const pool = new FixedValidationWorkerPool(
-      size,
-      8,
-      30_000,
-      workerEntry,
-      init,
-    );
+    const pool = new FixedValidationWorkerPool(size, 8, 30_000, workerEntry);
     try {
       await pool.start();
       expect(
@@ -130,7 +124,7 @@ describe("validation pool CEK verdicts", () => {
     }
   });
   it("computes on a worker exactly the verdict Phase B computes in process", async () => {
-    const pool = new FixedValidationWorkerPool(2, 8, 30_000, workerEntry, init);
+    const pool = new FixedValidationWorkerPool(2, 8, 30_000, workerEntry);
     try {
       await pool.start();
       const kinds = [];

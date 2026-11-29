@@ -1,5 +1,5 @@
 // A validation worker for the import checker's tests. It answers the pool's
-// empty warm-up job like the production worker and handles each
+// readiness job like the production worker and handles each
 // `cek_verdict` job by its context (`request.contextCbor`, hex), else by
 // `workerData.mode`:
 // - a context in `rejectContexts` is rejected, one in `acceptContexts`
@@ -16,7 +16,7 @@
 // `workerData.log` (an Int32Array over a SharedArrayBuffer) records, after a
 // counter at index 0, the thread id of each `cek_verdict` job decided by
 // `mode`. `workerData.startDelayMs` delays the worker's start by busy-waiting.
-// With `workerData.startsAllowed`, only that many warm-ups across all
+// With `workerData.startsAllowed`, only that many readiness jobs across all
 // instances (counted in `workerData.starts`) are answered; every later one
 // throws, as a replacement worker that cannot start.
 import { parentPort, threadId, workerData } from "node:worker_threads";
@@ -43,27 +43,18 @@ const busy = (ms) => {
 };
 busy(startDelayMs);
 
-const cache = { size: 0, maxEntries: 0, hits: 0, misses: 0, evictions: 0 };
-
 const answer = (jobId, result) =>
   parentPort.postMessage({ kind: "cek_verdict", jobId, result });
 const accepted = { kind: "accepted", budget: { cpu: 0n, memory: 0n } };
 
 parentPort.on("message", (request) => {
-  if (request.kind === "phase_a") {
+  if (request.kind === "ready") {
     if (
       startsAllowed !== undefined &&
       Atomics.add(starts, 0, 1) >= startsAllowed
     )
       throw new Error("injected start failure");
-    parentPort.postMessage({
-      kind: "phase_a",
-      jobId: request.jobId,
-      workerThreadId: threadId,
-      publicKeyCache: cache,
-      addressCache: cache,
-      results: [],
-    });
+    parentPort.postMessage({ kind: "ready", jobId: request.jobId });
     return;
   }
   const context = Buffer.from(request.request.contextCbor).toString("hex");

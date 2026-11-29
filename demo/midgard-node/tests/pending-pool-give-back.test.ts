@@ -1,12 +1,13 @@
 /**
  * A validation batch that fails, on a real database through the production
  * queue processor: the txs it took go back to the pending pool unjudged, so
- * a later drain accepts them. The failure is a fault of this node's Ed25519
- * verifier while the batch runs.
+ * a later drain accepts them. The failure is the database refusing the
+ * batch's accept write to the mempool.
  */
+import { SqlClient } from "@effect/sql";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect, Exit } from "effect";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 
 import { txQueueProcessorDrainOnce } from "../src/fibers/tx-queue-processor.js";
 import {
@@ -17,25 +18,6 @@ import {
   startShardNode,
   submitTx,
 } from "./helpers/l2-peer-node.js";
-
-const injected = vi.hoisted(() => ({ fault: undefined as Error | undefined }));
-
-vi.mock(
-  "../../midgard-core/node_modules/libsodium-wrappers-sumo",
-  async (importOriginal) => {
-    const actual = (await importOriginal<{ default: object }>()).default;
-    return {
-      default: new Proxy(actual, {
-        get: (target, key, receiver) =>
-          key === "crypto_sign_verify_detached" && injected.fault !== undefined
-            ? () => {
-                throw injected.fault;
-              }
-            : (Reflect.get(target, key, receiver) as unknown),
-      }),
-    };
-  },
-);
 
 const operator = operatorFromSeed(generateSeedPhrase());
 const user = operatorFromSeed(generateSeedPhrase());
@@ -48,8 +30,23 @@ beforeAll(async () => {
   lucid = await Lucid(new Emulator([]), "Custom");
 });
 
+/** Makes every insert into the mempool table fail, or succeed again. */
+const refuseMempoolInserts = (refuse: boolean) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    if (!refuse) {
+      yield* sql`DROP TRIGGER IF EXISTS refuse_mempool_insert ON mempool`;
+      return;
+    }
+    yield* sql.unsafe(`
+      CREATE OR REPLACE FUNCTION refuse_mempool_insert() RETURNS trigger
+      LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'injected mempool write failure'; END $$`);
+    yield* sql`CREATE TRIGGER refuse_mempool_insert BEFORE INSERT ON mempool
+      FOR EACH ROW EXECUTE FUNCTION refuse_mempool_insert()`;
+  });
+
 afterEach(async () => {
-  injected.fault = undefined;
   await node?.close();
   node = undefined;
 });
@@ -73,7 +70,7 @@ it("gives a failed batch back to the pool, and the next drain accepts it", async
   );
   expect((await submitTx(node.url, transfer.txCbor)).status).toBe(202);
 
-  injected.fault = new Error("injected verifier fault during validation");
+  await node.run(refuseMempoolInserts(true));
   const failed = await node.run(Effect.exit(txQueueProcessorDrainOnce()));
   expect(Exit.isFailure(failed)).toBe(true);
   // Unjudged: still pending, with no verdict stored.
@@ -82,7 +79,7 @@ it("gives a failed batch back to the pool, and the next drain accepts it", async
   ]);
   expect(await node.mempool()).toEqual([]);
 
-  injected.fault = undefined;
+  await node.run(refuseMempoolInserts(false));
   await node.drain();
   expect(await node.admissions()).toMatchObject([
     { tx_id: transfer.txId, status: "accepted", submit_source: "native" },

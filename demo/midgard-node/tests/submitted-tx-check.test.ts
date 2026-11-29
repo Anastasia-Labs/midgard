@@ -227,12 +227,13 @@ describe("checkSubmittedTransaction", () => {
         fee: valid.fee,
         byteLength: valid.txCbor.length,
         source: "native",
+        candidate: expect.any(Uint8Array),
       },
     });
   });
 
-  // The junk classes Phase A refuses on stateless grounds, each
-  // with the code and detail the validation pool would give it.
+  // Junk Phase A refuses on stateless grounds, and a validity interval
+  // already past, each with its code and detail.
   it.each([
     {
       name: "a signature over another tx id",
@@ -300,13 +301,18 @@ describe("checkSubmittedTransaction", () => {
     expect(check(valid.txCbor)).toMatchObject({ ok: true });
   });
 
-  it("leaves Phase A's other verdicts to the validation pool", () => {
+  it("refuses every other Phase A verdict with its code", () => {
     // No spend inputs: Phase A says E_EMPTY_INPUTS before it reads the
-    // (now stale) signatures, and ingress refuses only the classes above.
+    // (now stale) signatures.
     const noInputs = withNativeFields(valid.txCbor, (tx) => ({
       ...tx,
       body: { ...tx.body, spendInputsPreimageCbor: EMPTY_CBOR_LIST },
     }));
-    expect(check(noInputs)).toMatchObject({ ok: true });
+    expect(check(noInputs)).toMatchObject({
+      ok: false,
+      status: 400,
+      body: { error: "E_EMPTY_INPUTS" },
+      log: [],
+    });
   });
 });

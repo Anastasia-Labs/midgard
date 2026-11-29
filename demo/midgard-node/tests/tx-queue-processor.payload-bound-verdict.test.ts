@@ -18,10 +18,7 @@ import { decideAdmissionBatch } from "../src/fibers/tx-queue-processor.classify-
 import { pooledCekVerdictEvaluator } from "../src/fibers/tx-queue-processor.pooled-cek-verdict.js";
 import type { ValidationPoolService } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import {
-  init,
-  workerEntry,
-} from "./validation-worker-pool.build-adversarial-corpus.js";
+import { workerEntry } from "./validation-worker-pool.build-adversarial-corpus.js";
 
 const ROWS = payloadBoundRows(0x61);
 
@@ -82,7 +79,7 @@ const txIdHex = (spend: ProgramSpend) =>
 
 describe("admission of a builtin step past the proof evaluator's payload bounds", () => {
   beforeAll(async () => {
-    pool = new FixedValidationWorkerPool(1, 8, 60_000, workerEntry, init);
+    pool = new FixedValidationWorkerPool(1, 8, 60_000, workerEntry);
     await pool.start();
   });
   afterAll(async () => {

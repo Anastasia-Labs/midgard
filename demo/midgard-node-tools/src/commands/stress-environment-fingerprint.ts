@@ -31,7 +31,6 @@ export type EnvironmentFingerprint = {
     readonly nodePostgresPoolMaxConnections: number;
     readonly validationBatchHardCap: number;
     readonly validationMinBatch: number;
-    readonly validationPhaseAMaxEffectiveConcurrency: number;
   };
   readonly capturedAt: string;
   readonly notes: readonly string[];
@@ -134,7 +133,6 @@ export const collectEnvironmentFingerprint = async ({
       nodePostgresPoolMaxConnections: 20,
       validationBatchHardCap: 1600,
       validationMinBatch: 128,
-      validationPhaseAMaxEffectiveConcurrency: 8,
     },
     capturedAt: new Date().toISOString(),
     notes,

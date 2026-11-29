@@ -38,7 +38,6 @@ import {
   resolveValidationG4BucketConcurrency,
   resolveValidationWorkerPoolSize,
 } from "../src/services/config.validation.js";
-import { packPhaseAJob } from "../src/workers/utils/validation-pool.js";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
@@ -240,28 +239,6 @@ describe("validation parallelization", () => {
     });
     expect(pooled?.backlogShare).toBe(2);
     expect(pooled?.importConcurrency).toBe(5);
-  });
-
-  it("packs an isolated transferable arena and rejects corrupt tx ids", () => {
-    const tx = {
-      txId: Buffer.alloc(32, 0x11),
-      txCbor: Buffer.from("010203", "hex"),
-      arrivalSeq: 9n,
-      createdAt: new Date(1234),
-    };
-    const request = packPhaseAJob(7, [tx]);
-    expect(request.txs[0]).toStrictEqual({
-      txIdOffset: 0,
-      cborOffset: 32,
-      cborLength: 3,
-      arrivalSeq: 9n,
-      createdAtMs: 1234,
-    });
-    expect(Buffer.from(request.arena, 0, 32)).toStrictEqual(tx.txId);
-    expect(Buffer.from(request.arena, 32, 3)).toStrictEqual(tx.txCbor);
-    expect(() => packPhaseAJob(8, [{ ...tx, txId: Buffer.alloc(31) }])).toThrow(
-      "must be 32 bytes",
-    );
   });
 
   it("cannot lose a coalesced wake while two drain loops finalize", () => {

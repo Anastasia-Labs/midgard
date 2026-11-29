@@ -45,10 +45,7 @@ import { DEFAULT_IMPORT_CHECK_CONFIG } from "../../src/services/config.import-ch
 import { FixedValidationWorkerPool } from "../../src/services/validation-pool.fixed-validation-worker-pool.js";
 import { evaluateImportCheckOn } from "../../src/services/validation-pool.make-validation-pool.js";
 import { committedBlock, fundedBy } from "../import-check.fixture.js";
-import {
-  init,
-  workerEntry,
-} from "../validation-worker-pool.build-adversarial-corpus.js";
+import { workerEntry } from "../validation-worker-pool.build-adversarial-corpus.js";
 
 const MINIMAL_RUNS = Number(
   process.env.BENCH_IMPORT_CHECK_MINIMAL_RUNS ?? 20_000,
@@ -121,13 +118,7 @@ describe("import checker kill parameters", () => {
     ]);
     const minimal = block.runs[0]![0]!;
 
-    const pool = new FixedValidationWorkerPool(
-      2,
-      8,
-      600_000,
-      workerEntry,
-      init,
-    );
+    const pool = new FixedValidationWorkerPool(2, 8, 600_000, workerEntry);
     await pool.start();
     const evaluate = evaluateImportCheckOn(pool);
     const timed = async (run: MidgardCekVerdictRequest) => {

@@ -1,16 +1,20 @@
 /**
  * The checks every transaction passes before admission, whoever sent
  * it: a user through `/submit` or another operator through `/peer/txs`. Both
- * routes run exactly these; the tx-queue processor then validates the
- * admitted bytes against this node's own ledger.
+ * routes run exactly these. Phase A runs here, once per tx: its candidate
+ * travels with the admitted bytes, and the tx-queue processor judges it
+ * against this node's own ledger.
  */
 import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
+import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
-import { type RejectCode, RejectCodes } from "@al-ft/midgard-validation/types";
-import { midgardOutRefToCborHex } from "@al-ft/midgard-validation/validation-candidate";
+import {
+  type PhaseAValidatedTx,
+  RejectCodes,
+} from "@al-ft/midgard-validation/types";
 import type { SlotConfig } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
@@ -23,6 +27,7 @@ import {
   decodeSubmitTxCanonicalCbor,
   validateSubmitTxCanonicalCbor,
 } from "../listen-utils.js";
+import { encodeCheckedCandidate } from "./checked-candidate.js";
 
 /**
  * Everything later stages need about a checked tx, so none of them decodes it
@@ -42,6 +47,8 @@ export type CheckedSubmittedTx = {
   readonly fee: bigint;
   readonly byteLength: number;
   readonly source: "native";
+  /** The tx's Phase A candidate, encoded by `encodeCheckedCandidate`. */
+  readonly candidate: Uint8Array;
 };
 
 export type SubmittedTxCheck =
@@ -63,7 +70,7 @@ export type SubmittedTxCheck =
  * can cross a worker boundary with the bytes.
  */
 export type SubmittedTxRules = {
-  /** The body network id the validation pool expects. */
+  /** The body network id Phase A expects. */
   readonly expectedNetworkId: bigint;
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
@@ -84,7 +91,6 @@ export const submittedTxRules = Effect.gen(function* () {
   const nodeConfig = yield* NodeConfig;
   const lucid = yield* Lucid;
   return {
-    // As the validation pool reads it (`makeValidationPool`).
     expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
     minFeeA: nodeConfig.MIN_FEE_A,
     minFeeB: nodeConfig.MIN_FEE_B,
@@ -93,28 +99,15 @@ export const submittedTxRules = Effect.gen(function* () {
 });
 
 /**
- * The Phase A verdicts ingress refuses on: a forged or wrong
- * signature, a fee under the minimum and a foreign network. Phase A's other
- * verdicts are left to the validation pool, which reaches the same ones.
- */
-const INGRESS_PHASE_A_REFUSALS: ReadonlySet<RejectCode> = new Set([
-  RejectCodes.InvalidSignature,
-  RejectCodes.MinFee,
-  RejectCodes.NetworkIdMismatch,
-]);
-
-/**
- * Phase A with the validation pool's settings, then expiry. Phase A runs on
- * the check's own decode of the bytes and returns what the pool's
- * `validatePhaseASingle` returns for them. Each refusal is one validation
- * would make, with validation's code, so ingress and validation cannot
- * disagree. Undefined when the tx passes.
+ * Phase A, then expiry. Phase A runs on the check's own decode of the bytes
+ * and returns what `validatePhaseASingle` returns for them; every Phase A
+ * rejection is refused with its code. The candidate when the tx passes.
  */
 const statelessRefusal = (
   decoded: Parameters<typeof validatePhaseASingleDecoded>[1],
   rules: SubmittedTxRules,
   nowMs: number,
-): Extract<SubmittedTxCheck, { ok: false }> | undefined => {
+): Extract<SubmittedTxCheck, { ok: false }> | PhaseAValidatedTx => {
   const { txCbor, ledgerTx } = decoded.submittedTx;
   let verdict: ReturnType<typeof validatePhaseASingleDecoded>;
   try {
@@ -146,7 +139,7 @@ const statelessRefusal = (
       log: [cause.message],
     };
   }
-  if ("code" in verdict && INGRESS_PHASE_A_REFUSALS.has(verdict.code))
+  if ("code" in verdict)
     return {
       ok: false,
       status: 400,
@@ -175,7 +168,7 @@ const statelessRefusal = (
       },
       log: [],
     };
-  return undefined;
+  return verdict;
 };
 
 /**
@@ -235,8 +228,8 @@ export const checkSubmittedTransaction = (
       },
       log: [],
     };
-  const refusal = statelessRefusal(decoded, rules, nowMs);
-  if (refusal !== undefined) return refusal;
+  const candidate = statelessRefusal(decoded, rules, nowMs);
+  if ("ok" in candidate) return candidate;
   const { ledgerTx, txCbor } = decoded.submittedTx;
   return {
     ok: true,
@@ -245,13 +238,14 @@ export const checkSubmittedTransaction = (
       txIdHex: ledgerTx.txId.toString("hex"),
       txCanonicalCbor: txCbor,
       txFullHash: computeMidgardNativeTxFullHashFromCanonicalCbor(txCbor),
-      spentOutRefs: ledgerTx.spendInputs.map(midgardOutRefToCborHex),
-      producedOutRefs: ledgerTx.outputs.map((_, index) =>
-        midgardOutRefToCborHex({ txId: ledgerTx.txId, index: BigInt(index) }),
+      spentOutRefs: candidate.graph.spentOutRefHexes,
+      producedOutRefs: candidate.graph.produced.map((entry) =>
+        entry[LedgerColumns.OUTREF].toString("hex"),
       ),
       fee: ledgerTx.fee,
       byteLength: validation.byteLength,
       source: "native",
+      candidate: encodeCheckedCandidate(candidate),
     },
   };
 };

@@ -2,16 +2,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import type { PhaseBResultWithPatch } from "@al-ft/midgard-validation/phase-b";
 import type {
   PhaseAResult,
   PhaseAValidatedTx,
 } from "@al-ft/midgard-validation/types";
-import { deserializePhaseACandidate } from "@al-ft/midgard-validation/wire";
 
 import {
+  FUNDED_OUTPUT_LOVELACE,
   hashScriptWitness,
   makeNativeTx,
   makeOutput,
@@ -22,20 +21,8 @@ import {
   outRefFromTxId,
   plutusV3ScriptWitness,
 } from "../../midgard-validation/tests/validation-fixtures.js";
-import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import { packPhaseAJob } from "../src/workers/utils/validation-pool.js";
 
 export const workerEntry = pathToFileURL(resolve("dist/validation.js"));
-
-export const init = {
-  config: {
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    strictnessProfile: "worker_test",
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-  },
-} as const;
 
 const alwaysSucceedsBlueprint = JSON.parse(
   readFileSync(resolve("blueprints/always-succeeds/plutus.json"), "utf8"),
@@ -53,49 +40,6 @@ export const alwaysSucceedsScriptBytes = Buffer.from(
   "hex",
 );
 
-export const invalidTxs = (length: number) =>
-  Array.from({ length }, (_, index) => ({
-    txId: Buffer.alloc(32, index & 0xff),
-    txCbor: Buffer.from("80", "hex"),
-    arrivalSeq: BigInt(index),
-    createdAt: new Date(index),
-  }));
-
-export const runWorkerPhaseA = async (
-  pool: FixedValidationWorkerPool,
-  queued: readonly ReturnType<typeof makeQueued>[],
-): Promise<PhaseAResult> => {
-  const responses = await Promise.all(
-    Array.from({ length: Math.ceil(queued.length / 4) }, (_, chunk) =>
-      pool.submit(
-        packPhaseAJob(
-          pool.allocateJobId(),
-          queued.slice(chunk * 4, chunk * 4 + 4),
-        ),
-      ),
-    ),
-  );
-  const accepted: PhaseAValidatedTx[] = [];
-  const rejected: PhaseAResult["rejected"][number][] = [];
-  for (const response of responses) {
-    if (response.kind !== "phase_a") {
-      throw new Error(`expected phase_a response, got ${response.kind}`);
-    }
-    for (const result of response.results) {
-      if (result.ok) {
-        accepted.push(deserializePhaseACandidate(result.candidate));
-      } else {
-        rejected.push({
-          txId: Buffer.from(result.txId),
-          code: result.code,
-          detail: result.detail,
-        });
-      }
-    }
-  }
-  return { accepted, rejected };
-};
-
 export const buildAdversarialCorpus = () => {
   if (alwaysSucceedsScriptBytes.length === 0) {
     throw new Error("missing always-succeeds Plutus spend fixture");
@@ -109,17 +53,21 @@ export const buildAdversarialCorpus = () => {
   const cycleRightInput = outRefFromByte(0x37);
   const script = plutusV3ScriptWitness(alwaysSucceedsScriptBytes);
   const scriptHash = hashScriptWitness(script);
-  const parent = makeNativeTx({ spendInputs: [parentInput] });
+  // Each tx moves a min-ADA funded output, so Phase B judges more than its
+  // value.
+  const fundedTx = (options: Parameters<typeof makeNativeTx>[0]) =>
+    makeNativeTx({ outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE)], ...options });
+  const parent = fundedTx({ spendInputs: [parentInput] });
   const fixtures = [
-    makeNativeTx({ spendInputs: [shared] }),
-    makeNativeTx({ spendInputs: [shared], validityIntervalEnd: 10n }),
+    fundedTx({ spendInputs: [shared] }),
+    fundedTx({ spendInputs: [shared], validityIntervalEnd: 10n }),
     parent,
-    makeNativeTx({ spendInputs: [outRefFromTxId(parent.txId)] }),
-    makeNativeTx({
+    fundedTx({ spendInputs: [outRefFromTxId(parent.txId)] }),
+    fundedTx({
       spendInputs: [invalidSignatureInput],
       invalidVkeyWitness: true,
     }),
-    makeNativeTx({
+    fundedTx({
       spendInputs: [scriptInput],
       scriptWitnesses: [script],
       redeemerTxWitsPreimageCbor: makeRedeemersCbor([
@@ -127,7 +75,7 @@ export const buildAdversarialCorpus = () => {
       ]),
       scriptLanguages: ["PlutusV3"],
     }),
-    makeNativeTx({
+    fundedTx({
       spendInputs: [budgetInput],
       scriptWitnesses: [script],
       redeemerTxWitsPreimageCbor: makeRedeemersCbor([
@@ -139,21 +87,30 @@ export const buildAdversarialCorpus = () => {
       ]),
       scriptLanguages: ["PlutusV3"],
     }),
-    makeNativeTx({ spendInputs: [cycleLeftInput] }),
-    makeNativeTx({ spendInputs: [cycleRightInput] }),
+    fundedTx({ spendInputs: [cycleLeftInput] }),
+    fundedTx({ spendInputs: [cycleRightInput] }),
   ];
   return {
     queued: fixtures.map((fixture, index) =>
       makeQueued(fixture.txId, fixture.txCbor, BigInt(index)),
     ),
     preState: new Map<string, Buffer>([
-      [shared.toString("hex"), makeOutput(10n)],
-      [parentInput.toString("hex"), makeOutput(10n)],
-      [invalidSignatureInput.toString("hex"), makeOutput(10n)],
-      [scriptInput.toString("hex"), makeProtectedScriptOutput(scriptHash, 10n)],
-      [budgetInput.toString("hex"), makeProtectedScriptOutput(scriptHash, 10n)],
-      [cycleLeftInput.toString("hex"), makeOutput(10n)],
-      [cycleRightInput.toString("hex"), makeOutput(10n)],
+      [shared.toString("hex"), makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      [parentInput.toString("hex"), makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      [
+        invalidSignatureInput.toString("hex"),
+        makeOutput(FUNDED_OUTPUT_LOVELACE),
+      ],
+      [
+        scriptInput.toString("hex"),
+        makeProtectedScriptOutput(scriptHash, FUNDED_OUTPUT_LOVELACE),
+      ],
+      [
+        budgetInput.toString("hex"),
+        makeProtectedScriptOutput(scriptHash, FUNDED_OUTPUT_LOVELACE),
+      ],
+      [cycleLeftInput.toString("hex"), makeOutput(FUNDED_OUTPUT_LOVELACE)],
+      [cycleRightInput.toString("hex"), makeOutput(FUNDED_OUTPUT_LOVELACE)],
     ]),
     cycleTxIds: [
       fixtures[7]!.txId.toString("hex"),

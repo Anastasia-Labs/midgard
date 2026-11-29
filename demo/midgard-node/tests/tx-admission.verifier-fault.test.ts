@@ -1,25 +1,20 @@
 /**
  * L2 transaction admission under a fault of this node's Ed25519 verifier:
- * the Phase A batch fails with the verifier's local fault (its original
- * text kept) and nothing is rejected as an invalid signature, so the batch
+ * the check `/submit` and `/peer/txs` run answers 503, the sender's cue to
+ * retry, and does not refuse the tx as an invalid signature, so the same tx
  * passes once the fault clears. With no fault, a wrong witness is still
- * rejected as one.
+ * refused as one.
  */
-import {
-  ledgerEd25519SignatureReady,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core";
-import {
-  makeNativeTx,
-  makeQueued,
-} from "@al-ft/midgard-validation/tests/validation-fixtures";
+import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { makeNativeTx } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
-import { Cause, Effect, Exit } from "effect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { runPhaseAForBatch } from "../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
-import type { ValidationPoolService } from "../src/services/index.js";
-import { makeTestNodeConfig } from "./helpers/test-node-config.js";
+import {
+  checkSubmittedTransaction,
+  type SubmittedTxRules,
+} from "../src/commands/http/transaction-admission.js";
 
 const injected = vi.hoisted(() => ({ fault: undefined as Error | undefined }));
 
@@ -46,62 +41,39 @@ afterEach(() => {
   injected.fault = undefined;
 });
 
-const config = makeTestNodeConfig({
-  NETWORK: "Preprod",
-  MIN_FEE_A: 0n,
-  MIN_FEE_B: 0n,
-  VALIDATION_PHASE_A_CONCURRENCY: 1,
-  VALIDATION_STRICTNESS_PROFILE: "phase1_midgard",
-  VALIDATION_WORKER_INLINE_THRESHOLD: 1_000,
-  VALIDATION_WORKER_CHUNK_SIZE: 1_000,
-});
-
-const pool = {
-  poolSize: 0,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-  runPhaseAChunk: () => Effect.die("the inline path never reaches a worker"),
-} as unknown as ValidationPoolService;
-
-const queued = (invalidVkeyWitness: boolean) => {
-  const tx = makeNativeTx(
-    invalidVkeyWitness ? { invalidVkeyWitness: true as const } : {},
-  );
-  return [makeQueued(tx.txId, tx.txCbor)];
+const RULES: SubmittedTxRules = {
+  expectedNetworkId: 0n,
+  minFeeA: 0n,
+  minFeeB: 0n,
+  slotConfig: { ...NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod },
 };
 
+const check = (txCbor: Uint8Array) =>
+  checkSubmittedTransaction(txCbor, 32_768, RULES, Date.now());
+
 describe("L2 admission under a verifier fault", () => {
-  it("fails the batch with the local fault, and a retry passes", async () => {
+  it("answers 503 with the local fault, and a retry passes", () => {
+    const { txCbor } = makeNativeTx();
     const fault = new Error("injected verifier fault during admission");
     injected.fault = fault;
-    const exit = await Effect.runPromiseExit(
-      runPhaseAForBatch(queued(false), config, pool),
-    );
-    expect(Exit.isFailure(exit)).toBe(true);
-    if (!Exit.isFailure(exit)) return;
-    const raised = [
-      ...Cause.failures(exit.cause),
-      ...Cause.defects(exit.cause),
-    ] as Error[];
-    expect(raised).toHaveLength(1);
-    expect(raised[0]!.name).toBe("LedgerSignatureVerifierUnavailableError");
-    expect(raised[0]!.cause).toBe(fault);
-    expect(raised[0]!.message).toContain(fault.message);
+    const refused = check(txCbor);
+    expect(refused).toEqual({
+      ok: false,
+      status: 503,
+      body: { error: "Signature verification is unavailable" },
+      log: [expect.stringContaining(fault.message)],
+    });
 
     injected.fault = undefined;
-    const retried = await Effect.runPromise(
-      runPhaseAForBatch(queued(false), config, pool),
-    );
-    expect(retried.accepted).toHaveLength(1);
-    expect(retried.rejected).toEqual([]);
+    expect(check(txCbor)).toMatchObject({ ok: true });
   });
 
-  it("still rejects a wrong witness as an invalid signature", async () => {
-    const result = await Effect.runPromise(
-      runPhaseAForBatch(queued(true), config, pool),
-    );
-    expect(result.accepted).toEqual([]);
-    expect(result.rejected).toMatchObject([
-      { code: RejectCodes.InvalidSignature },
-    ]);
+  it("still refuses a wrong witness as an invalid signature", () => {
+    const { txCbor } = makeNativeTx({ invalidVkeyWitness: true });
+    expect(check(txCbor)).toMatchObject({
+      ok: false,
+      status: 400,
+      body: { error: RejectCodes.InvalidSignature },
+    });
   });
 });

@@ -1,28 +1,16 @@
-import { findLedgerSignatureVerifierUnavailable } from "@al-ft/midgard-core";
-import type { PhaseAResult, RejectedTx } from "@al-ft/midgard-validation/types";
-import { deserializePhaseACandidate } from "@al-ft/midgard-validation/wire";
-import { Duration, Effect, Either, Layer, Metric } from "effect";
+import { Effect, Either, Layer } from "effect";
 
-import {
-  LEDGER_SIGNATURE_VERIFIER_STARTUP_BOUNDS,
-  LEDGER_SIGNATURE_VERIFIER_UNAVAILABLE,
-} from "../commands/listen-startup.await-ledger-signature-verifier.js";
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
 import {
-  packPhaseAJob,
   type ValidationJobRequest,
   type ValidationWorkerResponse,
 } from "../workers/utils/validation-pool.js";
 import { NodeConfig } from "./config.js";
-import { ContractDeploymentIdentity } from "./midgard-contracts.make-midgard-contract-runtime.js";
 import { retryStartupStep, startupStepFailed } from "./startup-waiting.js";
 import {
   busyWorkersGauge,
-  deserializeDuration,
-  phaseAJobDuration,
   poolSizeGauge,
   queueDepthGauge,
-  serializeDuration,
   ValidationJobTimeoutError,
   ValidationPool,
   type ValidationPoolService,
@@ -73,6 +61,10 @@ const poolStartFailure = (cause: unknown): ValidationWorkerError =>
 /** The startup step the validation workers' readiness reports under. */
 const VALIDATION_WORKERS_STEP = "validation_workers";
 
+/** A validation worker did not answer its readiness job within the job
+ * timeout. */
+const VALIDATION_WORKER_UNRESPONSIVE = "validation_worker_unresponsive";
+
 /** A validation worker stopped while it answered its readiness job. */
 const VALIDATION_WORKER_CRASHED = "validation_worker_crashed";
 
@@ -109,13 +101,14 @@ const causes = (error: unknown): readonly unknown[] => {
   return chain;
 };
 
-/**
- * A pool start that failed because a worker did not become ready to verify:
- * its Ed25519 verifier did not initialise (the worker's typed fault), or it
- * did not answer its readiness job within the job timeout.
- */
-const workerNotReady = (error: ValidationWorkerError): boolean =>
-  findLedgerSignatureVerifierUnavailable(error) !== undefined ||
+/** Attempts at starting the validation workers, `VALIDATION_WORKER_RETRY_MS`
+ * apart. */
+const VALIDATION_WORKER_START_ATTEMPTS = 3;
+const VALIDATION_WORKER_RETRY_MS = 1_000;
+
+/** A pool start that failed because a worker did not answer its readiness
+ * job within the job timeout. */
+const workerUnresponsive = (error: ValidationWorkerError): boolean =>
   error.cause instanceof ValidationJobTimeoutError;
 
 /** A pool start that failed because a worker's module, or one it imports,
@@ -139,17 +132,15 @@ const workerStopped = (error: ValidationWorkerError): boolean =>
   ) && !workerModuleNotLoaded(error);
 
 /**
- * Starts the validation workers. Each worker initialises its own Ed25519
- * verifier, which the parent's readiness does not establish, and the pool
- * starts once every worker answered its readiness job.
+ * Starts the validation workers. The pool starts once every worker answered
+ * its readiness job.
  *
  * A start that fails on what is plausibly transient is retried on a fresh
- * pool under the ledger signature verifier's startup bound
- * (`LEDGER_SIGNATURE_VERIFIER_STARTUP_BOUNDS`), reported under
- * `validation_workers`:
+ * pool, at most `VALIDATION_WORKER_START_ATTEMPTS` attempts in all, reported
+ * under `validation_workers`:
  *
- * - a worker that did not become ready (`workerNotReady`), under
- *   `ledger_signature_verifier_unavailable`;
+ * - a worker that did not answer its readiness job (`workerUnresponsive`),
+ *   under `validation_worker_unresponsive`;
  * - a worker that stopped (`workerStopped`: an error it did not handle, its
  *   heap limit reached, `ERR_WORKER_OUT_OF_MEMORY`, or a non-zero exit),
  *   under `validation_worker_crashed`. A worker whose module throws while it
@@ -178,25 +169,20 @@ const startValidationWorkers = (makePool: () => FixedValidationWorkerPool) => {
         Either.right(pool),
     ),
     Effect.catchIf(
-      (error) => !workerNotReady(error) && !workerStopped(error),
+      (error) => !workerUnresponsive(error) && !workerStopped(error),
       (error) => Effect.succeed(Either.left(error)),
     ),
-  );
-  const retryDelayMs = Duration.toMillis(
-    Duration.decode(LEDGER_SIGNATURE_VERIFIER_STARTUP_BOUNDS.retryDelay),
   );
   return retryStartupStep(start, {
     key: VALIDATION_WORKERS_STEP,
     reason: (error) =>
       workerStopped(error)
         ? VALIDATION_WORKER_CRASHED
-        : LEDGER_SIGNATURE_VERIFIER_UNAVAILABLE,
+        : VALIDATION_WORKER_UNRESPONSIVE,
     retryable: () => true,
-    budget: {
-      maxAttempts: LEDGER_SIGNATURE_VERIFIER_STARTUP_BOUNDS.maxAttempts,
-    },
-    initialMs: retryDelayMs,
-    maxMs: retryDelayMs,
+    budget: { maxAttempts: VALIDATION_WORKER_START_ATTEMPTS },
+    initialMs: VALIDATION_WORKER_RETRY_MS,
+    maxMs: VALIDATION_WORKER_RETRY_MS,
   }).pipe(
     Effect.flatMap((started) =>
       Either.isLeft(started)
@@ -217,16 +203,10 @@ const startValidationWorkers = (makePool: () => FixedValidationWorkerPool) => {
 
 const makeValidationPool = Effect.gen(function* () {
   const config = yield* NodeConfig;
-  const deploymentIdentity = yield* ContractDeploymentIdentity;
   const size = config.VALIDATION_WORKER_POOL_SIZE;
   if (size === 0) {
     return {
       poolSize: 0,
-      consensusProfile: deploymentIdentity.consensusProfile,
-      runPhaseAChunk: () =>
-        Effect.fail(
-          new ValidationWorkerError({ message: "validation pool is disabled" }),
-        ),
       evaluateCekVerdict: () =>
         Effect.fail(
           new ValidationWorkerError({ message: "validation pool is disabled" }),
@@ -251,15 +231,6 @@ const makeValidationPool = Effect.gen(function* () {
         size * 4,
         config.VALIDATION_WORKER_JOB_TIMEOUT_MS,
         entry,
-        {
-          config: {
-            expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
-            minFeeA: config.MIN_FEE_A,
-            minFeeB: config.MIN_FEE_B,
-            strictnessProfile: config.VALIDATION_STRICTNESS_PROFILE,
-            consensusProfile: deploymentIdentity.consensusProfile,
-          },
-        },
         config.IMPORT_CHECK.backlogWorkers,
       ),
   );
@@ -293,7 +264,6 @@ const makeValidationPool = Effect.gen(function* () {
 
   const service: ValidationPoolService = {
     poolSize: size,
-    consensusProfile: deploymentIdentity.consensusProfile,
     ready,
     stats: Effect.sync(() => pool.stats()),
     evaluateCekVerdict: (request) =>
@@ -345,57 +315,6 @@ const makeValidationPool = Effect.gen(function* () {
           Effect.ensuring(reportStats),
         );
       }),
-    runPhaseAChunk: (txs) => {
-      const serializeStartedAt = Date.now();
-      const request = packPhaseAJob(pool.allocateJobId(), txs);
-      const jobStartedAt = Date.now();
-      return Metric.update(
-        serializeDuration,
-        Duration.millis(Date.now() - serializeStartedAt),
-      ).pipe(
-        Effect.zipRight(
-          runJob(request).pipe(
-            Effect.flatMap((response) => {
-              if (response.kind !== "phase_a") {
-                return Effect.fail(
-                  new ValidationWorkerError({
-                    message: `expected phase_a response, got ${response.kind}`,
-                  }),
-                );
-              }
-              const deserializeStartedAt = Date.now();
-              const accepted = [];
-              const rejected: RejectedTx[] = [];
-              for (const result of response.results) {
-                if (result.ok) {
-                  accepted.push(deserializePhaseACandidate(result.candidate));
-                } else {
-                  rejected.push({
-                    txId: Buffer.from(
-                      result.txId.buffer,
-                      result.txId.byteOffset,
-                      result.txId.byteLength,
-                    ),
-                    code: result.code,
-                    detail: result.detail,
-                  });
-                }
-              }
-              return Metric.update(
-                deserializeDuration,
-                Duration.millis(Date.now() - deserializeStartedAt),
-              ).pipe(Effect.as({ accepted, rejected } satisfies PhaseAResult));
-            }),
-            Effect.ensuring(
-              Metric.update(
-                phaseAJobDuration,
-                Duration.millis(Date.now() - jobStartedAt),
-              ).pipe(Effect.asVoid),
-            ),
-          ),
-        ),
-      );
-    },
   };
   return yield* ready.pipe(Effect.as(service));
 });

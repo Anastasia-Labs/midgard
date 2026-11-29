@@ -3,9 +3,7 @@ import { Worker } from "node:worker_threads";
 import { Effect, Metric } from "effect";
 
 import {
-  packPhaseAJob,
   type ValidationJobRequest,
-  type ValidationWorkerInit,
   type ValidationWorkerResponse,
 } from "../workers/utils/validation-pool.js";
 import {
@@ -20,7 +18,6 @@ import {
 import {
   type BackgroundJob,
   BUNDLED_WORKER_EXEC_ARGV,
-  jobFailedError,
   type PendingJob,
   restartCounter,
   timeoutCounter,
@@ -56,8 +53,10 @@ export class FixedValidationWorkerPool {
     readonly queueCapacity: number,
     readonly timeoutMs: number,
     readonly entry: URL,
-    readonly init: ValidationWorkerInit,
     backlogShare = 1,
+    /** Passed to each worker as its `workerData`; the node's own worker
+     * takes none. */
+    readonly workerData?: unknown,
   ) {
     this.backlogShare = clampBacklogShare(size, backlogShare);
   }
@@ -130,7 +129,7 @@ export class FixedValidationWorkerPool {
       }
       await Promise.all(
         Array.from({ length: this.size }, () =>
-          this.submit(packPhaseAJob(this.allocateJobId(), [])),
+          this.submit({ kind: "ready", jobId: this.allocateJobId() }),
         ),
       );
       this.started = true;
@@ -220,9 +219,8 @@ export class FixedValidationWorkerPool {
     if (this.closed) {
       throw new ValidationWorkerError({ message: "validation pool is closed" });
     }
-    const transferList = request.kind === "phase_a" ? [request.arena] : [];
     return new Promise<ValidationWorkerResponse>((resolve, reject) => {
-      this.queue.push({ request, transferList, resolve, reject });
+      this.queue.push({ request, resolve, reject });
       this.dispatch();
     });
   }
@@ -243,7 +241,6 @@ export class FixedValidationWorkerPool {
     return new Promise<ValidationWorkerResponse>((resolve, reject) => {
       queueBackgroundJob(this, {
         request,
-        transferList: [],
         resolve,
         reject,
         ...options,
@@ -271,7 +268,7 @@ export class FixedValidationWorkerPool {
     if (idle.length <= Math.ceil(this.size / 2)) return undefined;
     const slot = idle[0]!;
     return new Promise<ValidationWorkerResponse>((resolve, reject) => {
-      const job: PendingJob = { request, transferList: [], resolve, reject };
+      const job: PendingJob = { request, resolve, reject };
       try {
         this.dispatchToSlot(slot, job);
       } catch (cause) {
@@ -312,8 +309,8 @@ export class FixedValidationWorkerPool {
 
   private spawnSlot(index: number): WorkerSlot {
     const worker = new Worker(this.entry, {
-      workerData: this.init,
       execArgv: [...BUNDLED_WORKER_EXEC_ARGV],
+      workerData: this.workerData,
     });
     const slot: WorkerSlot = {
       index,
@@ -384,13 +381,11 @@ export class FixedValidationWorkerPool {
     }
   }
 
-  /** Starts `slot`'s worker with an empty job, then runs `job` on it. */
+  /** Starts `slot`'s worker with a readiness job, then runs `job` on it. */
   private warmUpFor(slot: WorkerSlot, job: BackgroundJob): void {
     slot.reservedFor = job;
-    const warmUp = packPhaseAJob(this.allocateJobId(), []);
     this.dispatchToSlot(slot, {
-      request: warmUp,
-      transferList: [warmUp.arena],
+      request: { kind: "ready", jobId: this.allocateJobId() },
       resolve: () => undefined,
       reject: () => undefined,
     });
@@ -413,7 +408,7 @@ export class FixedValidationWorkerPool {
       );
       void slot.worker.terminate();
     }, timeoutMs);
-    slot.worker.postMessage(job.request, [...job.transferList]);
+    slot.worker.postMessage(job.request);
   }
 
   private handleResponse(
@@ -432,7 +427,7 @@ export class FixedValidationWorkerPool {
       return;
     }
     if (response.kind === "job_failed") {
-      this.failSlot(slot, jobFailedError(slot.index, response));
+      this.failSlot(slot, new Error(response.error));
       void slot.worker.terminate();
       return;
     }

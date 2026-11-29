@@ -2,7 +2,7 @@
  * A Midgard node for L2 transaction sharing tests: the production `/submit`,
  * `/peer/txs` and `/peer/inventory` handlers behind the production HTTP
  * ingress on a real local HTTP server, over its own Postgres database, with
- * the production tx-queue processor (inline Phase A) drained on demand and,
+ * the production tx-queue processor drained on demand and,
  * when it has peers, the production forwarder fiber running.
  *
  * Each node reads `POSTGRES_DB` once, when its runtime is built, so two nodes
@@ -88,9 +88,7 @@ export const PEER_TEST_DEPLOYMENT = "5e".repeat(28);
 const inlineValidationPool = {
   ...testingInlineCekVerdicts,
   poolSize: 0,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   ready: Effect.void,
-  runPhaseAChunk: () => Effect.die("the inline path never reaches a worker"),
 } as unknown as ValidationPoolService;
 
 /** An operator: its seed phrase, signing key and key hash. */

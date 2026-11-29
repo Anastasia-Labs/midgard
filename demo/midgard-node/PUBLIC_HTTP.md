@@ -197,8 +197,9 @@ stopping; submit to it again later`, keeps judging what the pool holds for up
 to ten seconds, and logs the id of every transaction it lost.
 
 The pool is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 300,000:
-60 s at 5,000 TPS) and by payload bytes (`PENDING_POOL_MAX_BYTES`, default
-300,000 KiB: 1 KiB per transaction). Both defaults are provisional until a
+60 s at 5,000 TPS) and by bytes (`PENDING_POOL_MAX_BYTES`, default
+1,200,000 KiB: 4 KiB per transaction), counting each transaction's bytes and
+its checked form. Both defaults are provisional until a
 throughput measurement of the node sets them. `/submit` sheds first: it
 answers 503 once the pool reaches 80 % of either bound, and its 503 body names
 that 80 % share as `maxBacklog` or `maxBacklogBytes`. `/peer/txs` keeps
