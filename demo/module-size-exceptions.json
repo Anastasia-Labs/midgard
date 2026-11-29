@@ -815,11 +815,6 @@
     "reason": "Test registration “SDK canonical ABI fixtures” (1000 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-node/tests/signed-intent-continuation-emulator.test.ts",
-    "max": 579,
-    "reason": "Test registration “retains the original signed intent through an accepted queue pointer continuation before local confirmation” (545 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "midgard-node/tests/state-reconciliation.test.ts",
     "max": 804,
     "reason": "Test registration “state reconciliation evaluator” (874 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."

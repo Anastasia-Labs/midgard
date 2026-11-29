@@ -48,8 +48,6 @@ export {
   schedulerRefreshDueWorkFromNoInlineSubmitDefer,
   schedulerRefreshDueWorkFromSubmitTiming,
   schedulerRefreshRequiredOutsideMutationWorkerDueWork,
-  type SchedulerRefreshStartTimeMode,
-  schedulerRefreshStartTimeModeForSpendingScriptHash,
   type SchedulerRefreshWitnessSelection,
   type SchedulerSlotSnapshot,
   schedulerSlotSnapshotFromSubmitSlot,

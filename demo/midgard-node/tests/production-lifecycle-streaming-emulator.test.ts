@@ -1,5 +1,3 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { inspect } from "node:util";
 
 import {
@@ -68,7 +66,6 @@ it("streams public raw events through production reconciliation, native commitme
   /** Every output the emulator ledger holds, by out-ref. */
   const ledgerOutRefs = () => Object.keys(fixture.emulator.ledger).sort();
   const owner = fixture.depositorLucid;
-  const diagnostic: Record<string, unknown> = { stage: "setup" };
   const rawDepositDatum = "a302" + Data.to("ab".repeat(600)) + "010b020c";
   const rawDestinationDatum = "a302" + Data.to("cd".repeat(600)) + "010b020c";
   const rawRefundDatum = "a3020a010b020c";
@@ -99,7 +96,6 @@ it("streams public raw events through production reconciliation, native commitme
   };
   const command = h.command;
   const commitmentWindows: unknown[] = [];
-  diagnostic.commitmentWindows = commitmentWindows;
   const alignBeforeAdmission = async () => {
     await alignCommitSchedulerBeforeTestWorker({
       fixture,
@@ -149,12 +145,6 @@ it("streams public raw events through production reconciliation, native commitme
       ],
     ];
     const chosen = candidates.find(([from, to]) => from < Math.min(to, latest));
-    diagnostic.futureEventCommitPoint = {
-      now: fixture.emulator.now(),
-      inclusion,
-      shiftEnd,
-      chosen: chosen?.[0],
-    };
     if (chosen === undefined) {
       throw new Error(
         `No commit point keeps event inclusion ${inclusion} in the future within shift ending ${shiftEnd}`,
@@ -248,7 +238,6 @@ it("streams public raw events through production reconciliation, native commitme
       additionalAssets: {},
       referenceScripts: fixture.referenceScripts.deposit,
     };
-    diagnostic.stage = "deposit-publication";
     const preparedDeposit = await Effect.runPromise(
       SDK.prepareDepositSubmissionProgram(
         owner,
@@ -257,7 +246,6 @@ it("streams public raw events through production reconciliation, native commitme
       ),
     );
     const depositRetained = await publish(preparedDeposit);
-    diagnostic.stage = "deposit-admission";
     const builtDeposit = await Effect.runPromise(
       SDK.buildUnsignedDepositTxWithMetadataProgram(owner, fixture.contracts, {
         ...depositConfig,
@@ -294,13 +282,6 @@ it("streams public raw events through production reconciliation, native commitme
     expect(field(depositCapture.openingCbor, [0])).toBe(
       preparedDeposit.plan.payloadCbor,
     );
-    diagnostic.deposit = {
-      metadata: builtDeposit.metadata,
-      retained: depositRetained,
-      infoCbor: deposit.infoCbor.toString("hex"),
-      capture: depositCapture,
-    };
-    diagnostic.stage = "deposit-settlement";
     await awaitFutureEventCommitPoint(deposit);
     vi.setSystemTime(fixture.emulator.now());
     await h.synchronize();
@@ -346,7 +327,6 @@ it("streams public raw events through production reconciliation, native commitme
     expect(l2State.totals.lovelace).toBe(12_000_000n);
     const target = l2State.utxos[0]!;
     expect(ordered(target.datum!)).toBe(ordered(rawDepositDatum));
-    diagnostic.l2Output = target;
     const ownerKey = CML.PrivateKey.from_bech32(
       walletFromSeed(fixture.depositorAccount.seedPhrase, {
         network: "Preprod",
@@ -396,7 +376,6 @@ it("streams public raw events through production reconciliation, native commitme
       refundDatumCbor,
       referenceScripts: fixture.referenceScripts.withdrawal,
     };
-    diagnostic.stage = "invalid-withdrawal-publication";
     const preparedInvalid = await Effect.runPromise(
       SDK.prepareWithdrawalSubmissionProgram(
         owner,
@@ -466,7 +445,6 @@ it("streams public raw events through production reconciliation, native commitme
     expect(await owner.utxosByOutRef([invalidRetained])).toEqual([
       invalidRetained,
     ]);
-    diagnostic.stage = "invalid-withdrawal-settlement";
     await h.deployment.chain.awaitLedgerTime(
       Number(invalidWithdrawal.facts.inclusion_time) + 1000,
     );
@@ -509,10 +487,6 @@ it("streams public raw events through production reconciliation, native commitme
       fixture.runtimeOverrides!.deploymentIdentity,
       { ...h.production, globals },
     );
-    diagnostic.staleSourceAttempt = {
-      output: staleOutput,
-      observedSlotAfter: fixture.emulator.slot,
-    };
     // The stale view still commits: a catch-up slice through its own horizon
     // that carries the invalid Withdrawal and no L2 transactions.
     expect(staleOutput.type).toBe("SubmittedAwaitingConfirmationOutput");
@@ -591,7 +565,6 @@ it("streams public raw events through production reconciliation, native commitme
       refundProtection,
     );
     await ensureSeparateCollateralUtxo(lucid);
-    diagnostic.stage = "invalid-withdrawal-refund";
     const refundWalletBefore = await lucid.wallet().getUtxos();
     const refunded = await Effect.runPromise(
       SDK.buildRefundInvalidWithdrawalTxProgram(lucid, fixture.contracts, {
@@ -630,22 +603,12 @@ it("streams public raw events through production reconciliation, native commitme
     );
     expect(consumedWalletInputs.length).toBeGreaterThan(0);
     expect(await lucid.utxosByOutRef(consumedWalletInputs)).toHaveLength(0);
-    const staleWalletInputs = (await lucid.wallet().getUtxos()).filter(
-      (input) =>
-        consumedWalletInputs.some((spent) => label(input) === label(spent)),
-    );
     const refreshedWallet = await lucid.wallet().getUtxos();
     expect(
       refreshedWallet.some((input) =>
         consumedWalletInputs.some((spent) => label(input) === label(spent)),
       ),
     ).toBe(false);
-    diagnostic.refundWalletRefresh = {
-      refundHash,
-      consumedWalletInputs,
-      staleWalletInputs,
-      refreshedOutRefs: refreshedWallet.map(label),
-    };
     const refundOutputs = await lucid.utxosByOutRef([
       {
         txHash: refundHash,
@@ -668,22 +631,6 @@ it("streams public raw events through production reconciliation, native commitme
         utxosProgram(ownerAddress).pipe(Effect.provide(Database.layer)),
       ),
     ).toEqual(l2State);
-    diagnostic.invalidWithdrawal = {
-      metadata: builtInvalid.metadata,
-      retained: invalidRetained,
-      admittedInfoCbor: invalidWithdrawal.infoCbor.toString("hex"),
-      settledInfoCbor: expectedSettledInfo,
-      validity: invalidResolution.validity,
-      settlementRoot: invalidRoot,
-      settlement: invalidResolution.settlementRefInput,
-      refundHash,
-      refundOutput: refundOutputs[0],
-      refundLayout: refunded.layout,
-      predecessorProtection: refundPredecessor.node.protected_until,
-      orderProtection: refundOrder.node.protected_until,
-      signedLowerSlot: refundLower,
-      prematureReclaim: inspect(prematureReclaim.left, { depth: 10 }),
-    };
     // The invalid request leaves this same L2 input available for the honest request.
     const signature = SDK.signWithdrawalBodyCbor(ownerKey, bodyCbor);
     expect(
@@ -700,7 +647,6 @@ it("streams public raw events through production reconciliation, native commitme
       refundDatumCbor,
       referenceScripts: fixture.referenceScripts.withdrawal,
     };
-    diagnostic.stage = "withdrawal-publication";
     const preparedWithdrawal = await Effect.runPromise(
       SDK.prepareWithdrawalSubmissionProgram(
         owner,
@@ -709,7 +655,6 @@ it("streams public raw events through production reconciliation, native commitme
       ),
     );
     const withdrawalRetained = await publish(preparedWithdrawal);
-    diagnostic.stage = "withdrawal-admission";
     const builtWithdrawal = await Effect.runPromise(
       SDK.buildUnsignedWithdrawalTxWithMetadataProgram(
         owner,
@@ -754,15 +699,6 @@ it("streams public raw events through production reconciliation, native commitme
     expect(field(withdrawalCapture.openingCbor, [0])).toBe(
       preparedWithdrawal.plan.payloadCbor,
     );
-    diagnostic.withdrawal = {
-      metadata: builtWithdrawal.metadata,
-      retained: withdrawalRetained,
-      infoCbor: withdrawal.infoCbor.toString("hex"),
-      bodyCbor,
-      signature,
-      capture: withdrawalCapture,
-    };
-    diagnostic.stage = "withdrawal-settlement";
     await awaitFutureEventCommitPoint(withdrawal);
     vi.setSystemTime(fixture.emulator.now());
     await h.synchronize();
@@ -799,16 +735,11 @@ it("streams public raw events through production reconciliation, native commitme
       [{ key: withdrawal.idCbor, value: withdrawal.infoCbor }],
     );
     expect(resolution.root).toBe(withdrawalRoot);
-    diagnostic.settlementRoots = {
-      deposit: depositRoot,
-      withdrawal: withdrawalRoot,
-    };
     const emptyL2 = await Effect.runPromise(
       utxosProgram(ownerAddress).pipe(Effect.provide(Database.layer)),
     );
     expect(emptyL2.utxoCount).toBe(0);
     const eventId = withdrawal.idCbor.toString("hex");
-    diagnostic.stage = "initialize-payout";
     await automatic.runPhase(eventId, "initialize");
     const payoutUnit = fixture.contracts.payout.policyId + withdrawal.assetName;
     const payout = (
@@ -820,7 +751,6 @@ it("streams public raw events through production reconciliation, native commitme
       expect(ordered(field(payout!.datum!, [index]))).toBe(
         ordered(field(bodyCbor, [index + 2])),
       );
-    diagnostic.initialPayout = payout;
     expect((await liveOrders()).withdrawals).toHaveLength(0);
     await ensureSeparateCollateralUtxo(lucid);
     await automatic.runPhase(eventId, "fund");
@@ -829,8 +759,6 @@ it("streams public raw events through production reconciliation, native commitme
       await lucid.utxosAt(fixture.contracts.payout.spendingScriptAddress)
     ).find((output) => output.assets[payoutUnit] === 1n);
     expect(fundedPayout?.datum).toBe(payout!.datum);
-    diagnostic.fundedPayout = fundedPayout;
-    diagnostic.stage = "conclude-payout";
     await automatic.runPhase(eventId, "conclude");
     expect((await command(payoutStatusProgram(eventId))).phase).toBe(
       "concluded",
@@ -850,7 +778,6 @@ it("streams public raw events through production reconciliation, native commitme
         withdrawalRetained,
       ]),
     ).toHaveLength(3);
-    diagnostic.destination = destination;
     await h.synchronize();
     expect(h.observer.pendingCount()).toBe(0);
     const finalReserves = await lucid.utxosAt(
@@ -859,14 +786,11 @@ it("streams public raw events through production reconciliation, native commitme
     const finalL2 = await Effect.runPromise(
       utxosProgram(ownerAddress).pipe(Effect.provide(Database.layer)),
     );
-    const reclamations: Record<string, unknown>[] = [];
-    diagnostic.reclamations = reclamations;
     for (const [kind, retained] of [
       ["Deposit", depositRetained],
       ["Withdrawal", invalidRetained],
       ["Withdrawal", withdrawalRetained],
     ] as const) {
-      diagnostic.stage = `reclaim-${kind}-${retained.txHash}`;
       await ensureSeparateCollateralUtxo(owner);
       const reclaimed = await Effect.runPromise(
         SDK.buildReclaimEventHistoryDataTxProgram(owner, fixture.contracts, {
@@ -891,7 +815,6 @@ it("streams public raw events through production reconciliation, native commitme
       expect(
         h.receipts.some(({ transaction }) => transaction.txHash === hash),
       ).toBe(true);
-      reclamations.push({ kind, retained, hash, layout: reclaimed.layout });
     }
     expect(await liveOrders()).toEqual({ deposits: [], withdrawals: [] });
     expect(h.observer.pendingCount()).toBe(0);
@@ -901,46 +824,12 @@ it("streams public raw events through production reconciliation, native commitme
         ({ output }) => output.type === "SubmittedAwaitingConfirmationOutput",
       ),
     ).toHaveLength(3);
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
     try {
-      const evidencePath =
-        process.env.MIDGARD_STREAMING_PRODUCTION_LIFECYCLE_EVIDENCE_PATH;
-      if (evidencePath !== undefined) {
-        mkdirSync(dirname(evidencePath), { recursive: true });
-        writeFileSync(
-          evidencePath,
-          JSON.stringify(
-            {
-              scope:
-                "Actual public SDK external raw Deposit and invalid/valid Withdrawal admission; real node signature classification, commitment, attestation, mature merge, reserve absorption, exact raw refund/payout and owner-authorized reclamation of all3retained payloads; the follower stand-in's synthetic block hashes and heights only. No fraud-proof or challenge transaction construction or invented reclaim time lock.",
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              deploymentInfoSha256: h.deploymentInfoSha256,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              rawDepositDatum,
-              rawDestinationDatum,
-              rawRefundDatum,
-              diagnostic,
-              production: await h.evidence(),
-              receipts: h.receipts,
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
+      automatic.close();
+      await h.close();
     } finally {
-      try {
-        automatic.close();
-        await h.close();
-      } finally {
-        vi.useRealTimers();
-      }
+      vi.useRealTimers();
     }
   }
 });

@@ -6,9 +6,6 @@ import "./reserve-payout-builders.make-user-event-builder-fixture.js";
 import "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
 import "./reserve-payout-builders.expect-add-funds-redeemer-layout.js";
 
-import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -21,7 +18,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   __reservePayoutTest,
@@ -31,6 +28,7 @@ import {
   buildInitializePayoutTxProgram,
   buildRefundInvalidWithdrawalTxProgram,
 } from "../src/transactions/reserve-payout.js";
+import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   expectAbsorbRedeemerLayout,
   expectAddFundsRedeemerLayout,
@@ -46,49 +44,14 @@ import {
 } from "./reserve-payout-builders.make-reserve-payout-builder-fixture.js";
 import { makeUserEventBuilderFixture } from "./reserve-payout-builders.make-user-event-builder-fixture.js";
 import {
-  deploymentRecords,
   expectLeft,
   findUtxoWithUnit,
-  loadRealContracts,
   mkUtxo,
   requireTxInputIndex,
   scriptRef,
-  signedMeasurements,
   submitWithWallet,
   validityWindowSlots,
 } from "./reserve-payout-builders.submit-with-wallet.js";
-
-afterAll(() => {
-  if (process.env.MIDGARD_BUILDERS_EVIDENCE_PATH !== undefined)
-    writeFileSync(
-      process.env.MIDGARD_BUILDERS_EVIDENCE_PATH,
-      JSON.stringify(
-        {
-          blueprint: {
-            path:
-              process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-              new URL("../../../onchain/aiken/plutus.json", import.meta.url)
-                .pathname,
-            sha256: createHash("sha256")
-              .update(
-                readFileSync(
-                  process.env.MIDGARD_REAL_BLUEPRINT_PATH ??
-                    new URL(
-                      "../../../onchain/aiken/plutus.json",
-                      import.meta.url,
-                    ),
-                ),
-              )
-              .digest("hex"),
-          },
-          deployments: [...deploymentRecords.values()],
-          transactions: signedMeasurements,
-        },
-        (_key, value) => (typeof value === "bigint" ? value.toString() : value),
-        2,
-      ) + "\n",
-    );
-});
 
 describe("reserve/payout transaction builder primitives", () => {
   it("round-trips canonical SDK Value maps through Lucid assets", () => {
@@ -1119,7 +1082,7 @@ describe("reserve/payout transaction builder primitives", () => {
     const lucid = {
       config: () => ({ network: "Preprod" }),
     } as unknown as LucidEvolution;
-    const contracts = await loadRealContracts({
+    const contracts = await loadRealMidgardContractsForTest({
       txHash: "00".repeat(32),
       outputIndex: 0,
     });

@@ -107,10 +107,6 @@ export type ActiveSchedulerState = {
   readonly startTime: bigint;
 };
 
-export type SchedulerRefreshStartTimeMode =
-  | "validity-lower-bound"
-  | "previous-shift-end";
-
 export const SCHEDULER_REFRESH_POLL_INTERVAL = "2 seconds";
 
 export const SCHEDULER_REFRESH_MAX_POLLS = 30;
@@ -133,21 +129,6 @@ export const SCHEDULER_REFRESH_VALID_FROM_BACKDATE_MS = 30_000;
 export const SCHEDULER_FIRST_APPOINTMENT_MIN_VALIDITY_GAP_MS = 30n * 1000n;
 
 export const SCHEDULER_MAX_PRE_SUBMIT_WAIT_MS = 120_000;
-
-const PREVIOUS_SHIFT_END_SCHEDULER_SPENDING_SCRIPT_HASHES = new Set([
-  // Pre-2026-07-07 deployed preprod scheduler validators advance one shift at a
-  // time and require output start_time == previous shift end.
-  "adc0cb0642e888ec8f003ae71b5412bde1b31789c951597932f46712",
-]);
-
-export const schedulerRefreshStartTimeModeForSpendingScriptHash = (
-  schedulerSpendingScriptHash: string,
-): SchedulerRefreshStartTimeMode =>
-  PREVIOUS_SHIFT_END_SCHEDULER_SPENDING_SCRIPT_HASHES.has(
-    schedulerSpendingScriptHash.toLowerCase(),
-  )
-    ? "previous-shift-end"
-    : "validity-lower-bound";
 
 export const schedulerRefreshDueWorkFromNoInlineSubmitDefer = ({
   defer,

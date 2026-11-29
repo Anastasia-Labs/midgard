@@ -47,7 +47,6 @@ import {
   schedulerRefreshDueWorkFromNoInlineSubmitDefer,
   schedulerRefreshDueWorkFromSubmitTiming,
   schedulerRefreshRequiredOutsideMutationWorkerDueWork,
-  schedulerRefreshStartTimeModeForSpendingScriptHash,
   schedulerSlotSnapshotFromSubmitSlot,
   schedulerStateCoversCommitTarget,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
@@ -87,9 +86,6 @@ export const ensureSchedulerAlignedForCommit = (
       "registered-operators",
     );
     let currentSchedulerRefInput = schedulerRefInput;
-    const startTimeMode = schedulerRefreshStartTimeModeForSpendingScriptHash(
-      contracts.scheduler.spendingScriptHash,
-    );
 
     for (
       let refreshCount = 0;
@@ -256,10 +252,7 @@ export const ensureSchedulerAlignedForCommit = (
       // a failure: after pushing the turn to its successor the node waits
       // here for that shift to end. Only an open window can leave a stale
       // commit target behind.
-      const previousShiftCatchUp =
-        startTimeMode === "previous-shift-end" &&
-        currentStartTime <= targetStartTime;
-      if (targetStartTime < validFrom && !previousShiftCatchUp) {
+      if (targetStartTime < validFrom) {
         return yield* Effect.fail(
           new SDK.StateQueueError({
             message:
@@ -297,7 +290,6 @@ export const ensureSchedulerAlignedForCommit = (
             currentSchedulerState,
             validFrom,
             validTo,
-            startTimeMode,
           }),
         catch: (cause) =>
           new SDK.StateQueueError({

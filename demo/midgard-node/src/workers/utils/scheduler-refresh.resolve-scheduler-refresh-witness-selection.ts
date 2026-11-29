@@ -20,7 +20,6 @@ import {
   SCHEDULER_SUBMISSION_CONFIRMATION_POLL_INTERVAL_MS,
   SCHEDULER_SUBMISSION_CONFIRMATION_TIMEOUT_MS,
   SCHEDULER_TRANSITION_VALIDITY_WINDOW_MS,
-  type SchedulerRefreshStartTimeMode,
   type SchedulerRefreshWitnessSelection,
   type SchedulerSlotSnapshot,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
@@ -304,13 +303,11 @@ export const resolveRefreshedSchedulerStartTime = ({
   currentSchedulerState,
   validFrom,
   validTo,
-  startTimeMode = "validity-lower-bound",
 }: {
   readonly selection: SchedulerRefreshWitnessSelection;
   readonly currentSchedulerState: ActiveSchedulerState | undefined;
   readonly validFrom: bigint;
   readonly validTo: bigint;
-  readonly startTimeMode?: SchedulerRefreshStartTimeMode;
 }): bigint => {
   if (selection.kind === "AppointFirst") {
     // Lucid's validTo is exclusive; Aiken sees the inclusive upper bound. This
@@ -329,9 +326,6 @@ export const resolveRefreshedSchedulerStartTime = ({
     throw new Error(
       `Cannot refresh scheduler before previous shift end: valid_from=${validFrom.toString()},previous_shift_end=${previousShiftEnd.toString()}`,
     );
-  }
-  if (startTimeMode === "previous-shift-end") {
-    return previousShiftEnd;
   }
   return validFrom;
 };

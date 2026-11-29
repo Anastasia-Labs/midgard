@@ -1,7 +1,3 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { inspect } from "node:util";
-
 import { coreToTxOutput } from "@lucid-evolution/lucid";
 import { Effect, Ref } from "effect";
 import { expect, it, vi } from "vitest";
@@ -43,7 +39,6 @@ it("retains the exact durable signed commitment after an accepted submission los
   const lucid = fixture.operatorLucid;
   const wallet = fixture.depositorLucid;
   const address = await wallet.wallet().address();
-  const diagnostic: Record<string, unknown> = { stage: "deposit-admission" };
   const observingSubmit = fixture.emulator.submitTx;
   const responseLoss =
     "fixture response lost after emulator accepted signed commitment";
@@ -102,8 +97,6 @@ it("retains the exact durable signed commitment after an accepted submission los
       fixture.contracts,
     );
     let receiptsBefore = h.receipts.length;
-    diagnostic.deposit = { depositHash, deposit, latestBefore };
-    diagnostic.stage = "accepted-response-loss";
 
     fixture.emulator.submitTx = async (signedCbor) => {
       const transaction = CML.Transaction.from_cbor_hex(signedCbor);
@@ -145,22 +138,12 @@ it("retains the exact durable signed commitment after an accepted submission los
       expect(
         Data.from(row[Pending.Columns.HEADER_CBOR].toString("hex"), SDK.Header),
       ).toEqual(header);
-      diagnostic.beforeProvider = {
-        row,
-        txHash,
-        signedCbor,
-        header,
-        observedSlot: fixture.emulator.slot,
-      };
       const returnedHash = await observingSubmit.call(
         fixture.emulator,
         signedCbor,
       );
       expect(returnedHash).toBe(txHash);
       accepted = { txHash, signedCbor, header, headerHash };
-      diagnostic.accepted = accepted;
-      diagnostic.providerStatusAfterAcceptance =
-        await lucid.transactionStatus(txHash);
       throw new Error(responseLoss);
     };
 
@@ -174,7 +157,6 @@ it("retains the exact durable signed commitment after an accepted submission los
     // provider, over the wallet view the node signs with.
     const node = await openNodeServices(h);
     let output: Awaited<ReturnType<typeof runCommitWorker>>;
-    const dueWorkOutputs: unknown[] = [];
     try {
       for (let attempt = 1; ; attempt += 1) {
         // Scheduler refreshes are L1 receipts of their own; the worker run
@@ -191,7 +173,6 @@ it("retains the exact durable signed commitment after an accepted submission los
         if (output.type !== "RegisteredDueWorkOutput") break;
         expect(providerCalls).toBe(0);
         expect(attempt).toBeLessThan(4);
-        dueWorkOutputs.push(output);
         await advanceEmulatorToDueWork(fixture, output.dueWork);
         await alignCommitSchedulerBeforeTestWorker({
           fixture,
@@ -205,8 +186,6 @@ it("retains the exact durable signed commitment after an accepted submission los
       fixture.emulator.submitTx = observingSubmit;
       await node.close();
     }
-    diagnostic.dueWorkOutputs = dueWorkOutputs;
-    diagnostic.workerOutput = output;
     expect(providerCalls).toBe(1);
     expect(accepted).toBeDefined();
     if (accepted === undefined)
@@ -226,9 +205,7 @@ it("retains the exact durable signed commitment after an accepted submission los
     expect((await lucid.transactionStatus(accepted.txHash)).status).toBe(
       "pending",
     );
-    diagnostic.afterResponseLoss = pending;
 
-    diagnostic.stage = "landing";
     expect(await lucid.awaitTx(accepted.txHash)).toBe(true);
     await h.applyLanded(accepted.headerHash);
     const confirmedReceipts = h.receipts.filter(
@@ -260,13 +237,7 @@ it("retains the exact durable signed commitment after an accepted submission los
     const l2 = await h.command(utxosProgram(address));
     expect(l2.utxoCount).toBe(1);
     expect(l2.totals.lovelace).toBe(12_000_000n);
-    diagnostic.landing = {
-      journal: applied,
-      native: await native!.diagnostics(),
-      l2,
-    };
 
-    diagnostic.stage = "mature-merge";
     await attestQueuedStateQueueHeader({
       fixture,
       lucidService,
@@ -301,44 +272,12 @@ it("retains the exact durable signed commitment after an accepted submission los
     ).toHaveLength(1);
     expect(providerCalls).toBe(1);
     expect(h.observer.pendingCount()).toBe(0);
-    diagnostic.final = { journal: finalRow, settlement: settled[0], merged };
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
     fixture.emulator.submitTx = observingSubmit;
     try {
-      const path = process.env.MIDGARD_SIGNED_INTENT_EVIDENCE_PATH;
-      if (path !== undefined) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(
-          path,
-          JSON.stringify(
-            {
-              scope:
-                "Actual emulator acceptance followed by one lost provider response; independent durable pre-provider SQL read and production landed-block application/mature merge. Synthetic transport ancestry. No restart or state-queue continuation coverage.",
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              deploymentInfoSha256: h.deploymentInfoSha256,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              diagnostic,
-              providerCalls,
-              receipts: h.receipts,
-              production: await h.evidence(),
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
+      await h.close();
     } finally {
-      try {
-        await h.close();
-      } finally {
-        vi.useRealTimers();
-      }
+      vi.useRealTimers();
     }
   }
 });
