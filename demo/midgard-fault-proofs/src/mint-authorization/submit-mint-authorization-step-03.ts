@@ -42,4 +42,3 @@ import "./submit-mint-authorization-step-03.submit-mint-authorization-step03-wit
 import "./submit-mint-authorization-step-03.submit-mint-authorization-step03-evaluate-unsatisfied.js";
 export { buildMintAuthorizationStep03EvaluateUnsatisfied } from "./submit-mint-authorization-step-03.submit-mint-authorization-step03-evaluate-unsatisfied.js";
 export { buildMintAuthorizationStep03WitnessAbsence } from "./submit-mint-authorization-step-03.submit-mint-authorization-step03-witness-absence.js";
-export { type SubmitMintAuthorizationStep03Result } from "./submit-mint-authorization-step-03.submit-prepared-step03.js";

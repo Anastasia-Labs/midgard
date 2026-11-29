@@ -25,7 +25,6 @@ import "./submit-native-script-decoding-step-03.advance-step03-thread.js";
 import "./submit-native-script-decoding-step-03.submit-native-script-decoding-step03-open-subject.js";
 import "./submit-native-script-decoding-step-03.submit-native-script-decoding-step03-bind-descriptor.js";
 import "./submit-native-script-decoding-step-03.submit-native-script-decoding-step03-advance-or-close-close.js";
-export { type SubmitNativeScriptDecodingStep03Result } from "./submit-native-script-decoding-step-03.advance-step03-thread.js";
 export {
   buildNativeScriptDecodingStep03AdvanceOrCloseClose,
   buildNativeScriptDecodingStep03AdvanceOrCloseSegment,

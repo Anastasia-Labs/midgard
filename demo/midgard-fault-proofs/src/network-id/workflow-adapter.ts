@@ -75,7 +75,6 @@ export {
 export {
   NetworkIdForcedSourceSchema,
   type NetworkIdForcedWorkflowArtifact,
-  type NetworkIdWorkflowDirection,
 } from "./workflow-adapter.prepared-from-artifact.js";
 export {
   type ManifestBoundNetworkIdRuntimeSeal,

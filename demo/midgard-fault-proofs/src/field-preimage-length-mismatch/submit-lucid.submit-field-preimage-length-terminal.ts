@@ -6,7 +6,6 @@ import {
   requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
-  FieldPreimageLengthStep01DatumSchema,
   FieldPreimageLengthStep03RedeemerSchema,
   FraudProofComputationThreadRedeemer,
   FraudProofTokenDatum,
@@ -178,9 +177,3 @@ export const buildFieldPreimageLengthTerminal = async ({
     fraudProofUnit,
   };
 };
-
-// Keep the initial datum schema live in this production module. It prevents a
-// future ABI-only import cleanup from accidentally dropping the generic Init
-// schema used by the bound builder set.
-export const FIELD_PREIMAGE_LENGTH_INIT_DATUM_SCHEMA =
-  FieldPreimageLengthStep01DatumSchema;

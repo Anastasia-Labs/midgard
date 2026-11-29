@@ -12,7 +12,6 @@ import "./submit-common.js";
 import "./submit-withdrawal-mistag-steps.step-args.js";
 import "./submit-withdrawal-mistag-steps.submit-withdrawal-mistag-intermediate-step.js";
 export {
-  type SubmitWithdrawalMistagStepResult,
   withdrawalMistagStates,
   withdrawalMistagStepPayloadCbor,
 } from "./submit-withdrawal-mistag-steps.step-args.js";

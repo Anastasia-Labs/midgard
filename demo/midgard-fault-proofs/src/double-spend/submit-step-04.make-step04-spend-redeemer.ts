@@ -23,10 +23,7 @@ import {
 
 import { outRefLabel, type ResolvedProverSigner } from "../runtime.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 
 export type Step04Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -58,8 +55,6 @@ export type Step04Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitStep04Result = OutsideWorkflowSubmission<Step04Build>;
 
 type Step04DatumWithState = DoubleSpendStep04Datum & {
   readonly data: NonNullable<DoubleSpendStep04Datum["data"]>;

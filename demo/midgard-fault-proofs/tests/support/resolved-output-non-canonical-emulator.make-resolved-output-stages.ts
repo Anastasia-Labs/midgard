@@ -52,6 +52,7 @@ import {
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
+import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import {
   FAMILY,
   network,
@@ -70,7 +71,6 @@ import {
 import {
   certifyFieldCarriage,
   publishFieldCarriage,
-  submitResolvedOutputNonCanonicalCancel,
   submitResolvedOutputNonCanonicalStep01Accepted,
   submitResolvedOutputNonCanonicalStep01Forced,
   submitResolvedOutputNonCanonicalStep02,
@@ -665,7 +665,7 @@ export const makeResolvedOutputStages = async (
 
   const cancel = async (threadOutRef: string, stepIndex: number) =>
     await capture(() =>
-      submitResolvedOutputNonCanonicalCancel({
+      submitFamilyCancel("resolved-output-non-canonical", {
         ...common(threadOutRef, stepIndex),
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),

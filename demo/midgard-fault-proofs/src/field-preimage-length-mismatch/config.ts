@@ -21,5 +21,4 @@ export {
 export {
   createFieldPreimageLengthLucidSubmission,
   fieldPreimageLengthConfigFromBinding,
-  loadManifestBoundFieldPreimageLengthConfig,
 } from "./config.load-manifest-bound-field-preimage-length-config.js";

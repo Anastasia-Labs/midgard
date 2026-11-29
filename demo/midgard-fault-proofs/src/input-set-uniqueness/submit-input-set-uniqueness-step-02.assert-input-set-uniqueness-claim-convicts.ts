@@ -1,9 +1,6 @@
 import { type UTxO } from "@lucid-evolution/lucid";
 
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { InputSetUniquenessClaim } from "./scan.js";
 import {
   inputSetUniquenessStepLabel,
@@ -33,9 +30,6 @@ export type InputSetUniquenessStep02Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitInputSetUniquenessStep02Result =
-  OutsideWorkflowSubmission<InputSetUniquenessStep02Build>;
 
 export type Step02SpendLayout = {
   readonly inputIndex: bigint;

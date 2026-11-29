@@ -26,7 +26,6 @@ import "../workflow/manifest-bound-family-recovery.js";
 import "../workflow/transaction-boundary.js";
 import "./output-reference-script-decoding.js";
 import "./schemas.js";
-import "./submit-cancel.js";
 import "./submit-step-01-accepted.js";
 import "./submit-step-01-forced.js";
 import "./submit-step-02.js";

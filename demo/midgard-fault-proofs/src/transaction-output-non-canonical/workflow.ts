@@ -25,7 +25,6 @@ import "../workflow/manifest-bound-family-assembly.js";
 import "../workflow/manifest-bound-family-recovery.js";
 import "../workflow/transaction-boundary.js";
 import "./schemas.js";
-import "./submit-cancel.js";
 import "./submit-step-01-accepted.js";
 import "./submit-step-01-forced.js";
 import "./submit-step-02.js";
@@ -64,7 +63,6 @@ export {
 export {
   bindTransactionOutputNonCanonicalReferenceScripts,
   type LoadManifestBoundTransactionOutputNonCanonicalConfig,
-  loadManifestBoundTransactionOutputNonCanonicalConfig,
   type ManifestBoundTransactionOutputNonCanonicalConfig,
   TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS,
   TRANSACTION_OUTPUT_NON_CANONICAL_VIOLATION_ID,

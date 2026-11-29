@@ -23,13 +23,9 @@ export {
   buildFieldPreimageLengthCancel,
   buildFieldPreimageLengthInit,
   type FieldPreimageLengthClaimResolver,
-  type SubmitFieldPreimageLengthForcedDispatchResult,
 } from "./submit-lucid.submit-field-preimage-length-cancel.js";
 export {
   buildFieldPreimageLengthForcedAuthentication,
   buildFieldPreimageLengthForcedOutOfDomain,
 } from "./submit-lucid.submit-field-preimage-length-forced-authentication.js";
-export {
-  buildFieldPreimageLengthTerminal,
-  FIELD_PREIMAGE_LENGTH_INIT_DATUM_SCHEMA,
-} from "./submit-lucid.submit-field-preimage-length-terminal.js";
+export { buildFieldPreimageLengthTerminal } from "./submit-lucid.submit-field-preimage-length-terminal.js";

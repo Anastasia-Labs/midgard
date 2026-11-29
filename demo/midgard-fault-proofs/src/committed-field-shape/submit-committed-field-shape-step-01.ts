@@ -14,8 +14,5 @@ import "./derive-committed-field-shape-next-output.js";
 import "./submit-common.js";
 import "./submit-committed-field-shape-step-01.committed-field-shape-claim-details.js";
 import "./submit-committed-field-shape-step-01.submit-committed-field-shape-step01.js";
-export {
-  committedFieldShapeClaimDetails,
-  type SubmitCommittedFieldShapeStep01Result,
-} from "./submit-committed-field-shape-step-01.committed-field-shape-claim-details.js";
+export { committedFieldShapeClaimDetails } from "./submit-committed-field-shape-step-01.committed-field-shape-claim-details.js";
 export { buildCommittedFieldShapeStep01 } from "./submit-committed-field-shape-step-01.submit-committed-field-shape-step01.js";

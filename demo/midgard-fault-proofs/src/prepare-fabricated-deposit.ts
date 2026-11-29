@@ -56,7 +56,6 @@ import "./transition-trace/fetch.js";
 import "./transition-trace/phas.js";
 import "./prepare-fabricated-deposit.classify-fabricated-deposit-fault.js";
 import "./prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
-import "./prepare-fabricated-deposit.prepare-fabricated-deposit-from-retained-da.js";
 export {
   type ClassifiedFabricatedDepositFault,
   classifyFabricatedDepositFault,
@@ -76,4 +75,3 @@ export {
   fabricatedDepositBlockEvidenceFromVerifiedPayload,
   prepareFabricatedDepositFromCommittedLeaves,
 } from "./prepare-fabricated-deposit.prepare-fabricated-deposit-from-committed-leaves.js";
-export { prepareFabricatedDepositFromRetainedDa } from "./prepare-fabricated-deposit.prepare-fabricated-deposit-from-retained-da.js";

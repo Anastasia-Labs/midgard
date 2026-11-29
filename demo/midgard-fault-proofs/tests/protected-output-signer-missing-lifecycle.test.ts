@@ -47,7 +47,6 @@ import {
   planFaultProofFieldOpening,
 } from "../src/field-opening.js";
 import {
-  buildProtectedOutputSignerMissingCancel,
   buildProtectedOutputSignerMissingStep01Accepted,
   buildProtectedOutputSignerMissingStep02,
   planProtectedOutputSignerOutputOpening,
@@ -99,6 +98,7 @@ import { l2TransactionSourceCbor } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.js";
 import { submitRawSignerWitnessScanTurn } from "./support/emulator/signer-witness-scan-raw-turn.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import {
   countedTransactionsRoot,
   EMULATOR_HEADER_CLOCK_HEADROOM_MS,
@@ -273,7 +273,7 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       const cancellation = await captureEmulatorSubmission(
         harness.emulator,
         () =>
-          buildAndSubmit(buildProtectedOutputSignerMissingCancel, {
+          submitFamilyCancel("protected-output-signer-missing", {
             lucid: harness.proverLucid,
             contracts,
             categoryId: category.categoryId,

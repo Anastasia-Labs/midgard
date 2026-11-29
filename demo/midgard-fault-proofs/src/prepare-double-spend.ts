@@ -29,7 +29,6 @@ export {
   type NodeTransactionPayload,
   type PreparedDoubleSpendOutput,
   type PreparedDoubleSpendTx,
-  type PrepareDoubleSpendCliConfig,
   type PrepareDoubleSpendFromFileConfig,
   type PreparedTxInclusionJson,
   type PrepareSampleDoubleSpendConfig,
@@ -38,7 +37,6 @@ export {
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 export {
   prepareDoubleSpendFromFile,
-  prepareDoubleSpendFromNode,
   prepareDoubleSpendFromTransactions,
   prepareSampleDoubleSpend,
   requireTransactionsRootMatch,

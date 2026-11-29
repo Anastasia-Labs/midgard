@@ -23,7 +23,6 @@ import {
   type MintItemNonCanonicalContracts,
 } from "../../src/mint-item-non-canonical/contracts.js";
 import { prepareMintItemEvidence } from "../../src/mint-item-non-canonical/mint-item-non-canonical.js";
-import { buildMintItemNonCanonicalCancel } from "../../src/mint-item-non-canonical/submit-cancel.js";
 import { createManifestBoundMintItemNonCanonicalSubmission } from "../../src/mint-item-non-canonical/workflow.create-manifest-bound-mint-item-non-canonical-submission.js";
 import { submitRemoveFraudulentBlock } from "../../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { nativeTxFromCoreCompact } from "../../src/step-support.js";
@@ -37,6 +36,7 @@ import {
   familyStepsFromRegisteredChain,
 } from "./emulator/registered-chain.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
+import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import type { Common } from "./mint-item-non-canonical-emulator.js";
 import { buildAndSubmit, submitBound } from "./submit-steps.js";
 
@@ -150,7 +150,7 @@ export const registeredContracts = async (harness: Harness) => {
   };
   const cancel = async (threadOutRef: string, stepIndex: 0 | 1 | 2 | 3) =>
     await captureEmulatorSubmission(harness.emulator, () =>
-      buildAndSubmit(buildMintItemNonCanonicalCancel, {
+      submitFamilyCancel("mint-item-non-canonical", {
         lucid: harness.proverLucid,
         contracts,
         categoryId: category.categoryId,

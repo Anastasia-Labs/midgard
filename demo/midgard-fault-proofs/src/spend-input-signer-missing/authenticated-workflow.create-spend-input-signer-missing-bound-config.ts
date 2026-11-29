@@ -22,9 +22,6 @@ import { type SpendInputSignerStage } from "./workflow.js";
 export const SPEND_INPUT_SIGNER_MISSING_WORKFLOW =
   "midgard-spend-input-signer-missing-production-workflow-v1" as const;
 
-export const SPEND_INPUT_SIGNER_MISSING_VIOLATION_ID =
-  "spend-input-signer-missing" as const;
-
 export const SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS = Object.freeze({
   step01: "fraudProofSpendInputSignerMissing",
   step02: "fraudProofSpendInputSignerMissingStep02",

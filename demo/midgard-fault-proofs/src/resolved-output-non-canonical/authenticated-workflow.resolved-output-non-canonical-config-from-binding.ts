@@ -4,34 +4,16 @@ import {
   type OutputReference,
   type RootMembershipProof,
 } from "@al-ft/midgard-sdk/core";
-import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
-import {
-  assertManifestBoundWorkflowSigner,
-  type FraudProofWorkflowDeploymentBinding,
-} from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import {
-  bindFraudProofWorkflowDeployment,
-  requireManifestBoundReferenceScriptUtxo,
-} from "../workflow/deployment-manifest-binding.js";
+import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
 import type { ResolvedOutputNonCanonicalContracts } from "./contracts.js";
-import {
-  ResolvedOutputStep02DatumSchema,
-  ResolvedOutputStep03DatumSchema,
-  ResolvedOutputStep04DatumDatumSchema,
-  ResolvedOutputStep04DatumSchema,
-  ResolvedOutputStep05DatumSchema,
-} from "./schemas.js";
 
 export const RESOLVED_OUTPUT_NON_CANONICAL_WORKFLOW =
   "midgard-resolved-output-non-canonical-production-workflow-v1" as const;
-
-export const RESOLVED_OUTPUT_NON_CANONICAL_VIOLATION_ID =
-  "resolved-output-non-canonical" as const;
 
 export const RESOLVED_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS = Object.freeze({
   step01: "fraudProofResolvedOutputNonCanonical",
@@ -79,118 +61,6 @@ export type LoadManifestBoundResolvedOutputNonCanonicalConfig = Readonly<{
   headerHash: string;
   referenceScripts: ResolvedOutputNonCanonicalReferenceScripts;
 }>;
-
-const bindReference = ({
-  binding,
-  contractName,
-  utxo,
-}: {
-  readonly binding: FraudProofWorkflowDeploymentBinding<"resolvedOutputNonCanonical">;
-  readonly contractName: string;
-  readonly utxo: UTxO;
-}): UTxO =>
-  requireManifestBoundReferenceScriptUtxo({ binding, contractName, utxo });
-
-export const bindResolvedOutputNonCanonicalReferenceScripts = ({
-  binding,
-  referenceScripts,
-}: {
-  readonly binding: FraudProofWorkflowDeploymentBinding<"resolvedOutputNonCanonical">;
-  readonly referenceScripts: ResolvedOutputNonCanonicalReferenceScripts;
-}): ResolvedOutputNonCanonicalReferenceScripts => {
-  const names = RESOLVED_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS;
-  return Object.freeze({
-    step01: bindReference({
-      binding,
-      contractName: names.step01,
-      utxo: referenceScripts.step01,
-    }),
-    step02: bindReference({
-      binding,
-      contractName: names.step02,
-      utxo: referenceScripts.step02,
-    }),
-    step03: bindReference({
-      binding,
-      contractName: names.step03,
-      utxo: referenceScripts.step03,
-    }),
-    step04: bindReference({
-      binding,
-      contractName: names.step04,
-      utxo: referenceScripts.step04,
-    }),
-    step04Datum: bindReference({
-      binding,
-      contractName: names.step04Datum,
-      utxo: referenceScripts.step04Datum,
-    }),
-    step05: bindReference({
-      binding,
-      contractName: names.step05,
-      utxo: referenceScripts.step05,
-    }),
-    fieldPreimageCertificateMint: bindReference({
-      binding,
-      contractName: names.fieldPreimageCertificateMint,
-      utxo: referenceScripts.fieldPreimageCertificateMint,
-    }),
-    witnesses: Object.freeze({
-      ...referenceScripts.witnesses,
-      computationThreadMint: bindReference({
-        binding,
-        contractName: names.computationThreadMint,
-        utxo: referenceScripts.witnesses.computationThreadMint,
-      }),
-      fraudProofMint: bindReference({
-        binding,
-        contractName: names.fraudProofMint,
-        utxo: referenceScripts.witnesses.fraudProofMint,
-      }),
-      phasMembershipWithdraw: bindReference({
-        binding,
-        contractName: names.phasMembershipWithdraw,
-        utxo: referenceScripts.witnesses.phasMembershipWithdraw,
-      }),
-    }),
-  });
-};
-
-export const loadManifestBoundResolvedOutputNonCanonicalConfig = async (
-  input: LoadManifestBoundResolvedOutputNonCanonicalConfig,
-): Promise<ManifestBoundResolvedOutputNonCanonicalConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "resolvedOutputNonCanonical",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas: [
-      FraudProofComputationThreadStepDatum,
-      ResolvedOutputStep02DatumSchema,
-      ResolvedOutputStep03DatumSchema,
-      ResolvedOutputStep04DatumSchema,
-      ResolvedOutputStep04DatumDatumSchema,
-      ResolvedOutputStep05DatumSchema,
-    ],
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-  const referenceScripts = bindResolvedOutputNonCanonicalReferenceScripts({
-    binding,
-    referenceScripts: input.referenceScripts,
-  });
-  return resolvedOutputNonCanonicalConfigFromBinding({
-    ...input,
-    binding,
-    referenceScripts,
-  });
-};
 
 export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
   binding: FraudProofWorkflowDeploymentBinding<"resolvedOutputNonCanonical">;

@@ -7,11 +7,8 @@ import {
 } from "../fault-proof-turn.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   parseOutRef,
-  readJsonFile,
   requireDeploymentReferenceScript,
-  resolveProverSigner,
   resolveTransitionTraceDeploymentContracts,
 } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
@@ -20,7 +17,6 @@ import {
   requireComputationThreadToken,
   requireInitialStepDatum,
 } from "../step-support.js";
-import { submitFaultProofTurns } from "../submit-fault-proof-turns.js";
 import { transitionTraceError } from "./errors.js";
 import {
   resolveTransitionTraceProofCarriage,
@@ -32,11 +28,8 @@ import type { TransitionTraceRouteBuild } from "./submit.make-transition-trace-r
 import {
   makeTransitionTraceRouteSpendRedeemer,
   type SubmitTransitionTraceProofConfig,
-  type SubmitTransitionTraceProofFromFilesConfig,
-  type SubmitTransitionTraceProofResult,
   type TransitionTraceRouteSpendLayout,
 } from "./submit.make-transition-trace-route-spend-redeemer.js";
-import { buildTransitionTraceProof } from "./submit.submit-transition-trace-proof.js";
 import { transitionTraceRouteDatum } from "./submit.transition-trace-route-datum.js";
 
 /**
@@ -180,31 +173,4 @@ export const buildTransitionTraceRoute = async ({
     fraudulentHeaderHash: proof.challenged_header_hash,
     finalIndex,
   });
-};
-
-export const submitTransitionTraceProofFromFiles = async (
-  config: SubmitTransitionTraceProofFromFilesConfig,
-): Promise<SubmitTransitionTraceProofResult> => {
-  const [blueprint, deploymentInfo, lucid] = await Promise.all([
-    readJsonFile(config.blueprintPath),
-    readJsonFile(config.deploymentInfoPath),
-    makeLucidForSubmit(config),
-  ]);
-  return await submitFaultProofTurns(
-    buildTransitionTraceProof,
-    {
-      lucid,
-      blueprint,
-      deploymentInfo,
-      network: config.network,
-      signer: resolveProverSigner(config),
-      threadOutRef: config.threadOutRef,
-      proof: config.proof,
-      publishCarriage: true,
-    },
-    {
-      label: "transition-trace proof",
-      awaitConfirmation: config.awaitConfirmation ?? true,
-    },
-  );
 };

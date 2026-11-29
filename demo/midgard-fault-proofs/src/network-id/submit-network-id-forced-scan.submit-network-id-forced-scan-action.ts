@@ -293,36 +293,3 @@ export const buildNetworkIdForcedScanAction = async ({
     step02State,
   };
 };
-
-const actionSubmitter =
-  (kind: NetworkIdForcedScanStep["kind"]) =>
-  async (
-    params: SubmitNetworkIdForcedScanParams & {
-      readonly step: NetworkIdForcedScanStep;
-    },
-  ): Promise<NetworkIdForcedScanBuild> => {
-    if (params.step.kind !== kind) {
-      throw networkIdSubmitError(
-        `forced scan ${kind} builder was handed a planned ${params.step.kind} action`,
-      );
-    }
-    return await buildNetworkIdForcedScanAction(params);
-  };
-
-/** Tier-1/2 whole-view opening: `Ready` becomes `Scanning` at item zero. */
-export const submitNetworkIdForcedScanOpen = actionSubmitter("open");
-
-/** Tier-3 envelope certification: `Ready` becomes `Grammar`. */
-export const submitNetworkIdForcedScanStartGrammar =
-  actionSubmitter("startGrammar");
-
-/** One further certified envelope batch; `Grammar` stays `Grammar`. */
-export const submitNetworkIdForcedScanResumeGrammar =
-  actionSubmitter("resumeGrammar");
-
-/** Terminal certification: `Grammar` becomes `Scanning` at item zero. */
-export const submitNetworkIdForcedScanFinishGrammar =
-  actionSubmitter("finishGrammar");
-
-/** One semantic batch; the completing one writes step 02's terminal state. */
-export const submitNetworkIdForcedScanAdvance = actionSubmitter("advance");

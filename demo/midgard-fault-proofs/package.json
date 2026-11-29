@@ -475,10 +475,6 @@
     "./testing/installed-workflow": {
       "midgard-source": "./tests/support/installed-workflow.ts"
     },
-    "./test-support/transition-history-fixture": {
-      "midgard-source": "./tests/helpers/transition-history-fixture.ts",
-      "types": "./tests/helpers/transition-history-fixture.ts"
-    },
     "./test-support/fixture-ledger": {
       "midgard-source": "./tests/support/fixture-ledger.ts",
       "types": "./tests/support/fixture-ledger.ts"
@@ -510,14 +506,6 @@
     "./test-support/input-existence-prepare": {
       "midgard-source": "./src/input-existence/prepare.ts",
       "types": "./src/input-existence/prepare.ts"
-    },
-    "./test-support/family-l1-observation": {
-      "midgard-source": "./src/workflow/family-l1-observation.ts",
-      "types": "./src/workflow/family-l1-observation.ts"
-    },
-    "./test-support/value-conservation-adapter": {
-      "midgard-source": "./src/value-not-preserved/adapter.ts",
-      "types": "./src/value-not-preserved/adapter.ts"
     },
     "./test-support/transition-trace-l1-events": {
       "midgard-source": "./src/transition-trace/l1-events.ts",
@@ -554,10 +542,6 @@
     "./test-support/retired-family-proof": {
       "midgard-source": "./tests/support/emulator/retired-family-proof.ts",
       "types": "./tests/support/emulator/retired-family-proof.ts"
-    },
-    "./test-support/history-pair": {
-      "midgard-source": "./tests/support/emulator/history-pair.ts",
-      "types": "./tests/support/emulator/history-pair.ts"
     },
     "./test-support/transition-trace-reconstruct": {
       "midgard-source": "./src/transition-trace/reconstruct.ts",

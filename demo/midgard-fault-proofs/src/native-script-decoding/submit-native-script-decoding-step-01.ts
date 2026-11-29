@@ -30,6 +30,5 @@ import "./submit-common.js";
 import "./submit-native-script-decoding-step-01.source-step-script.js";
 import "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-bind-normal.js";
 import "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-record-forced.js";
-export { type SubmitNativeScriptDecodingStep01Result } from "./submit-native-script-decoding-step-01.source-step-script.js";
 export { buildNativeScriptDecodingStep01BindNormal } from "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-bind-normal.js";
 export { buildNativeScriptDecodingStep01RecordForced } from "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-record-forced.js";

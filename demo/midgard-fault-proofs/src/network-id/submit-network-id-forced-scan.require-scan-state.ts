@@ -11,10 +11,7 @@ import {
 import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   type NetworkIdContracts,
   type NetworkIdStepContract,
@@ -63,9 +60,6 @@ export type NetworkIdForcedScanBuild = {
   /** Step 02's terminal state, present only on the completing batch. */
   readonly step02State: NetworkIdStep02State | null;
 };
-
-export type SubmitNetworkIdForcedScanResult =
-  OutsideWorkflowSubmission<NetworkIdForcedScanBuild>;
 
 export const requireForcedScanContract = (
   contracts: NetworkIdContracts,

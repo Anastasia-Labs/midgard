@@ -18,18 +18,6 @@ export const ARTIFACT_VERSION =
 
 export const CATEGORY = "networkId";
 
-/**
- * Direction discriminator for the durable artifact.
- *
- * The accepted direction predates it, so an artifact without the field is
- * exactly the accepted shape it always was; the forced direction is additive
- * and the schema version is unchanged.
- */
-export type NetworkIdWorkflowDirection =
-  | "accepted"
-  | "accepted_forced"
-  | "forced";
-
 type NetworkIdWorkflowArtifact = {
   readonly schemaVersion: typeof ARTIFACT_VERSION;
   readonly direction?: "accepted";

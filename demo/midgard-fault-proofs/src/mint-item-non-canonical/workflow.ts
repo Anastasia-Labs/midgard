@@ -26,7 +26,6 @@ import "../workflow/transaction-boundary.js";
 import "./mint-item-non-canonical.js";
 import "./replay.js";
 import "./schemas.js";
-import "./submit-cancel.js";
 import "./submit-step-01-accepted.js";
 import "./submit-step-01-forced.js";
 import "./submit-step-02.js";
@@ -59,7 +58,6 @@ export {
   createMintItemNonCanonicalBoundConfig,
   deriveMintItemNonCanonicalEvidenceFromCanonicalBlock,
   type LoadManifestBoundMintItemNonCanonicalConfig,
-  loadManifestBoundMintItemNonCanonicalConfig,
   type ManifestBoundMintItemNonCanonicalConfig,
   MINT_ITEM_NON_CANONICAL_MANIFEST_CONTRACTS,
   MINT_ITEM_NON_CANONICAL_VIOLATION_ID,

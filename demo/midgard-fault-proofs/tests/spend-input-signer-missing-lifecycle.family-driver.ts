@@ -11,7 +11,6 @@ import {
 } from "../src/signer-witness-scan/submit-scan.js";
 import { buildSignerWitnessTerminal } from "../src/signer-witness-scan/submit-terminal.js";
 import type { SpendInputSignerMissingEvidence } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
-import { buildSpendInputSignerMissingCancel } from "../src/spend-input-signer-missing/submit-cancel.js";
 import { buildSpendInputSignerMissingStep01Accepted } from "../src/spend-input-signer-missing/submit-step-01-accepted.js";
 import { buildSpendInputSignerMissingStep01Forced } from "../src/spend-input-signer-missing/submit-step-01-forced.js";
 import { buildSpendInputSignerMissingStep02 } from "../src/spend-input-signer-missing/submit-step-02.js";
@@ -25,6 +24,7 @@ import {
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 /** Thin step drivers over one harness, family, and reference set. */
@@ -165,7 +165,7 @@ export const familyDriver = (
       witnessReferenceScripts: harness.witnessReferenceScripts,
     });
   const cancel = (threadOutRef: string, stepIndex: number) =>
-    buildAndSubmit(buildSpendInputSignerMissingCancel, {
+    submitFamilyCancel("spend-input-signer-missing", {
       lucid,
       contracts,
       categoryId,

@@ -25,15 +25,6 @@ export type FetchLike = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-export type PrepareDoubleSpendCliConfig = {
-  readonly midgardNodeUrl: string;
-  readonly headerHash: string;
-  readonly expectedTransactionsRoot?: string;
-  readonly tx1Id?: string;
-  readonly tx2Id?: string;
-  readonly outputDir?: string;
-};
-
 export type NodeTransactionPayload = {
   readonly nodeTxId: string;
   readonly txCbor: string;

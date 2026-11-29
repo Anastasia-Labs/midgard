@@ -35,7 +35,4 @@ import "./submit-common.js";
 import "./submit-missing-signature-step-04.submit-missing-signature-step04-result.js";
 import "./submit-missing-signature-step-04.submit-missing-signature-step04.js";
 export { buildMissingSignatureStep04 } from "./submit-missing-signature-step-04.submit-missing-signature-step04.js";
-export {
-  type MissingSignatureStep04Build,
-  type SubmitMissingSignatureStep04Result,
-} from "./submit-missing-signature-step-04.submit-missing-signature-step04-result.js";
+export { type MissingSignatureStep04Build } from "./submit-missing-signature-step-04.submit-missing-signature-step04-result.js";

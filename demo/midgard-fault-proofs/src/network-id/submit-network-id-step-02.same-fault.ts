@@ -1,10 +1,7 @@
 import { type NetworkIdStep02State } from "@al-ft/midgard-sdk/fraud-proof";
 import { type UTxO } from "@lucid-evolution/lucid";
 
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { PreparedNetworkIdAcceptedForced } from "./accepted-forced.js";
 import type { PreparedNetworkIdProof } from "./prepare.js";
 import { networkIdStepLabel } from "./submit-common.js";
@@ -65,6 +62,3 @@ export type NetworkIdStep02Build = {
   readonly computationThreadMintRedeemerIndex: number;
   readonly fraudProofMintRedeemerIndex: number;
 };
-
-export type SubmitNetworkIdStep02Result =
-  OutsideWorkflowSubmission<NetworkIdStep02Build>;

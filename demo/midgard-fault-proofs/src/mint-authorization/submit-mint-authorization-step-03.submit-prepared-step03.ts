@@ -26,10 +26,7 @@ import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { MintAuthorizationContracts } from "./contracts.js";
 import {
   mintAuthorizationStepLabel,
@@ -54,9 +51,6 @@ export type MintAuthorizationStep03Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitMintAuthorizationStep03Result =
-  OutsideWorkflowSubmission<MintAuthorizationStep03Build>;
 
 export type Step03Shared = {
   readonly lucid: LucidEvolution;

@@ -60,7 +60,6 @@ import "./transition-trace/fetch.js";
 import "./transition-trace/phas.js";
 import "./prepare-fabricated-withdrawal.classify-fabricated-withdrawal-fault.js";
 import "./prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
-import "./prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-retained-da.js";
 export {
   type ClassifiedFabricatedWithdrawalFault,
   classifyFabricatedWithdrawalFault,
@@ -80,4 +79,3 @@ export {
   fabricatedWithdrawalBlockEvidenceFromVerifiedPayload,
   prepareFabricatedWithdrawalFromCommittedLeaves,
 } from "./prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-committed-leaves.js";
-export { prepareFabricatedWithdrawalFromRetainedDa } from "./prepare-fabricated-withdrawal.prepare-fabricated-withdrawal-from-retained-da.js";

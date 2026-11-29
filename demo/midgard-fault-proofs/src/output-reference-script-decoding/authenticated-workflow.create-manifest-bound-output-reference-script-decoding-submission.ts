@@ -5,6 +5,7 @@ import {
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
+import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { requireScriptDecodeRecordForItem } from "../script-decode/record.js";
@@ -16,7 +17,6 @@ import {
 } from "./authenticated-workflow.create-output-reference-script-decoding-bound-config.js";
 import { OUTPUT_REFERENCE_SCRIPT_DECODING_CATEGORY_LABEL } from "./contracts.js";
 import { type OutputReferenceScriptDecodingEvidence } from "./output-reference-script-decoding.js";
-import { buildOutputReferenceScriptDecodingCancel } from "./submit-cancel.js";
 import { buildOutputReferenceScriptDecodingStep01Accepted } from "./submit-step-01-accepted.js";
 import { buildOutputReferenceScriptDecodingStep01Forced } from "./submit-step-01-forced.js";
 import { buildOutputReferenceScriptDecodingStep02 } from "./submit-step-02.js";
@@ -308,9 +308,11 @@ export const createManifestBoundOutputReferenceScriptDecodingSubmission = ({
             : current === "referenceBind"
               ? 3
               : 4;
-    const result = await buildOutputReferenceScriptDecodingCancel({
+    const result = await buildLinearFaultCancel({
       lucid: config.lucid,
-      contracts: config.contracts,
+      family: OUTPUT_REFERENCE_SCRIPT_DECODING_CATEGORY_LABEL,
+      steps: config.contracts.steps,
+      computationThread: config.contracts.computationThread,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
       threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),

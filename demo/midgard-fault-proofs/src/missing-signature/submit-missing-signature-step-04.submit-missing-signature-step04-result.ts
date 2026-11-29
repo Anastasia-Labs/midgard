@@ -1,7 +1,4 @@
-import type {
-  LocallyEvaluatedTransaction,
-  OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import type { LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import { missingSignatureStepLabel } from "./submit-common.js";
 
 export const STEP_LABEL = missingSignatureStepLabel(3);
@@ -35,9 +32,6 @@ export type MissingSignatureStep04Build =
       readonly fraudProofMintRedeemerIndex: number;
       readonly computationThreadMintRedeemerIndex: number;
     });
-
-export type SubmitMissingSignatureStep04Result =
-  OutsideWorkflowSubmission<MissingSignatureStep04Build>;
 
 export type Step04SpendLayout = {
   readonly inputIndex: bigint;

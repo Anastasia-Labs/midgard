@@ -25,7 +25,6 @@ import "../workflow/manifest-bound-family-recovery.js";
 import "../workflow/transaction-boundary.js";
 import "./resolved-output-non-canonical.js";
 import "./schemas.js";
-import "./submit-cancel.js";
 import "./submit-step-01-accepted.js";
 import "./submit-step-01-forced.js";
 import "./submit-step-02.js";
@@ -48,12 +47,9 @@ export {
   deriveResolvedOutputNonCanonicalAuthenticatedSource,
 } from "./authenticated-workflow.derive-resolved-output-non-canonical-authenticated-source.js";
 export {
-  bindResolvedOutputNonCanonicalReferenceScripts,
   type LoadManifestBoundResolvedOutputNonCanonicalConfig,
-  loadManifestBoundResolvedOutputNonCanonicalConfig,
   type ManifestBoundResolvedOutputNonCanonicalConfig,
   RESOLVED_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS,
-  RESOLVED_OUTPUT_NON_CANONICAL_VIOLATION_ID,
   RESOLVED_OUTPUT_NON_CANONICAL_WORKFLOW,
   type ResolvedOutputNonCanonicalAuthenticatedSource,
   type ResolvedOutputNonCanonicalReferenceScripts,

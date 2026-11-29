@@ -25,7 +25,6 @@ import {
   type TransactionOutputNonCanonicalContracts,
 } from "../src/transaction-output-non-canonical/contracts.js";
 import { TransactionOutputScanControlSchema } from "../src/transaction-output-non-canonical/schemas.js";
-import { buildTransactionOutputNonCanonicalCancel } from "../src/transaction-output-non-canonical/submit-cancel.js";
 import { prepareTransactionOutputEvidence } from "../src/transaction-output-non-canonical/transaction-output-non-canonical.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import {
@@ -44,6 +43,7 @@ import {
 } from "./support/emulator/registered-chain.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 import { type Common } from "./support/transaction-output-non-canonical-emulator.js";
 
@@ -178,7 +178,7 @@ export const registeredContracts = async (harness: Harness) => {
   };
   const cancel = async (threadOutRef: string, stepIndex: StepIndex) =>
     await captureEmulatorSubmission(harness.emulator, () =>
-      buildAndSubmit(buildTransactionOutputNonCanonicalCancel, {
+      submitFamilyCancel("transaction-output-non-canonical", {
         lucid: harness.proverLucid,
         contracts,
         categoryId: category.categoryId,

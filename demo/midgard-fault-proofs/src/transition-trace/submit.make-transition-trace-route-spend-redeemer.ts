@@ -14,10 +14,7 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import {
-  type ResolvedProverSigner,
-  type SubmitProviderConfig,
-} from "../runtime.js";
+import { type ResolvedProverSigner } from "../runtime.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import { type FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
@@ -61,18 +58,6 @@ export type SubmitTransitionTraceProofConfig = {
   readonly materials?: ProofMaterialsAccess;
 };
 
-export type SubmitTransitionTraceProofFromFilesConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
-  readonly walletSeedPhrase?: string;
-  readonly walletSeedPhraseEnv?: string;
-  readonly walletPrivateKey?: string;
-  readonly walletPrivateKeyEnv?: string;
-  readonly threadOutRef: string;
-  readonly proof: TransitionProofInput;
-  readonly awaitConfirmation?: boolean;
-};
-
 export type TransitionTraceProofBuild = {
   readonly transaction: LocallyEvaluatedTransaction;
   readonly routeTxHash: string;
@@ -108,9 +93,6 @@ export type TransitionTraceRouteBuild = Readonly<{
   finalIndex: number;
 }>;
 
-export type SubmitTransitionTraceRouteResult =
-  OutsideWorkflowSubmission<TransitionTraceRouteBuild>;
-
 export type TransitionTraceFinalBuild = Readonly<{
   inputIndex: number;
   outputIndex: number;
@@ -124,9 +106,6 @@ export type TransitionTraceFinalBuild = Readonly<{
   fraudProofUnit: string;
   finalIndex: number;
 }>;
-
-export type SubmitTransitionTraceFinalResult =
-  OutsideWorkflowSubmission<TransitionTraceFinalBuild>;
 
 export type TransitionTraceRouteSpendLayout = {
   readonly inputIndex: bigint;

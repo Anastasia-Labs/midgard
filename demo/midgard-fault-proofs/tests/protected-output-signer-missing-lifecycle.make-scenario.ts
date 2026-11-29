@@ -9,7 +9,6 @@ import type { FaultProofFieldGrammarDeployment } from "../src/field-grammar-cert
 import { requireLinearFaultThreadUtxo } from "../src/linear-fault-family.js";
 import { buildLinearFaultFinalize } from "../src/linear-fault-finalize.js";
 import type { ProtectedOutputSignerMissingEvidence } from "../src/protected-output-signer-missing/protected-output-signer-missing.js";
-import { buildProtectedOutputSignerMissingCancel } from "../src/protected-output-signer-missing/submit-cancel.js";
 import { buildProtectedOutputSignerOpeningTransition } from "../src/protected-output-signer-missing/submit-opening-transition.js";
 import { buildProtectedOutputSignerMissingStep01Accepted } from "../src/protected-output-signer-missing/submit-step-01-accepted.js";
 import { buildProtectedOutputSignerMissingStep01Forced } from "../src/protected-output-signer-missing/submit-step-01-forced.js";
@@ -36,6 +35,7 @@ import {
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { submitRawSignerWitnessScanTurn } from "./support/emulator/signer-witness-scan-raw-turn.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import {
   buildAndSubmit,
@@ -283,7 +283,7 @@ export const makeScenario = async ({
     });
   };
   const cancel = (threadOutRef: string, index: number) =>
-    buildAndSubmit(buildProtectedOutputSignerMissingCancel, {
+    submitFamilyCancel("protected-output-signer-missing", {
       ...common(index),
       threadOutRef,
       witnessReferenceScripts: harness.witnessReferenceScripts,

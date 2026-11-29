@@ -1,15 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import {
-  computeDaSha256Hash,
-  DA_TRANSPORT_LIMITS,
-} from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { Effect } from "effect";
 
 import { stringifyJson } from "./json-file.js";
 import {
@@ -26,8 +19,6 @@ import {
   type PreparedDoubleWithdrawOutput,
   requireSelectedPair,
 } from "./prepare-double-withdraw.require-selected-pair.js";
-import type { RetainedDaPayloadSource } from "./transition-trace/fetch.admit-retained-da-provenance.js";
-import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
 import {
   commitCountedRoot,
   keyValuePhasRootWithCount,
@@ -144,167 +135,4 @@ export const prepareDoubleWithdrawFromCommittedLeaves = async ({
     ),
   ]);
   return { ...output, files };
-};
-
-export type DoubleWithdrawBlockEvidence = {
-  readonly grade: SDKFraudProof.EvidenceGrade;
-  readonly provenance: {
-    readonly l1: SDKFraudProof.EvidenceProvenance;
-    readonly da: SDKFraudProof.EvidenceProvenance;
-  };
-  readonly headerHash: string;
-  readonly payloadEnvelopeSha256: string;
-  readonly payloadSha256: string;
-  readonly committedWithdrawalsRoot: string;
-  readonly withdrawalCount: bigint;
-  readonly entries: readonly (readonly [string, string])[];
-};
-
-/** Admit retained DA against an authenticated state-queue header. */
-export const doubleWithdrawBlockEvidenceFromVerifiedPayload = async ({
-  observation,
-  payloadEnvelopeCbor,
-  daProvenance,
-  minimumConfirmationDepth,
-}: {
-  readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
-  readonly payloadEnvelopeCbor: Uint8Array;
-  readonly daProvenance: SDKFraudProof.EvidenceProvenance;
-  readonly minimumConfirmationDepth?: number;
-}): Promise<DoubleWithdrawBlockEvidence> => {
-  const admittedObservation =
-    await SDKFraudProof.admitAuthenticatedStateQueueHeaderObservation({
-      observation,
-      ...(minimumConfirmationDepth === undefined
-        ? {}
-        : { minimumConfirmationDepth }),
-    });
-  const admittedDa = SDKFraudProof.assertSecurityGradeEvidence(daProvenance);
-  if (admittedDa.trustClass !== "public_or_permissionless_da") {
-    throw new SDKFraudProof.CanonicalEvidenceRejection(
-      "da_evidence_wrong_trust_class",
-      `expected=public_or_permissionless_da actual=${admittedDa.trustClass}`,
-    );
-  }
-  let payloadCbor: Buffer;
-  try {
-    payloadCbor = Buffer.from(
-      (
-        await unwrapDaPayload(payloadEnvelopeCbor, {
-          maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-        })
-      ).innerBytes,
-    );
-  } catch (cause) {
-    throw new DoubleWithdrawRejection(
-      "malformed_da_payload",
-      `failed to decode DaPayloadEnvelopeV1: ${String(cause)}`,
-    );
-  }
-  let payload: SDKDa.DaPayload;
-  try {
-    payload = SDKDa.decodeDaPayload(payloadCbor);
-  } catch (cause) {
-    throw new DoubleWithdrawRejection(
-      "malformed_da_payload",
-      `failed to decode DaPayloadV1: ${String(cause)}`,
-    );
-  }
-  if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor)) {
-    throw new DoubleWithdrawRejection(
-      "non_canonical_da_payload",
-      "payload CBOR is not canonical DaPayloadV1",
-    );
-  }
-  if (payload.version !== SDKDa.DA_PAYLOAD_VERSION) {
-    throw new DoubleWithdrawRejection(
-      "wrong_da_payload_version",
-      `expected=${SDKDa.DA_PAYLOAD_VERSION.toString()} actual=${payload.version.toString()}`,
-    );
-  }
-  const body = payload.block_body;
-  const embeddedHeaderHash = await Effect.runPromise(
-    SDK.hashBlockHeader(body.header),
-  );
-  if (
-    embeddedHeaderHash !== body.header_hash.toLowerCase() ||
-    embeddedHeaderHash !== admittedObservation.headerHash
-  ) {
-    throw new DoubleWithdrawRejection(
-      "header_hash_mismatch",
-      `embedded=${embeddedHeaderHash} payload=${body.header_hash.toLowerCase()} observed=${admittedObservation.headerHash}`,
-    );
-  }
-  return {
-    grade: SDKFraudProof.combineEvidenceGrade([
-      admittedObservation.provenance,
-      admittedDa,
-    ]),
-    provenance: { l1: admittedObservation.provenance, da: admittedDa },
-    headerHash: admittedObservation.headerHash,
-    payloadEnvelopeSha256: computeDaSha256Hash(
-      Buffer.from(payloadEnvelopeCbor),
-    ).toString("hex"),
-    payloadSha256: computeDaSha256Hash(payloadCbor).toString("hex"),
-    committedWithdrawalsRoot: admittedObservation.header.withdrawalsRoot,
-    withdrawalCount: admittedObservation.header.withdrawalCount,
-    entries: body.withdrawals.map(([key, value]) => [key, value] as const),
-  };
-};
-
-/** Security-grade watcher entrypoint: L1 header + public DA -> proof plan. */
-export const prepareDoubleWithdrawFromRetainedDa = async ({
-  observation,
-  sources,
-  retries,
-  minimumConfirmationDepth,
-  firstWithdrawalIdCbor,
-  secondWithdrawalIdCbor,
-  outputDir,
-}: {
-  readonly observation: SDKFraudProof.AuthenticatedStateQueueHeaderObservation;
-  readonly sources: readonly RetainedDaPayloadSource[];
-  readonly retries?: number;
-  readonly minimumConfirmationDepth?: number;
-  readonly firstWithdrawalIdCbor?: string;
-  readonly secondWithdrawalIdCbor?: string;
-  readonly outputDir?: string;
-}): Promise<PreparedDoubleWithdrawOutput> => {
-  if (sources.length === 0) {
-    throw new SDKFraudProof.CanonicalEvidenceRejection(
-      "da_evidence_wrong_trust_class",
-      "no public DA source was configured",
-    );
-  }
-  const admitted =
-    await SDKFraudProof.admitAuthenticatedStateQueueHeaderObservation({
-      observation,
-      ...(minimumConfirmationDepth === undefined
-        ? {}
-        : { minimumConfirmationDepth }),
-    });
-  const fetched = await fetchRetainedDaPayloadByHeaderHash({
-    headerHash: admitted.headerHash,
-    sources,
-    ...(retries === undefined ? {} : { retries }),
-  });
-  const evidence = await doubleWithdrawBlockEvidenceFromVerifiedPayload({
-    observation: admitted,
-    payloadEnvelopeCbor: fetched.payloadEnvelopeCbor,
-    daProvenance: SDKFraudProof.assertSecurityGradeEvidence(
-      SDKFraudProof.admitEvidenceProvenance({ provenance: fetched.provenance }),
-    ),
-    ...(minimumConfirmationDepth === undefined
-      ? {}
-      : { minimumConfirmationDepth }),
-  });
-  return prepareDoubleWithdrawFromCommittedLeaves({
-    headerHash: evidence.headerHash,
-    committedWithdrawalsRoot: evidence.committedWithdrawalsRoot,
-    withdrawalCount: evidence.withdrawalCount,
-    entries: evidence.entries,
-    ...(firstWithdrawalIdCbor === undefined ? {} : { firstWithdrawalIdCbor }),
-    ...(secondWithdrawalIdCbor === undefined ? {} : { secondWithdrawalIdCbor }),
-    ...(outputDir === undefined ? {} : { outputDir }),
-  });
 };

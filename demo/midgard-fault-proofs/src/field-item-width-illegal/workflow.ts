@@ -27,7 +27,6 @@ import "../workflow/transaction-boundary.js";
 import "./field-item-width-illegal.js";
 import "./replay.js";
 import "./schemas.js";
-import "./submit-cancel.js";
 import "./submit-step-01-accepted.js";
 import "./submit-step-01-forced.js";
 import "./submit-step-02.js";
@@ -60,10 +59,7 @@ export {
   deriveFieldItemWidthIllegalEvidenceFromCanonicalBlock,
   prepareFieldItemWidthIllegalRecoveryMaterial,
 } from "./workflow.derive-field-item-width-illegal-authenticated-source.js";
-export {
-  FIELD_ITEM_WIDTH_ILLEGAL_FAMILY_DEFINITION,
-  loadManifestBoundFieldItemWidthIllegalConfig,
-} from "./workflow.field-item-width-illegal-family-definition.js";
+export { FIELD_ITEM_WIDTH_ILLEGAL_FAMILY_DEFINITION } from "./workflow.field-item-width-illegal-family-definition.js";
 export {
   createFieldItemWidthIllegalRecoveryAdapter,
   createManifestBoundFieldItemWidthIllegalWorkflow,

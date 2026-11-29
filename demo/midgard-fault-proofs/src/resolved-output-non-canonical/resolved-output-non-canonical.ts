@@ -13,7 +13,6 @@ export {
 } from "./resolved-output-non-canonical.detect-resolved-output-non-canonical-complete-replay.js";
 export {
   type AuthenticatedPriorLedgerOutput,
-  classifyResolvedOutputFinding,
   classifyResolvedOutputNonCanonicalFinding,
   prepareResolvedOutputAbsentInputEvidence,
   prepareResolvedOutputNonCanonicalEvidence,
@@ -25,7 +24,6 @@ export {
   resolvedOutputEvidenceCloses,
   resolvedOutputEvidenceIdentity,
   resolvedOutputEvidenceIsAbsent,
-  type ResolvedOutputFinding,
   type ResolvedOutputNonCanonicalEvidence,
   resolvedOutputOpenedField,
   type ResolvedOutputPriorLedgerReplay,

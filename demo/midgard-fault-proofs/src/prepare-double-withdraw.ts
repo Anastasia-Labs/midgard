@@ -19,12 +19,7 @@ import "./transition-trace/fetch.js";
 import "./transition-trace/phas.js";
 import "./prepare-double-withdraw.require-selected-pair.js";
 import "./prepare-double-withdraw.prepare-double-withdraw-from-committed-leaves.js";
-export {
-  type DoubleWithdrawBlockEvidence,
-  doubleWithdrawBlockEvidenceFromVerifiedPayload,
-  prepareDoubleWithdrawFromCommittedLeaves,
-  prepareDoubleWithdrawFromRetainedDa,
-} from "./prepare-double-withdraw.prepare-double-withdraw-from-committed-leaves.js";
+export { prepareDoubleWithdrawFromCommittedLeaves } from "./prepare-double-withdraw.prepare-double-withdraw-from-committed-leaves.js";
 export {
   DOUBLE_WITHDRAW_EVIDENCE_SCHEMA_VERSION,
   type DoubleWithdrawCommittedLeaf,

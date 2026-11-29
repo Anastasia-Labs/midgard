@@ -84,18 +84,6 @@ export type ResolvedOutputNonCanonicalEvidence = Readonly<{
 
 export type ResolvedOutputEvidence = ResolvedOutputNonCanonicalEvidence;
 
-export type ResolvedOutputFinding = Readonly<{
-  subject: VerdictSubject;
-  coordinate: ResolvedOutputCoordinate;
-}>;
-
-export const classifyResolvedOutputFinding = (
-  finding: ResolvedOutputFinding,
-): ResolvedOutputFinding => {
-  classifyResolvedOutputNonCanonicalFinding(finding);
-  return Object.freeze(finding);
-};
-
 const deriveScanControls = (
   item: Buffer,
 ): readonly MidgardLedgerOutputScanControl[] => {

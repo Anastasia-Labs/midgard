@@ -23,7 +23,6 @@ export {
   type SubmitInitFraudCategory,
   type SubmitInitResult,
   type SubmitResolvedInitParams,
-  type SubmitResolvedInitResult,
 } from "./submit-init.resolve-non-existent-input-no-index-init.js";
 export { buildInit, submitInitFromFiles } from "./submit-init.submit-init.js";
 export { buildResolvedInit } from "./submit-init.submit-resolved-init.js";

@@ -24,10 +24,7 @@ export {
   type TransitionTraceDetectionEvidence,
   type TransitionTraceFaultKind,
 } from "./detect.detect-count-faults.js";
-export {
-  detectFirstTransitionTraceFault,
-  detectTransitionTraceFaults,
-} from "./detect.detect-single-ledger-transitions.js";
+export { detectTransitionTraceFaults } from "./detect.detect-single-ledger-transitions.js";
 export {
   mpfProofFromWitness,
   normalizedMpfRoot,

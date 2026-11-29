@@ -21,7 +21,6 @@ import {
   WITNESS_SCRIPT_DECODING_BLUEPRINT_TITLES,
   type WitnessScriptDecodingContracts,
 } from "../src/witness-script-decoding/contracts.js";
-import { buildWitnessScriptDecodingCancel } from "../src/witness-script-decoding/submit-cancel.js";
 import { buildWitnessScriptDecodingInit } from "../src/witness-script-decoding/submit-init.js";
 import {
   buildWitnessScriptDecodingStep01Accepted,
@@ -54,6 +53,7 @@ import {
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { TRACED_REFUSALS } from "./support/emulator/traced-refusals.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { recordPlutusItem } from "./support/script-decode-emulator.js";
 import {
@@ -306,7 +306,7 @@ export const makeHarness = async ({
     name: string | null = null,
   ) => {
     await measured(name, () =>
-      buildAndSubmit(buildWitnessScriptDecodingCancel, {
+      submitFamilyCancel("witness-script-decoding", {
         lucid,
         contracts,
         categoryId,
