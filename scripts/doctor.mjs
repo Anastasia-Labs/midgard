@@ -9,14 +9,6 @@
 // 3 when nothing failed but something could not be checked. --report-only
 // prints a compact summary and always exits 0 (the session-start hook).
 
-import "node:child_process";
-import "node:fs";
-import "node:path";
-import "node:url";
-import "./preflight/probes.mjs";
-import "./doctor.check-hooks.mjs";
-import "./doctor.check-pnpm.mjs";
-
 import { dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 

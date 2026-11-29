@@ -51,13 +51,6 @@
 //   2  bad arguments, or a list or report that is unreadable or malformed:
 //      nothing was compared
 
-import "./diff-test-reds.validate-accepted-list.mjs";
-import "node:fs";
-import "node:path";
-import "node:url";
-import "./diff-test-reds.validate-accepted-list.mjs";
-import "./diff-test-reds.diff-reds.mjs";
-
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
