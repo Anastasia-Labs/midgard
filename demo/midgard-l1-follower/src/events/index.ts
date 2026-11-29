@@ -23,7 +23,6 @@ export {
 export {
   type AdmittedEvent,
   eventDerivation,
-  ledgerOrderedRedeemers,
   openOrder,
   retirementEvidence,
   type RetirementReason,

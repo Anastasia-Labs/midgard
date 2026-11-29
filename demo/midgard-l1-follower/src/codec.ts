@@ -1,5 +1,3 @@
-import { blake2b } from "@noble/hashes/blake2.js";
-
 import type {
   Assets,
   OutRef,
@@ -8,11 +6,10 @@ import type {
   WithdrawalSummary,
 } from "./types.js";
 
-export const blake2b256 = (bytes: Uint8Array): Buffer =>
-  Buffer.from(blake2b(bytes, { dkLen: 32 }));
-
-export const blake2b224 = (bytes: Uint8Array): Buffer =>
-  Buffer.from(blake2b(bytes, { dkLen: 28 }));
+export {
+  computeHash28 as blake2b224,
+  computeHash32 as blake2b256,
+} from "@al-ft/midgard-core/codec/hash";
 
 export const OUT_REF_BYTES = 34;
 
@@ -125,6 +122,7 @@ const PURPOSE_ORDER: readonly RedeemerPurpose[] = [
   "proposing",
 ];
 
+/** Redeemers in ledger pointer order (purpose, then index). */
 export const sortRedeemers = (
   redeemers: readonly RedeemerSummary[],
 ): RedeemerSummary[] =>
