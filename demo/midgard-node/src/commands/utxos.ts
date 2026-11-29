@@ -153,23 +153,6 @@ export const encodeStoredUtxos = (
 ): readonly EncodedStoredUtxo[] => entries.map(encodeStoredUtxo);
 
 /**
- * Orders fetched ledger entries by the requested outref sequence, omitting
- * misses while preserving request order.
- */
-export const orderStoredUtxosByOutRef = (
-  requestedOutRefs: readonly Buffer[],
-  entries: readonly StoredUtxoRecord[],
-): readonly StoredUtxoRecord[] => {
-  const byOutRef = new Map(
-    entries.map((entry) => [entry.outref.toString("hex"), entry] as const),
-  );
-  return requestedOutRefs.flatMap((outRef) => {
-    const entry = byOutRef.get(outRef.toString("hex"));
-    return entry === undefined ? [] : [entry];
-  });
-};
-
-/**
  * Reads, decodes, orders, and summarizes mempool-ledger UTxOs for an address.
  */
 export const utxosProgram = (

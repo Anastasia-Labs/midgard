@@ -29,7 +29,6 @@ export {
   type PreparedL2TerminalDrain,
   type PreparedL2Transfer,
   ResumableNativeTransferSubmitError,
-  selectTransferInputs,
   type SubmitL2TransferConfig,
   type SubmitL2TransferResult,
 } from "./submit-l2-transfer.compare-assets-by-coverage.js";

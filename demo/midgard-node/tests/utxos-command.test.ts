@@ -11,7 +11,6 @@ import {
 import {
   decodeStoredUtxo,
   encodeStoredUtxo,
-  orderStoredUtxosByOutRef,
   parseTxOutRefsRequest,
   requireByOutRefsSelector,
   sumAssets,
@@ -112,24 +111,6 @@ describe("utxos command helpers", () => {
       "POST /utxos requires the `?by-outrefs` query selector.",
     );
     expect(() => requireByOutRefsSelector({ "by-outrefs": "" })).not.toThrow();
-  });
-
-  it("orders stored UTxOs by the requested outref list", () => {
-    const first = txOutRefCbor("55", 0n);
-    const second = txOutRefCbor("66", 1n);
-
-    const ordered = orderStoredUtxosByOutRef(
-      [second, first],
-      [
-        { outref: first, output: Buffer.from("aa", "hex") },
-        { outref: second, output: Buffer.from("bb", "hex") },
-      ],
-    );
-
-    expect(ordered).toStrictEqual([
-      { outref: second, output: Buffer.from("bb", "hex") },
-      { outref: first, output: Buffer.from("aa", "hex") },
-    ]);
   });
 
   it("sums assets across UTxOs", () => {

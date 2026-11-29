@@ -4,12 +4,6 @@ import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { EntryWithTimeStamp } from "../../database/utils/tx.js";
 import { slotAwareDueWorkFromSubmitTiming } from "../../transactions/submit-timing-due-work.js";
 
-export type SuccessfulCommitBatch = {
-  readonly txsToInsertImmutable: readonly EntryWithTimeStamp[];
-  readonly blockTxHashes: readonly Buffer[];
-  readonly clearMempoolTxHashes: readonly Buffer[];
-};
-
 export type CommitTxSourceTable = "mempool" | "processed_mempool" | "none";
 
 export type CommitTxCandidateSelection = {

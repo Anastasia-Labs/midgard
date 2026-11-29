@@ -19,12 +19,6 @@ export type MpfRootBuilderResponse =
       readonly rootHex: string;
       readonly phasRoot: string;
       readonly count: bigint;
-      readonly timings: {
-        readonly unpackMs: number;
-        readonly canonicalizeMs: number;
-        readonly trieFromListMs: number;
-        readonly domainCommitMs: number;
-      };
     }
   | { readonly id: number; readonly error: string };
 
@@ -65,7 +59,6 @@ parentPort.on("message", (request: MpfRootBuilderRequest) => {
   void Effect.runPromise(
     Effect.gen(function* () {
       const { mpf, forestry } = yield* Effect.promise(() => rootRuntime);
-      const unpackStartedAt = performance.now();
       const keyArena = Buffer.from(request.keys);
       const valueArena = Buffer.from(request.values);
       const offsets = new Uint32Array(request.offsets);
@@ -80,14 +73,10 @@ parentPort.on("message", (request: MpfRootBuilderRequest) => {
           value: valueArena.subarray(valueOffset, valueOffset + valueLength),
         };
       });
-      const unpackMs = performance.now() - unpackStartedAt;
-      const canonicalizeStartedAt = performance.now();
       const canonical = yield* mpf.canonicalizeKeyValuePhasEntries(
         entries.map(({ key }) => key),
         entries.map(({ value }) => value),
       );
-      const canonicalizeMs = performance.now() - canonicalizeStartedAt;
-      const trieStartedAt = performance.now();
       const phasRoot =
         canonical.length === 0
           ? SDK.EMPTY_MERKLE_TREE_ROOT
@@ -97,8 +86,6 @@ parentPort.on("message", (request: MpfRootBuilderRequest) => {
                 catch: (cause) => mpf.MpfError.phasRoot(cause),
               })).hash,
             ).toString("hex");
-      const trieFromListMs = performance.now() - trieStartedAt;
-      const domainCommitStartedAt = performance.now();
       const rootHex = request.counted
         ? yield* SDK.commitCountedRootProgram({
             domain: request.domain,
@@ -106,18 +93,7 @@ parentPort.on("message", (request: MpfRootBuilderRequest) => {
             count: BigInt(canonical.length),
           })
         : phasRoot;
-      const domainCommitMs = performance.now() - domainCommitStartedAt;
-      return {
-        rootHex,
-        phasRoot,
-        count: BigInt(canonical.length),
-        timings: {
-          unpackMs,
-          canonicalizeMs,
-          trieFromListMs,
-          domainCommitMs,
-        },
-      };
+      return { rootHex, phasRoot, count: BigInt(canonical.length) };
     }),
   ).then(
     (result) =>

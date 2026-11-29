@@ -20,12 +20,6 @@ export type MpfRootWorkerResult = {
   readonly rootHex: string;
   readonly phasRoot: string;
   readonly count: bigint;
-  readonly timings: {
-    readonly unpackMs: number;
-    readonly canonicalizeMs: number;
-    readonly trieFromListMs: number;
-    readonly domainCommitMs: number;
-  };
 };
 
 class RootWorkerPool {

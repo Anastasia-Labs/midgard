@@ -21,8 +21,6 @@
  * DB-adapter record contract).
  */
 
-import { isAbsolute, resolve } from "node:path";
-
 export type ExactArtifactRecord = Readonly<Record<string, unknown>>;
 
 const describeKeys = (keys: readonly string[]): string =>
@@ -322,17 +320,6 @@ export const boundedNonEmptyString = (
     throw new Error(`${label} must be a bounded nonempty string`);
   }
   return value;
-};
-
-export const canonicalAbsolutePath = (
-  value: unknown,
-  label: string,
-): string => {
-  const path = boundedNonEmptyString(value, label);
-  if (!isAbsolute(path) || resolve(path) !== path) {
-    throw new Error(`${label} must be a canonical absolute path`);
-  }
-  return path;
 };
 
 export const positiveSafeInteger = (value: unknown, label: string): number => {

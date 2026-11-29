@@ -23,7 +23,6 @@ export {
 export {
   clear,
   markFinalizedByEventIds,
-  restoreCorrectedClassification,
   retrievePendingLedgerOutRefHexes,
   toLedgerOutRef,
   toRootKeyValue,

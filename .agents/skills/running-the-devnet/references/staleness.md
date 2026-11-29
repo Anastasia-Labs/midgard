@@ -86,7 +86,8 @@ rebuild of the TypeScript workspace (deployments README).
   under test until you redeploy. With derived contracts, a changed validator
   gives new script hashes with nothing deployed at them, and no finalized
   manifest: startup fails under `deployment_manifest_missing`, since the node
-  never deploys (`listen-startup.ts`). `[review]`
+  never deploys (`listen-startup.ensure-protocol-initialized-on-startup.ts`).
+  `[review]`
 
 ## Database schema
 
