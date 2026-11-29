@@ -5,17 +5,6 @@
  * recorder that checks every complete signed measurement.
  */
 
-import "./emulator/harness.js";
-import "./emulator/measurement.js";
-import "./emulator/native-tx.js";
-import "./emulator/reference-scripts.js";
-import "./emulator/registered-chain.js";
-import "./emulator/removal-deployment.js";
-import "./submit-init-emulator-fixtures.js";
-import "./submit-init-emulator-shared.js";
-import "./output-reference-script-decoding-emulator.commit-accepted-block.js";
-import "./output-reference-script-decoding-emulator.commit-forced-block.js";
-import "./output-reference-script-decoding-emulator.make-output-reference-stages.js";
 export {
   type AcceptedSubject,
   commitAcceptedBlock,

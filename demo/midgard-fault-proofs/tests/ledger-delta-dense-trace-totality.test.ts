@@ -1,7 +1,3 @@
-import "./ledger-delta-dense-trace-totality.native-material.js";
-import "./ledger-delta-dense-trace-totality.build-payload-fixture.js";
-import "./ledger-delta-dense-trace-totality.probes.js";
-
 import * as SDK from "@al-ft/midgard-sdk";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";

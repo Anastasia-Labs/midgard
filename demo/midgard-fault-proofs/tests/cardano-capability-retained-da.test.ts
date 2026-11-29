@@ -1,6 +1,3 @@
-import "./helpers/cardano-capability-retained-da.js";
-import "./cardano-capability-retained-da.reconstruct-authenticated-canonical-transaction-from-field-chunks.js";
-
 import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardTxOutput,

@@ -1,22 +1,3 @@
-import "./support/emulator/blueprints.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/native-tx.js";
-import "./support/emulator/reference-scripts.js";
-import "./support/emulator/registered-chain.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/lifecycle-coverage.js";
-import "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
-import "./support/submit-init/transaction-material.js";
-import "./support/submit-init/successor.js";
-import "./support/submit-init/removal.js";
-import "./support/emulator/header-fixtures.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./spend-input-signer-missing-lifecycle.registered-contracts.js";
-import "./spend-input-signer-missing-lifecycle.commit-forced-block.js";
-import "./spend-input-signer-missing-lifecycle.family-driver.js";
-import "./spend-input-signer-missing-lifecycle.submit-scan-with-foreign-certificate.js";
-
 import { sign } from "node:crypto";
 
 import {

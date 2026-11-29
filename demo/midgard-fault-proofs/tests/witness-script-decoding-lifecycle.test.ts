@@ -1,23 +1,3 @@
-import "./support/emulator/blueprints.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/expect-onchain-refusal.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/registered-chain.js";
-import "./support/lifecycle-coverage.js";
-import "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
-import "./support/native-script-decoding-emulator.build-decoding-ledger-fixture.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./support/emulator/setup-tx.submit-setup-tx.js";
-import "./support/witness-script-decoding-raw.over-bound-field-carriage-plan.js";
-import "./support/witness-script-decoding-raw.submit-witness-script-decoding-step03-raw.js";
-import "./support/witness-script-decoding-raw.submit-witness-script-decoding-step02-raw.js";
-import "./witness-script-decoding-lifecycle.authentication-seams.js";
-import "./witness-script-decoding-lifecycle.make-harness.js";
-import "./witness-script-decoding-lifecycle.scan-honest-accepted-to-close.js";
-
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 

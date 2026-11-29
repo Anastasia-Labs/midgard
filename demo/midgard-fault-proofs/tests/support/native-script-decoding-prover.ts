@@ -25,10 +25,6 @@
  *   `buildLinearFaultCancel`).
  */
 
-import "./native-script-decoding-prover.locate-native-script-decoding-thread.js";
-import "./native-script-decoding-prover.remaining-tx-count.js";
-import "./native-script-decoding-prover.run-native-script-decoding-prover.js";
-import "./native-script-decoding-prover.prove-native-script-decoding-fault.js";
 export {
   locateNativeScriptDecodingThread,
   NATIVE_SCRIPT_DECODING_PROVER_POLICY_DEFAULTS,

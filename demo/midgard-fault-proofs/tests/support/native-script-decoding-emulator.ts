@@ -29,12 +29,6 @@
  * and one Verdict cover the whole machine route.
  */
 
-import "./native-script-decoding-prover.js";
-import "./submit-init-emulator-shared.js";
-import "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
-import "./native-script-decoding-emulator.build-decoding-block-fixture.js";
-import "./native-script-decoding-emulator.setup-decoding-scenario.js";
-import "./native-script-decoding-emulator.submit-raw-decoding-step.js";
 export { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 export {
   buildDecodingLedgerFixture,

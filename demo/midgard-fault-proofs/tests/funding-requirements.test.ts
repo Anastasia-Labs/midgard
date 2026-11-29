@@ -1,5 +1,3 @@
-import "./funding-requirements.input.js";
-
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 

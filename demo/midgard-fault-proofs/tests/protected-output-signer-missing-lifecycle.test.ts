@@ -1,20 +1,3 @@
-import "./protected-output-signer-missing-isolated-evaluator.js";
-import "./support/emulator/expect-onchain-refusal.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/native-tx.js";
-import "./support/emulator/reference-scripts.js";
-import "./support/emulator/registered-chain.js";
-import "./support/emulator/removal-deployment.js";
-import "./support/emulator/signer-witness-scan-raw-turn.js";
-import "./support/lifecycle-coverage.js";
-import "./support/native-script-decoding-emulator.js";
-import "./support/submit-init-emulator-fixtures.js";
-import "./support/submit-init-emulator-shared.js";
-import "./protected-output-signer-missing-lifecycle.registered-contracts.js";
-import "./protected-output-signer-missing-lifecycle.make-scenario.js";
-import "./protected-output-signer-missing-lifecycle.with-swapped-certificate-slot.js";
-
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   computeMidgardNativeTxId,

@@ -5,9 +5,6 @@
  * validator and is refused there, never by a builder.
  */
 
-import "./emulator/native-tx.js";
-import "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step01-forced-raw.js";
-import "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step02-raw.js";
 export {
   buildAcceptedObserverInclusions,
   buildForcedObserverLeaf,

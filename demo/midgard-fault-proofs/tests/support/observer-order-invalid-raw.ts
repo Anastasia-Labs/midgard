@@ -7,11 +7,6 @@
  * and never by a builder.
  */
 
-import "./emulator/native-tx.js";
-import "./observer-order-invalid-raw.resolve-observer-opening.js";
-import "./observer-order-invalid-raw.submit-observer-order-invalid-step02-raw.js";
-import "./observer-order-invalid-raw.submit-observer-order-invalid-step03-raw.js";
-import "./observer-order-invalid-raw.mutate-compact-source.js";
 export { mutateCompactSource } from "./observer-order-invalid-raw.mutate-compact-source.js";
 export {
   ascendingObservers,

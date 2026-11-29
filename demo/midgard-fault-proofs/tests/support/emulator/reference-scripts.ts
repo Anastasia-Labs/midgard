@@ -1,8 +1,3 @@
-import "./blueprints.js";
-import "./measurement.js";
-import "./reference-scripts.publish-authenticated-validation-dispute-control.js";
-import "./reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import "./reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 export {
   findStateQueueYieldReferenceScript,
   type MinAdaYieldReferenceScripts,

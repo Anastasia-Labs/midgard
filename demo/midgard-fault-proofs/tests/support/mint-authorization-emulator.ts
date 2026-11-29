@@ -17,18 +17,6 @@
  * re-envelopes — so a door's carriage tier is only ever selected by the
  * preimage's own length, never forced.
  */
-import "./emulator/emulator-context.js";
-import "./emulator/reference-scripts.js";
-import "./emulator/expect-onchain-refusal.js";
-import "./native-script-decoding-emulator.build-decoding-block-fixture.js";
-import "./native-script-decoding-emulator.build-decoding-ledger-fixture.js";
-import "./emulator/blueprints.js";
-import "./emulator/harness.js";
-import "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import "./emulator/setup-tx.submit-setup-tx.js";
-import "./mint-authorization-emulator.large-mint-item-cbors.js";
-import "./mint-authorization-emulator.build-mint-authorization-subject.js";
-import "./mint-authorization-emulator.submit-raw-mint-authorization-step02-tampered-mint.js";
 
 import { network } from "./emulator/blueprints.js";
 export { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";

@@ -1,7 +1,3 @@
-import "./emulator/header-fixtures.js";
-import "./raw-l1-terminal-fixture.output.js";
-import "./raw-l1-terminal-fixture.fixture.js";
-import "./raw-l1-terminal-fixture.roll-back-terminal-fixture.js";
 export { fixture } from "./raw-l1-terminal-fixture.fixture.js";
 export {
   DEPLOYMENT,

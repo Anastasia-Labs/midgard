@@ -1,6 +1,3 @@
-import "./header-fixtures.js";
-import "./removal-deployment.require-reference-script-auth-policy.js";
-import "./removal-deployment.build-removal-deployment-info.js";
 export { buildRemovalDeploymentInfo } from "./removal-deployment.build-removal-deployment-info.js";
 export {
   CANONICAL_DECODABILITY_REMOVAL_DEPLOYMENT_ENTRY,
