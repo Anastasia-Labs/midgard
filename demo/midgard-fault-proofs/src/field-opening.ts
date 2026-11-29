@@ -36,20 +36,6 @@
  * the door authenticates.
  */
 
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/codec/forced";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "./json-file.js";
-import "./runtime.js";
-import "./workflow/transaction-boundary.js";
-import "./field-opening.plan-fault-proof-field-opening.js";
-import "./field-opening.publish-fault-proof-field-carriage.js";
-import "./field-opening.certify-fault-proof-field-carriage.js";
-import "./field-opening.own-field-carriage.js";
 export {
   certifyFaultProofFieldCarriage,
   fieldPreimageCertificateAddress,

@@ -22,25 +22,4 @@
  * caller names only the ordinal, exactly like the validator.
  */
 
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../field-opening.js";
-import "../runtime.js";
-import "../spend-input-witness.js";
-import "../step-support.js";
-import "../tx-layout.js";
-import "../witness-reference-scripts.js";
-import "../workflow/raw-datum-preimage.js";
-import "../workflow/structured-data-preimage.js";
-import "../workflow/transaction-boundary.js";
-import "./evidence.js";
-import "./mint-scan.js";
-import "./submit-common.js";
-import "./submit-mint-authorization-step-02.submit-mint-authorization-step02-result.js";
-import "./submit-mint-authorization-step-02.submit-mint-authorization-step02.js";
 export { buildMintAuthorizationStep02 } from "./submit-mint-authorization-step-02.submit-mint-authorization-step02.js";

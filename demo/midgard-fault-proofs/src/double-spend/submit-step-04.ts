@@ -7,17 +7,4 @@
  * carries `verified_tx2_id`, the §2.5 anchor.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../field-opening.js";
-import "../runtime.js";
-import "../spend-input-witness.js";
-import "../step-support.js";
-import "../tx-layout.js";
-import "../witness-reference-scripts.js";
-import "../workflow/transaction-boundary.js";
-import "./submit-step-04.make-step04-spend-redeemer.js";
-import "./submit-step-04.submit-step04.js";
 export { buildStep04 } from "./submit-step-04.submit-step04.js";

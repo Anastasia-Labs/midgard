@@ -1,5 +1,3 @@
-import "./runtime.fraud-proof-deployment-entries-by-category.js";
-
 import {
   type DaHashPreimageFaultProofContracts,
   type InputNoIdxFaultProofContracts,

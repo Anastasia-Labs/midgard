@@ -22,21 +22,6 @@
  * burning a submission on-chain.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "./field-opening.js";
-import "./json-file.js";
-import "./runtime.js";
-import "./step-support.js";
-import "./submit-invalid-signature-step-01.js";
-import "./tx-layout.js";
-import "./witness-reference-scripts.js";
-import "./workflow/transaction-boundary.js";
-import "./submit-invalid-signature-step-02.make-invalid-signature-step02-spend-redeemer.js";
-import "./submit-invalid-signature-step-02.submit-invalid-signature-step02.js";
-import "./submit-invalid-signature-step-02.submit-invalid-signature-step02-from-files.js";
 export {
   parseSubmitInvalidSignatureAddrTxWitsPreimage,
   type SubmitInvalidSignatureStep02CliConfig,

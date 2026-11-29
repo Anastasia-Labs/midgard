@@ -17,22 +17,6 @@
  * finalized off-chain either.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "./field-opening.js";
-import "./json-file.js";
-import "./prepare-input-no-idx.js";
-import "./runtime.js";
-import "./spend-input-witness.js";
-import "./step-support.js";
-import "./tx-layout.js";
-import "./witness-reference-scripts.js";
-import "./workflow/transaction-boundary.js";
-import "./submit-input-no-idx-step-04.make-input-no-idx-step04-spend-redeemer.js";
-import "./submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
-import "./submit-input-no-idx-step-04.submit-input-no-idx-step04-from-files.js";
 export {
   parseSubmitInputNoIdxOutputsPreimage,
   type SubmitInputNoIdxOutputsPreimage,

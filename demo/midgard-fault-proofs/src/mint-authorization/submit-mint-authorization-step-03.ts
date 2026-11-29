@@ -21,24 +21,5 @@
  * paid for.
  */
 
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../field-opening.js";
-import "../runtime.js";
-import "../spend-input-witness.js";
-import "../step-support.js";
-import "../tx-layout.js";
-import "../witness-reference-scripts.js";
-import "../workflow/raw-datum-preimage-prerequisite.js";
-import "../workflow/transaction-boundary.js";
-import "./evaluate.js";
-import "./submit-common.js";
-import "./submit-mint-authorization-step-03.submit-prepared-step03.js";
-import "./submit-mint-authorization-step-03.submit-mint-authorization-step03-witness-absence.js";
-import "./submit-mint-authorization-step-03.submit-mint-authorization-step03-evaluate-unsatisfied.js";
 export { buildMintAuthorizationStep03EvaluateUnsatisfied } from "./submit-mint-authorization-step-03.submit-mint-authorization-step03-evaluate-unsatisfied.js";
 export { buildMintAuthorizationStep03WitnessAbsence } from "./submit-mint-authorization-step-03.submit-mint-authorization-step03-witness-absence.js";

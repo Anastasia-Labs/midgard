@@ -450,10 +450,6 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-fault-proofs/src/remove-unattested-block.ts": {
-      "reason": "Evaluation-order preamble: midgard-fault-proofs/src/remove-unattested-block.submit-unattested-timeout-correction.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-fault-proofs/src/validation-trace-dispute/claim-material.ts": {
       "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-claim-build-held.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts stub openValidationTraceV1 on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]

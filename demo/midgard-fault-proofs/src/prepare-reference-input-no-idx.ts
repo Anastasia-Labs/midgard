@@ -16,21 +16,6 @@
  * these artifacts.
  */
 
-import "node:fs/promises";
-import "node:path";
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "effect";
-import "./evidence/index.js";
-import "./json-file.js";
-import "./ne-proofs.js";
-import "./prepare-double-spend.js";
-import "./spend-input-witness.js";
-import "./step-support.js";
-import "./prepare-reference-input-no-idx.decode-tx.js";
-import "./prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-transactions.js";
-import "./prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-node.js";
 export {
   detectReferenceInputNoIdxViolationsFromTransactions,
   type PreparedReferenceInputNoIdxOutput,

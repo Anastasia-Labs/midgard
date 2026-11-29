@@ -12,16 +12,4 @@
  * {@link planFaultProofFieldOpening} that ties the bytes to the slot.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "./field-opening.js";
-import "./runtime.js";
-import "./step-support.js";
-import "./tx-layout.js";
-import "./witness-reference-scripts.js";
-import "./workflow/transaction-boundary.js";
-import "./submit-zero-input-step-02.make-zero-input-step02-spend-redeemer.js";
-import "./submit-zero-input-step-02.submit-zero-input-step02-v1.js";
 export { buildZeroInputStep02V1 } from "./submit-zero-input-step-02.submit-zero-input-step02-v1.js";
