@@ -1,4 +1,3 @@
-use aiken/builtin
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/math

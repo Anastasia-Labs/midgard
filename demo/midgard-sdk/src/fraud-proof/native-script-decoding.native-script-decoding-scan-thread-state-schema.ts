@@ -26,7 +26,7 @@ import { NativeScriptFrameSchema } from "./validation-auxiliary-witness.js";
 export const NATIVE_SCRIPT_DECODING_VIOLATION_ID =
   "native-script-decoding" as const;
 
-// ## Engine constants (twin of `engine.ak:54-99`), as `Data` integers
+// ## Engine constants (twin of `engine.ak:49-91`), as `Data` integers
 
 export const NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE = 0n;
 
@@ -52,7 +52,7 @@ export const NATIVE_SCRIPT_DECODING_CLASS_PENDING = -1n;
 /** Sentinel for the descriptor fields before the bind step froze them. */
 export const NATIVE_SCRIPT_DECODING_LANGUAGE_UNBOUND = -2n;
 
-// ## Thread states (twin of `engine.ak:111-152`)
+// ## Thread states (twin of `engine.ak:102-147`)
 
 /** Step-02's input state (step-01's output): the bound verdict subject. */
 export const NativeScriptDecodingBindStateSchema = Data.Enum([

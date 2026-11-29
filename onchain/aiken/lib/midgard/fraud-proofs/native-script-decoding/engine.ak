@@ -37,19 +37,14 @@ use midgard/bounded_item_v1
 use midgard/fraud_proofs/native_tx/codec.{
   encode_definite_array_header, encode_definite_bytes,
 }
-use midgard/fraud_proofs/native_tx/compact.{
-  verify_forced_tx_proof_source_v1, verify_native_tx_proof_source_v1,
-}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/ledger_output_commitment_v1.{LedgerOutputCommitmentV1}
-use midgard/ledger_state
 use midgard/native_script_scan_v1.{
   NativeScriptFrameV1, NativeScriptStructureAdvanced,
   NativeScriptStructureControlV1, NativeScriptStructureDepthLimit,
   NativeScriptStructureInvalid, NativeScriptStructureNodeLimit,
 }
-use midgard/rejection_reason_v1.{ForcedTxInvalid, ForcedTxValid}
-use midgard/transition_trace
+use midgard/rejection_reason_v1
 
 // ## Constants
 

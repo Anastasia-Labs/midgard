@@ -39,7 +39,7 @@ use midgard/fraud_proofs/field_opening_v1.{
 }
 use midgard/fraud_proofs/mint_authorization/engine
 use midgard/fraud_proofs/mint_authorization/step_04.{
-  AdvanceComplete, Args, Datum, ResolveNext, SpendRedeemer, State,
+  AdvanceComplete, Datum, ResolveNext, SpendRedeemer, State,
 }
 use midgard/fraud_proofs/mint_authorization/step_05
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture

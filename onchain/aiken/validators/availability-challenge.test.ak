@@ -15,10 +15,9 @@ use cardano/transaction.{
 use env
 use midgard/availability_challenge as availability
 use midgard/availability_challenge_yield as yielding
-use midgard/da_attestation_types as da_attestation
 use midgard/da_bond_pool as pool
 use midgard/hub_oracle as hub
-use midgard/ledger_state.{ConfirmedState, HeaderV1, protocol_version_v1}
+use midgard/ledger_state.{HeaderV1, protocol_version_v1}
 use midgard/state_queue
 use midgard/validation_merkle_v1
 

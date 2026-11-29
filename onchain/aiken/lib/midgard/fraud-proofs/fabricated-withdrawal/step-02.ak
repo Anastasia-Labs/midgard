@@ -6,7 +6,6 @@ use cardano/address
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{InlineDatum, Input, NoDatum, Output, Transaction}
 use midgard/common/types.{PosixTime}
-use midgard/common/utils
 use midgard/computation_thread as ct
 use midgard/event_history/order_facts
 use midgard/event_history/proof_evidence

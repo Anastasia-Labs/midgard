@@ -49,7 +49,6 @@ use midgard/rejection_reason_v1
 use midgard/transition_trace
 use midgard/user_events
 use midgard/user_events/tx_order_v1 as tx_order
-use midgard/user_events/withdrawal
 
 // ## Local fixtures
 

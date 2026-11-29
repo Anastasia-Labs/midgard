@@ -25,10 +25,9 @@ use env
 use midgard/common/utils
 use midgard/computation_thread as ct
 use midgard/forced_submission_fixture as forced_fixture
-use midgard/fraud_proof_catalogue
 use midgard/fraud_proofs/common.{cancel, continue}
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
-use midgard/fraud_proofs/native_tx/compact.{verify_native_tx_proof_source_v1} as native_compact
+use midgard/fraud_proofs/native_tx/compact as native_compact
 use midgard/fraud_proofs/native_tx/transaction as native_transaction
 use midgard/fraud_proofs/native_tx/types as native_types
 use midgard/fraud_proofs/network_id/forced_scan.{

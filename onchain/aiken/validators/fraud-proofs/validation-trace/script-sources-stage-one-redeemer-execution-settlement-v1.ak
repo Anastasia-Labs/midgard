@@ -1,5 +1,4 @@
 use aiken/crypto.{ScriptHash}
-use aiken/primitive/bytearray
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct

@@ -1,4 +1,3 @@
-use aiken/crypto.{VerificationKeyHash}
 use cardano/address.{Address, Credential}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Transaction}

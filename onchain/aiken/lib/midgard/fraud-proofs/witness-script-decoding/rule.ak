@@ -5,9 +5,7 @@ use aiken/crypto.{blake2b_256}
 use aiken/primitive/bytearray
 use midgard/bounded_item_v1
 use midgard/fraud_proofs/native_script_decoding/engine as scan_engine
-use midgard/fraud_proofs/native_tx/codec.{
-  encode_definite_array_header, encode_definite_bytes,
-}
+use midgard/fraud_proofs/native_tx/codec.{encode_definite_bytes}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/native_script_scan_v1
 use midgard/rejection_reason_v1.{

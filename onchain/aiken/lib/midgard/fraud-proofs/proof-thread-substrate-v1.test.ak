@@ -5,7 +5,6 @@ use aiken/cbor
 use aiken/merkle_patricia_forestry as mpf
 use aiken/primitive/bytearray
 use cardano/transaction
-use midgard/forced_submission_fixture as forced_fixture
 use midgard/fraud_proofs/input_existence_fixture_v1 as carriage_fixture
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
 use midgard/fraud_proofs/native_script_decoding/thread_fixture_v1 as tf

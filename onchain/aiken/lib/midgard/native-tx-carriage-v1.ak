@@ -86,7 +86,7 @@ use aiken/primitive/bytearray
 use cardano/transaction.{InlineDatum, Input}
 use midgard/fraud_proofs/native_tx/compact.{
   decode_native_tx_witness_set_compact, validation_source_kind_v1,
-  verify_native_tx_compact_cbor_v1, verify_tx_compact_cbor_v1,
+  verify_tx_compact_cbor_v1,
 }
 use midgard/fraud_proofs/native_tx/types.{
   NativeTxBodyCompact, NativeTxWitnessSetCompact, TxCompactView,

@@ -51,8 +51,6 @@ use midgard/fraud_proofs/native_tx/types.{
   MidgardAddressWitness, MidgardTransaction, MidgardTransactionBody,
   MidgardTransactionWitnessSet, MidgardTxInput,
 }
-use midgard/fraud_proofs/no_input/step_02 as no_input_step_02
-use midgard/fraud_proofs/no_input/step_03 as no_input_step_03
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/ledger_state
 use midgard/native_tx_field_access_v1.{

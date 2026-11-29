@@ -1,6 +1,5 @@
 //// Canonical Phase-A `ScriptIntegrityHashMissing` predicate.
 
-use aiken/collection/list
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/native_tx/components.{
   decode_midgard_versioned_script_at,

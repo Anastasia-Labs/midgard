@@ -18,9 +18,7 @@ use midgard/fraud_proofs/counted_membership_carriage_v1.{
 use midgard/fraud_proofs/native_tx/codec.{
   encode_definite_array_header, encode_definite_bytes,
 }
-use midgard/fraud_proofs/native_tx/compact.{
-  verify_forced_tx_proof_source_v1, verify_native_tx_proof_source_v1,
-}
+use midgard/fraud_proofs/native_tx/compact.{verify_forced_tx_proof_source_v1}
 use midgard/fraud_proofs/native_tx/types.{
   VerifiedTxSourceView, native_tx_version_v1,
 }

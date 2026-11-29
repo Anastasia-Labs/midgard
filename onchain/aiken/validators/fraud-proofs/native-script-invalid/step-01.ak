@@ -9,9 +9,7 @@ use midgard/fraud_proofs/native_script_invalid/step_01.{
   AcceptedSource, Args, Datum, ForcedSource, SpendRedeemer,
 }
 use midgard/fraud_proofs/native_script_invalid/step_02
-use midgard/fraud_proofs/native_tx/compact.{
-  verify_forced_tx_compact_cbor_v1, verify_native_tx_compact_cbor_v1,
-}
+use midgard/fraud_proofs/native_tx/compact.{verify_forced_tx_compact_cbor_v1}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/rejection_reason_v1.{WitnessNativeScriptFalse}
 

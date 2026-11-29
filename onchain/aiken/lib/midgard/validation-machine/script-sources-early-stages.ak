@@ -36,7 +36,7 @@ use midgard/validation_machine/witness.{
   empty_observer_purpose_scan_control, empty_receive_purpose_scan_control,
   empty_resolution_schedule_hash, empty_script_discovery_control,
   encode_inline_source_hash_control_v1, exact_script_sources_control,
-  inline_source_hash_control_from_cbor, script_sources_control_from_witness,
+  inline_source_hash_control_from_cbor,
   script_sources_stage_zero_control_from_witness,
 }
 use midgard/validation_machine_field_door_v1 as field_door

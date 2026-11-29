@@ -39,9 +39,9 @@ use midgard/fraud_proofs/native_tx/preimages.{encode_mint_policy_item}
 use midgard/fraud_proofs/native_tx/types.{
   MidgardAddress, MidgardAddressWitness, MidgardExecutionUnits,
   MidgardRedeemerWitness, MidgardTxInput, MidgardTxOutput, MidgardValue,
-  MidgardVersionedScript, NativeTxBodyCompact, NativeTxCompact,
-  NativeTxWitnessSetCompact, PlutusV3Script, PubKeyCredential, SpendRedeemer,
-  TxCompactView, VerifiedTxSourceView, native_tx_version_v1,
+  MidgardVersionedScript, NativeTxBodyCompact, NativeTxWitnessSetCompact,
+  PlutusV3Script, PubKeyCredential, SpendRedeemer, TxCompactView,
+  VerifiedTxSourceView, native_tx_version_v1,
 }
 use midgard/native_tx_field_access_v1.{
   Certified, Chunked, FieldCarriageV1, FieldPreimageCertificateV1, FieldViewV1,
