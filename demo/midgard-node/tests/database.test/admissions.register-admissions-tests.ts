@@ -79,7 +79,6 @@ import { openFollowerWriteGateAt } from "../helpers/follower-write-gate.js";
 import { attachTestL1Access } from "../helpers/l1-tip.js";
 import { admitTx, claimTxBatch } from "../helpers/tx-admissions.js";
 import { testingInlineCekVerdicts } from "../helpers/validation-pool-cek.js";
-import { databaseTestDirectory } from "./admissions.database-test-directory.js";
 import {
   databaseFixtureBytes,
   databaseOutputReferenceId,
@@ -88,6 +87,7 @@ import {
 import {
   bundleChildProcessHelper,
   databaseChildProcessEnv,
+  databaseTestDirectory,
   isolatedDb,
 } from "./fixtures.environment.js";
 import { makeDepositEntry } from "./fixtures.events.js";

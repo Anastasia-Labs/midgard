@@ -290,16 +290,3 @@ export const commitTransaction = (
   );
   return transactionWithScriptData(body, witnessSet);
 };
-
-export const closeAll = async (
-  actions: readonly (() => void | Promise<void>)[],
-) => {
-  const results = await Promise.allSettled(
-    actions.map((action) => Promise.resolve().then(action)),
-  );
-  const errors = results.flatMap((result) =>
-    result.status === "rejected" ? [result.reason] : [],
-  );
-  if (errors.length > 0)
-    throw new AggregateError(errors, "Synthetic SQ fixture cleanup failed");
-};
