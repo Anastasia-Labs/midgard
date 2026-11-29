@@ -32,7 +32,6 @@ import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
 } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
-import { measureDaPayloadPrefixes } from "./submission.measure-da-prefixes.js";
 
 const daEntry = (key: Buffer, value: Buffer): SDK.DaPayloadEntry => [
   key.toString("hex"),
@@ -223,11 +222,9 @@ export const assertPreSubmitDaPayloadSize = ({
  */
 export const measureCommitDaPayloadUpperBound = ({
   rejectedTxIds,
-  identityContext = Buffer.alloc(0),
   ...content
 }: DaPayloadBlockContent & {
   readonly rejectedTxIds: readonly Buffer[];
-  readonly identityContext?: Buffer;
 }): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
   Effect.gen(function* () {
     const payload = yield* commitDaPayloadForSizing({
@@ -235,14 +232,27 @@ export const measureCommitDaPayloadUpperBound = ({
       headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
       header: DA_PAYLOAD_UPPER_BOUND_HEADER,
     });
-    return yield* Effect.try(() =>
-      measureDaPayloadPrefixes({
-        payload,
-        content,
-        identityContext,
-        rejectedTxIds,
+    const body = payload.block_body;
+    const n = content.processedMempoolTxs.length;
+    const f = body.forced_transactions.length;
+    const events = body.withdrawals.length + f + n + body.deposits.length;
+    const counts = {
+      withdrawalCount: BigInt(body.withdrawals.length),
+      forcedTransactionCount: BigInt(f),
+      l2TransactionCount: BigInt(n),
+      depositCount: BigInt(body.deposits.length),
+      totalEventCount: BigInt(events),
+      transitionStepCount: BigInt(events),
+      validationTraceCount: BigInt(f + n),
+    };
+    return {
+      innerBytesUpperBound: SDK.daPayloadEncodedSize({
+        ...payload,
+        block_body: { ...body, header: { ...body.header, ...counts }, counts },
       }),
-    );
+      acceptedTxCount: n,
+      rejectedTxIds,
+    };
   }).pipe(
     Effect.catchAll((cause) =>
       Effect.as(

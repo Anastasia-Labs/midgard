@@ -61,7 +61,6 @@
     "tests/commit-da-frame-readiness.test.ts": 5.9,
     "tests/commit-da-frame-step-down-worker.test.ts": 9,
     "tests/commit-da-oversize-eviction.test.ts": 7,
-    "tests/commit-da-prefix-sizing.test.ts": 5.3,
     "tests/commit-end-time.test.ts": 1.4,
     "tests/commit-forced-reference-material-80.test.ts": 6.2,
     "tests/commit-gate-mutation-lease-emulator.test.ts": 13.8,

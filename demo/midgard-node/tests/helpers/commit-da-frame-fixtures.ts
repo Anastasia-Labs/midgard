@@ -270,36 +270,3 @@ export const REFUSAL =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";
 
 export const MODES = ["identity", "zstd"] as const;
-
-/** Explicit synthetic vectors for planner/state-write composition tests. */
-export const syntheticCommitPrefixMeasurement = (
-  acceptedIds: readonly (Buffer | string)[],
-  prefixBytes: readonly number[],
-  hasMandatoryWork = false,
-) => {
-  const acceptedTxIds = acceptedIds.map((id) =>
-    typeof id === "string" ? Buffer.from(id, "hex") : id,
-  );
-  return {
-    acceptedTxCount: acceptedTxIds.length,
-    acceptedTxIds,
-    rejectedTxIds: [],
-    hasMandatoryWork,
-    innerBytesUpperBound: prefixBytes[acceptedTxIds.length]!,
-    prefixes: prefixBytes
-      .slice(0, acceptedTxIds.length + 1)
-      .map((innerBytesUpperBound, index) => ({
-        innerBytesUpperBound,
-        materialDigest: index.toString(16).padStart(64, "0"),
-      })),
-  };
-};
-
-export const syntheticStepDownStateWriteMeasurement = (
-  accepted: readonly string[],
-) =>
-  syntheticCommitPrefixMeasurement(
-    accepted,
-    [1_000, 30_000, 50_000, 110_000, 150_000],
-    true,
-  );
