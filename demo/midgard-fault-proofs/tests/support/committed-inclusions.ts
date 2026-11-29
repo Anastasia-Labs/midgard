@@ -26,29 +26,32 @@ export const committedInclusions = async (nativeTxs: readonly NativeTx[]) => {
   const store = new Store(undefined);
   await store.ready();
   const trie = new Trie(store);
-  const ids = nativeTxs.map((nativeTx) =>
-    computeMidgardNativeTxId(nativeTx).toString("hex"),
-  );
-  for (const [index, nativeTx] of nativeTxs.entries()) {
-    await trie.insert(
-      Buffer.from(ids[index]!, "hex"),
-      Buffer.from(l2TransactionSourceCbor(nativeTx), "hex"),
-    );
+  const entries = nativeTxs.map((nativeTx) => {
+    const nativeTxId = computeMidgardNativeTxId(nativeTx).toString("hex");
+    return {
+      nativeTx,
+      nativeTxId,
+      key: Buffer.from(nativeTxId, "hex"),
+      sourceCbor: l2TransactionSourceCbor(nativeTx),
+    };
+  });
+  for (const { key, sourceCbor } of entries) {
+    await trie.insert(key, Buffer.from(sourceCbor, "hex"));
   }
   const transactionsRoot = Buffer.from(trie.hash).toString("hex");
   const inclusions = [];
-  for (const [index, nativeTx] of nativeTxs.entries()) {
-    const proof = await trie.prove(Buffer.from(ids[index]!, "hex"));
+  for (const { nativeTx, nativeTxId, key, sourceCbor } of entries) {
+    const proofCbor = (await trie.prove(key)).toCBOR().toString("hex");
     inclusions.push({
-      nativeTxId: ids[index]!,
+      nativeTxId,
       nativeTx: nativeTxFromCoreCompact(nativeTx.compact),
       nativeTxCompactCbor: encodeMidgardNativeTxCompact(
         nativeTx.compact,
       ).toString("hex"),
-      l2TransactionSourceCbor: l2TransactionSourceCbor(nativeTx),
+      l2TransactionSourceCbor: sourceCbor,
       transactionsPhasRoot: transactionsRoot,
-      txMembershipProof: Data.from(proof.toCBOR().toString("hex"), Proof),
-      txMembershipProofCbor: proof.toCBOR().toString("hex"),
+      txMembershipProof: Data.from(proofCbor, Proof),
+      txMembershipProofCbor: proofCbor,
     });
   }
   return { transactionsRoot, inclusions };

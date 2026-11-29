@@ -29,15 +29,43 @@ import {
   tx2InputsPreimage,
 } from "./transaction-material.js";
 
-/** A block holding only `badNativeTx`, and its inclusion record. */
-const singleTransactionInclusion = async (
-  badNativeTx: ReturnType<typeof makeNativeTx>,
-): Promise<{
+export const buildInvalidRangeTransactionInclusionFixture = async ({
+  blockSlot,
+}: {
+  readonly blockSlot: bigint;
+}): Promise<{
   readonly transactionsRoot: string;
   readonly l2TransactionCount: bigint;
   readonly badTx: TransactionInclusionEntry;
+  readonly normalizedValidityRange: ReturnType<
+    typeof normalizeNativeTxValidityRange
+  >;
+  readonly violationReason: NonNullable<
+    ReturnType<typeof invalidRangeViolationReason>
+  >;
 }> => {
+  const badNativeTx = makeNativeTx({
+    spendInputCbors: [outputReferenceCbor(tx1InputsPreimage[0]!)],
+    fee: 3n,
+    referenceByte: "41",
+    outputByte: "42",
+    witnessByte: "43",
+    validityIntervalStart: blockSlot + 1n,
+    validityIntervalEnd: blockSlot + 101n,
+  });
   const badTx = compactTxEntry(badNativeTx);
+  const normalizedValidityRange = normalizeNativeTxValidityRange(
+    badTx.nativeTx.body,
+  );
+  const violationReason = invalidRangeViolationReason({
+    blockSlot,
+    normalizedRange: normalizedValidityRange,
+  });
+  if (violationReason === null) {
+    throw new Error(
+      "Invalid-range fixture transaction does not exclude the block slot.",
+    );
+  }
   const badTxSourceCbor = l2TransactionSourceCborV1(badNativeTx);
   const store = new Store(undefined);
   await store.ready();
@@ -65,47 +93,6 @@ const singleTransactionInclusion = async (
       nativeTxId: badTx.nativeTxId,
       spendInputCbors: badTx.spendInputCbors,
     },
-  };
-};
-
-export const buildInvalidRangeTransactionInclusionFixture = async ({
-  blockSlot,
-}: {
-  readonly blockSlot: bigint;
-}): Promise<{
-  readonly transactionsRoot: string;
-  readonly l2TransactionCount: bigint;
-  readonly badTx: TransactionInclusionEntry;
-  readonly normalizedValidityRange: ReturnType<
-    typeof normalizeNativeTxValidityRange
-  >;
-  readonly violationReason: NonNullable<
-    ReturnType<typeof invalidRangeViolationReason>
-  >;
-}> => {
-  const badNativeTx = makeNativeTx({
-    spendInputCbors: [outputReferenceCbor(tx1InputsPreimage[0]!)],
-    fee: 3n,
-    referenceByte: "41",
-    outputByte: "42",
-    witnessByte: "43",
-    validityIntervalStart: blockSlot + 1n,
-    validityIntervalEnd: blockSlot + 101n,
-  });
-  const normalizedValidityRange = normalizeNativeTxValidityRange(
-    compactTxEntry(badNativeTx).nativeTx.body,
-  );
-  const violationReason = invalidRangeViolationReason({
-    blockSlot,
-    normalizedRange: normalizedValidityRange,
-  });
-  if (violationReason === null) {
-    throw new Error(
-      "Invalid-range fixture transaction does not exclude the block slot.",
-    );
-  }
-  return {
-    ...(await singleTransactionInclusion(badNativeTx)),
     normalizedValidityRange,
     violationReason,
   };

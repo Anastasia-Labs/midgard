@@ -35,7 +35,7 @@ import { network } from "./emulator/blueprints.js";
 
 /** The honest prover's harness and scenario, its role references, and the
  * stranger's wallet. */
-export type StrangerScene = {
+type StrangerScene = {
   readonly harness: DirectWalkHarness;
   readonly scenario: DirectWalkScenario;
   readonly reference: (role: DirectPurposeRole) => UTxO;

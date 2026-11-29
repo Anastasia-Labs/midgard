@@ -123,9 +123,7 @@ describe("invalidSignature exact wrongful rejection", () => {
           },
         },
       },
-      fullTransactionCbor: encodeMidgardForcedTxCanonical(
-        materializeMidgardForcedTxFromCanonical(signed.nativeTx),
-      ),
+      fullTransactionCbor: encodeMidgardForcedTxCanonical(invalid),
     } as const;
     await expect(
       INVALID_SIGNATURE_COMPLETE_CANONICAL_REPLAY.replay({

@@ -92,12 +92,7 @@ export const absentInputForcedReplayFixture =
     const sourceValue = Data.to(leaf, SDK.ForcedInclusionTxV1);
     const entries: SDKDa.DaPayloadEntry[] = [[sourceKey, sourceValue]];
     const preimages: SDKDa.DaPayloadEntry[] = [
-      [
-        sourceKey,
-        encodeMidgardForcedTxCanonical(
-          materializeMidgardForcedTxFromCanonical(native),
-        ).toString("hex"),
-      ],
+      [sourceKey, encodeMidgardForcedTxCanonical(native).toString("hex")],
     ];
     const finalRoot = consumed
       ? SDK.EMPTY_MERKLE_TREE_ROOT

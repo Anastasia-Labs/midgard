@@ -63,20 +63,6 @@ export const directPurposeScriptPurposes = (
     ),
   ].flatMap((coordinate) => directPurposeAt(material, coordinate) ?? []);
 
-/** A spent ledger value, mint item or output not in the shape the walk
- * reads; a decoding or canonicality phase refuses it first. */
-class UnreadableItem extends Error {}
-
-/** `decode` over one committed item, refused as unreadable when it does not
- * decode. */
-const readItem = <T>(decode: () => T): T => {
-  try {
-    return decode();
-  } catch (error) {
-    throw new UnreadableItem(String(error));
-  }
-};
-
 /** The script hash of every purpose the walk resolves, in walk order: spends
  * with a script credential, mint policies, required observers, then
  * protected-script receive outputs. `null` when a spent input has no
@@ -93,33 +79,27 @@ export const purposeScriptHashes = (
         item.toString("hex"),
       )?.leaf;
       if (leaf === undefined) return null;
-      const credential = readItem(
-        () =>
-          decodeMidgardAddressBytes(
-            decodeMidgardLedgerOutputCommitment(leaf).address,
-          ).paymentCredential,
-      );
+      const credential = decodeMidgardAddressBytes(
+        decodeMidgardLedgerOutputCommitment(leaf).address,
+      ).paymentCredential;
       if (credential.kind === "Script")
         spends.push(credential.hash.toString("hex"));
     }
     return [
       ...spends,
       ...material.fields[5]!.map((item) =>
-        Buffer.from(
-          readItem(() => decodeMidgardMintPolicyItem(item)).policyId,
-        ).toString("hex"),
+        Buffer.from(decodeMidgardMintPolicyItem(item).policyId).toString("hex"),
       ),
       ...material.fields[3]!.map((item) => item.toString("hex")),
       ...material.fields[2]!.flatMap((item) => {
-        const address = readItem(() => directOutputAddress(item));
+        const address = directOutputAddress(item);
         return address.protected && address.paymentCredential.kind === "Script"
           ? [address.paymentCredential.hash.toString("hex")]
           : [];
       }),
     ];
-  } catch (error) {
-    if (error instanceof UnreadableItem) return null;
-    throw error;
+  } catch {
+    return null;
   }
 };
 

@@ -1,6 +1,6 @@
 import { MINT_AUTHORIZATION_CATEGORY_LABEL } from "./contracts.js";
 
-export type MintAuthorizationStepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+type MintAuthorizationStepIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export const mintAuthorizationSubmitError = (message: string): Error =>
   new Error(`${MINT_AUTHORIZATION_CATEGORY_LABEL}: ${message}`);

@@ -4,9 +4,6 @@
  * token and initial-datum checks, fee-input selection, the terminal step's
  * fraud-proof mint and thread-burn redeemers, and the blueprint titles and
  * ledger-key encoding the membership/exclusion withdrawals use.
- *
- * Lifted out of the double-spend and non-existent-input step builders, which
- * grew them first; nothing here is specific to either family.
  */
 
 import {
@@ -412,20 +409,21 @@ export const selectFeeInput = (walletUtxos: readonly UTxO[]): UTxO => {
 };
 
 /** `label` names the terminal step in the layout errors, e.g. "step 04". */
-export const makeFraudProofMintRedeemer = ({
-  label,
-  fraudProofPolicyId,
-  computationThreadPolicyId,
-  computationThreadAssetName,
-  onComputationThreadMintRedeemerIndex,
-}: {
-  readonly label: string;
-  readonly fraudProofPolicyId: string;
-  readonly computationThreadPolicyId: string;
-  readonly computationThreadAssetName: string;
-  readonly onComputationThreadMintRedeemerIndex: (index: bigint) => void;
-}): BuildTxWithRedeemer =>
-  ((ctx) => {
+export const makeFraudProofMintRedeemer =
+  ({
+    label,
+    fraudProofPolicyId,
+    computationThreadPolicyId,
+    computationThreadAssetName,
+    onComputationThreadMintRedeemerIndex,
+  }: {
+    readonly label: string;
+    readonly fraudProofPolicyId: string;
+    readonly computationThreadPolicyId: string;
+    readonly computationThreadAssetName: string;
+    readonly onComputationThreadMintRedeemerIndex: (index: bigint) => void;
+  }): BuildTxWithRedeemer =>
+  (ctx) => {
     requireOwnMintPurpose(ctx, fraudProofPolicyId, `${label} fraud-proof mint`);
     const computationThreadMintRedeemerIndex = requireMintRedeemerIndex(
       ctx,
@@ -441,18 +439,19 @@ export const makeFraudProofMintRedeemer = ({
       },
       FraudProofTokenMintRedeemer,
     );
-  }) satisfies BuildTxWithRedeemer;
+  };
 
-export const makeComputationThreadSuccessRedeemer = ({
-  label,
-  computationThreadPolicyId,
-  computationThreadAssetName,
-}: {
-  readonly label: string;
-  readonly computationThreadPolicyId: string;
-  readonly computationThreadAssetName: string;
-}): BuildTxWithRedeemer =>
-  ((ctx) => {
+export const makeComputationThreadSuccessRedeemer =
+  ({
+    label,
+    computationThreadPolicyId,
+    computationThreadAssetName,
+  }: {
+    readonly label: string;
+    readonly computationThreadPolicyId: string;
+    readonly computationThreadAssetName: string;
+  }): BuildTxWithRedeemer =>
+  (ctx) => {
     requireOwnMintPurpose(
       ctx,
       computationThreadPolicyId,
@@ -462,7 +461,7 @@ export const makeComputationThreadSuccessRedeemer = ({
       { Success: { burning_token_asset_name: computationThreadAssetName } },
       FraudProofComputationThreadRedeemer,
     );
-  }) satisfies BuildTxWithRedeemer;
+  };
 
 export const PEXCLUDES_EXCLUSION_WITHDRAW_TITLE =
   "pexcludes.exclusion.withdraw";

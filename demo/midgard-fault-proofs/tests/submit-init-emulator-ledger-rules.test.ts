@@ -234,18 +234,9 @@ describe("fault-proof emulator integration", () => {
       },
     });
 
-    const references = [
-      harness.faultProofReferenceScripts.fraudProofInvalidRange!.utxo,
-      harness.faultProofReferenceScripts.fraudProofInvalidRangeStep02!.utxo,
-    ] as const;
     const invalidRangeContracts: InvalidRangeContracts = {
-      steps: contracts.fraudProofContracts.invalidRange.steps.map(
-        (step, index) => ({
-          ...step,
-          blueprintTitle: `fraud_proofs/invalid_range/step_0${index + 1}.main.spend`,
-          referenceOutRef: outRefLabel(references[index]!),
-        }),
-      ) as unknown as InvalidRangeContracts["steps"],
+      steps: contracts.fraudProofContracts.invalidRange
+        .steps as unknown as InvalidRangeContracts["steps"],
       computationThread: contracts.computationThread,
       fraudProof: contracts.fraudProof,
       hubOraclePolicyId: contracts.hubOracle.policyId,
@@ -267,7 +258,9 @@ describe("fault-proof emulator integration", () => {
             blockSlot: fraudulentHeader.blockSlot,
             normalizedRange: invalidRangeInclusion.normalizedValidityRange,
           },
-          referenceScriptUtxo: references[1],
+          referenceScriptUtxo:
+            harness.faultProofReferenceScripts.fraudProofInvalidRangeStep02!
+              .utxo,
           witnessReferenceScripts: harness.witnessReferenceScripts,
         }),
     );

@@ -224,8 +224,8 @@ export const workflowJsonDigest = (value: WorkflowJsonValue): string =>
 export const sameJson = (left: unknown, right: unknown): boolean =>
   left === undefined || right === undefined
     ? left === right
-    : workflowJsonDigest(normalizeWorkflowJson(left)) ===
-      workflowJsonDigest(normalizeWorkflowJson(right));
+    : stableJson(normalizeWorkflowJson(left)) ===
+      stableJson(normalizeWorkflowJson(right));
 
 export const computeFraudProofWorkflowId = (
   identity: FraudProofWorkflowIdentity,

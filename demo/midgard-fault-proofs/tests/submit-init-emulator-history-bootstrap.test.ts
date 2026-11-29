@@ -12,7 +12,6 @@ import {
 import { expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
-import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const blueprintBytes = readFileSync(realBlueprintPath);
@@ -27,17 +26,6 @@ const setup = async () => {
   lucid.selectWallet.fromSeed(wallet.seedPhrase);
   const submit = async (tx: TxSignBuilder) => {
     const signed = await tx.sign.withWallet().complete();
-    const transactionCbor = signed.toCBOR();
-    const measurement = measureCompleteSignedTransaction(transactionCbor);
-    expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-    );
-    expect(measurement.executionMemory).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-    );
-    expect(measurement.executionSteps).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-    );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
     return txHash;

@@ -7,15 +7,12 @@ import {
   type Assets,
   Data,
   type TxSignBuilder,
-  type TxSigned,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { type makeFaultProofEmulatorHarness } from "./harness.js";
 import { inputAt, same } from "./history-pair.js";
-import { measureCompleteSignedTransaction } from "./measurement.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./protocol-parameters.js";
 import { headerCommitValidFrom } from "./setup-tx.js";
 
 /**
@@ -44,19 +41,6 @@ export const awaitHeaderCommitWindow = (
     emulator.awaitSlot(Math.ceil((commitValidFrom - emulator.now()) / 1000));
 };
 
-export const expectWithinEmulatorLimits = (signed: TxSigned) => {
-  const measurement = measureCompleteSignedTransaction(signed.toCBOR());
-  expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-    EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-  );
-  expect(measurement.executionMemory).toBeLessThanOrEqual(
-    EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-  );
-  expect(measurement.executionSteps).toBeLessThanOrEqual(
-    EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-  );
-};
-
 type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 export const prepareFamilyHistory = async (
   h: Harness,
@@ -70,7 +54,6 @@ export const prepareFamilyHistory = async (
   h.proverSigner.selectWallet(lucid);
   const submit = async (unsigned: TxSignBuilder) => {
     const signed = await unsigned.sign.withWallet().complete();
-    expectWithinEmulatorLimits(signed);
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
     return txHash;

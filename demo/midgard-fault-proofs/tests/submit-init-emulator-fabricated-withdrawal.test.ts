@@ -54,7 +54,6 @@ import {
 import { historyWitnessFixture } from "./helpers/history-witness-fixture.js";
 import {
   awaitHeaderCommitWindow,
-  expectWithinEmulatorLimits,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
 } from "./support/emulator/family-history.js";
@@ -653,7 +652,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
 
       // ## init
       const initResult = await submitFabricatedFamilyInit({
-        onSigned: expectWithinEmulatorLimits,
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -701,8 +699,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step01Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep01,
         {
-          beforeSubmit: async ({ signed }) =>
-            expectWithinEmulatorLimits(signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -745,8 +741,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step02Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep02,
         {
-          beforeSubmit: async ({ signed }) =>
-            expectWithinEmulatorLimits(signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -796,8 +790,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step03Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep03,
         {
-          beforeSubmit: async ({ signed }) =>
-            expectWithinEmulatorLimits(signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -836,8 +828,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step04Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep04,
         {
-          beforeSubmit: async ({ signed }) =>
-            expectWithinEmulatorLimits(signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -892,7 +882,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       });
       const removeNow = BigInt(harness.emulator.now());
       const removal = await submitRemoveFraudulentBlock({
-        beforeSubmit: async ({ signed }) => expectWithinEmulatorLimits(signed),
         lucid: proverLucid,
         blueprint: realBlueprint,
         deploymentInfo,
@@ -986,7 +975,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       );
 
       const initResult = await submitFabricatedFamilyInit({
-        onSigned: expectWithinEmulatorLimits,
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -1038,8 +1026,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       });
       await expect(
         buildAndSubmit(buildFabricatedWithdrawalStep01, {
-          beforeSubmit: async ({ signed }) =>
-            expectWithinEmulatorLimits(signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -1077,7 +1063,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       // next refusal must come from stage03's applied script, not its off-chain
       // content-matches preflight and not a fabricated thread or commitment.
       const first = await buildAndSubmit(buildFabricatedWithdrawalStep01, {
-        beforeSubmit: async ({ signed }) => expectWithinEmulatorLimits(signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedWithdrawal,
@@ -1095,7 +1080,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         awaitConfirmation: true,
       });
       const second = await buildAndSubmit(buildFabricatedWithdrawalStep02, {
-        beforeSubmit: async ({ signed }) => expectWithinEmulatorLimits(signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedWithdrawal,

@@ -38,41 +38,12 @@ const FABRICATED_FAMILIES = {
   },
 } as const;
 
-type FabricatedFamilyName = keyof typeof FABRICATED_FAMILIES;
-
 export type FabricatedCliContractsConfig = SubmitProviderConfig & {
   readonly blueprintPath: string;
   readonly deploymentInfoPath: string;
 };
 
 export type FabricatedStepIndex = 0 | 1 | 2 | 3;
-
-/**
- * Both fabricated families deploy their step scripts as reference scripts
- * rather than attaching them inline, so a submission needs two things the
- * older CLI families never resolved: the focused contracts record, and the
- * published reference-script UTxO for the step being run. Both are derived
- * from the same deployment info, and the reference script is re-hashed against
- * the deployed script hash before it is used.
- */
-const resolveStepReferenceScript = async ({
-  config,
-  deploymentInfo,
-  name,
-}: {
-  readonly config: FabricatedCliContractsConfig;
-  readonly deploymentInfo: Parameters<
-    typeof requireDeploymentReferenceScript
-  >[0]["deploymentInfo"];
-  readonly name: string;
-}): Promise<UTxO> => {
-  const lucid = await makeLucidForSubmit(config);
-  return await requireDeploymentReferenceScript({
-    lucid,
-    deploymentInfo,
-    name,
-  });
-};
 
 type FabricatedCliContractsParams = {
   readonly config: FabricatedCliContractsConfig;
@@ -87,8 +58,16 @@ type FabricatedCliContracts<Contracts> = {
   };
 };
 
+/**
+ * Both fabricated families deploy their step scripts as reference scripts
+ * rather than attaching them inline, so a submission needs two things the
+ * older CLI families never resolved: the focused contracts record, and the
+ * published reference-script UTxO for the step being run. Both are derived
+ * from the same deployment info, and the reference script is re-hashed against
+ * the deployed script hash before it is used.
+ */
 const resolveFabricatedCliContracts = async <
-  Name extends FabricatedFamilyName,
+  Name extends keyof typeof FABRICATED_FAMILIES,
 >({
   config,
   stepIndex,
@@ -126,8 +105,9 @@ const resolveFabricatedCliContracts = async <
     stateQueuePolicyId: resolved.stateQueuePolicyId,
     categoryId: family.categoryId,
   };
-  const referenceScriptUtxo = await resolveStepReferenceScript({
-    config,
+  const lucid = await makeLucidForSubmit(config);
+  const referenceScriptUtxo = await requireDeploymentReferenceScript({
+    lucid,
     deploymentInfo: resolved.deploymentInfo,
     name: family.stepDeploymentNames[stepIndex],
   });
@@ -136,8 +116,8 @@ const resolveFabricatedCliContracts = async <
     await Promise.all(
       ["stateQueueSpend", "computationThreadMint", "fraudProofMint"].map(
         (name) =>
-          resolveStepReferenceScript({
-            config,
+          requireDeploymentReferenceScript({
+            lucid,
             deploymentInfo: resolved.deploymentInfo,
             name,
           }),
