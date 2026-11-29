@@ -17,7 +17,8 @@ import {
   simUniverse,
   type SimUtxo,
 } from "../../src/testing/index.js";
-import { FIXTURE_PROJECTION, openSqlite, SIM_K } from "../support/fork-sim.js";
+import { openSqlite } from "../../src/testing/run-scenario.js";
+import { FIXTURE_PROJECTION, SIM_K } from "../support/fork-sim.js";
 import { testDatabases } from "../support/postgres.js";
 
 const RUNS = Number(process.env.L1_FORK_SIM_RUNS ?? "200");

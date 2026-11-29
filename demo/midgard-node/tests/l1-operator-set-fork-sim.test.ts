@@ -15,7 +15,6 @@ import {
   type FactStore,
   type FollowerProjection,
   openPostgresFactStore,
-  openSqliteFactStore,
   type SqlTx,
 } from "@al-ft/midgard-l1-follower";
 import {
@@ -23,6 +22,7 @@ import {
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
   type ScenarioTraffic,
   type SimOutput,
@@ -253,11 +253,6 @@ const operatorSetSimProjection = (stats: Stats): FollowerProjection => {
     },
   };
 };
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const openPostgres: ForkRunOptions["open"] = async (
   optionsFor,

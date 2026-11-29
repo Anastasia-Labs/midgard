@@ -1,5 +1,3 @@
-import { createServer } from "node:net";
-
 import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
@@ -15,6 +13,7 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import type {
   Libp2pDaPeerConfig,
   Libp2pDaTransportConfig,
@@ -55,7 +54,7 @@ describe("real multi-peer DA publication", () => {
       committeeSeeds.map((seed) => loadDaLibp2pIdentity(seed)),
     );
     const ports = await Promise.all(
-      committeeSeeds.map(() => reserveLoopbackPort()),
+      committeeSeeds.map(() => freeLoopbackPort()),
     );
     const committeePeers: readonly (DaProducerCommitteePeer &
       Libp2pDaPeerConfig)[] = committeeIdentities.map((identity, index) => ({
@@ -375,20 +374,3 @@ const insertFromFixture = (
   [DaPayloadsDB.Columns.BLOCK_END_TIME]: new Date(2),
   [DaPayloadsDB.Columns.BLOCK_TIME]: new Date(2),
 });
-
-const reserveLoopbackPort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        reject(new Error("failed to reserve loopback port"));
-        return;
-      }
-      const port = address.port;
-      server.close((error) =>
-        error === undefined ? resolve(port) : reject(error),
-      );
-    });
-  });

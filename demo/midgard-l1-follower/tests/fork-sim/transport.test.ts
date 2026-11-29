@@ -19,7 +19,8 @@ import {
   runForkScenario,
   SIM_ORIGIN,
 } from "../../src/testing/index.js";
-import { FIXTURE_PROJECTION, openSqlite, SIM_K } from "../support/fork-sim.js";
+import { openSqlite } from "../../src/testing/run-scenario.js";
+import { FIXTURE_PROJECTION, SIM_K } from "../support/fork-sim.js";
 
 const handlerModule = fileURLToPath(
   new URL("../fixtures/fork-sim-handler.mjs", import.meta.url),

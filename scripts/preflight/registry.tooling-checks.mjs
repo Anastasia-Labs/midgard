@@ -220,7 +220,8 @@ export const independentChecks = () => [
   },
   {
     id: "devnet-assets",
-    title: "Isolated-chain devnet generator and shell asset tests (no running devnet)",
+    title:
+      "Isolated-chain devnet generator and shell asset tests (no running devnet)",
     triggers: ["demo/midgard-node-tools/devnet/isolated-chain/**"],
     capabilities: ["node-modules"],
     requiresFiles: [
@@ -339,9 +340,6 @@ const toolingTestInputs = (root) => {
       `${DEMO}/midgard-core/scripts/**`,
       PACKAGE_TASKS,
       BLUEPRINT_STAMP,
-    ],
-    "scripts/lib/worktree-identity.test.mjs": [
-      `${DEMO}/midgard-node/tests/worktree-identity.ts`,
     ],
     "scripts/preflight/deployment-profile-inputs.test.mjs": [
       ".github/workflows/aiken-ci.yml",

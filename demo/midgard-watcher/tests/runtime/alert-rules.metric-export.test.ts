@@ -6,6 +6,7 @@
  */
 import { readFile } from "node:fs/promises";
 
+import { alertRuleSelectors } from "midgard-node/tests/helpers/alert-rule-selectors";
 import { describe, expect, it } from "vitest";
 
 import { WATCHER_FAULT_PROOF_L1_REFUSED } from "../../src/fault-proofs/fault-proof-execution-holds.js";
@@ -30,7 +31,6 @@ import {
   WATCHER_ALERT_CODES,
 } from "../../src/runtime/operations-observability.js";
 import { WATCHER_OPERATIONS_READINESS_REASONS } from "../../src/runtime/operations-observability.watcher-operations-readiness-reasons.js";
-import { alertRuleSelectors } from "../support/alert-rule-selectors.js";
 import { supervisor } from "./operations-observability.supervisor.js";
 
 /** The fault-proof holds the execution names through `l1Readiness`. */

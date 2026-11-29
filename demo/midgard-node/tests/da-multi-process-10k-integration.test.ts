@@ -13,6 +13,7 @@ import {
   computeDaSha256Hash,
   DA_TRANSPORT_LIMITS,
 } from "@al-ft/midgard-core/da-transport";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import type {
   Libp2pDaPeerConfig,
   Libp2pDaTransportConfig,
@@ -38,7 +39,6 @@ import {
   DEPLOYMENT,
   insertFromFixture,
   packageRoot,
-  reserveLoopbackPort,
   stopChildBounded,
   THRESHOLD,
   TRANSACTION_COUNT,
@@ -152,7 +152,7 @@ describe("real separate-process canonical V1 DA publication", () => {
         committeeSeeds.map(loadDaLibp2pIdentity),
       );
       const ports = await Promise.all(
-        committeeSeeds.map(() => reserveLoopbackPort()),
+        committeeSeeds.map(() => freeLoopbackPort()),
       );
       const committeePeers: readonly (DaProducerCommitteePeer &
         Libp2pDaPeerConfig)[] = committeeIdentities.map((identity, index) => ({

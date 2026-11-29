@@ -6,7 +6,8 @@ import {
   forkScenarioArbitrary,
   runForkScenario,
 } from "../../src/testing/index.js";
-import { openSqlite, SIM_K } from "../support/fork-sim.js";
+import { openSqlite } from "../../src/testing/run-scenario.js";
+import { SIM_K } from "../support/fork-sim.js";
 import {
   type IntentSimStats,
   intentSimulation,

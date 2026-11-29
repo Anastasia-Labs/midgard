@@ -1,8 +1,7 @@
-import { openSqliteFactStore } from "@al-ft/midgard-l1-follower";
 import {
   forkCorpus,
-  type ForkRunOptions,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
 import fc from "fast-check";
@@ -21,11 +20,6 @@ import {
 } from "./queue-sim.js";
 
 const RUNS = Number(process.env.L1_FORK_SIM_RUNS ?? "60");
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const corpus = [...forkCorpus(SIM_K), ...committeeForkCorpus()];
 

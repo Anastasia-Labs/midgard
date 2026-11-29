@@ -1,6 +1,5 @@
 import { type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -171,20 +170,3 @@ export const stopChildBounded = async (child: ChildProcess): Promise<void> => {
     finishTimer.unref();
   });
 };
-
-export const reserveLoopbackPort = (): Promise<number> =>
-  new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        reject(new Error("failed to reserve loopback port"));
-        return;
-      }
-      const port = address.port;
-      server.close((error) =>
-        error === undefined ? resolvePort(port) : reject(error),
-      );
-    });
-  });

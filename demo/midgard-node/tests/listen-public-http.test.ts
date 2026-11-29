@@ -9,12 +9,12 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createServer, request as httpRequest } from "node:http";
-import type { AddressInfo } from "node:net";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { HttpServerResponse } from "@effect/platform";
 import { NodeHttpServer } from "@effect/platform-node";
 import { getAddressDetails } from "@lucid-evolution/lucid";
@@ -115,14 +115,6 @@ const mount = (value = config) =>
     { mode: 0o600 },
   );
 
-const unusedPort = async (): Promise<number> => {
-  const server = createServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const port = (server.address() as AddressInfo).port;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return port;
-};
 /** A GET over the node's Unix socket, as its ingress sends one. */
 const socketGet = (path: string, headers: Record<string, string> = {}) =>
   new Promise<{ status: number; body: string }>((resolve, reject) => {
@@ -239,7 +231,7 @@ describe("public HTTP local preflight and its socket listener", () => {
   it("falls back to loopback TCP (127.0.0.1) when HTTP_SOCKET_PATH is omitted and enforces socket checks when set", async () => {
     mount();
     const loopback = resolve({ ...config, HTTP_SOCKET_PATH: undefined });
-    const port = await unusedPort();
+    const port = await freeLoopbackPort();
     expect(loopback.listenOptions(port)).toEqual({ port, host: "127.0.0.1" });
     const health = await Effect.runPromise(
       withStartupHttpServer(
@@ -285,7 +277,7 @@ describe("public HTTP local preflight and its socket listener", () => {
       // Killed, as intended.
     }
     expect(statSync(socketPath).isSocket()).toBe(true);
-    const port = await unusedPort();
+    const port = await freeLoopbackPort();
     const transport = publicHttpTransport(config, { env, profile });
     const served = await Effect.runPromise(
       withStartupHttpServer(

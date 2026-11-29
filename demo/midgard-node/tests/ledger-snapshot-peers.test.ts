@@ -16,6 +16,7 @@ import {
   EMPTY_LEDGER_ROOT,
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 import { SqlClient } from "@effect/sql";
 import { ConfigProvider, Effect, Either } from "effect";
@@ -28,13 +29,10 @@ import { withFollowerWrite } from "../src/services/follower-write-gate.js";
 import { configuredLedgerSnapshotPeers } from "../src/services/ledger-snapshot-peers.js";
 import { takeInLedger } from "../src/services/ledger-snapshot-start.js";
 import {
-  closeServer,
-  listenOnLoopback,
   PEER_A,
   PEER_B,
   PRODUCER_PRIVATE_KEY_SOURCE,
   runtimeManifestFixture,
-  serverPort,
 } from "./da-payload-libp2p-producer.manifest-fixture.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
 import { makeOutRefCbor } from "./midgard-output-helpers.js";
@@ -104,13 +102,6 @@ const keep = async (store: LedgerStore, entries: readonly Entry[]) => {
   return ledger.root;
 };
 
-const freePort = async () => {
-  const probe = await listenOnLoopback();
-  const port = serverPort(probe);
-  await closeServer(probe);
-  return port;
-};
-
 const pairs = (rows: readonly Entry[]) =>
   rows
     .map((row) => [row.outRef.toString("hex"), row.output.toString("hex")])
@@ -125,7 +116,7 @@ describe("a node takes in a peer's ledger over libp2p", () => {
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
 
     // The serving node.
-    const port = await freePort();
+    const port = await freeLoopbackPort();
     const identity = await loadDaLibp2pIdentity(PRODUCER_PRIVATE_KEY_SOURCE);
     const servingManifest = join(directory, "serving.json");
     await writeFile(
@@ -154,7 +145,7 @@ describe("a node takes in a peer's ledger over libp2p", () => {
     await writeFile(
       nodeManifest,
       JSON.stringify(
-        runtimeManifestFixture(nodeIdentity.peerId, await freePort()),
+        runtimeManifestFixture(nodeIdentity.peerId, await freeLoopbackPort()),
       ),
     );
     vi.stubEnv("MIDGARD_DEPLOYMENT_MANIFEST_PATH", nodeManifest);
@@ -163,7 +154,7 @@ describe("a node takes in a peer's ledger over libp2p", () => {
       vi.unstubAllEnvs();
       await closeDaLibp2pPublicationTransport();
     });
-    const down = await freePort();
+    const down = await freeLoopbackPort();
     const configured = await read(
       [
         `/ip4/127.0.0.1/tcp/${down.toString()}/p2p/${PEER_A}`,

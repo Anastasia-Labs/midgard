@@ -21,7 +21,10 @@ const FIXTURE_METADATA = Object.freeze({
 const fixtureEvent = async (): Promise<WatcherNativeChainSyncRollForward> => {
   const rawBlockCbor = (
     await readFile(
-      new URL("./support/conway-block.hex", import.meta.url),
+      new URL(
+        "../../midgard-l1-follower/tests/fixtures/conway-block.hex",
+        import.meta.url,
+      ),
       "utf8",
     )
   ).trim();

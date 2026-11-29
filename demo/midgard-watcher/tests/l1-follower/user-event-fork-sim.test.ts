@@ -6,14 +6,11 @@
  * both projections equals a fresh replay's (the runner's check), and each
  * projection agrees with its independent model of the canonical chain.
  */
-import {
-  type FollowerProjection,
-  openSqliteFactStore,
-} from "@al-ft/midgard-l1-follower";
+import type { FollowerProjection } from "@al-ft/midgard-l1-follower";
 import {
   forkCorpus,
-  type ForkRunOptions,
   type ForkScenario,
+  openSqlite,
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
@@ -84,11 +81,6 @@ const watcherStore = (
     },
   ];
 };
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const run = async (
   scenario: ForkScenario,

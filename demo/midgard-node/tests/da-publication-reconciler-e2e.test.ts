@@ -1,5 +1,4 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +8,7 @@ import {
   computeDaSha256Hash,
   DA_TRANSPORT_LIMITS,
 } from "@al-ft/midgard-core/da-transport";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import type {
   Libp2pDaPeerConfig,
   Libp2pDaTransportConfig,
@@ -76,7 +76,7 @@ describe.skipIf(!enabled)("joined DA publication reconciler E2E", () => {
       committeeSeeds.map(loadDaLibp2pIdentity),
     );
     const ports = await Promise.all(
-      committeeSeeds.map(() => reserveLoopbackPort()),
+      committeeSeeds.map(() => freeLoopbackPort()),
     );
     const committeePeers: readonly (DaProducerCommitteePeer &
       Libp2pDaPeerConfig)[] = committeeIdentities.map((identity, index) => ({
@@ -452,19 +452,3 @@ const insertFromFixture = async (
 
 const delay = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-const reserveLoopbackPort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        reject(new Error("failed to reserve loopback port"));
-        return;
-      }
-      server.close((error) =>
-        error === undefined ? resolve(address.port) : reject(error),
-      );
-    });
-  });
