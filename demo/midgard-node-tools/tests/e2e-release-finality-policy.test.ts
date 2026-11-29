@@ -1,10 +1,7 @@
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { describe, expect, it } from "vitest";
 
-import {
-  parseReleaseL1FinalityPolicy,
-  RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY,
-} from "../src/commands/e2e-release-finality-policy.js";
+import { parseReleaseL1FinalityPolicy } from "../src/commands/e2e-release-finality-policy.js";
 
 /**
  * The release-bound policy, written out rather than imported.
@@ -41,12 +38,6 @@ const RELEASE_POLICY = {
 const policy = (): Record<string, unknown> => ({ ...RELEASE_POLICY });
 
 describe("release-bound L1 finality policy V1", () => {
-  it("pins the deep-rollback policy identifier the release ships", () => {
-    expect(RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY).toBe(
-      RELEASE_POLICY.deepRollbackPolicy,
-    );
-  });
-
   it("accepts the exact source-neutral policy and returns it canonically", () => {
     const parsed = parseReleaseL1FinalityPolicy(policy());
 

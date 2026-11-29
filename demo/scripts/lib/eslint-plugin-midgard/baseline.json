@@ -243,12 +243,6 @@
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["[...left, ...right].sort(([l], [r]) => l.localeCompare(r));"]
     },
-    "midgard-node-tools/devnet/watcher-journeys/activate-retained-successor-live.test.ts": {
-      "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
-      "sites": [
-        "assets: Object.entries(utxo.assets).sort(([a], [b]) => a.localeCompare(b)),"
-      ]
-    },
     "midgard-node-tools/devnet/watcher-journeys/history-cases.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["entries.sort(([left], [right]) => left.localeCompare(right));"]

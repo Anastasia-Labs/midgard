@@ -338,36 +338,30 @@ it.skipIf(runDirectory === undefined)(
     if (blueprint === undefined) throw new Error("Frozen blueprint required");
     await copyFile(blueprint, join(runDirectory, "deploymentInfo/plutus.json"));
     const startedAt = Date.now();
-    const resumePath = join(runDirectory, "work/deployment-resume.json");
     const preparedPath = join(runDirectory, "work/deployment-prepared.json");
     const publicationsPath = join(
       runDirectory,
       "work/reference-publications.ndjson",
     );
     const initializationPath = join(runDirectory, "work/initialization.cbor");
-    const resume = existsSync(resumePath)
-      ? await readJourneyArtifact<PublishedWorkflowDeploymentResume>(resumePath)
-      : existsSync(preparedPath)
-        ? {
-            ...(await readJourneyArtifact<
-              Pick<PublishedWorkflowDeploymentResume, "nonce" | "authPolicy">
-            >(preparedPath)),
-            publications: existsSync(publicationsPath)
-              ? (await readFile(publicationsPath, "utf8"))
-                  .trim()
-                  .split("\n")
-                  .map((line) => JSON.parse(line))
-              : [],
-            ...(existsSync(initializationPath)
-              ? {
-                  initializationCbor: await readFile(
-                    initializationPath,
-                    "utf8",
-                  ),
-                }
-              : {}),
-          }
-        : undefined;
+    const resume = existsSync(preparedPath)
+      ? {
+          ...(await readJourneyArtifact<
+            Pick<PublishedWorkflowDeploymentResume, "nonce" | "authPolicy">
+          >(preparedPath)),
+          publications: existsSync(publicationsPath)
+            ? (await readFile(publicationsPath, "utf8"))
+                .trim()
+                .split("\n")
+                .map((line) => JSON.parse(line))
+            : [],
+          ...(existsSync(initializationPath)
+            ? {
+                initializationCbor: await readFile(initializationPath, "utf8"),
+              }
+            : {}),
+        }
+      : undefined;
     const deployment = await publishWorkflowDeploymentOnChain({
       network: "Custom",
       accounts: {
