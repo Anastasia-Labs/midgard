@@ -7,7 +7,6 @@ import { Effect } from "effect";
 export type MpfRootBuilderRequest = {
   readonly id: number;
   readonly domain: SDK.RootDomain;
-  readonly counted: boolean;
   readonly keys: ArrayBuffer;
   readonly values: ArrayBuffer;
   readonly offsets: ArrayBuffer;
@@ -86,13 +85,11 @@ parentPort.on("message", (request: MpfRootBuilderRequest) => {
                 catch: (cause) => mpf.MpfError.phasRoot(cause),
               })).hash,
             ).toString("hex");
-      const rootHex = request.counted
-        ? yield* SDK.commitCountedRootProgram({
-            domain: request.domain,
-            phasRoot,
-            count: BigInt(canonical.length),
-          })
-        : phasRoot;
+      const rootHex = yield* SDK.commitCountedRootProgram({
+        domain: request.domain,
+        phasRoot,
+        count: BigInt(canonical.length),
+      });
       return { rootHex, phasRoot, count: BigInt(canonical.length) };
     }),
   ).then(

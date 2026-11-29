@@ -72,7 +72,6 @@ export type PlannedCommitBatchSelection = {
 export type CommitDaFrameMeasurement = {
   readonly innerBytesUpperBound: number;
   readonly acceptedTxCount: number;
-  readonly rejectedTxIds: readonly Buffer[];
 };
 
 /**

@@ -220,12 +220,9 @@ export const assertPreSubmitDaPayloadSize = ({
  * admits is admitted there. Content the submit path would refuse for another
  * reason is left unmeasured, to be refused by that path as before.
  */
-export const measureCommitDaPayloadUpperBound = ({
-  rejectedTxIds,
-  ...content
-}: DaPayloadBlockContent & {
-  readonly rejectedTxIds: readonly Buffer[];
-}): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
+export const measureCommitDaPayloadUpperBound = (
+  content: DaPayloadBlockContent,
+): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
   Effect.gen(function* () {
     const payload = yield* commitDaPayloadForSizing({
       ...content,
@@ -251,7 +248,6 @@ export const measureCommitDaPayloadUpperBound = ({
         block_body: { ...body, header: { ...body.header, ...counts }, counts },
       }),
       acceptedTxCount: n,
-      rejectedTxIds,
     };
   }).pipe(
     Effect.catchAll((cause) =>

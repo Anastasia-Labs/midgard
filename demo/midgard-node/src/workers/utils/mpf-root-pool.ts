@@ -192,7 +192,6 @@ export const prewarmMpfRootWorkers = async (): Promise<void> => {
       return pool!.run(
         {
           domain: SDK.ROOT_DOMAINS.transactionsV1,
-          counted: true,
           keys,
           values,
           offsets,
@@ -237,23 +236,6 @@ const packEntries = (
   return { keys, values, offsets };
 };
 
-export const buildCountedMpfRootInWorker = (
-  domain: SDK.RootDomain,
-  entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
-): Promise<string> => {
-  const workerCount = configured?.workers ?? 1;
-  pool ??= new RootWorkerPool(workerCount, configured?.timeoutMs ?? 120_000);
-  const packed = packEntries(entries);
-  const { keys, values, offsets } = packed;
-  return pool
-    .run({ domain, counted: true, keys, values, offsets }, [
-      keys,
-      values,
-      offsets,
-    ])
-    .then((result) => result.rootHex);
-};
-
 export const buildAuthenticatedMpfRootInWorker = (
   domain: SDK.RootDomain,
   entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
@@ -262,14 +244,13 @@ export const buildAuthenticatedMpfRootInWorker = (
   pool ??= new RootWorkerPool(workerCount, configured?.timeoutMs ?? 120_000);
   const packed = packEntries(entries);
   const { keys, values, offsets } = packed;
-  return pool.run(
-    {
-      domain,
-      counted: true,
-      keys,
-      values,
-      offsets,
-    },
-    [keys, values, offsets],
-  );
+  return pool.run({ domain, keys, values, offsets }, [keys, values, offsets]);
 };
+
+export const buildCountedMpfRootInWorker = (
+  domain: SDK.RootDomain,
+  entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
+): Promise<string> =>
+  buildAuthenticatedMpfRootInWorker(domain, entries).then(
+    (result) => result.rootHex,
+  );

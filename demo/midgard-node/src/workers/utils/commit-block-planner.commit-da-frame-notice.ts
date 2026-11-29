@@ -10,12 +10,10 @@ import type { CommitDaFrameMeasurement } from "./commit-block-planner.commit-sch
 /** Measured diagnostics for a built candidate; all bytes use the header upper bound. */
 export type CommitDaFramePressure = {
   readonly candidateInnerBytesUpperBound: number;
-  readonly initialCandidateInnerBytesUpperBound: number;
-  /** Known only after ordinary transactions have been removed. */
+  /** Known only when the block holds no ordinary transaction. */
   readonly requiredWorkInnerBytesUpperBound: number | null;
   readonly effectiveInnerLimit: number;
   readonly candidateStagePercent: DaPayloadFramePressureStage;
-  readonly initialCandidateStagePercent: DaPayloadFramePressureStage;
   readonly requiredWorkStagePercent: DaPayloadFramePressureStage | null;
   readonly acceptedTxCount: number;
 };
@@ -40,11 +38,7 @@ export type CommitDaFrameNotice = {
   /** `fits`: the frame admits this tick's measured block, or there is no
    * work to build one.
    * `events_overflow`: the block's required events alone overflow the frame. */
-  readonly status:
-    | "fits"
-    | "events_overflow"
-    | "exact_check_required"
-    | "incomplete";
+  readonly status: "fits" | "events_overflow" | "incomplete";
   /** Goes only to the reason's raise warning log; /readyz carries the
    * reason, its source and age, not this. */
   readonly detail: string;
@@ -65,28 +59,17 @@ export const COMMIT_DA_FRAME_IDLE_NOTICE: CommitDaFrameNotice = {
   pressure: null,
 };
 
-/** The notice for a DA frame measurement's `outcome`; none when the block was left
- * unmeasured, which the pre-submit check decides as before. */
+/** The notice for a DA frame measurement's `outcome`, carrying its pressure
+ * when the block was measured. */
 export const commitDaFrameNoticeForOutcome = ({
   outcome,
   maxInnerBytes,
   measurement,
-  initialCandidateInnerBytesUpperBound,
 }: {
-  readonly outcome:
-    | "fits"
-    | "no_transactions_to_drop"
-    | "exact_check_required"
-    | "incomplete"
-    | "unmeasured";
+  readonly outcome: "fits" | "incomplete";
   readonly maxInnerBytes: number;
-  readonly measurement?: Pick<
-    CommitDaFrameMeasurement,
-    "innerBytesUpperBound" | "acceptedTxCount" | "rejectedTxIds"
-  >;
-  readonly initialCandidateInnerBytesUpperBound?: number;
-}): CommitDaFrameNotice | undefined => {
-  if (outcome === "unmeasured") return undefined;
+  readonly measurement?: CommitDaFrameMeasurement;
+}): CommitDaFrameNotice => {
   if (outcome === "fits" && measurement === undefined)
     return COMMIT_DA_FRAME_FITS_NOTICE;
   const pressure: CommitDaFramePressure | undefined =
@@ -94,9 +77,6 @@ export const commitDaFrameNoticeForOutcome = ({
       ? undefined
       : {
           candidateInnerBytesUpperBound: measurement.innerBytesUpperBound,
-          initialCandidateInnerBytesUpperBound:
-            initialCandidateInnerBytesUpperBound ??
-            measurement.innerBytesUpperBound,
           requiredWorkInnerBytesUpperBound:
             measurement.acceptedTxCount === 0
               ? measurement.innerBytesUpperBound
@@ -104,11 +84,6 @@ export const commitDaFrameNoticeForOutcome = ({
           effectiveInnerLimit: maxInnerBytes,
           candidateStagePercent: daPayloadFramePressureStage(
             measurement.innerBytesUpperBound,
-            maxInnerBytes,
-          ),
-          initialCandidateStagePercent: daPayloadFramePressureStage(
-            initialCandidateInnerBytesUpperBound ??
-              measurement.innerBytesUpperBound,
             maxInnerBytes,
           ),
           requiredWorkStagePercent:
@@ -123,12 +98,7 @@ export const commitDaFrameNoticeForOutcome = ({
   return {
     type: "CommitDaFrameNotice",
     pressure,
-    status:
-      outcome === "incomplete" || outcome === "exact_check_required"
-        ? outcome
-        : outcome === "fits"
-          ? "fits"
-          : "events_overflow",
+    status: outcome,
     detail:
       outcome === "fits"
         ? ""

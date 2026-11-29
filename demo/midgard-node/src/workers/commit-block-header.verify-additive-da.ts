@@ -45,10 +45,7 @@ export const verifyAdditiveCommitDaFrame = (input: {
       daFrameInnerLimit,
       notifyParent,
     } = input;
-    const measurement = yield* measureCommitDaPayloadUpperBound({
-      ...processed,
-      rejectedTxIds: processed.rejectedMempoolTxHashes,
-    });
+    const measurement = yield* measureCommitDaPayloadUpperBound(processed);
     const actualUpperBound = measurement?.innerBytesUpperBound;
     const hasCompleteBound =
       actualUpperBound !== undefined &&
@@ -63,8 +60,7 @@ export const verifyAdditiveCommitDaFrame = (input: {
         measurement,
         maxInnerBytes: daFrameInnerLimit,
       });
-      if (notice !== undefined && notifyParent !== undefined)
-        yield* notifyParent(notice);
+      if (notifyParent !== undefined) yield* notifyParent(notice);
       yield* Effect.logError(
         "Conservative additive DA bound failed its material check",
       ).pipe(
@@ -125,6 +121,5 @@ export const verifyAdditiveCommitDaFrame = (input: {
       measurement,
       maxInnerBytes: daFrameInnerLimit,
     });
-    if (notice !== undefined && notifyParent !== undefined)
-      yield* notifyParent(notice);
+    if (notifyParent !== undefined) yield* notifyParent(notice);
   });

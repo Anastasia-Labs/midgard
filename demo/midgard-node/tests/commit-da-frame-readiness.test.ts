@@ -21,6 +21,7 @@ import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js"
 import {
   COMMIT_DA_FRAME_FITS_NOTICE,
   COMMIT_DA_FRAME_IDLE_NOTICE,
+  type CommitDaFrameNotice,
   commitDaFrameNoticeForOutcome,
 } from "../src/workers/utils/commit-block-planner.commit-da-frame-notice.js";
 import {
@@ -103,16 +104,16 @@ const reasonsOf = (globals: Globals) =>
     reason,
   }));
 
-const refused = () =>
-  commitDaFrameNoticeForOutcome({
-    outcome: "no_transactions_to_drop",
-    maxInnerBytes: 100_000,
-  })!;
+const refused = (): CommitDaFrameNotice => ({
+  type: "CommitDaFrameNotice",
+  status: "events_overflow",
+  detail: "effective_inner_limit=100000",
+});
 
 describe("commit DA frame readiness", () => {
   it.each(
     [50, 75, 90].flatMap((stage) =>
-      (["fits", "exact_check_required", "incomplete"] as const).map(
+      (["fits", "incomplete"] as const).map(
         (outcome) => [stage, outcome] as const,
       ),
     ),
@@ -135,9 +136,8 @@ describe("commit DA frame readiness", () => {
         measurement: {
           innerBytesUpperBound: stage * 1_000,
           acceptedTxCount: 1,
-          rejectedTxIds: [],
         },
-      })!;
+      });
       takeCommitWorkerOutput(globals, notice);
       const pressure = Effect.runSync(
         Ref.get(globals.COMMIT_DA_FRAME_PRESSURE),
@@ -199,9 +199,8 @@ describe("commit DA frame readiness", () => {
       measurement: {
         innerBytesUpperBound: 91_000,
         acceptedTxCount: 0,
-        rejectedTxIds: [],
       },
-    })!;
+    });
     takeCommitWorkerOutput(globals, notice);
     expect(
       Effect.runSync(Ref.get(globals.COMMIT_DA_FRAME_PRESSURE)),
@@ -301,16 +300,15 @@ describe("commit DA frame readiness", () => {
           MIDGARD_DA_PAYLOAD_ENVELOPE: mode,
         });
       };
-      const measuredRefusal = commitDaFrameNoticeForOutcome({
-        outcome: "no_transactions_to_drop",
-        maxInnerBytes: 100_000,
-        measurement: {
-          innerBytesUpperBound: 105_000,
-          acceptedTxCount: 0,
-          rejectedTxIds: [],
-        },
-      })!;
-      takeCommitWorkerOutput(globals, measuredRefusal);
+      takeCommitWorkerOutput(
+        globals,
+        commitDaFrameNoticeForOutcome({
+          outcome: "incomplete",
+          maxInnerBytes: 100_000,
+          measurement: { innerBytesUpperBound: 105_000, acceptedTxCount: 0 },
+        }),
+      );
+      takeCommitWorkerOutput(globals, refused());
       const measuredPressure = Effect.runSync(
         Ref.get(globals.COMMIT_DA_FRAME_PRESSURE),
       );
@@ -373,9 +371,9 @@ describe("commit DA frame readiness", () => {
 
   it("keeps the reason through a nothing-to-commit output", () => {
     const globals = node();
-    // The step-down dropped every transaction, the remaining block still
-    // overflows, and the worker commits nothing. The output is handed on and the
-    // transactions stay pending, so the reason must stay too.
+    // The block's required events overflow the frame and the worker commits
+    // nothing. The output is handed on and the transactions stay pending, so
+    // the reason must stay too.
     takeCommitWorkerOutput(globals, refused());
     const nothing = { type: "NothingToCommitOutput" } as const;
     expect(takeCommitWorkerOutput(globals, nothing)).toBe(nothing);
@@ -395,19 +393,13 @@ describe("commit DA frame readiness", () => {
     );
   });
 
-  it("posts no notice for a fitting outcome's details and none for an unmeasured block", () => {
+  it("posts the plain fitting notice for an unmeasured fitting block", () => {
     expect(
       commitDaFrameNoticeForOutcome({
         outcome: "fits",
         maxInnerBytes: 100_000,
       }),
     ).toBe(COMMIT_DA_FRAME_FITS_NOTICE);
-    expect(
-      commitDaFrameNoticeForOutcome({
-        outcome: "unmeasured",
-        maxInnerBytes: 100_000,
-      }),
-    ).toBeUndefined();
   });
 
   it("holds no fiber, so the commit loop keeps ticking toward the clear", () => {

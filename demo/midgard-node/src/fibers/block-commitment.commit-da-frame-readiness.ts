@@ -62,11 +62,6 @@ export const applyCommitDaFrameNotice = (
           pressure?.candidateStagePercent,
         ],
         [
-          "initial_candidate",
-          pressure?.initialCandidateInnerBytesUpperBound,
-          pressure?.initialCandidateStagePercent,
-        ],
-        [
           "required_work",
           pressure?.requiredWorkInnerBytesUpperBound,
           pressure?.requiredWorkStagePercent,
@@ -88,25 +83,18 @@ export const applyCommitDaFrameNotice = (
       if (
         pressure !== null &&
         (pressure.candidateStagePercent > 0 ||
-          pressure.initialCandidateStagePercent > 0 ||
           (pressure.requiredWorkStagePercent ?? 0) > 0) &&
         (prior?.candidateStagePercent !== pressure.candidateStagePercent ||
-          prior?.initialCandidateStagePercent !==
-            pressure.initialCandidateStagePercent ||
           prior?.requiredWorkStagePercent !== pressure.requiredWorkStagePercent)
       ) {
         yield* Effect.logWarning(
-          `commit_da_frame_pressure candidate_stage_percent=${pressure.candidateStagePercent.toString()} initial_candidate_stage_percent=${pressure.initialCandidateStagePercent.toString()} required_work_stage_percent=${pressure.requiredWorkStagePercent?.toString() ?? "unknown"} candidate_inner_bytes_upper_bound=${pressure.candidateInnerBytesUpperBound.toString()} required_work_inner_bytes_upper_bound=${pressure.requiredWorkInnerBytesUpperBound?.toString() ?? "unknown"} effective_inner_limit=${pressure.effectiveInnerLimit.toString()}`,
+          `commit_da_frame_pressure candidate_stage_percent=${pressure.candidateStagePercent.toString()} required_work_stage_percent=${pressure.requiredWorkStagePercent?.toString() ?? "unknown"} candidate_inner_bytes_upper_bound=${pressure.candidateInnerBytesUpperBound.toString()} required_work_inner_bytes_upper_bound=${pressure.requiredWorkInnerBytesUpperBound?.toString() ?? "unknown"} effective_inner_limit=${pressure.effectiveInnerLimit.toString()}`,
         );
       }
     }
-    // Provisional upper-bound overflow and invalidated search cannot clear an
-    // existing refusal. An actual failed production cycle owns its worker reason.
-    if (
-      notice.status === "exact_check_required" ||
-      notice.status === "incomplete"
-    )
-      return;
+    // A failed additive bound check cannot clear an existing refusal. An
+    // actual failed production cycle owns its worker reason.
+    if (notice.status === "incomplete") return;
     yield* notice.status === "fits"
       ? clearLivenessIncident(globals, COMMIT_DA_FRAME_SOURCE)
       : raiseLivenessIncident(
