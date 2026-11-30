@@ -51,7 +51,10 @@ export const daPayloadOf = ({
     transactions: processedMempoolTxs.map((row) =>
       entry(
         row[TxColumns.TX_ID],
-        encodeTransactionRootValue(row[TxColumns.TX], MIDGARD_CONSENSUS_PROFILE),
+        encodeTransactionRootValue(
+          row[TxColumns.TX],
+          MIDGARD_CONSENSUS_PROFILE,
+        ),
       ),
     ),
     transaction_preimages: processedMempoolTxs.map((row) =>

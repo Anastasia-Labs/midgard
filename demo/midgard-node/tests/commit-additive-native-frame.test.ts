@@ -91,7 +91,7 @@ it("accounts for repeated script references without republishing their program b
       makeTestNodeConfig().MIDGARD_DA_PAYLOAD_ENVELOPE,
     );
     const contributions = commitDaSourceContributions({
-    material: new Map(),
+      material: new Map(),
       deposits: [],
       withdrawals: [],
       forced: [],
