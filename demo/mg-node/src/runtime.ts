@@ -5,6 +5,7 @@ import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import {
   createEagerLandedTipDriver,
   type EagerLandedTipDriver,
+  type EagerLandedTipHandlers,
   type EagerLandedTipSyncResult,
   openReplicaLedgerStore,
   type ReplicaChainSource,
@@ -25,6 +26,14 @@ import {
 } from "./p2p/peer-server.js";
 import type { L1EventsReader } from "./projection/l1-events.js";
 import { MgNodeProjectionStore } from "./projection/store.js";
+import {
+  MgNodeSoftOverlay,
+  type SoftFeedApplyResult,
+} from "./soft-feed/overlay.js";
+import {
+  type SoftFeedSubscriber,
+  startMgNodeSoftFeedSubscriber,
+} from "./soft-feed/subscriber.js";
 import {
   createMultiOperatorSubmitRouter,
   type MultiOperatorSubmitRouter,
@@ -52,6 +61,13 @@ export type MgNodeRuntimeOptions = Readonly<{
     deploymentFingerprint: string;
     listenMultiaddrs: readonly string[];
   }>;
+  softFeed?: Readonly<{
+    enabled: boolean;
+    peers?: readonly string[];
+    activeOperatorKey?: () => Promise<string | undefined>;
+    listenMultiaddrs?: readonly string[];
+    onBatchResult?: (result: SoftFeedApplyResult) => void;
+  }>;
   submit?: Readonly<{
     endpoints: readonly SequencerEndpoint[];
     activeOperatorKey?: () => Promise<string | undefined>;
@@ -70,6 +86,8 @@ export type MgNodeRuntime = Readonly<{
   projection: MgNodeProjectionStore;
   driver: EagerLandedTipDriver;
   submitRouter: MultiOperatorSubmitRouter;
+  softOverlay?: MgNodeSoftOverlay;
+  softFeedSubscriber?: SoftFeedSubscriber;
   httpServer?: MgNodeHttpServer;
   httpAddress?: Readonly<{ host: string; port: number }>;
   peerServer?: MgNodePeerServer;
@@ -77,11 +95,32 @@ export type MgNodeRuntime = Readonly<{
   close(): Promise<void>;
 }>;
 
+const wrapHandlersWithSoftOverlay = (
+  base: EagerLandedTipHandlers,
+  softOverlay: MgNodeSoftOverlay,
+): EagerLandedTipHandlers =>
+  Object.freeze({
+    onSnapshotBootstrapped: async (event) => {
+      await base.onSnapshotBootstrapped?.(event);
+      softOverlay.clear();
+    },
+    onBlockApplied: async (block) => {
+      await base.onBlockApplied?.(block);
+      softOverlay.onLandedTipChanged(block.headerHash);
+    },
+    onRollback: async (event) => {
+      await base.onRollback?.(event);
+      softOverlay.clear();
+    },
+    onHeadLevelsChanged: base.onHeadLevelsChanged,
+  });
+
 /**
  * Starts a complete keyless `mg-node` instance composing `@al-ft/midgard-replica`,
- * native Rust MPF `LedgerStore`, rollback-safe SQLite read projection, public HTTP
- * RPC (+ local Rust UPLC `/tx/evaluate` + multi-operator `/submit` router), and
- * optional libp2p retained-DA / ledger-snapshot peer server.
+ * native Rust MPF `LedgerStore`, rollback-safe SQLite read projection, optional
+ * ephemeral `--soft-feed` overlay over libp2p GossipSub, public HTTP RPC (+ local
+ * Rust UPLC `/tx/evaluate` + multi-operator `/submit` router), and optional libp2p
+ * retained-DA / ledger-snapshot peer server.
  */
 export const startMgNodeRuntime = async (
   options: MgNodeRuntimeOptions,
@@ -100,6 +139,8 @@ export const startMgNodeRuntime = async (
     disableNative: options.disableNativeMpf,
   });
   let projection: MgNodeProjectionStore | undefined;
+  let softOverlay: MgNodeSoftOverlay | undefined;
+  let softFeedSubscriber: SoftFeedSubscriber | undefined;
   let httpServer: MgNodeHttpServer | undefined;
   let peerServer: MgNodePeerServer | undefined;
   let syncTimer: NodeJS.Timeout | undefined;
@@ -115,11 +156,27 @@ export const startMgNodeRuntime = async (
       retainedDaPayloadBlocks: options.retainedDaPayloadBlocks,
     });
 
+    const softFeedEnabled = options.softFeed?.enabled === true;
+    if (softFeedEnabled) {
+      softOverlay = new MgNodeSoftOverlay();
+    }
+
+    const activeOperatorKey =
+      options.softFeed?.activeOperatorKey ??
+      options.submit?.activeOperatorKey ??
+      (async () => undefined);
+
+    const baseHandlers = projection.handlers();
+    const handlers =
+      softOverlay === undefined
+        ? baseHandlers
+        : wrapHandlersWithSoftOverlay(baseHandlers, softOverlay);
+
     const driver = createEagerLandedTipDriver({
       store: ledger.store,
       source: options.source,
       verifyScripts: options.verifyScripts ?? "full",
-      handlers: projection.handlers(),
+      handlers,
     });
 
     const submitRouter = createMultiOperatorSubmitRouter({
@@ -132,9 +189,19 @@ export const startMgNodeRuntime = async (
 
     const sync = (): Promise<EagerLandedTipSyncResult> => {
       if (inFlightSync !== undefined) return inFlightSync;
-      inFlightSync = driver.sync().finally(() => {
-        inFlightSync = undefined;
-      });
+      inFlightSync = driver
+        .sync()
+        .then(async (result) => {
+          if (softOverlay !== undefined) {
+            softOverlay.onLandedTipChanged(projection?.tip()?.headerHash);
+            const opKey = await activeOperatorKey().catch(() => undefined);
+            softOverlay.onOperatorShiftChanged(opKey);
+          }
+          return result;
+        })
+        .finally(() => {
+          inFlightSync = undefined;
+        });
       return inFlightSync;
     };
 
@@ -142,6 +209,7 @@ export const startMgNodeRuntime = async (
     if (options.http !== undefined) {
       httpServer = createMgNodeHttpServer({
         projection,
+        softOverlay,
         ledgerStore: ledger.store,
         l1Events: options.l1Events,
         l1SlotConfig: options.l1SlotConfig,
@@ -166,6 +234,18 @@ export const startMgNodeRuntime = async (
       });
     }
 
+    if (softFeedEnabled && softOverlay !== undefined) {
+      softFeedSubscriber = await startMgNodeSoftFeedSubscriber({
+        hubOraclePolicyId: options.protocolInfo.hubOraclePolicyId,
+        peers: options.softFeed?.peers ?? [],
+        overlay: softOverlay,
+        landedTipHeaderHash: () => projection?.tip()?.headerHash,
+        activeOperatorKey,
+        listenMultiaddrs: options.softFeed?.listenMultiaddrs,
+        onBatchResult: options.softFeed?.onBatchResult,
+      });
+    }
+
     if (options.syncIntervalMs !== undefined && options.syncIntervalMs > 0) {
       syncTimer = setInterval(() => {
         void sync().catch(() => undefined);
@@ -179,6 +259,8 @@ export const startMgNodeRuntime = async (
       projection,
       driver,
       submitRouter,
+      ...(softOverlay === undefined ? {} : { softOverlay }),
+      ...(softFeedSubscriber === undefined ? {} : { softFeedSubscriber }),
       ...(httpServer === undefined ? {} : { httpServer }),
       ...(httpAddress === undefined ? {} : { httpAddress }),
       ...(peerServer === undefined ? {} : { peerServer }),
@@ -188,6 +270,8 @@ export const startMgNodeRuntime = async (
         closed = true;
         if (syncTimer !== undefined) clearInterval(syncTimer);
         await inFlightSync?.catch(() => undefined);
+        await softFeedSubscriber?.close();
+        softOverlay?.clear();
         await httpServer?.close();
         await peerServer?.close();
         projection?.close();
@@ -196,6 +280,8 @@ export const startMgNodeRuntime = async (
     });
   } catch (error) {
     if (syncTimer !== undefined) clearInterval(syncTimer);
+    await softFeedSubscriber?.close().catch(() => undefined);
+    softOverlay?.clear();
     await httpServer?.close().catch(() => undefined);
     await peerServer?.close().catch(() => undefined);
     projection?.close();

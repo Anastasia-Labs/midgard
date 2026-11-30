@@ -1,54 +1,57 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-import type { L1EventsReader } from "../projection/l1-events.js";
 import { encodeRecentBlockCursor } from "../projection/schema.js";
-import type { MgNodeProjectionStore } from "../projection/store.js";
+import type { SoftTxEntry } from "../soft-feed/overlay.js";
 import {
   encodeReadPage,
+  type MgNodeHeadParam,
   parseAddressParam,
   parseDepositStatusLookup,
   parseFixedHexParam,
   parseHeadParam,
   parseReadPage,
   parseRecentBlocksPage,
-  parseTxOutRefCborHex,
-  parseTxOutRefsBody,
 } from "./params.js";
+import {
+  handleUtxoReadRoute,
+  type ReadRouteContext,
+  resolveHeadMode,
+  SOFT_FEED_DISABLED_ERROR,
+} from "./routes-utxo.js";
 
-export type ReadRouteContext = Readonly<{
-  projection: MgNodeProjectionStore;
-  ledgerStore?: LedgerStore;
-  l1Events: L1EventsReader;
-  readBoundedJson: (req: IncomingMessage) => Promise<unknown>;
-  sendJson: (
-    res: ServerResponse,
-    status: number,
-    body: unknown,
-    extraHeaders?: Readonly<Record<string, string>>,
-  ) => void;
-  isBodyTooLarge: (error: unknown) => boolean;
-}>;
+export type { ReadRouteContext } from "./routes-utxo.js";
 
 const txStatusEntry = (
   txIdHex: string,
   found:
     | Readonly<{ headerHashHex: string; headLevel: ReplicaHeadLevel }>
     | undefined,
-) =>
-  found === undefined
-    ? { txId: txIdHex, status: "not_found" }
-    : {
-        txId: txIdHex,
-        status: "committed",
-        committedMeaning: "landed_block_inclusion_not_confirmed_ledger_merge",
-        headerHash: found.headerHashHex,
-        headLevel: found.headLevel,
-        confirmedLedgerFinalized:
-          found.headLevel === "merged" || found.headLevel === "final",
-      };
+  soft?: SoftTxEntry,
+) => {
+  if (found !== undefined) {
+    return {
+      txId: txIdHex,
+      status: "committed",
+      committedMeaning: "landed_block_inclusion_not_confirmed_ledger_merge",
+      headerHash: found.headerHashHex,
+      headLevel: found.headLevel,
+      confirmedLedgerFinalized:
+        found.headLevel === "merged" || found.headLevel === "final",
+    };
+  }
+  if (soft !== undefined) {
+    return {
+      txId: txIdHex,
+      status: "accepted",
+      headLevel: "soft" as const,
+      parentHeaderHash: soft.parentHeaderHash,
+      confirmedLedgerFinalized: false,
+    };
+  }
+  return { txId: txIdHex, status: "not_found" };
+};
 
 /**
  * Handles all public read/query routes on `mg-node`.
@@ -62,139 +65,15 @@ export const handleReadRoute = async (
   res: ServerResponse,
   ctx: ReadRouteContext,
 ): Promise<boolean> => {
-  const { projection, ledgerStore, l1Events, sendJson } = ctx;
-
-  if (method === "GET" && pathname === "/utxos") {
-    let address: string;
-    try {
-      address = parseAddressParam(params.get("address"));
-    } catch {
-      sendJson(res, 400, { error: "Invalid address" });
-      return true;
-    }
-    let page;
-    let head: ReplicaHeadLevel | undefined;
-    try {
-      page = parseReadPage(params, 38);
-      head = parseHeadParam(params);
-    } catch {
-      sendJson(res, 400, { error: "Invalid page or head parameter" });
-      return true;
-    }
-    if (
-      head !== undefined &&
-      projection.tip() !== undefined &&
-      projection.headAt(head) === undefined
-    ) {
-      sendJson(res, 409, {
-        error: `Requested head level '${head}' is not yet available`,
-      });
-      return true;
-    }
-    const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
-    const { rows, headLevel } = projection.querySpendableUtxosByAddress({
-      address,
-      cursor: page.cursor,
-      limit: page.limit,
-      excludeOutRefs: pendingWithdrawals,
-      head,
-    });
-    const encoded = encodeReadPage(
-      rows,
-      page,
-      (row) => row.outref,
-      (row) => ({
-        outref: row.outref.toString("hex"),
-        outputCbor: row.outputCbor.toString("hex"),
-      }),
-    );
-    sendJson(res, 200, {
-      utxos: encoded.entries,
-      nextCursor: encoded.nextCursor,
-      headLevel,
-    });
+  if (await handleUtxoReadRoute(method, pathname, params, req, res, ctx)) {
     return true;
   }
 
-  if (method === "GET" && pathname === "/utxo") {
-    let txOutRef: Buffer;
-    let head: ReplicaHeadLevel | undefined;
-    try {
-      txOutRef = parseTxOutRefCborHex(params.get("txOutRef"));
-      head = parseHeadParam(params);
-    } catch {
-      sendJson(res, 400, { error: "Invalid request" });
-      return true;
-    }
-    const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
-    const { rows, headLevel } = await projection.querySpendableUtxosByOutRefs({
-      outRefs: [txOutRef],
-      excludeOutRefs: pendingWithdrawals,
-      head,
-      ledgerStore,
-    });
-    if (rows.length === 0) {
-      sendJson(res, 404, { error: "UTxO not found" });
-      return true;
-    }
-    sendJson(res, 200, {
-      utxo: {
-        outref: rows[0]!.outref.toString("hex"),
-        outputCbor: rows[0]!.output.toString("hex"),
-      },
-      headLevel,
-    });
-    return true;
-  }
-
-  if (method === "POST" && pathname === "/utxos") {
-    if (!params.has("by-outrefs")) {
-      sendJson(res, 400, { error: "Invalid request" });
-      return true;
-    }
-    let head: ReplicaHeadLevel | undefined;
-    try {
-      head = parseHeadParam(params);
-    } catch {
-      sendJson(res, 400, { error: "Invalid head parameter" });
-      return true;
-    }
-    let parsedBody: unknown;
-    try {
-      parsedBody = await ctx.readBoundedJson(req);
-    } catch (error) {
-      sendJson(res, ctx.isBodyTooLarge(error) ? 413 : 400, {
-        error: "Request body must be valid JSON.",
-      });
-      return true;
-    }
-    let outRefs: readonly Buffer[];
-    try {
-      outRefs = parseTxOutRefsBody(parsedBody);
-    } catch {
-      sendJson(res, 400, { error: "Invalid request" });
-      return true;
-    }
-    const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
-    const { rows, headLevel } = await projection.querySpendableUtxosByOutRefs({
-      outRefs,
-      excludeOutRefs: pendingWithdrawals,
-      head,
-      ledgerStore,
-    });
-    sendJson(res, 200, {
-      utxos: rows.map((row) => ({
-        outref: row.outref.toString("hex"),
-        outputCbor: row.output.toString("hex"),
-      })),
-      headLevel,
-    });
-    return true;
-  }
+  const { projection, softOverlay, l1Events, sendJson } = ctx;
 
   if (method === "GET" && pathname === "/blocks") {
     let parsed: ReturnType<typeof parseRecentBlocksPage>;
-    let head: ReplicaHeadLevel | undefined;
+    let head: MgNodeHeadParam | undefined;
     try {
       parsed = parseRecentBlocksPage(params);
       head = parseHeadParam(params);
@@ -202,10 +81,15 @@ export const handleReadRoute = async (
       sendJson(res, 400, { error: "Invalid page" });
       return true;
     }
+    const mode = resolveHeadMode(head, softOverlay);
+    if (!mode.ok) {
+      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      return true;
+    }
     const rows = projection.queryRecentBlocks({
       cursor: parsed.decodedCursor,
       limit: parsed.page.limit,
-      minHeadLevel: head,
+      minHeadLevel: mode.baseHead,
     });
     const encoded = encodeReadPage(
       rows,
@@ -269,16 +153,40 @@ export const handleReadRoute = async (
       sendJson(res, 404, { error: "Invalid transaction hash" });
       return true;
     }
-    const found = projection.queryTxByHash(txHash);
-    if (found === undefined) {
-      sendJson(res, 404, { error: "Transaction not found" });
+    let head: MgNodeHeadParam | undefined;
+    try {
+      head = parseHeadParam(params);
+    } catch {
+      sendJson(res, 400, { error: "Invalid head parameter" });
       return true;
     }
-    sendJson(res, 200, {
-      tx: found.txCbor.toString("hex"),
-      headerHash: found.headerHash.toString("hex"),
-      headLevel: found.headLevel,
-    });
+    const mode = resolveHeadMode(head, softOverlay);
+    if (!mode.ok) {
+      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      return true;
+    }
+    const found = projection.queryTxByHash(txHash);
+    if (found !== undefined) {
+      sendJson(res, 200, {
+        tx: found.txCbor.toString("hex"),
+        headerHash: found.headerHash.toString("hex"),
+        headLevel: found.headLevel,
+      });
+      return true;
+    }
+    if (mode.useSoft && softOverlay !== undefined) {
+      const soft = softOverlay.getSoftTx(txHash.toString("hex"));
+      if (soft !== undefined) {
+        sendJson(res, 200, {
+          tx: soft.txCbor.toString("hex"),
+          headerHash: null,
+          parentHeaderHash: soft.parentHeaderHash,
+          headLevel: "soft",
+        });
+        return true;
+      }
+    }
+    sendJson(res, 404, { error: "Transaction not found" });
     return true;
   }
 
@@ -288,29 +196,45 @@ export const handleReadRoute = async (
       sendJson(res, 400, { error: "Invalid transaction hash" });
       return true;
     }
-    let head: ReplicaHeadLevel | undefined;
+    let head: MgNodeHeadParam | undefined;
     try {
       head = parseHeadParam(params);
     } catch {
       sendJson(res, 400, { error: "Invalid head parameter" });
       return true;
     }
+    const mode = resolveHeadMode(head, softOverlay);
+    if (!mode.ok) {
+      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
+      return true;
+    }
     const txIdHex = txHash.toString("hex");
-    const found = projection.queryTxStatuses([txHash], head).get(txIdHex);
+    const found = projection
+      .queryTxStatuses([txHash], mode.baseHead)
+      .get(txIdHex);
+    const soft =
+      found === undefined && mode.useSoft && softOverlay !== undefined
+        ? softOverlay.getSoftTx(txIdHex)
+        : undefined;
     sendJson(
       res,
-      found === undefined ? 404 : 200,
-      txStatusEntry(txIdHex, found),
+      found === undefined && soft === undefined ? 404 : 200,
+      txStatusEntry(txIdHex, found, soft),
     );
     return true;
   }
 
   if (method === "POST" && pathname === "/tx-status") {
-    let head: ReplicaHeadLevel | undefined;
+    let head: MgNodeHeadParam | undefined;
     try {
       head = parseHeadParam(params);
     } catch {
       sendJson(res, 400, { error: "Invalid head parameter" });
+      return true;
+    }
+    const mode = resolveHeadMode(head, softOverlay);
+    if (!mode.ok) {
+      sendJson(res, 409, { error: SOFT_FEED_DISABLED_ERROR });
       return true;
     }
     let parsedBody: unknown;
@@ -349,11 +273,19 @@ export const handleReadRoute = async (
       sendJson(res, 400, { error: "Invalid transaction hash" });
       return true;
     }
-    const foundMap = projection.queryTxStatuses(buffers as Buffer[], head);
+    const foundMap = projection.queryTxStatuses(
+      buffers as Buffer[],
+      mode.baseHead,
+    );
     sendJson(res, 200, {
-      results: normalized.map((txIdHex) =>
-        txStatusEntry(txIdHex, foundMap.get(txIdHex)),
-      ),
+      results: normalized.map((txIdHex) => {
+        const found = foundMap.get(txIdHex);
+        const soft =
+          found === undefined && mode.useSoft && softOverlay !== undefined
+            ? softOverlay.getSoftTx(txIdHex)
+            : undefined;
+        return txStatusEntry(txIdHex, found, soft);
+      }),
     });
     return true;
   }

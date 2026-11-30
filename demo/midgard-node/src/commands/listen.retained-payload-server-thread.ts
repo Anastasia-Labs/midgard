@@ -2,7 +2,10 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Duration, Effect } from "effect";
 
 import { startDaLibp2pRetainedPayloadServerFromEnv } from "../da/libp2p-producer.create-da-libp2p-producer-transport.js";
-import type { DaRetainedPayloadServerLookups } from "../da/libp2p-producer.parse-committee-peers.js";
+import type {
+  DaRetainedPayloadServer,
+  DaRetainedPayloadServerLookups,
+} from "../da/libp2p-producer.parse-committee-peers.js";
 import { isRetryableProviderError } from "../provider-retry.js";
 import {
   retryStartupStep,
@@ -66,6 +69,10 @@ export const retainedPayloadServerThread = (
     readonly start?: typeof startDaLibp2pRetainedPayloadServerFromEnv;
     readonly retryInitialMs?: number;
     readonly retryMaxMs?: number;
+    readonly onStarted?: (
+      server: DaRetainedPayloadServer,
+    ) => Effect.Effect<void>;
+    readonly onStopped?: () => Effect.Effect<void>;
   } = {},
 ): Effect.Effect<void, never> =>
   Effect.gen(function* () {
@@ -108,27 +115,34 @@ export const retainedPayloadServerThread = (
             state: "not_configured",
             reason: server.reason ?? "not configured",
           };
-      return server.configured
+      const log = server.configured
         ? Effect.logInfo(
             `DA libp2p retained-payload server listening deployment_fingerprint=${server.deploymentFingerprint},local_peer_id=${server.localPeerId},listen=${server.listenMultiaddrs?.join(",") ?? ""},announce=${server.announceMultiaddrs?.join(",") ?? ""}`,
           )
         : Effect.logInfo(
             `DA libp2p retained-payload server skipped: ${server.reason ?? "not configured"}`,
           );
+      return server.configured && options.onStarted !== undefined
+        ? log.pipe(Effect.zipRight(options.onStarted(server)))
+        : log;
     }),
     Effect.flatMap((server) =>
       server.configured
         ? Effect.never.pipe(
             Effect.ensuring(
-              server.close === undefined
-                ? Effect.void
-                : Effect.promise(() => server.close!()).pipe(
-                    Effect.catchAll((error) =>
-                      Effect.logWarning(
-                        `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
+              (options.onStopped ?? (() => Effect.void))().pipe(
+                Effect.zipRight(
+                  server.close === undefined
+                    ? Effect.void
+                    : Effect.promise(() => server.close!()).pipe(
+                        Effect.catchAll((error) =>
+                          Effect.logWarning(
+                            `DA libp2p retained-payload server stop failed: ${formatUnknownError(error)}`,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                ),
+              ),
             ),
           )
         : Effect.void,

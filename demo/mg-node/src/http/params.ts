@@ -76,15 +76,15 @@ export const encodeReadPage = <A>(
   return { entries, nextCursor: hasMore ? last!.toString("hex") : null };
 };
 
+export type MgNodeHeadParam = "soft" | ReplicaHeadLevel;
+
 export const parseHeadParam = (
   params: URLSearchParams,
-): ReplicaHeadLevel | undefined => {
+): MgNodeHeadParam | undefined => {
   const raw = params.get("head");
   if (raw === null || raw === "") return undefined;
-  if (!isReplicaHeadLevel(raw)) {
-    throw new Error("head must be one of landed, safe, merged, final");
-  }
-  return raw;
+  if (raw === "soft" || isReplicaHeadLevel(raw)) return raw;
+  throw new Error("head must be one of soft, landed, safe, merged, final");
 };
 
 export const parseFixedHexParam = (

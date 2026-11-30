@@ -173,14 +173,14 @@ describe("HTTP admission quotas and admin replay", () => {
       advisoryBytes: 0,
     });
   });
-  it("keeps operator-peer clients, which no global bucket bounds, in a bounded table of their own", () => {
+  it("keeps liveness-class clients, which no global bucket bounds, in a bounded table of their own", () => {
     let now = 0;
     const ingress = createHttpIngress({ now: () => now });
     for (let index = 0; index < HTTP_LIVENESS_MAX_ENTRIES + 100; index += 1) {
       now += 1;
       const result = ingress.reserve(
         `10.${(index >> 16) & 255}.${(index >> 8) & 255}.${index & 255}`,
-        "peer",
+        "admin",
         0,
       );
       expect(result.accepted).toBe(true);

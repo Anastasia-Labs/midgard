@@ -1,10 +1,11 @@
 /**
- * The operator-to-operator sharing routes, over real HTTP behind the node's
- * ingress, on a real database: a signed batch from an active operator is
- * admitted and validated in order; the inventory names exactly the ids the
- * node has never seen; every forged, misdirected or oversized request is
- * refused before any row is written; and peers and users read their bodies
- * from separate permit pools, so neither can fill the other's.
+ * The operator-to-operator mempool gossip protocols over libp2p (`Noise` +
+ * `Yamux`), on a real database: a signed batch from an active operator is
+ * admitted and validated in order (with optional zstd compression); the
+ * inventory names exactly the ids the node has never seen and signs its answer;
+ * every forged, misdirected, unauthorized, or oversized frame is refused before
+ * any row is written; HTTP `/peer/txs` and `/peer/inventory` are gone (404);
+ * and user `/submit` permits stay isolated from libp2p peer admission.
  */
 
 import { createHash } from "node:crypto";
@@ -22,23 +23,26 @@ import {
 import {
   decodePeerList,
   encodePeerList,
-  PEER_INVENTORY_PATH,
-  PEER_MEDIA_TYPE,
+  encodePeerRequestEnvelope,
+  encodeSignedPeerRequest,
+  PEER_ENCODING_IDENTITY,
   PEER_TXS_MAX_BODY_BYTES,
-  PEER_TXS_PATH,
-  peerAuthHeaders,
+  verifyPeerAnswerEnvelope,
 } from "../src/l2-peer/protocol.js";
 import {
   buildChain as buildChainAgainst,
   buildTransfer,
   l2Output,
   operatorFromSeed,
+  PEER_TEST_DEPLOYMENT,
+  PEER_TEST_INVENTORY_PROTOCOL,
+  PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
   type PeerNodeOptions,
+  peerRawRequest,
   post,
-  signedPeerPost,
+  signedPeerRequest,
   startShardNode,
-  submitTx,
 } from "./helpers/l2-peer-node.js";
 
 const sender = operatorFromSeed(generateSeedPhrase());
@@ -84,16 +88,25 @@ afterEach(async () => {
 const statusOf = async (node: PeerNode, txId: Buffer) =>
   (await node.admissions()).find((row) => row.tx_id.equals(txId))?.status;
 
-describe("POST /peer/txs and /peer/inventory", () => {
-  it("admits a signed parent-and-child batch in order and validates both", async () => {
+describe("libp2p l2-peer/txs/v1 and l2-peer/inventory/v1 (#1007)", () => {
+  it("admits a signed parent-and-child batch in order (including zstd) and rejects HTTP /peer/* with 404", async () => {
     const { parent, child } = await buildChain();
     const node = await startReceiver();
 
-    const reply = await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    // HTTP /peer/* routes are permanently removed (#1007).
+    expect(
+      (await post(`${node.url}/peer/txs`, Buffer.alloc(0), {})).status,
+    ).toBe(404);
+    expect(
+      (await post(`${node.url}/peer/inventory`, Buffer.alloc(0), {})).status,
+    ).toBe(404);
+
+    const reply = await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       [parent.txCbor, child.txCbor],
       sender.signer,
+      { zstd: true },
     );
     expect(reply.status).toBe(200);
     expect(JSON.parse(reply.body.toString())).toEqual({
@@ -111,12 +124,9 @@ describe("POST /peer/txs and /peer/inventory", () => {
     expect(await statusOf(node, parent.txId)).toBe("accepted");
     expect(await statusOf(node, child.txId)).toBe("accepted");
 
-    // Offered again, both are acknowledged (the writer keeps no recent peer
-    // ids, since a forgotten peer row must be admitted again) and their
-    // writes resolve against the accepted rows, which stay as they were.
-    const again = await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    const again = await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       [parent.txCbor, child.txCbor],
       sender.signer,
     );
@@ -133,10 +143,8 @@ describe("POST /peer/txs and /peer/inventory", () => {
     ]);
   });
 
-  it("admits a 500-tx body in one writer submission in under 1 s", async () => {
+  it("admits a 500-tx body over libp2p in one writer submission in under 1 s", async () => {
     const node = await startReceiver();
-    // Admission checks no ledger: each tx spends an outref of its own that
-    // no ledger holds, under one of a few keys.
     const bodyOf = (label: string) =>
       Array.from({ length: 500 }, (_, index) => {
         const key = makeLoadKey(label, index % 8);
@@ -156,26 +164,27 @@ describe("POST /peer/txs and /peer/inventory", () => {
           minFeeB: node.config.MIN_FEE_B,
         });
       });
-    // A first body warms the route, the writer and the database pool.
     const warmUp = bodyOf("peer-500-warm-up");
     const body = bodyOf("peer-500");
     expect(
       (
-        await signedPeerPost(
-          node.url,
-          PEER_TXS_PATH,
+        await signedPeerRequest(
+          node.peerMultiaddr,
+          PEER_TEST_TXS_PROTOCOL,
           warmUp.map((tx) => tx.txCbor),
           sender.signer,
+          { zstd: true },
         )
       ).status,
     ).toBe(200);
 
     const startedAt = performance.now();
-    const reply = await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    const reply = await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       body.map((tx) => tx.txCbor),
       sender.signer,
+      { zstd: true },
     );
     const elapsedMs = performance.now() - startedAt;
 
@@ -186,8 +195,6 @@ describe("POST /peer/txs and /peer/inventory", () => {
       refused: 0,
     });
     expect(elapsedMs).toBeLessThan(1_000);
-    // The writer's shards commit in parallel, so rows of different shards
-    // carry no body order.
     const stored = new Map(
       (await node.admissions()).map((row) => [
         row.tx_id.toString("hex"),
@@ -200,113 +207,151 @@ describe("POST /peer/txs and /peer/inventory", () => {
   });
 
   it("checks on the submit check workers: with none answering it answers 503 and writes nothing", async () => {
-    // The node's only check worker exits as it starts, again and again.
     const node = await startReceiver({
       checkWorker: new URL("data:text/javascript,process.exit(3)"),
     });
     const tx = await buildTransfer(user, [funding], 10_000_000n, node.config);
-    const reply = await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    const reply = await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       [tx.txCbor],
       sender.signer,
     );
     expect(reply.status).toBe(503);
-    expect(reply.headers.get("retry-after")).toBe("5");
+    expect(reply.retryAfterSec).toBe(5);
     expect(JSON.parse(reply.body.toString())).toEqual({
       error: "Peer tx check is unavailable; retry later",
     });
     expect(await node.admissions()).toEqual([]);
   });
 
-  it("answers an inventory with exactly the ids it has never seen", async () => {
+  it("answers a signed inventory with exactly the ids it has never seen", async () => {
     const { parent, child } = await buildChain();
     const node = await startReceiver();
-    await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       [parent.txCbor],
       sender.signer,
     );
     const unknown = Buffer.alloc(32, 0x7e);
-
-    const reply = await signedPeerPost(
-      node.url,
-      PEER_INVENTORY_PATH,
-      [parent.txId, child.txId, unknown],
+    const reqBody = encodePeerList([parent.txId, child.txId, unknown]);
+    const reqFrame = encodeSignedPeerRequest(
       sender.signer,
+      PEER_TEST_INVENTORY_PROTOCOL,
+      PEER_TEST_DEPLOYMENT,
+      reqBody,
+    );
+
+    const reply = await peerRawRequest(
+      node.peerMultiaddr,
+      PEER_TEST_INVENTORY_PROTOCOL,
+      reqFrame,
     );
     expect(reply.status).toBe(200);
-    expect(reply.headers.get("content-type")).toBe(PEER_MEDIA_TYPE);
     expect(decodePeerList(reply.body, 3)).toEqual([child.txId, unknown]);
+    expect(
+      verifyPeerAnswerEnvelope(
+        reply,
+        PEER_TEST_INVENTORY_PROTOCOL,
+        PEER_TEST_DEPLOYMENT,
+        reqBody,
+      ),
+    ).toBe(receiver.keyHash);
   });
 
-  it("refuses unsigned, forged, outside, replayed, foreign and oversized requests and writes nothing", async () => {
+  it("refuses unsigned, forged, outside, replayed, foreign and oversized frames and writes nothing", async () => {
     const { parent } = await buildChain();
     const node = await startReceiver();
     const body = encodePeerList([parent.txCbor]);
-    const to = (path: string) => `${node.url}${path}`;
-    const signedFor = (
-      signer: typeof sender.signer,
-      path: string,
-      deployment = "5e".repeat(28),
-    ) => peerAuthHeaders(signer, path, deployment, body);
-    const cbor = { "content-type": PEER_MEDIA_TYPE };
 
-    // No signature.
-    expect((await post(to(PEER_TXS_PATH), body, cbor)).status).toBe(401);
-    // The sender's key with the outsider's signature.
-    const forged = {
-      ...signedFor(sender.signer, PEER_TXS_PATH),
-      "x-midgard-operator-signature": signedFor(outsider.signer, PEER_TXS_PATH)[
-        "x-midgard-operator-signature"
-      ]!,
-    };
-    expect(
-      (await post(to(PEER_TXS_PATH), body, { ...cbor, ...forged })).status,
-    ).toBe(401);
-    // A correct signature by a key outside the active set.
+    // Unsigned frame.
     expect(
       (
-        await post(to(PEER_TXS_PATH), body, {
-          ...cbor,
-          ...signedFor(outsider.signer, PEER_TXS_PATH),
-        })
+        await peerRawRequest(
+          node.peerMultiaddr,
+          PEER_TEST_TXS_PROTOCOL,
+          encodePeerRequestEnvelope({
+            encoding: PEER_ENCODING_IDENTITY,
+            operatorVkey: Buffer.alloc(0),
+            signature: Buffer.alloc(0),
+            body,
+          }),
+        )
+      ).status,
+    ).toBe(401);
+
+    // Sender's key with outsider's signature.
+    const forged = encodePeerRequestEnvelope({
+      encoding: PEER_ENCODING_IDENTITY,
+      operatorVkey: Buffer.from(sender.signer.verificationKeyHex, "hex"),
+      signature: Buffer.alloc(64, 0xab),
+      body,
+    });
+    expect(
+      (await peerRawRequest(node.peerMultiaddr, PEER_TEST_TXS_PROTOCOL, forged))
+        .status,
+    ).toBe(401);
+
+    // Valid signature by a key outside the active operator set -> 403.
+    expect(
+      (
+        await signedPeerRequest(
+          node.peerMultiaddr,
+          PEER_TEST_TXS_PROTOCOL,
+          [parent.txCbor],
+          outsider.signer,
+        )
       ).status,
     ).toBe(403);
-    // Signed for the inventory route, replayed to the transaction route.
+
+    // Signed for inventory protocol, replayed on txs protocol -> 401.
+    const crossProto = encodeSignedPeerRequest(
+      sender.signer,
+      PEER_TEST_INVENTORY_PROTOCOL,
+      PEER_TEST_DEPLOYMENT,
+      body,
+    );
     expect(
       (
-        await post(to(PEER_TXS_PATH), body, {
-          ...cbor,
-          ...signedFor(sender.signer, PEER_INVENTORY_PATH),
-        })
+        await peerRawRequest(
+          node.peerMultiaddr,
+          PEER_TEST_TXS_PROTOCOL,
+          crossProto,
+        )
       ).status,
     ).toBe(401);
-    // Signed for another deployment.
+
+    // Signed for another deployment -> 401.
     expect(
       (
-        await post(to(PEER_TXS_PATH), body, {
-          ...cbor,
-          ...signedFor(sender.signer, PEER_TXS_PATH, "a1".repeat(28)),
-        })
+        await signedPeerRequest(
+          node.peerMultiaddr,
+          PEER_TEST_TXS_PROTOCOL,
+          [parent.txCbor],
+          sender.signer,
+          { deployment: "a1".repeat(28) },
+        )
       ).status,
     ).toBe(401);
-    // A correctly signed body over the route's size bound.
+
+    // Oversized body (> PEER_TXS_MAX_BODY_BYTES) -> 413.
     const oversized = encodePeerList([
       Buffer.alloc(PEER_TXS_MAX_BODY_BYTES, 0x01),
     ]);
+    const oversizedFrame = encodeSignedPeerRequest(
+      sender.signer,
+      PEER_TEST_TXS_PROTOCOL,
+      PEER_TEST_DEPLOYMENT,
+      oversized,
+    );
     expect(
       (
-        await post(to(PEER_TXS_PATH), oversized, {
-          ...cbor,
-          ...peerAuthHeaders(
-            sender.signer,
-            PEER_TXS_PATH,
-            "5e".repeat(28),
-            oversized,
-          ),
-        })
+        await peerRawRequest(
+          node.peerMultiaddr,
+          PEER_TEST_TXS_PROTOCOL,
+          oversizedFrame,
+        )
       ).status,
     ).toBe(413);
 
@@ -314,40 +359,29 @@ describe("POST /peer/txs and /peer/inventory", () => {
   });
 });
 
-/** Client addresses: each held request comes from its own client. */
 let nextClient = 1;
 const client = () => ({
   "x-midgard-client-ip": `10.0.${Math.floor(nextClient / 250).toString()}.${((nextClient++ % 250) + 1).toString()}`,
 });
 
-/**
- * A request that declares `declared` body bytes (or no length: a chunked
- * body), sends one and then holds: the node reads its body under a permit
- * it cannot finish.
- */
-const holdRequest = (
+const holdSubmitRequest = (
   url: string,
-  path: string,
   headers: Record<string, string>,
-  declared: number | undefined,
+  declared: number,
 ) => {
-  const target = new URL(`${url}${path}`);
+  const target = new URL(`${url}/submit`);
   const req = httpRequest({
     hostname: target.hostname,
     port: target.port,
-    path,
+    path: "/submit",
     method: "POST",
-    headers:
-      declared === undefined
-        ? headers
-        : { ...headers, "content-length": declared.toString() },
+    headers: { ...headers, "content-length": declared.toString() },
   });
   req.on("error", () => undefined);
   req.write(Buffer.alloc(1));
   return req;
 };
 
-/** Polls `probe` until it answers 503 with one of `errors`. */
 const untilFull = async (
   probe: () => Promise<{ status: number; body: Buffer }>,
   ...errors: string[]
@@ -370,78 +404,10 @@ const untilFull = async (
   }
 };
 
-describe("peer and submit ingress permits", () => {
+describe("peer libp2p and HTTP /submit permit isolation", () => {
   const behindProxy = { config: { HTTP_TRUSTED_PROXY_PEERS: ["127.0.0.1"] } };
 
-  it("an unsigned flood from many clients leaves a signed peer admitted", async () => {
-    const node = await startReceiver(behindProxy);
-    const body = encodePeerList([Buffer.alloc(32, 0x5a)]);
-    const flood: number[] = [];
-    for (let i = 0; i < 64; i++)
-      flood.push(
-        (
-          await post(`${node.url}${PEER_INVENTORY_PATH}`, body, {
-            "content-type": PEER_MEDIA_TYPE,
-            ...client(),
-          })
-        ).status,
-      );
-    // Each is refused for its missing signature; none spends a token any
-    // signed peer needs.
-    expect(new Set(flood)).toEqual(new Set([401]));
-
-    const reply = await signedPeerPost(
-      node.url,
-      PEER_INVENTORY_PATH,
-      [Buffer.alloc(32, 0x5a)],
-      sender.signer,
-      { headers: client() },
-    );
-    expect(reply.status).toBe(200);
-  });
-
-  it.each([
-    {
-      length: "declared",
-      declared: PEER_TXS_MAX_BODY_BYTES as number | undefined,
-    },
-    // A body of unknown length reserves the route's whole bound at the
-    // ingress, which every public route shares.
-    { length: "unknown", declared: undefined },
-  ])(
-    "peers holding every peer permit with $length lengths leave /submit admitting",
-    async ({ declared }) => {
-      const node = await startReceiver(behindProxy);
-      const tx = await buildTransfer(user, [funding], 10_000_000n, node.config);
-      const held = Array.from(
-        { length: node.config.SUBMIT_INGRESS_MAX_CONCURRENCY },
-        () =>
-          holdRequest(
-            node.url,
-            PEER_TXS_PATH,
-            { "content-type": PEER_MEDIA_TYPE, ...client() },
-            declared,
-          ),
-      );
-      try {
-        await untilFull(
-          () =>
-            signedPeerPost(node.url, PEER_TXS_PATH, [], sender.signer, {
-              headers: client(),
-            }),
-          "Peer ingress capacity is full; retry later",
-          "HTTP ingress capacity is full",
-        );
-        const reply = await submitTx(node.url, tx.txCbor, client());
-        expect(reply.status).toBe(202);
-      } finally {
-        for (const req of held) req.destroy();
-      }
-    },
-  );
-
-  it("users holding every submit permit leave /peer/txs admitting", async () => {
-    // `/submit` holds a slot of the submit check queue while it reads.
+  it("users holding every HTTP /submit permit leave libp2p peer admission admitting", async () => {
     const node = await startReceiver({
       config: { ...behindProxy.config, SUBMIT_INGRESS_WORKER_QUEUE: 4 },
     });
@@ -449,9 +415,8 @@ describe("peer and submit ingress permits", () => {
     const held = Array.from(
       { length: node.config.SUBMIT_INGRESS_WORKER_QUEUE },
       () =>
-        holdRequest(
+        holdSubmitRequest(
           node.url,
-          "/submit",
           { "content-type": "application/vnd.midgard.v1+cbor", ...client() },
           100_000,
         ),
@@ -466,12 +431,11 @@ describe("peer and submit ingress permits", () => {
         "Submit ingress capacity is full; retry later",
         "HTTP ingress capacity is full",
       );
-      const reply = await signedPeerPost(
-        node.url,
-        PEER_TXS_PATH,
+      const reply = await signedPeerRequest(
+        node.peerMultiaddr,
+        PEER_TEST_TXS_PROTOCOL,
         [tx.txCbor],
         sender.signer,
-        { headers: client() },
       );
       expect(reply.status).toBe(200);
       expect(JSON.parse(reply.body.toString())).toMatchObject({

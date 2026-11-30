@@ -396,6 +396,10 @@ export const refreshStateQueueGlobalsFromSnapshot = (
       snapshot.tailCommitBase.utxo,
     );
     yield* Ref.set(
+      globals.LATEST_LANDED_HEADER_HASH,
+      snapshot.tailCommitBase.headerHash,
+    );
+    yield* Ref.set(
       globals.LATEST_LOCAL_BLOCK_END_TIME_MS,
       snapshot.tailCommitBase.blockEndTimeMs,
     );

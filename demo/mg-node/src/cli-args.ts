@@ -15,6 +15,8 @@ export type MgNodeCliOptions = Readonly<{
   archive: boolean;
   sequencers: readonly SequencerEndpoint[];
   p2pListen: readonly string[];
+  softFeed: boolean;
+  softFeedPeers: readonly string[];
   forwardClientIp: boolean;
   syncIntervalMs: number;
   help: boolean;
@@ -36,6 +38,8 @@ Options:
   --archive                   Disable tx/DA retention pruning and enable --index-history
   --sequencer-url <spec>      Upstream mg-sequencer URL or <operatorKey>=<url> (repeatable)
   --p2p-listen <multiaddr>    Libp2p listen multiaddr for peer DA/snapshot serving (repeatable)
+  --soft-feed                 Enable opt-in ephemeral libp2p soft-confirmation overlay
+  --soft-feed-peer <maddr>    Libp2p multiaddr to dial for soft-feed GossipSub (repeatable)
   --forward-client-ip         Forward X-Midgard-Client-IP to upstream mg-sequencer
   --sync-interval-ms <ms>     L1+DA sync poll interval in ms (default: 1000)
   -h, --help                  Show this help message
@@ -53,6 +57,8 @@ export const parseMgNodeCliArgs = (
   let archive = false;
   const sequencers: SequencerEndpoint[] = [];
   const p2pListen: string[] = [];
+  let softFeed = false;
+  const softFeedPeers: string[] = [];
   let forwardClientIp = false;
   let syncIntervalMs = 1_000;
   let help = false;
@@ -108,6 +114,11 @@ export const parseMgNodeCliArgs = (
     } else if (arg === "--p2p-listen") {
       p2pListen.push(nextValue(i, arg));
       i += 1;
+    } else if (arg === "--soft-feed") {
+      softFeed = true;
+    } else if (arg === "--soft-feed-peer") {
+      softFeedPeers.push(nextValue(i, arg));
+      i += 1;
     } else if (arg === "--forward-client-ip") {
       forwardClientIp = true;
     } else if (arg === "--sync-interval-ms") {
@@ -132,6 +143,8 @@ export const parseMgNodeCliArgs = (
     archive,
     sequencers,
     p2pListen,
+    softFeed,
+    softFeedPeers,
     forwardClientIp,
     syncIntervalMs,
     help,

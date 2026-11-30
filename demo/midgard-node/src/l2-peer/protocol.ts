@@ -1,13 +1,18 @@
 /**
- * The wire format operators use to share pending L2 transactions.
+ * Canonical libp2p wire format operators use to share pending L2 transactions.
  *
- * Both peer routes take and return a canonical CBOR array of byte strings:
- * transaction bytes for `/peer/txs`, 32-byte transaction ids for
- * `/peer/inventory`. Each request carries the sender's operator verification
- * key and its Ed25519 signature over {@link peerRequestDigest}, which binds
- * the route, the deployment and the exact body. An inventory answer carries
- * the same two headers for the answering operator, signed over
- * {@link peerAnswerDigest}: the sender learns which operator answered.
+ * All operator mempool gossip runs over libp2p (`Noise` + `Yamux`, length-framed
+ * streams) on two deployment-scoped protocols:
+ * - `/midgard/<hubOraclePolicyId>/l2-peer/txs/v1`
+ * - `/midgard/<hubOraclePolicyId>/l2-peer/inventory/v1`
+ *
+ * Each request frame is a canonical CBOR 4-tuple:
+ *   `[encoding (0=identity|1=zstd), operatorVkey (32B), signature (64B), body]`
+ * signed over {@link peerRequestDigest} BEFORE decompression.
+ * Each response frame is a canonical CBOR 5-tuple:
+ *   `[status (uint), retryAfterSec (uint), body, operatorVkey (0B|32B), signature (0B|64B)]`
+ * Inventory answers carry the answering operator's key + Ed25519 signature over
+ * {@link peerAnswerDigest}, binding the answer to the exact request and deployment.
  */
 import { createHash, createPublicKey, verify } from "node:crypto";
 
@@ -15,19 +20,39 @@ import {
   encodeCbor,
   readCborArrayHeader,
   readCborBytes,
+  readCborUnsigned,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-export const PEER_MEDIA_TYPE = "application/cbor";
-export const PEER_KEY_HEADER = "x-midgard-operator-key";
-export const PEER_SIGNATURE_HEADER = "x-midgard-operator-signature";
-export const PEER_TXS_PATH = "/peer/txs";
-export const PEER_INVENTORY_PATH = "/peer/inventory";
+export const PEER_TXS_PROTOCOL_SUFFIX = "l2-peer/txs/v1";
+export const PEER_INVENTORY_PROTOCOL_SUFFIX = "l2-peer/inventory/v1";
+
+export const PEER_ENCODING_IDENTITY = 0;
+export const PEER_ENCODING_ZSTD = 1;
+export type PeerBodyEncoding =
+  | typeof PEER_ENCODING_IDENTITY
+  | typeof PEER_ENCODING_ZSTD;
+
+const normalizePolicyId = (deploymentPolicyIdHex: string): string => {
+  const normalized = deploymentPolicyIdHex.trim().toLowerCase();
+  if (!/^[0-9a-f]{56}$/u.test(normalized)) {
+    throw new Error("deploymentPolicyIdHex must be 28-byte lowercase hex");
+  }
+  return normalized;
+};
+
+export const l2PeerTxsProtocolId = (deploymentPolicyIdHex: string): string =>
+  `/midgard/${normalizePolicyId(deploymentPolicyIdHex)}/${PEER_TXS_PROTOCOL_SUFFIX}`;
+
+export const l2PeerInventoryProtocolId = (
+  deploymentPolicyIdHex: string,
+): string =>
+  `/midgard/${normalizePolicyId(deploymentPolicyIdHex)}/${PEER_INVENTORY_PROTOCOL_SUFFIX}`;
 
 /**
  * Most ids one inventory request may carry. The answer lists at most as many
- * 34-byte CBOR items, which stays under the 1 MiB HTTP response cap.
+ * 34-byte CBOR items, staying well under the 1 MiB stream frame bound.
  */
 export const PEER_INVENTORY_MAX_IDS = 20_000;
 
@@ -38,37 +63,69 @@ export const PEER_INVENTORY_MAX_BODY_BYTES = 5 + PEER_INVENTORY_MAX_IDS * 34;
 export const PEER_CBOR_HEAD_BYTES = 5;
 
 /**
- * Largest `/peer/txs` body: one largest transaction with its list and item
+ * Largest `l2-peer/txs/v1` body: one largest transaction with its list and item
  * heads. A sender packs several smaller ones up to the same size.
  */
 export const PEER_TXS_MAX_BODY_BYTES =
   MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes + 2 * PEER_CBOR_HEAD_BYTES;
 
-/** Largest body either peer route takes. */
+/** Largest body either peer protocol takes. */
 export const PEER_MAX_BODY_BYTES = Math.max(
   PEER_TXS_MAX_BODY_BYTES,
   PEER_INVENTORY_MAX_BODY_BYTES,
 );
 
+/** Overhead for CBOR envelope framing (encoding + 32B vkey + 64B sig + headers). */
+export const PEER_ENVELOPE_OVERHEAD_BYTES = 256;
+
+export const PEER_TXS_MAX_FRAME_BYTES =
+  PEER_TXS_MAX_BODY_BYTES + PEER_ENVELOPE_OVERHEAD_BYTES;
+
+export const PEER_INVENTORY_MAX_FRAME_BYTES =
+  PEER_INVENTORY_MAX_BODY_BYTES + PEER_ENVELOPE_OVERHEAD_BYTES;
+
+export const PEER_MAX_FRAME_BYTES =
+  PEER_MAX_BODY_BYTES + PEER_ENVELOPE_OVERHEAD_BYTES;
+
 const DOMAIN = Buffer.from("midgard/l2-peer/v1\0", "utf8");
+const ANSWER_DOMAIN = Buffer.from("midgard/l2-peer-answer/v1\0", "utf8");
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
 /**
- * What the operator key signs: SHA-256 over the domain tag, the route path,
- * the deployment's hub-oracle policy id and the body. A signature for one
- * route, deployment or body is worthless for any other.
+ * What the operator key signs: SHA-256 over the domain tag, the protocol id,
+ * the deployment's hub-oracle policy id, and the exact wire body bytes.
  */
 export const peerRequestDigest = (
-  path: string,
+  protocolId: string,
   deploymentPolicyIdHex: string,
   body: Uint8Array,
 ): Buffer =>
   createHash("sha256")
     .update(DOMAIN)
-    .update(path, "utf8")
+    .update(protocolId, "utf8")
     .update("\0", "utf8")
     .update(deploymentPolicyIdHex, "hex")
     .update(body)
+    .digest();
+
+/**
+ * What the answering operator's key signs: SHA-256 over the answer domain tag,
+ * the protocol id, the deployment, the SHA-256 of the request wire body, and
+ * the answer body.
+ */
+export const peerAnswerDigest = (
+  protocolId: string,
+  deploymentPolicyIdHex: string,
+  requestBody: Uint8Array,
+  answerBody: Uint8Array,
+): Buffer =>
+  createHash("sha256")
+    .update(ANSWER_DOMAIN)
+    .update(protocolId, "utf8")
+    .update("\0", "utf8")
+    .update(deploymentPolicyIdHex, "hex")
+    .update(createHash("sha256").update(requestBody).digest())
+    .update(answerBody)
     .digest();
 
 export type PeerSigner = {
@@ -76,116 +133,204 @@ export type PeerSigner = {
   readonly sign: (message: Uint8Array) => string;
 };
 
-/** The two authentication headers for a request body sent to `path`. */
-export const peerAuthHeaders = (
-  signer: PeerSigner,
-  path: string,
-  deploymentPolicyIdHex: string,
-  body: Uint8Array,
-): Record<string, string> => ({
-  [PEER_KEY_HEADER]: signer.verificationKeyHex,
-  [PEER_SIGNATURE_HEADER]: signer.sign(
-    peerRequestDigest(path, deploymentPolicyIdHex, body),
-  ),
-});
-
-/** The key hash of the signer of `digest`, or null (see the callers). */
-const verifySignedDigest = (
-  headers: Readonly<Record<string, string | undefined>>,
+const verifySignedDigestBytes = (
+  operatorVkey: Uint8Array,
+  signature: Uint8Array,
   digest: Buffer,
 ): string | null => {
-  const keyHex = headers[PEER_KEY_HEADER] ?? "";
-  const signatureHex = headers[PEER_SIGNATURE_HEADER] ?? "";
-  if (!/^[0-9a-f]{64}$/.test(keyHex) || !/^[0-9a-f]{128}$/.test(signatureHex))
-    return null;
+  if (operatorVkey.length !== 32 || signature.length !== 64) return null;
   try {
-    const rawKey = Buffer.from(keyHex, "hex");
     const publicKey = createPublicKey({
-      key: Buffer.concat([ED25519_SPKI_PREFIX, rawKey]),
+      key: Buffer.concat([ED25519_SPKI_PREFIX, operatorVkey]),
       format: "der",
       type: "spki",
     });
-    const valid = verify(
-      null,
-      digest,
-      publicKey,
-      Buffer.from(signatureHex, "hex"),
-    );
+    const valid = verify(null, digest, publicKey, signature);
     return valid
-      ? Buffer.from(blake2b(rawKey, { dkLen: 28 })).toString("hex")
+      ? Buffer.from(blake2b(operatorVkey, { dkLen: 28 })).toString("hex")
       : null;
   } catch {
     return null;
   }
 };
 
-/**
- * The key hash of a correctly signed request, or null when either header is
- * missing or malformed or the signature does not verify.
- */
-export const verifyPeerRequest = (
-  headers: Readonly<Record<string, string | undefined>>,
-  path: string,
+export type PeerRequestEnvelope = Readonly<{
+  encoding: number;
+  operatorVkey: Buffer;
+  signature: Buffer;
+  body: Buffer;
+}>;
+
+/** Signs `body` for `protocolId` and encodes the canonical CBOR request frame. */
+export const encodeSignedPeerRequest = (
+  signer: PeerSigner,
+  protocolId: string,
   deploymentPolicyIdHex: string,
   body: Uint8Array,
+  encoding: PeerBodyEncoding = PEER_ENCODING_IDENTITY,
+): Buffer => {
+  const operatorVkey = Buffer.from(signer.verificationKeyHex, "hex");
+  const signature = Buffer.from(
+    signer.sign(peerRequestDigest(protocolId, deploymentPolicyIdHex, body)),
+    "hex",
+  );
+  return encodeCbor([encoding, operatorVkey, signature, Buffer.from(body)]);
+};
+
+/** Encodes a raw request envelope (also useful for testing malformed/unsigned frames). */
+export const encodePeerRequestEnvelope = (
+  envelope: PeerRequestEnvelope,
+): Buffer =>
+  encodeCbor([
+    envelope.encoding,
+    envelope.operatorVkey,
+    envelope.signature,
+    envelope.body,
+  ]);
+
+/** Strictly decodes a canonical CBOR request frame. Throws on malformed input. */
+export const decodePeerRequestEnvelope = (
+  bytes: Uint8Array,
+): PeerRequestEnvelope => {
+  const header = readCborArrayHeader(bytes, 0, "peer_request");
+  if (header.length !== 4) {
+    throw new Error("peer_request must be a 4-element CBOR array");
+  }
+  let offset = header.nextOffset;
+  const encField = readCborUnsigned(bytes, offset, "peer_request.encoding");
+  offset = encField.nextOffset;
+  const vkeyField = readCborBytes(bytes, offset, "peer_request.operator_vkey");
+  offset = vkeyField.nextOffset;
+  const sigField = readCborBytes(bytes, offset, "peer_request.signature");
+  offset = sigField.nextOffset;
+  const bodyField = readCborBytes(bytes, offset, "peer_request.body");
+  offset = bodyField.nextOffset;
+  if (offset !== bytes.length) {
+    throw new Error("peer_request has trailing bytes");
+  }
+  return {
+    encoding: Number(encField.value),
+    operatorVkey: vkeyField.value,
+    signature: sigField.value,
+    body: bodyField.value,
+  };
+};
+
+/** Verifies an already-decoded request envelope; returns signer Blake2b-224 hex or null. */
+export const verifyPeerRequestEnvelope = (
+  envelope: PeerRequestEnvelope,
+  protocolId: string,
+  deploymentPolicyIdHex: string,
 ): string | null =>
-  verifySignedDigest(
-    headers,
-    peerRequestDigest(path, deploymentPolicyIdHex, body),
+  verifySignedDigestBytes(
+    envelope.operatorVkey,
+    envelope.signature,
+    peerRequestDigest(protocolId, deploymentPolicyIdHex, envelope.body),
   );
 
-const ANSWER_DOMAIN = Buffer.from("midgard/l2-peer-answer/v1\0", "utf8");
+export type PeerResponseEnvelope = Readonly<{
+  status: number;
+  retryAfterSec: number;
+  body: Buffer;
+  operatorVkey: Buffer;
+  signature: Buffer;
+}>;
 
-/**
- * What the answering operator's key signs: SHA-256 over the answer domain
- * tag, the route path, the deployment, the SHA-256 of the request body and
- * the answer body. An answer is worthless for any other request, so an old
- * answer cannot be replayed to a newer question.
- */
-export const peerAnswerDigest = (
-  path: string,
-  deploymentPolicyIdHex: string,
-  requestBody: Uint8Array,
-  answerBody: Uint8Array,
+/** Encodes a canonical CBOR response frame (unsigned for status/txs/errors). */
+export const encodePeerResponse = (
+  response: Readonly<{
+    status: number;
+    retryAfterSec?: number;
+    body: Uint8Array;
+    operatorVkey?: Uint8Array;
+    signature?: Uint8Array;
+  }>,
 ): Buffer =>
-  createHash("sha256")
-    .update(ANSWER_DOMAIN)
-    .update(path, "utf8")
-    .update("\0", "utf8")
-    .update(deploymentPolicyIdHex, "hex")
-    .update(createHash("sha256").update(requestBody).digest())
-    .update(answerBody)
-    .digest();
+  encodeCbor([
+    response.status,
+    response.retryAfterSec ?? 0,
+    Buffer.from(response.body),
+    Buffer.from(response.operatorVkey ?? []),
+    Buffer.from(response.signature ?? []),
+  ]);
 
-/** The two authentication headers of an answer to `requestBody`. */
-export const peerAnswerHeaders = (
+/** Encodes a signed `200` inventory answer frame bound to `requestBody`. */
+export const encodeSignedPeerAnswer = (
   signer: PeerSigner,
-  path: string,
+  protocolId: string,
   deploymentPolicyIdHex: string,
   requestBody: Uint8Array,
   answerBody: Uint8Array,
-): Record<string, string> => ({
-  [PEER_KEY_HEADER]: signer.verificationKeyHex,
-  [PEER_SIGNATURE_HEADER]: signer.sign(
-    peerAnswerDigest(path, deploymentPolicyIdHex, requestBody, answerBody),
-  ),
-});
+): Buffer => {
+  const operatorVkey = Buffer.from(signer.verificationKeyHex, "hex");
+  const signature = Buffer.from(
+    signer.sign(
+      peerAnswerDigest(
+        protocolId,
+        deploymentPolicyIdHex,
+        requestBody,
+        answerBody,
+      ),
+    ),
+    "hex",
+  );
+  return encodePeerResponse({
+    status: 200,
+    body: answerBody,
+    operatorVkey,
+    signature,
+  });
+};
 
-/**
- * The key hash of the operator that signed an answer to `requestBody`, or
- * null when the answer is unsigned (a node from before answers were signed)
- * or its signature does not verify.
- */
-export const verifyPeerAnswer = (
-  headers: Readonly<Record<string, string | undefined>>,
-  path: string,
+/** Strictly decodes a canonical CBOR response frame. Throws on malformed input. */
+export const decodePeerResponse = (bytes: Uint8Array): PeerResponseEnvelope => {
+  const header = readCborArrayHeader(bytes, 0, "peer_response");
+  if (header.length !== 5) {
+    throw new Error("peer_response must be a 5-element CBOR array");
+  }
+  let offset = header.nextOffset;
+  const statusField = readCborUnsigned(bytes, offset, "peer_response.status");
+  offset = statusField.nextOffset;
+  const retryField = readCborUnsigned(
+    bytes,
+    offset,
+    "peer_response.retry_after",
+  );
+  offset = retryField.nextOffset;
+  const bodyField = readCborBytes(bytes, offset, "peer_response.body");
+  offset = bodyField.nextOffset;
+  const vkeyField = readCborBytes(bytes, offset, "peer_response.operator_vkey");
+  offset = vkeyField.nextOffset;
+  const sigField = readCborBytes(bytes, offset, "peer_response.signature");
+  offset = sigField.nextOffset;
+  if (offset !== bytes.length) {
+    throw new Error("peer_response has trailing bytes");
+  }
+  return {
+    status: Number(statusField.value),
+    retryAfterSec: Number(retryField.value),
+    body: bodyField.value,
+    operatorVkey: vkeyField.value,
+    signature: sigField.value,
+  };
+};
+
+/** Verifies a signed answer envelope; returns answering operator Blake2b-224 hex or null. */
+export const verifyPeerAnswerEnvelope = (
+  response: PeerResponseEnvelope,
+  protocolId: string,
   deploymentPolicyIdHex: string,
   requestBody: Uint8Array,
-  answerBody: Uint8Array,
 ): string | null =>
-  verifySignedDigest(
-    headers,
-    peerAnswerDigest(path, deploymentPolicyIdHex, requestBody, answerBody),
+  verifySignedDigestBytes(
+    response.operatorVkey,
+    response.signature,
+    peerAnswerDigest(
+      protocolId,
+      deploymentPolicyIdHex,
+      requestBody,
+      response.body,
+    ),
   );
 
 export const encodePeerList = (items: readonly Uint8Array[]): Buffer =>

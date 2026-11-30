@@ -231,8 +231,6 @@ describe("HTTP CORS and OPTIONS preflight", () => {
       "/commit",
       "/operator/status",
       "/admin/session",
-      "/peer/txs",
-      "/peer/inventory",
     ]) {
       const opt = await sendRaw(port, privPath, {
         method: "OPTIONS",
@@ -249,12 +247,15 @@ describe("HTTP CORS and OPTIONS preflight", () => {
     expect(adminOk.headers["access-control-allow-origin"]).toBeUndefined();
     expect(adminOk.headers["access-control-expose-headers"]).toBeUndefined();
 
-    const peerOk = await sendRaw(port, "/peer/txs", {
-      method: "POST",
-      headers: { ...client, "content-length": "0" },
-    });
-    expect(peerOk.status).toBe(200);
-    expect(peerOk.headers["access-control-allow-origin"]).toBeUndefined();
+    // Deleted HTTP /peer/* routes return 404 (moved to libp2p).
+    for (const removedPeerPath of ["/peer/txs", "/peer/inventory"]) {
+      const removed = await sendRaw(port, removedPeerPath, {
+        method: "POST",
+        headers: { ...client, "content-length": "0" },
+      });
+      expect(removed.status).toBe(404);
+      expect(removed.headers["access-control-allow-origin"]).toBeUndefined();
+    }
 
     const unknown = await sendRaw(port, "/not-a-route", {
       method: "OPTIONS",
@@ -339,12 +340,12 @@ describe("HTTP CORS and OPTIONS preflight", () => {
             adminPreflight.headers["access-control-allow-origin"],
           ).toBeUndefined();
 
-          const peerBoot = yield* Effect.promise(() =>
+          const removedPeerBoot = yield* Effect.promise(() =>
             sendRaw(port, "/peer/txs", { method: "POST" }),
           );
-          expect(peerBoot.status).toBe(503);
+          expect(removedPeerBoot.status).toBe(503);
           expect(
-            peerBoot.headers["access-control-allow-origin"],
+            removedPeerBoot.headers["access-control-allow-origin"],
           ).toBeUndefined();
         }),
       ),

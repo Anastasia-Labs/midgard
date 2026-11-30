@@ -9,12 +9,14 @@ import type { WirePhaseACandidateV1 } from "@al-ft/midgard-validation/wire";
 import { TxHash } from "@lucid-evolution/lucid";
 import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
+import type { DaProducerTransport } from "../da/libp2p-producer.parse-committee-peers.js";
 import {
   type CommitWorkerHost,
   makeCommitWorkerHost,
 } from "../fibers/block-commitment.run-commit-worker-in-thread.js";
 import type { OperatorMembershipState } from "../l1-operator-set/membership.js";
 import type { PublishedOperatorSet } from "../l1-operator-set/snapshot.js";
+import type { SoftFeedPublisher } from "../soft-feed/publisher.js";
 import {
   initialValidationTraceDefenseHealth,
   type ValidationTraceDefenseHealth,
@@ -204,6 +206,20 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     const AVAILABLE_CONFIRMED_BLOCK = yield* Ref.make<
       "" | SerializedStateQueueUTxO
     >("");
+    // Header hash (hex) of the latest landed state-queue tail block, used as
+    // `parentHeaderHash` for signed soft-confirmation batches.
+    const LATEST_LANDED_HEADER_HASH = yield* Ref.make<string | undefined>(
+      undefined,
+    );
+    // Single libp2p host transport shared across DA, snapshots, soft-feed,
+    // and operator mempool gossip while `retainedPayloadServerThread` runs.
+    const LIBP2P_NODE_TRANSPORT = yield* Ref.make<
+      DaProducerTransport | undefined
+    >(undefined);
+    // Batched push-only soft-confirmation publisher bound to the libp2p host.
+    const SOFT_FEED_PUBLISHER = yield* Ref.make<SoftFeedPublisher | undefined>(
+      undefined,
+    );
 
     // Accumulator for the number of processed mempool transactions (only used
     // in metrics)
@@ -382,6 +398,9 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       L1_PROVIDER_DIRECT_PROBE,
       L1_PROVIDER_HEALTH,
       AVAILABLE_CONFIRMED_BLOCK,
+      LATEST_LANDED_HEADER_HASH,
+      LIBP2P_NODE_TRANSPORT,
+      SOFT_FEED_PUBLISHER,
       PROCESSED_UNSUBMITTED_TXS_COUNT,
       PROCESSED_UNSUBMITTED_TXS_SIZE,
       UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,

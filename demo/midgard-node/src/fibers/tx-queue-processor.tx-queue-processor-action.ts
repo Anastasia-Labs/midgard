@@ -355,18 +355,39 @@ export const txQueueProcessorAction = (
 
                 if (phaseB.accepted.length > 0) {
                   const mempoolInsertStart = Date.now();
+                  const processedTxs = phaseB.accepted.map(
+                    processedTxFromValidatedTx,
+                  );
                   yield* TxAdmissionsDB.markAccepted({
                     rows: admittedRows,
                     leaseOwner,
-                    processedTxs: phaseB.accepted.map(
-                      processedTxFromValidatedTx,
-                    ),
+                    processedTxs,
                   });
                   yield* releaseClaims(
                     phaseB.accepted.map(({ ledgerTx }) =>
                       Buffer.from(ledgerTx.txId).toString("hex"),
                     ),
                   );
+                  const softFeed = yield* Ref.get(globals.SOFT_FEED_PUBLISHER);
+                  const landedHeaderHash = yield* Ref.get(
+                    globals.LATEST_LANDED_HEADER_HASH,
+                  );
+                  if (
+                    softFeed !== undefined &&
+                    landedHeaderHash !== undefined
+                  ) {
+                    for (const processed of processedTxs) {
+                      softFeed.enqueue(landedHeaderHash, {
+                        txId: processed.txId,
+                        txCbor: processed.txCbor,
+                        spentOutRefs: processed.spent,
+                        producedOutputs: processed.produced.map((entry) => ({
+                          outRef: entry.outref,
+                          outputCbor: entry.output,
+                        })),
+                      });
+                    }
+                  }
                   yield* SubscriptionRef.update(
                     globals.L2_PEER_FORWARD_GENERATION,
                     (generation) => generation + 1,

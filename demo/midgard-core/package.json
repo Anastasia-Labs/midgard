@@ -172,6 +172,12 @@
       "import": "./dist/da-stream-codec.js",
       "require": "./dist/da-stream-codec.cjs"
     },
+    "./soft-feed": {
+      "midgard-source": "./src/soft-feed.ts",
+      "types": "./dist/soft-feed.d.ts",
+      "import": "./dist/soft-feed.js",
+      "require": "./dist/soft-feed.cjs"
+    },
     "./da-compression": {
       "midgard-source": "./src/da-compression.ts",
       "types": "./dist/da-compression.d.ts",
@@ -1117,6 +1123,7 @@
             "src/da-request-deadline.ts",
             "src/da-transport.ts",
             "src/da-stream-codec.ts",
+            "src/soft-feed.ts",
             "src/codec/index.ts",
             "src/codec/address.ts",
             "src/codec/cbor.ts",

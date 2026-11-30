@@ -1,12 +1,14 @@
+import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
 import { NodeSdk } from "@effect/opentelemetry";
 import { SqlClient } from "@effect/sql";
 import { PrometheusExporter } from "@opentelemetry/exporter-prometheus";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { Effect, Option, pipe, Ref } from "effect";
+import { Effect, Option, pipe, Ref, Runtime } from "effect";
 
 import type { DaLedgerSnapshotLookup } from "../da/libp2p-producer.parse-committee-peers.js";
 import { closeDaLibp2pPublicationTransport } from "../da/libp2p-producer.publication-transport.js";
+import { daLocalSigners } from "../da/local-signers.js";
 import {
   assertDaHardeningProviderStartup,
   daProviderAssertionsWaitReason,
@@ -22,6 +24,11 @@ import {
 } from "../fibers/admission-backlog-gauge.js";
 import { requestTxQueueProcessorWakeup } from "../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import { untilOperatorRemoved } from "../l1-operator-set/membership.js";
+import {
+  createL2PeerStreamHandlers,
+  handleL2PeerInventoryFrame,
+  handleL2PeerTxsFrame,
+} from "../l2-peer/libp2p-handlers.js";
 import { rebuildAdmissionInputClaimsOnStartup } from "../services/admission-input-claims.rebuild.js";
 import { AdmissionWriter } from "../services/admission-writer.validate-options.js";
 import {
@@ -52,6 +59,7 @@ import { settlementWalletAddress } from "../services/settlement.js";
 import type { StartupStepFailedError } from "../services/startup-waiting.js";
 import { acquireSubmitCheckPool } from "../services/submit-check-pool.acquire-submit-check-pool.js";
 import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
+import { createSoftFeedPublisher } from "../soft-feed/publisher.js";
 import { buildListenRouter } from "./http/router.js";
 import { makeSubmitRequestHandler } from "./http/submit.js";
 import { scopedWithExitDeadline } from "./listen.exit-deadline.js";
@@ -288,16 +296,50 @@ export const runNode = (
       return ledger.entries(after === undefined ? {} : { after });
     };
 
-    // `/submit` and `/peer/txs` check on one pool.
-    const publishHttp = Effect.flatMap(acquireSubmitCheckPool, (checkPool) =>
-      startup.publish(
-        buildListenRouter(checkPool),
+    const contracts = yield* MidgardContracts;
+    const operatorSigner = daLocalSigners(nodeConfig).find(
+      (local) => local.role === "operator",
+    );
+
+    // `/submit` and libp2p L2 peer mempool gossip share one check pool.
+    const checkPool = yield* acquireSubmitCheckPool.pipe(
+      Effect.provide(admissionAsDefaultSqlLayer),
+    );
+    const peerRuntime = yield* Effect.runtime<
+      | SqlClient.SqlClient
+      | BatchSql
+      | NodeConfig
+      | MidgardContracts
+      | Globals
+      | AdmissionWriter
+      | WriteBehind
+      | Lucid
+      | import("../services/mempool-ledger-cache.mempool-ledger-cache-service.js").MempoolLedgerCache
+      | import("../services/validation-pool.bundled-worker-exec-argv.js").ValidationPool
+    >().pipe(Effect.provide(admissionAsDefaultSqlLayer));
+    const l2PeerHandlers = createL2PeerStreamHandlers({
+      deploymentPolicyIdHex: contracts.hubOracle.policyId,
+      handleTxsFrame: (rawFrame) =>
+        Runtime.runPromise(peerRuntime)(
+          handleL2PeerTxsFrame(
+            rawFrame,
+            requestTxQueueProcessorWakeup,
+            checkPool,
+          ),
+        ),
+      handleInventoryFrame: (rawFrame) =>
+        Runtime.runPromise(peerRuntime)(handleL2PeerInventoryFrame(rawFrame)),
+    });
+
+    const publishHttp = startup
+      .publish(
+        buildListenRouter(),
         makeSubmitRequestHandler({
           wakeTxQueueProcessor: requestTxQueueProcessorWakeup,
           checkPool,
         }),
-      ),
-    ).pipe(Effect.provide(admissionAsDefaultSqlLayer));
+      )
+      .pipe(Effect.provide(admissionAsDefaultSqlLayer));
 
     // Membership comes from the follower's operator-set hook; no duty waits
     // on its first run. A removed operator's duties are held through
@@ -310,12 +352,56 @@ export const runNode = (
               nodeConfig,
               withMonitoring,
               startupFibers: {
-                retainedPayloadServer: retainedPayloadServerThread({
-                  retrieveByHeaderHash: retrieveRetainedDaPayload,
-                  retrievePayloadSha256ByHeaderHash:
-                    retrieveRetainedDaPayloadSha256,
-                  ledgerEntries: ledgerSnapshotEntries,
-                }),
+                retainedPayloadServer: retainedPayloadServerThread(
+                  {
+                    retrieveByHeaderHash: retrieveRetainedDaPayload,
+                    retrievePayloadSha256ByHeaderHash:
+                      retrieveRetainedDaPayloadSha256,
+                    ledgerEntries: ledgerSnapshotEntries,
+                    extraRequestHandlers: l2PeerHandlers,
+                    extraAllowedTopics: [
+                      softFeedGossipTopic(contracts.hubOracle.policyId),
+                    ],
+                  },
+                  {
+                    onStarted: (server) =>
+                      Effect.gen(function* () {
+                        if (server.transport === undefined) return;
+                        yield* Ref.set(
+                          globals.LIBP2P_NODE_TRANSPORT,
+                          server.transport,
+                        );
+                        if (operatorSigner !== undefined) {
+                          const publisher = createSoftFeedPublisher({
+                            hubOraclePolicyId: contracts.hubOracle.policyId,
+                            signer: operatorSigner,
+                            publish: (topic, payload) =>
+                              server.transport!.publish(topic, payload),
+                          });
+                          yield* Ref.set(
+                            globals.SOFT_FEED_PUBLISHER,
+                            publisher,
+                          );
+                        }
+                      }),
+                    onStopped: () =>
+                      Effect.gen(function* () {
+                        const publisher = yield* Ref.getAndSet(
+                          globals.SOFT_FEED_PUBLISHER,
+                          undefined,
+                        );
+                        yield* Ref.set(
+                          globals.LIBP2P_NODE_TRANSPORT,
+                          undefined,
+                        );
+                        if (publisher !== undefined) {
+                          yield* Effect.promise(() => publisher.close()).pipe(
+                            Effect.catchAll(() => Effect.void),
+                          );
+                        }
+                      }),
+                  },
+                ),
               },
             }),
             {

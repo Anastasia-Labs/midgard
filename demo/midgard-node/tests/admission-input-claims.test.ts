@@ -12,14 +12,14 @@ import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { TxAdmissionsDB } from "../src/database/index.js";
-import { PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
 import { MempoolLedgerCache } from "../src/services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 import {
   buildTransfer,
   l2Output,
   operatorFromSeed,
+  PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
-  signedPeerPost,
+  signedPeerRequest,
   startPeerNode,
   startShardNode,
   submitTx,
@@ -244,9 +244,9 @@ describe("first-seen input claims", () => {
 
     // A peer's tx may spend an output this node has not seen: it is
     // admitted, and claims that input.
-    const offered = await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    const offered = await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       [child.txCbor],
       sender.signer,
     );
@@ -273,9 +273,9 @@ describe("first-seen input claims", () => {
     const { first, second } = await doubleSpend(node);
 
     expect((await submit(node, first.txCbor)).status).toBe(202);
-    const offered = await signedPeerPost(
-      node.url,
-      PEER_TXS_PATH,
+    const offered = await signedPeerRequest(
+      node.peerMultiaddr,
+      PEER_TEST_TXS_PROTOCOL,
       [second.txCbor],
       sender.signer,
     );

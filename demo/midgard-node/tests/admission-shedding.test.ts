@@ -17,12 +17,12 @@ import {
   loadOutRef,
   makeLoadKey,
 } from "../scripts/submit-ingress-load.tx.mjs";
-import { PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
 import { makeDatabaseUnreachable } from "./helpers/l2-peer-database.js";
 import {
   operatorFromSeed,
+  PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
-  signedPeerPost,
+  signedPeerRequest,
   startShardNode,
   submitTx,
 } from "./helpers/l2-peer-node.js";
@@ -88,7 +88,12 @@ const setBacklog = async (node: PeerNode, rows: bigint, bytes: bigint) => {
 };
 
 const offer = (node: PeerNode, tx: { readonly txCbor: Uint8Array }) =>
-  signedPeerPost(node.url, PEER_TXS_PATH, [tx.txCbor], sender.signer);
+  signedPeerRequest(
+    node.peerMultiaddr,
+    PEER_TEST_TXS_PROTOCOL,
+    [tx.txCbor],
+    sender.signer,
+  );
 
 describe("admission load shedding", () => {
   it("sheds anonymous submits past 80 % of the row bound with no database, and admits peers", async () => {
@@ -167,6 +172,6 @@ describe("admission load shedding", () => {
     await setBacklog(node, 0n, 100_000n);
     const full = await offer(node, last);
     expect(full.status).toBe(503);
-    expect(full.headers.get("retry-after")).toBe("5");
+    expect(full.retryAfterSec).toBe(5);
   });
 });

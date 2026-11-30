@@ -1,7 +1,7 @@
 /**
  * Shares this node's pending L2 transactions with the other operators named
- * by `L2_TX_PEERS`, so whichever operator holds the next turn can commit
- * them.
+ * by `L2_TX_PEERS` (libp2p multiaddrs) over encrypted `Noise` + `Yamux`
+ * streams, so whichever operator holds the next turn can commit them.
  *
  * - Delta push: after the tx-queue processor accepts transactions, each peer
  *   gets the native ones it has not been sent yet, in admission order.
@@ -14,14 +14,6 @@
  *   `Globals.L2_PEER_HELD_TXS`; a failed lane, or one with nothing pending,
  *   drops its entry. A node that is not the successor at a shift end reads
  *   it to let a successor that holds all its work act first.
- *
- * All state is in memory. Each peer has a lane of its own, a fiber with at
- * most one request in flight, so a down, slow or hung peer delays only its
- * own lane. Nothing here holds commits, the tx-queue processor or readiness;
- * a failure is a metric and a warning. A peer that refuses this node's key
- * (403: not in its active operator set) is retried at the longest backoff
- * and warned about once. With nothing pending a wake reads only the pending
- * tables and sends nothing.
  */
 import { promisify } from "node:util";
 import { zstdCompress } from "node:zlib";
@@ -32,6 +24,7 @@ import {
   Effect,
   Metric,
   Option,
+  Ref,
   Stream,
   SubscriptionRef,
 } from "effect";
@@ -39,29 +32,29 @@ import {
 import { daLocalSigners } from "../da/local-signers.js";
 import { L2PeerShareDB } from "../database/index.js";
 import {
+  createL2PeerLibp2pClient,
+  type L2PeerLibp2pClient,
+  parseL2PeerMultiaddr,
+} from "../l2-peer/libp2p-transport.js";
+import {
   decodePeerList,
+  decodePeerResponse,
   encodePeerList,
+  encodeSignedPeerRequest,
+  l2PeerInventoryProtocolId,
+  l2PeerTxsProtocolId,
   PEER_CBOR_HEAD_BYTES,
+  PEER_ENCODING_IDENTITY,
+  PEER_ENCODING_ZSTD,
   PEER_INVENTORY_MAX_IDS,
-  PEER_INVENTORY_PATH,
-  PEER_MEDIA_TYPE,
   PEER_TXS_MAX_BODY_BYTES,
-  PEER_TXS_PATH,
-  peerAuthHeaders,
-  verifyPeerAnswer,
+  verifyPeerAnswerEnvelope,
 } from "../l2-peer/protocol.js";
 import { recordPeerHeldTxs } from "../l2-peer/successor-holds-pending.js";
 import { Globals } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 
-/**
- * A full body (about 890 small txs) is checked and admitted in about 0.25 s
- * at worst on a single check worker (measured 2026-11-08), so 10 s is 40x
- * headroom; a peer slower than that is stuck, and the lane backs off and
- * catches up by inventory. Below the receiver's own 30 s request bound
- * (`listen-public-http`).
- */
 const PEER_REQUEST_TIMEOUT_MS = 10_000;
 const PEER_ZSTD_MIN_BYTES = 1_024;
 const zstdCompressAsync = promisify(zstdCompress);
@@ -72,7 +65,8 @@ const forwardFailures = Metric.counter("l2_peer_forward_failures_total", {
 });
 
 type PeerLane = {
-  readonly url: string;
+  readonly multiaddr: string;
+  readonly peerId: string;
   /** The last native admission sequence this peer was sent. */
   afterSeq: bigint;
   needsCatchUp: boolean;
@@ -122,6 +116,8 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
   if (nodeConfig.L2_TX_PEERS.length === 0) return;
   const globals = yield* Globals;
   const deployment = (yield* MidgardContracts).hubOracle.policyId;
+  const txsProtocolId = l2PeerTxsProtocolId(deployment);
+  const inventoryProtocolId = l2PeerInventoryProtocolId(deployment);
   const signer = daLocalSigners(nodeConfig).find(
     (local) => local.role === "operator",
   )!;
@@ -129,70 +125,107 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
     nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
     PEER_INVENTORY_MAX_IDS,
   );
-  const lanes: PeerLane[] = nodeConfig.L2_TX_PEERS.map((url) => ({
-    url,
-    afterSeq: 0n,
-    needsCatchUp: true,
-    failures: 0,
-    retryAt: 0,
-    refused: false,
-    operator: undefined,
-  }));
+  const lanes: PeerLane[] = nodeConfig.L2_TX_PEERS.map((rawAddr) => {
+    const parsed = parseL2PeerMultiaddr(rawAddr);
+    return {
+      multiaddr: parsed?.multiaddr ?? rawAddr,
+      peerId: parsed?.peerId ?? rawAddr,
+      afterSeq: 0n,
+      needsCatchUp: true,
+      failures: 0,
+      retryAt: 0,
+      refused: false,
+      operator: undefined,
+    };
+  });
 
-  const post = (lane: PeerLane, path: string, items: readonly Buffer[]) =>
-    Effect.tryPromise({
-      try: async (signal) => {
-        const rawBody = encodePeerList(items);
-        let body: Buffer = rawBody;
-        let encodingHeader: Record<string, string> | undefined;
-        if (rawBody.length >= PEER_ZSTD_MIN_BYTES) {
-          const compressed = await zstdCompressAsync(rawBody);
-          if (compressed.length < rawBody.length) {
-            body = compressed;
-            encodingHeader = { "content-encoding": "zstd" };
+  // Lazily created dial-only fallback client if no shared DA libp2p host is up.
+  let fallbackClient: L2PeerLibp2pClient | undefined;
+  let fallbackClientPromise: Promise<L2PeerLibp2pClient> | undefined;
+  const getFallbackClient = (): Promise<L2PeerLibp2pClient> => {
+    if (fallbackClient !== undefined) return Promise.resolve(fallbackClient);
+    fallbackClientPromise ??= createL2PeerLibp2pClient().then((client) => {
+      fallbackClient = client;
+      return client;
+    });
+    return fallbackClientPromise;
+  };
+
+  const sendRequest = (
+    lane: PeerLane,
+    protocolId: string,
+    items: readonly Buffer[],
+  ) =>
+    Effect.gen(function* () {
+      const sharedTransport = yield* Ref.get(globals.LIBP2P_NODE_TRANSPORT);
+      return yield* Effect.tryPromise({
+        try: async () => {
+          const rawBody = encodePeerList(items);
+          let body: Buffer = rawBody;
+          let encoding:
+            | typeof PEER_ENCODING_IDENTITY
+            | typeof PEER_ENCODING_ZSTD = PEER_ENCODING_IDENTITY;
+          if (rawBody.length >= PEER_ZSTD_MIN_BYTES) {
+            const compressed = await zstdCompressAsync(rawBody);
+            if (compressed.length < rawBody.length) {
+              body = compressed;
+              encoding = PEER_ENCODING_ZSTD;
+            }
           }
-        }
-        const response = await fetch(`${lane.url}${path}`, {
-          method: "POST",
-          headers: {
-            "content-type": PEER_MEDIA_TYPE,
-            ...encodingHeader,
-            ...peerAuthHeaders(signer, path, deployment, body),
-          },
-          body,
-          signal: AbortSignal.any([
-            signal,
-            AbortSignal.timeout(PEER_REQUEST_TIMEOUT_MS),
-          ]),
-        });
-        const answer = Buffer.from(await response.arrayBuffer());
-        if (!response.ok)
-          throw new PeerRequestError(
-            `${path} answered ${response.status.toString()}`,
-            response.status,
-            1000 * Number(response.headers.get("retry-after") ?? "0") || 0,
-          );
-        return {
-          answer,
-          answeredBy: verifyPeerAnswer(
-            Object.fromEntries(response.headers),
-            path,
+          const requestFrame = encodeSignedPeerRequest(
+            signer,
+            protocolId,
             deployment,
             body,
-            answer,
-          ),
-        };
-      },
-      catch: (cause) =>
-        cause instanceof PeerRequestError
-          ? cause
-          : new PeerRequestError(`${path} failed: ${String(cause)}`),
+            encoding,
+          );
+          const rawResponse =
+            sharedTransport !== undefined
+              ? await sharedTransport.request(
+                  { peerId: lane.peerId, multiaddrs: [lane.multiaddr] },
+                  protocolId,
+                  requestFrame,
+                  PEER_REQUEST_TIMEOUT_MS,
+                )
+              : await (
+                  await getFallbackClient()
+                ).request(
+                  lane.multiaddr,
+                  protocolId,
+                  requestFrame,
+                  PEER_REQUEST_TIMEOUT_MS,
+                );
+          const response = decodePeerResponse(rawResponse);
+          if (response.status !== 200) {
+            throw new PeerRequestError(
+              `${protocolId} answered ${response.status.toString()}`,
+              response.status,
+              response.retryAfterSec * 1_000,
+            );
+          }
+          return {
+            answer: response.body,
+            answeredBy: verifyPeerAnswerEnvelope(
+              response,
+              protocolId,
+              deployment,
+              body,
+            ),
+          };
+        },
+        catch: (cause) =>
+          cause instanceof PeerRequestError
+            ? cause
+            : new PeerRequestError(`${protocolId} failed: ${String(cause)}`),
+      });
     });
 
   const sendTxs = (lane: PeerLane, txs: readonly Buffer[]) =>
-    Effect.forEach(packBodies(txs), (body) => post(lane, PEER_TXS_PATH, body), {
-      discard: true,
-    });
+    Effect.forEach(
+      packBodies(txs),
+      (body) => sendRequest(lane, txsProtocolId, body),
+      { discard: true },
+    );
 
   /** Records which operator the lane reaches and what it holds, or nothing. */
   const recordHeld = (
@@ -212,15 +245,13 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
     Effect.gen(function* () {
       const mark = yield* L2PeerShareDB.catchUpMark;
       const ids = yield* L2PeerShareDB.pendingIds;
-      // The ids the answers showed the peer holds, kept only while one
-      // operator signed every page; any other answer leaves it unidentified.
       const held = new Set<string>();
       let operator: string | null | undefined;
       for (let start = 0; start < ids.length; start += pageSize) {
         const page = ids.slice(start, start + pageSize);
-        const { answer, answeredBy } = yield* post(
+        const { answer, answeredBy } = yield* sendRequest(
           lane,
-          PEER_INVENTORY_PATH,
+          inventoryProtocolId,
           page,
         );
         const missing = yield* Effect.try({
@@ -264,7 +295,6 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
 
   const attempt = (lane: PeerLane) =>
     Effect.gen(function* () {
-      // Nothing pending: nothing to send and nothing to catch up on.
       if (!(yield* L2PeerShareDB.hasPending)) {
         lane.needsCatchUp = false;
         lane.failures = 0;
@@ -276,7 +306,9 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
       lane.failures = 0;
       if (lane.refused) {
         lane.refused = false;
-        yield* Effect.logInfo(`${lane.url} accepts this node's key again`);
+        yield* Effect.logInfo(
+          `${lane.multiaddr} accepts this node's key again`,
+        );
       }
     }).pipe(
       Effect.catchAllCause((cause) =>
@@ -287,7 +319,6 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
           const refused = request?.status === 403;
           lane.failures++;
           lane.needsCatchUp = true;
-          // A peer that did not answer shows nothing about what it holds.
           yield* recordHeld(lane, lane.operator, undefined);
           const backoff = refused
             ? nodeConfig.VALIDATION_RETRY_BACKOFF_MAX_MS
@@ -302,13 +333,13 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
           if (refused) {
             if (!lane.refused)
               yield* Effect.logWarning(
-                `${lane.url} refuses this node's operator key (not in its active operator set); L2 tx sharing with it retries every ${nodeConfig.VALIDATION_RETRY_BACKOFF_MAX_MS.toString()} ms`,
+                `${lane.multiaddr} refuses this node's operator key (not in its active operator set); L2 tx sharing with it retries every ${nodeConfig.VALIDATION_RETRY_BACKOFF_MAX_MS.toString()} ms`,
               );
             lane.refused = true;
             return;
           }
           yield* Effect.logWarning(
-            `L2 tx sharing with ${lane.url} failed (${lane.failures.toString()} in a row): ${
+            `L2 tx sharing with ${lane.multiaddr} failed (${lane.failures.toString()} in a row): ${
               request?.message ?? String(cause)
             }`,
           );
@@ -316,7 +347,6 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
       ),
     );
 
-  // Each lane waits for its own wakes, so a hung peer holds no other lane.
   const runLane = (lane: PeerLane) =>
     Effect.gen(function* () {
       let seenHead = yield* SubscriptionRef.get(globals.L1_HEAD_SEQUENCE);
@@ -333,7 +363,6 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
             Stream.filter((generation) => generation !== seenGeneration),
           ),
         ).pipe(Stream.runHead);
-        // Only a failed lane needs a timer; an idle one waits for a wake.
         yield* lane.failures > 0
           ? Effect.timeout(
               wake,
@@ -351,5 +380,16 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
   yield* Effect.forEach(lanes, runLane, {
     concurrency: "unbounded",
     discard: true,
-  });
+  }).pipe(
+    Effect.ensuring(
+      Effect.promise(async () => {
+        const client =
+          fallbackClient ??
+          (fallbackClientPromise !== undefined
+            ? await fallbackClientPromise.catch(() => undefined)
+            : undefined);
+        await client?.close();
+      }).pipe(Effect.catchAll(() => Effect.void)),
+    ),
+  );
 });

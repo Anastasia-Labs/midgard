@@ -51,6 +51,8 @@ type MgNodeConfigFile = Readonly<{
   deploymentFingerprint?: string;
   sequencers?: readonly string[];
   p2pListen?: readonly string[];
+  softFeed?: boolean;
+  softFeedPeers?: readonly string[];
 }>;
 
 const runCli = async (argv: readonly string[]): Promise<void> => {
@@ -168,6 +170,15 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     ...(cfg.sequencers ?? []).map(parseSequencerEndpointSpec),
   ];
   const p2pListen = [...opts.p2pListen, ...(cfg.p2pListen ?? [])];
+  const softFeedEnabled = opts.softFeed || cfg.softFeed === true;
+  const softFeedPeers = [...opts.softFeedPeers, ...(cfg.softFeedPeers ?? [])];
+  const activeOperatorKey = async (): Promise<string | undefined> => {
+    const schedule = await readActiveOperatorSchedule(
+      follower.store,
+      cfg.schedulerPolicyId,
+    );
+    return schedule?.operatorKeyHash ?? undefined;
+  };
 
   const runtime = await startMgNodeRuntime({
     dataDir: opts.dataDir,
@@ -217,16 +228,19 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
           },
         }
       : {}),
+    ...(softFeedEnabled
+      ? {
+          softFeed: {
+            enabled: true,
+            peers: softFeedPeers,
+            activeOperatorKey,
+          },
+        }
+      : {}),
     submit: {
       endpoints: sequencers,
       forwardClientIp: opts.forwardClientIp,
-      activeOperatorKey: async () => {
-        const schedule = await readActiveOperatorSchedule(
-          follower.store,
-          cfg.schedulerPolicyId,
-        );
-        return schedule?.operatorKeyHash ?? undefined;
-      },
+      activeOperatorKey,
     },
   });
 

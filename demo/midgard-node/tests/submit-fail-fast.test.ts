@@ -11,12 +11,12 @@ import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { buildLoadTxShape } from "../scripts/submit-ingress-load.tx.mjs";
-import { PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
 import { makeDatabaseUnreachable } from "./helpers/l2-peer-database.js";
 import {
   operatorFromSeed,
+  PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
-  signedPeerPost,
+  signedPeerRequest,
   startShardNode,
   submitTx,
 } from "./helpers/l2-peer-node.js";
@@ -107,9 +107,9 @@ const junk = (label: number) => [
 ];
 
 const offer = async (node: PeerNode, txs: readonly Uint8Array[]) => {
-  const reply = await signedPeerPost(
-    node.url,
-    PEER_TXS_PATH,
+  const reply = await signedPeerRequest(
+    node.peerMultiaddr,
+    PEER_TEST_TXS_PROTOCOL,
     txs,
     sender.signer,
   );

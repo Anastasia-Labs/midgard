@@ -208,11 +208,11 @@ const shareThenCatchUp = async (
     "the peer to receive the transfer",
   );
   await peer.drain();
-  const before = peer.received("/peer/inventory");
+  const before = peer.received(peer.inventoryProtocolId);
   await sender.run(publishL1HeadChange(sender.globals));
   await eventually(
     async () =>
-      peer.received("/peer/inventory") > before &&
+      peer.received(peer.inventoryProtocolId) > before &&
       (await sender.run(Ref.get(sender.globals.L2_PEER_HELD_TXS))).has(
         peerKeyHash,
       ),
@@ -232,7 +232,7 @@ describe("L2 transaction sharing at a scheduler turn", () => {
     );
     const tailNode = await startOwnDatabaseNode(
       nodeOptions(scenario, tail.keyHash, tail.seedPhrase),
-      [headNode.url],
+      [headNode.peerMultiaddr],
     );
     await headNode.seedLedger([funding]);
     await tailNode.seedLedger([funding]);
@@ -297,7 +297,7 @@ describe("L2 transaction sharing at a scheduler turn", () => {
     );
     const tailNode = await startFollowingNode(
       nodeOptions(scenario, tail.keyHash, tail.seedPhrase),
-      [headNode.url],
+      [headNode.peerMultiaddr],
     );
     await headNode.seedLedger([funding]);
     await tailNode.seedLedger([funding]);
@@ -366,7 +366,7 @@ describe("L2 transaction sharing at a scheduler turn", () => {
     );
     const tailNode = await startFollowingNode(
       nodeOptions(scenario, tail.keyHash, tail.seedPhrase),
-      [headNode.url],
+      [headNode.peerMultiaddr],
     );
     await tailNode.seedLedger([funding]);
     const tx = await shareThenCatchUp(tailNode, headNode, head.keyHash);
@@ -402,7 +402,7 @@ describe("L2 transaction sharing at a scheduler turn", () => {
     );
     const tailNode = await startFollowingNode(
       nodeOptions(scenario, tail.keyHash, tail.seedPhrase),
-      [headNode.url],
+      [headNode.peerMultiaddr],
     );
     await headNode.seedLedger([funding]);
     await tailNode.seedLedger([funding]);
@@ -432,7 +432,7 @@ describe("L2 transaction sharing at a scheduler turn", () => {
     await headNode.stopServing();
     const tailNode = await startFollowingNode(
       nodeOptions(scenario, tail.keyHash, tail.seedPhrase),
-      [headNode.url],
+      [headNode.peerMultiaddr],
     );
     await tailNode.seedLedger([funding]);
     const tx = await buildTransfer(

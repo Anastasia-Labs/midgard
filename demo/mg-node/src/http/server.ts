@@ -16,7 +16,6 @@ import {
 } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
-import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import type { Network } from "@lucid-evolution/lucid";
 
@@ -25,6 +24,7 @@ import {
   type L1EventsReader,
 } from "../projection/l1-events.js";
 import type { MgNodeProjectionStore } from "../projection/store.js";
+import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   type MultiOperatorSubmitRouter,
   V1_SUBMISSION_MEDIA_TYPE,
@@ -34,6 +34,7 @@ import {
   MAX_EVALUATE_JSON_BODY_BYTES,
 } from "./evaluate.js";
 import {
+  type MgNodeHeadParam,
   parseHeadParam,
   PublicReadDataLimitError,
   requestMediaType,
@@ -80,6 +81,7 @@ export type MgNodeReadinessCheck = () => Promise<
 
 export type MgNodeHttpServerOptions = Readonly<{
   projection: MgNodeProjectionStore;
+  softOverlay?: MgNodeSoftOverlay;
   ledgerStore?: LedgerStore;
   l1Events?: L1EventsReader;
   l1SlotConfig: L1SlotConfig;
@@ -214,10 +216,12 @@ const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
 export const createMgNodeHttpServer = (
   options: MgNodeHttpServerOptions,
 ): MgNodeHttpServer => {
-  const { projection, ledgerStore, protocolInfo, submitRouter } = options;
+  const { projection, softOverlay, ledgerStore, protocolInfo, submitRouter } =
+    options;
   const l1Events = options.l1Events ?? emptyL1EventsReader;
   const evaluator = createLocalTxEvaluator({
     projection,
+    softOverlay,
     ledgerStore,
     expectedNetworkId: protocolInfo.network === "Mainnet" ? 1n : 0n,
     l1SlotConfig: options.l1SlotConfig,
@@ -227,6 +231,7 @@ export const createMgNodeHttpServer = (
 
   const readCtx = {
     projection,
+    softOverlay,
     ledgerStore,
     l1Events,
     readBoundedJson: async (req: IncomingMessage): Promise<unknown> => {
@@ -300,7 +305,7 @@ export const createMgNodeHttpServer = (
     }
 
     if (method === "POST" && pathname === "/tx/evaluate") {
-      let head: ReplicaHeadLevel | undefined;
+      let head: MgNodeHeadParam | undefined;
       try {
         head = parseHeadParam(params);
       } catch {

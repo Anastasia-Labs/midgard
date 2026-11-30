@@ -18,17 +18,23 @@ import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 
 import type { MgNodeProjectionStore } from "../projection/store.js";
+import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 import {
   SUBMIT_RETRY_AFTER_SECONDS,
   V1_SUBMISSION_MEDIA_TYPE,
 } from "../submit/router.js";
-import { parseFixedHexParam, requestMediaType } from "./params.js";
+import {
+  type MgNodeHeadParam,
+  parseFixedHexParam,
+  requestMediaType,
+} from "./params.js";
 
 export const MAX_ADDITIONAL_UTXOS = 256;
 export const MAX_EVALUATE_JSON_BODY_BYTES = 1_048_576;
 
 export type EvaluateServiceOptions = Readonly<{
   projection: MgNodeProjectionStore;
+  softOverlay?: MgNodeSoftOverlay;
   ledgerStore?: LedgerStore;
   expectedNetworkId: bigint;
   l1SlotConfig: L1SlotConfig;
@@ -167,9 +173,17 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
       input: Readonly<{
         contentType: string | undefined;
         body: Buffer;
-        head?: ReplicaHeadLevel;
+        head?: MgNodeHeadParam;
       }>,
     ): Promise<EvaluateHttpResult> {
+      if (input.head === "soft" && options.softOverlay === undefined) {
+        return {
+          status: 409,
+          body: {
+            error: "Soft-confirmation feed is not enabled on this mg-node",
+          },
+        };
+      }
       const mediaType = requestMediaType(input.contentType);
       if (
         mediaType !== V1_SUBMISSION_MEDIA_TYPE &&
@@ -237,6 +251,13 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
         }
       }
 
+      const useSoft =
+        options.softOverlay !== undefined &&
+        (input.head === "soft" ||
+          (input.head === undefined && options.softOverlay.active));
+      const baseHead: ReplicaHeadLevel | undefined =
+        input.head === "soft" ? undefined : input.head;
+
       inFlight += 1;
       try {
         const result = await Effect.runPromise(
@@ -252,14 +273,23 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
                       const override = additionalUtxos.get(outRefHex);
                       if (override !== undefined) {
                         resolved.set(outRefHex, override);
-                      } else {
-                        missingFromOverlay.push(outRefHex);
+                        continue;
                       }
+                      if (useSoft && options.softOverlay !== undefined) {
+                        if (options.softOverlay.isSpent(outRefHex)) continue;
+                        const softOut =
+                          options.softOverlay.getProduced(outRefHex);
+                        if (softOut !== undefined) {
+                          resolved.set(outRefHex, softOut.outputCbor);
+                          continue;
+                        }
+                      }
+                      missingFromOverlay.push(outRefHex);
                     }
                     if (missingFromOverlay.length > 0) {
                       const stored = await options.projection.readOutputsMap(
                         missingFromOverlay,
-                        input.head,
+                        baseHead,
                         options.ledgerStore,
                       );
                       for (const [k, v] of stored) resolved.set(k, v);

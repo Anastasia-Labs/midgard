@@ -64,6 +64,18 @@ export {
   startMgNodeRuntime,
 } from "./runtime.js";
 export {
+  MgNodeSoftOverlay,
+  type SoftFeedApplyResult,
+  type SoftFeedRejectReason,
+  type SoftOverlayContext,
+  type SoftTxEntry,
+} from "./soft-feed/overlay.js";
+export {
+  type SoftFeedSubscriber,
+  type SoftFeedSubscriberOptions,
+  startMgNodeSoftFeedSubscriber,
+} from "./soft-feed/subscriber.js";
+export {
   createMultiOperatorSubmitRouter,
   type ForwardedSubmitResult,
   type MultiOperatorSubmitRouter,

@@ -9,7 +9,6 @@ import {
 import type { HttpBodyError } from "@effect/platform/HttpBody";
 import { Effect, Option } from "effect";
 
-import { PEER_MAX_BODY_BYTES } from "../l2-peer/protocol.js";
 import { NodeConfig, type NodeConfigDep } from "../services/config.js";
 import { isTrustedHttpProxy } from "../services/http-address.js";
 import {
@@ -393,17 +392,14 @@ export const admitHttpRequest = (
       allow: actions.map((a) => a[0]).join(", "),
     });
   const kind = httpRateClassOf(request.method, path, actions[0]![2]);
-  // Binary bodies: one submission envelope for a submission or an
-  // evaluation, up to the peer bound for a peer's CBOR list.
+  // Binary bodies: one submission envelope for a submission or an evaluation.
   const proofBody = path === "/submit" || path === "/tx/evaluate";
   const maxBody =
     request.method === "GET"
       ? 0
-      : kind === "peer"
-        ? PEER_MAX_BODY_BYTES
-        : proofBody
-          ? SUBMIT_HTTP_BODY_MAX_BYTES
-          : HTTP_JSON_BODY_MAX_BYTES;
+      : proofBody
+        ? SUBMIT_HTTP_BODY_MAX_BYTES
+        : HTTP_JSON_BODY_MAX_BYTES;
   const rawLength = request.headers["content-length"];
   if (rawLength !== undefined && !/^(0|[1-9][0-9]*)$/u.test(rawLength))
     return refuse("invalid_content_length", 400, "Invalid Content-Length");
@@ -420,7 +416,6 @@ export const admitHttpRequest = (
   if (
     request.method === "POST" &&
     !proofBody &&
-    kind !== "peer" &&
     !["/init", "/commit", "/logBlocksDB", "/logGlobals"].includes(path) &&
     request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() !==
       "application/json"

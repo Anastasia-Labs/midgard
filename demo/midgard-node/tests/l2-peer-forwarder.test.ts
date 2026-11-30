@@ -1,31 +1,29 @@
 /**
- * Two operators' nodes, each on its own database, over real HTTP: the
- * production forwarder on the first shares what users submit to it with the
- * second through the second's production peer routes. A user's transfer
- * reaches the peer by delta push with the same id and bytes; a peer that is
- * down never holds the sender back and gets the transfer once it is back; a
- * peer that never answers holds back no other peer; a
- * peer that forgot a transfer it could not yet validate gets it again on the
- * next L1 advance; and with nothing pending no request is ever sent and an
- * L1 advance reads no admission history.
+ * Two operators' nodes, each on its own database, over real libp2p (`Noise` +
+ * `Yamux`): the production forwarder on the first shares what users submit to
+ * it with the second through the second's libp2p peer handlers. A user's
+ * transfer reaches the peer by delta push with the same id and bytes; a peer
+ * that is down never holds the sender back and gets the transfer once it is
+ * back; a peer that never answers holds back no other peer; a peer that forgot
+ * a transfer it could not yet validate gets it again on the next L1 advance;
+ * and with nothing pending no request is ever sent and an L1 advance reads no
+ * admission history.
  */
-
-import { once } from "node:events";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 
 import { SqlClient } from "@effect/sql";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { PEER_INVENTORY_PATH, PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
+import { startStandaloneL2PeerLibp2pServer } from "../src/l2-peer/libp2p-transport.js";
 import { publishL1HeadChange } from "../src/services/l1-head-trigger.js";
 import { createPeerDatabase } from "./helpers/l2-peer-database.js";
 import {
   buildTransfer,
   l2Output,
   operatorFromSeed,
+  PEER_TEST_INVENTORY_PROTOCOL,
+  PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
   startPeerNode,
   startShardNode,
@@ -49,7 +47,6 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** Operator 2 on its own database, holding `funding`. */
 const startOp2 = async () => {
   const { database, drop } = await createPeerDatabase("op2");
   cleanups.push(drop);
@@ -64,12 +61,11 @@ const startOp2 = async () => {
   return node;
 };
 
-/** Operator 1 on the file's shard, sharing with `peer`. */
 const startOp1 = async (peer: PeerNode) => {
   const node = await startShardNode({
     operator: op1,
     activeOperators: active,
-    peers: [peer.url],
+    peers: [peer.peerMultiaddr],
     lucid,
   });
   cleanups.push(node.close);
@@ -77,7 +73,6 @@ const startOp1 = async (peer: PeerNode) => {
   return node;
 };
 
-/** Polls `check` until it holds or 10 s pass. */
 const eventually = async (check: () => Promise<boolean>, what: string) => {
   const deadline = performance.now() + 10_000;
   while (!(await check())) {
@@ -90,25 +85,23 @@ const eventually = async (check: () => Promise<boolean>, what: string) => {
 const holds = async (node: PeerNode, txId: Buffer) =>
   (await node.admissions()).some((row) => row.tx_id.equals(txId));
 
-describe("L2 transaction sharing between operators", () => {
+describe("L2 transaction sharing between operators over libp2p (#1007)", () => {
   it("sends nothing while nothing is pending", async () => {
     const peer = await startOp2();
     const node = await startOp1(peer);
 
-    // Woken by L1 advances and by a drain that accepted nothing.
     for (let i = 0; i < 3; i++) {
       await node.run(publishL1HeadChange(node.globals));
       await node.drain();
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
-    expect(peer.received(PEER_TXS_PATH)).toBe(0);
-    expect(peer.received(PEER_INVENTORY_PATH)).toBe(0);
+    expect(peer.received(PEER_TEST_TXS_PROTOCOL)).toBe(0);
+    expect(peer.received(PEER_TEST_INVENTORY_PROTOCOL)).toBe(0);
   });
 
   it("reads no admission history on an L1 advance while nothing is pending", async () => {
     const peer = await startOp2();
     const node = await startOp1(peer);
-    // A transfer of an output nobody holds: history, and nothing pending.
     const unknown = l2Output(user, 0x44, 20_000_000n);
     const tx = await buildTransfer(user, [unknown], 10_000_000n, node.config);
     expect((await submitTx(node.url, tx.txCbor)).status).toBe(202);
@@ -116,8 +109,6 @@ describe("L2 transaction sharing between operators", () => {
     expect(await node.admissions()).toMatchObject([{ status: "rejected" }]);
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    // While another session holds the admission table, the L1 head advances:
-    // any read of that table by the forwarder would wait on the lock.
     const waiting = await node.run(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
@@ -135,8 +126,8 @@ describe("L2 transaction sharing between operators", () => {
       }),
     );
     expect(waiting).toBe(0);
-    expect(peer.received(PEER_TXS_PATH)).toBe(0);
-    expect(peer.received(PEER_INVENTORY_PATH)).toBe(0);
+    expect(peer.received(PEER_TEST_TXS_PROTOCOL)).toBe(0);
+    expect(peer.received(PEER_TEST_INVENTORY_PROTOCOL)).toBe(0);
   });
 
   it("pushes a user's transfer to the peer with the same id and bytes", async () => {
@@ -150,8 +141,7 @@ describe("L2 transaction sharing between operators", () => {
     expect(await peer.admissions()).toMatchObject([
       { tx_id: tx.txId, submit_source: "peer" },
     ]);
-    // Delivered by the push alone, with no inventory exchange.
-    expect(peer.received(PEER_INVENTORY_PATH)).toBe(0);
+    expect(peer.received(PEER_TEST_INVENTORY_PROTOCOL)).toBe(0);
 
     await peer.drain();
     const [sent] = await node.mempool();
@@ -208,22 +198,24 @@ describe("L2 transaction sharing between operators", () => {
 
   it("keeps pushing to one peer while another never answers", async () => {
     const peer = await startOp2();
-    // Takes every request and never answers it.
-    const hung = createServer(() => undefined);
-    hung.listen(0, "127.0.0.1");
-    await once(hung, "listening");
-    cleanups.push(
-      () =>
-        new Promise((resolve) => {
-          hung.closeAllConnections();
-          hung.close(resolve);
-        }),
-    );
-    const hungUrl = `http://127.0.0.1:${(hung.address() as AddressInfo).port.toString()}`;
+    let releaseHung: (() => void) | undefined;
+    const hungGate = new Promise<void>((resolve) => {
+      releaseHung = resolve;
+    });
+    const hungServer = await startStandaloneL2PeerLibp2pServer({
+      handlers: new Map([
+        [PEER_TEST_TXS_PROTOCOL, async () => hungGate],
+        [PEER_TEST_INVENTORY_PROTOCOL, async () => hungGate],
+      ]),
+    });
+    cleanups.push(async () => {
+      releaseHung?.();
+      await hungServer.close();
+    });
     const node = await startShardNode({
       operator: op1,
       activeOperators: active,
-      peers: [hungUrl, peer.url],
+      peers: [hungServer.multiaddr, peer.peerMultiaddr],
       lucid,
     });
     cleanups.push(node.close);
@@ -238,8 +230,6 @@ describe("L2 transaction sharing between operators", () => {
     expect((await submitTx(node.url, first.txCbor)).status).toBe(202);
     await node.drain();
     await eventually(() => holds(peer, first.txId), "the first push");
-    // The push to the hung peer now waits out its request timeout; the next
-    // transfer still reaches the live peer.
     const [change] = (await node.spendable(user.address)).filter(
       (utxo) => utxo.txHash === first.txIdHex,
     );
@@ -255,7 +245,6 @@ describe("L2 transaction sharing between operators", () => {
   });
 
   it("re-offers on the next L1 advance a transfer the peer forgot", async () => {
-    // The peer has not yet seen the output the transfer spends.
     const { database, drop } = await createPeerDatabase("op2");
     cleanups.push(drop);
     const options = { database, operator: op2, activeOperators: active, lucid };
@@ -270,15 +259,18 @@ describe("L2 transaction sharing between operators", () => {
     await peer.drain();
     expect(await holds(peer, tx.txId)).toBe(false);
 
-    // The peer restarts having learned the output; the sender's L1 head
-    // advances.
     await peer.seedLedger([funding]);
     await peer.close();
-    const restarted = await startPeerNode({ ...options, port: peer.port });
+    const restarted = await startPeerNode({
+      ...options,
+      port: peer.port,
+      p2pPort: peer.p2pPort,
+      p2pPrivateKey: peer.p2pPrivateKey,
+    });
     cleanups.push(restarted.close);
     await node.run(publishL1HeadChange(node.globals));
     await eventually(() => holds(restarted, tx.txId), "the catch-up");
-    expect(restarted.received(PEER_INVENTORY_PATH)).toBe(1);
+    expect(restarted.received(PEER_TEST_INVENTORY_PROTOCOL)).toBe(1);
     await restarted.drain();
     expect(await restarted.admissions()).toMatchObject([
       { tx_id: tx.txId, status: "accepted" },

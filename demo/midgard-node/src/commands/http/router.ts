@@ -7,8 +7,6 @@ import { type HttpBodyError } from "@effect/platform/HttpBody";
 import { SqlClient } from "@effect/sql/SqlClient";
 import { Effect } from "effect";
 
-import { requestTxQueueProcessorWakeup } from "../../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
-import { PEER_INVENTORY_PATH, PEER_TXS_PATH } from "../../l2-peer/protocol.js";
 import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
 import { BatchSql, HttpReadSql } from "../../services/database.js";
 import { Globals } from "../../services/globals.globals.js";
@@ -20,7 +18,6 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
-import type { SubmitCheckPool } from "../../services/submit-check-pool.js";
 import { ValidationPool } from "../../services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../../services/write-behind.summarize-write-behind-telemetry.js";
 import {
@@ -40,7 +37,6 @@ import {
   getOperatorStatusHandler,
   getStateQueueHandler,
 } from "./operator-inspection.js";
-import { postPeerInventoryHandler, postPeerTxsHandler } from "./peer-routes.js";
 import { getPipelineStatusHandler } from "./pipeline-status.js";
 import {
   getBlockHandler,
@@ -67,7 +63,6 @@ import {
   UTXO_ENDPOINT,
   UTXOS_ENDPOINT,
 } from "./routes.js";
-import { SUBMIT_RETRY_AFTER_SECONDS } from "./submit.js";
 import {
   getTxHandler,
   getTxStatusHandler,
@@ -80,25 +75,11 @@ import {
   postUtxosByTxOutRefsHandler,
 } from "./utxo-reads.js";
 
-/** `/peer/txs` of a router built without a check pool. */
-const peerTxsWithoutChecks = Effect.succeed(
-  HttpServerResponse.unsafeJson(
-    { error: "Peer tx check is unavailable; retry later" },
-    {
-      status: 503,
-      headers: { "retry-after": SUBMIT_RETRY_AFTER_SECONDS.toString() },
-    },
-  ),
-);
-
 /**
  * Builds the HTTP router for the node command server: every route except
- * `POST /submit`, which the raw handler in `submit.ts` answers. `/peer/txs`
- * checks on `checkPool`, and answers 503 without one.
+ * `POST /submit`, which the raw handler in `submit.ts` answers.
  */
-export const buildListenRouter = (
-  checkPool?: SubmitCheckPool,
-): Effect.Effect<
+export const buildListenRouter = (): Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   HttpBodyError,
   | Database
@@ -194,13 +175,6 @@ export const buildListenRouter = (
         withHttpReadSql(postUtxosByTxOutRefsHandler),
       ),
       HttpRouter.post(`/${TX_EVALUATE_ENDPOINT}`, postTxEvaluateHandler),
-      HttpRouter.post(
-        PEER_TXS_PATH,
-        checkPool === undefined
-          ? peerTxsWithoutChecks
-          : postPeerTxsHandler(requestTxQueueProcessorWakeup, checkPool),
-      ),
-      HttpRouter.post(PEER_INVENTORY_PATH, postPeerInventoryHandler),
     )
     .pipe(
       Effect.catchAllCause((cause) => failWith500("GET", "router", cause)),

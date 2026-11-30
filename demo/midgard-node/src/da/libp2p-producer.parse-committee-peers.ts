@@ -138,6 +138,10 @@ export type DaRetainedPayloadServerLookups = {
   ) => Promise<Buffer | undefined>;
   /** Serves `ledger-snapshot` when given. */
   readonly ledgerEntries?: DaLedgerSnapshotLookup;
+  /** Additional libp2p stream protocol handlers multiplexed on the single host (e.g. L2 peer gossip). */
+  readonly extraRequestHandlers?: ReadonlyMap<string, DaProducerStreamHandler>;
+  /** Additional GossipSub topics allowed on the single host (e.g. soft-confirmation feed). */
+  readonly extraAllowedTopics?: readonly string[];
 };
 
 export type DaRetainedPayloadServer = {
@@ -146,6 +150,7 @@ export type DaRetainedPayloadServer = {
   readonly localPeerId?: string;
   readonly listenMultiaddrs?: readonly string[];
   readonly announceMultiaddrs?: readonly string[];
+  readonly transport?: DaProducerTransport;
   readonly close?: () => Promise<void>;
   readonly reason?: string;
 };
@@ -256,6 +261,7 @@ export type DaProducerStreamHandler = (
 export type DaProducerTransportOptions = {
   readonly mode?: DaLibp2pPreflightMode;
   readonly requestHandlers?: ReadonlyMap<string, DaProducerStreamHandler>;
+  readonly extraAllowedTopics?: readonly string[];
 };
 
 export class DaPayloadPublicationError extends Error {

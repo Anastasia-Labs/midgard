@@ -36,7 +36,7 @@ export const HEALTH_ENDPOINT: string = "healthz";
 
 /**
  * Installed HTTP surface. CLI-only operator commands are never dispatched over
- * HTTP. `peer` routes take requests signed by an active operator's key.
+ * HTTP; operator-to-operator mempool gossip runs over libp2p.
  */
 export const HTTP_ROUTE_ACTIONS = [
   ["GET", "/healthz", "public"],
@@ -55,8 +55,6 @@ export const HTTP_ROUTE_ACTIONS = [
   ["GET", "/blocks", "public"],
   ["POST", "/submit", "public"],
   ["POST", "/tx/evaluate", "public"],
-  ["POST", "/peer/txs", "peer"],
-  ["POST", "/peer/inventory", "peer"],
   ["POST", "/init", "admin"],
   ["POST", "/commit", "admin"],
   ["GET", "/stateQueue", "admin"],
@@ -66,14 +64,14 @@ export const HTTP_ROUTE_ACTIONS = [
   ["GET", "/admin/session", "admin"],
 ] as const;
 
-/** Who may call a route: anyone, an active operator's signed peer, or the admin. */
+/** Who may call a route: anyone or the admin. */
 export type HttpRouteKind = (typeof HTTP_ROUTE_ACTIONS)[number][2];
 
 /** The kind of the installed route at `path`, or undefined when none is. */
 export const httpRouteKindOf = (path: string): HttpRouteKind | undefined =>
   HTTP_ROUTE_ACTIONS.find((action) => action[1] === path)?.[2];
 
-/** CORS response headers emitted on public routes only (never admin or peer). */
+/** CORS response headers emitted on public routes only (never admin). */
 export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
   "access-control-allow-origin": "*",
   "access-control-expose-headers": "Retry-After",
@@ -96,10 +94,9 @@ export const publicCorsPreflightHeaders = (
 
 /**
  * The rate class the ingress charges a request to an installed route:
- * `health` for `/healthz` and `/readyz`, `admin` and `peer` by route kind,
+ * `health` for `/healthz` and `/readyz`, `admin` by route kind,
  * `evaluate` for `/tx/evaluate`, `batch` for `POST /tx-status`, `write` for
- * any other public POST except `POST /utxos`, and `read` otherwise. The node
- * charges by it, and a client paces itself by it.
+ * any other public POST except `POST /utxos`, and `read` otherwise.
  */
 export const httpRateClassOf = (
   method: string,
@@ -110,12 +107,10 @@ export const httpRateClassOf = (
     ? "health"
     : routeKind === "admin"
       ? "admin"
-      : routeKind === "peer"
-        ? "peer"
-        : path === "/tx/evaluate"
-          ? "evaluate"
-          : method === "POST" && path === "/tx-status"
-            ? "batch"
-            : method === "POST" && path !== "/utxos"
-              ? "write"
-              : "read";
+      : path === "/tx/evaluate"
+        ? "evaluate"
+        : method === "POST" && path === "/tx-status"
+          ? "batch"
+          : method === "POST" && path !== "/utxos"
+            ? "write"
+            : "read";

@@ -12,6 +12,7 @@ import {
   DaTransportSigningDomain,
   encodeDaPayloadAnnouncementCbor,
 } from "@al-ft/midgard-core/da-transport";
+import { SOFT_FEED_MAX_MESSAGE_BYTES } from "@al-ft/midgard-core/soft-feed";
 
 import { DaPayloadsDB } from "../database/index.js";
 import {
@@ -45,13 +46,19 @@ export const startDaLibp2pRetainedPayloadServerFromEnv = async ({
       reason: "no libp2p DA manifest configured",
     };
   }
-  const requestHandlers = createDaLibp2pRetainedPayloadRequestHandlers({
-    manifest,
-    ...lookups,
-  });
+  const requestHandlers = new Map(
+    createDaLibp2pRetainedPayloadRequestHandlers({
+      manifest,
+      ...lookups,
+    }),
+  );
+  for (const [protocolId, handler] of lookups.extraRequestHandlers ?? []) {
+    requestHandlers.set(protocolId, handler);
+  }
   const transport = await createDaLibp2pProducerTransport(manifest, {
     mode: "bind-listen",
     requestHandlers,
+    extraAllowedTopics: lookups.extraAllowedTopics,
   });
   let localPeerId: string;
   try {
@@ -66,6 +73,7 @@ export const startDaLibp2pRetainedPayloadServerFromEnv = async ({
     localPeerId,
     listenMultiaddrs: manifest.listenMultiaddrs,
     announceMultiaddrs: manifest.announceMultiaddrs,
+    transport,
     close: async () => {
       await transport.close?.();
     },
@@ -130,7 +138,11 @@ export const publishDaPayloadAnnouncement = async ({
 
 export const createDaLibp2pProducerTransport = async (
   manifest: DaProducerPublicationManifest,
-  { mode = "bind-listen", requestHandlers }: DaProducerTransportOptions = {},
+  {
+    mode = "bind-listen",
+    requestHandlers,
+    extraAllowedTopics,
+  }: DaProducerTransportOptions = {},
 ): Promise<DaProducerTransport> => {
   const [
     { createLibp2p },
@@ -151,10 +163,17 @@ export const createDaLibp2pProducerTransport = async (
     import("@libp2p/gossipsub"),
     import("@multiformats/multiaddr"),
   ]);
-  const allowedTopic = daGossipTopic(
-    manifest.deploymentFingerprint,
-    DaGossipTopic.payloadAnnouncements,
-  );
+  const allowedTopics = new Set<string>([
+    daGossipTopic(
+      manifest.deploymentFingerprint,
+      DaGossipTopic.payloadAnnouncements,
+    ),
+    ...(extraAllowedTopics ?? []),
+  ]);
+  const maxGossipBytes =
+    extraAllowedTopics !== undefined && extraAllowedTopics.length > 0
+      ? Math.max(manifest.maxGossipMessageBytes, SOFT_FEED_MAX_MESSAGE_BYTES)
+      : manifest.maxGossipMessageBytes;
   const identity = await loadAndValidateProducerIdentity(manifest);
   const privateKey = identity.privateKey;
   const localPeerId = identity.peerId;
@@ -182,8 +201,8 @@ export const createDaLibp2pProducerTransport = async (
       pubsub: gossipsub({
         globalSignaturePolicy: StrictSign,
         allowPublishToZeroTopicPeers: true,
-        allowedTopics: new Set([allowedTopic]),
-        maxInboundDataLength: manifest.maxGossipMessageBytes,
+        allowedTopics,
+        maxInboundDataLength: maxGossipBytes,
       }),
     },
   });

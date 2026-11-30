@@ -9,14 +9,14 @@
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import { PEER_TXS_PATH } from "../src/l2-peer/protocol.js";
 import {
   buildChain as buildChainAgainst,
   buildTransfer,
   l2Output,
   operatorFromSeed,
+  PEER_TEST_TXS_PROTOCOL,
   type PeerNode,
-  signedPeerPost,
+  signedPeerRequest,
   startShardNode,
   submitTx,
 } from "./helpers/l2-peer-node.js";
@@ -63,9 +63,9 @@ const rowOf = async (node: PeerNode, txId: Buffer) =>
   (await node.admissions()).find((row) => row.tx_id.equals(txId));
 
 const offer = async (node: PeerNode, txs: readonly Uint8Array[]) => {
-  const reply = await signedPeerPost(
-    node.url,
-    PEER_TXS_PATH,
+  const reply = await signedPeerRequest(
+    node.peerMultiaddr,
+    PEER_TEST_TXS_PROTOCOL,
     txs,
     sender.signer,
   );
