@@ -169,11 +169,11 @@ shape (inputs/outputs; the stateless checks and the commit material):
 
 | Shape | Worker time per tx | Txs a second per worker |
 | ----- | ------------------ | ----------------------- |
-| 1/2   | 0.76 ms            | about 1,300             |
-| 4/4   | 1.40 ms            | about 700               |
-| 16/16 | 4.72 ms            | about 210               |
+| 1/2   | 0.38 ms            | about 2,600             |
+| 4/4   | 0.72 ms            | about 1,400             |
+| 16/16 | 2.32 ms            | about 430               |
 
-Eight workers check about 5,700 4-in/4-out txs a second. Give the pool one
+Eight workers check about 11,000 4-in/4-out txs a second. Give the pool one
 more worker than cluster TPS ÷ per-worker rate, on cores the validation
 workers do not need.
 

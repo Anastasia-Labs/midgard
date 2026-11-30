@@ -1,7 +1,7 @@
 # Public submit ingress and the pending pool
 
-**Status:** Active. The design below is implemented except the two options
-marked "not built" (D8 and #977); the P1–P3 release gates are outstanding.
+**Status:** Active. The design below is implemented except the option
+marked "not built" (D8); the P1–P3 release gates are outstanding.
 
 **Last reviewed:** 2026-11-30 (against `demo/midgard-node` after the pending
 pool moved into memory, tracking issue #966).
@@ -94,6 +94,12 @@ in `PUBLIC_HTTP.md`; this section is the structure and the reasons.
   cannot tell, the transaction is admitted and stateful validation decides.
   Peer-forwarded transactions are never refused on their inputs, because
   the forwarding operator's order may differ from this node's.
+- **Validation batches.** An admission wakes stateful validation. A batch
+  is one database transaction and costs about 2 ms of main-thread time
+  whatever it holds, so a drain loop whose batch emptied the queue lets
+  admissions gather for 10 ms before the next; a full batch is followed by
+  the next at once. Only a verdict's first appearance on `/tx-status` waits
+  for it, never the 202.
 - **Order.** Stateful validation takes the oldest first. An accepted
   transaction gets its `accept_seq` from a database sequence in the
   transaction that stores its verdict, in validation order, so a parent
@@ -202,12 +208,15 @@ choice and its reason.
   more memory, and that the hand-off encoding matters more than the
   transport: one binary buffer per batch costs the receiving thread 28 µs
   per transaction against 49 µs for a structured clone of the checked form.
-- **Check workers do not own the HTTP sockets (not built, #977).** In the
+- **Check workers do not own the HTTP sockets (#977).** In the stateless
   prototypes, workers that accept connections themselves and leave the main
   thread as a sequencer sustained 32,000–36,000 tx/s of checks against
-  21,000 for HTTP on the main thread. It is not built because ingress is not
-  what bounds the node: one own block per L1 block bounds it far lower
-  (#979).
+  21,000 for HTTP on the main thread, because every worker was saturated and
+  its batches to the main thread were full. On the node, at 2,000 and 6,000
+  offered per second, a worker's batches hold about one transaction, so
+  each request still costs the main thread a message and a thread wake: a
+  build of it saved the main thread 32% and 9% per request and cost the
+  whole process 52 to 56% more CPU per request (#977).
 - **Late acknowledgement.** The 202 is sent after the pool admitted the
   transaction, never after the check alone. An early 202 would answer
   duplicates, input conflicts and a full pool as accepted and drop them
@@ -237,8 +246,7 @@ choice and its reason.
 - **D8, scale out (optional, not built).** Extra ingress-only processes
   behind an operator's load balancer would run the limits and checks above
   and forward checked transactions to their node through one internal
-  batched route. P2 decides whether it is needed; #977 is the cheaper step
-  before it.
+  batched route. P2 decides whether it is needed.
 
 The minimum fee schedule of this design (`MIN_FEE_A` = 1 lovelace
 per byte, `MIN_FEE_B` = 2,000 lovelace) is set in
@@ -253,19 +261,20 @@ input and two outputs that do not depend on each other. They size the
 design; they are not the release gates below. The comparison with the
 admission tables is on #966.
 
-- **`/submit` to the accepted mempool:** 5,500 to 5,600 accepted per second
-  at 6,000 offered (p99 60 to 80 ms), bound by the main thread, whose event
-  loop is 0.96 busy there. Past that rate the node refuses the excess with
+- **`/submit` to the accepted mempool:** about 5,700 accepted per second
+  at 6,000 offered (p99 45 to 60 ms), bound by the main thread, whose event
+  loop is 0.95 busy there. Past that rate the node refuses the excess with
   503 and keeps accepting 4,100 to 4,900 per second up to 10,000 offered.
-  Four check workers accept the same as eight.
+  Four check workers accept the same as eight. At 500 offered per second
+  the main thread spends about 0.8 ms per transaction and its event loop is
+  0.37 busy; at 2,000, 0.3 ms and 0.57.
 - **Queue drain:** 13,100 transactions per second from a pool holding
   20,000; 69 µs of main thread and 41 µs of Postgres CPU per transaction.
-- **Submit check:** about 760 µs per transaction on a check worker, of
-  which the commit material is about 590 µs (#978). With 4 inputs and 4
-  outputs: 1.4 ms, of which 1.0 ms.
-- **One own block of 10,000 transactions:** commit 9.2 s, landing 3.9 s,
-  and the commit finds the material of every transaction. At 4,080
-  transactions: 3.1 s and 1.2 s.
+- **Submit check:** about 380 µs per transaction on a check worker, of
+  which the commit material is about 240 µs. With 4 inputs and 4 outputs:
+  about 720 µs, of which about 420 µs.
+- **One own block of 10,000 transactions:** commit 6.0 to 6.5 s, landing
+  2.8 to 2.9 s, and the commit finds the material of every transaction.
 
 A full block's commit and landing fit in one 20 s L1 block interval, so the
 node's bound is the cadence of one own block per L1 block: about 500
@@ -289,15 +298,8 @@ rows, so there is no admission batch latency against a shared WAL (M1) and
 no database work in a 503, and the pool counts itself exactly, so there is
 no gauge drift (M7).
 
-Follow-ups, none of them built:
+Follow-up, not built:
 
-- **#977:** serve `/submit` from the check workers, once the block pipeline
-  can take more than ingress gives it today.
-- **#978:** the commit material costs about three times the stateless
-  checks at the submit check; the candidates are in the issue.
 - **#979:** one own block per L1 block bounds the node at about 500 TPS.
   Going past it means building on an unlanded own block or a larger
   consensus block, which is an owner decision.
-- **#980:** below saturation, stateful validation runs one database
-  transaction for every one or two transactions, about 2 ms of main thread
-  each, so the main thread is 0.82 busy at 500 offered per second.
