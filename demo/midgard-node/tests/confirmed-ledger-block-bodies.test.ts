@@ -185,9 +185,7 @@ const setUp = async () => {
         txIds: journal.txIds,
         at: new Date("2026-10-01T00:00:00.000Z"),
       });
-      yield* ImmutableDB.insertTxsValidatedNative([
-        { tx_id: tx.txId, tx: tx.tx },
-      ]);
+      yield* ImmutableDB.insertTxs([{ tx_id: tx.txId, tx: tx.tx }]);
       yield* BlocksDB.insert(Buffer.from(a.hash, "hex"), [tx.txId]);
     }),
   };

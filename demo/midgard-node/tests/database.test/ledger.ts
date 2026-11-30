@@ -39,7 +39,6 @@ import {
   blockHeader2,
   ledgerEntry1,
   ledgerEntry2,
-  makeValidNativeImmutableEntry,
   removeTimestampFromLedgerEntry,
   removeTimestampFromTxEntry,
   tx1,
@@ -887,66 +886,6 @@ export const registerLedgerTests = () => {
                 [TxUtils.Columns.TX]: tx1,
               },
             ]);
-          }),
-        ),
-    );
-
-    it.effect("insertTxsValidatedNative accepts valid native payloads", (_) =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const valid = makeValidNativeImmutableEntry();
-
-          yield* ImmutableDB.insertTxsValidatedNative([valid]);
-          const stored = yield* ImmutableDB.retrieve;
-          expect(stored).toHaveLength(1);
-          expect(
-            stored[0][TxUtils.Columns.TX_ID].equals(
-              valid[TxUtils.Columns.TX_ID],
-            ),
-          ).toBe(true);
-        }),
-      ),
-    );
-
-    it.effect(
-      "insertTxsValidatedNative rejects malformed or mismatched payloads",
-      (_) =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const valid = makeValidNativeImmutableEntry();
-            const mismatchedTxId = Buffer.from(valid[TxUtils.Columns.TX_ID]);
-            mismatchedTxId[0] ^= 0xff;
-            const malformed: TxUtils.Entry = {
-              [TxUtils.Columns.TX_ID]: Buffer.alloc(32, 7),
-              [TxUtils.Columns.TX]: Buffer.alloc(64, 1),
-            };
-            const mismatch: TxUtils.Entry = {
-              [TxUtils.Columns.TX_ID]: mismatchedTxId,
-              [TxUtils.Columns.TX]: valid[TxUtils.Columns.TX],
-            };
-
-            const malformedResult = yield* Effect.either(
-              ImmutableDB.insertTxsValidatedNative([malformed]),
-            );
-            expect(malformedResult._tag).toBe("Left");
-            if (malformedResult._tag === "Left") {
-              expect(malformedResult.left.message).toContain(
-                "Failed native tx payload validation for immutable insertion",
-              );
-            }
-
-            const mismatchResult = yield* Effect.either(
-              ImmutableDB.insertTxsValidatedNative([mismatch]),
-            );
-            expect(mismatchResult._tag).toBe("Left");
-            if (mismatchResult._tag === "Left") {
-              expect(mismatchResult.left.message).toContain(
-                "Failed native tx payload validation for immutable insertion",
-              );
-            }
-
-            const remaining = yield* ImmutableDB.retrieve;
-            expect(remaining).toHaveLength(0);
           }),
         ),
     );

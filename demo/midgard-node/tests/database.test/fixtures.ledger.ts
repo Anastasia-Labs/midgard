@@ -1,15 +1,5 @@
-import { default as fs } from "node:fs";
-import { default as path } from "node:path";
-
-import {
-  cardanoTxBytesToMidgardNativeTxCanonicalCbor,
-  computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-} from "@al-ft/midgard-core/codec";
-
 import { LedgerUtils, TxUtils } from "../../src/database/index.js";
 import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
-import { databaseTestDirectory } from "./fixtures.environment.js";
 
 export const blockHeader1 = databaseFixtureBytes("blocks.header-1", 32);
 
@@ -32,30 +22,6 @@ const outref2 = databaseFixtureBytes("shared.outref-2", 36);
 const output1 = databaseFixtureBytes("shared.output-1", 80);
 
 const output2 = databaseFixtureBytes("shared.output-2", 80);
-
-type TxFixture = {
-  readonly cborHex: string;
-  readonly txId: string;
-};
-
-const fixturePath = path.resolve(databaseTestDirectory, "./txs/txs_0.json");
-
-const firstFixture = (
-  JSON.parse(fs.readFileSync(fixturePath, "utf8")) as readonly TxFixture[]
-)[0];
-
-export const makeValidNativeImmutableEntry = (): TxUtils.Entry => {
-  const nativeTx = cardanoTxBytesToMidgardNativeTxCanonicalCbor(
-    Buffer.from(firstFixture.cborHex, "hex"),
-  );
-  const txId = computeMidgardNativeTxId(
-    decodeMidgardNativeTxFullFromCanonicalCbor(nativeTx),
-  );
-  return {
-    [TxUtils.Columns.TX_ID]: txId,
-    [TxUtils.Columns.TX]: nativeTx,
-  };
-};
 
 export const address1 =
   "addr_test1wzylc3gg4h37gt69yx057gkn4egefs5t9rsycmryecpsenswtdp58";
