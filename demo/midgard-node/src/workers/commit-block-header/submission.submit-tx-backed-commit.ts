@@ -265,9 +265,7 @@ export const submitTxBackedCommit = ({
               } = buildResult;
               return Effect.gen(function* () {
                 const headerHashBuffer = Buffer.from(fromHex(newHeaderHash));
-                yield* assertPreSubmitDaPayloadSize({
-                  headerHash: newHeaderHash,
-                  header: newHeader,
+                const daContent = {
                   includedDepositEntries,
                   includedForcedTransactionEntries,
                   includedWithdrawalEntries,
@@ -275,6 +273,11 @@ export const submitTxBackedCommit = ({
                   transitionTraceMembers,
                   eventToStepMembers,
                   validationTraceMembers,
+                };
+                yield* assertPreSubmitDaPayloadSize({
+                  headerHash: newHeaderHash,
+                  header: newHeader,
+                  ...daContent,
                 }).pipe(
                   Effect.catchTag("DatabaseError", (error) =>
                     attributeDaFrameRefusal(error, {
@@ -342,13 +345,7 @@ export const submitTxBackedCommit = ({
                   headerHash: newHeaderHash,
                   header: newHeader,
                   counts: metadata.expectedCounts,
-                  includedDepositEntries,
-                  includedForcedTransactionEntries,
-                  includedWithdrawalEntries,
-                  processedMempoolTxs,
-                  transitionTraceMembers,
-                  eventToStepMembers,
-                  validationTraceMembers,
+                  ...daContent,
                 });
                 const prepared =
                   yield* PendingBlockFinalizationsDB.preparePendingSubmission(

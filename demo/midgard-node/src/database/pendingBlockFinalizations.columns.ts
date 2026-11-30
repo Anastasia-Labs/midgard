@@ -22,7 +22,7 @@ export const validationTracesTableName =
   "pending_block_finalization_validation_traces";
 
 /** The DA payload of a journal's block as its commit built it, kept until
- * the block lands (`landPreparedDaPayload`). */
+ * the block lands (`DaPayloadsDB.takePrepared`). */
 export const preparedDaPayloadsTableName =
   "pending_block_finalization_da_payloads";
 

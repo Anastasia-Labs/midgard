@@ -258,9 +258,7 @@ export const submitDepositOnlyCommit = ({
               } = buildResult;
               return Effect.gen(function* () {
                 const headerHashBuffer = Buffer.from(fromHex(newHeaderHash));
-                yield* assertPreSubmitDaPayloadSize({
-                  headerHash: newHeaderHash,
-                  header: newHeader,
+                const daContent = {
                   includedDepositEntries,
                   includedForcedTransactionEntries,
                   includedWithdrawalEntries,
@@ -268,6 +266,11 @@ export const submitDepositOnlyCommit = ({
                   transitionTraceMembers,
                   eventToStepMembers,
                   validationTraceMembers,
+                };
+                yield* assertPreSubmitDaPayloadSize({
+                  headerHash: newHeaderHash,
+                  header: newHeader,
+                  ...daContent,
                 });
                 yield* afterDaFrameAccepted ?? Effect.void;
                 yield* assertCommitInputsWithinBlockEndTime({
@@ -325,13 +328,7 @@ export const submitDepositOnlyCommit = ({
                   headerHash: newHeaderHash,
                   header: newHeader,
                   counts: metadata.expectedCounts,
-                  includedDepositEntries,
-                  includedForcedTransactionEntries,
-                  includedWithdrawalEntries,
-                  processedMempoolTxs: [],
-                  transitionTraceMembers,
-                  eventToStepMembers,
-                  validationTraceMembers,
+                  ...daContent,
                 });
                 const prepared =
                   yield* PendingBlockFinalizationsDB.preparePendingSubmission(

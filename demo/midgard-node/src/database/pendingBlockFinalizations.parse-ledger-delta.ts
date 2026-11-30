@@ -134,7 +134,7 @@ export type PrepareInput = {
   readonly eventToStepMembers: readonly RetainedRootMemberInput[];
   readonly validationTraceMembers: readonly RetainedRootMemberInput[];
   /** The block's DA payload as stored and published, when its commit built
-   * it; the block's landing takes it (`landPreparedDaPayload`). */
+   * it; the block's landing takes it (`DaPayloadsDB.takePrepared`). */
   readonly daPayloadCbor?: Buffer;
   readonly ledgerDelta: LedgerDeltaInput;
   readonly nativeMpfReplay?: NativeMpfReplayInput;

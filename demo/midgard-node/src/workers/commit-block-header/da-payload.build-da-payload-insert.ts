@@ -3,7 +3,7 @@ import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { encodeTransactionRootValue } from "@al-ft/midgard-fault-proofs/block-replay";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import { Duration, Effect, Metric } from "effect";
+import { Effect } from "effect";
 
 import {
   DaPayloadsDB,
@@ -16,10 +16,6 @@ import { NodeConfig } from "../../services/config.js";
 import {
   bufferEntry,
   computeDaPayloadRoots,
-  daPayloadBytesEnvelopeGauge,
-  daPayloadBytesUncompressedGauge,
-  daPayloadCompressDurationTimer,
-  daPayloadCompressionRatioGauge,
   expectedCounts,
   type PayloadCountSet,
   sortedEntries,
@@ -104,16 +100,10 @@ export const encodeStoredDaPayload = (
           cause,
         }),
     });
-    yield* daPayloadBytesUncompressedGauge(
-      Effect.succeed(innerPayloadCbor.length),
-    );
-    yield* daPayloadBytesEnvelopeGauge(Effect.succeed(payloadCbor.length));
-    yield* daPayloadCompressionRatioGauge(
-      Effect.succeed(innerPayloadCbor.length / payloadCbor.length),
-    );
-    yield* Metric.update(
-      daPayloadCompressDurationTimer,
-      Duration.millis(Date.now() - compressionStartedAt),
+    // Logged, not a metric: the commit worker's thread, where a block's
+    // payload is built, has no metrics exporter.
+    yield* Effect.logInfo(
+      `da_payload_inner_bytes=${innerPayloadCbor.length.toString()} da_payload_stored_bytes=${payloadCbor.length.toString()} da_payload_envelope_ms=${(Date.now() - compressionStartedAt).toString()}`,
     );
     return payloadCbor;
   });
@@ -133,7 +123,7 @@ const memberSection = (
  * The DA payload row of the block a journal describes, rebuilt from the
  * journal's members and checked against the header's commitments. A journal
  * the commit worker prepared stores its payload already built
- * (`PendingBlockFinalizationsDB.landPreparedDaPayload`); this is for a
+ * (`DaPayloadsDB.takePrepared`); this is for a
  * journal without one.
  */
 export const buildDaPayloadInsert = ({

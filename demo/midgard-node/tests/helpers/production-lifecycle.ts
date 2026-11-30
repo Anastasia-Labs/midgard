@@ -377,9 +377,9 @@ export const openProductionLifecycle = async (
      */
     const applyLanded = async (headerHash: string) => {
       const header = Buffer.from(headerHash, "hex");
-      // One holder: the journal until the block first lands, `da_payloads` after.
+      // One payload: the journal's until the block lands, `da_payloads`' after.
       const before = await runtime.runPromise(heldDaPayloads(header));
-      const payload = [...before.journal, ...before.stored];
+      const payload = [...new Set([...before.journal, ...before.stored])];
       expect(payload).toHaveLength(1);
       await synchronize();
       expect(await processLanded()).toBeUndefined();

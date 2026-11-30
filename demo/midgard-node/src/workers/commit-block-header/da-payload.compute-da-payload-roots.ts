@@ -1,6 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
-import { Effect, Metric } from "effect";
+import { Effect } from "effect";
 
 import { PendingBlockFinalizationsDB } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
@@ -27,28 +27,6 @@ export type PayloadCountSet = {
   readonly transitionStepCount: bigint;
   readonly validationTraceCount: bigint;
 };
-
-export const daPayloadBytesUncompressedGauge = Metric.gauge(
-  "da_payload_bytes_uncompressed",
-  { description: "Uncompressed canonical DA inner payload bytes per block" },
-);
-
-export const daPayloadBytesEnvelopeGauge = Metric.gauge(
-  "da_payload_bytes_envelope",
-  {
-    description: "Stored/transmitted DA payload bytes per block",
-  },
-);
-
-export const daPayloadCompressionRatioGauge = Metric.gauge(
-  "da_payload_compression_ratio",
-  { description: "Uncompressed bytes divided by stored DA payload bytes" },
-);
-
-export const daPayloadCompressDurationTimer = Metric.timer(
-  "da_payload_compress_duration_ms",
-  "Duration of DA payload envelope construction and compression",
-);
 
 export const bufferEntry = (
   key: Buffer,

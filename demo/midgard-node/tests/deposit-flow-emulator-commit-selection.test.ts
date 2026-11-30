@@ -7,6 +7,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { WriteBehind } from "../src/services/write-behind.summarize-write-behind-telemetry.js";
+import { buildDaPayloadInsert } from "../src/workers/commit-block-header/da-payload.build-da-payload-insert.js";
 import { admitAndAcceptL2Tx } from "./deposit-flow-emulator-merge-payout.admit-l2-tx.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
@@ -45,6 +46,7 @@ import {
   submitWithdrawal,
 } from "./helpers/correction-admission-scenario.js";
 import { insertForcedEntriesWithOrders } from "./helpers/emulator-l1-follower.forced-orders.js";
+import { heldDaPayloads } from "./helpers/landed-da-payload.js";
 import { openProductionLifecycle } from "./helpers/production-lifecycle.js";
 
 describe("deposit flow emulator", { concurrent: false }, () => {
@@ -302,6 +304,20 @@ describe("deposit flow emulator", { concurrent: false }, () => {
         SDK.ForcedInclusionTxV1,
       );
       expect(forcedSource.verdict).toBe("ForcedTxValid");
+
+      // The DA payload the commit prepared for this block, which has a
+      // section of each kind, is the one its journal's members rebuild.
+      const rebuilt = await runNodeDatabaseEffect(
+        buildDaPayloadInsert({ record: active.value }),
+      );
+      expect(
+        await runNodeDatabaseEffect(
+          heldDaPayloads(Buffer.from(stateful.submittedHeaderHash, "hex")),
+        ),
+      ).toEqual({
+        journal: [rebuilt.payload_cbor.toString("hex")],
+        stored: [],
+      });
 
       const postState = await runNodeDatabaseEffect(
         materializeJournalLedger(active.value),
