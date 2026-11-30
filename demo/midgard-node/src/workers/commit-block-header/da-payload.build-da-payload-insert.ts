@@ -14,18 +14,15 @@ import type { MpfError } from "../../mpf/errors.js";
 import { NodeConfig } from "../../services/config.js";
 import {
   bufferEntry,
-  computeDaPayloadRoots,
   daPayloadBytesEnvelopeGauge,
   daPayloadBytesUncompressedGauge,
   daPayloadCompressDurationTimer,
   daPayloadCompressionRatioGauge,
   expectedCounts,
+  expectedRoots,
   sortedEntries,
 } from "./da-payload.compute-da-payload-roots.js";
-import {
-  decodeHeader,
-  verifyPayloadCommitments,
-} from "./da-payload.verify-payload-commitments.js";
+import { decodeHeader } from "./da-payload.verify-payload-commitments.js";
 
 export const buildDaPayloadInsert = ({
   record,
@@ -38,19 +35,10 @@ export const buildDaPayloadInsert = ({
 > =>
   Effect.gen(function* () {
     const header = yield* decodeHeader(record);
+    const roots = expectedRoots(record);
     const counts = expectedCounts(record);
     const profileId =
       record[PendingBlockFinalizationsDB.Columns.CONSENSUS_PROFILE_ID];
-    if (profileId !== MIDGARD_CONSENSUS_PROFILE.profileId) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: PendingBlockFinalizationsDB.tableName,
-          message:
-            "Refusing to build DA payload for an unknown consensus profile",
-          cause: `profile=${String(profileId)}`,
-        }),
-      );
-    }
     const forcedMembers = yield* Effect.try({
       try: () =>
         record.forcedTransactionMembers.map((member) => ({
@@ -150,8 +138,6 @@ export const buildDaPayloadInsert = ({
         counts,
       },
     };
-    const roots = yield* computeDaPayloadRoots(payload);
-    yield* verifyPayloadCommitments({ record, header, payload, roots });
     const innerPayloadCbor = SDK.encodeDaPayload(payload);
     const nodeConfig = yield* NodeConfig;
     const compressionStartedAt = Date.now();

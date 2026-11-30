@@ -31,7 +31,6 @@ import { FollowerLucidAndContracts } from "./l1-adapter.follower.js";
 import { Lucid } from "./lucid.js";
 import { ContractDeploymentIdentity } from "./midgard-contracts.make-midgard-contract-runtime.js";
 import {
-  inspectSettlementAttempt,
   reconcileAttempt,
   type SettlementHealth,
   settlementWaitUntil,
@@ -123,30 +122,43 @@ const buildJob = (
               lucid,
               owner.walletAddress,
             );
-            const bodyInputs = CML.Transaction.from_cbor_hex(signed.toCBOR())
-              .body()
-              .inputs();
-            const selectedInputs = Array.from(
-              { length: bodyInputs.len() },
-              (_, i) =>
-                `${bodyInputs.get(i).transaction_id().to_hex()}#${bodyInputs.get(i).index()}`,
-            );
+            const signedCbor = signed.toCBOR();
+            const signedTx = CML.Transaction.from_cbor_hex(signedCbor);
+            const selectedInputs = new Set<string>();
+            try {
+              const body = signedTx.body();
+              try {
+                const bodyInputs = body.inputs();
+                try {
+                  for (let i = 0; i < bodyInputs.len(); i += 1) {
+                    const input = bodyInputs.get(i);
+                    const txId = input.transaction_id();
+                    selectedInputs.add(`${txId.to_hex()}#${input.index()}`);
+                    txId.free();
+                    input.free();
+                  }
+                } finally {
+                  bodyInputs.free();
+                }
+              } finally {
+                body.free();
+              }
+            } finally {
+              signedTx.free();
+            }
             const attempt: Journal.SettlementAttempt = {
               hub_oracle_policy_id: owner.hubOraclePolicyId,
               kind: job.kind,
               event_id: job.event_id,
               phase: selectedPhase,
               tx_hash: signed.toHash(),
-              signed_cbor: signed.toCBOR(),
+              signed_cbor: signedCbor,
               required_outputs: [...required],
               status: "pending",
               fee_inputs: walletUtxos
                 .map((u) => `${u.txHash}#${u.outputIndex}`)
-                .filter((out) => selectedInputs.includes(out)),
+                .filter((out) => selectedInputs.has(out)),
             };
-            yield* settlementCheck("inspect settlement attempt", () =>
-              inspectSettlementAttempt(attempt),
-            );
             // The exact bytes are journaled in one transaction with the
             // attempt checkpoint: this gate opens it and records the intent
             // inside it (`PreBroadcastGate`), so a refusal of either stops

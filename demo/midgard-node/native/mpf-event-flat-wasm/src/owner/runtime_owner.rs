@@ -5,6 +5,7 @@ pub(super) struct RuntimeGeneration {
     pub(super) arena: Option<Arena>,
     pub(super) candidate_root: Option<Hash>,
     pub(super) prepared: bool,
+    pub(super) prepared_nodes: Option<Vec<Node>>,
 }
 
 pub(super) enum ApplyOutcome {
@@ -95,6 +96,7 @@ impl RuntimeOwner {
                 arena: None,
                 candidate_root: None,
                 prepared: false,
+                prepared_nodes: None,
             },
         );
         Ok(id)
@@ -118,20 +120,41 @@ impl RuntimeOwner {
             return Err("Architecture G generation has already been applied".to_owned());
         }
         let proof_started_at = Instant::now();
-        let mut arena = match self.cache.proof_arena(&stream)? {
+        let touched: Vec<(Vec<u8>, bool)> = stream
+            .events
+            .iter()
+            .flatten()
+            .map(|op| match op {
+                Op::Insert { key, .. } => (path_nibbles(key), false),
+                Op::Delete { key } => (path_nibbles(key), true),
+            })
+            .collect();
+        let mut arena = match self.cache.proof_arena(stream.base_root, &touched)? {
             Proof::Missing(hashes) => return Ok(ApplyOutcome::NeedNodes(hashes)),
             Proof::Ready(arena) => arena,
         };
         let proof_duration_ns = elapsed_ns(proof_started_at, "proof")?;
         let mutation_started_at = Instant::now();
-        let roots = stream
-            .events
-            .iter()
-            .map(|event| arena.apply_event(event))
-            .collect::<Result<Vec<_>, _>>();
+        let mut path_offset = 0usize;
+        let mut roots = Vec::with_capacity(stream.events.len());
+        let mut apply_err = None;
+        let all_paths: Vec<Vec<u8>> = touched.into_iter().map(|(path, _)| path).collect();
+        for event in &stream.events {
+            let end = path_offset + event.len();
+            match arena.apply_event_with_paths(event, &all_paths[path_offset..end]) {
+                Ok(root) => roots.push(root),
+                Err(error) => {
+                    apply_err = Some(error);
+                    break;
+                }
+            }
+            path_offset = end;
+        }
         // The arena holds its own copies, so the cache may shrink now.
         self.cache.trim();
-        let roots = roots?;
+        if let Some(error) = apply_err {
+            return Err(error);
+        }
         let mutation_duration_ns = elapsed_ns(mutation_started_at, "mutation")?;
         let candidate = roots.last().copied().unwrap_or(stream.base_root);
         generation.arena = Some(arena);
@@ -160,8 +183,13 @@ impl RuntimeOwner {
             .arena
             .as_ref()
             .ok_or_else(|| "Architecture G generation arena is missing".to_owned())?;
-        let records = generated_reachable_records(arena, candidate)?;
+        let nodes = generated_reachable_nodes(arena, candidate)?;
+        let records = nodes
+            .iter()
+            .map(encode_node_record)
+            .collect::<Result<Vec<_>, _>>()?;
         generation.prepared = true;
+        generation.prepared_nodes = Some(nodes);
         Ok((generation.base_root, candidate, records))
     }
 
@@ -169,7 +197,7 @@ impl RuntimeOwner {
         let marker = self.ready_marker()?;
         let generation = self
             .generations
-            .get(&id)
+            .get_mut(&id)
             .ok_or_else(|| "Architecture G generation handle is stale".to_owned())?;
         if !generation.prepared {
             return Err("Architecture G generation was not prepared for promotion".to_owned());
@@ -180,11 +208,17 @@ impl RuntimeOwner {
         let candidate = generation
             .candidate_root
             .ok_or_else(|| "Architecture G generation candidate is missing".to_owned())?;
-        let arena = generation
-            .arena
-            .as_ref()
-            .ok_or_else(|| "Architecture G generation arena is missing".to_owned())?;
-        for node in generated_reachable_nodes(arena, candidate)? {
+        let nodes = match generation.prepared_nodes.take() {
+            Some(nodes) => nodes,
+            None => {
+                let arena = generation
+                    .arena
+                    .as_ref()
+                    .ok_or_else(|| "Architecture G generation arena is missing".to_owned())?;
+                generated_reachable_nodes(arena, candidate)?
+            }
+        };
+        for node in nodes {
             self.cache.insert(node);
         }
         self.marker = Some(candidate);

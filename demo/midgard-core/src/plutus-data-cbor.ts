@@ -5,6 +5,7 @@ export {
 export {
   aikenSerialisedPlutusConstrFieldCbor,
   aikenSerialisedPlutusDataBytes,
+  aikenSerialisedPlutusDataBytesPreservingMapOrder,
   aikenSerialisedPlutusDataCbor,
   aikenSerialisedPlutusDataCborPreservingMapOrder,
   canonicalPlutusDataCbor,

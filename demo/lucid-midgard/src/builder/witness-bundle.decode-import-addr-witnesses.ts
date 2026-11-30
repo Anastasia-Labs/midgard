@@ -4,7 +4,6 @@ import {
   deriveMidgardNativeTxCompact,
   encodeCbor,
   type MidgardNativeTxFull,
-  verifyMidgardNativeTxFullConsistency,
 } from "@al-ft/midgard-core/codec";
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core/ed25519-ledger-signature";
 import { hexToBytes } from "@al-ft/midgard-core/hex";
@@ -208,9 +207,12 @@ export const applyAddrWitnessesToTx = (
   readonly witnesses: readonly VKeyWitness[];
 } => {
   const bodyHash = computeMidgardNativeTxId(tx);
-  const merged = canonicalizeAddrWitnesses(bodyHash, [
+  const verifiedNew = witnesses.map((witness) =>
+    assertVKeyWitness(bodyHash, witness),
+  );
+  const merged = uniqueAddrWitnesses([
     ...decodeAddrWitnesses(tx.witnessSet.addrTxWitsPreimageCbor),
-    ...witnesses,
+    ...verifiedNew,
   ]);
   const witnessSet = {
     ...tx.witnessSet,
@@ -226,7 +228,6 @@ export const applyAddrWitnessesToTx = (
       tx.version,
     ),
   };
-  verifyMidgardNativeTxFullConsistency(signedTx);
   return { tx: signedTx, witnesses: merged };
 };
 
@@ -268,10 +269,7 @@ export const signMidgardNativeTx = async (
 ): Promise<MidgardNativeTxFull> => {
   await ledgerEd25519SignatureReady();
   const bodyHash = computeMidgardNativeTxId(tx);
-  const witness = assertVKeyWitness(
-    bodyHash,
-    await wallet.signBodyHash(bodyHash),
-  );
+  const witness = await wallet.signBodyHash(bodyHash);
   return applyAddrWitnessesToTx(tx, [witness]).tx;
 };
 

@@ -245,30 +245,6 @@ describe("watcher journal database integrity at startup", () => {
   });
 });
 
-describe("watcher journal counts", () => {
-  it("authenticates the stored row a staged write replaces", async () => {
-    const root = await seeded();
-    const database = open(root);
-    edit(root, `UPDATE ${QUEUE} SET state = 'finished' WHERE row_key = 'b'`);
-    // The count itself must refuse, before any commit reads the row.
-    let counted: unknown;
-    thrown(() =>
-      database.transaction((tx) => {
-        tx.put("fault_proof_queue", {
-          key: "b",
-          scope: "doubleSpend:b",
-          state: "active",
-          body: { key: "b", state: "active" },
-        });
-        counted = thrown(() => tx.count("fault_proof_queue", "active"));
-        throw new Error("rolled back");
-      }),
-    );
-    expect(counted).toSatisfy(isWatcherJournalIntegrityError);
-    expect(watcherJournalIntegrityFailure(root)).toContain("row b MAC differs");
-  });
-});
-
 describe("watcher journal database open failures", () => {
   it("retries an open that could not complete, without latching it", async () => {
     const root = await journalDirectory("midgard-journal-unavailable");

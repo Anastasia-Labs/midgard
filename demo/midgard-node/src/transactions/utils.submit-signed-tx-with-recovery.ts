@@ -12,6 +12,7 @@ import {
 } from "../services/intent-journal.js";
 import { planSubmitTiming } from "./submit-timing.js";
 import { BeforeSignedTransactionSubmission } from "./utils.await-required-output-visibility.js";
+import { inspectSignedTxValidityInterval } from "./utils.await-required-output-visibility.js";
 import {
   DEFAULT_SIGNED_TX_INLINE_WAIT_MS,
   EARLY_VALIDITY_RETRY_SLOT_BUFFER,
@@ -22,7 +23,6 @@ import {
   SLOT_LENGTH_MS,
 } from "./utils.parse-structured-outside-validity-interval-details.js";
 import {
-  inspectSignedTxValidityIntervalIfAvailable,
   preSubmitValidityCheck,
   submitTimingFailureError,
 } from "./utils.pre-submit-validity-check.js";
@@ -87,6 +87,13 @@ export const submitSignedTxWithRecovery = (
         ? options.intendedStateOnChain
         : undefined;
 
+    const signedTxCbor =
+      typeof signed.toCBOR === "function" ? signed.toCBOR() : undefined;
+    const signedValidity =
+      signedTxCbor === undefined
+        ? undefined
+        : inspectSignedTxValidityInterval(signedTxCbor);
+
     for (;;) {
       if (
         outcomeUnknown !== undefined &&
@@ -98,6 +105,7 @@ export const submitSignedTxWithRecovery = (
         lucid,
         signed,
         options,
+        signedValidity,
       );
       if (
         preSubmitValidity.status === "expired" ||
@@ -142,15 +150,16 @@ export const submitSignedTxWithRecovery = (
       const durable = yield* Effect.serviceOption(
         BeforeSignedTransactionSubmission,
       );
+      const cborForRecord = signedTxCbor ?? signed.toCBOR();
       const gate = Option.isSome(durable)
         ? (journal: JournalInsert) =>
             durable.value.persist({
               txHash,
-              signedTxCbor: signed.toCBOR(),
+              signedTxCbor: cborForRecord,
               journal,
             })
         : undefined;
-      yield* journal.record(intent, signed.toCBOR(), txHash, purpose, gate);
+      yield* journal.record(intent, cborForRecord, txHash, purpose, gate);
       const submitResult = yield* Effect.either(signed.submitProgram());
       if (submitResult._tag === "Right") {
         return "sent";
@@ -174,8 +183,6 @@ export const submitSignedTxWithRecovery = (
             ),
           );
         }
-        const signedValidity =
-          inspectSignedTxValidityIntervalIfAvailable(signed);
         const invalidHereafterSlot =
           outsideValidityDetails.invalidHereafterSlot ??
           signedValidity?.invalidHereafterSlot;

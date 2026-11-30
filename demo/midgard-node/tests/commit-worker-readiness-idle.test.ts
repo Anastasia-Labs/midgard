@@ -46,6 +46,13 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
       retrievePendingHeaderEntriesUpTo: () =>
         Effect.succeed(Array(backlog.withdrawals).fill({})),
     },
+    UserEventsUtils: {
+      ...actual.UserEventsUtils,
+      countPendingUserEventsUpTo: () =>
+        Effect.sync(
+          () => backlog.deposits + backlog.forced + backlog.withdrawals,
+        ),
+    },
   };
 });
 vi.mock("../src/fibers/queue-metrics.js", async () => {

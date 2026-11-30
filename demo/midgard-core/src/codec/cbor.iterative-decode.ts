@@ -24,8 +24,7 @@ type SkipFrame = {
   remaining: number;
   /** Map frames only: true once the current entry's key has been read. */
   awaitingValue: boolean;
-  readonly seen: Set<string> | undefined;
-  previousKey: Buffer | undefined;
+  previousKey: Uint8Array | undefined;
 };
 
 /**
@@ -91,7 +90,6 @@ export const skipCborItem = (
           start: itemStart,
           remaining: length,
           awaitingValue: false,
-          seen: header.major === 5 ? new Set<string>() : undefined,
           previousKey: undefined,
         });
         cursor = header.nextOffset;
@@ -132,20 +130,18 @@ export const skipCborItem = (
         return { start: spanStart, end: itemEnd, major: spanMajor };
       }
       if (parent.major === 5 && !parent.awaitingValue) {
-        const keyBytes = Buffer.from(bytes.subarray(spanStart, itemEnd));
-        const keyHex = keyBytes.toString("hex");
-        if (parent.seen!.has(keyHex)) {
-          throw err("Duplicate CBOR map key", `offset=${spanStart}`);
-        }
-        parent.seen!.add(keyHex);
-        if (
-          parent.previousKey !== undefined &&
-          compareCborKeyBytes(parent.previousKey, keyBytes) > 0
-        ) {
-          throw err(
-            "Non-canonical CBOR map key ordering",
-            `offset=${spanStart}`,
-          );
+        const keyBytes = bytes.subarray(spanStart, itemEnd);
+        if (parent.previousKey !== undefined) {
+          const cmp = compareCborKeyBytes(parent.previousKey, keyBytes);
+          if (cmp === 0) {
+            throw err("Duplicate CBOR map key", `offset=${spanStart}`);
+          }
+          if (cmp > 0) {
+            throw err(
+              "Non-canonical CBOR map key ordering",
+              `offset=${spanStart}`,
+            );
+          }
         }
         parent.previousKey = keyBytes;
         parent.awaitingValue = true;
@@ -164,111 +160,181 @@ export const skipCborItem = (
   }
 };
 
-const TEXT_DECODER = new TextDecoder();
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 
-type BuildFrame = {
+type DecodeFrame = {
+  readonly major: 4 | 5;
+  readonly start: number;
   readonly container: unknown[] | Map<unknown, unknown>;
   remaining: number;
   pendingKey: unknown;
   awaitingValue: boolean;
+  previousKey: Uint8Array | undefined;
 };
 
 /**
- * Builds the JS value of one canonical CBOR item that {@link skipCborItem}
- * has already accepted, in the shapes Midgard's decoders consume: `Map` for
- * maps, arrays, fresh `Uint8Array` copies for bytes, strings, booleans, `null`,
- * and integers as `number` inside the safe-integer range and `bigint` outside
- * it.
+ * Validates and builds one canonical CBOR item in a single iterative pass,
+ * enforcing the exact same canonicality rules as {@link skipCborItem} plus
+ * zero trailing bytes.
  */
-export const buildCanonicalCborValue = (bytes: Uint8Array): unknown => {
-  const stack: BuildFrame[] = [];
+export const decodeCanonicalCborSingle = (bytes: Uint8Array): unknown => {
+  if (!(bytes instanceof Uint8Array)) {
+    throw new Error("CBOR decode error: data to decode must be a Uint8Array");
+  }
+  const stack: DecodeFrame[] = [];
   let cursor = 0;
   for (;;) {
+    const itemStart = cursor;
     const header = readArgument(bytes, cursor);
+    let itemEnd: number;
     let value: unknown;
     switch (header.major) {
       case 0:
         value = header.value <= MAX_SAFE ? Number(header.value) : header.value;
-        cursor = header.nextOffset;
+        itemEnd = header.nextOffset;
         break;
       case 1: {
         const negative = -1n - header.value;
         value = negative >= MIN_SAFE ? Number(negative) : negative;
-        cursor = header.nextOffset;
+        itemEnd = header.nextOffset;
         break;
       }
       case 2:
       case 3: {
-        const end = header.nextOffset + Number(header.value);
+        const length = ensureSafeLength(header.value, itemStart);
+        const end = header.nextOffset + length;
+        if (end > bytes.length) {
+          throw err("CBOR string exceeds input length", `offset=${itemStart}`);
+        }
         const slice = bytes.subarray(header.nextOffset, end);
-        value =
-          header.major === 2
-            ? new Uint8Array(slice)
-            : TEXT_DECODER.decode(slice);
-        cursor = end;
+        if (header.major === 2) {
+          value = new Uint8Array(slice);
+        } else {
+          if (
+            length >= 3 &&
+            slice[0] === 0xef &&
+            slice[1] === 0xbb &&
+            slice[2] === 0xbf
+          ) {
+            throw err(
+              "CBOR text string must not begin with a UTF-8 BOM",
+              `offset=${itemStart}`,
+            );
+          }
+          try {
+            value = FATAL_UTF8_DECODER.decode(slice);
+          } catch {
+            throw err(
+              "CBOR text string is not valid UTF-8",
+              `offset=${itemStart}`,
+            );
+          }
+        }
+        itemEnd = end;
         break;
       }
       case 4:
       case 5: {
-        const length = Number(header.value);
+        const length = ensureSafeLength(header.value, itemStart);
         const container =
           header.major === 4
             ? new Array<unknown>(0)
             : new Map<unknown, unknown>();
-        cursor = header.nextOffset;
         if (length > 0) {
           stack.push({
+            major: header.major,
+            start: itemStart,
             container,
             remaining: length,
             pendingKey: undefined,
             awaitingValue: false,
+            previousKey: undefined,
           });
+          cursor = header.nextOffset;
           continue;
         }
         value = container;
+        itemEnd = header.nextOffset;
         break;
       }
-      case 7:
-        value =
-          header.additional === 20
-            ? false
-            : header.additional === 21
-              ? true
-              : null;
-        cursor = header.nextOffset;
-        break;
-      default:
+      case 6:
         throw err(
-          "Unsupported CBOR item in validated input",
-          `offset=${cursor}`,
+          "CBOR tags are not valid in this Midgard codec",
+          `offset=${itemStart}`,
         );
+      case 7:
+        if (
+          header.additional === 20 ||
+          header.additional === 21 ||
+          header.additional === 22
+        ) {
+          value =
+            header.additional === 20
+              ? false
+              : header.additional === 21
+                ? true
+                : null;
+          itemEnd = header.nextOffset;
+          break;
+        }
+        if (header.additional === 23) {
+          throw err("CBOR undefined is not valid", `offset=${itemStart}`);
+        }
+        throw err(
+          "CBOR simple values and floats are not valid",
+          `offset=${itemStart}`,
+        );
+      default:
+        throw err("Unsupported CBOR major type", `offset=${itemStart}`);
     }
 
+    let spanStart = itemStart;
     for (;;) {
       const parent = stack[stack.length - 1];
       if (parent === undefined) {
+        if (itemEnd !== bytes.length) {
+          throw err("cbor has trailing bytes", `offset=${itemEnd}`);
+        }
         return value;
       }
-      if (parent.container instanceof Map) {
+      if (parent.major === 5) {
         if (!parent.awaitingValue) {
+          const keyBytes = bytes.subarray(spanStart, itemEnd);
+          if (parent.previousKey !== undefined) {
+            const cmp = compareCborKeyBytes(parent.previousKey, keyBytes);
+            if (cmp === 0) {
+              throw err("Duplicate CBOR map key", `offset=${spanStart}`);
+            }
+            if (cmp > 0) {
+              throw err(
+                "Non-canonical CBOR map key ordering",
+                `offset=${spanStart}`,
+              );
+            }
+          }
+          parent.previousKey = keyBytes;
           parent.pendingKey = value;
           parent.awaitingValue = true;
           break;
         }
-        parent.container.set(parent.pendingKey, value);
+        (parent.container as Map<unknown, unknown>).set(
+          parent.pendingKey,
+          value,
+        );
         parent.pendingKey = undefined;
         parent.awaitingValue = false;
       } else {
-        parent.container.push(value);
+        (parent.container as unknown[]).push(value);
       }
       parent.remaining -= 1;
       if (parent.remaining > 0) {
         break;
       }
       stack.pop();
+      spanStart = parent.start;
       value = parent.container;
     }
+    cursor = itemEnd;
   }
 };

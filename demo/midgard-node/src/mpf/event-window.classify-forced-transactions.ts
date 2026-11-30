@@ -1,7 +1,3 @@
-import {
-  computeMidgardForcedTxProofCommitment,
-  deriveMidgardForcedTxFaultEvidenceMaterial,
-} from "@al-ft/midgard-core/codec";
 import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import {
   type Ledger,
@@ -239,38 +235,6 @@ export const classifyForcedTransactions = ({
         verdict,
         consensusProfile,
       });
-      // Classification must preserve the submission identity authenticated at ingest.
-      const submittedSource = yield* Effect.try({
-        try: () =>
-          deriveMidgardForcedTxFaultEvidenceMaterial(nativeTxCbor).proofSource,
-        catch: (cause) =>
-          new DatabaseError({
-            table: ForcedTransactionsDB.tableName,
-            message:
-              "Forced transaction canonical bytes cannot derive a submitted proof source",
-            cause,
-          }),
-      });
-      if (
-        !encoded.txId.equals(txId) ||
-        !computeMidgardForcedTxProofCommitment(submittedSource).equals(
-          transactionCommitment,
-        ) ||
-        !submittedSource.compactCbor.equals(
-          entry[ForcedTransactionsDB.Columns.TX_COMPACT],
-        )
-      ) {
-        return yield* Effect.fail(
-          new DatabaseError({
-            table: ForcedTransactionsDB.tableName,
-            message:
-              "Forced transaction persisted identity does not match its exact canonical V1 bytes",
-            cause: `tx_order_id=${entry[
-              ForcedTransactionsDB.Columns.TX_ORDER_ID
-            ].toString("hex")}`,
-          }),
-        );
-      }
       classified.push({
         entry: {
           ...entry,

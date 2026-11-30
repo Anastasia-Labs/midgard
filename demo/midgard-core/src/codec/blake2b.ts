@@ -169,14 +169,9 @@ export const midgardBlake2b = (
   return sodium.libsodium.HEAPU8.slice(output, output + outputLength);
 };
 
-/**
- * Blake2b-256 of the concatenation of `parts`, as a fresh 32-byte `Buffer`:
- * the bytes of `Buffer.from(midgardBlake2b(Buffer.concat(parts.map((part) =>
- * Buffer.from(part))), { dkLen: 32 }))`, for any parts, without building the
- * concatenation or copying the digest twice.
- */
-export const midgardBlake2b256 = (
+const midgardBlake2bParts = (
   inputParts: readonly Uint8Array[],
+  outputLength: number,
 ): Buffer => {
   const region = scratch;
   const parts = plainParts(
@@ -186,14 +181,30 @@ export const midgardBlake2b256 = (
   let length = 0;
   for (const part of parts) length += part.length;
   if (region === null) {
-    const hasher = nobleBlake2b.create({ dkLen: 32 });
+    const hasher = nobleBlake2b.create({ dkLen: outputLength });
     for (const part of parts) hasher.update(part);
-    return Buffer.from(hasher.digest());
+    const raw = hasher.digest();
+    return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
   }
-  if (length > SODIUM_CHUNK_BYTES)
-    return Buffer.from(sodiumStreamedDigest(parts, 32));
-  const output = sodiumDigest(region, parts, 32);
-  const digest = Buffer.allocUnsafe(32);
-  digest.set(sodium.libsodium.HEAPU8.subarray(output, output + 32));
+  if (length > SODIUM_CHUNK_BYTES) {
+    const raw = sodiumStreamedDigest(parts, outputLength);
+    return Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  const output = sodiumDigest(region, parts, outputLength);
+  const digest = Buffer.allocUnsafe(outputLength);
+  digest.set(sodium.libsodium.HEAPU8.subarray(output, output + outputLength));
   return digest;
 };
+
+/**
+ * Blake2b-256 of the concatenation of `parts`, as a fresh 32-byte `Buffer`:
+ * the bytes of `Buffer.from(midgardBlake2b(Buffer.concat(parts.map((part) =>
+ * Buffer.from(part))), { dkLen: 32 }))`, for any parts, without building the
+ * concatenation or copying the digest twice.
+ */
+export const midgardBlake2b256 = (inputParts: readonly Uint8Array[]): Buffer =>
+  midgardBlake2bParts(inputParts, 32);
+
+/** Blake2b-224 of the concatenation of `parts`, as a fresh 28-byte `Buffer`. */
+export const midgardBlake2b224 = (inputParts: readonly Uint8Array[]): Buffer =>
+  midgardBlake2bParts(inputParts, 28);

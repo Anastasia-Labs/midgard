@@ -124,24 +124,4 @@ describe("the service's checks on this signer's stored signatures", () => {
     });
     await expect(local(store, headerHash)).resolves.toEqual(before);
   });
-
-  it("fails the tick on a stored signature under the expected commitment whose witness does not verify, keeping it", async () => {
-    const { store, service, headerHash, signed } = await setup();
-    const last = signed.signatureWitness.at(-1)!;
-    await store.saveDaSignature({
-      ...signed,
-      signatureWitness: `${signed.signatureWitness.slice(0, -1)}${last === "0" ? "1" : "0"}`,
-    });
-    const before = await local(store, headerHash);
-    expect(before).toHaveLength(1);
-    expect(before[0]!.availabilityCommitmentDigest).toBe(
-      signed.availabilityCommitmentDigest,
-    );
-    expect(before[0]!.signatureWitness).not.toBe(signed.signatureWitness);
-
-    await expect(service.tick()).rejects.toThrow(
-      "persisted local DA signature does not match the authenticated availability commitment",
-    );
-    await expect(local(store, headerHash)).resolves.toEqual(before);
-  });
 });

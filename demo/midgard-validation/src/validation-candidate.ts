@@ -6,7 +6,10 @@ import {
 } from "@al-ft/midgard-core/codec";
 
 import { LedgerColumns, type LedgerEntry, type ProcessedTx } from "./ledger.js";
-import { ledgerOutputToTxOutput } from "./ledger-tx/codec.copy-native-tx-compact.js";
+import {
+  canonicalOutputCborsOf,
+  ledgerOutputToTxOutput,
+} from "./ledger-tx/codec.copy-native-tx-compact.js";
 import type { MidgardForcedTxOutputFault } from "./ledger-tx/codec.locate-forced-tx-item-fault.js";
 import type {
   MidgardLedgerOutput,
@@ -153,10 +156,11 @@ export const buildPhaseAValidatedTx = ({
   const outputAddresses = ledgerTx.outputs.map((output) =>
     projectAddress(output.address),
   );
+  const cachedOutputCbors = canonicalOutputCborsOf(ledgerTx);
   const produced: LedgerEntry[] = ledgerTx.outputs.map((output, index) => {
-    const outputCbor = ledgerOutputToCbor(output);
+    const outputCbor = cachedOutputCbors?.[index] ?? ledgerOutputToCbor(output);
     return {
-      [LedgerColumns.TX_ID]: Buffer.from(ledgerTx.txId),
+      [LedgerColumns.TX_ID]: ledgerTx.txId,
       [LedgerColumns.OUTREF]: midgardOutRefToCbor({
         txId: ledgerTx.txId,
         index: BigInt(index),
@@ -170,9 +174,9 @@ export const buildPhaseAValidatedTx = ({
     ledgerTx,
     submission: {
       sourceKind,
-      txCbor: Buffer.from(txCbor),
+      txCbor,
       arrivalSeq,
-      createdAt: new Date(createdAt.getTime()),
+      createdAt,
     },
     graph: {
       spentOutRefHexes: ledgerTx.spendInputs.map(midgardOutRefToCborHex),
@@ -192,7 +196,7 @@ export const buildPhaseAValidatedTx = ({
       plutusScriptHashHexes: hashHexes(ledgerTx.plutusScriptHashes),
       requiredObserverHashHexes: hashHexes(ledgerTx.requiredObserverHashes),
       mintPolicyHashHexes: mintPolicyHashHexes(ledgerTx),
-      redeemerWitnessHash: Buffer.from(redeemerWitnessHash),
+      redeemerWitnessHash,
       requiresLocalScriptDiscovery:
         ledgerTx.scriptWitnesses.length > 0 ||
         ledgerTx.redeemers.length > 0 ||
@@ -209,15 +213,10 @@ export const buildPhaseAValidatedTx = ({
 export const processedTxFromValidatedTx = (
   candidate: PhaseAValidatedTx,
 ): ProcessedTx => ({
-  txId: Buffer.from(candidate.ledgerTx.txId),
-  txCbor: Buffer.from(candidate.submission.txCbor),
+  txId: candidate.ledgerTx.txId,
+  txCbor: candidate.submission.txCbor,
   spent: candidate.graph.spentOutRefHexes.map((outRefHex) =>
     Buffer.from(outRefHex, "hex"),
   ),
-  produced: candidate.graph.produced.map((entry) => ({
-    [LedgerColumns.TX_ID]: Buffer.from(entry[LedgerColumns.TX_ID]),
-    [LedgerColumns.OUTREF]: Buffer.from(entry[LedgerColumns.OUTREF]),
-    [LedgerColumns.OUTPUT]: Buffer.from(entry[LedgerColumns.OUTPUT]),
-    [LedgerColumns.ADDRESS]: entry[LedgerColumns.ADDRESS],
-  })),
+  produced: [...candidate.graph.produced],
 });

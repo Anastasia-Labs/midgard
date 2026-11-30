@@ -76,13 +76,14 @@ export const registerAvailabilityTests = () => {
               );
             }
 
+            const conflictingPayload = Buffer.from([...payload, 0]);
             const conflict = yield* Effect.either(
               DaPayloadsDB.upsertAvailable({
                 ...insert,
-                [DaPayloadsDB.Columns.PAYLOAD_CBOR]: Buffer.from([
-                  ...payload,
-                  0,
-                ]),
+                [DaPayloadsDB.Columns.PAYLOAD_CBOR]: conflictingPayload,
+                [DaPayloadsDB.Columns.PAYLOAD_SHA256]: createHash("sha256")
+                  .update(conflictingPayload)
+                  .digest(),
               }),
             );
             expect(conflict._tag).toBe("Left");

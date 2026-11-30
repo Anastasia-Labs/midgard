@@ -2,7 +2,6 @@ import { SqlClient, type Statement } from "@effect/sql";
 import { Effect, Option } from "effect";
 
 import { Database } from "../services/database.js";
-import { sha256 } from "../sha256.js";
 import {
   Columns,
   depositsTableName,
@@ -14,15 +13,12 @@ import {
   transitionTraceTableName,
   txsTableName,
   validationTracesTableName,
-  WithdrawalMemberColumns,
   type WithdrawalMemberRecord,
   withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import {
   decodePendingBlockFinalizationRow,
   retrieveMembers,
-  validateForcedTransactionJournalMembers,
-  withdrawalClassificationDigest,
 } from "./pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 import {
   deadHeadersOf,
@@ -35,7 +31,6 @@ import {
   type DeadHeaders,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
-import * as WithdrawalsDB from "./withdrawals.js";
 
 export const retrieveRecord = (
   sql: SqlClient.SqlClient,
@@ -88,44 +83,6 @@ export const retrieveRecord = (
       ],
       { concurrency: 1 },
     );
-    yield* validateForcedTransactionJournalMembers(
-      forcedTransactionEventIds,
-      normalizedRow[Columns.HEADER_HASH],
-    );
-    yield* Effect.try({
-      try: () => {
-        for (const member of withdrawalEventIds) {
-          if (
-            !member[MemberColumns.HEADER_HASH].equals(
-              normalizedRow[Columns.HEADER_HASH],
-            ) ||
-            member[MemberColumns.SOURCE_TABLE] !== WithdrawalsDB.tableName ||
-            !member[MemberColumns.SOURCE_ID].equals(
-              member[MemberColumns.MEMBER_ID],
-            ) ||
-            !sha256(member[MemberColumns.PAYLOAD_CBOR]).equals(
-              member[MemberColumns.PAYLOAD_SHA256],
-            ) ||
-            !Object.values(WithdrawalsDB.Validity).includes(
-              member[WithdrawalMemberColumns.VALIDITY],
-            ) ||
-            !withdrawalClassificationDigest(member).equals(
-              member[WithdrawalMemberColumns.CLASSIFICATION_SHA256],
-            )
-          )
-            throw new Error(
-              "Withdrawal journal classification identity or digest mismatch",
-            );
-        }
-      },
-      catch: (cause) =>
-        new DatabaseError({
-          table: tableName,
-          message:
-            "Refusing to load an invalid withdrawal classification journal",
-          cause,
-        }),
-    });
     return {
       ...normalizedRow,
       ledgerDelta,

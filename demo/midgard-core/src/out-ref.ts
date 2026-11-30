@@ -61,8 +61,9 @@ export const findOutRefIndex = (
   orderedOutRefs: readonly OutRefLike[],
   target: OutRefLike,
 ): number | undefined => {
-  const index = orderedOutRefs.findIndex((candidate) =>
-    outRefsEqual(candidate, target),
+  const targetLabel = outRefLabel(target);
+  const index = orderedOutRefs.findIndex(
+    (candidate) => outRefLabel(candidate) === targetLabel,
   );
   return index < 0 ? undefined : index;
 };

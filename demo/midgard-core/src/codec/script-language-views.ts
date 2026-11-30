@@ -1,3 +1,4 @@
+import { midgardBlake2b256 } from "./blake2b.js";
 import { encodeCbor } from "./cbor.js";
 import { computeHash32, ensureHash32, type Hash32 } from "./hash.js";
 import { EMPTY_NULL_ROOT } from "./native-constants.js";
@@ -150,11 +151,48 @@ export const computeScriptIntegrityHash = (
   );
 };
 
+const SCRIPT_INTEGRITY_PAIR_PREFIX = Buffer.from([0x82, 0x58, 0x20]);
+const PRECOMPUTED_LANGUAGE_VIEW_CBOR: Readonly<Record<number, Buffer>> = {
+  1: encodeCbor(
+    new Map([
+      [ScriptLanguageTags.PlutusV3, PLUTUS_V3_CANONICAL_COST_MODEL_VIEW],
+    ]),
+  ),
+  2: encodeCbor(
+    new Map([
+      [ScriptLanguageTags.MidgardV1, MIDGARD_CANONICAL_COST_MODEL_VIEW],
+    ]),
+  ),
+  3: encodeCbor(
+    new Map([
+      [ScriptLanguageTags.PlutusV3, PLUTUS_V3_CANONICAL_COST_MODEL_VIEW],
+      [ScriptLanguageTags.MidgardV1, MIDGARD_CANONICAL_COST_MODEL_VIEW],
+    ]),
+  ),
+};
+
 export const computeScriptIntegrityHashForLanguages = (
   redeemerTxWitsHash: Uint8Array,
   languages: readonly (ScriptLanguageTag | ScriptLanguageName)[],
-): Hash32 =>
-  computeScriptIntegrityHash(
-    redeemerTxWitsHash,
-    buildScriptLanguageViews(languages),
-  );
+): Hash32 => {
+  let mask = 0;
+  for (const language of languages) {
+    const tag = normalizeScriptLanguageTag(language);
+    if (tag === ScriptLanguageTags.PlutusV3) {
+      mask |= 1;
+    } else if (tag === ScriptLanguageTags.MidgardV1) {
+      mask |= 2;
+    } else {
+      throw new Error(`unsupported script language tag ${String(tag)}`);
+    }
+  }
+  if (mask === 0) {
+    return Buffer.from(EMPTY_NULL_ROOT);
+  }
+  const hash = ensureHash32(redeemerTxWitsHash, "redeemer_tx_wits_hash");
+  return midgardBlake2b256([
+    SCRIPT_INTEGRITY_PAIR_PREFIX,
+    hash,
+    PRECOMPUTED_LANGUAGE_VIEW_CBOR[mask]!,
+  ]);
+};

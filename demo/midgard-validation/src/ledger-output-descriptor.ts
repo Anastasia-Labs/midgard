@@ -11,6 +11,7 @@ import {
   type MidgardLedgerOutputReferenceScriptLanguage,
 } from "@al-ft/midgard-core";
 import {
+  decodeMidgardAddressBytes,
   decodeMidgardTxOutput,
   decodeMidgardVersionedScriptEnvelope,
   encodeMidgardVersionedScript,
@@ -114,6 +115,14 @@ const ledgerOutputMaterial = ({
           itemIndex: outputIndex,
           bytes: referenceScript.cbor,
         });
+  const cardanoTxOut = contextTxOutSummary(
+    output,
+    "cardano",
+    referenceScript?.hash,
+  );
+  const midgardTxOut = decodeMidgardAddressBytes(output.address).protected
+    ? contextTxOutSummary(output, "midgard", referenceScript?.hash)
+    : cardanoTxOut;
   return buildMidgardLedgerOutputMaterial({
     outputIndex,
     outputCbor,
@@ -127,16 +136,8 @@ const ledgerOutputMaterial = ({
       referenceScriptHash: Buffer.from(referenceScript?.hash ?? "", "hex"),
       referenceScriptTotalLength: scriptItem?.bytes.length ?? 0,
       referenceScriptItemCommitment: scriptItem?.commitment ?? Buffer.alloc(0),
-      cardanoTxOut: contextTxOutSummary(
-        output,
-        "cardano",
-        referenceScript?.hash,
-      ),
-      midgardTxOut: contextTxOutSummary(
-        output,
-        "midgard",
-        referenceScript?.hash,
-      ),
+      cardanoTxOut,
+      midgardTxOut,
       cardanoSpendDatum: cardanoSpendDatumSummary(output),
     },
   });

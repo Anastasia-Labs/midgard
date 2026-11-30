@@ -1,5 +1,5 @@
 import {
-  aikenSerialisedPlutusDataCborPreservingMapOrder,
+  aikenSerialisedPlutusDataBytesPreservingMapOrder,
   assertMidgardPlutusDataWellFormed,
 } from "../plutus-data-cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
@@ -41,10 +41,7 @@ export const decodeMidgardDatum = (bytes: Uint8Array): MidgardDatum => {
   }
   let canonical: Buffer;
   try {
-    canonical = Buffer.from(
-      aikenSerialisedPlutusDataCborPreservingMapOrder(source.toString("hex")),
-      "hex",
-    );
+    canonical = aikenSerialisedPlutusDataBytesPreservingMapOrder(source);
   } catch (cause) {
     return fail("Unsupported PlutusData datum value", String(cause));
   }

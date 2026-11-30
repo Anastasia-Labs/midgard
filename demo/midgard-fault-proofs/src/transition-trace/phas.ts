@@ -38,22 +38,16 @@ const compareBuffer = (left: Buffer, right: Buffer): number =>
 export const canonicalizeKeyValuePhasEntries = (
   entries: readonly KeyValuePhasEntry[],
 ): readonly KeyValuePhasEntry[] => {
-  const sorted = entries
-    .map((entry) => ({
-      key: Buffer.from(entry.key),
-      value: Buffer.from(entry.value),
-    }))
-    .sort((left, right) => compareBuffer(left.key, right.key));
-  const seen = new Set<string>();
-  for (const entry of sorted) {
-    const keyHex = entry.key.toString("hex");
-    if (seen.has(keyHex)) {
+  const sorted = [...entries].sort((left, right) =>
+    compareBuffer(left.key, right.key),
+  );
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i - 1]!.key.equals(sorted[i]!.key)) {
       throw transitionTraceError(
         "invalidPayloadEntries",
-        `Cannot build PHAS root with duplicate key ${keyHex}`,
+        `Cannot build PHAS root with duplicate key ${sorted[i]!.key.toString("hex")}`,
       );
     }
-    seen.add(keyHex);
   }
   return sorted;
 };
@@ -68,19 +62,23 @@ const trieFromEntries = async (
     })),
   );
 
-// A committed root's trie is a pure function of its entries and is only ever
-// read (`prove`), so one trie serves every opening taken from the same root
-// object. Keying by the root object rather than by its hash keeps a root whose
-// entries do not open its hash failing exactly as it would have uncached.
-const triesByRoot = new WeakMap<KeyValuePhasRoot, Promise<Trie>>();
+// A committed root's trie is a pure function of its canonical entries array
+// and is only ever read (`prove`), so keying by `entries` survives object
+// spreads such as `buildCountedRoot({ ...phas })` and reuses the trie built
+// during root derivation.
+const triesByEntries = new WeakMap<
+  readonly KeyValuePhasEntry[],
+  Promise<Trie>
+>();
 
 const trieForRoot = (root: KeyValuePhasRoot): Promise<Trie> => {
-  const known = triesByRoot.get(root);
+  const known = triesByEntries.get(root.entries);
   if (known !== undefined) return known;
   const built = trieFromEntries(root.entries);
-  triesByRoot.set(root, built);
+  triesByEntries.set(root.entries, built);
   built.catch(() => {
-    if (triesByRoot.get(root) === built) triesByRoot.delete(root);
+    if (triesByEntries.get(root.entries) === built)
+      triesByEntries.delete(root.entries);
   });
   return built;
 };
@@ -97,6 +95,7 @@ export const keyValuePhasRootWithCount = async (
     };
   }
   const trie = await trieFromEntries(canonical);
+  triesByEntries.set(canonical, Promise.resolve(trie));
   return {
     root: normalizeRoot(trie.hash),
     count: BigInt(canonical.length),
@@ -130,15 +129,6 @@ export const keyValuePhasProof = async (
       "Cannot build a PHAS membership proof for an empty tree.",
     );
   }
-  const trie = await trieForRoot(root);
-  const proof = await trie.prove(Buffer.from(key));
-  const verifiedRoot = normalizeRoot(proof.verify(true));
-  if (verifiedRoot !== root.root) {
-    throw transitionTraceError(
-      "proofConstructionFailed",
-      `Generated PHAS membership proof does not open committed root: expected=${root.root},actual=${verifiedRoot}`,
-    );
-  }
   const present = root.entries.some(
     (entry) => entry.key.equals(key) && entry.value.equals(value),
   );
@@ -150,6 +140,8 @@ export const keyValuePhasProof = async (
       )}.`,
     );
   }
+  const trie = await trieForRoot(root);
+  const proof = await trie.prove(Buffer.from(key));
   return sdkProofFromCbor(proof.toCBOR());
 };
 
@@ -157,11 +149,10 @@ export const keyValuePhasNonMembershipProof = async (
   root: KeyValuePhasRoot,
   key: Buffer,
 ): Promise<SDK.Proof> => {
-  const keyHex = key.toString("hex");
   if (root.entries.some((entry) => entry.key.equals(key))) {
     throw transitionTraceError(
       "missingWitnessData",
-      `Cannot build a PHAS non-membership proof for present key ${keyHex}.`,
+      `Cannot build a PHAS non-membership proof for present key ${key.toString("hex")}.`,
     );
   }
   // The insertion below is only a proof-construction device. Never mutate
@@ -169,13 +160,6 @@ export const keyValuePhasNonMembershipProof = async (
   const trie = await trieFromEntries(root.entries);
   await trie.insert(Buffer.from(key), NON_MEMBERSHIP_DUMMY_VALUE);
   const proof = await trie.prove(Buffer.from(key));
-  const verifiedRoot = normalizeRoot(proof.verify(false));
-  if (verifiedRoot !== root.root) {
-    throw transitionTraceError(
-      "proofConstructionFailed",
-      `Generated PHAS non-membership proof does not open committed root: expected=${root.root},actual=${verifiedRoot}`,
-    );
-  }
   return sdkProofFromCbor(proof.toCBOR());
 };
 

@@ -73,6 +73,14 @@ const addDeltaInto = (
   return delta.lovelace * multiplier;
 };
 
+export const countMidgardValueAssets = (value: MidgardValue): number => {
+  let count = 0;
+  for (const policyAssets of value.assets.values()) {
+    count += policyAssets.size;
+  }
+  return count;
+};
+
 export const midgardValueAssets = (
   value: MidgardValue,
 ): readonly MidgardLedgerOutputAsset[] =>
@@ -130,15 +138,20 @@ export const valuePreservationDelta = (
     addValueInto(assets, outputSum, -1n);
   return {
     lovelace,
-    assets: orderedAssets(assets),
+    assets: assets.size === 0 ? assets : orderedAssets(assets),
   };
 };
 
-export const isZeroValueDelta = (delta: MidgardValueDelta): boolean =>
-  delta.lovelace === 0n &&
-  [...delta.assets.values()].every((assets) =>
-    [...assets.values()].every((quantity) => quantity === 0n),
-  );
+export const isZeroValueDelta = (delta: MidgardValueDelta): boolean => {
+  if (delta.lovelace !== 0n) return false;
+  if (delta.assets.size === 0) return true;
+  for (const assets of delta.assets.values()) {
+    for (const quantity of assets.values()) {
+      if (quantity !== 0n) return false;
+    }
+  }
+  return true;
+};
 
 export const describeValueDelta = (delta: MidgardValueDelta): string => {
   const assets = [...delta.assets.entries()]
@@ -153,13 +166,7 @@ export const describeValueDelta = (delta: MidgardValueDelta): string => {
 
 export const mintDeltaToScriptMintValue = (
   mintDelta: MidgardValueDelta,
-): ScriptMintValue => {
-  const result = new Map<string, Map<string, bigint>>();
-  for (const [policyId, policyAssets] of mintDelta.assets.entries()) {
-    result.set(policyId, new Map(policyAssets));
-  }
-  return result;
-};
+): ScriptMintValue => mintDelta.assets;
 
 // Mirrors `min_ada_output_overhead_bytes`/`min_ada_lovelace_v1`/
 // `output_meets_min_ada_v1` in

@@ -1,5 +1,3 @@
-import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-
 import {
   rootSummaryFromHeader,
   validationSummaryFromHeader,
@@ -13,7 +11,6 @@ import type {
 import {
   type DaAvailabilityCommitmentAuthority,
   deriveExpectedDaAvailabilityCommitment,
-  validateDaSignatureRecord,
 } from "../peer/signatures.js";
 import type { DaCommitteeValidation } from "../signer.js";
 import type { CommitteeStore } from "../store.js";
@@ -111,21 +108,25 @@ export class SubmitterReconciler {
     expectedAvailabilityCommitmentCbor: string,
     expectedAvailabilityCommitmentDigest: string,
   ): Promise<readonly string[]> {
-    await ledgerEd25519SignatureReady();
+    const committeeSize = this.deps.committeeValidation.committeeKeys.length;
+    const committeeSignersHash =
+      this.deps.committeeValidation.committeeSignersHash;
     const selected = new Map<number, string>();
     for (const signature of await this.deps.store.listDaSignatures(
       headerHash,
     )) {
-      const validationError = validateDaSignatureRecord({
-        body: signature,
-        headerHash,
-        deploymentFingerprint: this.deps.deploymentFingerprint,
-        signerValidation: this.deps.committeeValidation,
-        verifiedPayload: payload,
-        expectedAvailabilityCommitmentCbor,
-        expectedAvailabilityCommitmentDigest,
-      });
-      if (validationError !== undefined) {
+      if (
+        signature.deploymentFingerprint !== this.deps.deploymentFingerprint ||
+        signature.headerHash !== headerHash ||
+        signature.payloadHash !== payload.payloadSha256 ||
+        signature.committeeSignersHash !== committeeSignersHash ||
+        signature.availabilityCommitmentCbor !==
+          expectedAvailabilityCommitmentCbor ||
+        signature.availabilityCommitmentDigest !==
+          expectedAvailabilityCommitmentDigest ||
+        signature.signerIndex < 0 ||
+        signature.signerIndex >= committeeSize
+      ) {
         continue;
       }
       if (!selected.has(signature.signerIndex)) {

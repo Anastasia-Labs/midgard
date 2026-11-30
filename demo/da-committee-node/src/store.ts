@@ -23,6 +23,7 @@ export {
   jsonReplacer,
   jsonReviver,
   parseStoredJson,
+  reviveStoredJson,
 } from "./store.parse-stored-record-map.js";
 export { mergeL1SourceState } from "./store.persisted-decision-transition.js";
 export { resolveDaPayloadSave } from "./store/resolve-da-payload-save.js";

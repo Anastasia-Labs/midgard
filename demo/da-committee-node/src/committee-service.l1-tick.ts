@@ -62,6 +62,7 @@ export const headerRecordOf = (
     stateQueueOutRef: node.outRef,
     blockAssetName: node.assetName,
     rawStateQueueDatumCbor: node.datumHex,
+    blockTimeMs: Number(decoded.block_time),
     header: decoded.header,
     computedHeaderHash: node.headerHash,
     daAttestation: decoded.da_attestation,

@@ -254,6 +254,10 @@ export const mergeActionWithL1ControlPlaneHeld = (
             contracts,
             {
               bypassQueueLengthGuard: preflight.bypassQueueLengthGuard,
+              precheckedQueueLength: queueLength,
+              precheckedCandidate: leasedCandidate,
+              precheckedLocalLedgerGateReady:
+                leasedCandidate.status === "candidate",
               leaseToken,
               // The lease was proven before the build; re-prove it right
               // before the transaction leaves.

@@ -10,16 +10,17 @@ import {
   type MidgardForcedTxFull,
 } from "@al-ft/midgard-core/codec/forced";
 
-import { decodeMidgardRedeemers } from "../midgard-redeemers.js";
+import { decodeMidgardRedeemersBytes } from "../midgard-redeemers.js";
 import {
   copyBuffer,
   decodeHashList,
-  decodeOutputs,
+  decodeOutputsWithCbor,
   decodeOutRefList,
   MidgardLedgerOutputDecodeError,
   MidgardLedgerTxDecodeError,
   optionalNetworkId,
   optionalPosixTime,
+  rememberLedgerOutputCbors,
 } from "./codec.copy-native-tx-compact.js";
 import {
   decodeMint,
@@ -38,14 +39,11 @@ import type {
 export const decodeRedeemers = (
   preimageCbor: Uint8Array,
 ): MidgardLedgerRedeemer[] =>
-  decodeMidgardRedeemers(preimageCbor, true).map((redeemer) => ({
+  decodeMidgardRedeemersBytes(preimageCbor, true).map((redeemer) => ({
     tag: redeemer.tag,
     index: redeemer.index,
-    dataCbor: Buffer.from(redeemer.dataCborHex, "hex"),
-    exUnits: {
-      memory: redeemer.exUnits.memory,
-      steps: redeemer.exUnits.steps,
-    },
+    dataCbor: redeemer.dataCbor,
+    exUnits: redeemer.exUnits,
   }));
 
 export const expectedRequiresPlutusEvaluation = (
@@ -71,6 +69,10 @@ const decodeMidgardLedgerTxFromNativeTx = (
   const redeemers = decodeRedeemers(
     nativeTx.witnessSet.redeemerTxWitsPreimageCbor,
   );
+  const { outputs, outputCbors } = decodeOutputsWithCbor(
+    nativeTx.body.outputsPreimageCbor,
+    outputCount,
+  );
   const tx: MidgardLedgerTx = {
     txId: computeMidgardNativeTxId(nativeTx.compact) as MidgardTxId,
     ...("validity" in nativeTx ? { validity: nativeTx.validity } : {}),
@@ -90,7 +92,7 @@ const decodeMidgardLedgerTxFromNativeTx = (
       nativeTx.body.referenceInputsPreimageCbor,
       "native.reference_inputs",
     ),
-    outputs: decodeOutputs(nativeTx.body.outputsPreimageCbor, outputCount),
+    outputs,
     requiredSignerHashes: decodeHashList(
       nativeTx.body.requiredSignersPreimageCbor,
       "native.required_signers",
@@ -111,6 +113,7 @@ const decodeMidgardLedgerTxFromNativeTx = (
       scriptIntegrityHash: nativeTx.body.scriptIntegrityHash,
     }),
   };
+  rememberLedgerOutputCbors(tx, outputCbors);
   return tx;
 };
 

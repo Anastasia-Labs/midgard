@@ -64,8 +64,12 @@ export const pointStatusIn = async (
   tx: SqlTx,
   dialect: Dialect,
   point: Point,
+  preloadedCursor?: Awaited<ReturnType<typeof readCursor>>,
 ): Promise<PointStatus> => {
-  const cursor = await readCursor(tx, dialect);
+  const cursor =
+    preloadedCursor === undefined
+      ? await readCursor(tx, dialect)
+      : preloadedCursor;
   if (cursor === null)
     return { kind: "not_initialized", detail: "no cursor row" };
   const rows = await tx.query(
@@ -151,11 +155,11 @@ export const liveUtxosIn = async (
   at?: Point,
 ): Promise<UtxoRead> => {
   if (at !== undefined) {
-    const status = await pointStatusIn(tx, dialect, at);
+    const cursor = await readCursor(tx, dialect);
+    const status = await pointStatusIn(tx, dialect, at, cursor);
     if (status.kind !== "canonical") return status;
     // A kept block row below the window is canonical, but the outputs
     // around it are pruned: the facts there are no longer complete.
-    const cursor = await readCursor(tx, dialect);
     if (cursor !== null && at.slot < cursor.prunedThroughSlot)
       return beyondRetention(at, cursor.prunedThroughSlot);
   }

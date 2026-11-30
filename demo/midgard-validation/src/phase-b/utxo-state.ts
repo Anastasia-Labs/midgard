@@ -60,10 +60,7 @@ export const materializeStatePatch = (
   patch: MutableStatePatch,
 ): UTxOStatePatch => ({
   deletedOutRefs: Array.from(patch.deletedOutRefs),
-  upsertedOutRefs: Array.from(patch.upsertedOutRefs.entries()).map(
-    ([outRefHex, output]) =>
-      [outRefHex, Buffer.from(output)] as readonly [string, Buffer],
-  ),
+  upsertedOutRefs: Array.from(patch.upsertedOutRefs.entries()),
 });
 
 export const applyUTxOStatePatch = (
@@ -74,6 +71,6 @@ export const applyUTxOStatePatch = (
     state.delete(outRefHex);
   }
   for (const [outRefHex, output] of patch.upsertedOutRefs) {
-    state.set(outRefHex, Buffer.from(output));
+    state.set(outRefHex, output);
   }
 };

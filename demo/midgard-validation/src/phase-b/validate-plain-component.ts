@@ -120,6 +120,14 @@ export const validatePlainComponentAgainstState = (
   statusByIndex: readonly CandidateStatus[],
   config: PhaseBConfig,
 ): readonly CandidateDecision[] | undefined => {
+  for (const node of component) {
+    if (
+      statusByIndex[node.index] === "pending" &&
+      node.candidate.derived.requiresLocalScriptDiscovery
+    ) {
+      return undefined;
+    }
+  }
   const componentSpent = new Set<string>();
   const spent = {
     has: (outRefHex: string): boolean =>

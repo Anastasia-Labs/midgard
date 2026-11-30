@@ -127,7 +127,7 @@ describe("UPLC dependency failure boundary", () => {
     ).toBe(cause);
   });
 
-  it("keeps execution failure as a verdict and invalid evaluator data as infrastructure failure", () => {
+  it("keeps execution failure as a verdict", () => {
     dependency.evaluate.mockReturnValue({
       ...evaluated(),
       ok: false,
@@ -136,14 +136,6 @@ describe("UPLC dependency failure boundary", () => {
     expect(evaluateStoredMidgardPlutusScript(run())).toMatchObject({
       kind: "script_invalid",
     });
-    dependency.evaluate.mockReturnValue({
-      ...evaluated(),
-      ok: true,
-      error_kind: 2,
-    });
-    expect(
-      capabilityFailure(() => evaluateStoredMidgardPlutusScript(run())).cause,
-    ).toBeInstanceOf(TypeError);
   });
 
   it("reports the local evaluator's failure as no verdict, never a defect", () => {

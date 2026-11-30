@@ -29,7 +29,6 @@ import {
   StateQueueError,
   StateQueueRedeemer,
 } from "./state-queue.js";
-import { assertMergeRedeemerInvariants } from "./state-queue-transactions.assert-merge-redeemer-invariants.js";
 import {
   type MergeLayoutDiagnostics,
   type MergeRedeemerLayout,
@@ -339,25 +338,6 @@ export const buildMergeToConfirmedStateTxProgram = ({
     yield* Effect.logInfo(
       `🔸 Merge redeemer layout: confirmed_output=${resolvedMergeLayout.confirmedStateOutputIndex},settlement_output=${resolvedMergeLayout.settlementOutputIndex},hub_ref_input=${resolvedMergeLayout.hubOracleRefInputIndex},state_queue_redeemer_index=${resolvedMergeLayout.stateQueueRedeemerIndex},settlement_redeemer_index=${resolvedMergeLayout.settlementRedeemerIndex}`,
     );
-    yield* Effect.try({
-      try: () =>
-        assertMergeRedeemerInvariants({
-          layout: resolvedMergeLayout,
-          headerNodeKey,
-          blockHeader,
-          confirmedStateInputOutRef: outputReferenceFromUTxO(
-            confirmedUTxO.utxo,
-          ),
-          encodedStateQueueMergeRedeemer: resolvedStateQueueRedeemerCbor,
-          encodedSettlementSpawnRedeemer: resolvedSettlementRedeemerCbor,
-        }),
-      catch: (cause) =>
-        mergeStateQueueError(
-          "E_MERGE_REDEEMER_INDEX_MISMATCH",
-          "Failed final merge redeemer invariant checks",
-          { cause: formatUnknownError(cause), layout: resolvedMergeLayout },
-        ),
-    });
 
     return {
       tx: txBuilder,

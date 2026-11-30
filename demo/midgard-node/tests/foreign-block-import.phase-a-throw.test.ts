@@ -43,6 +43,15 @@ vi.mock("@al-ft/midgard-validation/phase-a", async (importOriginal) => {
       }
       return actual.validatePhaseASingle(...args);
     },
+    validatePhaseASingleDecoded: (
+      ...args: Parameters<typeof actual.validatePhaseASingleDecoded>
+    ) => {
+      if (inject.phaseA !== undefined) {
+        inject.thrown += 1;
+        throw inject.phaseA();
+      }
+      return actual.validatePhaseASingleDecoded(...args);
+    },
   };
 });
 vi.mock("@al-ft/midgard-validation/phase-b", async (importOriginal) => {

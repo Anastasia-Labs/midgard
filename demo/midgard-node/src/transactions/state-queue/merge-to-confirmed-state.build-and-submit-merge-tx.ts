@@ -27,7 +27,6 @@ import {
 } from "../utils.await-required-output-visibility.js";
 import {
   awaitSubmittedTransactionConfirmation,
-  fetchFirstBlockTxs,
   signSubmitTransaction,
 } from "../utils.js";
 import { TxExpiredError } from "../utils.tx-expiry.js";
@@ -39,16 +38,12 @@ import {
   registerMergeNoInlineSubmitDueWork,
 } from "./merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
 import {
-  failMergeWithCode,
   fetchCanonicalMergeCandidateReadiness,
   getStateQueueLength,
   mergeSemanticSkipResult,
   type MergeTxResult,
-  preflightDecodeBlockTxs,
 } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 import {
-  diagnoseMissingBlockTxs,
-  mergeBlockTxDecodeFailureCounter,
   mergeDurationTimer,
   mergeFailureCounter,
   type MergeOptions,
@@ -93,7 +88,9 @@ export const buildAndSubmitMergeTx = (
     const nodeConfig = yield* NodeConfig;
     // The plan opens before the merge's first L1 read.
     const plan = yield* openPlan;
-    const currentStateQueueLength = yield* getStateQueueLength(fetchConfig);
+    const currentStateQueueLength =
+      options?.precheckedQueueLength ??
+      (yield* getStateQueueLength(fetchConfig));
     const minQueueLengthForMerging =
       nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
       DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING;
@@ -121,14 +118,13 @@ export const buildAndSubmitMergeTx = (
 
     yield* Effect.logInfo("🔸 Merging of oldest block started.");
 
-    yield* Effect.logInfo(
-      "🔸 Fetching confirmed state and the first block in queue from L1...",
-    );
-    const candidate = yield* fetchCanonicalMergeCandidateReadiness(
-      lucid,
-      fetchConfig,
-      contracts,
-    );
+    const candidate =
+      options?.precheckedCandidate ??
+      (yield* fetchCanonicalMergeCandidateReadiness(
+        lucid,
+        fetchConfig,
+        contracts,
+      ));
     if (candidate.status === "candidate") {
       const {
         confirmedUTxO,
@@ -167,72 +163,27 @@ export const buildAndSubmitMergeTx = (
         readyAfterUnixTime: oldestBlockReadiness.readyAfterUnixTime,
       };
       const recomputedHeaderHash = oldestBlockReadiness.headerHash;
-      // Fetch transactions from the first block
-      yield* Effect.logInfo("🔸 Looking up its transactions from BlocksDB...");
-      const {
-        txs: firstBlockTxs,
-        txHashes: firstBlockTxHashes,
-        headerHash,
-      } = yield* fetchFirstBlockTxs(firstBlockUTxO).pipe(
-        Effect.withSpan("fetchFirstBlockTxs"),
-      );
-      const missingBlockTxsDiagnosis = diagnoseMissingBlockTxs(
-        firstBlockTxHashes.length,
-        firstBlockTxs.length,
-      );
-      if (missingBlockTxsDiagnosis !== undefined) {
-        return yield* failMergeWithCode(
-          "E_MERGE_MISSING_BLOCK_TXS",
-          "Failed to merge block into confirmed state",
-          {
-            headerHash: headerHash.toString("hex"),
-            ...missingBlockTxsDiagnosis,
-          },
-          { missingBlockTxs: true },
-        );
-      }
-      if (firstBlockTxHashes.length === 0) {
-        yield* Effect.logInfo(
-          `🔸 No native block tx payloads indexed for header=${headerHash.toString("hex")}; treating merge replay as a no-op for immutable txs.`,
-        );
-      }
-      const preflightDecodedBlockTxsResult = yield* Effect.either(
-        preflightDecodeBlockTxs(firstBlockTxs),
-      );
-      if (preflightDecodedBlockTxsResult._tag === "Left") {
-        yield* Metric.increment(mergeBlockTxDecodeFailureCounter);
-        return yield* failMergeWithCode(
-          "E_MERGE_BLOCK_TX_DECODE_FAILED",
-          "Failed preflight decode of block transactions before merge submission",
-          {
-            headerHash: headerHash.toString("hex"),
-            failingTx: preflightDecodedBlockTxsResult.left,
-            txCount: firstBlockTxs.length,
-          },
-        );
-      }
-      const preflightDecodedBlockTxs = preflightDecodedBlockTxsResult.right;
-      yield* Effect.logInfo(
-        `🔸 Preflight decoded ${preflightDecodedBlockTxs.length} block tx(s) successfully (header=${headerHash.toString("hex")}).`,
-      );
+      const headerHash = Buffer.from(recomputedHeaderHash, "hex");
       yield* Effect.logInfo("🔸 Building merge transaction...");
 
-      const localLedgerGate = yield* captureMergeLocalLedgerGate({
-        lucid,
-        validFromUnixTime: mergeMaturity.validFromUnixTime,
-        leaseToken: options?.leaseToken,
-        headerHash: recomputedHeaderHash,
-        candidateIdentity: oldestBlockReadiness.candidateIdentity,
-        submitSlotSnapshot: options?.submitSlotSnapshot,
-      });
-      if (localLedgerGate.status === "retry_later") {
-        return {
-          status: "skipped_oldest_block_local_ledger_not_ready",
+      if (options?.precheckedLocalLedgerGateReady !== true) {
+        const localLedgerGate = yield* captureMergeLocalLedgerGate({
+          lucid,
+          validFromUnixTime: mergeMaturity.validFromUnixTime,
+          leaseToken: options?.leaseToken,
           headerHash: recomputedHeaderHash,
-          reason: localLedgerGate.reason,
-          readyAfterUnixTime: mergeMaturity.readyAfterUnixTime,
-          nowUnixTime: oldestBlockReadiness.nowUnixTime,
-        } satisfies MergeTxResult;
+          candidateIdentity: oldestBlockReadiness.candidateIdentity,
+          submitSlotSnapshot: options?.submitSlotSnapshot,
+        });
+        if (localLedgerGate.status === "retry_later") {
+          return {
+            status: "skipped_oldest_block_local_ledger_not_ready",
+            headerHash: recomputedHeaderHash,
+            reason: localLedgerGate.reason,
+            readyAfterUnixTime: mergeMaturity.readyAfterUnixTime,
+            nowUnixTime: oldestBlockReadiness.nowUnixTime,
+          } satisfies MergeTxResult;
+        }
       }
 
       yield* Effect.logInfo(

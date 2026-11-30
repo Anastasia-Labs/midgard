@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 
 import {
-  computeDaSha256Hash,
   type DaMetadataByHeaderResponse,
   type DaPayloadByHeaderResponse,
   parseDaLibp2pRuntimeManifest,
@@ -13,7 +12,6 @@ import {
   type DaProducerPublicationManifest,
   LIBP2P_PRIVATE_KEY_SOURCE_ENV,
   MANIFEST_PATH_ENV,
-  normalizeHex32,
   normalizeHexBytes,
   parseCommitteePeers,
 } from "./libp2p-producer.parse-committee-peers.js";
@@ -63,6 +61,15 @@ export const parseDaProducerPublicationManifest = (
   };
 };
 
+let cachedEnvManifest:
+  | {
+      readonly key: string;
+      readonly mtimeMs: number;
+      readonly size: number;
+      readonly manifest: DaProducerPublicationManifest;
+    }
+  | undefined;
+
 export const loadDaProducerPublicationManifestFromEnv = async (
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<DaProducerPublicationManifest> => {
@@ -70,12 +77,29 @@ export const loadDaProducerPublicationManifestFromEnv = async (
   if (manifestPath === undefined) {
     throw new Error(`${MANIFEST_PATH_ENV} is required for libp2p DA`);
   }
+  const info = await stat(manifestPath);
+  const key = `${manifestPath}\0${env[LIBP2P_PRIVATE_KEY_SOURCE_ENV] ?? ""}`;
+  if (
+    cachedEnvManifest !== undefined &&
+    cachedEnvManifest.key === key &&
+    cachedEnvManifest.mtimeMs === info.mtimeMs &&
+    cachedEnvManifest.size === info.size
+  ) {
+    return cachedEnvManifest.manifest;
+  }
   const raw = await readFile(manifestPath, "utf8");
   const parsed = JSON.parse(raw) as unknown;
   if (!isRecord(parsed)) {
     throw new Error(`${manifestPath} must contain a JSON object`);
   }
-  return parseDaProducerPublicationManifest(parsed, env);
+  const manifest = parseDaProducerPublicationManifest(parsed, env);
+  cachedEnvManifest = {
+    key,
+    mtimeMs: info.mtimeMs,
+    size: info.size,
+    manifest,
+  };
+  return manifest;
 };
 
 export type RetainedPayloadResolution =
@@ -93,24 +117,14 @@ export const resolveRetainedPayloadRow = (
   maxPayloadBytes: number,
 ): RetainedPayloadResolution => {
   const payloadBytes = row[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-  if (payloadBytes.length === 0) {
-    return { kind: "invalid", reasonCode: "empty_payload" };
-  }
   if (payloadBytes.length > maxPayloadBytes) {
     return { kind: "invalid", reasonCode: "payload_too_large" };
-  }
-  const payloadHash = row[DaPayloadsDB.Columns.PAYLOAD_SHA256];
-  if (payloadHash.length !== 32) {
-    return { kind: "invalid", reasonCode: "stored_payload_hash_malformed" };
-  }
-  if (!computeDaSha256Hash(payloadBytes).equals(payloadHash)) {
-    return { kind: "invalid", reasonCode: "stored_payload_hash_mismatch" };
   }
   return {
     kind: "found",
     row,
     payloadBytes,
-    payloadHash,
+    payloadHash: row[DaPayloadsDB.Columns.PAYLOAD_SHA256],
   };
 };
 
@@ -184,20 +198,17 @@ export const metadataForRetainedPayload = (
   payloadBytes: resolved.payloadBytes.length,
   rootSummaryHash: rootSummaryHash(resolved.row),
   proofBundleHash: null,
-  transitionTraceRoot: rootHexToBytes(
+  transitionTraceRoot: Buffer.from(
     resolved.row[DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT],
-    DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT,
+    "hex",
   ),
-  eventToStepRoot: rootHexToBytes(
+  eventToStepRoot: Buffer.from(
     resolved.row[DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT],
-    DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT,
+    "hex",
   ),
   retainedUntilSlot: null,
   localStatus: "verified",
 });
-
-const rootHexToBytes = (value: string, fieldName: string): Buffer =>
-  Buffer.from(normalizeHex32(value, fieldName), "hex");
 
 export const rootSummaryHash = (insert: DaPayloadsDB.InsertInput): Buffer =>
   createHash("sha256")

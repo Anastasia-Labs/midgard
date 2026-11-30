@@ -32,10 +32,9 @@ export const encodeOutRef = (outRef: OutRef): Buffer => {
 export const decodeOutRef = (bytes: Uint8Array): OutRef => {
   if (bytes.length !== OUT_REF_BYTES)
     throw new Error(`outref must be ${OUT_REF_BYTES} bytes`);
-  const buffer = Buffer.from(bytes);
   return {
-    txHash: Buffer.from(buffer.subarray(0, 32)),
-    index: buffer.readUInt16BE(32),
+    txHash: Buffer.from(bytes.subarray(0, 32)),
+    index: (bytes[32]! << 8) | bytes[33]!,
   };
 };
 

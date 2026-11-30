@@ -68,10 +68,11 @@ export const decodePoint = (value: CborValue, subject: string): ChainPoint => {
   if (!Array.isArray(value)) return fail(`${subject} is not a point`);
   if (value.length === 0) return ORIGIN;
   if (value.length !== 2) return fail(`${subject} has an invalid arity`);
-  return chainPoint(
-    natural(value[0], `${subject} slot`),
-    bytesToHex(bytesOf(value[1], 32, `${subject} hash`)),
-  );
+  return Object.freeze({
+    kind: "point" as const,
+    slot: natural(value[0], `${subject} slot`),
+    hash: bytesToHex(bytesOf(value[1], 32, `${subject} hash`)),
+  });
 };
 
 export const decodeTip = (value: CborValue, subject: string): ChainTip => {

@@ -1,4 +1,6 @@
 import {
+  computeHash28,
+  decodeMidgardAddressWitnessItem,
   decodeMidgardMintFieldPreimage,
   decodeMidgardNativeByteListPreimage,
   decodeMidgardVersionedScriptListPreimage,
@@ -55,7 +57,7 @@ export const decodeVKeyWitnesses = (
   const seenKeyHashes = new Set<string>();
 
   for (let index = 0; index < witnessBytes.length; index += 1) {
-    const decoded = decodeVKeyWitnessWithCml(witnessBytes[index], index);
+    const decoded = decodeVKeyWitness(witnessBytes[index]!, index);
     const keyHash = decoded.keyHash;
     const keyHashHex = keyHash.toString("hex");
     if (!seenKeyHashes.has(keyHashHex)) {
@@ -68,36 +70,22 @@ export const decodeVKeyWitnesses = (
   return { vkeyWitnesses, witnessKeyHashes };
 };
 
-const decodeVKeyWitnessWithCml = (
+const asBuffer = (bytes: Uint8Array): Buffer =>
+  Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+const decodeVKeyWitness = (
   witnessBytes: Uint8Array,
   index: number,
 ): MidgardLedgerVKeyWitness => {
-  const witness = CML.Vkeywitness.from_cbor_bytes(witnessBytes);
-  try {
-    const vkey = witness.vkey();
-    try {
-      const keyHash = vkey.hash();
-      try {
-        const signature = witness.ed25519_signature();
-        try {
-          return {
-            index,
-            keyHash: Buffer.from(keyHash.to_raw_bytes()),
-            vkey: Buffer.from(vkey.to_raw_bytes()),
-            signature: Buffer.from(signature.to_raw_bytes()),
-          };
-        } finally {
-          signature.free();
-        }
-      } finally {
-        keyHash.free();
-      }
-    } finally {
-      vkey.free();
-    }
-  } finally {
-    witness.free();
-  }
+  const witness = decodeMidgardAddressWitnessItem(witnessBytes);
+  return {
+    index,
+    keyHash: computeHash28(witness.verificationKey),
+    vkey: asBuffer(witness.verificationKey),
+    signature: asBuffer(witness.signature),
+  };
 };
 
 const scriptHash = (script: MidgardLedgerScriptWitness["script"]): Buffer =>

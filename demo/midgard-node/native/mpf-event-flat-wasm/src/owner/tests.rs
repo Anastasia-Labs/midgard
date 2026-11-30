@@ -346,7 +346,16 @@ fn base_arena(keys: &[Vec<u8>]) -> (Arena, Hash) {
 }
 
 fn ready_proof(cache: &mut NodeCache, stream: &EventStream) -> Arena {
-    match cache.proof_arena(stream).unwrap() {
+    let touched: Vec<(Vec<u8>, bool)> = stream
+        .events
+        .iter()
+        .flatten()
+        .map(|op| match op {
+            Op::Insert { key, .. } => (path_nibbles(key), false),
+            Op::Delete { key } => (path_nibbles(key), true),
+        })
+        .collect();
+    match cache.proof_arena(stream.base_root, &touched).unwrap() {
         Proof::Ready(arena) => arena,
         Proof::Missing(_) => panic!("every node is cached"),
     }
@@ -422,6 +431,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             arena: Some(arena),
             candidate_root: Some(candidate_hash),
             prepared: false,
+            prepared_nodes: None,
         },
     );
     owner.generations.insert(
@@ -431,6 +441,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             arena: None,
             candidate_root: None,
             prepared: false,
+            prepared_nodes: None,
         },
     );
 

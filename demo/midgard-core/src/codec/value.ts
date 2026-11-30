@@ -2,7 +2,6 @@ import { CML } from "@lucid-evolution/lucid";
 
 import { hexToBytes } from "../hex.js";
 import {
-  assertCanonicalCborRoundTrip,
   compareBytes,
   encodeCborArrayRaw,
   encodeCborBytes,
@@ -186,12 +185,6 @@ export const decodeMidgardValueAt = (
     lovelace: coin.value,
     assets: policies,
   };
-  assertCanonicalCborRoundTrip(
-    bytes.subarray(offset, cursor),
-    decoded,
-    encodeMidgardValue,
-    "Midgard value is not canonical",
-  );
   return { value: decoded, nextOffset: cursor };
 };
 

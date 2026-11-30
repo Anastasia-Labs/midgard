@@ -54,15 +54,17 @@ const boundedCount = (count: number, field: string): number => {
 const bitIsSet = (value: number, height: number): boolean =>
   Math.floor(value / 2 ** height) % 2 === 1;
 
+const hashBranchUnchecked = (left: Uint8Array, right: Uint8Array): Hash32 =>
+  midgardBlake2b256([BRANCH_DOMAIN, left, right]);
+
 export const hashMidgardValidationMerkleBranch = (
   left: Uint8Array,
   right: Uint8Array,
 ): Hash32 =>
-  midgardBlake2b256([
-    BRANCH_DOMAIN,
+  hashBranchUnchecked(
     ensureHash32(left, "validation_merkle.left"),
     ensureHash32(right, "validation_merkle.right"),
-  ]);
+  );
 
 export const emptyMidgardValidationMerkleFrontier =
   (): MidgardValidationMerkleFrontier => ({ count: 0, peaks: [] });
@@ -93,13 +95,16 @@ export const validateMidgardValidationMerkleFrontier = (
   }
 };
 
+const encodeFrontierUnchecked = (
+  frontier: MidgardValidationMerkleFrontier,
+): Buffer =>
+  encodeCbor(frontier.peaks.map((peak) => [BigInt(peak.height), peak.hash]));
+
 export const encodeMidgardValidationMerkleFrontier = (
   frontier: MidgardValidationMerkleFrontier,
 ): Buffer => {
   validateMidgardValidationMerkleFrontier(frontier);
-  return encodeCbor(
-    frontier.peaks.map((peak) => [BigInt(peak.height), peak.hash]),
-  );
+  return encodeFrontierUnchecked(frontier);
 };
 
 export const commitMidgardValidationMerkleFrontier = (
@@ -109,15 +114,14 @@ export const commitMidgardValidationMerkleFrontier = (
   return midgardBlake2b256([
     FRONTIER_DOMAIN,
     encodeCbor(BigInt(frontier.count)),
-    encodeMidgardValidationMerkleFrontier(frontier),
+    encodeFrontierUnchecked(frontier),
   ]);
 };
 
-export const appendMidgardValidationMerkleLeaf = (
+const appendLeafUnchecked = (
   frontier: MidgardValidationMerkleFrontier,
   leafHash: Uint8Array,
 ): MidgardValidationMerkleFrontier => {
-  validateMidgardValidationMerkleFrontier(frontier);
   if (frontier.count >= MIDGARD_VALIDATION_MERKLE_MAX_LEAF_COUNT) {
     throw new Error("validation Merkle frontier is full");
   }
@@ -130,26 +134,33 @@ export const appendMidgardValidationMerkleLeaf = (
     if (left === undefined || left.height !== height) {
       throw new Error("validation Merkle frontier carry is malformed");
     }
-    carry = hashMidgardValidationMerkleBranch(left.hash, carry);
+    carry = hashBranchUnchecked(left.hash, carry);
     oldCount = Math.floor(oldCount / 2);
     height += 1;
   }
-  const next = {
+  return {
     count: frontier.count + 1,
     peaks: [{ height, hash: carry }, ...peaks],
-  } satisfies MidgardValidationMerkleFrontier;
-  validateMidgardValidationMerkleFrontier(next);
-  return next;
+  };
+};
+
+export const appendMidgardValidationMerkleLeaf = (
+  frontier: MidgardValidationMerkleFrontier,
+  leafHash: Uint8Array,
+): MidgardValidationMerkleFrontier => {
+  validateMidgardValidationMerkleFrontier(frontier);
+  return appendLeafUnchecked(frontier, leafHash);
 };
 
 export const buildMidgardValidationMerkleFrontier = (
   leafHashes: readonly Uint8Array[],
-): MidgardValidationMerkleFrontier =>
-  leafHashes.reduce(
-    (frontier, leafHash) =>
-      appendMidgardValidationMerkleLeaf(frontier, leafHash),
-    emptyMidgardValidationMerkleFrontier(),
-  );
+): MidgardValidationMerkleFrontier => {
+  let frontier = emptyMidgardValidationMerkleFrontier();
+  for (const leafHash of leafHashes) {
+    frontier = appendLeafUnchecked(frontier, leafHash);
+  }
+  return frontier;
+};
 
 const locatePeak = (
   count: number,
@@ -198,9 +209,7 @@ export const buildMidgardValidationMerkleMembershipIndex = (
       const level = levels.at(-1)!;
       const next: Hash32[] = [];
       for (let index = 0; index < level.length; index += 2) {
-        next.push(
-          hashMidgardValidationMerkleBranch(level[index]!, level[index + 1]!),
-        );
+        next.push(hashBranchUnchecked(level[index]!, level[index + 1]!));
       }
       levels.push(next);
     }
@@ -216,7 +225,6 @@ export const buildMidgardValidationMerkleMembershipIndex = (
       }))
       .reverse(),
   };
-  validateMidgardValidationMerkleFrontier(cachedFrontier);
 
   return {
     frontier: cloneMidgardValidationMerkleFrontier(cachedFrontier),
@@ -292,7 +300,7 @@ const memoizedMembershipIndex = (
     return known.index;
   }
   const leaves = leafHashes.map((leaf, index) =>
-    Buffer.from(ensureHash32(leaf, `validation_merkle.leaves[${index}]`)),
+    ensureHash32(leaf, `validation_merkle.leaves[${index}]`),
   );
   const index = buildMidgardValidationMerkleMembershipIndex(leaves);
   membershipIndexes.set(leafHashes, { leaves, index });
@@ -302,16 +310,8 @@ const memoizedMembershipIndex = (
 export const buildMidgardValidationMerkleMembership = (
   leafHashes: readonly Uint8Array[],
   leafIndex: number,
-): MidgardValidationMerkleMembership => {
-  if (
-    !Number.isSafeInteger(leafIndex) ||
-    leafIndex < 0 ||
-    leafIndex >= leafHashes.length
-  ) {
-    throw new Error("validation Merkle membership leaf index is out of range");
-  }
-  return memoizedMembershipIndex(leafHashes).membershipAt(leafIndex);
-};
+): MidgardValidationMerkleMembership =>
+  memoizedMembershipIndex(leafHashes).membershipAt(leafIndex);
 
 export const verifyMidgardValidationMerkleMembership = (
   membership: MidgardValidationMerkleMembership,
@@ -342,8 +342,8 @@ export const verifyMidgardValidationMerkleMembership = (
       );
       current =
         localIndex % 2 === 0
-          ? hashMidgardValidationMerkleBranch(current, exactSibling)
-          : hashMidgardValidationMerkleBranch(exactSibling, current);
+          ? hashBranchUnchecked(current, exactSibling)
+          : hashBranchUnchecked(exactSibling, current);
       localIndex = Math.floor(localIndex / 2);
     }
     const peak = membership.frontier.peaks.find(

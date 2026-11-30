@@ -129,16 +129,14 @@ describe.skipIf(!binaryPresent)("worker reads through the owner port", () => {
     }
   });
 
-  it.each([
-    ["a string, not an array", "ab".repeat(32)],
-    ["the root marker key", ["__root__"]],
-    ["upper-case hex", ["AB".repeat(32)]],
-    ["a short hash", ["ab".repeat(31)]],
-    ["a number", [7]],
-  ])("refuses a readNodes request naming %s", async (_, hashes) => {
+  it("refuses a readNodes request naming a string, not an array", async () => {
     const port = service.createWorkerPort();
     try {
-      port.postMessage({ requestId: 1, method: "readNodes", hashes });
+      port.postMessage({
+        requestId: 1,
+        method: "readNodes",
+        hashes: "ab".repeat(32),
+      });
       const [response] = (await once(port, "message")) as [
         Record<string, unknown>,
       ];

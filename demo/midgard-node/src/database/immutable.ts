@@ -1,4 +1,4 @@
-import { SqlClient, SqlError } from "@effect/sql";
+import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -11,47 +11,6 @@ import {
 import * as Tx from "./utils/tx.js";
 
 export const tableName = "immutable";
-
-const assertNoConflictingEntries = (
-  txs: Tx.Entry[],
-): Effect.Effect<void, SqlError.SqlError, SqlClient.SqlClient> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const txById = new Map<string, Buffer>();
-    for (const tx of txs) {
-      const key = tx[Tx.Columns.TX_ID].toString("hex");
-      const existing = txById.get(key);
-      if (existing !== undefined && !existing.equals(tx[Tx.Columns.TX])) {
-        yield* Effect.fail(
-          new SqlError.SqlError({
-            cause: `immutable integrity violation: conflicting tx payloads in same batch for tx_id=${key}`,
-          }),
-        );
-      }
-      txById.set(key, tx[Tx.Columns.TX]);
-    }
-
-    const existingRows = yield* sql<
-      Pick<Tx.Entry, Tx.Columns.TX_ID | Tx.Columns.TX>
-    >`SELECT ${sql(Tx.Columns.TX_ID)}, ${sql(Tx.Columns.TX)} FROM ${sql(
-      tableName,
-    )} WHERE ${sql.in(
-      Tx.Columns.TX_ID,
-      txs.map((tx) => tx[Tx.Columns.TX_ID]),
-    )}`;
-
-    for (const row of existingRows) {
-      const key = row[Tx.Columns.TX_ID].toString("hex");
-      const expected = txById.get(key);
-      if (expected !== undefined && !expected.equals(row[Tx.Columns.TX])) {
-        yield* Effect.fail(
-          new SqlError.SqlError({
-            cause: `immutable integrity violation: existing tx payload differs for tx_id=${key}`,
-          }),
-        );
-      }
-    }
-  });
 
 export const insertTx = (
   tx: Tx.Entry,
@@ -67,7 +26,6 @@ export const insertTxs = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    yield* assertNoConflictingEntries(txs);
     yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert(txs)}
       ON CONFLICT (${sql(Tx.Columns.TX_ID)})
       DO NOTHING`;

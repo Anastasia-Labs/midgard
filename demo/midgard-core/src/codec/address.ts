@@ -242,17 +242,25 @@ export const encodeMidgardAddressBytes = (address: Uint8Array): Buffer => {
   return Buffer.from(address);
 };
 
-export const midgardAddressFromText = (text: string): Buffer => {
+const decodeMidgardAddressFromTextInternal = (
+  text: string,
+): { readonly payload: Buffer; readonly decoded: DecodedMidgardAddress } => {
   const normalized = text.trim();
-  const decoded = bech32Decode(normalized);
-  const address = decodeMidgardAddressBytes(decoded.payload);
-  validateNetworkForHrp(decoded.hrp, address.networkId);
-  const canonical = encodeMidgardAddressText(decoded.payload);
+  const bech32 = bech32Decode(normalized);
+  const decoded = decodeMidgardAddressBytes(bech32.payload);
+  validateNetworkForHrp(bech32.hrp, decoded.networkId);
+  const canonical = bech32Encode(
+    validateHrpForNetwork(decoded.networkId),
+    bech32.payload,
+  );
   if (canonical !== normalized) {
     fail("Midgard address text is not canonical lowercase Bech32");
   }
-  return decoded.payload;
+  return { payload: bech32.payload, decoded };
 };
+
+export const midgardAddressFromText = (text: string): Buffer =>
+  decodeMidgardAddressFromTextInternal(text).payload;
 
 export const encodeMidgardAddressText = (address: Uint8Array): string => {
   const decoded = decodeMidgardAddressBytes(address);
@@ -260,7 +268,7 @@ export const encodeMidgardAddressText = (address: Uint8Array): string => {
 };
 
 export const decodeMidgardAddressText = (text: string): DecodedMidgardAddress =>
-  decodeMidgardAddressBytes(midgardAddressFromText(text));
+  decodeMidgardAddressFromTextInternal(text).decoded;
 
 export const isProtectedMidgardAddress = (address: Uint8Array): boolean =>
   decodeMidgardAddressBytes(address).protected;

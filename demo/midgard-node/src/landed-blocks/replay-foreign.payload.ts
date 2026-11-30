@@ -19,8 +19,6 @@ import {
 import { decodeStoredPayload } from "../da/stored-payload.js";
 import { DaPayloadsDB } from "../database/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
-import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { sha256 } from "../sha256.js";
 import { Verdict } from "./replay-foreign.verdict.js";
 
 export type FetchDa = ReturnType<typeof foreignDaFetchMemo>;
@@ -122,7 +120,6 @@ export const payloadOf = (
   binding?: ForeignDaBinding,
 ) =>
   Effect.gen(function* () {
-    const identity = yield* ContractDeploymentIdentity;
     const stored = yield* DaPayloadsDB.retrieveByHeaderHash(
       Buffer.from(headerHash, "hex"),
     );
@@ -146,17 +143,6 @@ export const payloadOf = (
         why,
       );
     const row = stored.value;
-    if (
-      !row[DaPayloadsDB.Columns.HEADER_HASH].equals(
-        Buffer.from(headerHash, "hex"),
-      ) ||
-      row[DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID] !==
-        identity.consensusProfile.profileId ||
-      !sha256(row[DaPayloadsDB.Columns.PAYLOAD_CBOR]).equals(
-        row[DaPayloadsDB.Columns.PAYLOAD_SHA256],
-      )
-    )
-      return yield* corrupt("its stored digest or identity does not verify");
     const payload = yield* Effect.either(
       Effect.tryPromise(() =>
         decodeStoredPayload({
@@ -167,15 +153,6 @@ export const payloadOf = (
     );
     if (payload._tag === "Left")
       return yield* corrupt(`it does not decode: ${String(payload.left)}`);
-    // The body is the block's before its event lists are read, as a fetched
-    // payload's is.
-    if (
-      payload.right.block_body.header_hash !== headerHash ||
-      (yield* SDK.hashBlockHeader(payload.right.block_body.header).pipe(
-        Effect.orElseSucceed(() => undefined),
-      )) !== headerHash
-    )
-      return yield* corrupt("its body is not the block's");
     const bound =
       binding !== undefined && SDKDa.daAvailabilityStatusBinds(binding.status);
     if (

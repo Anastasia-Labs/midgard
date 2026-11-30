@@ -1,7 +1,7 @@
 import { CML } from "@lucid-evolution/lucid";
 
 import {
-  aikenSerialisedPlutusDataCborPreservingMapOrder,
+  aikenSerialisedPlutusDataBytesPreservingMapOrder,
   assertMidgardPlutusDataWellFormed,
 } from "../plutus-data-cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
@@ -104,10 +104,7 @@ export const validateCanonicalPlutusDataCbor = (
   }
   let canonical: Buffer;
   try {
-    canonical = Buffer.from(
-      aikenSerialisedPlutusDataCborPreservingMapOrder(source.toString("hex")),
-      "hex",
-    );
+    canonical = aikenSerialisedPlutusDataBytesPreservingMapOrder(source);
   } catch (error) {
     throw new MidgardTxCodecError(
       MidgardTxCodecErrorCodes.SchemaMismatch,
@@ -124,39 +121,13 @@ export const validateCanonicalPlutusDataCbor = (
   return canonical;
 };
 
-/**
- * Validates like `validateCanonicalPlutusDataCbor` and additionally parses
- * the value into a `CML.PlutusData` for callers that must hand Cardano a CML
- * object. The CML parse is unavoidable here, so this must only be used where
- * a CML value is genuinely required — today that is the reverse
- * Midgard-to-Cardano bridge, never the Cardano-to-Midgard admission path.
- */
-const canonicalPlutusData = (
-  dataCbor: Uint8Array,
-  fieldName: string,
-): { readonly data: CML.PlutusData; readonly cbor: Buffer } => {
-  const cbor = validateCanonicalPlutusDataCbor(dataCbor, fieldName);
-  let data: CML.PlutusData;
-  try {
-    data = CML.PlutusData.from_cbor_bytes(cbor);
-  } catch (error) {
-    throw new MidgardTxCodecError(
-      MidgardTxCodecErrorCodes.SchemaMismatch,
-      `${fieldName} must contain one Plutus Data item`,
-      String(error),
-    );
-  }
-  return { data, cbor };
-};
-
 const normalizeCardanoPlutusData = (
   data: CML.PlutusData,
   fieldName: string,
 ): Buffer => {
   try {
-    return Buffer.from(
-      aikenSerialisedPlutusDataCborPreservingMapOrder(data.to_cbor_hex()),
-      "hex",
+    return aikenSerialisedPlutusDataBytesPreservingMapOrder(
+      Buffer.from(data.to_cbor_bytes()),
     );
   } catch (error) {
     throw new MidgardTxCodecError(
@@ -294,10 +265,16 @@ export const midgardRedeemersToCardano = (
 
   const redeemerMap = CML.MapRedeemerKeyToRedeemerVal.new();
   for (const redeemer of normalized) {
-    const { data } = canonicalPlutusData(
-      redeemer.dataCbor,
-      `${fieldName}.${redeemerPointer(redeemer)}.data_cbor`,
-    );
+    let data: CML.PlutusData;
+    try {
+      data = CML.PlutusData.from_cbor_bytes(redeemer.dataCbor);
+    } catch (error) {
+      throw new MidgardTxCodecError(
+        MidgardTxCodecErrorCodes.SchemaMismatch,
+        `${fieldName}.${redeemerPointer(redeemer)}.data_cbor must contain one Plutus Data item`,
+        String(error),
+      );
+    }
     redeemerMap.insert(
       CML.RedeemerKey.new(redeemer.tag, redeemer.index),
       CML.RedeemerVal.new(

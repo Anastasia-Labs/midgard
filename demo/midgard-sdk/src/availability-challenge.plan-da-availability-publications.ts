@@ -15,16 +15,14 @@ import {
   daAvailabilityPublicationTier,
   daAvailabilityPublishedTerminalCommitment,
   type DaAvailabilityTranchePublicationPlan,
-  verifyDaAvailabilityPayloadCommitment,
 } from "./availability-challenge.assert-canonical-da-availability-publication-datum.js";
 import {
+  daAvailabilityChunkLeafHash,
   daAvailabilityTrancheStepAccumulator,
-  trancheChunkLeafHashes,
 } from "./availability-challenge.build-da-availability-commitment.js";
 import {
   DaAvailabilityCommitmentError,
   DaAvailabilityPublicationDatum,
-  type DaAvailabilityTrancheLayout,
   requireHash,
 } from "./availability-challenge.da-availability-mint-redeemer-schema.js";
 import {
@@ -50,12 +48,8 @@ export const planDaAvailabilityPublications = (input: {
       "challengeAssetName must be the canonical 32-byte DACH identity",
     );
   }
-  if (
-    !verifyDaAvailabilityPayloadCommitment({
-      commitment: input.commitment,
-      payload: input.payload,
-    })
-  ) {
+  assertCanonicalDaAvailabilityCommitment(input.commitment);
+  if (input.commitment.payload_byte_length !== BigInt(input.payload.length)) {
     throw new DaAvailabilityCommitmentError(
       "payload does not equal the signed DA availability commitment",
     );
@@ -71,16 +65,69 @@ export const planDaAvailabilityPublications = (input: {
     const trancheIndex = Number(descriptor.tranche_index);
     const startOffset = Number(descriptor.start_offset);
     const endOffset = startOffset + Number(descriptor.byte_length);
-    const layout = {
+    const initialAccumulator = daAvailabilityTrancheStartAccumulator({
+      deploymentIdentity: input.commitment.deployment_identity,
+      headerHash: input.commitment.header_hash,
       trancheIndex,
       startOffset,
       byteLength: Number(descriptor.byte_length),
-    } satisfies DaAvailabilityTrancheLayout;
-    const chunkLeaves = trancheChunkLeafHashes({
-      layout,
-      payload: input.payload,
-      chunkByteLength,
     });
+    let previousAccumulator = initialAccumulator;
+    const chunkLeaves: Buffer[] = [];
+    const preparedChunks: {
+      readonly chunkIndex: number;
+      readonly chunkOffset: number;
+      readonly chunk: Uint8Array;
+      readonly chunkHash: string;
+      readonly previousAccumulator: string;
+      readonly nextAccumulator: string;
+    }[] = [];
+    let chunkIndex = 0;
+    for (
+      let chunkOffset = startOffset;
+      chunkOffset < endOffset;
+      chunkOffset += chunkByteLength
+    ) {
+      const chunkEnd = Math.min(chunkOffset + chunkByteLength, endOffset);
+      const chunk = input.payload.subarray(chunkOffset, chunkEnd);
+      const chunkHash = toHex(blake2b(chunk, { dkLen: 32 }));
+      chunkLeaves.push(
+        Buffer.from(
+          daAvailabilityChunkLeafHash({
+            trancheIndex,
+            chunkIndex,
+            chunkOffset,
+            chunkByteLength: chunk.length,
+            chunkHash,
+          }),
+          "hex",
+        ),
+      );
+      const nextAccumulator = daAvailabilityTrancheStepAccumulator({
+        deploymentIdentity: input.commitment.deployment_identity,
+        headerHash: input.commitment.header_hash,
+        trancheIndex,
+        chunkOffset,
+        chunk,
+        chunkHash,
+        previousAccumulator,
+      });
+      preparedChunks.push({
+        chunkIndex,
+        chunkOffset,
+        chunk,
+        chunkHash,
+        previousAccumulator,
+        nextAccumulator,
+      });
+      previousAccumulator = nextAccumulator;
+      chunkIndex += 1;
+    }
+    if (previousAccumulator !== descriptor.terminal_accumulator) {
+      throw new DaAvailabilityCommitmentError(
+        `tranche ${trancheIndex.toString()} does not reach its signed terminal accumulator`,
+      );
+    }
     const membershipIndex =
       buildMidgardValidationMerkleMembershipIndex(chunkLeaves);
     if (
@@ -92,59 +139,29 @@ export const planDaAvailabilityPublications = (input: {
         `tranche ${trancheIndex.toString()} chunk commitment does not equal the signed payload`,
       );
     }
-    const initialAccumulator = daAvailabilityTrancheStartAccumulator({
-      deploymentIdentity: input.commitment.deployment_identity,
-      headerHash: input.commitment.header_hash,
-      trancheIndex,
-      startOffset,
-      byteLength: Number(descriptor.byte_length),
-    });
-    let previousAccumulator = initialAccumulator;
-    const publications: DaAvailabilityPublicationDatum[] = [];
-    let chunkIndex = 0;
-    for (
-      let chunkOffset = startOffset;
-      chunkOffset < endOffset;
-      chunkOffset += chunkByteLength
-    ) {
-      const chunkEnd = Math.min(chunkOffset + chunkByteLength, endOffset);
-      const chunk = input.payload.subarray(chunkOffset, chunkEnd);
-      const chunkHash = toHex(blake2b(chunk, { dkLen: 32 }));
-      const nextAccumulator = daAvailabilityTrancheStepAccumulator({
-        deploymentIdentity: input.commitment.deployment_identity,
-        headerHash: input.commitment.header_hash,
-        trancheIndex,
-        chunkOffset,
-        chunk,
-        previousAccumulator,
-      });
-      const membership = membershipIndex.membershipAt(chunkIndex);
-      publications.push({
-        deployment_identity: input.commitment.deployment_identity,
-        header_hash: input.commitment.header_hash,
-        challenge_asset_name: input.challengeAssetName,
-        tranche_index: BigInt(trancheIndex),
-        chunk_index: BigInt(chunkIndex),
-        chunk_offset: BigInt(chunkOffset),
-        chunk_byte_length: BigInt(chunk.length),
-        chunk_hash: chunkHash,
-        chunk_frontier: membership.frontier.peaks.map((peak) => ({
-          height: BigInt(peak.height),
-          hash: toHex(peak.hash),
-        })),
-        chunk_siblings: membership.siblings.map((sibling) => toHex(sibling)),
-        previous_accumulator: previousAccumulator,
-        next_accumulator: nextAccumulator,
-        chunk: toHex(chunk),
-      });
-      previousAccumulator = nextAccumulator;
-      chunkIndex += 1;
-    }
-    if (previousAccumulator !== descriptor.terminal_accumulator) {
-      throw new DaAvailabilityCommitmentError(
-        `tranche ${trancheIndex.toString()} does not reach its signed terminal accumulator`,
-      );
-    }
+    const publications: DaAvailabilityPublicationDatum[] = preparedChunks.map(
+      (entry) => {
+        const membership = membershipIndex.membershipAt(entry.chunkIndex);
+        return {
+          deployment_identity: input.commitment.deployment_identity,
+          header_hash: input.commitment.header_hash,
+          challenge_asset_name: input.challengeAssetName,
+          tranche_index: BigInt(trancheIndex),
+          chunk_index: BigInt(entry.chunkIndex),
+          chunk_offset: BigInt(entry.chunkOffset),
+          chunk_byte_length: BigInt(entry.chunk.length),
+          chunk_hash: entry.chunkHash,
+          chunk_frontier: membership.frontier.peaks.map((peak) => ({
+            height: BigInt(peak.height),
+            hash: toHex(peak.hash),
+          })),
+          chunk_siblings: membership.siblings.map((sibling) => toHex(sibling)),
+          previous_accumulator: entry.previousAccumulator,
+          next_accumulator: entry.nextAccumulator,
+          chunk: toHex(entry.chunk),
+        };
+      },
+    );
     if (
       tier === "complete_item_inline" &&
       (input.commitment.tranche_descriptors.length !== 1 ||

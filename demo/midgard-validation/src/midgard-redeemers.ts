@@ -44,40 +44,35 @@ const ensureSupportedTag = (tag: number, fieldName: string): void => {
   }
 };
 
-/** Preserve forced-order Data bytes; only normal admission requires §6.2 canonicity. */
-const decodeRedeemerDataCborHex = (
+const decodeRedeemerDataCbor = (
   value: unknown,
   fieldName: string,
   requireCanonicalData: boolean,
-): string => {
+): Buffer => {
   const bytes =
-    value instanceof Uint8Array ? Buffer.from(value) : encodeCbor(value);
+    value instanceof Uint8Array
+      ? Buffer.isBuffer(value)
+        ? value
+        : Buffer.from(value)
+      : encodeCbor(value);
   if (requireCanonicalData) {
-    return validateCanonicalPlutusDataCbor(bytes, fieldName).toString("hex");
+    return validateCanonicalPlutusDataCbor(bytes, fieldName);
   }
   try {
     assertMidgardPlutusDataWellFormed(bytes);
   } catch (cause) {
     throw new Error(`${fieldName} must encode Plutus Data: ${String(cause)}`);
   }
-  return bytes.toString("hex");
+  return bytes;
 };
 
-/**
- * §5.1/§5.3: field 8 is the enveloped list of `enc_8` items. The §5.3 decoder
- * owns the wire grammar — the `84` head, the purpose-tag value set, minimal
- * `index`/`ex_units` uints, and trailing bytes after the execution units all
- * reject there — and this function only adapts the result into the shape the
- * validation machine consumes, re-checking the narrower Midgard builder tag set
- * and that the redeemer payload is Plutus `Data`. Normal admission additionally
- * checks its exact `serialiseData` spelling; forced evaluation keeps the bytes.
- * §6.1 admits one byte form per value: a raw array of four-element arrays or a
- * CBOR map keyed by pointer rejects.
- */
-export const decodeMidgardRedeemers = (
+export const decodeMidgardRedeemersBytes = (
   preimageCbor: Uint8Array,
   requireCanonicalData = false,
-): readonly DecodedMidgardRedeemer[] =>
+): readonly (MidgardRedeemerPointer & {
+  readonly dataCbor: Buffer;
+  readonly exUnits: { readonly memory: bigint; readonly steps: bigint };
+})[] =>
   decodeMidgardRedeemerWitnessFieldPreimage(preimageCbor).map(
     (witness, index) => {
       const fieldName = `redeemers[${index}]`;
@@ -86,7 +81,7 @@ export const decodeMidgardRedeemers = (
       return {
         tag,
         index: witness.index,
-        dataCborHex: decodeRedeemerDataCborHex(
+        dataCbor: decodeRedeemerDataCbor(
           witness.redeemerCbor,
           `${fieldName}.data`,
           requireCanonicalData,
@@ -97,6 +92,19 @@ export const decodeMidgardRedeemers = (
         },
       };
     },
+  );
+
+export const decodeMidgardRedeemers = (
+  preimageCbor: Uint8Array,
+  requireCanonicalData = false,
+): readonly DecodedMidgardRedeemer[] =>
+  decodeMidgardRedeemersBytes(preimageCbor, requireCanonicalData).map(
+    (redeemer) => ({
+      tag: redeemer.tag,
+      index: redeemer.index,
+      dataCborHex: redeemer.dataCbor.toString("hex"),
+      exUnits: redeemer.exUnits,
+    }),
   );
 
 export const findRedeemerByPointer = <T extends MidgardRedeemerPointer>(

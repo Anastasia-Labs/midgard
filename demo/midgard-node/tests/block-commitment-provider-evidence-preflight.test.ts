@@ -65,6 +65,9 @@ vi.mock("../src/database/index.js", async () => {
       describeActiveLease: () => "holder=test,status=active",
       tryWithLease: tryWithLeaseMock,
     },
+    UserEventsUtils: {
+      countPendingUserEventsUpTo: () => EffectModule.succeed(0),
+    },
     WithdrawalsDB: {
       retrievePendingHeaderEntriesUpTo: () => EffectModule.succeed([]),
     },

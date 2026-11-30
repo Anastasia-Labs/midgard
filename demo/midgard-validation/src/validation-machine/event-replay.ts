@@ -14,7 +14,11 @@ import {
 import { Cause, Effect } from "effect";
 
 import { awaitLedgerEd25519SignatureReady } from "../ledger-ed25519-ready.js";
-import { validatePhaseASingle } from "../phase-a.js";
+import { decodeMidgardSubmittedNativeTxFromCanonicalCbor } from "../ledger-tx/codec.js";
+import {
+  validatePhaseASingle,
+  validatePhaseASingleDecoded,
+} from "../phase-a.js";
 import {
   runPhaseBValidationWithPatch,
   type UTxOStatePatch,
@@ -104,20 +108,33 @@ export const replayValidationVerdictEvent = (
       const canonicalTransactionCbor = Buffer.from(
         input.canonicalTransactionCbor,
       );
+      let decodedNormal:
+        | ReturnType<typeof decodeMidgardSubmittedNativeTxFromCanonicalCbor>
+        | undefined;
+      let transactionId: Buffer;
+      if (input.sourceKind === "forced") {
+        transactionId = Buffer.from(
+          deriveMidgardForcedTxFaultEvidenceMaterial(canonicalTransactionCbor)
+            .transactionId,
+        );
+      } else {
+        try {
+          decodedNormal = decodeMidgardSubmittedNativeTxFromCanonicalCbor(
+            canonicalTransactionCbor,
+          );
+          transactionId = decodedNormal.submittedTx.ledgerTx.txId;
+        } catch {
+          transactionId = computeMidgardNativeTxId(
+            decodeMidgardNativeTxFullFromCanonicalCbor(canonicalTransactionCbor)
+              .compact,
+          );
+        }
+      }
       return {
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         canonicalTransactionCbor,
-        transactionId: Buffer.from(
-          input.sourceKind === "forced"
-            ? deriveMidgardForcedTxFaultEvidenceMaterial(
-                canonicalTransactionCbor,
-              ).transactionId
-            : computeMidgardNativeTxId(
-                decodeMidgardNativeTxFullFromCanonicalCbor(
-                  canonicalTransactionCbor,
-                ).compact,
-              ),
-        ),
+        decodedNormal,
+        transactionId,
         l1SlotConfig: parseL1SlotConfig(input.l1SlotConfig),
       };
     });
@@ -128,15 +145,22 @@ export const replayValidationVerdictEvent = (
       arrivalSeq: 0n,
       createdAt: new Date(input.blockTimeMs),
     };
+    const phaseAConfig = {
+      consensusProfile: snapshot.consensusProfile,
+      expectedNetworkId: input.expectedNetworkId,
+      minFeeA: input.minFeeA,
+      minFeeB: input.minFeeB,
+      concurrency: 1,
+    };
     const phaseA = yield* Effect.try({
       try: () =>
-        validatePhaseASingle(queued, {
-          consensusProfile: snapshot.consensusProfile,
-          expectedNetworkId: input.expectedNetworkId,
-          minFeeA: input.minFeeA,
-          minFeeB: input.minFeeB,
-          concurrency: 1,
-        }),
+        snapshot.decodedNormal !== undefined
+          ? validatePhaseASingleDecoded(
+              queued,
+              snapshot.decodedNormal,
+              phaseAConfig,
+            )
+          : validatePhaseASingle(queued, phaseAConfig),
       catch: (cause) =>
         findLedgerSignatureVerifierUnavailable(cause) ??
         new Cause.UnknownException(cause),

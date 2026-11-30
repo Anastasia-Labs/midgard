@@ -49,7 +49,7 @@ export const jsonReviver = (_key: string, value: unknown): unknown => {
   return value;
 };
 
-const reviveStoredJson = (value: unknown): unknown => {
+export const reviveStoredJson = (value: unknown): unknown => {
   if (typeof value === "object" && value !== null) {
     if (Array.isArray(value)) {
       for (let index = 0; index < value.length; index += 1) {

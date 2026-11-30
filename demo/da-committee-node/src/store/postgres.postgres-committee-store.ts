@@ -235,13 +235,7 @@ export class PostgresCommitteeStore implements CommitteeStore {
          SELECT hub_oracle_policy_id FROM committee_deployment WHERE id = 1`,
         [hubOraclePolicyId],
       );
-      const recorded =
-        result.rows[0]?.hub_oracle_policy_id ??
-        (
-          await client.query<{ readonly hub_oracle_policy_id: string }>(
-            "SELECT hub_oracle_policy_id FROM committee_deployment WHERE id = 1",
-          )
-        ).rows[0]?.hub_oracle_policy_id;
+      const recorded = result.rows[0]?.hub_oracle_policy_id;
       if (recorded !== hubOraclePolicyId) {
         throw new Error(
           `stale_deployment_state_requires_fresh_redeploy: stored hubOraclePolicyId=${recorded ?? "missing"}, configured hubOraclePolicyId=${hubOraclePolicyId}; refusing to reuse stale committee node state; perform an explicit fresh redeploy/reset before deleting local committee node state.`,

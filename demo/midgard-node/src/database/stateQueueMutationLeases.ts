@@ -320,8 +320,9 @@ export const revalidate = (
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* expireTimedOutLeases;
-    const rows = yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
+    const rows = yield* sql<
+      Pick<Entry, Columns.TOKEN>
+    >`SELECT ${sql(Columns.TOKEN)} FROM ${sql(tableName)}
       WHERE ${sql(Columns.TOKEN)} = ${token}
         AND ${sql(Columns.SCOPE)} = ${SCOPE}
         AND ${sql(Columns.STATUS)} = ${Status.Active}
@@ -353,15 +354,14 @@ export const renew = ({
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const normalizedTtlMs = normalizeTtlMs(ttlMs);
-    yield* expireTimedOutLeases;
-    const rows = yield* sql<Entry>`UPDATE ${sql(tableName)}
+    const rows = yield* sql<Pick<Entry, Columns.TOKEN>>`UPDATE ${sql(tableName)}
       SET ${sql(Columns.EXPIRES_AT)} =
             NOW() + (${normalizedTtlMs} * INTERVAL '1 millisecond')
       WHERE ${sql(Columns.TOKEN)} = ${token}
         AND ${sql(Columns.SCOPE)} = ${SCOPE}
         AND ${sql(Columns.STATUS)} = ${Status.Active}
         AND ${sql(Columns.EXPIRES_AT)} >= NOW()
-      RETURNING *`;
+      RETURNING ${sql(Columns.TOKEN)}`;
     if (rows.length !== 1) {
       return yield* Effect.fail(
         new DatabaseError({

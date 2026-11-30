@@ -148,29 +148,63 @@ export const ledgerOutputToTxOutput = (
   ...(output.scriptRef === undefined ? {} : { script_ref: output.scriptRef }),
 });
 
+const decodedOutputCborsByTx = new WeakMap<
+  MidgardLedgerTx,
+  readonly Buffer[]
+>();
+
+export const rememberLedgerOutputCbors = (
+  tx: MidgardLedgerTx,
+  outputCbors: readonly Buffer[],
+): void => {
+  decodedOutputCborsByTx.set(tx, outputCbors);
+};
+
+export const canonicalOutputCborsOf = (
+  tx: MidgardLedgerTx,
+): readonly Buffer[] | undefined => decodedOutputCborsByTx.get(tx);
+
 /**
  * The field-2 outputs, or the first `outputCount` of them: a forced
  * transaction's outputs from its first non-canonical one on are read only
  * where the machine reads them.
  */
-export const decodeOutputs = (
+export const decodeOutputsWithCbor = (
   preimageCbor: Uint8Array,
   outputCount?: number,
-): MidgardLedgerOutput[] => {
+): {
+  readonly outputs: MidgardLedgerOutput[];
+  readonly outputCbors: Buffer[];
+} => {
   let items: readonly Uint8Array[];
   try {
     items = decodeMidgardNativeByteListPreimage(preimageCbor, "native.outputs");
   } catch (e) {
     throw new MidgardLedgerOutputDecodeError(e);
   }
-  return items.slice(0, outputCount).map((outputBytes, index) => {
+  const sliced =
+    outputCount === undefined ? items : items.slice(0, outputCount);
+  const outputs: MidgardLedgerOutput[] = [];
+  const outputCbors: Buffer[] = [];
+  for (let index = 0; index < sliced.length; index += 1) {
+    const outputBytes = sliced[index]!;
     try {
-      return toLedgerOutput(decodeMidgardTxOutput(outputBytes));
+      outputs.push(toLedgerOutput(decodeMidgardTxOutput(outputBytes)));
+      outputCbors.push(
+        Buffer.isBuffer(outputBytes) ? outputBytes : Buffer.from(outputBytes),
+      );
     } catch (e) {
       throw new MidgardLedgerOutputDecodeError(e, index);
     }
-  });
+  }
+  return { outputs, outputCbors };
 };
+
+export const decodeOutputs = (
+  preimageCbor: Uint8Array,
+  outputCount?: number,
+): MidgardLedgerOutput[] =>
+  decodeOutputsWithCbor(preimageCbor, outputCount).outputs;
 
 export const decodeHashList = (
   preimageCbor: Uint8Array,

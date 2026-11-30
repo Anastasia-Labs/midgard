@@ -1,4 +1,4 @@
-import { SqlClient, SqlError } from "@effect/sql";
+import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -28,30 +28,6 @@ type Entry = EntryNoHeightAndTS & {
   [Columns.TIMESTAMPTZ]: Date;
 };
 
-const assertNoConflictingHeaderHashes = (
-  headerHash: Buffer,
-  txHashes: readonly Buffer[],
-): Effect.Effect<void, SqlError.SqlError, SqlClient.SqlClient> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-
-    const existingRows = yield* sql<
-      Pick<Entry, Columns.TX_ID | Columns.HEADER_HASH>
-    >`SELECT ${sql(Columns.TX_ID)}, ${sql(Columns.HEADER_HASH)} FROM ${sql(
-      tableName,
-    )} WHERE ${sql.in(Columns.TX_ID, txHashes)}`;
-
-    for (const row of existingRows) {
-      if (!row[Columns.HEADER_HASH].equals(headerHash)) {
-        yield* Effect.fail(
-          new SqlError.SqlError({
-            cause: `${tableName} integrity violation: tx_id=${row[Columns.TX_ID].toString("hex")} is already linked to header=${row[Columns.HEADER_HASH].toString("hex")}`,
-          }),
-        );
-      }
-    }
-  });
-
 export const insert = (
   headerHash: Buffer,
   txHashes: Buffer[],
@@ -62,7 +38,6 @@ export const insert = (
       yield* Effect.logDebug("No txHashes provided, skipping block insertion.");
       return;
     }
-    yield* assertNoConflictingHeaderHashes(headerHash, txHashes);
 
     const rowsToInsert: EntryNoHeightAndTS[] = txHashes.map((txHash) => ({
       [Columns.HEADER_HASH]: headerHash,

@@ -75,6 +75,7 @@ export type KeyValuePhasRoot = {
 export type CountedRoot = KeyValuePhasRoot & {
   readonly domain: SDK.RootDomain;
   readonly phasRoot: string;
+  readonly trie?: Trie;
 };
 
 export type ProofRootSetInput = DaPayloadRootSet;
@@ -129,16 +130,19 @@ export const rejectedProofBundleResponse = (
   reasonCode,
 });
 
-export const encodeProofBundle = (
-  reconstruction: TraceProofReconstruction,
-): Buffer =>
+export const encodeProofBundle = (bundle: {
+  readonly headerHash: Buffer;
+  readonly payloadHash: Buffer;
+  readonly rootSummary: DaPayloadRootSet;
+  readonly countSummary: DaPayloadCountSet;
+}): Buffer =>
   encodeCbor([
     PROOF_BUNDLE_VERSION,
-    reconstruction.headerHash,
-    reconstruction.payloadHash,
-    rootSummaryHash(reconstruction.rootSummary),
-    rootSummaryValues(reconstruction.rootSummary),
-    countSummaryValues(reconstruction.countSummary),
+    bundle.headerHash,
+    bundle.payloadHash,
+    rootSummaryHash(bundle.rootSummary),
+    rootSummaryValues(bundle.rootSummary),
+    countSummaryValues(bundle.countSummary),
   ]);
 
 const rootSummaryHash = (rootSummary: DaPayloadRootSet): Buffer =>
@@ -225,13 +229,8 @@ export const rawEntries = (
 const entryBuffer = (value: string, fieldName: string): Buffer =>
   hexToBytes(value, fieldName);
 
-const decodeData = <A>(hex: string, schema: DataSchema): A => {
-  const value = LucidData.from(hex, schema as never) as A;
-  if (LucidData.to(value as never, schema as never) !== hex) {
-    throw new Error("non-canonical data");
-  }
-  return value;
-};
+export const decodeData = <A>(hex: string, schema: DataSchema): A =>
+  LucidData.from(hex, schema as never) as A;
 
 export const eventKeyFingerprint = (eventKey: SDK.EventKey): string =>
   LucidData.to(eventKey as never, SDK.EventKeySchema as never);
@@ -239,19 +238,13 @@ export const eventKeyFingerprint = (eventKey: SDK.EventKey): string =>
 const canonicalizeKeyValuePhasEntries = (
   entries: readonly KeyValuePhasEntry[],
 ): readonly KeyValuePhasEntry[] => {
-  const sorted = entries
-    .map((entry) => ({
-      key: Buffer.from(entry.key),
-      value: Buffer.from(entry.value),
-    }))
-    .sort((left, right) => Buffer.compare(left.key, right.key));
-  const seen = new Set<string>();
-  for (const entry of sorted) {
-    const keyHex = entry.key.toString("hex");
-    if (seen.has(keyHex)) {
-      throw new Error(`duplicate PHAS key ${keyHex}`);
+  const sorted = [...entries].sort((left, right) =>
+    Buffer.compare(left.key, right.key),
+  );
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i - 1]!.key.equals(sorted[i]!.key)) {
+      throw new Error(`duplicate PHAS key ${sorted[i]!.key.toString("hex")}`);
     }
-    seen.add(keyHex);
   }
   return sorted;
 };
@@ -274,41 +267,28 @@ export const trieFromEntries = async (
     })),
   );
 
-const keyValuePhasRootWithCount = async (
-  entries: readonly KeyValuePhasEntry[],
-): Promise<KeyValuePhasRoot> => {
-  const canonical = canonicalizeKeyValuePhasEntries(entries);
-  if (canonical.length === 0) {
-    return {
-      root: MIDGARD_EMPTY_ROOT,
-      count: 0n,
-      entries: canonical,
-    };
-  }
-  const trie = await trieFromEntries(canonical);
-  return {
-    root: normalizeRoot(trie.hash),
-    count: BigInt(canonical.length),
-    entries: canonical,
-  };
-};
-
 export const buildCountedRoot = async (
   domain: SDK.RootDomain,
   entries: readonly KeyValuePhasEntry[],
 ): Promise<CountedRoot> => {
-  const phas = await keyValuePhasRootWithCount(entries);
+  const trie =
+    entries.length === 0 ? undefined : await trieFromEntries(entries);
+  const phasRoot =
+    trie === undefined ? MIDGARD_EMPTY_ROOT : normalizeRoot(trie.hash);
+  const count = BigInt(entries.length);
   const root = await Effect.runPromise(
     SDK.commitCountedRootProgram({
       domain,
-      phasRoot: phas.root,
-      count: phas.count,
+      phasRoot,
+      count,
     }),
   );
   return {
-    ...phas,
     root,
-    phasRoot: phas.root,
+    phasRoot,
+    count,
+    entries,
     domain,
+    ...(trie === undefined ? {} : { trie }),
   };
 };

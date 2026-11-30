@@ -159,11 +159,7 @@ export const buildNativeTransitionTraceResult = ({
       },
       pathHydration: {
         prefetchMs: 0,
-        uniquePaths: new Set(
-          sourceEvents.flatMap((sourceEvent) =>
-            sourceEvent.ledgerOps.map((op) => op.key.toString("hex")),
-          ),
-        ).size,
+        uniquePaths: 0,
         nodesRequested: 0,
         hydrationHits: 0,
         hydrationMisses: 0,

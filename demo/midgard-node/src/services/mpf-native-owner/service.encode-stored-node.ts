@@ -3,113 +3,68 @@ import {
   type StoredNode,
 } from "./service.normalize-owner-options.js";
 
-const assertStoredNode = (value: unknown, hashHex: string): StoredNode => {
-  if (typeof value !== "object" || value === null || !("__kind" in value)) {
-    throw new Error(`MPF record ${hashHex} is not a node`);
-  }
-  const candidate = value as Record<string, unknown>;
-  if (
-    typeof candidate.prefix !== "string" ||
-    !/^[0-9a-f]*$/.test(candidate.prefix)
-  ) {
-    throw new Error(`MPF record ${hashHex} has a non-canonical prefix`);
-  }
-  if (candidate.__kind === "Leaf") {
-    if (
-      typeof candidate.key !== "string" ||
-      !/^(?:[0-9a-f]{2})*$/.test(candidate.key) ||
-      typeof candidate.value !== "string" ||
-      !/^(?:[0-9a-f]{2})*$/.test(candidate.value)
-    ) {
-      throw new Error(`MPF leaf ${hashHex} has invalid key/value hex`);
-    }
-    return {
-      __kind: "Leaf",
-      prefix: candidate.prefix,
-      key: candidate.key,
-      value: candidate.value,
-    };
-  }
-  if (
-    candidate.__kind !== "Branch" ||
-    !Array.isArray(candidate.children) ||
-    candidate.children.length !== 16 ||
-    candidate.children.some(
-      (child) => child !== null && !/^[0-9a-f]{64}$/.test(String(child)),
-    ) ||
-    !Number.isSafeInteger(candidate.size) ||
-    Number(candidate.size) < 0
-  ) {
-    throw new Error(`MPF branch ${hashHex} is invalid`);
-  }
-  return {
-    __kind: "Branch",
-    prefix: candidate.prefix,
-    children: candidate.children.map((child) =>
-      child === null ? null : String(child),
-    ),
-    size: Number(candidate.size),
-  };
-};
+const nibbleOfCharCode = (code: number): number =>
+  code <= 57 ? code - 48 : (code | 32) - 87;
 
 export const encodeStoredNode = (hashHex: string, value: unknown): Buffer => {
-  const node = assertStoredNode(value, hashHex);
-  const prefix = Buffer.from(
-    [...node.prefix].map((nibble) => Number.parseInt(nibble, 16)),
-  );
+  const node = value as StoredNode;
+  const prefixLen = node.prefix.length;
   if (node.__kind === "Leaf") {
-    const key = Buffer.from(node.key, "hex");
-    const leafValue = Buffer.from(node.value, "hex");
+    const keyLen = node.key.length >>> 1;
+    const valLen = node.value.length >>> 1;
     const output = Buffer.allocUnsafe(
-      1 +
-        HASH_BYTES +
-        1 +
-        prefix.length +
-        2 +
-        4 +
-        key.length +
-        leafValue.length,
+      1 + HASH_BYTES + 1 + prefixLen + 2 + 4 + keyLen + valLen,
     );
     let offset = 0;
-    output.writeUInt8(1, offset++);
-    Buffer.from(hashHex, "hex").copy(output, offset);
+    output[offset++] = 1;
+    output.write(hashHex, offset, HASH_BYTES, "hex");
     offset += HASH_BYTES;
-    output.writeUInt8(prefix.length, offset++);
-    prefix.copy(output, offset);
-    offset += prefix.length;
-    output.writeUInt16LE(key.length, offset);
+    output[offset++] = prefixLen;
+    for (let i = 0; i < prefixLen; i += 1) {
+      output[offset++] = nibbleOfCharCode(node.prefix.charCodeAt(i));
+    }
+    output.writeUInt16LE(keyLen, offset);
     offset += 2;
-    output.writeUInt32LE(leafValue.length, offset);
+    output.writeUInt32LE(valLen, offset);
     offset += 4;
-    key.copy(output, offset);
-    offset += key.length;
-    leafValue.copy(output, offset);
+    if (keyLen > 0) {
+      output.write(node.key, offset, keyLen, "hex");
+      offset += keyLen;
+    }
+    if (valLen > 0) {
+      output.write(node.value, offset, valLen, "hex");
+    }
     return output;
   }
-  const children = node.children.filter(
-    (child): child is string => child !== null,
-  );
+  let bitmap = 0;
+  let childCount = 0;
+  for (let i = 0; i < 16; i += 1) {
+    if (node.children[i] !== null) {
+      bitmap |= 1 << i;
+      childCount += 1;
+    }
+  }
   const output = Buffer.allocUnsafe(
-    1 + HASH_BYTES + 1 + prefix.length + 8 + 2 + children.length * HASH_BYTES,
+    1 + HASH_BYTES + 1 + prefixLen + 8 + 2 + childCount * HASH_BYTES,
   );
   let offset = 0;
-  output.writeUInt8(2, offset++);
-  Buffer.from(hashHex, "hex").copy(output, offset);
+  output[offset++] = 2;
+  output.write(hashHex, offset, HASH_BYTES, "hex");
   offset += HASH_BYTES;
-  output.writeUInt8(prefix.length, offset++);
-  prefix.copy(output, offset);
-  offset += prefix.length;
+  output[offset++] = prefixLen;
+  for (let i = 0; i < prefixLen; i += 1) {
+    output[offset++] = nibbleOfCharCode(node.prefix.charCodeAt(i));
+  }
   output.writeBigUInt64LE(BigInt(node.size), offset);
   offset += 8;
-  const bitmap = node.children.reduce(
-    (bits, child, index) => bits | (child === null ? 0 : 1 << index),
-    0,
-  );
   output.writeUInt16LE(bitmap, offset);
   offset += 2;
-  for (const child of children) {
-    Buffer.from(child, "hex").copy(output, offset);
-    offset += HASH_BYTES;
+  for (let i = 0; i < 16; i += 1) {
+    const child = node.children[i];
+    if (child !== null && child !== undefined) {
+      output.write(child, offset, HASH_BYTES, "hex");
+      offset += HASH_BYTES;
+    }
   }
   return output;
 };

@@ -249,10 +249,6 @@ export const buildUnsignedCommitTx = (
       }
 
       const witnessEndTime = commitValidityWindow.resolvedEndTime;
-      yield* enforceCommitValidityCap(
-        commitValidityWindow,
-        "before_witness_lookup",
-      );
       const witnessResult = yield* fetchRealStateQueueWitnessContext(
         lucid.api,
         contracts,
@@ -316,10 +312,6 @@ export const buildUnsignedCommitTx = (
           `Adjusted commit transaction validity and bound the committed header to its inclusive upper bound (candidate_end=${candidateEndTimeMs},header_end=${blockEndTimeMs},candidate_valid_to=${alignedCandidateEndTime},minimum=${minimumMonotonicEndTime},selected_valid_from=${txValidFromMs},selected_valid_to=${txValidToMs},latest_block_end=${latestEndTime}).`,
         );
       }
-      yield* enforceCommitValidityCap(
-        commitValidityWindow,
-        "before_header_build",
-      );
       yield* Effect.logInfo("🔹 Finding updated block datum and new header...");
       const { nodeDatum: updatedNodeDatum, header: newHeader } =
         yield* updateLatestBlocksDatumAndGetTheNewHeaderLocal(
@@ -387,11 +379,6 @@ export const buildUnsignedCommitTx = (
         commitValidityWindow = refreshedCommitValidityWindow;
         continue;
       }
-
-      yield* enforceCommitValidityCap(
-        commitValidityWindow,
-        "before_pending_journal_preparation",
-      );
 
       const submitRecoveryOptions: NoInlineSubmitRecoveryOptions = {
         label: "commit-block",

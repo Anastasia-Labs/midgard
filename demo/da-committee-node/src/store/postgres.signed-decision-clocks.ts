@@ -41,10 +41,12 @@ export const readSignedDecisionClocks = async (
           "Signed clock disagrees with its authenticated retained node",
         );
       blockTimeMs = retainedClock;
-      await pool.query(
-        "UPDATE committee_da_signatures SET block_time_ms = $2 WHERE header_hash = $1 AND end_time_ms IS NOT NULL AND block_time_ms IS NULL",
-        [row.header_hash, blockTimeMs.toString()],
-      );
+      if (row.block_time_ms === null) {
+        await pool.query(
+          "UPDATE committee_da_signatures SET block_time_ms = $2 WHERE header_hash = $1 AND end_time_ms IS NOT NULL AND block_time_ms IS NULL",
+          [row.header_hash, blockTimeMs.toString()],
+        );
+      }
     }
     signed.push({ headerHash: row.header_hash, blockTimeMs });
   }

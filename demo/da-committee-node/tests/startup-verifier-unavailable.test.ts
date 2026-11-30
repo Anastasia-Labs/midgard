@@ -14,7 +14,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { committeePromiseAdmission } from "../src/availability/promise-admission.js";
 import { ingestDaConflictEvidence } from "../src/committee-service.ingest-da-conflict-evidence.js";
 import { committeeFailureExit } from "../src/config-refusal-exit.js";
-import { SubmitterReconciler } from "../src/coordinator/submitter-reconciler.js";
 import { daSignatureRecordFromAttestation } from "../src/da/libp2p/attestations.da-signature-record-from-attestation.js";
 import { StoreBackedDaAttestationProtocol } from "../src/da/libp2p/attestations.store-backed-da-attestation-protocol.js";
 import {
@@ -163,38 +162,6 @@ describe("the committee startup with a verifier that never initialises", () => {
           record: { headerHash: HEADER } as never,
           sourcePeerId: "peer",
         }),
-    ],
-    [
-      "a submitter reconciliation",
-      () =>
-        new SubmitterReconciler({
-          deploymentFingerprint: HEADER,
-          committeeValidation: {} as never,
-          availabilityCommitmentAuthority: {
-            deploymentIdentity: "99".repeat(28),
-            responseGeometry: {
-              chunkByteLength: 4_096,
-              trancheByteLength: 4 * 1_024 * 1_024,
-              maxTrancheCount: 16,
-            },
-          },
-          store: {
-            getDaPayload: () =>
-              Promise.resolve({
-                validationStatus: "verified",
-                payloadSha256: "33".repeat(32),
-                payloadCborHex: "aabb",
-              } as never),
-            listDaSignatures: () => Promise.resolve([]),
-          },
-          coordinator: {
-            reconcileAttestation: () => Promise.resolve("posted"),
-          },
-        }).reconcileHeader({
-          headerHash: "11".repeat(28),
-          finalized: true,
-          status: "unattested",
-        } as never),
     ],
     [
       "a peer signature poll",

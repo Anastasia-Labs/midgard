@@ -9,6 +9,7 @@ import {
 import { Effect } from "effect";
 
 import { awaitLedgerEd25519SignatureReady } from "./ledger-ed25519-ready.js";
+import { canonicalOutputCborsOf } from "./ledger-tx/codec.copy-native-tx-compact.js";
 import {
   decodeMidgardSubmittedNativeTxFromCanonicalCbor,
   decodeMidgardSubmittedTxFromCanonicalCbor,
@@ -431,10 +432,30 @@ export const validatePhaseASingleDecoded = (
     rawProjection: null,
     heldScriptFault: null,
     heldOutputFault: undefined,
-    consensusViolation: () =>
-      options?.skipConsensusCheck === true
-        ? null
-        : validateMidgardConsensusTx(nativeTx, queuedTx.txCbor.length),
+    consensusViolation: () => {
+      if (options?.skipConsensusCheck === true) return null;
+      const { ledgerTx } = submittedTx;
+      const outputCbors = canonicalOutputCborsOf(ledgerTx);
+      return validateMidgardConsensusTx(
+        nativeTx,
+        queuedTx.txCbor.length,
+        outputCbors === undefined
+          ? undefined
+          : {
+              spendInputCount: ledgerTx.spendInputs.length,
+              referenceInputCount: ledgerTx.referenceInputs.length,
+              outputs: ledgerTx.outputs.map((output, index) => ({
+                byteLength: outputCbors[index]!.length,
+                value: output.value,
+              })),
+              addressWitnessCount: ledgerTx.vkeyWitnesses.length,
+              requiredSignerCount: ledgerTx.requiredSignerHashes.length,
+              requiredObserverCount: ledgerTx.requiredObserverHashes.length,
+              redeemerCount: ledgerTx.redeemers.length,
+              scriptsValidated: true,
+            },
+      );
+    },
   });
 };
 

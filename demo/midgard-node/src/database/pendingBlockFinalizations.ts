@@ -20,7 +20,6 @@ export {
   WithdrawalMemberColumns,
   type WithdrawalMemberRecord,
 } from "./pendingBlockFinalizations.columns.js";
-export { validateForcedTransactionJournalMembers } from "./pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 export {
   deadHeadersOf,
   type DeadJournals,

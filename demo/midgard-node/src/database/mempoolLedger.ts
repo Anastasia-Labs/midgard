@@ -12,7 +12,6 @@ import {
   sqlErrorToDatabaseError,
 } from "./utils/common.js";
 import * as Ledger from "./utils/ledger.js";
-import { retrievePendingLedgerOutRefHexes } from "./withdrawals.restore-corrected-classification.js";
 
 export const tableName = "mempool_ledger";
 const INSERT_ROW_CHUNK_SIZE = 10_000;
@@ -247,23 +246,21 @@ export const retrieveSpendableByAddress = (
       `${tableName} db: attempt to retrieve spendable Ledger UTxOs`,
     );
     const sql = yield* SqlClient.SqlClient;
-    const entries = yield* sql<EntryWithTimeStamp>`SELECT ${sql(
+    return yield* sql<EntryWithTimeStamp>`SELECT ${sql(
       tableName,
     )}.* FROM ${sql(tableName)}
       LEFT JOIN ${sql(DepositsDB.tableName)}
         ON ${sql(DepositsDB.tableName)}.${sql(DepositsDB.Columns.ID)}
          = ${sql(tableName)}.${sql(Columns.SOURCE_EVENT_ID)}
       WHERE ${sql(tableName)}.${sql(Columns.ADDRESS)} = ${address}
-        AND ${spendablePredicate(sql)}`;
-    if (entries.length === 0) return entries;
-    const pendingWithdrawalOutRefHexes =
-      yield* retrievePendingLedgerOutRefHexes;
-    return entries.filter(
-      (entry) =>
-        !pendingWithdrawalOutRefHexes.has(
-          entry[Columns.OUTREF].toString("hex"),
-        ),
-    );
+        AND ${spendablePredicate(sql)}
+        AND NOT EXISTS (
+          SELECT 1 FROM withdrawal_utxos w
+          WHERE w.l2_ledger_outref = ${sql(tableName)}.${sql(Columns.OUTREF)}
+            AND w.l2_ledger_outref_state = 'decoded'
+            AND w.status IN ('awaiting', 'projected')
+            AND (w.validity IS NULL OR w.validity = 'WithdrawalIsValid')
+        )`;
   }).pipe(
     Effect.withLogSpan(`retrieveSpendableByAddress ${tableName}`),
     Effect.tapErrorTag("SqlError", (e) =>

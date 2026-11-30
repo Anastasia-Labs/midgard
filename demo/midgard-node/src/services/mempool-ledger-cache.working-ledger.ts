@@ -43,7 +43,7 @@ export const makeWorkingLedger = () => {
       for (const entry of entries) {
         durable.set(
           entry[MempoolLedgerDB.Columns.OUTREF].toString("hex"),
-          Buffer.from(entry[MempoolLedgerDB.Columns.OUTPUT]),
+          entry[MempoolLedgerDB.Columns.OUTPUT],
         );
       }
       return entries.length;
@@ -57,7 +57,7 @@ export const makeWorkingLedger = () => {
       for (const key of keys) {
         const output = spendable.get(key);
         if (output === undefined) durable.delete(key);
-        else durable.set(key, Buffer.from(output));
+        else durable.set(key, output);
       }
       return keys.size;
     },
@@ -67,12 +67,7 @@ export const makeWorkingLedger = () => {
       const live: LivePatch = {
         sequence,
         deletes: new Set(patch.deletedOutRefs),
-        upserts: new Map(
-          patch.upsertedOutRefs.map(([outRefHex, output]) => [
-            outRefHex,
-            Buffer.from(output),
-          ]),
-        ),
+        upserts: new Map(patch.upsertedOutRefs),
       };
       const at = livePatches.findIndex((other) => other.sequence >= sequence);
       if (at < 0) livePatches.push(live);

@@ -263,17 +263,16 @@ export const result = ({
   evidence: evidenceEntries = [],
   nextAction = null,
   repairActions = [],
-}: ReconciliationResultInput): ReconciliationResult =>
-  parseReconciliationResult({
-    schemaVersion: RECONCILIATION_SCHEMA_VERSION,
-    milestone,
-    target,
-    status,
-    safeToRetryOriginalStep,
-    evidence: evidenceEntries,
-    nextAction,
-    repairActions,
-  });
+}: ReconciliationResultInput): ReconciliationResult => ({
+  schemaVersion: RECONCILIATION_SCHEMA_VERSION,
+  milestone,
+  target,
+  status,
+  safeToRetryOriginalStep,
+  evidence: evidenceEntries,
+  nextAction,
+  repairActions,
+});
 
 export const bufferHex = (value: Buffer | null | undefined): string | null =>
   value === null || value === undefined ? null : value.toString("hex");

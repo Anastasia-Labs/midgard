@@ -1,4 +1,3 @@
-import { ensureHash32 } from "./codec/hash.js";
 import { midgardMpfTerminalBranchKeepsTwoChildren } from "./mpf-deletion-opening.js";
 import {
   buildMidgardMpfProofDescriptor,
@@ -20,7 +19,7 @@ import {
   PATH_NIBBLE_COUNT,
   suffix,
 } from "./mpf-proof-fold.parse-midgard-mpf-proof-json.js";
-import { buildMidgardValidationMerkleMembership } from "./validation-merkle.js";
+import { buildMidgardValidationMerkleMembershipIndex } from "./validation-merkle.js";
 
 // The terminal frame's neighbour is the one the including and excluding roots
 // read two ways, so its shape is pinned to the honest trie's (the twin of
@@ -89,7 +88,9 @@ export const buildMidgardMpfProofFoldTrace = ({
   const frames = buildMidgardMpfProofFrames(steps);
   const descriptor = buildMidgardMpfProofDescriptor(frames);
   const path = hash32(key);
-  const leafHashes = frames.map(hashMidgardMpfProofFrame);
+  const membershipIndex = buildMidgardValidationMerkleMembershipIndex(
+    frames.map(hashMidgardMpfProofFrame),
+  );
   let control: MidgardMpfProofFoldControl = {
     nextFrameIndex: frames.length - 1,
     expectedNextCursor: descriptor.terminalCursor,
@@ -97,18 +98,12 @@ export const buildMidgardMpfProofFoldTrace = ({
       suffix(path, descriptor.terminalCursor),
       hash32(value),
     ),
-    excludingRoot: ensureHash32(NULL_HASH, "mpf_proof_fold.null_hash"),
+    excludingRoot: NULL_HASH,
   };
   const initial = control;
   const foldSteps: MidgardMpfProofFoldStep[] = [];
   for (let frameIndex = frames.length - 1; frameIndex >= 0; frameIndex -= 1) {
     const frame = frames[frameIndex]!;
-    if (
-      frame.frameIndex !== control.nextFrameIndex ||
-      frame.nextCursor !== control.expectedNextCursor
-    ) {
-      throw new Error("MPF proof fold frame continuity is invalid");
-    }
     if (frameIndex === frames.length - 1) {
       assertTerminalNeighborIsCanonical(
         path,
@@ -141,17 +136,11 @@ export const buildMidgardMpfProofFoldTrace = ({
     };
     foldSteps.push({
       frame,
-      membership: buildMidgardValidationMerkleMembership(
-        leafHashes,
-        frameIndex,
-      ),
+      membership: membershipIndex.membershipAt(frameIndex),
       pre: control,
       post,
     });
     control = post;
-  }
-  if (control.nextFrameIndex !== -1 || control.expectedNextCursor !== 0) {
-    throw new Error("MPF proof fold did not terminate at the root cursor");
   }
   return {
     descriptor,

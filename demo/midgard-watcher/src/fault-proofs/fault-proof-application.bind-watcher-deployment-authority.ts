@@ -119,6 +119,65 @@ type WatcherDeploymentBinding = Readonly<{
   resolveReferenceScript: WatcherWorkflowInfrastructure["resolveReferenceScript"];
 }>;
 
+export type LoadedWatcherDeploymentFiles = Readonly<{
+  manifestJson: string;
+  manifest: unknown;
+  blueprintJson: string;
+  deploymentInfoJson: string;
+  deploymentInfo: unknown;
+}>;
+
+const loadedDeploymentFilesCache = new WeakMap<
+  WatcherFaultProofInfrastructureAuthority,
+  Promise<LoadedWatcherDeploymentFiles>
+>();
+
+export const loadWatcherDeploymentFiles = (
+  infrastructure: WatcherFaultProofInfrastructureAuthority,
+  dependencies: WatcherFaultProofApplicationDependencies,
+): Promise<LoadedWatcherDeploymentFiles> => {
+  const cached = loadedDeploymentFilesCache.get(infrastructure);
+  if (cached !== undefined) return cached;
+  const loading = (async (): Promise<LoadedWatcherDeploymentFiles> => {
+    const [manifestPath, blueprintPath, deploymentInfoPath] = await Promise.all(
+      [
+        requireCanonicalFile(infrastructure.manifestPath, dependencies),
+        requireCanonicalFile(infrastructure.blueprintPath, dependencies),
+        requireCanonicalFile(infrastructure.deploymentInfoPath, dependencies),
+      ],
+    );
+    const [manifestJson, blueprintJson, deploymentInfoJson] = await Promise.all(
+      [
+        dependencies.readText(manifestPath),
+        dependencies.readText(blueprintPath),
+        dependencies.readText(deploymentInfoPath),
+      ],
+    );
+    let manifest: unknown;
+    let deploymentInfo: unknown;
+    try {
+      manifest = JSON.parse(manifestJson) as unknown;
+      deploymentInfo = JSON.parse(deploymentInfoJson) as unknown;
+    } catch {
+      throw new Error("watcher manifest/deployment-info input is not JSON");
+    }
+    return Object.freeze({
+      manifestJson,
+      manifest,
+      blueprintJson,
+      deploymentInfoJson,
+      deploymentInfo,
+    });
+  })();
+  loadedDeploymentFilesCache.set(infrastructure, loading);
+  loading.catch(() => {
+    if (loadedDeploymentFilesCache.get(infrastructure) === loading) {
+      loadedDeploymentFilesCache.delete(infrastructure);
+    }
+  });
+  return loading;
+};
+
 export const bindWatcherDeploymentAuthority = async ({
   watcherConfig,
   infrastructure,
@@ -131,24 +190,11 @@ export const bindWatcherDeploymentAuthority = async ({
   readonly dependencies: WatcherFaultProofApplicationDependencies;
 }): Promise<WatcherDeploymentBinding> => {
   const localL1Source = watcherConfig.l1.source;
-  const [manifestPath, blueprintPath, deploymentInfoPath] = await Promise.all([
-    requireCanonicalFile(infrastructure.manifestPath, dependencies),
-    requireCanonicalFile(infrastructure.blueprintPath, dependencies),
-    requireCanonicalFile(infrastructure.deploymentInfoPath, dependencies),
-  ]);
-  const [manifestJson, blueprintJson, deploymentInfoJson] = await Promise.all([
-    dependencies.readText(manifestPath),
-    dependencies.readText(blueprintPath),
-    dependencies.readText(deploymentInfoPath),
-  ]);
-  let manifest: unknown;
-  let deploymentInfoValue: unknown;
-  try {
-    manifest = JSON.parse(manifestJson) as unknown;
-    deploymentInfoValue = JSON.parse(deploymentInfoJson) as unknown;
-  } catch {
-    throw new Error("watcher manifest/deployment-info input is not JSON");
-  }
+  const {
+    manifest,
+    blueprintJson,
+    deploymentInfo: deploymentInfoValue,
+  } = await loadWatcherDeploymentFiles(infrastructure, dependencies);
   const manifestRecord = plainRecord(manifest, "deployment manifest");
   const manifestFinality = plainRecord(
     manifestRecord.l1Finality,

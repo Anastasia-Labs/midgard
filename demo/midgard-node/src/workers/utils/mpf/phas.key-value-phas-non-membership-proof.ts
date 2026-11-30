@@ -58,13 +58,12 @@ const canonicalizeKeyValuePhasEntriesSync = (
   const entries = keys
     .map((key, index) => toPhasTrieItem(key, values[index]!))
     .sort((left, right) => compareBuffer(left.key, right.key));
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    const keyHex = entry.key.toString("hex");
-    if (seen.has(keyHex)) {
-      throw new Error(`Cannot build PHAS root with duplicate key ${keyHex}`);
+  for (let i = 1; i < entries.length; i += 1) {
+    if (entries[i - 1]!.key.equals(entries[i]!.key)) {
+      throw new Error(
+        `Cannot build PHAS root with duplicate key ${entries[i]!.key.toString("hex")}`,
+      );
     }
-    seen.add(keyHex);
   }
   return entries;
 };
@@ -135,19 +134,6 @@ export const keyValuePhasProof = (
     }
     const mpf = yield* createPhasScratch("phas-proof", entries);
     const proof = yield* mpf.prove(key);
-    const root = yield* mpf.rootHex();
-    const verifiedRoot = yield* mpf
-      .verify(proof, true)
-      .pipe(Effect.map((verified) => verified.toString("hex")));
-    if (verifiedRoot !== root) {
-      return yield* Effect.fail(
-        MpfError.phasRoot(
-          new Error(
-            `Generated PHAS membership proof does not open committed root: root=${root},verified=${verifiedRoot}`,
-          ),
-        ),
-      );
-    }
     return yield* Effect.try({
       try: () =>
         LucidData.from(
@@ -178,21 +164,8 @@ export const keyValuePhasNonMembershipProof = (
       );
     }
     const mpf = yield* createPhasScratch("phas-non-membership-proof", entries);
-    const root = yield* mpf.rootHex();
     yield* mpf.insert(key, NON_MEMBERSHIP_DUMMY_VALUE);
     const proof = yield* mpf.prove(key);
-    const verifiedRoot = yield* mpf
-      .verify(proof, false)
-      .pipe(Effect.map((verified) => verified.toString("hex")));
-    if (verifiedRoot !== root) {
-      return yield* Effect.fail(
-        MpfError.phasRoot(
-          new Error(
-            `Generated PHAS non-membership proof does not open committed root: root=${root},verified=${verifiedRoot}`,
-          ),
-        ),
-      );
-    }
     return yield* Effect.try({
       try: () =>
         LucidData.from(

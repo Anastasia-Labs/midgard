@@ -8,17 +8,13 @@ import {
   FraudProofL1CheckpointChangedError,
   headerDecisionReplayContext,
   installWorkflowApplicationRegistry,
-  normalizeWorkflowJson,
   resolveFamilyApplicationReferences,
   runFraudProofWorkflowCli,
   TRANSITION_TRACE_WORKFLOW_DATUM_SCHEMAS,
   verifyCompletedFraudProofWorkflow,
   WORKFLOW_RUNNER_FACTORIES,
   type WorkflowAdapterRunner,
-  workflowJsonDigest,
 } from "@al-ft/midgard-fault-proofs";
-import { Header } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import { admitWatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
 import {
@@ -39,8 +35,8 @@ import {
 import {
   admitInfrastructure,
   bindWatcherDeploymentAuthority,
+  loadWatcherDeploymentFiles,
   readSecret,
-  requireCanonicalFile,
 } from "./fault-proof-application.bind-watcher-deployment-authority.js";
 import {
   admittedApplications,
@@ -178,28 +174,21 @@ export function createApplication({
   let classifierPromise: ReturnType<typeof createHeaderClassifier> | undefined;
   const loadClassifier = (headerHash: string) => {
     classifierPromise ??= (async () => {
-      const [manifestJson, blueprintJson, deploymentInfoJson] =
-        await Promise.all(
-          [
-            infrastructure.manifestPath,
-            infrastructure.blueprintPath,
-            infrastructure.deploymentInfoPath,
-          ].map(
-            async (path) =>
-              await dependencies.readText(
-                await requireCanonicalFile(path, dependencies),
-              ),
-          ),
-        );
-      const manifest: unknown = JSON.parse(manifestJson!);
+      const {
+        manifestJson,
+        manifest,
+        blueprintJson,
+        deploymentInfoJson,
+        deploymentInfo,
+      } = await loadWatcherDeploymentFiles(infrastructure, dependencies);
       if (!matchesWatcherSignedDeploymentManifest(deploymentIdentity, manifest))
         throw new Error(
           "classifier manifest differs from the signed deployment manifest",
         );
       const transitionBinding = await bindFraudProofWorkflowDeployment({
         manifest,
-        blueprintJson: blueprintJson!,
-        deploymentInfo: JSON.parse(deploymentInfoJson!),
+        blueprintJson,
+        deploymentInfo,
         category: "transitionTrace",
         headerHash,
         proverCredential: "00".repeat(28),
@@ -297,10 +286,7 @@ export function createApplication({
     },
     classifyHeader: async (request) => {
       const generation = authorityGeneration;
-      const input = Object.freeze({
-        ...request,
-        observation: structuredClone(request.observation),
-      });
+      const input = request;
       assertWatcherStateQueueObservation(input.stateQueueObservation);
       assertWatcherStateQueueHeaderObservation(input.header);
       if (
@@ -311,8 +297,6 @@ export function createApplication({
         input.observation.provenance.sourceId !==
           input.stateQueueObservation.sourceId ||
         input.observation.headerHash !== input.header.headerHash ||
-        Data.to(input.observation.header, Header) !==
-          input.header.headerCborHex ||
         input.observation.chainPoint.slot.toString() !==
           input.header.observedSlot ||
         input.observation.chainPoint.blockHash !==
@@ -389,16 +373,8 @@ export function createApplication({
         throw new Error("watcher fault-proof application is not admitted");
       if (!WATCHER_INSTALLED_WORKFLOW_CATEGORIES.includes(input.category))
         throw new Error("completed workflow category is not installed");
-      const [manifestJson, blueprintJson, deploymentJson] = await Promise.all(
-        [
-          infrastructure.manifestPath,
-          infrastructure.blueprintPath,
-          infrastructure.deploymentInfoPath,
-        ].map(async (path) =>
-          dependencies.readText(await requireCanonicalFile(path, dependencies)),
-        ),
-      );
-      const manifest: unknown = JSON.parse(manifestJson!);
+      const { manifest, blueprintJson, deploymentInfo } =
+        await loadWatcherDeploymentFiles(infrastructure, dependencies);
       if (!matchesWatcherSignedDeploymentManifest(deploymentIdentity, manifest))
         throw new Error(
           "completed workflow manifest differs from the signed deployment manifest",
@@ -418,24 +394,12 @@ export function createApplication({
         }).paymentKeyHash;
       const binding = await bindFraudProofTerminalDeployment({
         manifest,
-        blueprintJson: blueprintJson!,
-        deploymentInfo: JSON.parse(deploymentJson!),
+        blueprintJson,
+        deploymentInfo,
         category: input.category,
         headerHash: input.headerHash,
         proverCredential,
       });
-      const finality = await watcherDeploymentReleaseFinalityAuthority(
-        deploymentIdentity,
-      ).verifyForWorkflow({
-        hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-      });
-      if (
-        workflowJsonDigest(normalizeWorkflowJson(binding.releaseFinality)) !==
-        workflowJsonDigest(normalizeWorkflowJson(finality))
-      )
-        throw new Error(
-          "completed workflow changed its verified deployment release",
-        );
       const authority = l1
         .source(
           watcherFaultProofSourceId({

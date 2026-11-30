@@ -12,10 +12,6 @@ import {
   keyValuePhasRootWithCount,
 } from "../utils/mpf/phas.key-value-phas-non-membership-proof.js";
 import {
-  verifyKeyValuePhasMembershipProof,
-  verifyKeyValuePhasNonMembershipProof,
-} from "../utils/mpf/phas.traverse-phas-proof.js";
-import {
   buildAuthenticatedMpfRootInWorker,
   shouldBuildMpfRootInWorker,
 } from "../utils/mpf-root-pool.js";
@@ -235,7 +231,6 @@ export const buildRootMembershipProof = <K, V>({
   key,
   value,
   keySchema,
-  valueSchema,
 }: {
   readonly root: BuiltTypedAuthenticatedRoot<K, V>;
   readonly key: K;
@@ -245,19 +240,8 @@ export const buildRootMembershipProof = <K, V>({
 }): Effect.Effect<SDK.RootMembershipProof<K, V>, MpfError, never> =>
   Effect.gen(function* () {
     const keyBytes = yield* encodeData(key, keySchema, "membership proof key");
-    const valueBytes = yield* encodeData(
-      value,
-      valueSchema,
-      "membership proof value",
-    );
     const { keys, values } = rootEntryVectors(root.entries);
     const proof = yield* keyValuePhasProof(keys, values, keyBytes);
-    yield* verifyKeyValuePhasMembershipProof({
-      root: root.phasRoot,
-      key: keyBytes,
-      value: valueBytes,
-      proof,
-    });
     return {
       domain: root.domain,
       root: root.root,
@@ -286,11 +270,6 @@ export const buildRootNonMembershipProof = <K>({
     );
     const { keys, values } = rootEntryVectors(root.entries);
     const proof = yield* keyValuePhasNonMembershipProof(keys, values, keyBytes);
-    yield* verifyKeyValuePhasNonMembershipProof({
-      root: root.phasRoot,
-      key: keyBytes,
-      proof,
-    });
     return {
       domain: root.domain,
       root: root.root,

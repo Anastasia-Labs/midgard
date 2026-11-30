@@ -1,12 +1,6 @@
 import { Effect, Ref } from "effect";
 
-import {
-  DepositsDB,
-  ForcedTransactionsDB,
-  MempoolDB,
-  WithdrawalsDB,
-} from "../database/index.js";
-import { DatabaseError } from "../database/utils/common.js";
+import { MempoolDB, UserEventsUtils } from "../database/index.js";
 import { successorHoldsAllPendingHere } from "../l2-peer/successor-holds-pending.js";
 import { idleCommitBuildAlarms } from "../services/globals.commit-build-alarms.js";
 import { Globals } from "../services/globals.globals.js";
@@ -88,28 +82,6 @@ export const clearRegisteredCommitDueWork = (): void => {
   );
 };
 
-const pendingUserEventCountUpTo = (
-  effectiveEndTime: Date,
-): Effect.Effect<number, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const [depositEntries, forcedTransactionEntries, withdrawalEntries] =
-      yield* Effect.all(
-        [
-          DepositsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime),
-          ForcedTransactionsDB.retrievePendingHeaderEntriesUpTo(
-            effectiveEndTime,
-          ),
-          WithdrawalsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime),
-        ],
-        { concurrency: "unbounded" },
-      );
-    return (
-      depositEntries.length +
-      forcedTransactionEntries.length +
-      withdrawalEntries.length
-    );
-  });
-
 export const shouldAttemptCommitPipeline = ({
   mempoolTxCount,
   processedUnsubmittedTxCount,
@@ -140,9 +112,10 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       globals.PROCESSED_UNSUBMITTED_TXS_COUNT,
     );
     const mempoolTxCount = yield* MempoolDB.retrieveTxCount;
-    const pendingUserEventCount = yield* pendingUserEventCountUpTo(
-      new Date(Date.now() + COMMIT_MINIMUM_FUTURE_BUFFER_MS),
-    );
+    const pendingUserEventCount =
+      yield* UserEventsUtils.countPendingUserEventsUpTo(
+        new Date(Date.now() + COMMIT_MINIMUM_FUTURE_BUFFER_MS),
+      );
     yield* Ref.set(globals.COMMIT_PIPELINE_BACKLOG, {
       mempoolTxCount: Number(mempoolTxCount),
       pendingUserEventCount,

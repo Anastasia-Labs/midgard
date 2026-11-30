@@ -158,12 +158,9 @@ export const makeVKeyWitness = (
 ): VKeyWitness => {
   const normalizedBodyHash = normalizeBodyHash(bodyHash);
   const normalizedPrivateKey = normalizePrivateKey(privateKey);
-  return assertVKeyWitness(
-    normalizedBodyHash,
-    CML.make_vkey_witness(
-      CML.TransactionHash.from_raw_bytes(normalizedBodyHash),
-      normalizedPrivateKey,
-    ),
+  return CML.make_vkey_witness(
+    CML.TransactionHash.from_raw_bytes(normalizedBodyHash),
+    normalizedPrivateKey,
   );
 };
 

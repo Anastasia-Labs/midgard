@@ -311,7 +311,9 @@ export const followChain = async (
       },
     });
     await maybePrune(atTip);
-    await checkProtocolInit(event);
+    if (event.kind === "roll_backward" || status.protocolInit !== "seen") {
+      await checkProtocolInit(event);
+    }
     return "continue";
   };
 

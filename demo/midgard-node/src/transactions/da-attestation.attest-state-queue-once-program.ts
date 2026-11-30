@@ -1,9 +1,6 @@
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import { Data } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
 import { DaPayloadsDB } from "../database/index.js";
@@ -105,47 +102,6 @@ export const attestStateQueueOnceProgram = (
         );
       }
       const payloadCbor = payloadRow.value[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-      const payloadHash = SDKDa.daPayloadHashHex(payloadCbor);
-      const storedPayloadHash =
-        payloadRow.value[DaPayloadsDB.Columns.PAYLOAD_SHA256].toString("hex");
-      const payload = yield* Effect.tryPromise({
-        try: () =>
-          payloadRow.value[DaPayloadsDB.Columns.VERSION] !==
-          Number(SDKDa.DA_PAYLOAD_VERSION)
-            ? Promise.reject(
-                new Error(
-                  "Stored DA payload schema version must equal canonical V1",
-                ),
-              )
-            : unwrapDaPayload(payloadCbor, {
-                maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-              }).then((unwrapped) =>
-                SDKDa.decodeDaPayload(unwrapped.innerBytes),
-              ),
-        catch: (cause) =>
-          new SDKStateQueue.StateQueueError({
-            message: "Retained DA payload is not canonical V1 CBOR",
-            cause,
-          }),
-      });
-      const payloadHeaderHash = yield* SDK.hashBlockHeader(
-        payload.block_body.header,
-      );
-      if (
-        payloadHash !== storedPayloadHash ||
-        payload.block_body.header_hash !== target.headerHash ||
-        payloadHeaderHash !== target.headerHash ||
-        Data.to(payload.block_body.header, SDK.Header) !==
-          Data.to(target.stateQueueNode.header, SDK.Header)
-      ) {
-        return yield* Effect.fail(
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Refusing to attest stale or mismatched retained DA payload bytes",
-            cause: `header=${target.headerHash},stored_payload_hash=${storedPayloadHash},computed_payload_hash=${payloadHash},payload_header_hash=${payloadHeaderHash}`,
-          }),
-        );
-      }
       const availabilityCommitment = SDKDa.buildDaAvailabilityCommitment({
         deploymentIdentity: contracts.hubOracle.policyId,
         headerHash: target.headerHash,

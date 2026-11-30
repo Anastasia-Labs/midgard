@@ -123,12 +123,6 @@ const decodeNativeInputPreimage = (
       outputReferenceFromNativeInput(bytes, `${label}[${index.toString()}]`),
   );
 
-const decodeNativeInputCbors = (
-  preimageCbor: Uint8Array,
-  label: string,
-): readonly string[] =>
-  decodeMidgardNativeByteListPreimage(preimageCbor, label).map(bytesHex);
-
 export const decodeTransactionMaterial = async (
   payload: NodeTransactionPayload,
 ): Promise<DecodedTransactionMaterial> => {
@@ -150,17 +144,21 @@ export const decodeTransactionMaterial = async (
       `Node tx id mismatch: listed=${nodeTxId}, computed=${computedNodeTxId}.`,
     );
   }
-  const inputs = decodeNativeInputPreimage(
+  const spendInputLabel = `tx ${nodeTxId} spend_inputs`;
+  const spendInputBuffers = decodeMidgardNativeByteListPreimage(
     nativeTx.body.spendInputsPreimageCbor,
-    `tx ${nodeTxId} spend_inputs`,
+    spendInputLabel,
   );
+  const inputs = spendInputBuffers.map((bytes: Buffer, index: number) =>
+    outputReferenceFromNativeInput(
+      bytes,
+      `${spendInputLabel}[${index.toString()}]`,
+    ),
+  );
+  const spendInputCbors = spendInputBuffers.map(bytesHex);
   const referenceInputs = decodeNativeInputPreimage(
     nativeTx.body.referenceInputsPreimageCbor,
     `tx ${nodeTxId} reference_inputs`,
-  );
-  const spendInputCbors = decodeNativeInputCbors(
-    nativeTx.body.spendInputsPreimageCbor,
-    `tx ${nodeTxId} spend_inputs`,
   );
   const l2TransactionSourceCbor = encodeL2TransactionSourceValue({
     txId: nodeTxId,

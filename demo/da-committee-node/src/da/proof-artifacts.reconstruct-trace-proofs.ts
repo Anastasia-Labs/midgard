@@ -12,9 +12,7 @@ import {
   type DecodedRootEntry,
   decodeTypedEntries,
   eventKeyFingerprint,
-  type KeyValuePhasRoot,
   NON_MEMBERSHIP_DUMMY_VALUE,
-  normalizeRoot,
   type ProofCountSetInput,
   type ProofRootSetInput,
   rawEntries,
@@ -78,12 +76,6 @@ export const reconstructTraceProofs = async (
 export const encodeData = <A>(value: A, schema: DataSchema): Buffer =>
   Buffer.from(LucidData.to(value as never, schema as never), "hex");
 
-const countedPhasView = (root: CountedRoot): KeyValuePhasRoot => ({
-  root: root.phasRoot,
-  count: root.count,
-  entries: root.entries,
-});
-
 const sdkProofFromCbor = (proofCbor: Uint8Array): SDK.Proof =>
   LucidData.from(
     Buffer.from(proofCbor).toString("hex"),
@@ -91,41 +83,24 @@ const sdkProofFromCbor = (proofCbor: Uint8Array): SDK.Proof =>
   ) as SDK.Proof;
 
 const keyValuePhasProof = async (
-  root: KeyValuePhasRoot,
+  root: CountedRoot,
   key: Buffer,
-  value: Buffer,
 ): Promise<SDK.Proof> => {
   if (root.entries.length === 0) {
     throw new Error("cannot prove membership for empty tree");
   }
-  const trie = await trieFromEntries(root.entries);
+  const trie = root.trie ?? (await trieFromEntries(root.entries));
   const proof = await trie.prove(Buffer.from(key));
-  if (normalizeRoot(proof.verify(true)) !== root.root) {
-    throw new Error("generated membership proof root mismatch");
-  }
-  if (
-    !root.entries.some(
-      (entry) => entry.key.equals(key) && entry.value.equals(value),
-    )
-  ) {
-    throw new Error("cannot prove membership for absent key/value");
-  }
   return sdkProofFromCbor(proof.toCBOR());
 };
 
 const keyValuePhasNonMembershipProof = async (
-  root: KeyValuePhasRoot,
+  root: CountedRoot,
   key: Buffer,
 ): Promise<SDK.Proof> => {
-  if (root.entries.some((entry) => entry.key.equals(key))) {
-    throw new Error("cannot prove non-membership for present key");
-  }
   const trie = await trieFromEntries(root.entries);
   await trie.insert(Buffer.from(key), NON_MEMBERSHIP_DUMMY_VALUE);
   const proof = await trie.prove(Buffer.from(key));
-  if (normalizeRoot(proof.verify(false)) !== root.root) {
-    throw new Error("generated non-membership proof root mismatch");
-  }
   return sdkProofFromCbor(proof.toCBOR());
 };
 
@@ -139,11 +114,7 @@ export const membershipProof = async <K, V>(
   count: root.count,
   key: entry.key,
   value: entry.value,
-  proof: await keyValuePhasProof(
-    countedPhasView(root),
-    entry.keyBytes,
-    entry.valueBytes,
-  ),
+  proof: await keyValuePhasProof(root, entry.keyBytes),
 });
 
 const nonMembershipProof = async <K>({
@@ -160,7 +131,7 @@ const nonMembershipProof = async <K>({
   phas_root: root.phasRoot,
   count: root.count,
   key,
-  proof: await keyValuePhasNonMembershipProof(countedPhasView(root), keyBytes),
+  proof: await keyValuePhasNonMembershipProof(root, keyBytes),
 });
 
 export const buildEventToStepMembershipProof = async (

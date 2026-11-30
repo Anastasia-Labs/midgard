@@ -23,23 +23,38 @@ import {
 
 const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 const HASH32 = "ff".repeat(32);
-export const daEntryTupleBytes = (key: Uint8Array, value: Uint8Array): bigint =>
-  BigInt(
-    SDKDa.daPayloadEntryEncodedSize([
-      Buffer.from(key).toString("hex"),
-      Buffer.from(value).toString("hex"),
-    ]),
-  );
 
-/** Widest native header/count integers, fixed hash widths, every outer wrapper,
- * and one extra byte for each of the nine possibly nonempty entry lists. */
-export const additiveDaFixedBytes = (): bigint => {
-  const header = DA_PAYLOAD_UPPER_BOUND_HEADER;
-  const payload: SDKDa.DaPayload = {
+const cborArgSize = (value: number): number =>
+  value < 24
+    ? 1
+    : value <= 0xff
+      ? 2
+      : value <= 0xffff
+        ? 3
+        : value <= 0xffff_ffff
+          ? 5
+          : 9;
+
+const plutusBytesSize = (length: number): number => {
+  if (length <= 64) return cborArgSize(length) + length;
+  const fullChunks = Math.floor(length / 64);
+  const remainder = length % 64;
+  return (
+    2 +
+    fullChunks * (2 + 64) +
+    (remainder === 0 ? 0 : cborArgSize(remainder) + remainder)
+  );
+};
+
+export const daEntryTupleBytes = (key: Uint8Array, value: Uint8Array): bigint =>
+  BigInt(2 + plutusBytesSize(key.length) + plutusBytesSize(value.length));
+
+const ADDITIVE_DA_FIXED_BYTES = BigInt(
+  SDKDa.daPayloadEncodedSize({
     version: SDKDa.DA_PAYLOAD_VERSION,
     block_body: {
       header_hash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header,
+      header: DA_PAYLOAD_UPPER_BOUND_HEADER,
       withdrawals: [],
       forced_transactions: [],
       transactions: [],
@@ -60,9 +75,30 @@ export const additiveDaFixedBytes = (): bigint => {
         validationTraceCount: UINT64_MAX,
       },
     },
-  };
-  return BigInt(SDKDa.daPayloadEncodedSize(payload) + 9);
-};
+  }) + 9,
+);
+
+const MAX_STEP_INDEX_KEY_CBOR = encodeTransitionIntegerCbor(UINT64_MAX);
+const MAX_VALIDATION_TRACE_DESCRIPTOR_BYTES = Buffer.from(
+  LucidData.to(
+    {
+      schema_version: 1n,
+      machine_version: 1n,
+      trace_root: HASH32,
+      step_count: UINT64_MAX,
+      initial_state_hash: HASH32,
+      terminal_state_hash: HASH32,
+      verdict: "Rejected",
+      rejection_code_hash: HASH32,
+    } satisfies SDK.ValidationTraceDescriptor,
+    SDK.ValidationTraceDescriptor,
+  ),
+  "hex",
+);
+
+/** Widest native header/count integers, fixed hash widths, every outer wrapper,
+ * and one extra byte for each of the nine possibly nonempty entry lists. */
+export const additiveDaFixedBytes = (): bigint => ADDITIVE_DA_FIXED_BYTES;
 
 export const additiveEventTraceBytes = (
   eventKey: SDK.EventKey,
@@ -72,7 +108,7 @@ export const additiveEventTraceBytes = (
   const key = encodeTransitionEventKeyCbor(eventKey);
   let bytes =
     daEntryTupleBytes(
-      encodeTransitionIntegerCbor(UINT64_MAX),
+      MAX_STEP_INDEX_KEY_CBOR,
       encodeTransitionStepCbor({
         schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
         step_index: UINT64_MAX,
@@ -87,23 +123,7 @@ export const additiveEventTraceBytes = (
       encodeEventToStepValueCbor({ step_index: UINT64_MAX, phase }),
     );
   if (validation) {
-    const descriptor: SDK.ValidationTraceDescriptor = {
-      schema_version: 1n,
-      machine_version: 1n,
-      trace_root: HASH32,
-      step_count: UINT64_MAX,
-      initial_state_hash: HASH32,
-      terminal_state_hash: HASH32,
-      verdict: "Rejected",
-      rejection_code_hash: HASH32,
-    };
-    bytes += daEntryTupleBytes(
-      key,
-      Buffer.from(
-        LucidData.to(descriptor, SDK.ValidationTraceDescriptor),
-        "hex",
-      ),
-    );
+    bytes += daEntryTupleBytes(key, MAX_VALIDATION_TRACE_DESCRIPTOR_BYTES);
   }
   return bytes;
 };

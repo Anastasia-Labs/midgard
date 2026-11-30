@@ -165,14 +165,17 @@ export const countPlutusDataNodes = (
   return count;
 };
 
-export const parseCompletePlutusData = (cbor: string): CborNode => {
-  if (!/^(?:[0-9a-fA-F]{2})+$/u.test(cbor))
-    throw new Error("Expected complete PlutusData CBOR hex");
-  const input = Buffer.from(cbor, "hex");
+export const parseCompletePlutusDataBytes = (input: Buffer): CborNode => {
   const parsed = parseCborNode(input, 0);
   if (parsed.offset !== input.length)
     throw new Error("Unexpected trailing bytes in PlutusData CBOR");
   return parsed.node;
+};
+
+export const parseCompletePlutusData = (cbor: string): CborNode => {
+  if (!/^(?:[0-9a-fA-F]{2})+$/u.test(cbor))
+    throw new Error("Expected complete PlutusData CBOR hex");
+  return parseCompletePlutusDataBytes(Buffer.from(cbor, "hex"));
 };
 
 /** Count actual ordered map pairs, including repeated keys, without a JS Map

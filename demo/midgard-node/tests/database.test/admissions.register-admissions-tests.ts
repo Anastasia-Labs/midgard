@@ -1355,6 +1355,7 @@ export const registerAdmissionsTests = () => {
                 yield* Ref.get(globals.TX_QUEUE_PROCESSOR_ACTIVE),
               ).toBeGreaterThan(0);
 
+              globals.PHASE_A_CACHE.clear();
               yield* Deferred.succeed(releases[0]!, undefined);
               // Pool release and PostgreSQL queries complete on real I/O time.
               // The validation stub signals that the production drain resumed.

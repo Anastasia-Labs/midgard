@@ -26,14 +26,19 @@ export const scriptSourceFromVersionedScript = (
   script: MidgardVersionedScript,
   origin: ScriptSource["origin"],
   sourceId: string,
+  precomputedScriptHash?: string,
 ): ScriptSource => {
-  const scriptHash = hashMidgardVersionedScript(script);
+  const scriptHash =
+    precomputedScriptHash ?? hashMidgardVersionedScript(script);
+  const scriptBytes = Buffer.isBuffer(script.scriptBytes)
+    ? script.scriptBytes
+    : Buffer.from(script.scriptBytes);
   if (script.language === "NativeCardano") {
     return {
       origin,
       sourceId,
       version: "NativeCardano",
-      scriptBytes: Buffer.from(script.scriptBytes),
+      scriptBytes,
       scriptHash,
       nativeScript: script.nativeScript,
     };
@@ -42,7 +47,7 @@ export const scriptSourceFromVersionedScript = (
     origin,
     sourceId,
     version: script.language,
-    scriptBytes: Buffer.from(script.scriptBytes),
+    scriptBytes,
     scriptHash,
   };
 };

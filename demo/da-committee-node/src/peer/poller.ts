@@ -68,6 +68,9 @@ export class PeerSignaturePoller {
           deploymentFingerprint: this.deps.deploymentFingerprint,
           headerHash,
         });
+      const storedSignatures = [
+        ...(await this.deps.store.listDaSignatures(headerHash)),
+      ];
       for (const signature of signatures) {
         if (typeof signature !== "object" || signature === null) {
           continue;
@@ -91,15 +94,14 @@ export class PeerSignaturePoller {
           receivedAt: now,
           verifiedAt: now,
         };
-        const priorSameHeaderSigner = (
-          await this.deps.store.listDaSignatures(headerHash)
-        ).find(
+        const priorSameHeaderSigner = storedSignatures.find(
           (entry) =>
             entry.signerIndex === canonicalCandidate.signerIndex &&
             entry.availabilityCommitmentDigest !==
               canonicalCandidate.availabilityCommitmentDigest,
         );
         await this.deps.store.saveDaSignature(canonicalCandidate);
+        storedSignatures.push(canonicalCandidate);
         if (priorSameHeaderSigner !== undefined) {
           const conflict = buildDaSignatureConflictEvidence({
             first: priorSameHeaderSigner,

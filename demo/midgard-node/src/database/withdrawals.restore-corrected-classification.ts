@@ -100,22 +100,16 @@ export const retrievePendingLedgerOutRefHexes: Effect.Effect<
   Database
 > = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<Pick<Entry, Columns.L2_OUTREF>>`SELECT ${sql(
-    Columns.L2_OUTREF,
-  )} FROM ${sql(tableName)}
-    WHERE ${sql(Columns.STATUS)} IN (${Status.Awaiting}, ${Status.Projected})
+  const rows = yield* sql<{
+    readonly l2_ledger_outref: Buffer;
+  }>`SELECT ${sql(Columns.L2_LEDGER_OUTREF)} FROM ${sql(tableName)}
+    WHERE ${sql(Columns.L2_LEDGER_OUTREF_STATE)} = 'decoded'
+      AND ${sql(Columns.STATUS)} IN (${Status.Awaiting}, ${Status.Projected})
       AND (${sql(Columns.VALIDITY)} IS NULL
         OR ${sql(Columns.VALIDITY)} = ${Validity.WithdrawalIsValid})`;
   const outRefs = new Set<string>();
   for (const row of rows) {
-    // An l2_outref that does not decode names no L2 output, so no spend can
-    // match it; one such row must not stop admission.
-    const outRef = yield* Effect.either(toLedgerOutRef(row));
-    if (outRef._tag === "Right") outRefs.add(outRef.right.toString("hex"));
-    else
-      yield* Effect.logWarning(
-        `Skipping pending withdrawal l2_outref ${row[Columns.L2_OUTREF].toString("hex")}: it does not decode to an output reference`,
-      );
+    outRefs.add(row.l2_ledger_outref.toString("hex"));
   }
   return outRefs;
 }).pipe(

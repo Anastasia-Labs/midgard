@@ -8,7 +8,6 @@ import {
 } from "../services/follower-write-gate.js";
 import type { CommitAnchor } from "./commit-anchor.js";
 import * as DepositsDB from "./deposits.js";
-import * as ForcedTransactionsDB from "./forcedTransactions.js";
 import {
   ADMISSION_KIND_OF,
   type AdmissionIdentity,
@@ -44,15 +43,11 @@ import {
 } from "./pendingBlockFinalizations.derived-status.js";
 import { holdMutationLease } from "./pendingBlockFinalizations.hold-mutation-lease.js";
 import {
-  exactBytes,
-  exactDate,
   type PreparedPendingSubmission,
   type PrepareInput,
 } from "./pendingBlockFinalizations.parse-ledger-delta.js";
 import {
-  assertSameIdSet,
   depositMemberEntry,
-  parsePendingBlockFinalization,
   txMemberEntry,
 } from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
 import { withdrawalMemberToAssignment } from "./pendingBlockFinalizations.retrieve-applied-missing-da-payloads.js";
@@ -61,7 +56,6 @@ import {
   notAppliedOrFolded,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
-import * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
 export const preparePendingSubmission = (
@@ -84,92 +78,11 @@ export const preparePendingSubmission = (
 ): Effect.Effect<PreparedPendingSubmission, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const pendingV1 = yield* Effect.try({
-      try: () => {
-        const pending = parsePendingBlockFinalization({
-          version: PENDING_BLOCK_FINALIZATION_VERSION,
-          metadata: input.metadata,
-          replay:
-            input.nativeMpfReplay === undefined
-              ? {
-                  kind: PendingBlockFinalizationReplayKind.LedgerDelta,
-                  ledgerDelta: input.ledgerDelta,
-                }
-              : {
-                  kind: PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf,
-                  ledgerDelta: input.ledgerDelta,
-                  nativeMpfReplay: input.nativeMpfReplay,
-                },
-        });
-        exactBytes(
-          input.headerHash,
-          "PendingBlockFinalizationV1 headerHash",
-          28,
-        );
-        exactBytes(input.headerCbor, "PendingBlockFinalizationV1 headerCbor");
-        const blockEndTime = exactDate(
-          input.blockEndTime,
-          "PendingBlockFinalizationV1 blockEndTime",
-        );
-        if (
-          blockEndTime.getTime() <= pending.metadata.blockStartTime.getTime()
-        ) {
-          throw new Error(
-            "PendingBlockFinalizationV1 block window must be increasing",
-          );
-        }
-        const blockTime = exactDate(
-          input.blockTime,
-          "PendingBlockFinalizationV1 blockTime",
-        );
-        if (blockTime.getTime() < blockEndTime.getTime()) {
-          throw new Error(
-            "PendingBlockFinalizationV1 block time must not precede the block end",
-          );
-        }
-        return pending;
-      },
-      catch: (cause) =>
-        new DatabaseError({
-          table: tableName,
-          message:
-            "Refusing to prepare a non-canonical PendingBlockFinalizationV1",
-          cause,
-        }),
-    });
-    const metadata = pendingV1.metadata;
-    const ledgerDelta = pendingV1.replay.ledgerDelta;
-    const nativeMpfReplay =
-      pendingV1.replay.kind ===
-      PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
-        ? pendingV1.replay.nativeMpfReplay
-        : undefined;
-    yield* assertSameIdSet(
-      tableName,
-      "deposit",
-      input.depositEventIds,
-      input.depositEntries.map((entry) => entry[DepositsDB.Columns.ID]),
-    );
-    yield* assertSameIdSet(
-      tableName,
-      "forced transaction",
-      input.forcedTransactionEventIds,
-      input.forcedTransactionEntries.map(
-        (entry) => entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
-      ),
-    );
-    yield* assertSameIdSet(
-      tableName,
-      "withdrawal",
-      input.withdrawalEventIds,
-      input.withdrawalEntries.map((entry) => entry[WithdrawalsDB.Columns.ID]),
-    );
-    yield* assertSameIdSet(
-      tableName,
-      "mempool tx",
-      input.mempoolTxIds,
-      input.mempoolTxs.map((entry) => entry[TxTable.Columns.TX_ID]),
-    );
+    const { metadata, ledgerDelta, nativeMpfReplay } = input;
+    const replayKind =
+      nativeMpfReplay === undefined
+        ? PendingBlockFinalizationReplayKind.LedgerDelta
+        : PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf;
     const depositMembers = input.depositEntries.map((entry, ordinal) =>
       depositMemberEntry(input.headerHash, entry, ordinal),
     );
@@ -295,8 +208,8 @@ export const preparePendingSubmission = (
         yield* sql`INSERT INTO ${sql(tableName)} ${sql.insert({
           [Columns.HEADER_HASH]: input.headerHash,
           [Columns.HEADER_CBOR]: input.headerCbor,
-          [Columns.FORMAT_VERSION]: pendingV1.version,
-          [Columns.REPLAY_KIND]: pendingV1.replay.kind,
+          [Columns.FORMAT_VERSION]: PENDING_BLOCK_FINALIZATION_VERSION,
+          [Columns.REPLAY_KIND]: replayKind,
           [Columns.HUB_ORACLE_POLICY_ID]: metadata.hubOraclePolicyId,
           [Columns.CONSENSUS_PROFILE_ID]: metadata.consensusProfileId,
           [Columns.PREPARED_TX_HASH]: input.preparedTxHash ?? null,

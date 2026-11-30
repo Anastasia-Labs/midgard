@@ -129,3 +129,35 @@ export const delEntries = (
       Columns.ID,
     )} IN ${sql.in(ids)}`;
   }).pipe(sqlErrorToDatabaseError(tableName, "Failed to delete given UTxOs"));
+
+/**
+ * Counts due deposits, forced transactions, and withdrawals eligible for block
+ * commitment up to `effectiveEndTime` in a single SQL query without fetching
+ * event CBOR payloads.
+ */
+export const countPendingUserEventsUpTo = (
+  effectiveEndTime: Date,
+): Effect.Effect<number, DatabaseError, Database> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly total: string }>`SELECT (
+      (SELECT COUNT(*) FROM deposits_utxos
+        WHERE status IN ('awaiting', 'projected')
+          AND projected_header_hash IS NULL
+          AND inclusion_time <= ${effectiveEndTime})
+      + (SELECT COUNT(*) FROM forced_transaction_utxos
+        WHERE status = 'awaiting'
+          AND projected_header_hash IS NULL
+          AND inclusion_time <= ${effectiveEndTime})
+      + (SELECT COUNT(*) FROM withdrawal_utxos
+        WHERE status IN ('awaiting', 'projected')
+          AND projected_header_hash IS NULL
+          AND inclusion_time <= ${effectiveEndTime})
+    )::text AS total`;
+    return Number(row?.total ?? "0");
+  }).pipe(
+    sqlErrorToDatabaseError(
+      "deposits_utxos",
+      "Failed to count pending user events up to cutoff",
+    ),
+  );

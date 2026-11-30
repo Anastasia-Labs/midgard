@@ -66,7 +66,7 @@ export const decodeMidgardForcedTxCompact = (
   bytes: Uint8Array,
 ): MidgardForcedTxCompact => {
   const value = asFixedArray(decodeSingleCbor(bytes), 3, "forced.compact");
-  const tx: MidgardForcedTxCompact = {
+  return {
     version: decodeVersion(value[0], "forced.version"),
     transactionBody: decodeNativeTxBodyCompactValue(value[1], "forced.body"),
     transactionWitnessSetHash: ensureHash32(
@@ -74,8 +74,6 @@ export const decodeMidgardForcedTxCompact = (
       "forced.witness_set_hash",
     ),
   };
-  requireCanonical(bytes, encodeMidgardForcedTxCompact(tx));
-  return tx;
 };
 
 const encodeEnvelope = (tx: MidgardForcedTxCanonical): Buffer =>
@@ -91,7 +89,7 @@ export const decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence = (
 ): MidgardForcedTxCanonical => {
   const value = asFixedArray(decodeSingleCbor(bytes), 3, "forced.transaction");
   const version = decodeVersion(value[0], "forced.version");
-  const tx: MidgardForcedTxCanonical = {
+  return {
     version,
     body: decodeNativeTxBodyCanonicalValue(value[1], "forced.body"),
     witnessSet: decodeNativeTxWitnessSetCanonicalValue(
@@ -100,8 +98,6 @@ export const decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence = (
       version,
     ),
   };
-  requireCanonical(bytes, encodeEnvelope(tx));
-  return tx;
 };
 
 export const decodeMidgardForcedTxCanonical = (
@@ -172,11 +168,16 @@ export const submittedForcedTransactionFromNative = (
       "Forced submission construction requires an admission-valid native transaction",
     );
   }
-  return materializeMidgardForcedTxFromCanonical({
+  return {
     version: tx.version,
     body: tx.body,
     witnessSet: tx.witnessSet,
-  });
+    compact: {
+      version: tx.compact.version,
+      transactionBody: tx.compact.transactionBody,
+      transactionWitnessSetHash: tx.compact.transactionWitnessSetHash,
+    },
+  };
 };
 
 export const encodeMidgardForcedTxProofSource = (
@@ -197,11 +198,14 @@ export const computeMidgardForcedTxProofCommitment = (
 const proofSourceFromMaterial = (
   tx: MidgardForcedTxCanonical,
   compact: MidgardForcedTxCompact,
+  witnessSetCompactCbor?: Buffer,
 ): MidgardForcedTxProofSource => ({
   compactCbor: encodeMidgardForcedTxCompact(compact),
-  witnessSetCompactCbor: encodeMidgardNativeTxWitnessSetCompact(
-    deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
-  ),
+  witnessSetCompactCbor:
+    witnessSetCompactCbor ??
+    encodeMidgardNativeTxWitnessSetCompact(
+      deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
+    ),
   fieldPreimageLengthsCbor: encodeMidgardNativeTxProofFieldLengths(
     midgardNativeTxProofFieldPreimageLengths(tx),
   ),
@@ -226,12 +230,23 @@ export const deriveMidgardForcedTxFaultEvidenceMaterial = (
 ) => {
   const canonical =
     decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(bytes);
-  const compact = deriveMidgardForcedTxCompact(canonical);
+  const witnessSetCompactCbor = encodeMidgardNativeTxWitnessSetCompact(
+    deriveMidgardNativeTxWitnessSetCompact(canonical.witnessSet),
+  );
+  const compact: MidgardForcedTxCompact = {
+    version: decodeVersion(canonical.version, "forced.version"),
+    transactionBody: deriveMidgardNativeTxBodyCompact(canonical.body),
+    transactionWitnessSetHash: computeHash32(witnessSetCompactCbor),
+  };
   return {
     canonical,
     compact,
     transactionId: computeMidgardNativeTxId(compact),
-    proofSource: proofSourceFromMaterial(canonical, compact),
+    proofSource: proofSourceFromMaterial(
+      canonical,
+      compact,
+      witnessSetCompactCbor,
+    ),
     fieldPreimages: [
       canonical.body.spendInputsPreimageCbor,
       canonical.body.referenceInputsPreimageCbor,
@@ -254,19 +269,8 @@ export const verifyMidgardForcedTxProofSource = ({
   readonly source: MidgardForcedTxProofSource;
 }): MidgardForcedTxCompact => {
   const compact = decodeMidgardForcedTxCompact(source.compactCbor);
-  const witness = decodeMidgardNativeTxWitnessSetCompact(
-    source.witnessSetCompactCbor,
-  );
-  requireCanonical(
-    source.witnessSetCompactCbor,
-    encodeMidgardNativeTxWitnessSetCompact(witness),
-  );
-  requireCanonical(
-    source.fieldPreimageLengthsCbor,
-    encodeMidgardNativeTxProofFieldLengths(
-      decodeMidgardNativeTxProofFieldLengths(source.fieldPreimageLengthsCbor),
-    ),
-  );
+  decodeMidgardNativeTxWitnessSetCompact(source.witnessSetCompactCbor);
+  decodeMidgardNativeTxProofFieldLengths(source.fieldPreimageLengthsCbor);
   if (
     !computeHash32(source.witnessSetCompactCbor).equals(
       compact.transactionWitnessSetHash,

@@ -11,10 +11,7 @@ import { Duration, Effect, Metric } from "effect";
 
 import { DaPayloadsDB } from "../database/index.js";
 import { DEFAULT_DA_PUBLISH_CONCURRENCY } from "./hardening-config.js";
-import {
-  publishDaPayloadAnnouncement,
-  verifyPayloadHash,
-} from "./libp2p-producer.create-da-libp2p-producer-transport.js";
+import { publishDaPayloadAnnouncement } from "./libp2p-producer.create-da-libp2p-producer-transport.js";
 import {
   ACCEPTED_RESPONSE_STATUSES,
   DaPayloadPublicationError,
@@ -45,7 +42,7 @@ export const preparePayloadSubmitFrame = (
 ): PreparedPayloadSubmitFrame => {
   const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
   const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-  const payloadHash = verifyPayloadHash(insert);
+  const payloadHash = insert[DaPayloadsDB.Columns.PAYLOAD_SHA256];
   if (payloadBytes.length > manifest.maxPayloadBytes) {
     throw new Error(
       `DA payload ${headerHash.toString(

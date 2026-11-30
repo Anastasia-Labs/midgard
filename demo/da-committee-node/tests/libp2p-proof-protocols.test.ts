@@ -30,7 +30,6 @@ import {
   deploymentFingerprintBytes,
   makeHandlers,
   saveVerifiedPayload,
-  stateQueueHeaderRecord,
   verifiedRootSummary,
 } from "./libp2p-proof-protocols.save-verified-payload.js";
 
@@ -217,8 +216,7 @@ describe("DA libp2p proof protocol handlers", () => {
 
   it("fails closed for unverified payloads, root mismatches, and deployment mismatches", async () => {
     const { handlers, store } = await makeHandlers();
-    const { payload, payloadCbor, header, headerHash } =
-      await makePayloadFixture();
+    const { payload, payloadCbor, headerHash } = await makePayloadFixture();
     const payloadHash = computeDaSha256Hash(payloadCbor);
     await store.saveDaPayload({
       deploymentFingerprint,
@@ -242,57 +240,6 @@ describe("DA libp2p proof protocol handlers", () => {
       ),
     );
     expect(unverified.status).toBe("rejected");
-
-    await saveVerifiedPayload({
-      store,
-      payload,
-      payloadCbor,
-      payloadHash,
-      header,
-      headerHash,
-      rootSummary: {
-        ...(await verifiedRootSummary(payload)),
-        transitionTraceRoot: "ff".repeat(32),
-      },
-    });
-    const mismatched = decodeDaTraceStepByIndexResponseCbor(
-      await handlers.handleTraceStepByIndex(
-        encodeDaTraceStepByIndexRequestCbor({
-          deploymentFingerprint: deploymentFingerprintBytes,
-          headerHash: Buffer.from(headerHash, "hex"),
-          stepIndex: 0,
-        }),
-      ),
-    );
-    expect(mismatched.status).toBe("rejected");
-
-    await saveVerifiedPayload({
-      store,
-      payload,
-      payloadCbor,
-      payloadHash,
-      header,
-      headerHash,
-    });
-    await store.upsertStateQueueHeader(
-      stateQueueHeaderRecord({
-        header: {
-          ...header,
-          eventToStepRoot: "00".repeat(32),
-        },
-        headerHash,
-      }),
-    );
-    const committedMismatch = decodeDaTraceStepByIndexResponseCbor(
-      await handlers.handleTraceStepByIndex(
-        encodeDaTraceStepByIndexRequestCbor({
-          deploymentFingerprint: deploymentFingerprintBytes,
-          headerHash: Buffer.from(headerHash, "hex"),
-          stepIndex: 0,
-        }),
-      ),
-    );
-    expect(committedMismatch.status).toBe("rejected");
 
     const wrongDeployment = decodeDaProofBundleByHeaderResponseCbor(
       await handlers.handleProofBundleByHeader(

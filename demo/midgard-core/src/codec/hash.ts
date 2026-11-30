@@ -27,15 +27,18 @@ export const ensureHash32 = (value: Uint8Array, fieldName: string): Buffer => {
   return hash;
 };
 
+const wrapFreshDigest = (digest: Uint8Array): Buffer =>
+  Buffer.from(digest.buffer, digest.byteOffset, digest.byteLength);
+
 /**
  * Computes the canonical Blake2b-256 hash for a payload.
  */
 export const computeHash32 = (value: Uint8Array): Buffer =>
-  Buffer.from(midgardBlake2b(value, { dkLen: HASH32_LENGTH }));
+  wrapFreshDigest(midgardBlake2b(value, { dkLen: HASH32_LENGTH }));
 
 /** Computes the canonical Blake2b-224 hash used by Cardano script/header ids. */
 export const computeHash28 = (value: Uint8Array): Buffer =>
-  Buffer.from(midgardBlake2b(value, { dkLen: HASH28_LENGTH }));
+  wrapFreshDigest(midgardBlake2b(value, { dkLen: HASH28_LENGTH }));
 
 /**
  * Recomputes the payload hash and fails if it does not match the expected

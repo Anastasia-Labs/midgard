@@ -15,7 +15,7 @@ import {
   type L1SourceState,
   mergeL1SourceState,
   parseL1SourceState,
-  parseStoredJson,
+  reviveStoredJson,
 } from "../store.js";
 import type { PostgresStoreInstanceLockEvents } from "./postgres.instance-lock.js";
 import type { CommitteeStoreOpenChecks } from "./postgres.open-checks.js";
@@ -407,4 +407,4 @@ export const assertPostgresDecisionSignature = (
 };
 
 export const decodeRecord = <T>(record: unknown): T =>
-  parseStoredJson(JSON.stringify(record)) as T;
+  reviveStoredJson(record) as T;

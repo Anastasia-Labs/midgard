@@ -73,7 +73,6 @@ import { ledgerPointState } from "./ledger-point-state.js";
 import {
   type DecodedMempoolTxForCommit,
   establishEffectiveEndTimeFromDecodedMempool,
-  refuseMalformedMempoolCandidates,
 } from "./mempool-order.js";
 import { materializeUtxoPayloadEntries } from "./payload-size.js";
 import { resolveMpfBlockTime } from "./process.commit-clock.js";
@@ -108,7 +107,6 @@ import { type MpfBatchOp, type MpfInsertBatchOp } from "./types.js";
 import {
   buildPlaceholderValidationTraceMembers,
   type RetainedValidationTraceMember,
-  validateValidationTraceEventKeySet,
   type ValidationTraceBuildResult,
 } from "./validation-trace.js";
 
@@ -401,7 +399,6 @@ export const processMpfs = (
         classified.ledgerOutRef.toString("hex"),
       ),
     );
-    yield* refuseMalformedMempoolCandidates(decodedMempoolTxs);
 
     const consensusProfile =
       config.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
@@ -1137,13 +1134,6 @@ export const processMpfs = (
         ];
         const validationTraceMembers = yield* validationTraceBuilder({
           transactions: validationInputs,
-        });
-        yield* validateValidationTraceEventKeySet({
-          expectedEventKeys: validationInputs.map(
-            (transaction) => transaction.eventKey,
-          ),
-          transitionEventKeyCbors: new Set(traceByEventKey.keys()),
-          members: validationTraceMembers,
         });
         const validationTracesRoot =
           validationTraceMembers.length === 0

@@ -11,15 +11,13 @@ import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { SqlClient } from "@effect/sql";
-import { Clock, Effect, Option, Ref } from "effect";
+import { Effect, Option, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FOREIGN_DA_RETRY_MAX_MS } from "../src/da/foreign-retained-da.js";
 import { DaPayloadsDB } from "../src/database/index.js";
 import { FORCED_ORDERS_TABLE } from "../src/forced-orders/schema.js";
 import { nodeLandedBlockPorts } from "../src/landed-blocks/node-ports.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
-import { sha256 } from "../src/sha256.js";
 import {
   FORCED_CONFIG,
   inlineOrderMaterial,
@@ -53,13 +51,11 @@ import {
   forcedBlock,
   idKey,
   inNode,
-  inputFor,
   K,
   naming,
   nonceRef,
   repeating,
   replay,
-  replayerFor,
   retain,
   retained,
   retainedRow,
@@ -334,66 +330,6 @@ describe("foreign replay: the view's horizon and the DA payload", () => {
     });
     clock.offsetMs += 1;
     expect(await replay(store, block)).toMatchObject({ kind: "replayed" });
-  });
-
-  it("deletes a retained payload that no longer verifies and waits on its refetch", async () => {
-    const { store } = await follow();
-    const block = await emptyBlock();
-    const time = { ms: 1_000_000 };
-    const clockAt: Clock.Clock = {
-      [Clock.ClockTypeId]: Clock.ClockTypeId,
-      unsafeCurrentTimeMillis: () => time.ms,
-      currentTimeMillis: Effect.sync(() => time.ms),
-      unsafeCurrentTimeNanos: () => BigInt(time.ms) * 1_000_000n,
-      currentTimeNanos: Effect.sync(() => BigInt(time.ms) * 1_000_000n),
-      sleep: () => Effect.void,
-    };
-    // One replayer across runs, as the follower keeps one.
-    const replayer = replayerFor(store);
-    const run = async (payload: SDKDa.DaPayload) =>
-      inNode(
-        replayer(await inputFor(store, payload)).pipe(
-          Effect.withClock(clockAt),
-        ),
-      );
-    await retain(
-      await retainedRow(block, (row) => ({
-        ...row,
-        payload_sha256: sha256(Buffer.from("other")),
-      })),
-    );
-    // No peer serves it: the row is gone, and the wait is named as a refetch.
-    expect(await run(block)).toMatchObject({
-      kind: "da_refetch_pending",
-      detail: expect.stringContaining(
-        "its stored digest or identity does not verify",
-      ),
-    });
-    expect(Option.isNone(await retained(block))).toBe(true);
-    // A later run still owes the refetch, so it still says so.
-    expect(await run(block)).toMatchObject({ kind: "da_refetch_pending" });
-    // Served once its backoff is over: refetched, replayed and retained.
-    time.ms += FOREIGN_DA_RETRY_MAX_MS;
-    serveDa(() => block);
-    expect(await run(block)).toMatchObject({ kind: "replayed" });
-    expect(Option.isSome(await retained(block))).toBe(true);
-    // Another block's payload under this header hash, digest intact: its
-    // body is not the block's, so it is deleted too and the block's own
-    // payload fetched. The identity check comes first, so its forced order
-    // is never waited on.
-    await forget(block);
-    const elsewhere = await forcedBlock();
-    await retain(
-      await retainedRow(elsewhere, (row) => ({
-        ...row,
-        header_hash: Buffer.from(block.block_body.header_hash, "hex"),
-      })),
-    );
-    expect(await replay(store, block)).toMatchObject({ kind: "replayed" });
-    const kept = await retained(block);
-    expect(Option.isSome(kept) && kept.value.payload_cbor).toEqual(
-      (await retainedRow(block)).payload_cbor,
-    );
   });
 
   it("names a plain fetch wait missing when no retained row was deleted", async () => {

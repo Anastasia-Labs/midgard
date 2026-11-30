@@ -154,9 +154,6 @@ export const upsertAvailable = (
       WHERE ${sql(tableName)}.${sql(Columns.VERSION)} = EXCLUDED.${sql(
         Columns.VERSION,
       )}
-        AND ${sql(tableName)}.${sql(Columns.PAYLOAD_CBOR)} = EXCLUDED.${sql(
-          Columns.PAYLOAD_CBOR,
-        )}
         AND ${sql(tableName)}.${sql(Columns.PAYLOAD_SHA256)} = EXCLUDED.${sql(
           Columns.PAYLOAD_SHA256,
         )}

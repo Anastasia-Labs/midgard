@@ -125,6 +125,8 @@ const loadAddonAt = (addonPath: string): VerifiedNativeUplcAddon => {
 const tryLoadVerifiedNativeAddon = (): VerifiedNativeUplcAddon | undefined => {
   const explicitPath = process.env.MIDGARD_UPLC_NATIVE_PATH?.trim();
   if (explicitPath !== undefined && explicitPath.length > 0) {
+    const cached = loadedByPath.get(explicitPath);
+    if (cached !== undefined) return cached;
     if (!existsSync(explicitPath)) {
       throw new MidgardUplcCapabilityError(
         `MIDGARD_UPLC_NATIVE_PATH does not exist: ${explicitPath}`,
@@ -153,7 +155,7 @@ export const tryLoadNativeUplcEvaluator = ():
   | MidgardUplcEvalProgram
   | undefined => tryLoadVerifiedNativeAddon()?.sync;
 
-const resolveConfiguredNativeAddon = ():
+export const resolveConfiguredNativeAddon = ():
   | VerifiedNativeUplcAddon
   | undefined => {
   const mode = process.env.MIDGARD_UPLC_EVALUATOR?.trim() ?? "auto";

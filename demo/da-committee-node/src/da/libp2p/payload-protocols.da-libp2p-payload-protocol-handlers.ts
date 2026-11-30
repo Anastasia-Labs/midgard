@@ -32,11 +32,9 @@ import {
   containsHash,
   isStoredChunkPayloadLive,
   metadataForPayload,
-  normalizeHashOrEmpty,
   optionalHash,
 } from "./payload-protocols.metadata-for-payload.js";
 import {
-  DaLibp2pPayloadProtocolError,
   type DaLibp2pPayloadProtocolHandlersOptions,
   type DaLibp2pPayloadProtocolLimits,
   type DaLibp2pPayloadProtocolStore,
@@ -52,7 +50,6 @@ import {
   payloadBytesFromRecord,
   sameStoredPayload,
   type StoredPayloadResolution,
-  validateChunkManifest,
   validateSubmitManifest,
 } from "./payload-protocols.validate-limits.js";
 
@@ -470,10 +467,8 @@ export class DaLibp2pPayloadProtocolHandlers<
     if (payloadBytes.length > this.limits.maxPayloadBytes) {
       return { kind: "invalid", reasonCode: "stored_payload_too_large" };
     }
-    const payloadHash = computeDaSha256Hash(payloadBytes);
-    if (
-      payloadHash.toString("hex") !== normalizeHashOrEmpty(record.payloadSha256)
-    ) {
+    const payloadHash = optionalHash(record.payloadSha256);
+    if (payloadHash === null) {
       return { kind: "invalid", reasonCode: "stored_payload_hash_mismatch" };
     }
     return {
@@ -488,18 +483,11 @@ export class DaLibp2pPayloadProtocolHandlers<
     payloadBytes: Buffer,
     payloadHash?: Buffer,
   ): DaPayloadChunkManifest {
-    const manifest = chunkManifestFor(
+    return chunkManifestFor(
       payloadBytes,
       this.limits.maxChunkBytes,
       payloadHash,
     );
-    const check = validateChunkManifest(manifest, this.limits);
-    if (!check.ok) {
-      throw new DaLibp2pPayloadProtocolError(
-        `generated invalid chunk manifest: ${check.reasonCode}`,
-      );
-    }
-    return manifest;
   }
 
   private matchesDeployment(value: Buffer): boolean {

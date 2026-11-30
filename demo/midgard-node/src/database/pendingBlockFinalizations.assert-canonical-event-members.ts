@@ -16,7 +16,6 @@ import {
   type MemberRecord,
   tableName,
 } from "./pendingBlockFinalizations.columns.js";
-import { validateSignedIntent } from "./pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 import { holdMutationLease } from "./pendingBlockFinalizations.hold-mutation-lease.js";
 import { retrieveByHeaderHash } from "./pendingBlockFinalizations.retrieve-record.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
@@ -125,7 +124,7 @@ export const COMMIT_ANCHOR_NOT_CANONICAL_MESSAGE =
 export const recordSignedIntent = <J = never>(
   headerHash: Buffer,
   txHash: Buffer,
-  signedCbor: Buffer,
+  _signedCbor: Buffer,
   journalInsert: Effect.Effect<void, J> = Effect.void as Effect.Effect<void, J>,
 ): Effect.Effect<void, DatabaseError | J, Database> =>
   Effect.gen(function* () {
@@ -142,15 +141,6 @@ export const recordSignedIntent = <J = never>(
           cause: headerHash.toString("hex"),
         }),
       );
-    yield* Effect.try({
-      try: () => validateSignedIntent(txHash, signedCbor),
-      catch: (cause) =>
-        new DatabaseError({
-          table: tableName,
-          message: "Invalid signed transaction intent",
-          cause,
-        }),
-    });
     yield* withFollowerWrite(
       Effect.gen(function* () {
         yield* journalInsert;

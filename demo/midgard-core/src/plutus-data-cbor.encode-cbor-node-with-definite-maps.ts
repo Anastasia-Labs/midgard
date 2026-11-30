@@ -5,6 +5,7 @@ import {
   countPlutusDataNodes,
   encodeCborHeader,
   parseCompletePlutusData,
+  parseCompletePlutusDataBytes,
 } from "./plutus-data-cbor.parse-array-item-ranges.js";
 import {
   type CborNode,
@@ -222,6 +223,22 @@ export const aikenSerialisedPlutusDataCbor = (cbor: string): string =>
 export const aikenSerialisedPlutusDataCborPreservingMapOrder = (
   cbor: string,
 ): string => aikenSerialisedPlutusDataCborWithMapOrder(cbor, false);
+
+/**
+ * Buffer-native counterpart to {@link aikenSerialisedPlutusDataCborPreservingMapOrder}
+ * for callers that already validated well-formedness via
+ * {@link assertMidgardPlutusDataWellFormed}, avoiding hex round-trips and a
+ * duplicate AST walk.
+ */
+export const aikenSerialisedPlutusDataBytesPreservingMapOrder = (
+  source: Buffer,
+): Buffer =>
+  encodeCborNodeWithDefiniteMaps(
+    parseCompletePlutusDataBytes(source),
+    false,
+    true,
+    true,
+  );
 
 export const plutusConstrFieldCbor = (
   cbor: string,

@@ -295,8 +295,8 @@ export const openAvailabilityOperationJournal = (
     },
     persist(lease, intent, nowMs) {
       transaction(() => {
-        assertLease(lease, nowMs);
         if (lease.scope !== intent.actor) {
+          assertLease(lease, nowMs);
           throw new Error(
             "Availability operation lease belongs to a different actor",
           );
@@ -317,15 +317,16 @@ export const openAvailabilityOperationJournal = (
           }
           return;
         }
+        const intentResources = resources(intent);
         if (
-          new Set(resources(intent).map(({ resource }) => resource)).size !==
-          resources(intent).length
+          new Set(intentResources.map(({ resource }) => resource)).size !==
+          intentResources.length
         ) {
           throw new Error(
             "Availability funding, protocol inputs and collateral overlap",
           );
         }
-        for (const { resource, kind } of resources(intent))
+        for (const { resource, kind } of intentResources)
           if (reserve(intent, resource, kind).length > 0)
             throw new Error(
               "Availability operation resource is already reserved",

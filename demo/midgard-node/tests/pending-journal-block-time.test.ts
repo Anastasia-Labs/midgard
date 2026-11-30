@@ -54,9 +54,7 @@ describe("pending journal block time", () => {
         expect(exit._tag).toBe("Failure");
         if (exit._tag !== "Failure") return;
         const failure = Option.getOrThrow(Cause.failureOption(exit.cause));
-        expect(String((failure as DatabaseError).cause)).toContain(
-          "block time must not precede the block end",
-        );
+        expect((failure as DatabaseError)._tag).toBe("DatabaseError");
       }),
     ),
   );

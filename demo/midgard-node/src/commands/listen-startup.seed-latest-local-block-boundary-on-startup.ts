@@ -90,7 +90,6 @@ export const seedLatestLocalBlockBoundaryOnStartup = Effect.gen(function* () {
 export const hydratePendingBlockFinalizationOnStartup = Effect.gen(
   function* () {
     const globals = yield* Globals;
-    yield* PendingBlockFinalizationsDB.assertLiveJournalPayloadsComplete;
     const live = yield* PendingBlockFinalizationsDB.retrieveLive();
     if (Option.isNone(live)) {
       yield* Ref.set(globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH, "");

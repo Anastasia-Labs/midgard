@@ -6,9 +6,7 @@ import {
   applyBlueprintParams,
   getBlueprintValidator,
   getUnappliedScript,
-  MerkleRoot,
   parseFaultProofBlueprint,
-  Proof,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import {
@@ -122,27 +120,16 @@ export const encodePhasMembershipProofRedeemer = ({
   readonly keyCbor: string;
   readonly valueCbor: string;
   readonly membershipProofCbor: string;
-}): string => {
-  const proof = Data.from(membershipProofCbor, Proof);
-  const rootData = Data.from(Data.to(root, MerkleRoot));
-  const keyData = Data.from(
-    Data.to(
+}): string =>
+  Data.to(
+    [
+      root,
       aikenSerialisedPlutusDataCbor(keyCbor),
-      asLucidSchema(Data.Bytes()),
-    ),
-  );
-  const valueData = Data.from(
-    Data.to(
       aikenSerialisedPlutusDataCbor(valueCbor),
-      asLucidSchema(Data.Bytes()),
-    ),
-  );
-  const proofData = Data.from(Data.to(proof, asLucidSchema(Proof)));
-  return Data.to(
-    [rootData, keyData, valueData, proofData],
+      Data.from(membershipProofCbor),
+    ],
     asLucidSchema(Data.Array(Data.Any())),
   );
-};
 
 /**
  * Non-membership (exclusion) redeemer for the `pexcludes.exclusion.withdraw`
@@ -159,16 +146,11 @@ export const encodeRawPexcludesProofRedeemer = ({
   readonly root: string;
   readonly keyBytes: string;
   readonly nonMembershipProofCbor: string;
-}): string => {
-  const proof = Data.from(nonMembershipProofCbor, Proof);
-  const rootData = Data.from(Data.to(root, MerkleRoot));
-  const keyData = Data.from(Data.to(keyBytes, asLucidSchema(Data.Bytes())));
-  const proofData = Data.from(Data.to(proof, asLucidSchema(Proof)));
-  return Data.to(
-    [rootData, keyData, proofData],
+}): string =>
+  Data.to(
+    [root, keyBytes, Data.from(nonMembershipProofCbor)],
     asLucidSchema(Data.Array(Data.Any())),
   );
-};
 
 export const encodeRawPhasMembershipProofRedeemer = ({
   root,
@@ -180,14 +162,8 @@ export const encodeRawPhasMembershipProofRedeemer = ({
   readonly keyBytes: string;
   readonly valueBytes: string;
   readonly membershipProofCbor: string;
-}): string => {
-  const proof = Data.from(membershipProofCbor, Proof);
-  const rootData = Data.from(Data.to(root, MerkleRoot));
-  const keyData = Data.from(Data.to(keyBytes, asLucidSchema(Data.Bytes())));
-  const valueData = Data.from(Data.to(valueBytes, asLucidSchema(Data.Bytes())));
-  const proofData = Data.from(Data.to(proof, asLucidSchema(Proof)));
-  return Data.to(
-    [rootData, keyData, valueData, proofData],
+}): string =>
+  Data.to(
+    [root, keyBytes, valueBytes, Data.from(membershipProofCbor)],
     asLucidSchema(Data.Array(Data.Any())),
   );
-};

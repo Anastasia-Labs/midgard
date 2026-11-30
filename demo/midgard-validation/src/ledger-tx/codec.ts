@@ -1,4 +1,5 @@
 export {
+  canonicalOutputCborsOf,
   decodeMidgardOutRefBytes,
   MidgardLedgerTxDecodeError,
   type MidgardLedgerTxDecodeStage,

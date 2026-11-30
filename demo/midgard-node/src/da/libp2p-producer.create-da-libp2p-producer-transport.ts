@@ -4,7 +4,6 @@ import {
   writeDaStreamFrame,
 } from "@al-ft/midgard-core/da-stream-codec";
 import {
-  computeDaSha256Hash,
   DA_TRANSPORT_PROTOCOL_VERSION,
   daDeploymentFingerprintFromHex,
   DaGossipTopic,
@@ -85,7 +84,7 @@ export const publishDaPayloadAnnouncement = async ({
 }): Promise<DaProducerAnnouncementResult> => {
   const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
   const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-  const payloadHash = verifyPayloadHash(insert);
+  const payloadHash = insert[DaPayloadsDB.Columns.PAYLOAD_SHA256];
   const deploymentFingerprint = daDeploymentFingerprintFromHex(
     manifest.deploymentFingerprint,
   );
@@ -286,19 +285,6 @@ const payloadAnnouncementSigningPreimage = (message: {
       signature: Buffer.alloc(0),
     }),
   ]);
-
-export const verifyPayloadHash = (insert: DaPayloadsDB.InsertInput): Buffer => {
-  const expected = insert[DaPayloadsDB.Columns.PAYLOAD_SHA256];
-  const actual = computeDaSha256Hash(insert[DaPayloadsDB.Columns.PAYLOAD_CBOR]);
-  if (!expected.equals(actual)) {
-    throw new Error(
-      `DA payload hash mismatch for ${insert[
-        DaPayloadsDB.Columns.HEADER_HASH
-      ].toString("hex")}`,
-    );
-  }
-  return expected;
-};
 
 export const writeSharedFrameChunks = async (
   stream: DaProducerStream,

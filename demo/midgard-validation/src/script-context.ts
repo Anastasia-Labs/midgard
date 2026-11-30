@@ -478,7 +478,7 @@ const encodeScriptContextCbor = (
   return Buffer.concat([
     SCRIPT_CONTEXT_OPEN,
     txInfoCbor,
-    encodeMidgardCekPlutusData(redeemerData(redeemer, cache)),
+    redeemer.dataCbor,
     encodeMidgardCekPlutusData(scriptInfo),
     SCRIPT_CONTEXT_CLOSE,
   ]);

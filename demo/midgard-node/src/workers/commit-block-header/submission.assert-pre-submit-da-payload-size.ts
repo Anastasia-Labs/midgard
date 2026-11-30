@@ -32,6 +32,7 @@ import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
 } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
+import { daEntryTupleBytes } from "../utils/commit-da-material.encoding.js";
 
 const daEntry = (key: Buffer, value: Buffer): SDK.DaPayloadEntry => [
   key.toString("hex"),
@@ -158,10 +159,149 @@ export const commitDaPayloadForSizing = ({
     };
   });
 
-const daPayloadInnerBytes = (
-  content: Parameters<typeof commitDaPayloadForSizing>[0],
-) =>
-  commitDaPayloadForSizing(content).pipe(Effect.map(SDK.daPayloadEncodedSize));
+const listDeltaBytes = (count: number, sumTuples: () => bigint): bigint =>
+  count === 0 ? 0n : 1n + sumTuples();
+
+const daPayloadInnerBytes = ({
+  headerHash,
+  header,
+  includedDepositEntries,
+  includedForcedTransactionEntries,
+  includedWithdrawalEntries,
+  processedMempoolTxs,
+  transactionRootValues,
+  transitionTraceMembers,
+  eventToStepMembers,
+  validationTraceMembers,
+}: Parameters<typeof commitDaPayloadForSizing>[0]): Effect.Effect<
+  number,
+  DatabaseError
+> =>
+  Effect.gen(function* () {
+    let txSourceBytes = 0n;
+    let txPreimageBytes = 0n;
+    yield* Effect.try({
+      try: () => {
+        for (const entry of processedMempoolTxs) {
+          const txId = entry[TxColumns.TX_ID];
+          const txCbor = entry[TxColumns.TX];
+          const rootValue =
+            transactionRootValues?.get(txId.toString("hex")) ??
+            encodeTransactionRootValue(txCbor, MIDGARD_CONSENSUS_PROFILE);
+          txSourceBytes += daEntryTupleBytes(txId, rootValue);
+          txPreimageBytes += daEntryTupleBytes(txId, txCbor);
+        }
+      },
+      catch: (cause) =>
+        new DatabaseError({
+          table: PendingBlockFinalizationsDB.tableName,
+          message: "Failed to derive V1 transaction sources for DA sizing",
+          cause,
+        }),
+    });
+    let withdrawalBytes = 0n;
+    for (const entry of includedWithdrawalEntries) {
+      const value = entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
+      if (value === null) {
+        return yield* Effect.fail(
+          new DatabaseError({
+            table: PendingBlockFinalizationsDB.tableName,
+            message: "Cannot size DA payload for an unclassified withdrawal",
+            cause: `withdrawal_event_id=${entry[WithdrawalsDB.Columns.ID].toString("hex")}`,
+          }),
+        );
+      }
+      withdrawalBytes += daEntryTupleBytes(
+        entry[WithdrawalsDB.Columns.ID],
+        value,
+      );
+    }
+    const baseBytes = BigInt(
+      SDK.daPayloadEncodedSize({
+        version: SDK.DA_PAYLOAD_VERSION,
+        block_body: {
+          header_hash: headerHash,
+          header,
+          withdrawals: [],
+          forced_transactions: [],
+          transactions: [],
+          transaction_preimages: [],
+          forced_transaction_preimages: [],
+          deposits: [],
+          transition_trace: [],
+          event_to_step: [],
+          validation_traces: [],
+          validation_trace_witnesses: [],
+          counts: {
+            withdrawalCount: header.withdrawalCount,
+            forcedTransactionCount: header.forcedTransactionCount,
+            l2TransactionCount: header.l2TransactionCount,
+            depositCount: header.depositCount,
+            totalEventCount: header.totalEventCount,
+            transitionStepCount: header.transitionStepCount,
+            validationTraceCount: header.validationTraceCount,
+          },
+        },
+      }),
+    );
+    const total =
+      baseBytes +
+      listDeltaBytes(includedWithdrawalEntries.length, () => withdrawalBytes) +
+      listDeltaBytes(includedForcedTransactionEntries.length, () => {
+        let sum = 0n;
+        for (const entry of includedForcedTransactionEntries) {
+          sum += daEntryTupleBytes(
+            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
+            entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE],
+          );
+        }
+        return sum;
+      }) +
+      listDeltaBytes(processedMempoolTxs.length, () => txSourceBytes) +
+      listDeltaBytes(processedMempoolTxs.length, () => txPreimageBytes) +
+      listDeltaBytes(includedForcedTransactionEntries.length, () => {
+        let sum = 0n;
+        for (const entry of includedForcedTransactionEntries) {
+          sum += daEntryTupleBytes(
+            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID],
+            entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR],
+          );
+        }
+        return sum;
+      }) +
+      listDeltaBytes(includedDepositEntries.length, () => {
+        let sum = 0n;
+        for (const entry of includedDepositEntries) {
+          sum += daEntryTupleBytes(
+            entry[DepositsDB.Columns.ID],
+            entry[DepositsDB.Columns.INFO],
+          );
+        }
+        return sum;
+      }) +
+      listDeltaBytes(transitionTraceMembers.length, () => {
+        let sum = 0n;
+        for (const entry of transitionTraceMembers) {
+          sum += daEntryTupleBytes(entry.keyCbor, entry.valueCbor);
+        }
+        return sum;
+      }) +
+      listDeltaBytes(eventToStepMembers.length, () => {
+        let sum = 0n;
+        for (const entry of eventToStepMembers) {
+          sum += daEntryTupleBytes(entry.keyCbor, entry.valueCbor);
+        }
+        return sum;
+      }) +
+      listDeltaBytes(validationTraceMembers.length, () => {
+        let sum = 0n;
+        for (const entry of validationTraceMembers) {
+          sum += daEntryTupleBytes(entry.keyCbor, entry.valueCbor);
+        }
+        return sum;
+      });
+    return Number(total);
+  });
 
 export const DA_FRAME_REFUSAL_MESSAGE =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";
@@ -259,78 +399,3 @@ export const measureCommitDaPayloadUpperBound = (
       ),
     ),
   );
-
-export const assertCommitInputsWithinBlockEndTime = ({
-  blockEndTimeMs,
-  processedMempoolTxs = [],
-  includedDepositEntries,
-  includedForcedTransactionEntries,
-  includedWithdrawalEntries,
-}: {
-  readonly blockEndTimeMs: number;
-  readonly processedMempoolTxs?: readonly TxTable.EntryWithTimeStamp[];
-  readonly includedDepositEntries: readonly DepositsDB.Entry[];
-  readonly includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[];
-  readonly includedWithdrawalEntries: readonly WithdrawalsDB.Entry[];
-}): Effect.Effect<void, DatabaseError> =>
-  Effect.gen(function* () {
-    const violations = [
-      ...processedMempoolTxs
-        .filter(
-          (entry) => entry[TxColumns.TIMESTAMPTZ].getTime() > blockEndTimeMs,
-        )
-        .map(
-          (entry) =>
-            `tx:${entry[TxColumns.TX_ID].toString("hex")}@${entry[
-              TxColumns.TIMESTAMPTZ
-            ].toISOString()}`,
-        ),
-      ...includedDepositEntries
-        .filter(
-          (entry) =>
-            entry[DepositsDB.Columns.INCLUSION_TIME].getTime() > blockEndTimeMs,
-        )
-        .map(
-          (entry) =>
-            `deposit:${entry[DepositsDB.Columns.ID].toString("hex")}@${entry[
-              DepositsDB.Columns.INCLUSION_TIME
-            ].toISOString()}`,
-        ),
-      ...includedForcedTransactionEntries
-        .filter(
-          (entry) =>
-            entry[ForcedTransactionsDB.Columns.INCLUSION_TIME].getTime() >
-            blockEndTimeMs,
-        )
-        .map(
-          (entry) =>
-            `forced:${entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString(
-              "hex",
-            )}@${entry[
-              ForcedTransactionsDB.Columns.INCLUSION_TIME
-            ].toISOString()}`,
-        ),
-      ...includedWithdrawalEntries
-        .filter(
-          (entry) =>
-            entry[WithdrawalsDB.Columns.INCLUSION_TIME].getTime() >
-            blockEndTimeMs,
-        )
-        .map(
-          (entry) =>
-            `withdrawal:${entry[WithdrawalsDB.Columns.ID].toString(
-              "hex",
-            )}@${entry[WithdrawalsDB.Columns.INCLUSION_TIME].toISOString()}`,
-        ),
-    ];
-    if (violations.length > 0) {
-      return yield* Effect.fail(
-        new DatabaseError({
-          table: PendingBlockFinalizationsDB.tableName,
-          message:
-            "Refusing to prepare a pending commit journal with inputs after the block end-time",
-          cause: `block_end_time_ms=${blockEndTimeMs.toString()},violations=${violations.join(",")}`,
-        }),
-      );
-    }
-  });

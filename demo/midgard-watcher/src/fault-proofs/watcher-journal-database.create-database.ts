@@ -245,28 +245,41 @@ export const createWatcherJournalDatabase = (
     const tx: WatcherJournalTransaction = Object.freeze({
       row: view,
       rows: (journal, filter = {}) => {
-        const keys = new Set(
-          selectRows(journal, filter).map(({ row_key }) => row_key),
-        );
-        for (const key of staged.get(journal)?.keys() ?? []) keys.add(key);
-        return [...keys]
-          .map((key) => view(journal, key))
-          .filter(
-            (row): row is WatcherJournalRow =>
-              row !== undefined &&
-              (filter.scope === undefined || row.scope === filter.scope) &&
-              (filter.state === undefined || row.state === filter.state),
-          );
+        const journalStaged = staged.get(journal);
+        const byKey = new Map<string, WatcherJournalRow>();
+        for (const stored of selectRows(journal, filter)) {
+          if (journalStaged?.has(stored.row_key)) continue;
+          byKey.set(stored.row_key, admitRow(journal, stored));
+        }
+        if (journalStaged !== undefined) {
+          for (const [key, pending] of journalStaged) {
+            if (
+              pending !== null &&
+              (filter.scope === undefined || pending.scope === filter.scope) &&
+              (filter.state === undefined || pending.state === filter.state)
+            ) {
+              byKey.set(
+                key,
+                Object.freeze({
+                  key,
+                  scope: pending.scope,
+                  state: pending.state,
+                  revision: 0,
+                  body: JSON.parse(pending.body) as unknown,
+                }),
+              );
+            }
+          }
+        }
+        return [...byKey.values()];
       },
       count: (journal, state) => {
         let count = countRows(journal, state);
         for (const [key, pending] of staged.get(journal) ?? []) {
           const stored = storedRow(journal, key);
-          const prior =
-            stored === undefined ? undefined : admitRow(journal, stored);
           if (
-            prior !== undefined &&
-            (state === undefined || prior.state === state)
+            stored !== undefined &&
+            (state === undefined || stored.state === state)
           )
             count -= 1;
           if (

@@ -382,7 +382,7 @@ describe("merge builder maturity preflight", () => {
       readyAfterUnixTime:
         520_000 + SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms,
     });
-    expect(fetchFirstBlockTxsMock).toHaveBeenCalledTimes(1);
+    expect(fetchFirstBlockTxsMock).not.toHaveBeenCalled();
     expect(breakDownTxMock).not.toHaveBeenCalled();
     expect(localSlotSnapshotProviderMock).toHaveBeenCalledTimes(1);
   });

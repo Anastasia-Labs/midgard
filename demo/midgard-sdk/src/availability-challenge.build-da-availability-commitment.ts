@@ -86,6 +86,7 @@ export const daAvailabilityTrancheStepAccumulator = (input: {
   readonly chunkOffset: number;
   readonly chunk: Uint8Array;
   readonly previousAccumulator: string;
+  readonly chunkHash?: string;
 }): string => {
   requireHash(input.deploymentIdentity, 28, "deploymentIdentity");
   requireHash(input.headerHash, 28, "headerHash");
@@ -110,7 +111,7 @@ export const daAvailabilityTrancheStepAccumulator = (input: {
       tranche_index: BigInt(input.trancheIndex),
       chunk_offset: BigInt(input.chunkOffset),
       chunk_byte_length: BigInt(input.chunk.length),
-      chunk_hash: toHex(blake2b(input.chunk, { dkLen: 32 })),
+      chunk_hash: input.chunkHash ?? toHex(blake2b(input.chunk, { dkLen: 32 })),
       previous_accumulator: input.previousAccumulator,
     } as never,
     DaAvailabilityTrancheStepSchema as never,
@@ -184,39 +185,6 @@ export const trancheChunkLeafHashes = (input: {
   return leaves;
 };
 
-const terminalAccumulator = (input: {
-  readonly deploymentIdentity: string;
-  readonly headerHash: string;
-  readonly layout: DaAvailabilityTrancheLayout;
-  readonly payload: Uint8Array;
-  readonly chunkByteLength: number;
-}): string => {
-  let accumulator = daAvailabilityTrancheStartAccumulator({
-    deploymentIdentity: input.deploymentIdentity,
-    headerHash: input.headerHash,
-    trancheIndex: input.layout.trancheIndex,
-    startOffset: input.layout.startOffset,
-    byteLength: input.layout.byteLength,
-  });
-  const endOffset = input.layout.startOffset + input.layout.byteLength;
-  for (
-    let chunkOffset = input.layout.startOffset;
-    chunkOffset < endOffset;
-    chunkOffset += input.chunkByteLength
-  ) {
-    const chunkEnd = Math.min(chunkOffset + input.chunkByteLength, endOffset);
-    accumulator = daAvailabilityTrancheStepAccumulator({
-      deploymentIdentity: input.deploymentIdentity,
-      headerHash: input.headerHash,
-      trancheIndex: input.layout.trancheIndex,
-      chunkOffset,
-      chunk: input.payload.subarray(chunkOffset, chunkEnd),
-      previousAccumulator: accumulator,
-    });
-  }
-  return accumulator;
-};
-
 export const buildDaAvailabilityCommitment = (input: {
   readonly deploymentIdentity: string;
   readonly headerHash: string;
@@ -233,11 +201,47 @@ export const buildDaAvailabilityCommitment = (input: {
   );
   const trancheDescriptors = layout.map(
     (entry): DaAvailabilityTrancheDescriptor => {
-      const leaves = trancheChunkLeafHashes({
-        layout: entry,
-        payload: input.payload,
-        chunkByteLength,
+      const leaves: Buffer[] = [];
+      let accumulator = daAvailabilityTrancheStartAccumulator({
+        deploymentIdentity: input.deploymentIdentity,
+        headerHash: input.headerHash,
+        trancheIndex: entry.trancheIndex,
+        startOffset: entry.startOffset,
+        byteLength: entry.byteLength,
       });
+      const endOffset = entry.startOffset + entry.byteLength;
+      let chunkIndex = 0;
+      for (
+        let chunkOffset = entry.startOffset;
+        chunkOffset < endOffset;
+        chunkOffset += chunkByteLength
+      ) {
+        const chunkEnd = Math.min(chunkOffset + chunkByteLength, endOffset);
+        const chunk = input.payload.subarray(chunkOffset, chunkEnd);
+        const chunkHash = toHex(blake2b(chunk, { dkLen: 32 }));
+        leaves.push(
+          Buffer.from(
+            daAvailabilityChunkLeafHash({
+              trancheIndex: entry.trancheIndex,
+              chunkIndex,
+              chunkOffset,
+              chunkByteLength: chunk.length,
+              chunkHash,
+            }),
+            "hex",
+          ),
+        );
+        accumulator = daAvailabilityTrancheStepAccumulator({
+          deploymentIdentity: input.deploymentIdentity,
+          headerHash: input.headerHash,
+          trancheIndex: entry.trancheIndex,
+          chunkOffset,
+          chunk,
+          chunkHash,
+          previousAccumulator: accumulator,
+        });
+        chunkIndex += 1;
+      }
       const membership = buildMidgardValidationMerkleMembershipIndex(leaves);
       return {
         tranche_index: BigInt(entry.trancheIndex),
@@ -247,13 +251,7 @@ export const buildDaAvailabilityCommitment = (input: {
         chunk_commitment: toHex(
           commitMidgardValidationMerkleFrontier(membership.frontier),
         ),
-        terminal_accumulator: terminalAccumulator({
-          deploymentIdentity: input.deploymentIdentity,
-          headerHash: input.headerHash,
-          layout: entry,
-          payload: input.payload,
-          chunkByteLength,
-        }),
+        terminal_accumulator: accumulator,
       };
     },
   );

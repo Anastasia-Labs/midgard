@@ -2,7 +2,7 @@
  * The input-resolution schedule hashes.
  */
 
-import { encodeCbor, midgardBlake2b } from "@al-ft/midgard-core";
+import { computeHash32, encodeCbor } from "@al-ft/midgard-core";
 
 export const ZERO_32 = Buffer.alloc(32);
 
@@ -11,8 +11,7 @@ const INPUT_RESOLUTION_SCHEDULE_DOMAIN = Buffer.from(
   "ascii",
 );
 
-export const hash32 = (bytes: Uint8Array): Buffer =>
-  Buffer.from(midgardBlake2b(Buffer.from(bytes), { dkLen: 32 }));
+export const hash32 = (bytes: Uint8Array): Buffer => computeHash32(bytes);
 
 export const emptyMidgardInputResolutionSchedule = (): Buffer =>
   hash32(INPUT_RESOLUTION_SCHEDULE_DOMAIN);
@@ -33,13 +32,13 @@ export const prependMidgardInputResolutionSchedule = (input: {
   if (!Number.isSafeInteger(input.itemIndex) || input.itemIndex < 0) {
     throw new Error("input-resolution schedule item index must be a natural");
   }
-  return hash32(
+  return computeHash32(
     Buffer.concat([
       INPUT_RESOLUTION_SCHEDULE_DOMAIN,
       encodeCbor(input.sourceKind === "spend" ? 0n : 1n),
       encodeCbor(BigInt(input.itemIndex)),
-      encodeCbor(Buffer.from(input.key)),
-      Buffer.from(input.nextHash),
+      encodeCbor(input.key),
+      input.nextHash,
     ]),
   );
 };
@@ -68,18 +67,35 @@ export const orderMidgardInputResolutionSchedule = <Item>(input: {
   readonly sourceKind: MidgardInputResolutionSourceKind;
   readonly itemIndex: number;
   readonly item: Item;
-}[] =>
-  [
-    ...input.spend.map((item, itemIndex) => ({
-      sourceKind: "spend" as const,
+}[] => {
+  const keyed: {
+    readonly sourceKind: MidgardInputResolutionSourceKind;
+    readonly itemIndex: number;
+    readonly item: Item;
+    readonly key: Uint8Array;
+  }[] = [];
+  for (let itemIndex = 0; itemIndex < input.spend.length; itemIndex += 1) {
+    const item = input.spend[itemIndex]!;
+    keyed.push({
+      sourceKind: "spend",
       itemIndex,
       item,
-    })),
-    ...input.reference.map((item, itemIndex) => ({
-      sourceKind: "reference" as const,
+      key: input.keyOf(item),
+    });
+  }
+  for (let itemIndex = 0; itemIndex < input.reference.length; itemIndex += 1) {
+    const item = input.reference[itemIndex]!;
+    keyed.push({
+      sourceKind: "reference",
       itemIndex,
       item,
-    })),
-  ].sort((left, right) =>
-    Buffer.compare(input.keyOf(left.item), input.keyOf(right.item)),
-  );
+      key: input.keyOf(item),
+    });
+  }
+  keyed.sort((left, right) => Buffer.compare(left.key, right.key));
+  return keyed.map(({ sourceKind, itemIndex, item }) => ({
+    sourceKind,
+    itemIndex,
+    item,
+  }));
+};

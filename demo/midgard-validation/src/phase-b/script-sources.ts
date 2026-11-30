@@ -56,6 +56,7 @@ const collectInlineScriptSources = (
       witness.script,
       "inline",
       `script_wit:${witness.index}`,
+      witness.hash.toString("hex"),
     ),
   );
 

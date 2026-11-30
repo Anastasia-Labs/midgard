@@ -2,7 +2,6 @@ import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeMidgardNativeTxCanonical,
   midgardAddressFromText,
 } from "@al-ft/midgard-core/codec";
 
@@ -136,9 +135,6 @@ const submittedTxCanonicalCbor = (
   );
   try {
     const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
-    if (!encodeMidgardNativeTxCanonical(tx).equals(txCanonicalCbor)) {
-      throw new Error("transaction CBOR is not canonical");
-    }
     return {
       txCanonicalCbor,
       txId: computeMidgardNativeTxId(tx).toString("hex"),

@@ -124,20 +124,28 @@ export class StoreBackedDaAttestationProtocol {
         await this.publishConflictEvidence?.(conflict.gossipCbor);
       }
     }
-    const authorityValidationError = validateDaSignatureRecord({
-      body: canonicalCandidate,
-      headerHash: args.record.headerHash,
-      deploymentFingerprint: this.deps.deploymentFingerprint,
-      signerValidation: this.deps.committeeValidation,
-      verifiedPayload: payload,
-      ...expectedCommitmentValidation(
-        this.deps.availabilityCommitmentAuthority,
-        args.record.headerHash,
-        payload,
-      ),
-    });
-    if (authorityValidationError !== undefined) {
-      return { status: "rejected", reason: authorityValidationError };
+    const expected = expectedCommitmentValidation(
+      this.deps.availabilityCommitmentAuthority,
+      args.record.headerHash,
+      payload,
+    );
+    if (canonicalCandidate.payloadHash !== payload.payloadSha256) {
+      return {
+        status: "rejected",
+        reason: "payloadHash does not match verified DA payload",
+      };
+    }
+    if (
+      canonicalCandidate.availabilityCommitmentCbor !==
+        expected.expectedAvailabilityCommitmentCbor ||
+      canonicalCandidate.availabilityCommitmentDigest !==
+        expected.expectedAvailabilityCommitmentDigest
+    ) {
+      return {
+        status: "rejected",
+        reason:
+          "availabilityCommitmentCbor does not match authenticated release parameters",
+      };
     }
     return { status: "accepted" };
   }

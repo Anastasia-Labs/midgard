@@ -1,5 +1,5 @@
 import {
-  buildCanonicalCborValue,
+  decodeCanonicalCborSingle,
   skipCborItem,
 } from "./cbor.iterative-decode.js";
 import { encodeCborIteratively } from "./cbor.iterative-encode.js";
@@ -27,11 +27,7 @@ export const assertCanonicalCbor = (
  */
 export const decodeSingleCbor = (bytes: Uint8Array): unknown => {
   try {
-    assertCanonicalCbor(bytes, "cbor");
-    if (!(bytes instanceof Uint8Array)) {
-      throw new Error("CBOR decode error: data to decode must be a Uint8Array");
-    }
-    return buildCanonicalCborValue(bytes);
+    return decodeCanonicalCborSingle(bytes);
   } catch (e) {
     if (e instanceof MidgardTxCodecError) {
       throw e;
@@ -110,27 +106,23 @@ export const encodeCborInteger = (value: bigint): Buffer =>
   value >= 0n ? encodeArgument(0, value) : encodeArgument(1, -1n - value);
 
 export const encodeCborBytes = (value: Uint8Array): Buffer =>
-  Buffer.concat([encodeArgument(2, BigInt(value.length)), Buffer.from(value)]);
+  Buffer.concat([encodeArgument(2, BigInt(value.length)), value]);
 
 export const encodeCborArrayRaw = (items: readonly Uint8Array[]): Buffer =>
-  Buffer.concat([
-    encodeArgument(4, BigInt(items.length)),
-    ...items.map((item) => Buffer.from(item)),
-  ]);
+  Buffer.concat([encodeArgument(4, BigInt(items.length)), ...items]);
 
 export const encodeCborMapRaw = (
   entries: readonly (readonly [Uint8Array, Uint8Array])[],
-): Buffer =>
-  Buffer.concat([
-    encodeArgument(5, BigInt(entries.length)),
-    ...entries.flatMap(([key, value]) => [
-      Buffer.from(key),
-      Buffer.from(value),
-    ]),
-  ]);
+): Buffer => {
+  const parts: Uint8Array[] = [encodeArgument(5, BigInt(entries.length))];
+  for (const [key, value] of entries) {
+    parts.push(key, value);
+  }
+  return Buffer.concat(parts);
+};
 
 export const encodeCborTagRaw = (tag: bigint, value: Uint8Array): Buffer =>
-  Buffer.concat([encodeArgument(6, tag), Buffer.from(value)]);
+  Buffer.concat([encodeArgument(6, tag), value]);
 
 export const asMap = (
   value: unknown,

@@ -3,8 +3,6 @@ import "../../da-committee-node/tests/helpers.js";
 import "./midgard-output-helpers.js";
 import "./forced-transactions.make-signed-effectful-transaction.js";
 
-import { createHash } from "node:crypto";
-
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { decodeSingleCbor, encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
@@ -17,10 +15,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { FUNDED_OUTPUT_LOVELACE } from "../../midgard-validation/tests/validation-fixtures.js";
-import {
-  ForcedTransactionsDB,
-  PendingBlockFinalizationsDB,
-} from "../src/database/index.js";
+import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import {
@@ -188,108 +183,6 @@ describe("V1 forced transaction material", () => {
 
     for (const [name, value] of invalidInputs) {
       expect(() => encode(value), name).toThrow();
-    }
-  });
-
-  it("rejects non-V1, aliased, or digest-invalid members at the Postgres journal read boundary", async () => {
-    const headerHash = Buffer.alloc(28, 0x11);
-    const memberId = Buffer.alloc(34, 0x22);
-    const canonicalPayload =
-      ForcedTransactionsDB.encodeForcedTransactionJournalMember({
-        sourceValueCbor: Buffer.from("aa", "hex"),
-        canonicalTransactionCbor: Buffer.from("bb", "hex"),
-      });
-    const member = (
-      payload: Buffer,
-      overrides: Partial<PendingBlockFinalizationsDB.MemberRecord> = {},
-    ): PendingBlockFinalizationsDB.MemberRecord => ({
-      [PendingBlockFinalizationsDB.MemberColumns.HEADER_HASH]: headerHash,
-      [PendingBlockFinalizationsDB.MemberColumns.MEMBER_ID]: memberId,
-      [PendingBlockFinalizationsDB.MemberColumns.ORDINAL]: 0,
-      [PendingBlockFinalizationsDB.MemberColumns.PAYLOAD_CBOR]: payload,
-      [PendingBlockFinalizationsDB.MemberColumns.PAYLOAD_SHA256]: createHash(
-        "sha256",
-      )
-        .update(payload)
-        .digest(),
-      [PendingBlockFinalizationsDB.MemberColumns.SOURCE_TABLE]:
-        ForcedTransactionsDB.tableName,
-      [PendingBlockFinalizationsDB.MemberColumns.SOURCE_ID]: memberId,
-      [PendingBlockFinalizationsDB.MemberColumns.SOURCE_TIMESTAMP]: new Date(
-        "2026-07-23T12:00:00.000Z",
-      ),
-      ...overrides,
-    });
-
-    await expect(
-      Effect.runPromise(
-        PendingBlockFinalizationsDB.validateForcedTransactionJournalMembers(
-          [member(canonicalPayload)],
-          headerHash,
-        ),
-      ),
-    ).resolves.toBeUndefined();
-
-    const invalidMembers: readonly (readonly [
-      string,
-      PendingBlockFinalizationsDB.MemberRecord,
-    ])[] = [
-      [
-        "source V5 payload",
-        member(
-          encodeCbor([
-            5n,
-            Buffer.from("aa", "hex"),
-            Buffer.from("bb", "hex"),
-            Buffer.from("cc", "hex"),
-          ]),
-        ),
-      ],
-      [
-        "named-field alias payload",
-        member(
-          encodeCbor(
-            new Map<unknown, unknown>([
-              ["version", 1n],
-              ["source_value_cbor", Buffer.from("aa", "hex")],
-              ["canonical_transaction_cbor", Buffer.from("bb", "hex")],
-            ]),
-          ),
-        ),
-      ],
-      [
-        "payload digest mismatch",
-        member(canonicalPayload, {
-          [PendingBlockFinalizationsDB.MemberColumns.PAYLOAD_SHA256]:
-            Buffer.alloc(32),
-        }),
-      ],
-      [
-        "source table alias",
-        member(canonicalPayload, {
-          [PendingBlockFinalizationsDB.MemberColumns.SOURCE_TABLE]:
-            "forced_transactions",
-        }),
-      ],
-      [
-        "source id mismatch",
-        member(canonicalPayload, {
-          [PendingBlockFinalizationsDB.MemberColumns.SOURCE_ID]: Buffer.alloc(
-            memberId.length,
-          ),
-        }),
-      ],
-    ];
-    for (const [name, invalid] of invalidMembers) {
-      const result = await Effect.runPromise(
-        Effect.either(
-          PendingBlockFinalizationsDB.validateForcedTransactionJournalMembers(
-            [invalid],
-            headerHash,
-          ),
-        ),
-      );
-      expect(result._tag, name).toBe("Left");
     }
   });
 

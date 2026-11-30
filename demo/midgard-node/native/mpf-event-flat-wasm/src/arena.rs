@@ -50,13 +50,20 @@ impl Arena {
         })
     }
 
-    pub(super) fn append_branch(
+    pub(super) fn append_trusted_base(&mut self, node: Node) {
+        let hash = node.hash();
+        let id = self.nodes.len();
+        self.nodes.push(node);
+        self.ids.insert(hash, id);
+    }
+
+    pub(super) fn append_branch_with_merkle(
         &mut self,
         prefix: Vec<u8>,
         children: [Option<Hash>; 16],
         size: u64,
+        merkle: [Hash; 15],
     ) -> Result<usize, String> {
-        let merkle = branch_merkle(&children);
         let hash = branch_hash(&prefix, &merkle);
         self.append(Node::Branch {
             hash,
@@ -65,6 +72,16 @@ impl Arena {
             size,
             merkle,
         })
+    }
+
+    pub(super) fn append_branch(
+        &mut self,
+        prefix: Vec<u8>,
+        children: [Option<Hash>; 16],
+        size: u64,
+    ) -> Result<usize, String> {
+        let merkle = branch_merkle(&children);
+        self.append_branch_with_merkle(prefix, children, size, merkle)
     }
 
     pub(super) fn append_updated_branch(
@@ -143,10 +160,7 @@ impl Arena {
                 }
                 let remaining = &path[cursor..];
                 let shared = common_prefix_length(&prefix, remaining);
-                if shared >= prefix.len()
-                    || shared >= remaining.len()
-                    || prefix[shared] == remaining[shared]
-                {
+                if shared >= prefix.len() || shared >= remaining.len() {
                     return Err("Architecture F leaf split did not diverge".to_owned());
                 }
                 let old_nibble = prefix[shared] as usize;
@@ -167,6 +181,7 @@ impl Arena {
                 prefix,
                 children,
                 size,
+                merkle,
                 ..
             } => {
                 let inserted_size = size
@@ -176,13 +191,17 @@ impl Arena {
                 let remaining = &path[cursor..];
                 let shared = common_prefix_length(&prefix, remaining);
                 if shared < prefix.len() {
-                    if shared >= remaining.len() || prefix[shared] == remaining[shared] {
+                    if shared >= remaining.len() {
                         return Err("Architecture F branch split did not diverge".to_owned());
                     }
                     let old_nibble = prefix[shared] as usize;
                     let new_nibble = remaining[shared] as usize;
-                    let old_branch =
-                        self.append_branch(prefix[shared + 1..].to_vec(), children, size)?;
+                    let old_branch = self.append_branch_with_merkle(
+                        prefix[shared + 1..].to_vec(),
+                        children,
+                        size,
+                        merkle,
+                    )?;
                     let new_leaf = self.append_leaf(
                         remaining[shared + 1..].to_vec(),
                         key.to_vec(),
@@ -270,8 +289,13 @@ impl Arena {
                             Node::Leaf { key, value, .. } => {
                                 self.append_leaf(collapsed_prefix, key, value).map(Some)
                             }
-                            Node::Branch { children, size, .. } => self
-                                .append_branch(collapsed_prefix, children, size)
+                            Node::Branch {
+                                children,
+                                size,
+                                merkle,
+                                ..
+                            } => self
+                                .append_branch_with_merkle(collapsed_prefix, children, size, merkle)
                                 .map(Some),
                         }
                     }
@@ -283,6 +307,29 @@ impl Arena {
         }
     }
 
+    pub(super) fn apply_event_with_paths(
+        &mut self,
+        ops: &[Op],
+        paths: &[Vec<u8>],
+    ) -> Result<Hash, String> {
+        let mut root = self.root;
+        for (op, path) in ops.iter().zip(paths.iter()) {
+            match op {
+                Op::Insert { key, value } => {
+                    root = Some(self.insert_at(root, 0, path, key, value)?);
+                }
+                Op::Delete { key } => {
+                    let root_id =
+                        root.ok_or_else(|| format!("Architecture F key is absent: {}", hex(key)))?;
+                    root = self.delete_at(root_id, 0, path, key)?;
+                }
+            }
+        }
+        self.root = root;
+        Ok(root.map(|id| self.nodes[id].hash()).unwrap_or(EMPTY_ROOT))
+    }
+
+    #[cfg(test)]
     pub(super) fn apply_event(&mut self, ops: &[Op]) -> Result<Hash, String> {
         let mut root = self.root;
         for op in ops {
@@ -301,37 +348,5 @@ impl Arena {
         }
         self.root = root;
         Ok(root.map(|id| self.nodes[id].hash()).unwrap_or(EMPTY_ROOT))
-    }
-
-    pub(super) fn assert_base_closure(&self, base_root: Hash) -> Result<(), String> {
-        if base_root == EMPTY_ROOT {
-            if self.base_count != 0 {
-                return Err("Architecture F empty base contains records".to_owned());
-            }
-            return Ok(());
-        }
-        let root = self.resolve(&base_root)?;
-        let mut pending = vec![root];
-        let mut reachable = HashSet::new();
-        while let Some(id) = pending.pop() {
-            if !reachable.insert(id) {
-                continue;
-            }
-            if let Node::Branch { children, .. } = &self.nodes[id] {
-                for child in children.iter().flatten() {
-                    if let Some(child_id) = self.ids.get(child) {
-                        pending.push(*child_id);
-                    }
-                }
-            }
-        }
-        if reachable.len() != self.base_count {
-            return Err(format!(
-                "Architecture F base contains unreachable records: reachable={},records={}",
-                reachable.len(),
-                self.base_count
-            ));
-        }
-        Ok(())
     }
 }

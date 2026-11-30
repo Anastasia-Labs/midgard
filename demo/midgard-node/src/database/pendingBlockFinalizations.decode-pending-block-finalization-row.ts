@@ -1,6 +1,5 @@
 import { canonicalJson } from "@al-ft/midgard-core/canonical-json";
 import { SqlClient } from "@effect/sql";
-import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { sha256 } from "../sha256.js";
@@ -10,12 +9,12 @@ import {
   MemberColumns,
   type MemberRecord,
   normalizeRow,
-  PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
   type RawRow,
   type RetainedRootMemberInput,
   type Row,
   tableName,
+  UtxoColumns,
   WithdrawalMemberColumns,
   type WithdrawalMemberRecord,
 } from "./pendingBlockFinalizations.columns.js";
@@ -23,12 +22,6 @@ import {
   type LedgerDeltaInput,
   type NativeMpfReplayInput,
 } from "./pendingBlockFinalizations.parse-ledger-delta.js";
-import {
-  decodeLedgerDelta,
-  decodeNativeMpfReplay,
-  parsePendingBlockFinalization,
-  pendingBlockFinalizationMetadataFromRow,
-} from "./pendingBlockFinalizations.parse-pending-block-finalization.js";
 import { DatabaseError } from "./utils/common.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
@@ -179,38 +172,8 @@ export const retrieveMembers = <Member extends MemberRecord = MemberRecord>(
       ORDER BY ${sql(MemberColumns.ORDINAL)} ASC`;
   }).pipe(Effect.orDie);
 
-export const validateForcedTransactionJournalMembers = (
-  members: readonly MemberRecord[],
-  headerHash: Buffer,
-): Effect.Effect<void, DatabaseError> =>
-  Effect.try({
-    try: () => {
-      for (const member of members) {
-        const memberId = member[MemberColumns.MEMBER_ID];
-        const payload = member[MemberColumns.PAYLOAD_CBOR];
-        const payloadSha256 = member[MemberColumns.PAYLOAD_SHA256];
-        if (
-          member[MemberColumns.SOURCE_TABLE] !==
-            ForcedTransactionsDB.tableName ||
-          !member[MemberColumns.SOURCE_ID].equals(memberId) ||
-          payloadSha256.length !== 32 ||
-          !sha256(payload).equals(payloadSha256)
-        ) {
-          throw new Error(
-            `forced journal member identity or payload digest mismatch: member_id=${memberId.toString("hex")}`,
-          );
-        }
-        ForcedTransactionsDB.decodeForcedTransactionJournalMember(payload);
-      }
-    },
-    catch: (cause) =>
-      new DatabaseError({
-        table: tableName,
-        message:
-          "Refusing to load a pending-finalization journal containing a non-canonical ForcedTransactionJournalMemberV1",
-        cause: `header_hash=${headerHash.toString("hex")}; ${String(cause)}`,
-      }),
-  });
+const parseJson = (value: unknown): unknown =>
+  typeof value === "string" ? JSON.parse(value) : value;
 
 export const decodePendingBlockFinalizationRow = (
   row: RawRow,
@@ -224,84 +187,46 @@ export const decodePendingBlockFinalizationRow = (
 > =>
   Effect.try({
     try: () => {
-      const persistedFormatVersion: unknown = row[Columns.FORMAT_VERSION];
-      if (persistedFormatVersion !== PENDING_BLOCK_FINALIZATION_VERSION) {
-        throw new Error(
-          `persisted format_version must equal ${PENDING_BLOCK_FINALIZATION_VERSION.toString()}`,
-        );
-      }
       const normalizedRow = normalizeRow(row);
-      const preparedHash = normalizedRow[Columns.PREPARED_TX_HASH];
-      const intendedHash = normalizedRow[Columns.INTENDED_TX_HASH];
-      if (
-        (preparedHash != null && preparedHash.length !== 32) ||
-        (intendedHash != null && intendedHash.length !== 32) ||
-        (intendedHash != null &&
-          preparedHash != null &&
-          !preparedHash.equals(intendedHash))
-      )
-        throw new Error(
-          "Signed intent does not match prepared transaction body hash",
-        );
-      const ledgerDelta = decodeLedgerDelta(normalizedRow);
-      const nativeMpfReplay = decodeNativeMpfReplay(normalizedRow);
-      const pending = parsePendingBlockFinalization({
-        version: normalizedRow[Columns.FORMAT_VERSION],
-        metadata: pendingBlockFinalizationMetadataFromRow(normalizedRow),
-        replay:
-          nativeMpfReplay === undefined
-            ? {
-                kind: normalizedRow[Columns.REPLAY_KIND],
-                ledgerDelta,
-              }
-            : {
-                kind: normalizedRow[Columns.REPLAY_KIND],
-                ledgerDelta,
-                nativeMpfReplay,
-              },
-      });
-      if (
-        normalizedRow[Columns.HEADER_HASH].length !== 28 ||
-        normalizedRow[Columns.HEADER_CBOR].length === 0 ||
-        normalizedRow[Columns.BLOCK_END_TIME].getTime() <=
-          pending.metadata.blockStartTime.getTime()
-      ) {
-        throw new Error("persisted header or block window is invalid");
-      }
+      const spentHexes = parseJson(
+        normalizedRow[Columns.LEDGER_DELTA_SPENT],
+      ) as readonly string[];
+      const producedRaw = parseJson(
+        normalizedRow[Columns.LEDGER_DELTA_PRODUCED],
+      ) as readonly { readonly outref: string; readonly output: string }[];
+      const ledgerDelta: LedgerDeltaInput = {
+        spent: spentHexes.map((hex) => Buffer.from(hex, "hex")),
+        produced: producedRaw.map((entry) => ({
+          [UtxoColumns.OUTREF]: Buffer.from(entry.outref, "hex"),
+          [UtxoColumns.OUTPUT]: Buffer.from(entry.output, "hex"),
+        })),
+      };
+      const nativeMpfReplay: NativeMpfReplayInput | undefined =
+        normalizedRow[Columns.REPLAY_KIND] ===
+        PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
+          ? {
+              schema: normalizedRow[Columns.MPF_OWNER_SCHEMA] as 1,
+              ownerBinarySha256:
+                normalizedRow[Columns.MPF_OWNER_BINARY_SHA256]!,
+              baseRoot: normalizedRow[Columns.MPF_REPLAY_BASE_ROOT]!,
+              candidateRoot: normalizedRow[Columns.MPF_REPLAY_CANDIDATE_ROOT]!,
+              eventLog: normalizedRow[Columns.MPF_REPLAY_EVENT_LOG]!,
+              eventLogDigest:
+                normalizedRow[Columns.MPF_REPLAY_EVENT_LOG_DIGEST]!,
+              eventRoots: normalizedRow[Columns.MPF_REPLAY_EVENT_ROOTS]!,
+              eventCount: normalizedRow[Columns.MPF_REPLAY_EVENT_COUNT]!,
+            }
+          : undefined;
       return {
         normalizedRow,
-        ledgerDelta: pending.replay.ledgerDelta,
-        nativeMpfReplay:
-          pending.replay.kind ===
-          PendingBlockFinalizationReplayKind.LedgerDeltaWithNativeMpf
-            ? pending.replay.nativeMpfReplay
-            : undefined,
+        ledgerDelta,
+        nativeMpfReplay,
       };
     },
     catch: (cause) =>
       new DatabaseError({
         table: tableName,
-        message: "Refusing to load a non-canonical PendingBlockFinalizationV1",
+        message: "Failed to decode PendingBlockFinalizationV1 row",
         cause: String(cause),
       }),
   });
-
-export const validateSignedIntent = (
-  hash: Buffer | null | undefined,
-  cbor: Buffer | null | undefined,
-): void => {
-  if (hash == null && cbor == null) return;
-  if (hash?.length !== 32 || cbor == null || cbor.length === 0)
-    throw new Error("Incomplete durable signed transaction intent");
-  const tx = CML.Transaction.from_cbor_bytes(cbor);
-  const body = tx.body();
-  const actual = CML.hash_transaction(body);
-  try {
-    if (!tx.is_valid() || actual.to_hex() !== hash.toString("hex"))
-      throw new Error("Durable signed transaction intent hash mismatch");
-  } finally {
-    actual.free();
-    body.free();
-    tx.free();
-  }
-};

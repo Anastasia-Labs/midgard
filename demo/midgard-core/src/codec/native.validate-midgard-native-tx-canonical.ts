@@ -107,14 +107,7 @@ export const requireNativeTxVersion = (
   value: unknown,
   fieldName: string,
 ): typeof MIDGARD_NATIVE_TX_VERSION => {
-  const version = decodeVersion(value, fieldName);
-  if (version !== MIDGARD_NATIVE_TX_VERSION) {
-    throw new MidgardTxCodecError(
-      MidgardTxCodecErrorCodes.SchemaMismatch,
-      `${fieldName} must equal ${MIDGARD_NATIVE_TX_VERSION.toString()}`,
-      `actual=${version.toString()}`,
-    );
-  }
+  decodeVersion(value, fieldName);
   return MIDGARD_NATIVE_TX_VERSION;
 };
 

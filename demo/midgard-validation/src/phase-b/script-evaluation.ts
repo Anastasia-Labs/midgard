@@ -91,7 +91,12 @@ export const runLocalScriptEvaluation = (
       purposeIndex: execution.pointer.index,
     });
     for (const execution of discovered.executions) {
-      if (execution.resolved.version !== "NativeCardano") {
+      if (
+        execution.resolved.version !== "NativeCardano" ||
+        // Phase A already verified every inline NativeCardano witness against
+        // the exact same validity bounds and witness key hashes.
+        execution.resolved.source.origin === "inline"
+      ) {
         continue;
       }
       const nativeScript = execution.resolved.source.nativeScript!;

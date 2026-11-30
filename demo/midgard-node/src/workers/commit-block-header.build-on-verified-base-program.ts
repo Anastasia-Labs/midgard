@@ -15,7 +15,6 @@ import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
-import { assertFollowerWrite } from "../services/follower-write-gate.js";
 import {
   commitEventHorizon,
   HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
@@ -123,7 +122,6 @@ export const buildOnVerifiedCommitBaseProgram = (
           )
         : Effect.succeed(acquiredCommitLucid),
     );
-    yield* assertFollowerWrite(workerInput.history);
     if (notifyParent !== undefined)
       yield* notifyParent(COMMIT_PLANNING_STARTED_NOTICE);
     const workerStartedAtMs = Date.now();
@@ -704,12 +702,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       yield* recordSuccessfulBuildCalibration(output);
       return output;
     } else {
-      yield* Effect.logInfo(
-        "🔹 Previous submitted block is now confirmed, deserializing...",
-      );
-      const latestBlock = yield* deserializeStateQueueUTxO(
-        availableConfirmedBlock,
-      );
+      const latestBlock = latestBlockForSchedulerPlanning!;
 
       if (Option.isNone(optEndTime)) {
         // No transaction requests found (neither in `ProcessedMempoolDB`, nor

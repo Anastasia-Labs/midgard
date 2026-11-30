@@ -19,21 +19,18 @@ pub(super) fn path_nibbles(key: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-pub(super) fn packed_nibbles(nibbles: &[u8]) -> Result<Vec<u8>, String> {
-    if nibbles.iter().any(|nibble| *nibble > 0x0f) || nibbles.len() % 2 != 0 {
-        return Err("Architecture F leaf tail is not canonical nibbles".to_owned());
-    }
-    Ok(nibbles
+pub(super) fn packed_nibbles(nibbles: &[u8]) -> Vec<u8> {
+    nibbles
         .chunks_exact(2)
         .map(|pair| (pair[0] << 4) | pair[1])
-        .collect())
+        .collect()
 }
 
 pub(super) fn leaf_hash(prefix: &[u8], value: &[u8]) -> Result<Hash, String> {
     let (head, tail) = if prefix.len() % 2 == 1 {
-        (vec![0x10, prefix[0]], packed_nibbles(&prefix[1..])?)
+        (vec![0x10, prefix[0]], packed_nibbles(&prefix[1..]))
     } else {
-        (vec![0xff], packed_nibbles(prefix)?)
+        (vec![0xff], packed_nibbles(prefix))
     };
     let value_hash = digest(&[value]);
     Ok(digest(&[&head, &tail, &value_hash]))

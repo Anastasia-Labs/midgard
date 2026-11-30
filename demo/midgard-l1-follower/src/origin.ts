@@ -255,15 +255,16 @@ export const protocolInitStatus = async (
   tip: Point,
 ): Promise<ProtocolInitStatus> => {
   try {
+    let cursor: Awaited<ReturnType<typeof store.cursor>> | undefined;
     if (config.recordedOrigin !== undefined) {
-      const started = await store.cursor();
+      cursor = await store.cursor();
       const hold =
-        started === null ? null : recordedOriginHold(started.origin, config);
+        cursor === null ? null : recordedOriginHold(cursor.origin, config);
       if (hold !== null) return hold;
     }
     const spend = await store.protocolInit(config.hubOracleOneShot);
     if (spend !== null) return { kind: "seen", ...spend };
-    const cursor = await store.cursor();
+    if (cursor === undefined) cursor = await store.cursor();
     if (cursor === null)
       return { kind: "pending", detail: "the store is not initialized" };
     if (cursor.point.slot !== tip.slot || !cursor.point.hash.equals(tip.hash))

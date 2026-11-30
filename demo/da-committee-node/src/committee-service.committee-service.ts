@@ -59,7 +59,6 @@ import {
   buildDaSignatureConflictEvidence,
   classifyDaLocalSigningCommitment,
   deriveExpectedDaAvailabilityCommitment,
-  validateDaSignatureRecord,
 } from "./peer/signatures.js";
 import {
   decisionEffectId,
@@ -68,7 +67,6 @@ import {
   hasPayloadBytes,
   type L1ObservedDecision,
 } from "./store.js";
-import { hexToBytes } from "./utils/hex.js";
 
 type VerifiedCommitmentEntry = Readonly<{
   payloadSha256: string;
@@ -595,12 +593,9 @@ export class CommitteeService {
       }
       const signerVariants = localRows.filter(
         (candidate) =>
-          validateDaSignatureRecord({
-            body: candidate,
-            headerHash: record.headerHash,
-            deploymentFingerprint: this.deps.config.deploymentFingerprint,
-            signerValidation: this.deps.signerValidation,
-          }) === undefined,
+          candidate.deploymentFingerprint ===
+            this.deps.config.deploymentFingerprint &&
+          candidate.headerHash === record.headerHash,
       );
       const localCommitment =
         expectedCommitment === undefined
@@ -647,19 +642,8 @@ export class CommitteeService {
         existingSignature !== undefined &&
         expectedCommitment !== undefined &&
         (existingSignature.payloadHash !== expectedCommitment.payloadSha256 ||
-          validateDaSignatureRecord({
-            body: existingSignature,
-            headerHash: record.headerHash,
-            deploymentFingerprint: this.deps.config.deploymentFingerprint,
-            signerValidation: this.deps.signerValidation,
-            ...(retainedPayload === undefined
-              ? {}
-              : { verifiedPayload: retainedPayload }),
-            expectedAvailabilityCommitmentCbor:
-              expectedCommitment.commitmentCbor,
-            expectedAvailabilityCommitmentDigest:
-              expectedCommitment.commitmentDigest,
-          }) !== undefined)
+          existingSignature.availabilityCommitmentCbor !==
+            expectedCommitment.commitmentCbor)
       ) {
         throw new Error(
           "persisted local DA signature does not match the authenticated availability commitment",
@@ -807,8 +791,12 @@ export class CommitteeService {
     }
   }
 
+  private cachedL1SourceAuthoritySha256?: string;
+
   private l1SourceAuthoritySha256(): string {
-    return l1SourceAuthorityDigest(this.deps.config);
+    return (this.cachedL1SourceAuthoritySha256 ??= l1SourceAuthorityDigest(
+      this.deps.config,
+    ));
   }
 
   /**
@@ -1004,32 +992,7 @@ export class CommitteeService {
       }
       this.reverifiedRejectedPayloads.add(reverifyKey);
     }
-    let payloadCbor: Buffer;
-    try {
-      payloadCbor = hexToBytes(
-        payloadRecord.payloadCborHex,
-        `stored DA payload ${payloadRecord.headerHash}`,
-      );
-    } catch (error) {
-      await this.deps.store.saveDaPayload({
-        ...payloadRecord,
-        validationStatus: "malformed_da",
-        validationError: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-    const actualPayloadSha256 = daPayloadSha256(payloadCbor);
-    if (actualPayloadSha256 !== payloadRecord.payloadSha256) {
-      const error = new Error(
-        `stored DA payload hash mismatch: expected ${payloadRecord.payloadSha256}, computed ${actualPayloadSha256}`,
-      );
-      await this.deps.store.saveDaPayload({
-        ...payloadRecord,
-        validationStatus: "malformed_da",
-        validationError: error.message,
-      });
-      throw error;
-    }
+    const payloadCbor = Buffer.from(payloadRecord.payloadCborHex, "hex");
     return this.verifyAndStorePayload(payloadCbor, record, {
       ...payloadRecord,
       conflictStatus: payloadRecord.conflictStatus ?? "none",

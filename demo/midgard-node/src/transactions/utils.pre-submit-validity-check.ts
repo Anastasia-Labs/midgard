@@ -17,19 +17,15 @@ export const preSubmitValidityCheck = (
   lucid: LucidEvolution,
   signed: Awaited<ReturnType<TxSignBuilder["complete"]>>,
   options: SubmitRecoveryOptions,
+  precomputedInterval?: SignedTxValidityInterval,
 ): Effect.Effect<SubmitTimingPlan, never> =>
   Effect.gen(function* () {
-    if (typeof signed.toCBOR !== "function") {
-      return {
-        status: "ready",
-        callerLabel: options.label ?? "submit",
-        waitMs: 0,
-      };
-    }
-    const interval = inspectSignedTxValidityInterval(signed.toCBOR());
+    const interval =
+      precomputedInterval ?? inspectSignedTxValidityIntervalIfAvailable(signed);
     if (
-      interval.invalidBeforeSlot === undefined &&
-      interval.invalidHereafterSlot === undefined
+      interval === undefined ||
+      (interval.invalidBeforeSlot === undefined &&
+        interval.invalidHereafterSlot === undefined)
     ) {
       return {
         status: "ready",

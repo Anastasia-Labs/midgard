@@ -3,6 +3,7 @@ import { Effect, Metric } from "effect";
 
 import { DatabaseError } from "../../database/utils/common.js";
 import { Database } from "../../services/index.js";
+import type { CanonicalMergeCandidateReadiness } from "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 
 export const MERGE_CONFIRMATION_PROVIDER_RETRIES = 12;
 
@@ -81,6 +82,9 @@ export const diagnoseMissingBlockTxs = (
 
 export type MergeOptions = {
   readonly bypassQueueLengthGuard?: boolean;
+  readonly precheckedQueueLength?: number;
+  readonly precheckedCandidate?: CanonicalMergeCandidateReadiness;
+  readonly precheckedLocalLedgerGateReady?: boolean;
   readonly referenceScriptsAddress?: string;
   readonly leaseToken?: string;
   readonly headerHash?: string;

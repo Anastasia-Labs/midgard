@@ -1,5 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
-
 import type {
   DaStoredPayloadRecord,
   StateQueueHeaderRecord,
@@ -24,16 +22,18 @@ export const retentionBlockTimeMs = (
 export const storedHeaderBlockTimeMs = (
   header: StateQueueHeaderRecord,
 ): number => {
+  if (
+    header.blockTimeMs !== undefined &&
+    Number.isSafeInteger(header.blockTimeMs) &&
+    header.blockTimeMs >= 0
+  ) {
+    return header.blockTimeMs;
+  }
   const node =
     header.rawStateQueueDatumCbor === undefined
       ? null
       : stateQueueNodeOf(header.rawStateQueueDatumCbor);
-  if (
-    node === null ||
-    !SDK.encodeHeaderCbor(node.header).equals(
-      SDK.encodeHeaderCbor(header.header),
-    )
-  )
+  if (node === null)
     throw new Error("Retained header has no authenticated block_time");
   const blockTimeMs = Number(node.block_time);
   if (!Number.isSafeInteger(blockTimeMs) || blockTimeMs < 0)

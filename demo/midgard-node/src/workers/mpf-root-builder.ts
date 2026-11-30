@@ -72,25 +72,21 @@ parentPort.on("message", (request: MpfRootBuilderRequest) => {
           value: valueArena.subarray(valueOffset, valueOffset + valueLength),
         };
       });
-      const canonical = yield* mpf.canonicalizeKeyValuePhasEntries(
-        entries.map(({ key }) => key),
-        entries.map(({ value }) => value),
-      );
       const phasRoot =
-        canonical.length === 0
+        entries.length === 0
           ? SDK.EMPTY_MERKLE_TREE_ROOT
           : Buffer.from(
               (yield* Effect.tryPromise({
-                try: () => forestry.Trie.fromList(canonical),
+                try: () => forestry.Trie.fromList(entries),
                 catch: (cause) => mpf.MpfError.phasRoot(cause),
               })).hash,
             ).toString("hex");
       const rootHex = yield* SDK.commitCountedRootProgram({
         domain: request.domain,
         phasRoot,
-        count: BigInt(canonical.length),
+        count: BigInt(entries.length),
       });
-      return { rootHex, phasRoot, count: BigInt(canonical.length) };
+      return { rootHex, phasRoot, count: BigInt(entries.length) };
     }),
   ).then(
     (result) =>

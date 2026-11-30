@@ -53,16 +53,6 @@ export const encodeMidgardNativeTxCanonical = (
   ]);
 };
 
-const encodeMidgardNativeTxCanonicalEnvelope = (
-  tx: MidgardNativeTxCanonical,
-): Buffer =>
-  encodeCbor([
-    requireNativeTxVersion(tx.version, "transaction.version"),
-    encodeNativeTxBodyCanonicalValue(tx.body),
-    encodeNativeTxWitnessSetCanonicalValue(tx.version, tx.witnessSet),
-    encodeValidityCode(tx.validity),
-  ]);
-
 /**
  * Decodes the exact outer native-V1 transaction envelope for fraud evidence.
  *
@@ -79,7 +69,7 @@ export const decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence = (
   const decoded = decodeSingleCbor(bytes);
   const value = asFixedArray(decoded, 4, "transaction");
   const version = requireNativeTxVersion(value[0], "transaction[0]");
-  const tx: MidgardNativeTxCanonical = {
+  return {
     version,
     body: decodeNativeTxBodyCanonicalValue(value[1], "transaction[1]"),
     witnessSet: decodeNativeTxWitnessSetCanonicalValue(
@@ -89,13 +79,6 @@ export const decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence = (
     ),
     validity: decodeValidityCode(value[3], "transaction[3]"),
   };
-  if (!encodeMidgardNativeTxCanonicalEnvelope(tx).equals(bytes)) {
-    throw new MidgardTxCodecError(
-      MidgardTxCodecErrorCodes.CborDecode,
-      "fault-evidence transaction envelope is not canonical CBOR",
-    );
-  }
-  return tx;
 };
 
 export const decodeMidgardNativeTxCanonical = (

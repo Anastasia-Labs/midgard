@@ -64,6 +64,8 @@ export class CborError extends Error {
 }
 
 const MAX_DEPTH = 1024;
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true });
 
 const head = (major: number, value: number | bigint, out: number[]): void => {
   const n = BigInt(value);
@@ -93,7 +95,7 @@ const encodeInto = (value: CborInput, out: number[], depth: number): void => {
     if (n >= 0n) head(0, n, out);
     else head(1, -1n - n, out);
   } else if (typeof value === "string") {
-    const bytes = new TextEncoder().encode(value);
+    const bytes = UTF8_ENCODER.encode(value);
     head(3, bytes.length, out);
     for (const byte of bytes) out.push(byte);
   } else if (value instanceof Uint8Array) {
@@ -275,9 +277,7 @@ export class CborReader {
         // A copy: a decoded value never pins the frame it came from.
         return this.#chunks(2, this.#length(argument)).slice();
       case 3:
-        return new TextDecoder("utf-8", { fatal: true }).decode(
-          this.#chunks(3, this.#length(argument)),
-        );
+        return UTF8_DECODER.decode(this.#chunks(3, this.#length(argument)));
       case 4: {
         const items: CborValue[] = [];
         const length = this.#length(argument);
@@ -306,10 +306,91 @@ export class CborReader {
     }
   }
 
+  #skip(depth = 0): void {
+    if (depth > MAX_DEPTH) throw new CborError("CBOR item nests too deeply");
+    const initial = this.#byte();
+    const major = initial >> 5;
+    const info = initial & 0x1f;
+    if (major === 7) {
+      if (info < 24) {
+        if (
+          info === 20 ||
+          info === 21 ||
+          info === 22 ||
+          info === 23 ||
+          info < 20
+        )
+          return;
+      } else if (info === 24) {
+        this.#byte();
+        return;
+      } else if (info === 25) {
+        this.#view(2);
+        return;
+      } else if (info === 26) {
+        this.#view(4);
+        return;
+      } else if (info === 27) {
+        this.#view(8);
+        return;
+      }
+      throw new CborError("CBOR simple value is unsupported");
+    }
+    const argument = this.#argument(info);
+    switch (major) {
+      case 0:
+      case 1:
+        if (argument === null)
+          throw new CborError("integer cannot be indefinite");
+        return;
+      case 2:
+      case 3: {
+        const length = this.#length(argument);
+        if (length !== null) {
+          this.#offset += length;
+          return;
+        }
+        while (!this.#isBreak()) {
+          const chunkInitial = this.#byte();
+          if (chunkInitial >> 5 !== major)
+            throw new CborError("indefinite string has a foreign chunk");
+          const chunkLength = this.#length(this.#argument(chunkInitial & 0x1f));
+          if (chunkLength === null)
+            throw new CborError("indefinite string chunk is itself indefinite");
+          this.#offset += chunkLength;
+        }
+        return;
+      }
+      case 4: {
+        const length = this.#length(argument);
+        if (length === null) while (!this.#isBreak()) this.#skip(depth + 1);
+        else for (let i = 0; i < length; i++) this.#skip(depth + 1);
+        return;
+      }
+      case 5: {
+        const length = this.#length(argument);
+        if (length === null)
+          while (!this.#isBreak()) {
+            this.#skip(depth + 1);
+            this.#skip(depth + 1);
+          }
+        else
+          for (let i = 0; i < length; i++) {
+            this.#skip(depth + 1);
+            this.#skip(depth + 1);
+          }
+        return;
+      }
+      default:
+        if (argument === null) throw new CborError("tag cannot be indefinite");
+        this.#skip(depth + 1);
+    }
+  }
+
   /** Skips the next item and returns its exact bytes. */
   readRaw(): Uint8Array {
     const start = this.#offset;
-    this.read();
+    this.#skip();
     return this.bytes.subarray(start, this.#offset);
   }
 

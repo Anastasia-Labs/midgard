@@ -33,16 +33,12 @@ import {
 } from "./event-roots.js";
 import {
   assertLiveTailCommitBase,
-  assertPendingJournalCompleteness,
   buildPendingJournalMetadata,
   resolveLiveTailCommitBase,
   resolvePendingJournalLedgerState,
   revalidateStateQueueLease,
 } from "./pending-journal.js";
-import {
-  assertCommitInputsWithinBlockEndTime,
-  assertPreSubmitDaPayloadSize,
-} from "./submission.assert-pre-submit-da-payload-size.js";
+import { assertPreSubmitDaPayloadSize } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
 import {
   assertCommitUserEventSourceCompleteness,
@@ -177,24 +173,6 @@ export const submitDepositOnlyCommit = ({
       computedTxRoot: txRoot,
       emptyRoot,
     });
-    yield* assertPendingJournalCompleteness({
-      txRoot: roots.txRoot,
-      emptyTxRoot: emptyRoot,
-      txMemberCount: 0,
-      depositsRoot,
-      depositMemberCount: includedDepositEventIds.length,
-      forcedTransactionsRoot,
-      forcedTransactionMemberCount: includedForcedTransactionEventIds.length,
-      withdrawalsRoot,
-      withdrawalMemberCount: includedWithdrawalEventIds.length,
-      transitionTraceRoot,
-      transitionTraceMemberCount: transitionTraceMembers.length,
-      eventToStepRoot,
-      eventToStepMemberCount: eventToStepMembers.length,
-      validationTracesRoot,
-      validationTraceMemberCount: validationTraceMembers.length,
-      expectedValidationTraceCount: validationTraceCount,
-    });
     const transitionCommitments = yield* makeEventCommitments(
       {
         withdrawalsRoot,
@@ -269,12 +247,6 @@ export const submitDepositOnlyCommit = ({
                   validationTraceMembers,
                 });
                 yield* afterDaFrameAccepted ?? Effect.void;
-                yield* assertCommitInputsWithinBlockEndTime({
-                  blockEndTimeMs,
-                  includedDepositEntries,
-                  includedForcedTransactionEntries,
-                  includedWithdrawalEntries,
-                });
                 const metadata = yield* buildPendingJournalMetadata({
                   latestBlock: commitBaseTail,
                   workerInput,

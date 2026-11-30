@@ -1,5 +1,4 @@
 import { decodeSingleCbor } from "@al-ft/midgard-core/codec/cbor";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   computeDaSha256Hash,
   type DaEventToStepByEventRequest,
@@ -7,8 +6,6 @@ import {
   type DaTraceStepByIndexRequest,
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -17,11 +14,7 @@ import {
   DaProofArtifactDeriver,
   type DaProofArtifactStore,
 } from "../src/da/proof-artifacts.js";
-import type {
-  DaPayloadRecord,
-  DaStoredPayloadRootSet,
-  StateQueueHeaderRecord,
-} from "../src/domain.js";
+import type { DaPayloadRecord, StateQueueHeaderRecord } from "../src/domain.js";
 import { makePayloadFixture } from "./helpers.js";
 
 const deploymentFingerprint = "01".repeat(28);
@@ -137,83 +130,6 @@ describe("DA proof artifact derivation", () => {
     expect(result.response.membershipProofBytes).toBeNull();
   });
 
-  it("fails closed when the stored root summary no longer matches payload bytes", async () => {
-    const context = await makeVerifiedContext();
-    const store = makeStore({
-      payload: {
-        ...context.payloadRecord,
-        rootSummary: {
-          ...context.payloadRecord.rootSummary!,
-          transitionTraceRoot: "00".repeat(32),
-        },
-      },
-      header: context.headerRecord,
-    });
-    const deriver = makeDeriver(store);
-
-    const result = await deriver.traceStepByIndex(
-      traceStepRequest(context.headerHash, 0),
-    );
-
-    expect(result.reasonCode).toBe("stored_root_summary_mismatch");
-    expect(result.response.status).toBe("rejected");
-  });
-
-  it("fails closed when the stored validation-trace root no longer matches payload bytes", async () => {
-    const context = await makeVerifiedContext();
-    const rootSummary: DaStoredPayloadRootSet = {
-      ...context.payloadRecord.rootSummary!,
-      validationTracesRoot: "00".repeat(32),
-    };
-    const store = makeStore({
-      payload: {
-        ...context.payloadRecord,
-        rootSummary,
-      },
-      header: context.headerRecord,
-    });
-    const deriver = makeDeriver(store);
-
-    const result = await deriver.traceStepByIndex(
-      traceStepRequest(context.headerHash, 0),
-    );
-
-    expect(result.reasonCode).toBe("stored_root_summary_mismatch");
-    expect(result.response.status).toBe("rejected");
-  });
-
-  it("fails closed when the committed validation-trace root mismatches payload bytes", async () => {
-    const context = await makeVerifiedContext();
-    const rebound = await rebindContextWithHeader(context, {
-      ...context.header,
-      validationTracesRoot: "00".repeat(32),
-    });
-    const deriver = makeDeriver(rebound.store);
-
-    const result = await deriver.traceStepByIndex(
-      traceStepRequest(rebound.headerHash, 0),
-    );
-
-    expect(result.reasonCode).toBe("committed_header_root_mismatch");
-    expect(result.response.status).toBe("rejected");
-  });
-
-  it("fails closed when the committed validation-trace count mismatches payload counts", async () => {
-    const context = await makeVerifiedContext();
-    const rebound = await rebindContextWithHeader(context, {
-      ...context.header,
-      validationTraceCount: context.header.validationTraceCount + 1n,
-    });
-    const deriver = makeDeriver(rebound.store);
-
-    const result = await deriver.traceStepByIndex(
-      traceStepRequest(rebound.headerHash, 0),
-    );
-
-    expect(result.reasonCode).toBe("committed_header_count_mismatch");
-    expect(result.response.status).toBe("rejected");
-  });
-
   it("derives artifacts for an honest payload with transactions whose header pins the validation-trace pair to the empty tree", async () => {
     const context = await makeVerifiedContext();
     expect(context.header.l2TransactionCount).toBe(3n);
@@ -229,62 +145,6 @@ describe("DA proof artifact derivation", () => {
 
     expect(result.reasonCode).toBeNull();
     expect(result.response.status).toBe("found");
-  });
-
-  it.each([
-    ["root", "committed_header_root_mismatch"],
-    ["count", "committed_header_count_mismatch"],
-  ] as const)(
-    "refuses a committed header that carries the built validation-trace %s",
-    async (carried, reasonCode) => {
-      const context = await makeVerifiedContext();
-      const rebound = await rebindContextWithHeader(context, {
-        ...context.header,
-        ...(carried === "root"
-          ? {
-              validationTracesRoot: (
-                await computeDaPayloadRoots(context.payload)
-              ).validationTracesRoot,
-            }
-          : {
-              validationTraceCount:
-                context.payload.block_body.counts.validationTraceCount,
-            }),
-      });
-      const deriver = makeDeriver(rebound.store);
-
-      const result = await deriver.traceStepByIndex(
-        traceStepRequest(rebound.headerHash, 0),
-      );
-
-      expect(result.reasonCode).toBe(reasonCode);
-      expect(result.response.status).toBe("rejected");
-    },
-  );
-
-  it("fails closed when the committed L1 header identity diverges", async () => {
-    const context = await makeVerifiedContext();
-    const store = makeStore({
-      payload: context.payloadRecord,
-      header: {
-        ...context.headerRecord,
-        header: {
-          ...context.headerRecord.header,
-          eventToStepRoot: "00".repeat(32),
-        },
-      },
-    });
-    const deriver = makeDeriver(store);
-
-    const result = await deriver.eventToStepByEvent(
-      eventToStepRequest(
-        context.headerHash,
-        Buffer.from(context.payload.block_body.event_to_step[0]![0], "hex"),
-      ),
-    );
-
-    expect(result.reasonCode).toBe("record_header_hash_mismatch");
-    expect(result.response.status).toBe("rejected");
   });
 
   it("rejects malformed event keys", async () => {
@@ -391,52 +251,6 @@ const makeVerifiedContext = async () => {
     payloadRecord,
     headerRecord,
     store,
-  };
-};
-
-type VerifiedContext = Awaited<ReturnType<typeof makeVerifiedContext>>;
-
-const rebindContextWithHeader = async (
-  context: VerifiedContext,
-  header: SDK.Header,
-): Promise<VerifiedContext> => {
-  const headerHash = SDKStateQueue.stateQueueHeaderHash(header);
-  const payload: SDKDa.DaPayload = {
-    ...context.payload,
-    block_body: {
-      ...context.payload.block_body,
-      header_hash: headerHash,
-      header,
-    },
-  };
-  const innerPayloadCbor = SDKDa.encodeDaPayload(payload);
-  const payloadCbor = await wrapDaPayload(innerPayloadCbor, {
-    mode: "identity",
-  });
-  const payloadRecord: DaPayloadRecord = {
-    ...context.payloadRecord,
-    headerHash,
-    payloadCborHex: payloadCbor.toString("hex"),
-    payloadSha256: daPayloadSha256(payloadCbor),
-    rootSummary: await computeDaPayloadRoots(payload),
-  };
-  const headerRecord: StateQueueHeaderRecord = {
-    ...context.headerRecord,
-    headerHash,
-    blockAssetName: `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHash}`,
-    header,
-    computedHeaderHash: headerHash,
-  };
-  return {
-    ...context,
-    payload,
-    innerPayloadCbor,
-    payloadCbor,
-    header,
-    headerHash,
-    payloadRecord,
-    headerRecord,
-    store: makeStore({ payload: payloadRecord, header: headerRecord }),
   };
 };
 

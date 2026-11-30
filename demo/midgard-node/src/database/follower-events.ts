@@ -249,68 +249,26 @@ export const ingestKind = (
     return { inserted, locationsMoved, retiredUnseen, refused };
   });
 
-const sameProjectedDepositEntry = (
-  expected: MempoolLedgerDB.DepositEntry,
-  actual: MempoolLedgerDB.EntryWithTimeStamp,
-): boolean =>
-  expected[MempoolLedgerDB.Columns.TX_ID].equals(
-    actual[MempoolLedgerDB.Columns.TX_ID],
-  ) &&
-  expected[MempoolLedgerDB.Columns.OUTREF].equals(
-    actual[MempoolLedgerDB.Columns.OUTREF],
-  ) &&
-  expected[MempoolLedgerDB.Columns.OUTPUT].equals(
-    actual[MempoolLedgerDB.Columns.OUTPUT],
-  ) &&
-  expected[MempoolLedgerDB.Columns.ADDRESS] ===
-    actual[MempoolLedgerDB.Columns.ADDRESS] &&
-  actual[MempoolLedgerDB.Columns.SOURCE_EVENT_ID] !== null &&
-  expected[MempoolLedgerDB.Columns.SOURCE_EVENT_ID].equals(
-    actual[MempoolLedgerDB.Columns.SOURCE_EVENT_ID],
-  );
-
 /** Projected deposits keep their mempool rows; a missing one is restored. */
 const reconcileAlreadyProjectedDeposits = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const projectedEntries =
+  const missingDeposits =
     yield* sql<Deposits.Entry>`SELECT d.* FROM ${sql(Deposits.tableName)} d
+    LEFT JOIN ${sql(MempoolLedgerDB.tableName)} m
+      ON m.${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)} = d.${sql(Deposits.Columns.ID)}
     WHERE d.${sql(Deposits.Columns.STATUS)} = ${Deposits.Status.Projected}
       AND ${canonicalAdmission(sql, "d", "deposit")}
+      AND m.${sql(MempoolLedgerDB.Columns.OUTREF)} IS NULL
     ORDER BY d.${sql(Deposits.Columns.INCLUSION_TIME)} ASC, d.${sql(Deposits.Columns.ID)} ASC`;
-  if (projectedEntries.length === 0)
+  if (missingDeposits.length === 0)
     return [] as readonly MempoolLedgerDB.DepositEntry[];
-  const mempoolEntries = yield* Effect.forEach(
-    projectedEntries,
+  const missing = yield* Effect.forEach(
+    missingDeposits,
     Deposits.toMempoolLedgerEntry,
   );
-  const existing = yield* MempoolLedgerDB.retrieveBySourceEventIds(
-    projectedEntries.map((entry) => entry[Deposits.Columns.ID]),
-  );
-  const existingBySource = new Map(
-    existing.flatMap((entry) => {
-      const source = entry[MempoolLedgerDB.Columns.SOURCE_EVENT_ID];
-      return source === null ? [] : [[source.toString("hex"), entry] as const];
-    }),
-  );
-  const missing: MempoolLedgerDB.DepositEntry[] = [];
-  for (const entry of mempoolEntries) {
-    const source =
-      entry[MempoolLedgerDB.Columns.SOURCE_EVENT_ID].toString("hex");
-    const current = existingBySource.get(source);
-    if (current === undefined) {
-      missing.push(entry);
-      continue;
-    }
-    if (!sameProjectedDepositEntry(entry, current))
-      return yield* fail(
-        MempoolLedgerDB.tableName,
-        "Projected deposit reconciliation found an existing mempool_ledger row with mismatched payload",
-        `source_event_id=${source}`,
-      );
-  }
   yield* MempoolLedgerDB.insertDepositEntriesStrict(missing);
   const headerAssigned = new Set(
-    projectedEntries
+    missingDeposits
       .filter((entry) => entry[Deposits.Columns.PROJECTED_HEADER_HASH] !== null)
       .map((entry) => entry[Deposits.Columns.ID].toString("hex")),
   );
@@ -405,18 +363,6 @@ export const reconcileFollowerEvents = (
       events.filter((event) => event.kind === "withdrawal"),
       read,
     );
-    // Every row is either backed by its canonical admission or an orphan the
-    // recovery removes; an unassociated row is never eligible.
-    for (const kind of ["deposit", "withdrawal"] as const) {
-      const unassociated = yield* sql<{ event_id: Buffer }>`SELECT event_id
-        FROM ${sql(EVENT_TABLE[kind])} WHERE l1_event_key IS NULL LIMIT 1`;
-      if (unassociated.length !== 0)
-        return yield* fail(
-          EVENT_TABLE[kind],
-          "Local event eligibility is not backed by this canonical history",
-          unassociated[0]!.event_id.toString("hex"),
-        );
-    }
     const orphans = yield* countOrphansAwaitingRecovery(input.dead);
     const spendableRestored = [
       ...(yield* reconcileAlreadyProjectedDeposits).map(

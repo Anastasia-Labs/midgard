@@ -12,6 +12,7 @@ import {
   type MidgardConsensusProfile,
 } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
+import { canonicalOutputCborsOf } from "@al-ft/midgard-validation/ledger-tx/codec";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
 import {
   type PhaseAValidatedTx,
@@ -255,11 +256,29 @@ export const checkSubmittedTransactionWithCandidate = (
         log: [decoded.error, decoded.detail],
       },
     };
-  // The consensus check runs on the decode the envelope was built from; its
-  // `…Cbor` wrapper would decode the same bytes a second time.
+  // The consensus check runs on the decode the envelope was built from,
+  // reusing already-decoded ledger fields so field preimages, outputs, and
+  // script witnesses are not decoded a second time.
+  const { ledgerTx, txCbor } = decoded.submittedTx;
+  const outputCbors = canonicalOutputCborsOf(ledgerTx);
   const proofViolation = validateMidgardConsensusTx(
     decoded.nativeTx,
     validation.byteLength,
+    outputCbors === undefined
+      ? undefined
+      : {
+          spendInputCount: ledgerTx.spendInputs.length,
+          referenceInputCount: ledgerTx.referenceInputs.length,
+          outputs: ledgerTx.outputs.map((output, index) => ({
+            byteLength: outputCbors[index]!.length,
+            value: output.value,
+          })),
+          addressWitnessCount: ledgerTx.vkeyWitnesses.length,
+          requiredSignerCount: ledgerTx.requiredSignerHashes.length,
+          requiredObserverCount: ledgerTx.requiredObserverHashes.length,
+          redeemerCount: ledgerTx.redeemers.length,
+          scriptsValidated: true,
+        },
   );
   if (proofViolation !== null)
     return {
@@ -276,7 +295,6 @@ export const checkSubmittedTransactionWithCandidate = (
     };
   const outcome = statelessRefusal(decoded, rules, nowMs);
   if (outcome.refusal !== undefined) return { check: outcome.refusal };
-  const { ledgerTx, txCbor } = decoded.submittedTx;
   const candidate = outcome.phaseACandidate;
   return {
     check: {

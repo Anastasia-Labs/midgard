@@ -14,7 +14,7 @@ import { MidgardUplcCapabilityError } from "../plutus-script-evaluator.capabilit
 import {
   evaluateStoredMidgardPlutusScript,
   evaluateStoredMidgardPlutusScriptAsync,
-  storedMidgardPlutusScriptPhase2Class,
+  evaluateStoredMidgardPlutusScriptWithClass,
 } from "../plutus-script-evaluator.js";
 import {
   encodeMidgardScriptContextCbor,
@@ -93,16 +93,22 @@ export const evaluateMidgardCekScript = (
   readonly execution: MidgardCekStructuralExecution | null;
 } => {
   if (mode === "verdict") {
-    const result = evaluateMidgardCekVerdict(run);
-    // A run with a verdict decoded, so its class is the cached record's.
-    return {
-      result,
-      ...(result.kind === "indeterminate"
-        ? {}
-        : { phase2Class: storedMidgardPlutusScriptPhase2Class(run) }),
-      graph: null,
-      execution: null,
-    };
+    try {
+      const { result, phase2Class } =
+        evaluateStoredMidgardPlutusScriptWithClass(run);
+      return {
+        result,
+        phase2Class,
+        graph: null,
+        execution: null,
+      };
+    } catch (cause) {
+      return {
+        result: indeterminate(cause),
+        graph: null,
+        execution: null,
+      };
+    }
   }
   let graph: MidgardCekExecutionGraph | null = null;
   try {

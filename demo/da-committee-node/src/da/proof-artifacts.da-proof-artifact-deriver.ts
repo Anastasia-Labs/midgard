@@ -12,44 +12,44 @@ import {
   normalizeDaDeploymentFingerprintHex,
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
+import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import type { DaPayloadRecord, StateQueueHeaderRecord } from "../domain.js";
-import { hexToBytes, normalizeHex } from "../utils/hex.js";
+import type { DaPayloadRecord } from "../domain.js";
+import { hexToBytes } from "../utils/hex.js";
+import { type DaPayloadRootSet } from "./payload.js";
 import {
-  computeDaPayloadRoots,
-  type DaPayloadRootSet,
-  daPayloadSha256,
-  decodeDaPayloadStrict,
-  headerCommittedCounts,
-  headerCommittedRoots,
-} from "./payload.js";
-import {
+  buildCountedRoot,
   type DaProofArtifactDerivation,
   type DaProofArtifactDeriverOptions,
   type DaProofArtifactReasonCode,
   type DaProofArtifactStore,
   decodeCanonicalEventKey,
+  decodeData,
   encodeProofBundle,
-  eventKeyFingerprint,
-  type ProofRootSetInput,
+  rawEntries,
   rejectedProofBundleResponse,
-  type VerifiedPayloadResolution,
 } from "./proof-artifacts.da-proof-artifact-reason-code.js";
 import {
   buildEventToStepMembershipProof,
   buildEventToStepNonMembershipProof,
-  countMismatches,
   encodeData,
-  headerCborHex,
-  headerCounts,
-  headerRoots,
   membershipProof,
-  normalizeRootSet,
-  reconstructTraceProofs,
-  rootMismatches,
 } from "./proof-artifacts.reconstruct-trace-proofs.js";
+
+type ResolvedVerifiedPayload =
+  | { readonly kind: "missing" }
+  | {
+      readonly kind: "rejected";
+      readonly reasonCode: DaProofArtifactReasonCode;
+    }
+  | {
+      readonly kind: "found";
+      readonly headerHash: Buffer;
+      readonly payloadHash: Buffer;
+      readonly rootSummary: DaPayloadRootSet;
+      readonly payload: SDKDa.DaPayload;
+    };
 
 export class DaProofArtifactDeriver {
   private readonly deploymentFingerprint: string;
@@ -102,7 +102,12 @@ export class DaProofArtifactDeriver {
         ),
       };
     }
-    const proofBundleBytes = encodeProofBundle(resolution.reconstruction);
+    const proofBundleBytes = encodeProofBundle({
+      headerHash: resolution.headerHash,
+      payloadHash: resolution.payloadHash,
+      rootSummary: resolution.rootSummary,
+      countSummary: resolution.payload.block_body.counts,
+    });
     const proofBundleHash = computeDaSha256Hash(proofBundleBytes);
     if (proofBundleBytes.length > request.maxInlineBytes) {
       return {
@@ -161,20 +166,39 @@ export class DaProofArtifactDeriver {
         response: absentResponse("rejected"),
       };
     }
-    const entry = resolution.reconstruction.transitionTrace.get(
-      BigInt(request.stepIndex),
+    const targetStepIndex = BigInt(request.stepIndex);
+    const targetKeyHex = LucidData.to(
+      targetStepIndex as never,
+      LucidData.Integer() as never,
     );
-    if (entry === undefined) {
+    const rawEntry = resolution.payload.block_body.transition_trace.find(
+      ([keyHex]) => keyHex === targetKeyHex,
+    );
+    if (rawEntry === undefined) {
       return {
         reasonCode: "trace_step_not_found",
         response: absentResponse("not_found"),
       };
     }
     try {
-      const proof = await membershipProof(
-        resolution.reconstruction.rootData.transitionTrace,
-        entry,
+      const [keyHex, valueHex] = rawEntry;
+      const entry = {
+        key: targetStepIndex,
+        value: decodeData<SDK.TransitionStep>(
+          valueHex,
+          SDK.TransitionStepSchema,
+        ),
+        keyBytes: Buffer.from(keyHex, "hex"),
+        valueBytes: Buffer.from(valueHex, "hex"),
+      };
+      const transitionTraceRoot = await buildCountedRoot(
+        SDK.ROOT_DOMAINS.transitionTrace,
+        rawEntries(
+          "transition_trace",
+          resolution.payload.block_body.transition_trace,
+        ),
       );
+      const proof = await membershipProof(transitionTraceRoot, entry);
       return {
         reasonCode: null,
         response: {
@@ -234,20 +258,34 @@ export class DaProofArtifactDeriver {
         response: absentResponse("rejected"),
       };
     }
-    const entry = resolution.reconstruction.eventToStep.get(
-      eventKeyFingerprint(eventKey),
+    const eventKeyHex = request.eventKey.toString("hex");
+    const rawEntry = resolution.payload.block_body.event_to_step.find(
+      ([keyHex]) => keyHex === eventKeyHex,
     );
     try {
+      const eventToStepRoot = await buildCountedRoot(
+        SDK.ROOT_DOMAINS.eventToStep,
+        rawEntries(
+          "event_to_step",
+          resolution.payload.block_body.event_to_step,
+        ),
+      );
+      const entry =
+        rawEntry === undefined
+          ? undefined
+          : {
+              key: eventKey,
+              value: decodeData<SDK.EventToStepValue>(
+                rawEntry[1],
+                SDK.EventToStepValueSchema,
+              ),
+              keyBytes: Buffer.from(rawEntry[0], "hex"),
+              valueBytes: Buffer.from(rawEntry[1], "hex"),
+            };
       const proof =
         entry === undefined
-          ? await buildEventToStepNonMembershipProof(
-              resolution.reconstruction.rootData.eventToStep,
-              eventKey,
-            )
-          : await buildEventToStepMembershipProof(
-              resolution.reconstruction.rootData.eventToStep,
-              entry,
-            );
+          ? await buildEventToStepNonMembershipProof(eventToStepRoot, eventKey)
+          : await buildEventToStepMembershipProof(eventToStepRoot, entry);
       return {
         reasonCode: entry === undefined ? "event_to_step_not_found" : null,
         response: {
@@ -271,13 +309,13 @@ export class DaProofArtifactDeriver {
 
   private async resolveVerifiedPayload(
     headerHash: Buffer,
-  ): Promise<VerifiedPayloadResolution> {
+  ): Promise<ResolvedVerifiedPayload> {
     const headerHashHex = headerHash.toString("hex");
     const record = await this.store.getDaPayload(headerHashHex);
     if (record === undefined) {
       return { kind: "missing" };
     }
-    const recordCheck = this.validateRecordEnvelope(record, headerHashHex);
+    const recordCheck = this.validateRecordEnvelope(record);
     if (recordCheck !== null) {
       return { kind: "rejected", reasonCode: recordCheck };
     }
@@ -285,104 +323,42 @@ export class DaProofArtifactDeriver {
     if (committedHeader === undefined) {
       return { kind: "rejected", reasonCode: "committed_header_missing" };
     }
-    const headerCheck = this.validateCommittedHeader(
-      committedHeader,
-      headerHashHex,
-    );
-    if (headerCheck !== null) {
-      return { kind: "rejected", reasonCode: headerCheck };
-    }
-    let payloadBytes: Buffer;
-    try {
-      payloadBytes = hexToBytes(record.payloadCborHex, "stored payload CBOR");
-    } catch {
-      return { kind: "rejected", reasonCode: "stored_payload_bytes_malformed" };
-    }
-    if (payloadBytes.length === 0) {
-      return { kind: "rejected", reasonCode: "stored_payload_bytes_malformed" };
-    }
-    let storedHash: string;
-    try {
-      storedHash = normalizeHex(record.payloadSha256, {
-        fieldName: "stored payload sha256",
-        byteLength: 32,
-      });
-    } catch {
-      return { kind: "rejected", reasonCode: "stored_payload_hash_malformed" };
-    }
-    if (storedHash !== daPayloadSha256(payloadBytes)) {
-      return { kind: "rejected", reasonCode: "stored_payload_hash_mismatch" };
-    }
-    if (record.payloadSchemaVersion !== 1) {
-      return { kind: "rejected", reasonCode: "stored_payload_malformed" };
+    if (committedHeader.deploymentFingerprint !== this.deploymentFingerprint) {
+      return {
+        kind: "rejected",
+        reasonCode: "record_deployment_fingerprint_mismatch",
+      };
     }
     let payload: SDKDa.DaPayload;
     try {
+      const payloadBytes = hexToBytes(
+        record.payloadCborHex,
+        "stored payload CBOR",
+      );
+      if (payloadBytes.length === 0) {
+        return {
+          kind: "rejected",
+          reasonCode: "stored_payload_bytes_malformed",
+        };
+      }
       const unwrapped = await unwrapDaPayload(payloadBytes, {
         maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
       });
-      payload = decodeDaPayloadStrict(unwrapped.innerBytes);
+      payload = SDKDa.decodeDaPayload(unwrapped.innerBytes);
     } catch {
       return { kind: "rejected", reasonCode: "stored_payload_malformed" };
     }
-    if (
-      payload.block_body.header_hash !== headerHashHex ||
-      headerCborHex(payload.block_body.header) !==
-        headerCborHex(committedHeader.header)
-    ) {
-      return { kind: "rejected", reasonCode: "payload_header_hash_mismatch" };
-    }
-    let roots: DaPayloadRootSet;
-    try {
-      roots = await computeDaPayloadRoots(payload);
-    } catch {
-      return {
-        kind: "rejected",
-        reasonCode: "payload_root_derivation_failed",
-      };
-    }
-    if (
-      rootMismatches(record.rootSummary as ProofRootSetInput, roots).length > 0
-    ) {
-      return { kind: "rejected", reasonCode: "stored_root_summary_mismatch" };
-    }
-    if (
-      rootMismatches(
-        headerRoots(committedHeader.header),
-        headerCommittedRoots(roots),
-      ).length > 0
-    ) {
-      return { kind: "rejected", reasonCode: "committed_header_root_mismatch" };
-    }
-    if (
-      countMismatches(
-        headerCounts(committedHeader.header),
-        headerCommittedCounts(payload.block_body.counts),
-      ).length > 0
-    ) {
-      return {
-        kind: "rejected",
-        reasonCode: "committed_header_count_mismatch",
-      };
-    }
-    try {
-      return {
-        kind: "found",
-        reconstruction: await reconstructTraceProofs(payload, {
-          headerHash: Buffer.from(headerHashHex, "hex"),
-          payloadHash: Buffer.from(storedHash, "hex"),
-          rootSummary: roots,
-          countSummary: payload.block_body.counts,
-        }),
-      };
-    } catch {
-      return { kind: "rejected", reasonCode: "witness_construction_failed" };
-    }
+    return {
+      kind: "found",
+      headerHash: Buffer.from(headerHashHex, "hex"),
+      payloadHash: Buffer.from(record.payloadSha256, "hex"),
+      rootSummary: record.rootSummary as DaPayloadRootSet,
+      payload,
+    };
   }
 
   private validateRecordEnvelope(
     record: DaPayloadRecord,
-    headerHashHex: string,
   ): DaProofArtifactReasonCode | null {
     if (record.validationStatus !== "verified") {
       return "stored_payload_not_verified";
@@ -390,73 +366,8 @@ export class DaProofArtifactDeriver {
     if (record.rootSummary === undefined) {
       return "stored_root_summary_missing";
     }
-    try {
-      if (
-        normalizeDaDeploymentFingerprintHex(record.deploymentFingerprint) !==
-        this.deploymentFingerprint
-      ) {
-        return "record_deployment_fingerprint_mismatch";
-      }
-      if (
-        normalizeHex(record.headerHash, {
-          fieldName: "stored header hash",
-          byteLength: 28,
-        }) !== headerHashHex
-      ) {
-        return "record_header_hash_mismatch";
-      }
-    } catch {
-      return "record_header_hash_mismatch";
-    }
-    try {
-      normalizeRootSet(
-        record.rootSummary as ProofRootSetInput,
-        "stored root summary",
-      );
-    } catch {
-      return "stored_root_summary_malformed";
-    }
-    try {
-      normalizeHex(record.payloadSha256, {
-        fieldName: "stored payload sha256",
-        byteLength: 32,
-      });
-    } catch {
-      return "stored_payload_hash_malformed";
-    }
-    return null;
-  }
-
-  private validateCommittedHeader(
-    record: StateQueueHeaderRecord,
-    headerHashHex: string,
-  ): DaProofArtifactReasonCode | null {
-    try {
-      if (
-        normalizeDaDeploymentFingerprintHex(record.deploymentFingerprint) !==
-        this.deploymentFingerprint
-      ) {
-        return "record_deployment_fingerprint_mismatch";
-      }
-      if (
-        normalizeHex(record.headerHash, {
-          fieldName: "committed header hash",
-          byteLength: 28,
-        }) !== headerHashHex
-      ) {
-        return "record_header_hash_mismatch";
-      }
-      if (
-        normalizeHex(record.computedHeaderHash, {
-          fieldName: "computed header hash",
-          byteLength: 28,
-        }) !== headerHashHex ||
-        SDKStateQueue.stateQueueHeaderHash(record.header) !== headerHashHex
-      ) {
-        return "record_header_hash_mismatch";
-      }
-    } catch {
-      return "record_header_hash_mismatch";
+    if (record.deploymentFingerprint !== this.deploymentFingerprint) {
+      return "record_deployment_fingerprint_mismatch";
     }
     return null;
   }

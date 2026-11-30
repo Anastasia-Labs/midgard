@@ -133,6 +133,8 @@ const createJournal = (
     refresh();
     const existing = byDigest.get(decision.decisionDigest);
     if (existing !== undefined) return existing;
+    const expectedRevision = cachedRevision + 1;
+    let inserted = false;
     database.transaction((tx) => {
       if (tx.row(JOURNAL, decision.decisionDigest) !== undefined) return;
       if (tx.count(JOURNAL) >= MAX_RECORDS)
@@ -143,7 +145,24 @@ const createJournal = (
         state: decision.decision,
         body: decision,
       });
+      inserted = true;
     });
+    if (inserted) {
+      const head = database.head(JOURNAL);
+      if (
+        head.revision === expectedRevision &&
+        head.liveRows === byDigest.size + 1
+      ) {
+        const record: WatcherPersistedFaultDecisionRecord = Object.freeze({
+          schemaVersion: WATCHER_FAULT_DECISION_RECORD_SCHEMA_VERSION,
+          revision: head.revision.toString(),
+          decision,
+        });
+        byDigest.set(decision.decisionDigest, record);
+        cachedRevision = head.revision;
+        return record;
+      }
+    }
     refresh();
     const appended = byDigest.get(decision.decisionDigest);
     if (appended === undefined)

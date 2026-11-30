@@ -78,12 +78,21 @@ export const markAwaitingAsProjected = (
   >[],
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
+    if (assignments.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    for (const assignment of [...assignments].sort((a, b) =>
-      Buffer.compare(a.eventId, b.eventId),
-    )) {
-      const [row] =
-        yield* sql<Entry>`SELECT * FROM ${sql(tableName)} WHERE ${sql(Columns.ID)} = ${assignment.eventId} FOR UPDATE`;
+    const ids = assignments.map((assignment) => assignment.eventId);
+    const rows = yield* sql<
+      Pick<Entry, Columns.ID | Columns.CLASSIFICATION_REVISION>
+    >`SELECT ${sql(Columns.ID)}, ${sql(Columns.CLASSIFICATION_REVISION)}
+      FROM ${sql(tableName)}
+      WHERE ${sql(Columns.ID)} IN ${sql.in(ids)}
+      ORDER BY ${sql(Columns.ID)} ASC
+      FOR UPDATE`;
+    const byId = new Map(
+      rows.map((row) => [row[Columns.ID].toString("hex"), row] as const),
+    );
+    for (const assignment of assignments) {
+      const row = byId.get(assignment.eventId.toString("hex"));
       if (
         !row ||
         row[Columns.CLASSIFICATION_REVISION] !==
@@ -98,9 +107,7 @@ export const markAwaitingAsProjected = (
         );
       }
     }
-    yield* projectedEventAdapter.markAwaitingAsProjected(
-      assignments.map((assignment) => assignment.eventId),
-    );
+    yield* projectedEventAdapter.markAwaitingAsProjected(ids);
   }).pipe(
     withFollowerWrite,
     sqlErrorToDatabaseError(tableName, "Failed to project withdrawals"),
@@ -111,12 +118,31 @@ export const assertClassificationSnapshots = (
   allowedHeader: Buffer | null = null,
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
+    if (assignments.length === 0) return;
     const sql = yield* SqlClient.SqlClient;
-    for (const assignment of [...assignments].sort((a, b) =>
-      Buffer.compare(a.eventId, b.eventId),
-    )) {
-      const [row] =
-        yield* sql<Entry>`SELECT * FROM ${sql(tableName)} WHERE ${sql(Columns.ID)} = ${assignment.eventId} FOR UPDATE`;
+    const ids = assignments.map((assignment) => assignment.eventId);
+    const rows = yield* sql<
+      Pick<
+        Entry,
+        | Columns.ID
+        | Columns.CLASSIFICATION_REVISION
+        | Columns.SETTLEMENT_EVENT_INFO
+        | Columns.VALIDITY
+        | Columns.VALIDITY_DETAIL
+        | Columns.PROJECTED_HEADER_HASH
+      >
+    >`SELECT ${sql(Columns.ID)}, ${sql(Columns.CLASSIFICATION_REVISION)},
+        ${sql(Columns.SETTLEMENT_EVENT_INFO)}, ${sql(Columns.VALIDITY)},
+        ${sql(Columns.VALIDITY_DETAIL)}, ${sql(Columns.PROJECTED_HEADER_HASH)}
+      FROM ${sql(tableName)}
+      WHERE ${sql(Columns.ID)} IN ${sql.in(ids)}
+      ORDER BY ${sql(Columns.ID)} ASC
+      FOR UPDATE`;
+    const byId = new Map(
+      rows.map((row) => [row[Columns.ID].toString("hex"), row] as const),
+    );
+    for (const assignment of assignments) {
+      const row = byId.get(assignment.eventId.toString("hex"));
       const header = row?.[Columns.PROJECTED_HEADER_HASH];
       if (
         !row ||
