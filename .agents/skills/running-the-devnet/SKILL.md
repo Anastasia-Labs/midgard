@@ -95,7 +95,7 @@ not obviously one row, or when a node refuses to attach.
    soon as its HTTP server runs, the DA committee 200 `{"ok":true}`. Neither
    looks at the chain or the database.
 3. **Ready**: `/readyz` answers 200 with `"ready": true`; otherwise 503 with
-   `reasons`. The node's check covers workers, admission backlog, database,
+   `reasons`. The node's check covers workers, pending pool, database,
    its L1 follower and node transport, and the MPF owner.
 4. **Working**: ready, and the thing you care about is advancing. Blocks
    committing, DA members attesting and merges landing are absent from

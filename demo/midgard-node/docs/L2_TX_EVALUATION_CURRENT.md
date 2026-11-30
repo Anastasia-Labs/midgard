@@ -2,7 +2,7 @@
 
 Status: Active
 
-Last reviewed: 2026-11-23 (ingress and validation source map).
+Last reviewed: 2026-11-29 (ingress and validation source map).
 
 This is an implementation guide to admission and validation, not another wire
 specification. [Midgard transaction format](../../../docs/spec/midgard-tx.md)
@@ -14,14 +14,17 @@ codec, rather than in a copied field-count or line-number table here.
 
 1. `POST /submit` checks the required submission media type, body limits,
    and ingress capacity, then decodes the canonical submission envelope.
-2. The shared native decoder verifies the submitted transaction and supplies its
-   transaction ID and canonical bytes. Invalid native input is rejected; ingress
-   does not fall back to converting a Cardano transaction.
+2. The submit check, on a worker thread, decodes the transaction with the
+   shared native decoder (transaction ID and canonical bytes), runs the
+   stateless validation (Phase A) once, and derives the transaction's commit
+   material, which holds the checked candidate. Invalid native input and every
+   Phase A rejection are refused here; ingress does not fall back to
+   converting a Cardano transaction.
 3. The in-memory pending pool takes or matches the transaction. A new admission
    returns HTTP 202; a duplicate returns HTTP 200 with its existing status. This
    is queue admission, not successful ledger validation or settlement.
-4. The queue processor takes pending transactions in arrival order, runs
-   Phase A, and passes surviving transactions to stateful Phase B.
+4. The queue processor takes pending transactions in arrival order and passes
+   each checked candidate to stateful Phase B. Phase A does not run again.
 5. Phase B resolves ledger dependencies, validates against the selected state,
    and returns accepted/rejected outcomes and a UTxO patch. The node's validation
    commit path writes accepted transactions to the mempool and settles the
@@ -36,7 +39,7 @@ status rather than treating every failure as an invalid transaction.
 | Responsibility                                         | Implementation                                                                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | HTTP media type, bounded body read, capacity, response | [`makeSubmitRequestHandler`](../src/commands/http/submit.ts)                                                                               |
-| Canonical submission normalization                     | [`checkSubmittedTransaction`](../src/commands/http/transaction-admission.ts)                                                               |
+| Submit check: decode, Phase A, commit material         | [`checkSubmittedTransaction`](../src/commands/http/transaction-admission.ts)                                                               |
 | Pending pool                                           | [`pending-pool.ts`](../src/services/pending-pool.ts)                                                                                       |
 | Batch sequencing and validation orchestration          | [`tx-queue-processor.tx-queue-processor-action.ts`](../src/fibers/tx-queue-processor.tx-queue-processor-action.ts)                         |
 | Native format and output codecs                        | [`midgard-core/src/codec/`](../../midgard-core/src/codec)                                                                                  |

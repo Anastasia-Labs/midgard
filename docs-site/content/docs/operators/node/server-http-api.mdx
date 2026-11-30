@@ -53,7 +53,7 @@ see [Request rate limits](#request-rate-limits).
 | Method | Route              | Purpose                                                                                                                                                                                          |
 | ------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GET`  | `/healthz`         | Liveness only: confirms the server is running.                                                                                                                                                   |
-| `GET`  | `/readyz`          | Readiness: worker heartbeats, admission backlog/age, unresolved block submissions, the L1 follower, DB connectivity, provider reachability, and mutation-lease state. Returns `503` until ready. |
+| `GET`  | `/readyz`          | Readiness: worker heartbeats, pending pool size/age, unresolved block submissions, the L1 follower, DB connectivity, provider reachability, and mutation-lease state. Returns `503` until ready. |
 | `GET`  | `/pipeline-status` | Admission, mempool and validation pipeline counts and age diagnostics.                                                                                                                           |
 | `GET`  | `/protocol-info`   | Stable public facts external transaction builders need (includes the current slot).                                                                                                              |
 

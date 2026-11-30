@@ -93,7 +93,7 @@ export const makeWriteBehind = Effect.gen(function* () {
               // These are reconstructable derived projections: tx deltas have a
               // decode fallback and address history is idempotent. Avoid making
               // their deferred flush wait for its own WAL sync; the authoritative
-              // accepted admission/mempool/ledger transaction remains synchronous.
+              // accepted mempool/ledger transaction remains synchronous.
               yield* batchSql`SET LOCAL synchronous_commit = off`;
               const flushStartedAt = Date.now();
               if (deltas.length > 0) {

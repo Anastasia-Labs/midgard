@@ -123,19 +123,20 @@ mutation automatically: first resolve its existing durable intent/state, then
 create a fresh signed request if the operation is still required.
 
 Before admission `/submit` runs the stateless part of validation on each
-transaction: Phase A with the node's fee rule and network, then the expiry
-check. It refuses with 400 and validation's own code, the same verdict the
-validation pool would reach later: `E_INVALID_SIGNATURE` for an address
-witness that does not verify over the transaction id, `E_MIN_FEE` for a fee
-under `MIN_FEE_A` × size + `MIN_FEE_B` (`detail` is `<fee> < <minimum>`),
-`E_NETWORK_ID_MISMATCH` for a body network id other than the node's, and
-`E_VALIDITY_INTERVAL_MISMATCH` for a validity interval that ended at or
-before the slot 60 seconds before the node's wall clock (the margin covers a
-node clock running ahead; a tx expiring inside the margin is admitted and
-validation refuses it later). These checks read no database, so they refuse
-even while Postgres is down. Phase A's other verdicts are left to the
-validation pool. If the node's signature verifier is not initialised,
-`/submit` answers 503 with `Retry-After: 5`.
+transaction, once: Phase A with the node's fee rule and network, then the
+expiry check. Validation does not run Phase A again; it judges the checked
+transaction against the ledger. Every Phase A rejection is refused here with
+400 and its code, for example `E_INVALID_SIGNATURE` for an address witness
+that does not verify over the transaction id, `E_MIN_FEE` for a fee under
+`MIN_FEE_A` × size + `MIN_FEE_B` (`detail` is `<fee> < <minimum>`) and
+`E_NETWORK_ID_MISMATCH` for a body network id other than the node's. The
+expiry check refuses with `E_VALIDITY_INTERVAL_MISMATCH` a validity interval
+that ended at or before the slot 60 seconds before the node's wall clock (the
+margin covers a node clock running ahead; a tx expiring inside the margin is
+admitted and validation refuses it later). These checks read no database, so
+they refuse even while Postgres is down, and a transaction they refuse is
+never stored: submitting it again is refused again. If the node's signature
+verifier is not initialised, `/submit` answers 503 with `Retry-After: 5`.
 
 ## Bounds and operator holds
 
@@ -189,7 +190,10 @@ acknowledged and has not judged yet. `/submit` and `/peer/txs` answer from it
 with no database work: a 202 means the node took the transaction, not that it
 is stored. Validation takes transactions from the pool oldest first and stores
 each verdict (an accepted transaction in the mempool, a rejected one as a
-rejection); only then does the transaction leave the pool. A node that crashes
+rejection); only then does the transaction leave the pool. The one exception
+is a transaction another operator forwarded that this node's ledger cannot
+judge yet: it leaves the pool with no verdict stored, and the operator offers
+it again. A node that crashes
 or restarts loses the transactions it acknowledged and had not judged, so a
 client that needs certainty resubmits until `/tx-status` shows the
 transaction. A graceful stop refuses new transactions with 503 `The node is
@@ -199,7 +203,7 @@ to ten seconds, and logs the id of every transaction it lost.
 The pool is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 300,000:
 60 s at 5,000 TPS) and by bytes (`PENDING_POOL_MAX_BYTES`, default
 1,200,000 KiB: 4 KiB per transaction), counting each transaction's bytes and
-its checked form. Both defaults are provisional until a
+the commit material its check derived. Both defaults are provisional until a
 throughput measurement of the node sets them. `/submit` sheds first: it
 answers 503 once the pool reaches 80 % of either bound, and its 503 body names
 that 80 % share as `maxBacklog` or `maxBacklogBytes`. `/peer/txs` keeps
@@ -216,8 +220,8 @@ the last 1,048,576 it judged; the `status` of a duplicate is the one the pool
 knows, so read `/tx-status` for the current one. A transaction the pool no
 longer remembers (after a restart, or once newer verdicts displaced it) is
 taken as new: one the node already accepted then answers 409 `E_INPUT_SPENT`
-because its inputs are spent, and one it rejected is rejected again with the
-stored reason.
+because its inputs are spent, and one validation rejected is judged and
+rejected again.
 
 First seen wins on inputs: each pending transaction claims the inputs it
 spends, from the moment it is acknowledged until its verdict, and a `/submit`

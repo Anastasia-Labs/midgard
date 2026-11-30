@@ -71,7 +71,7 @@ describe("evaluateReadiness", () => {
     expect(readiness.reasons.some((r) => r.includes("queue_depth"))).toBe(true);
   });
 
-  it("turns not-ready only above 95 % of the admission backlog bound", () => {
+  it("turns not-ready only above 95 % of the pending pool bound", () => {
     const maxQueueDepth = readinessPendingPoolLimit(10_000);
     expect(maxQueueDepth).toBe(9_500);
     expect(

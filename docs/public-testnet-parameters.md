@@ -289,5 +289,5 @@ These need an owner decision or a follow-up; none blocks the table above.
 - The challenger bond and the DA fee caps are deploy-time manifest values, not
   profile values, so profile validation does not pin them.
 - The block ex-units budget is to be re-measured on an idle machine.
-- The admission backlog bounds (300,000 rows, 1,228,800,000 bytes) are
+- The pending pool bounds (300,000 transactions, 1,228,800,000 bytes) are
   provisional until the throughput gate (#877) measures the node.
