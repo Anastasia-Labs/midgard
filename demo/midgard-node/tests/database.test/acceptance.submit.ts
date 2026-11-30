@@ -21,11 +21,9 @@ import { isolatedDb } from "./fixtures.environment.js";
 import {
   expectSubmitBody,
   makeNativeSubmitTx,
-  makeProofSubmitTx,
   makeReferenceScriptProofSubmitTx,
-  makeScriptProofSubmitTx,
+  signedByAnotherKey,
   submitThroughRouter,
-  withoutScriptWitnesses,
   wrapNativeSubmitTx,
 } from "./fixtures.submission.js";
 
@@ -37,7 +35,7 @@ export const registerSubmitAcceptanceTests = () => {
         isolatedDb(
           Effect.gen(function* () {
             const pool = yield* PendingPool;
-            const proofTx = makeProofSubmitTx();
+            const proofTx = makeNativeSubmitTx();
             const rawToProof = yield* submitThroughRouter(
               proofTx.txCanonicalCbor,
               Effect.void,
@@ -78,9 +76,10 @@ export const registerSubmitAcceptanceTests = () => {
         isolatedDb(
           Effect.gen(function* () {
             const pool = yield* PendingPool;
-            const attempt = makeScriptProofSubmitTx(211);
+            const attempt = makeNativeSubmitTx(211n);
+            const proofEnvelope = wrapNativeSubmitTx(attempt.txCanonicalCbor);
             const admitted = yield* submitThroughRouter(
-              attempt.proofEnvelope,
+              proofEnvelope,
               Effect.void,
             );
             expectSubmitBody(admitted, {
@@ -97,7 +96,7 @@ export const registerSubmitAcceptanceTests = () => {
             );
 
             const duplicate = yield* submitThroughRouter(
-              attempt.proofEnvelope,
+              proofEnvelope,
               Effect.void,
             );
             expect(duplicate.status).toBe(200);
@@ -107,11 +106,7 @@ export const registerSubmitAcceptanceTests = () => {
               duplicate: true,
             });
             const otherWitnesses = yield* submitThroughRouter(
-              encodeMidgardProofSubmission({
-                transactionCbor: withoutScriptWitnesses(
-                  attempt.txCanonicalCbor,
-                ),
-              }),
+              wrapNativeSubmitTx(signedByAnotherKey(attempt.txCanonicalCbor)),
               Effect.void,
             );
             expect(otherWitnesses.status).toBe(409);
@@ -257,22 +252,30 @@ export const registerSubmitAcceptanceTests = () => {
               (attempt) => attempt.txCanonicalCbor.length === transactionBytes,
             ),
           ).toBe(true);
-          // `/submit` sheds at 80 % of the byte bound: 5 txs' bytes give
-          // it 4.
-          const maxBacklogBytes = transactionBytes * 4;
-          const pool = poolOf(100, transactionBytes * 5);
           const testConfig = {
             ...(yield* NodeConfig),
             SUBMIT_INGRESS_MAX_CONCURRENCY: 64,
           };
-          const submit = (txCanonicalCbor: Buffer) =>
-            submitThroughRouter(
-              wrapNativeSubmitTx(txCanonicalCbor),
-              Effect.void,
-            ).pipe(
-              Effect.provideService(PendingPool, pool),
-              Effect.provideService(NodeConfig, testConfig),
-            );
+          const submitTo =
+            (to: ReturnType<typeof poolOf>) => (txCanonicalCbor: Buffer) =>
+              submitThroughRouter(
+                wrapNativeSubmitTx(txCanonicalCbor),
+                Effect.void,
+              ).pipe(
+                Effect.provideService(PendingPool, to),
+                Effect.provideService(NodeConfig, testConfig),
+              );
+          // What the pool holds for one of these txs: its bytes and the
+          // commit material its check derived.
+          const one = poolOf(100);
+          yield* submitTo(one)(makeNativeSubmitTx(99n).txCanonicalCbor);
+          const heldBytes = one.size().bytes;
+          expect(heldBytes).toBeGreaterThan(transactionBytes);
+          // `/submit` sheds at 80 % of the byte bound: 5 txs' bytes give
+          // it 4.
+          const maxBacklogBytes = heldBytes * 4;
+          const pool = poolOf(100, heldBytes * 5);
+          const submit = submitTo(pool);
           const results = yield* Effect.all(
             attempts.map((attempt) => submit(attempt.txCanonicalCbor)),
             { concurrency: "unbounded" },

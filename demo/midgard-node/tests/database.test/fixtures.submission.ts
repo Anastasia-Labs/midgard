@@ -7,13 +7,9 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   EMPTY_CBOR_LIST,
-  EMPTY_NULL_ROOT,
   encodeMidgardNativeTxCanonical,
   encodeMidgardVersionedScriptListPreimage,
   materializeMidgardNativeTxFromCanonical,
-  MIDGARD_NATIVE_NETWORK_ID_NONE,
-  MIDGARD_NATIVE_TX_VERSION,
-  MIDGARD_POSIX_TIME_NONE,
   type MidgardNativeTxCanonical,
 } from "@al-ft/midgard-core/codec";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
@@ -73,22 +69,26 @@ const PREPROD_SLOT_LUCID = {
   },
 } as unknown as Lucid;
 
-// A fixed key: ed25519 signatures are deterministic, so a fixture built twice
+// Fixed keys: ed25519 signatures are deterministic, so a fixture built twice
 // has the same bytes.
 const FIXTURE_SIGNING_KEY = CML.PrivateKey.from_normal_bytes(
   Buffer.alloc(32, 7),
 );
+const OTHER_SIGNING_KEY = CML.PrivateKey.from_normal_bytes(Buffer.alloc(32, 9));
 
 /**
- * The tx with its address witnesses replaced by one fixed key's signature
- * over its Midgard id, so `/submit`'s signature check passes. The id covers
- * only the body, so it is unchanged.
+ * The tx with its address witnesses replaced by `key`'s signature over its
+ * Midgard id, so `/submit`'s signature check passes. The id covers only the
+ * body, so it is unchanged.
  */
-const signedOverMidgardId = (txCanonicalCbor: Buffer): Buffer => {
+const signedOverMidgardId = (
+  txCanonicalCbor: Buffer,
+  key = FIXTURE_SIGNING_KEY,
+): Buffer => {
   const full = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
   const witness = CML.make_vkey_witness(
     CML.TransactionHash.from_raw_bytes(computeMidgardNativeTxId(full)),
-    FIXTURE_SIGNING_KEY,
+    key,
   );
   return encodeMidgardNativeTxCanonical(
     materializeMidgardNativeTxFromCanonical({
@@ -269,43 +269,6 @@ export const makeNativeSubmitTx = (
   return { txId, txIdHex: txId.toString("hex"), txCanonicalCbor };
 };
 
-export const makeProofSubmitTx = (): {
-  readonly txId: Buffer;
-  readonly txIdHex: string;
-  readonly txCanonicalCbor: Buffer;
-} => {
-  const canonical: MidgardNativeTxCanonical = {
-    version: MIDGARD_NATIVE_TX_VERSION,
-    validity: "TxIsValid",
-    body: {
-      spendInputsPreimageCbor: EMPTY_CBOR_LIST,
-      referenceInputsPreimageCbor: EMPTY_CBOR_LIST,
-      outputsPreimageCbor: EMPTY_CBOR_LIST,
-      fee: 0n,
-      validityIntervalStart: MIDGARD_POSIX_TIME_NONE,
-      validityIntervalEnd: MIDGARD_POSIX_TIME_NONE,
-      requiredObserversPreimageCbor: EMPTY_CBOR_LIST,
-      requiredSignersPreimageCbor: EMPTY_CBOR_LIST,
-      mintPreimageCbor: EMPTY_CBOR_LIST,
-      scriptIntegrityHash: EMPTY_NULL_ROOT,
-      auxiliaryDataHash: EMPTY_NULL_ROOT,
-      networkId: MIDGARD_NATIVE_NETWORK_ID_NONE,
-    },
-    witnessSet: {
-      addrTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-      scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-      redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    },
-  };
-  const txCanonicalCbor = encodeMidgardNativeTxCanonical(
-    materializeMidgardNativeTxFromCanonical(canonical),
-  );
-  const txId = computeMidgardNativeTxId(
-    decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor),
-  );
-  return { txId, txIdHex: txId.toString("hex"), txCanonicalCbor };
-};
-
 export const makeScriptProofSubmitTx = (
   nonce: number,
   spentInputIndex = 0n,
@@ -350,24 +313,11 @@ export const makeScriptProofSubmitTx = (
 };
 
 /**
- * The same transaction with its script witnesses dropped: the tx id, which
- * covers only the body, is unchanged, but the canonical bytes and the full
- * hash differ.
+ * The same transaction signed by another key: the tx id, which covers only
+ * the body, is unchanged, but the canonical bytes and the full hash differ.
  */
-export const withoutScriptWitnesses = (txCanonicalCbor: Buffer): Buffer => {
-  const full = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
-  return encodeMidgardNativeTxCanonical(
-    materializeMidgardNativeTxFromCanonical({
-      version: full.version,
-      validity: full.validity,
-      body: full.body,
-      witnessSet: {
-        ...full.witnessSet,
-        scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-      },
-    }),
-  );
-};
+export const signedByAnotherKey = (txCanonicalCbor: Buffer): Buffer =>
+  signedOverMidgardId(txCanonicalCbor, OTHER_SIGNING_KEY);
 
 export const makeReferenceScriptProofSubmitTx = (nonce: number) => {
   const attached = makeScriptProofSubmitTx(nonce);
@@ -417,7 +367,7 @@ export const expectSubmitBody = (
     readonly duplicate: boolean;
   },
 ): void => {
-  expect(result.status).toBe(expected.status);
+  expect(result.status, JSON.stringify(result.body)).toBe(expected.status);
   expect(result.body).toEqual({
     txId: expected.txIdHex,
     status: "queued",

@@ -36,12 +36,10 @@ export {
 export {
   expectSubmitBody,
   makeNativeSubmitTx,
-  makeProofSubmitTx,
   makeReferenceScriptProofSubmitTx,
   makeScriptProofSubmitTx,
   retrieveAllMempool,
   submitThroughRouter,
   type TxQueueWakeRequirements,
-  withoutScriptWitnesses,
   wrapNativeSubmitTx,
 } from "./fixtures.submission.js";
