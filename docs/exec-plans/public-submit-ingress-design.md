@@ -261,20 +261,20 @@ input and two outputs that do not depend on each other. They size the
 design; they are not the release gates below. The comparison with the
 admission tables is on #966.
 
-- **`/submit` to the accepted mempool:** about 5,700 accepted per second
-  at 6,000 offered (p99 45 to 60 ms), bound by the main thread, whose event
-  loop is 0.95 busy there. Past that rate the node refuses the excess with
+- **`/submit` to the accepted mempool:** about 5,800 accepted per second
+  at 6,000 offered (p99 25 to 35 ms), bound by the main thread, whose event
+  loop is 0.91 to 0.95 busy there. Past that rate the node refuses the excess with
   503 and keeps accepting 4,100 to 4,900 per second up to 10,000 offered.
   Four check workers accept the same as eight. At 500 offered per second
-  the main thread spends about 0.8 ms per transaction and its event loop is
-  0.37 busy; at 2,000, 0.3 ms and 0.57.
+  the main thread spends about 0.67 ms per transaction and its event loop is
+  0.31 busy; at 2,000, 0.27 ms and 0.51.
 - **Queue drain:** 13,100 transactions per second from a pool holding
   20,000; 69 µs of main thread and 41 µs of Postgres CPU per transaction.
 - **Submit check:** about 380 µs per transaction on a check worker, of
   which the commit material is about 240 µs. With 4 inputs and 4 outputs:
   about 720 µs, of which about 420 µs.
-- **One own block of 10,000 transactions:** commit 6.0 to 6.5 s, landing
-  2.8 to 2.9 s, and the commit finds the material of every transaction.
+- **One own block of 10,000 transactions:** commit 4.9 to 5.1 s, landing
+  2.3 to 2.4 s, and the commit finds the material of every transaction.
 
 A full block's commit and landing fit in one 20 s L1 block interval, so the
 node's bound is the cadence of one own block per L1 block: about 500
