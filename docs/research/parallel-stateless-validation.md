@@ -61,7 +61,7 @@ docs).
 **Process and threads.** One process on a tokio runtime. CPU work goes through
 `par_map_blocking` (`crates/bounded-executor/src/par_map_blocking.rs`), which
 splits the items into `parallelism` chunks and runs each chunk with
-`tokio::task::spawn_blocking`.
+`tokio::task::spawn_blocking`. <!-- doc-links:external -->
 
 **Batching.** `mempool/src/shared_mempool/tasks.rs`
 `process_incoming_transactions` filters, applies a per-peer rate limit, fetches
@@ -69,23 +69,23 @@ sequence numbers with `par_map_blocking(items, num_cpus::get(), ...)`, then
 calls `validate_and_add_transactions`, which validates with the same
 `par_map_blocking` call, precomputes `committed_hash()` and `txn_bytes_len()`,
 and only then takes `mempool.lock()` and adds each transaction.
-`shared_mempool_batch_size` is 300 (`config/src/config/mempool_config.rs`).
+`shared_mempool_batch_size` is 300 (`config/src/config/mempool_config.rs`). <!-- doc-links:external -->
 
 **Checked type.** `types/src/transaction/signature_verified_transaction.rs`
 defines `enum SignatureVerifiedTransaction { Valid(Transaction),
 Invalid(Transaction) }`, built on the consensus side. The mempool's check
-produces no type that carries forward.
+produces no type that carries forward. <!-- doc-links:external -->
 
 **Pool.** `mempool/src/core_mempool/transaction_store.rs`: in memory only, a
 map per account plus priority, TTL, timeline, parking-lot and hash indexes.
-Limits are 2,000,000 transactions or 2 GiB in total and 100 per user.
+Limits are 2,000,000 transactions or 2 GiB in total and 100 per user. <!-- doc-links:external -->
 
 **Repeats.** Every check is repeated. `consensus/src/pipeline/pipeline_builder.rs`
 creates `SIG_VERIFY_POOL`, a 16-thread rayon pool, and the prepare stage
 re-verifies every transaction in the block with
 `into_par_iter().with_min_len(optimal_min_len(n, 32))`. Block batches arrive
 from other validators through the quorum store, so they are untrusted
-**(inferred)**.
+**(inferred)**. <!-- doc-links:external -->
 
 ## Sui
 
@@ -97,10 +97,10 @@ verification.
 **Signature cache.** `crates/sui-core/src/signature_verifier.rs` `verify_tx`
 computes the digest, looks it up in a verified-digest cache, and verifies only
 on a miss. The cache is an LRU of 100,000 entries
-(`crates/sui-types/src/signature_verification.rs`).
+(`crates/sui-types/src/signature_verification.rs`). <!-- doc-links:external -->
 
 **Checked type.** `crates/sui-types/src/message_envelope.rs` defines three
-wrappers:
+wrappers: <!-- doc-links:external -->
 
 | Type               | What it is                                                                                                                                                                 |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -121,12 +121,12 @@ comment "Safe because transactions are certified by consensus."
 **Process and threads.** One process, pipelined OS threads joined by bounded
 channels of 50,000 entries (`core/src/tpu.rs`). `core/src/sigverify.rs`
 `SigVerifyWorkerPool` runs N threads, each receiving one `PacketBatch` at a
-time.
+time. <!-- doc-links:external -->
 
 **Batching.** 64 packets per batch (`perf/src/packet.rs`); verification runs in
 chunks of 128, "Empirically derived to constrain max verify latency to ~8ms"
 (`perf/src/sigverify.rs`). Packet payloads are ref-counted buffers and are not
-copied between stages.
+copied between stages. <!-- doc-links:external -->
 
 **Order of work in a verify thread.** Dedupe first, with a Bloom-style deduper
 of about 64 million bits and a 2-second age; then drop packets under a priority
@@ -138,10 +138,10 @@ dalek `verify_strict`.
 
 **Checked type.** A `DISCARD` bit in the packet's flags
 (`perf/src/packet/meta.rs`). The verified batch moves on as a shared pointer and
-the consumer trusts the absence of the bit.
+the consumer trusts the absence of the bit. <!-- doc-links:external -->
 
 **Pool and overload.** Bounded channels of 16,384 entries that evict when full
-(`core/src/banking_channels.rs`); forwarding drops when its channel is full.
+(`core/src/banking_channels.rs`); forwarding drops when its channel is full. <!-- doc-links:external -->
 
 **Repeats.** The scheduler re-parses each transaction but does not verify its
 signatures again.
@@ -151,18 +151,18 @@ signatures again.
 **Process and threads.** One process. `crates/transaction-pool/src/validate/task.rs`
 spawns one blocking validation task plus `additional_tasks` more (default 1)
 on a shared job channel. `validate_batch` walks a batch sequentially with one
-shared state provider.
+shared state provider. <!-- doc-links:external -->
 
 **Order of work.** `crates/net/network/src/transactions/mod.rs` keeps only
 unknown transactions (per-peer tracking and a bad-imports LRU), asks the pool
 which are still unknown, then recovers senders in parallel with rayon. Dedupe
-comes before signature recovery.
+comes before signature recovery. <!-- doc-links:external -->
 
 **Checked type.** `Recovered<T>` carries the recovered sender.
 `crates/evm/evm/src/sender_recovery.rs` keeps a lock-free cache of 131,072
 entries shared between network ingress and payload execution; its
 documentation says cached senders are trusted without re-checking the
-signature.
+signature. <!-- doc-links:external -->
 
 **Pool.** 10,000 transactions or 20 MB per subpool, 16 slots per sender.
 
@@ -192,7 +192,7 @@ system". A slow consumer is overrun and the loss is counted.
 
 **Published numbers.** `book/guide/tuning.md`: a verify tile "Handles 20-40k TPS
 per tile. Recommend running many verify tiles, as signature verification is the
-primary bottleneck"; the network tiles each handle more than 1,000,000 TPS.
+primary bottleneck"; the network tiles each handle more than 1,000,000 TPS. <!-- doc-links:external -->
 
 ## Worker-process sequencers
 
@@ -233,7 +233,7 @@ transferred `ArrayBuffer`s or `SharedArrayBuffer`; and workers should be
 pooled, because "the overhead of creating Workers would likely exceed their
 benefit". `doc/api/cluster.md` warns that sharing one listen socket between
 processes "tends to be very unbalanced ... over 70% of all connections ended
-up in just two processes, out of a total of eight".
+up in just two processes, out of a total of eight". <!-- doc-links:external -->
 
 For a node on one machine, what matters is how CPU work is spread, not crash
 isolation, so threads sharing memory are the default expectation and processes
@@ -291,9 +291,9 @@ both equations; 4 passes only the cofactored equation; 5 pre-reduced scalar;
   small-order R and A, requires s < L and compares bytes. It matches libsodium
   on all twelve vectors. The remaining gap is a non-canonical A that is not
   small order, which libsodium rejects and dalek accepts; adding a y < p check
-  on A should close it **(inferred)**.
+  on A should close it **(inferred)**. <!-- doc-links:external -->
 - **`@noble/curves`** (`src/abstract/edwards.ts`) always uses the cofactored
-  equation, so it accepts vector 4 in every mode. Pre-checks cannot fix that.
+  equation, so it accepts vector 4 in every mode. Pre-checks cannot fix that. <!-- doc-links:external -->
 - **Zebra, ZIP-215 and dalek `verify_consensus`** are deliberate supersets.
 - **Firedancer's verifier** accepts some non-canonical R encodings that
   libsodium rejects **(inferred)**.
@@ -304,7 +304,7 @@ The batch equation cannot reproduce libsodium. Anza's
 `solana-ed25519/src/ed_sigs/verification_key.rs` says it is "the cofactorless
 equation, not these checks, that makes batch verification of verify_strict
 semantics impossible", and dalek documents that `verify_batch` "uses different
-verification rules". A cofactored batch can accept vector 4.
+verification rules". A cofactored batch can accept vector 4. <!-- doc-links:external -->
 
 Two things called batching are safe: verifying several signatures in SIMD
 lanes with an exact result for each, as Firedancer does, and caching the
