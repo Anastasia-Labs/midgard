@@ -181,8 +181,6 @@ const estimateCommitBatchPlan = (
         total + estimatedTxDaPayloadBytes(entry[TxColumns.TX].length, limits),
       baseDaPayloadBytes,
     ),
-    estimatedCommitTxBytes:
-      limits.estimatedCommitTxOverheadBytes + selectedTxCount * 32,
     estimatedCommitBuildMs:
       selectedTxCount * limits.estimatedCommitBuildMsPerTx,
     stopReason,
@@ -211,9 +209,6 @@ const firstExceededBudget = (
     plan.estimatedDaPayloadBytes > limits.maxDaPayloadBytes
   ) {
     return "da_payload_budget";
-  }
-  if (plan.estimatedCommitTxBytes > limits.maxCommitTxBytes) {
-    return "commit_tx_budget";
   }
   if (plan.estimatedCommitBuildMs > limits.maxEstimatedCommitBuildMs) {
     return "latency_budget";
@@ -249,8 +244,6 @@ export const planCommitBatchBudgets = ({
       selectedTransitionStepCount:
         selectedTxCount * limits.estimatedTransitionStepsPerTx,
       estimatedDaPayloadBytes: nextEstimatedDaPayloadBytes,
-      estimatedCommitTxBytes:
-        limits.estimatedCommitTxOverheadBytes + selectedTxCount * 32,
       estimatedCommitBuildMs:
         selectedTxCount * limits.estimatedCommitBuildMsPerTx,
       stopReason: "mempool_exhausted",
