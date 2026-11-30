@@ -17,23 +17,23 @@ import {
   scriptHashToCredential,
 } from "@lucid-evolution/lucid";
 
-import { correctionLockWitness } from "../indexers/authenticated-state-queue-observation.correction-lock-witness.js";
-import type { QueueNode } from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
+import { correctionLockWitness } from "../state-queue/authenticated-state-queue-observation.correction-lock-witness.js";
+import type { QueueNode } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   mintPolicyIds,
   outputHasPolicy,
   outputReferences,
   rawOutputHasPolicy,
-} from "../indexers/authenticated-state-queue-observation.parse-persisted-observation.js";
+} from "../state-queue/authenticated-state-queue-observation.parse-persisted-observation.js";
 import {
   decodedQueueOutputs,
   lockOutput,
-} from "../indexers/authenticated-state-queue-observation.queue-output.js";
+} from "../state-queue/authenticated-state-queue-observation.queue-output.js";
 import {
   decodeLockOutputs,
   reconstructQueue,
   resolvedInOrder,
-} from "../indexers/authenticated-state-queue-observation.reconstruct-queue.js";
+} from "../state-queue/authenticated-state-queue-observation.reconstruct-queue.js";
 import type { WatcherProjectionDeployment } from "./projection.js";
 import { parseOutRefLabel, resolveRawUtxoIn } from "./reads.js";
 import {

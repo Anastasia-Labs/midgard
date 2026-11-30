@@ -6,14 +6,14 @@
  * fenced by the store's rewinds, resets and close. The header is the
  * store's own observation of a synthetic Init/Commit pair.
  */
+import { L1_PROOF_EVENT_PRUNED } from "@al-ft/midgard-replica/l1-follower";
+import { WatcherUserEventUnavailable } from "@al-ft/midgard-replica/l1-follower";
+import { RELEASE_FINALITY_DEPTH } from "@al-ft/midgard-replica/state-queue";
+import type { WatcherUserEvent } from "@al-ft/midgard-replica/user-event";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RELEASE_FINALITY_DEPTH } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import { L1_PROOF_EVENT_PRUNED } from "../../src/l1-follower/proof-retention.js";
-import { WatcherUserEventUnavailable } from "../../src/l1-follower/user-events.js";
-import type { WatcherUserEvent } from "../../src/verification/user-event.js";
 import {
   FIXTURE_LIST_INCLUSION_TIME,
   type FollowerUserEvents,

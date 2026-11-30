@@ -2,6 +2,7 @@ import {
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
 } from "@al-ft/midgard-core/da-transport";
+import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
 import { ping, PING_PROTOCOL } from "@libp2p/ping";
@@ -9,7 +10,6 @@ import { tcp } from "@libp2p/tcp";
 import { createLibp2p } from "libp2p";
 import { describe, expect, it, vi } from "vitest";
 
-import type { WatcherPublicDaRequest } from "../../src/storage/public-da-client.js";
 import {
   encodeWatcherPublicDaFrame,
   readWatcherPublicDaFrames,

@@ -1,10 +1,10 @@
 import type { OutRef } from "@al-ft/midgard-l1-follower";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
+import { createWatcherReplayRetention } from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import { createWatcherReplayRetention } from "../../src/l1-follower/replay-retention.js";
-import { createWatcherFollowerReplaySource } from "../../src/l1-follower/replay-source.js";
 import {
   initTx,
   SIM_HUB_ORACLE_ONE_SHOT,

@@ -11,6 +11,11 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import { openSqliteFactStore } from "@al-ft/midgard-l1-follower";
 import { simStoreOptions } from "@al-ft/midgard-l1-follower/testing";
+import {
+  type FollowerRawReads,
+  type RawReadRefusal,
+  refused,
+} from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
@@ -18,11 +23,6 @@ import {
   createWatcherFaultProofL1Source,
   WatcherFaultProofL1RefusedError,
 } from "../../src/l1-follower/fault-proof-l1-source.js";
-import {
-  type FollowerRawReads,
-  type RawReadRefusal,
-  refused,
-} from "../../src/l1-follower/raw-reads.types.js";
 import {
   bech32,
   D,

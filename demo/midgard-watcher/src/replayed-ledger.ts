@@ -6,34 +6,34 @@ export {
   type WatcherReplayedLedger,
 } from "./fault-proofs/replayed-ledger.js";
 export {
+  readWatcherUserEventScriptBinding,
+  verifyWatcherUserEventScriptBinding,
+} from "./runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
+export {
   watcherFollowerProjections,
   watcherRetainedDepth,
-} from "./l1-follower/follower-runtime.js";
+} from "@al-ft/midgard-replica/l1-follower";
 export {
   readWatcherObservation,
   type WatcherObservationAuthority,
-} from "./l1-follower/observation.js";
+} from "@al-ft/midgard-replica/l1-follower";
 export {
   watcherProjection,
   type WatcherProjectionDeployment,
   watcherUnitHistoryPolicies,
-} from "./l1-follower/projection.js";
-export { createWatcherProofRetention } from "./l1-follower/proof-retention.js";
-export { createFollowerRawReads } from "./l1-follower/raw-reads.js";
+} from "@al-ft/midgard-replica/l1-follower";
+export { createWatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
+export { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
 export {
   createWatcherReplayRetention,
   type WatcherReplayRetention,
-} from "./l1-follower/replay-retention.js";
+} from "@al-ft/midgard-replica/l1-follower";
 export {
   createWatcherFollowerReplaySource,
   type WatcherFollowerReplaySource,
-} from "./l1-follower/replay-source.js";
+} from "@al-ft/midgard-replica/l1-follower";
 export {
   createWatcherFollowerUserEvents,
   type WatcherUserEventIdentity,
   type WatcherUserEventScripts,
-} from "./l1-follower/user-events.js";
-export {
-  readWatcherUserEventScriptBinding,
-  verifyWatcherUserEventScriptBinding,
-} from "./runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
+} from "@al-ft/midgard-replica/l1-follower";

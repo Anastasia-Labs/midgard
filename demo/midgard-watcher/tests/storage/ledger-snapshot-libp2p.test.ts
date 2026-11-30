@@ -25,6 +25,9 @@ import {
   SIZED_ENTRIES_FROM,
   testLedgerEntry,
 } from "@al-ft/midgard-fault-proofs/test-support/ledger-store-conformance";
+import type { WatcherPublicDaLibp2pTransportV1 } from "@al-ft/midgard-replica/da";
+import { createWatcherLedgerSnapshotBootstrap } from "@al-ft/midgard-replica/da";
+import { watcherLedgerSnapshotPeers } from "@al-ft/midgard-replica/da";
 import { startDaLibp2pRetainedPayloadServerFromEnv } from "midgard-node/da/libp2p-producer.create-da-libp2p-producer-transport";
 import type { DaLedgerSnapshotLookup } from "midgard-node/da/libp2p-producer.parse-committee-peers";
 import {
@@ -36,9 +39,6 @@ import {
 } from "midgard-node/tests/da-payload-libp2p-producer.manifest-fixture";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createWatcherLedgerSnapshotBootstrap } from "../../src/fault-proofs/ledger-snapshot-bootstrap.js";
-import { watcherLedgerSnapshotPeers } from "../../src/storage/ledger-snapshot-fetch.js";
-import type { WatcherPublicDaLibp2pTransportV1 } from "../../src/storage/public-da-client.js";
 import {
   createWatcherPublicDaLibp2pTransport,
   type WatcherPublicDaLibp2pTransport,

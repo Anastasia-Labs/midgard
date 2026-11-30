@@ -14,6 +14,8 @@ import {
   createMemoryLedgerStorage,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import type { ProjectedEvent } from "@al-ft/midgard-l1-follower/events";
+import { watcherReplayMaterial } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherUserEvent } from "@al-ft/midgard-replica/user-event";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { replaceCborItemOnce } from "@al-ft/midgard-test-support/deep-plutus-data";
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
@@ -32,9 +34,6 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
 import { readUserEvent } from "midgard-node/l1-events/entries";
 import { beforeAll, describe, expect, it } from "vitest";
-
-import { watcherReplayMaterial } from "../../src/l1-follower/replay-material.js";
-import type { WatcherUserEvent } from "../../src/verification/user-event.js";
 
 beforeAll(() => ledgerEd25519SignatureReady());
 

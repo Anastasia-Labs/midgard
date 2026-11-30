@@ -1,9 +1,9 @@
 import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import { ok, refused } from "@al-ft/midgard-replica/l1-follower";
 import type { Provider } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
 import type { WatcherAvailabilityL1 } from "../../src/availability/follower-reads.js";
-import { ok, refused } from "../../src/l1-follower/raw-reads.types.js";
 
 /** Every follower read the availability actor makes, as one mock each. */
 export const availabilityFollowerIo = () => ({

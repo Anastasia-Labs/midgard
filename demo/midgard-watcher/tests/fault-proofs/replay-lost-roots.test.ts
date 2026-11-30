@@ -12,6 +12,7 @@ import {
 import { memoryVerifiedHead } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { replayedLedgerChain } from "@al-ft/midgard-fault-proofs/test-support/replayed-ledger-chain";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
@@ -19,7 +20,6 @@ import { describe, expect, it } from "vitest";
 
 import { createWatcherReplayLostRoots } from "../../src/fault-proofs/replay-lost-roots.js";
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
-import type { WatcherFollowerReplaySource } from "../../src/l1-follower/replay-source.js";
 import { observation } from "./fault-decision-bridge.observation.js";
 import { operations } from "./fault-decision-bridge.released-fixture.js";
 

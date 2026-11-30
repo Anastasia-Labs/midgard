@@ -1,6 +1,5 @@
 import { classifyFailure } from "@al-ft/midgard-l1-follower";
-
-import { isWatcherL1TransientFailure } from "../l1/transient-failure.js";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 
 /**
  * Whether a failed decision pass or retirement reset says only that a

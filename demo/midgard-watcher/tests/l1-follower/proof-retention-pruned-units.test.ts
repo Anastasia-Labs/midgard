@@ -6,14 +6,14 @@
  * hold kept is never recorded. Also: which units a header's pin holds when
  * they are neither followed nor the header's own state-queue node unit.
  */
-import { afterAll, afterEach, describe, expect, it } from "vitest";
-
-import { L1_PROOF_HISTORY_PRUNED } from "../../src/l1-follower/proof-retention.js";
+import { L1_PROOF_HISTORY_PRUNED } from "@al-ft/midgard-replica/l1-follower";
 import {
   WATCHER_PROOF_PIN_UNITS_TABLE,
   WATCHER_PRUNED_UNITS_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
-} from "../../src/l1-follower/tables.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+
 import { okValue, reasonOf } from "../support/l1-follower-raw-reads-fixture.js";
 import { postgresSchemas } from "../support/postgres-schemas.js";
 import {

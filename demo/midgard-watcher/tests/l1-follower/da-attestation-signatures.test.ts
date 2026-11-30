@@ -1,8 +1,8 @@
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
+import { WATCHER_DA_ATTESTATIONS_TABLE } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
-import { WATCHER_DA_ATTESTATIONS_TABLE } from "../../src/l1-follower/tables.js";
 import {
   D,
   harness,

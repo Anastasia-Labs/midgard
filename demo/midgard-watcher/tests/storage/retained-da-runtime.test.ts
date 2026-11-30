@@ -25,6 +25,7 @@ import {
   WORKFLOW_RUNTIME_CONFIG,
 } from "@al-ft/midgard-fault-proofs/workflow/runtime";
 import { createWorkflowObjectiveWallet } from "@al-ft/midgard-fault-proofs/workflow/workflow-run";
+import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
@@ -34,7 +35,6 @@ import {
   createWatcherOperationsObservability,
   type WatcherOperationsSink,
 } from "../../src/runtime/operations-observability.js";
-import type { WatcherPublicDaRequest } from "../../src/storage/public-da-client.js";
 import { WatcherPublicDaLibp2pTransport } from "../../src/storage/public-da-libp2p-transport.js";
 import {
   createWatcherRetainedDaRuntime,

@@ -23,9 +23,9 @@ import {
   type SimTx,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
+import { readHandledFollowerGeneration } from "@al-ft/midgard-replica/l1-follower";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { readHandledFollowerGeneration } from "../../src/l1-follower/follower-generation.js";
 import {
   createWatcherDecisionDriver,
   WATCHER_DECISION_PASS_FAILED,

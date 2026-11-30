@@ -3,10 +3,10 @@ import {
   type FraudProofRawL1Snapshot,
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import { type SimTx, simTxHash } from "@al-ft/midgard-l1-follower/testing";
+import type { FollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
 import { describe, expect, it } from "vitest";
 
 import { WatcherFaultProofL1RefusedError } from "../../src/l1-follower/fault-proof-l1-source.js";
-import type { FollowerRawReads } from "../../src/l1-follower/raw-reads.types.js";
 import {
   bech32,
   C,

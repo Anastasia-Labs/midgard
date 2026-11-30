@@ -3,6 +3,7 @@ import type { FactStore, SqlRow, SqlTx } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
+import { watcherSha256CanonicalJson } from "../canonical-json.js";
 import {
   admittedHeaders,
   admittedObservations,
@@ -12,9 +13,7 @@ import {
   type WatcherReleasedHeaderProof,
   WatcherRetainedHeaderAttestationPendingError,
   type WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import type { WatcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.js";
-import { watcherSha256CanonicalJson } from "../storage/durable-store.canonical-json.js";
+} from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import { readWatcherCheckpoints } from "./checkpoints.read.js";
 import {
   readDepartedAttestedHeader,
@@ -48,10 +47,27 @@ export type WatcherObservationRead =
     }>
   | Readonly<{ kind: "unready"; reason: string; detail: string }>;
 
-export type WatcherObservationAuthority = Pick<
-  WatcherDeploymentProtocolScriptAuthority,
-  "authorityDigest" | "protocolScriptHashes"
->;
+export type WatcherObservationAuthority = Readonly<{
+  authorityDigest: string;
+  protocolScriptHashes: Readonly<{
+    hubOracleMint: string;
+    stateQueueSpend: string;
+    stateQueueMint: string;
+    correctionLockSpend: string;
+    fraudProofSpend: string;
+    fraudProofMint: string;
+    referenceScriptAuthMint: string;
+    availabilityChallengeSpend: string;
+    availabilityChallengeMint: string;
+    daBondPoolSpend: string;
+    daBondPoolMint: string;
+    daAttestationMint: string;
+    availabilityChallengeOpenWithdraw: string;
+    availabilityChallengeSettleWithdraw: string;
+    availabilityChallengeCloseWithdraw: string;
+    availabilityChallengeTimeoutWithdraw: string;
+  }>;
+}>;
 
 type Block = Readonly<{
   slot: number;

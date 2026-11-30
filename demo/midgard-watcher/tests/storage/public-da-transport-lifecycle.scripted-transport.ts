@@ -4,9 +4,9 @@ import {
   DaRequestResponseProtocol,
   daRequestResponseProtocolId,
 } from "@al-ft/midgard-core/da-transport";
+import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
 import { vi } from "vitest";
 
-import type { WatcherPublicDaRequest } from "../../src/storage/public-da-client.js";
 import {
   encodeWatcherPublicDaFrame,
   WatcherPublicDaLibp2pTransport,

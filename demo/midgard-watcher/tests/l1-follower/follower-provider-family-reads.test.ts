@@ -30,6 +30,9 @@ import {
   type VerifiedFraudProofReleaseFinalityPolicy,
 } from "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
 import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
+import { rawUtxo } from "@al-ft/midgard-replica/l1-follower";
+import { createTxInputsResolver } from "@al-ft/midgard-replica/l1-follower";
+import { RELEASE_FINALITY_DEPTH } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
@@ -43,13 +46,10 @@ import {
 } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RELEASE_FINALITY_DEPTH } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   createWatcherFaultProofL1Source,
   WATCHER_FAULT_PROOF_SOURCE_ID_PREFIX,
 } from "../../src/l1-follower/fault-proof-l1-source.js";
-import { rawUtxo } from "../../src/l1-follower/reads.js";
-import { createTxInputsResolver } from "../../src/l1-follower/tx-inputs.js";
 import { WATCHER_EMULATOR_HISTORY_RECIPE } from "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
 import {
   ELSEWHERE_ADDRESS_HEX,

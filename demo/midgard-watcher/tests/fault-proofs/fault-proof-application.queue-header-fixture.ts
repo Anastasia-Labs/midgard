@@ -1,5 +1,9 @@
 import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import type {
+  WatcherAuthenticatedStateQueueObservation,
+  WatcherStateQueueHeaderObservation,
+} from "@al-ft/midgard-replica/state-queue";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   Header,
@@ -8,10 +12,6 @@ import {
 import type { AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import type {
-  WatcherAuthenticatedStateQueueObservation,
-  WatcherStateQueueHeaderObservation,
-} from "../../src/indexers/authenticated-state-queue-observation.js";
 import { DEPLOYMENT } from "./fault-proof-application.raw-config.js";
 
 /**

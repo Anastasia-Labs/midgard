@@ -3,6 +3,8 @@ import type {
   AvailabilityOperationRecord,
 } from "@al-ft/midgard-core/availability-operation-journal";
 import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
@@ -12,8 +14,6 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { assertWatcherStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import { type WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import { required } from "../l1-follower/fault-proof-l1-source.chain.js";
 import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";

@@ -1,3 +1,4 @@
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import {
@@ -8,7 +9,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
 import type { WatcherProcessConfig } from "../runtime/process-config.js";
 import { withWatcherRetainedDaReadScope } from "../storage/retained-da-runtime.read-scope.js";

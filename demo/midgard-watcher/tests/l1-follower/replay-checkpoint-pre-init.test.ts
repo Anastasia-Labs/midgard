@@ -11,12 +11,12 @@ import {
   type SimTx,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
+import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
+import { watcherReplayCheckpointPrecedesInit } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
-import { readWatcherObservation } from "../../src/l1-follower/observation.js";
-import { watcherReplayCheckpointPrecedesInit } from "../../src/l1-follower/replay-source.js";
 import { advanceWatcherReplayCheckpoint } from "../../src/runtime/watcher-runtime.advance-replayed-ledger.js";
 import {
   queueState,

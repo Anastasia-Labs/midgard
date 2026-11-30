@@ -2,8 +2,13 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
-import { createLedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
-import { openSqliteLedgerStorage } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
+import { openReplicaLedgerStore } from "@al-ft/midgard-replica";
+import {
+  createWatcherFollowerReplaySource,
+  createWatcherFollowerUserEvents,
+  createWatcherReplayRetention,
+  type WatcherFollowerRuntime,
+} from "@al-ft/midgard-replica/l1-follower";
 import {
   EVENT_WAIT_DURATION_MS,
   MAX_EVENT_VALIDITY_RANGE_LENGTH_MS,
@@ -15,10 +20,6 @@ import {
   createWatcherReplayedLedger,
   watcherReplayAvailabilityAuthority,
 } from "../fault-proofs/replayed-ledger.js";
-import type { WatcherFollowerRuntime } from "../l1-follower/follower-runtime.js";
-import { createWatcherReplayRetention } from "../l1-follower/replay-retention.js";
-import { createWatcherFollowerReplaySource } from "../l1-follower/replay-source.js";
-import { createWatcherFollowerUserEvents } from "../l1-follower/user-events.js";
 import { registerWatcherDaFetcher } from "../storage/retained-da-runtime.js";
 import type { VerifiedWatcherDeploymentAuthority } from "./deployment-authority.js";
 import { readWatcherUserEventScriptBinding } from "./deployment-identity.js";
@@ -87,17 +88,17 @@ export const createWatcherRuntimeReplayHost = (
       });
       const refusals = createWatcherReplayRefusals({ sink: operationsSink });
       mkdirSync(journalDirectory, { recursive: true, mode: 0o700 });
-      const storage = openSqliteLedgerStorage(
-        join(
+      const replicaStore = openReplicaLedgerStore({
+        path: join(
           journalDirectory,
           `replayed-ledger-${deploymentIdentity.hubOraclePolicyId}.sqlite`,
         ),
-      );
+      });
       const keeper = createWatcherReplayedLedger({
         follower: source,
         l1SlotConfig,
-        store: createLedgerStore(storage),
-        verifiedHead: storage.verifiedHead,
+        store: replicaStore.store,
+        verifiedHead: replicaStore.storage.verifiedHead,
         availabilityAuthority:
           watcherReplayAvailabilityAuthority(deploymentIdentity),
         refusals,
@@ -111,10 +112,10 @@ export const createWatcherRuntimeReplayHost = (
         userEvents,
         keeper,
         refusals,
-        close: () => {
+        close: async () => {
           unregister();
           source.close();
-          storage.close();
+          await replicaStore.close();
         },
       };
     },

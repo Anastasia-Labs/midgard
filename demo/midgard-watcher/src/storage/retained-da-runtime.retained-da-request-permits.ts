@@ -2,6 +2,7 @@ import {
   DaLibp2pRetainedDaSource,
   type RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import type { WatcherLedgerSnapshotPeer } from "@al-ft/midgard-replica/da";
 
 import { assertWatcherL1AvailabilityPayloadSource } from "../availability/published-payload.js";
 import {
@@ -13,7 +14,6 @@ import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-id
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDaFetchAlertSubject } from "../runtime/operations-observability.alert-book.js";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
-import type { WatcherLedgerSnapshotPeer } from "./ledger-snapshot-fetch.js";
 import {
   WatcherPublicDaLibp2pTransport,
   type WatcherPublicDaLibp2pTransportOptions,

@@ -33,17 +33,16 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store/sqlite";
 import { oracleLedgerRoot } from "@al-ft/midgard-fault-proofs/test-support/ledger-root-oracle";
 import { testLedgerEntries } from "@al-ft/midgard-fault-proofs/test-support/ledger-store-conformance";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-
-import {
-  createWatcherLedgerSnapshotBootstrap,
-  WATCHER_LEDGER_SNAPSHOT_PEER_EXCLUDED,
-} from "../../src/fault-proofs/ledger-snapshot-bootstrap.js";
-import { watcherLedgerSnapshotPeers } from "../../src/storage/ledger-snapshot-fetch.js";
 import type {
   WatcherPublicDaLibp2pTransportV1,
   WatcherPublicDaRequest,
-} from "../../src/storage/public-da-client.js";
+} from "@al-ft/midgard-replica/da";
+import {
+  createWatcherLedgerSnapshotBootstrap,
+  WATCHER_LEDGER_SNAPSHOT_PEER_EXCLUDED,
+} from "@al-ft/midgard-replica/da";
+import { watcherLedgerSnapshotPeers } from "@al-ft/midgard-replica/da";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 const FINGERPRINT = "ab".repeat(28);
 const PROTOCOL_ID = daRequestResponseProtocolId(

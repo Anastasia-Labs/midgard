@@ -1,13 +1,13 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
-import { StateQueueNode } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
-
 import type {
   WatcherAuthenticatedStateQueueObservation,
   WatcherReleasedHeaderProof,
   WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.js";
+} from "@al-ft/midgard-replica/state-queue";
+import { StateQueueNode } from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
+
 import type { classificationMissRecorder } from "./fault-decision-bridge.classification-miss.js";
 import { verificationRecorder } from "./fault-decision-bridge.classification-record.js";
 import { unverifiedMergedRecorder } from "./fault-decision-bridge.merged-headers.js";

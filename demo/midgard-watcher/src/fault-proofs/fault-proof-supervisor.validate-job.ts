@@ -5,11 +5,11 @@ import type {
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import type { FraudProofWorkflowTerminal } from "@al-ft/midgard-fault-proofs/workflow/identity";
+import type { WatcherStateQueueHeaderObservation } from "@al-ft/midgard-replica/state-queue";
+import { assertWatcherStateQueueHeaderObservation } from "@al-ft/midgard-replica/state-queue";
 import { Header, StateQueueNode } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import { assertWatcherStateQueueHeaderObservation } from "../indexers/authenticated-state-queue-observation.js";
-import type { WatcherStateQueueHeaderObservation } from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
 import type { WatcherFaultProofExecutionAdmission } from "./fault-proof-execution.js";
 import type { WatcherProofCleanupFailure } from "./fault-proof-objective-cleanup.js";

@@ -20,12 +20,12 @@ import type {
   SimTx,
   SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
+import type { WatcherProjectionDeployment } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { WatcherProjectionDeployment } from "../../src/l1-follower/projection.js";
 import { createSyntheticStateQueueHeader } from "./state-queue-observation-fixture.commit-transaction.js";
 
 export const h28 = (byte: string): string => byte.repeat(28);

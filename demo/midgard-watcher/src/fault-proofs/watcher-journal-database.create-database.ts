@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 
-import { watcherCanonicalJson } from "../storage/durable-store.canonical-json.js";
+import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+
 import {
   createWatcherJournalCodec,
   sameHex,

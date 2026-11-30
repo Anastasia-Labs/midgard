@@ -3,20 +3,20 @@ import {
   FraudProofL1CheckpointChangedError,
   FraudProofL1UnavailableError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import { createWatcherReplayRetention } from "@al-ft/midgard-replica/l1-follower";
+import {
+  createWatcherFollowerReplaySource,
+  type WatcherFollowerReplaySource,
+} from "@al-ft/midgard-replica/l1-follower";
+import {
+  type WatcherUserEvents,
+  WatcherUserEventUnavailable,
+} from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
-import { createWatcherReplayRetention } from "../../src/l1-follower/replay-retention.js";
-import {
-  createWatcherFollowerReplaySource,
-  type WatcherFollowerReplaySource,
-} from "../../src/l1-follower/replay-source.js";
-import {
-  type WatcherUserEvents,
-  WatcherUserEventUnavailable,
-} from "../../src/l1-follower/user-events.js";
 import {
   followerUserEventsDeployment,
   FORCED_ORDER_INCLUSION_TIME,

@@ -1,8 +1,8 @@
 import type { AvailabilityOperationIntent } from "@al-ft/midgard-core/availability-operation-journal";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
 import { pinnedWatcherAvailabilitySubmit } from "./journal-pins.js";
 import type { createWatcherAvailabilityReadAttempt } from "./runtime.read-attempt.js";
 

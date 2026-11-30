@@ -24,6 +24,10 @@ import {
   type ValidationTraceReplayHold,
 } from "@al-ft/midgard-fault-proofs";
 import type { OwnThreadCanceller } from "@al-ft/midgard-fault-proofs/own-thread-cancel";
+import type {
+  WatcherAuthenticatedStateQueueObservation,
+  WatcherStateQueueHeaderObservation,
+} from "@al-ft/midgard-replica/state-queue";
 import {
   FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
   type FraudProofCatalogueCategoryName,
@@ -37,10 +41,6 @@ import {
 } from "@lucid-evolution/lucid";
 
 import type { WatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
-import type {
-  WatcherAuthenticatedStateQueueObservation,
-  WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.js";
 import type { WatcherConfig } from "../runtime/config.js";
 import type { VerifiedWatcherDeploymentAuthority } from "../runtime/deployment-authority.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";

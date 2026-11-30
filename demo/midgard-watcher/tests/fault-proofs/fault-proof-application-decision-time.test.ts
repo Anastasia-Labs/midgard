@@ -8,6 +8,7 @@ import {
 import { FAMILY_APPLICATION_REGISTRY } from "@al-ft/midgard-fault-proofs/workflow/family-application-registry";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import type { FraudProofL1Source } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import type { WatcherStateQueueHeaderObservation } from "@al-ft/midgard-replica/state-queue";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import type { AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 import { type Provider, validatorToAddress } from "@lucid-evolution/lucid";
@@ -21,7 +22,6 @@ import {
   type WatcherFaultProofApplicationDependencies,
   type WatcherInstalledWorkflowCategory,
 } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
-import type { WatcherStateQueueHeaderObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
 import { watcherDeploymentReleaseFinalityAuthority } from "../../src/runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import { fundingTerminal } from "../funding/funding-handoff-fixture.js";
 import { WATCHER_HISTORY_FIXTURE_BOUNDS } from "../support/deployment-authority-fixture.build-watcher-authority-contracts.js";
@@ -143,28 +143,23 @@ const admitted = vi.hoisted(() => ({
   headers: new WeakSet<object>(),
 }));
 
-vi.mock(
-  "../../src/indexers/authenticated-state-queue-observation.js",
-  async (load) => {
-    const actual =
-      await load<
-        typeof import("../../src/indexers/authenticated-state-queue-observation.js")
-      >();
-    return {
-      ...actual,
-      assertWatcherStateQueueObservation: (observation: object) => {
-        if (!admitted.observations.has(observation)) {
-          throw new Error("test queue observation was not admitted");
-        }
-      },
-      assertWatcherStateQueueHeaderObservation: (header: object) => {
-        if (!admitted.headers.has(header)) {
-          throw new Error("test queue header was not admitted");
-        }
-      },
-    };
-  },
-);
+vi.mock("@al-ft/midgard-replica/state-queue", async (load) => {
+  const actual =
+    await load<typeof import("@al-ft/midgard-replica/state-queue")>();
+  return {
+    ...actual,
+    assertWatcherStateQueueObservation: (observation: object) => {
+      if (!admitted.observations.has(observation)) {
+        throw new Error("test queue observation was not admitted");
+      }
+    },
+    assertWatcherStateQueueHeaderObservation: (header: object) => {
+      if (!admitted.headers.has(header)) {
+        throw new Error("test queue header was not admitted");
+      }
+    },
+  };
+});
 
 classifier.hubOraclePolicyId = DEPLOYMENT;
 admitted.headers.add(queueHeader);

@@ -16,16 +16,12 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
-import { assertWatcherStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
+import { assertWatcherStateQueueObservation } from "../state-queue/authenticated-state-queue-observation.js";
 import {
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import type { WatcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.js";
-import type {
-  WatcherUserEvent,
-  WatcherUserEventKind,
-} from "../verification/user-event.js";
+} from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
+import type { WatcherUserEvent, WatcherUserEventKind } from "../user-event.js";
 import { parseHubOracleOneShot } from "./hub-oracle-one-shot.js";
 import type { WatcherObservationAuthority } from "./observation.js";
 import { replayEventIds } from "./replay-events.js";
@@ -146,7 +142,7 @@ export const createWatcherFollowerReplaySource = (
     retention: WatcherReplayRetention;
     minimumCheckpointDepth: number;
     observationAuthority: WatcherObservationAuthority &
-      Pick<WatcherDeploymentProtocolScriptAuthority, "hubOracleOneShotOutRef">;
+      Readonly<{ hubOracleOneShotOutRef: string }>;
   }>,
 ): WatcherFollowerReplaySource => {
   if (

@@ -122,8 +122,8 @@ export type WatcherFollowerRuntimeInput = Readonly<{
     /** The watcher's `l1.requestTimeoutMs`: each node request's bound. */
     requestTimeoutMs: number;
   }>;
-  /** The watcher's own wallets (bech32): tracked and seeded. */
-  walletAddresses: readonly string[];
+  /** Optional wallets (bech32) to track and seed; omit or empty for keyless mg-node. */
+  walletAddresses?: readonly string[];
   /**
    * The deployment's deposit and withdrawal event lists: the shared event
    * projection (`@al-ft/midgard-l1-follower/events`) the user-event reads
@@ -215,7 +215,7 @@ export const openWatcherFollowerRuntime = (
   input: WatcherFollowerRuntimeInput,
 ): WatcherFollowerRuntime => {
   const log = input.log ?? (() => undefined);
-  const wallets = input.walletAddresses.map((address) =>
+  const wallets = (input.walletAddresses ?? []).map((address) =>
     Buffer.from(getAddressDetails(address).address.hex, "hex"),
   );
   const transport =
@@ -285,11 +285,14 @@ export const openWatcherFollowerRuntime = (
     ledger: ledgerOutputsQueryFromTransport(transport),
     log: (line) => log(`L1 follower: ${line}`),
   });
-  const seeder = createWalletSeeder({
-    store,
-    ledger: transport,
-    wallets,
-  });
+  const seeder =
+    wallets.length === 0
+      ? undefined
+      : createWalletSeeder({
+          store,
+          ledger: transport,
+          wallets,
+        });
   const listeners = new Set<(status: FollowStatus) => void>();
   const abort = new AbortController();
   let latest: FollowStatus | null = null;
@@ -299,11 +302,11 @@ export const openWatcherFollowerRuntime = (
    * never rejects.
    */
   const stepSeed = (): void => {
-    if (!seeder.ready()) void seeder.step();
+    if (seeder !== undefined && !seeder.ready()) void seeder.step();
   };
   // A rewind below the seed point owes the seed again (the seeder hears it).
   const unsubscribeRewind = store.onGeneration(() => {
-    if (!seeder.ready()) stepSeed();
+    if (seeder !== undefined && !seeder.ready()) stepSeed();
     txInputs.trigger();
   });
 
@@ -322,7 +325,8 @@ export const openWatcherFollowerRuntime = (
       onStatus: (status) => {
         latest = status;
         roster.observe(status);
-        if (status.cursor !== null && !seeder.ready()) stepSeed();
+        if (status.cursor !== null && seeder !== undefined && !seeder.ready())
+          stepSeed();
         if (status.cursor !== null) txInputs.trigger();
         for (const listener of listeners) {
           try {
@@ -378,8 +382,8 @@ export const openWatcherFollowerRuntime = (
     else
       for (const entry of latest.readiness)
         reasons.push({ reason: entry.reason, detail: entry.detail });
-    const seed = seeder.status();
-    if (seed.kind === "pending")
+    const seed = seeder?.status();
+    if (seed?.kind === "pending")
       reasons.push({
         reason: WALLET_SEED_PENDING,
         detail: `${seed.reason}: ${seed.detail}`,
@@ -461,7 +465,7 @@ export const openWatcherFollowerRuntime = (
         await done.catch(() => undefined);
         await txInputs.close();
         unsubscribeRewind();
-        seeder.close();
+        seeder?.close();
         listeners.clear();
         await store.close().catch(() => undefined);
       })();

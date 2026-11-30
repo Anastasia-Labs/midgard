@@ -4,6 +4,14 @@ import {
   type WorkflowActuationPermitController,
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
+import { watcherSameCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import {
+  type WatcherAuthenticatedStateQueueObservation,
+  type WatcherCorrectionLockObservation,
+  type WatcherReleasedHeaderProof,
+  type WatcherStateQueueHeaderObservation,
+  type WatcherStateQueueRemovalKind,
+} from "@al-ft/midgard-replica/state-queue";
 import {
   FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   Header,
@@ -15,15 +23,7 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import {
-  type WatcherAuthenticatedStateQueueObservation,
-  type WatcherCorrectionLockObservation,
-  type WatcherReleasedHeaderProof,
-  type WatcherStateQueueHeaderObservation,
-  type WatcherStateQueueRemovalKind,
-} from "../indexers/authenticated-state-queue-observation.js";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
-import { watcherSameCanonicalJson } from "../storage/durable-store.canonical-json.js";
 import type { WatcherClassificationWarning } from "./fault-decision-bridge.classification-miss.js";
 import { type WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.js";
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";

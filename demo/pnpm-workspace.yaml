@@ -2,6 +2,7 @@ packages:
   - lucid-midgard
   - midgard-core
   - midgard-mpf-native
+  - midgard-replica
   - midgard-fault-proofs
   - midgard-validation
   - midgard-node

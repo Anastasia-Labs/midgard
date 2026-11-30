@@ -1,6 +1,12 @@
 import { readFile } from "node:fs/promises";
 
 import { proofMaterialsAddressOfFundingAddress } from "@al-ft/midgard-fault-proofs/funding/proof-materials-address";
+import type { WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherUserEvents } from "@al-ft/midgard-replica/l1-follower";
+import { watcherAvailabilityTransactionPins } from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherQueueHeaderSource } from "@al-ft/midgard-replica/l1-follower";
+import { watcherReplayCheckpointPrecedesInit } from "@al-ft/midgard-replica/l1-follower";
+import { watcherL1TipTimeMs } from "@al-ft/midgard-replica/l1-follower";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 
 import { createWatcherAvailabilityRuntime } from "../availability/runtime.create-watcher-availability-runtime.js";
@@ -24,17 +30,11 @@ import {
   watcherOwnThreadCancellerSource,
 } from "../fault-proofs/own-thread-sweep.js";
 import { deriveWatcherNativeGenesisIdentity } from "../l1/native-chain-sync.derive-watcher-native-genesis-identity.js";
-import { watcherAvailabilityTransactionPins } from "../l1-follower/availability-pins.js";
 import {
   openWatcherDeploymentFollower,
   watcherComputationThreadPolicyId,
   watcherFollowedScripts,
 } from "../l1-follower/deployment-follower.js";
-import type { WatcherFollowerRuntime } from "../l1-follower/follower-runtime.js";
-import { createWatcherQueueHeaderSource } from "../l1-follower/observation.js";
-import { watcherReplayCheckpointPrecedesInit } from "../l1-follower/replay-source.js";
-import { watcherL1TipTimeMs } from "../l1-follower/replay-source.window.js";
-import type { WatcherUserEvents } from "../l1-follower/user-events.js";
 import { bindWatcherRetainedDaOperations } from "../storage/retained-da-runtime.js";
 import type { WatcherRetainedDaOperationsBinding } from "../storage/retained-da-runtime.retained-da-request-permits.js";
 import { assertWatcherL1SlotConfigMatchesDeployment } from "./custom-network.js";
@@ -130,11 +130,11 @@ export const startWatcherRuntime = async (
     | WatcherRetainedDaOperationsBinding
     | undefined;
   let readinessTimer: ReturnType<typeof setInterval> | undefined;
-  let unsubscribeL1: (() => void)[] = [];
+  let unsubscribeL1: (() => void | Promise<void>)[] = [];
   const closeAllocatedResources = async () => {
     if (readinessTimer !== undefined) clearInterval(readinessTimer);
     readinessTimer = undefined;
-    for (const unsubscribe of unsubscribeL1) unsubscribe();
+    for (const unsubscribe of unsubscribeL1) await unsubscribe();
     unsubscribeL1 = [];
     await closeWatcherAllocatedResources({
       decisionDriver: () => decisionDriver,

@@ -18,19 +18,19 @@ import {
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
+import { createWatcherQueueHeaderSource } from "@al-ft/midgard-replica/l1-follower";
+import {
+  WATCHER_DEPARTED_HEADERS_TABLE,
+  watcherProjection,
+} from "@al-ft/midgard-replica/l1-follower";
+import {
+  type WatcherAuthenticatedStateQueueObservation,
+  WatcherRetainedHeaderAttestationPendingError,
+} from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  type WatcherAuthenticatedStateQueueObservation,
-  WatcherRetainedHeaderAttestationPendingError,
-} from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import { createWatcherQueueHeaderSource } from "../../src/l1-follower/observation.js";
-import {
-  WATCHER_DEPARTED_HEADERS_TABLE,
-  watcherProjection,
-} from "../../src/l1-follower/projection.js";
 import {
   type ChainModel,
   createChainFollower,

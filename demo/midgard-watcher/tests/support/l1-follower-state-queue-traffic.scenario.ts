@@ -9,8 +9,8 @@ import type {
   SimTx,
   SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
+import type { WatcherProjectionDeployment } from "@al-ft/midgard-replica/l1-follower";
 
-import type { WatcherProjectionDeployment } from "../../src/l1-follower/projection.js";
 import {
   applyTx,
   attestTx,

@@ -6,9 +6,9 @@ import {
   simStoreOptions,
   type SimTx,
 } from "@al-ft/midgard-l1-follower/testing";
+import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
 import { expect } from "vitest";
 
-import { watcherProjection } from "../../src/l1-follower/projection.js";
 import {
   C,
   D,

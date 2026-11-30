@@ -1,8 +1,8 @@
 import { RetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import type { WatcherReleasedHeaderProof } from "@al-ft/midgard-replica/state-queue";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
-import type { WatcherReleasedHeaderProof } from "../../src/indexers/authenticated-state-queue-observation.js";
 import { harness as anyTimeHarness } from "./fault-decision-bridge.harness.js";
 import {
   encodedHeader,

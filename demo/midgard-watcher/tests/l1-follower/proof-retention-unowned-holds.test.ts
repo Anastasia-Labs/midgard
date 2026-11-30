@@ -6,18 +6,18 @@
  * held under it has settled, each beyond completion depth (k + 1).
  */
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
-import { afterEach, describe, expect, it } from "vitest";
-
-import { pruneFloorDegradations } from "../../src/l1-follower/follower-runtime.js";
+import { pruneFloorDegradations } from "@al-ft/midgard-replica/l1-follower";
 import {
   L1_PROOF_HOLDS_UNOWNED,
   L1_PROOF_HOLDS_UNOWNED_LIVE,
-} from "../../src/l1-follower/proof-retention.js";
+} from "@al-ft/midgard-replica/l1-follower";
 import {
   createWatcherProofRosterRetention,
   WATCHER_PROOF_ROSTER_FLOOR,
-} from "../../src/l1-follower/proof-roster-retention.js";
-import { WATCHER_UNIT_HISTORY_TABLE } from "../../src/l1-follower/tables.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { WATCHER_UNIT_HISTORY_TABLE } from "@al-ft/midgard-replica/l1-follower";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { D, K, X } from "../support/l1-follower-raw-reads-fixture.js";
 import {
   closeRemovedHeaders,

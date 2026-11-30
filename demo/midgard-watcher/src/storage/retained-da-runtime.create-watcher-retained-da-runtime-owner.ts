@@ -7,6 +7,7 @@ import {
   WORKFLOW_RUNTIME_CONFIG,
   type WorkflowRuntimeLoader,
 } from "@al-ft/midgard-fault-proofs/workflow/runtime";
+import { WatcherRetainedDaTransportUnavailableError } from "@al-ft/midgard-replica/da";
 
 import { parseWatcherConfig } from "../runtime/config.parse-watcher-config.js";
 import type { WatcherConfig } from "../runtime/config.watcher-config.js";
@@ -25,7 +26,6 @@ import {
   type WatcherRetainedDaTransportStatus,
 } from "./retained-da-runtime.retained-da-request-permits.js";
 import { createRuntimeFromAdmittedConfig } from "./retained-da-runtime.watcher-retained-da-libp2p-transport.js";
-import { WatcherRetainedDaTransportUnavailableError } from "./retained-da-transport-unavailable.js";
 
 /** Spacing of transport start attempts after a failure: 1 s doubling to 60 s. */
 export const watcherRetainedDaTransportRetryDelayMs = (

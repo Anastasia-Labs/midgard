@@ -6,13 +6,13 @@ import {
 } from "@al-ft/midgard-core/availability-operation-journal";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-import type * as SDK from "@al-ft/midgard-sdk/da";
-import { type UTxO } from "@lucid-evolution/lucid";
-
 import {
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherReleasedHeaderProof,
-} from "../indexers/authenticated-state-queue-observation.js";
+} from "@al-ft/midgard-replica/state-queue";
+import type * as SDK from "@al-ft/midgard-sdk/da";
+import { type UTxO } from "@lucid-evolution/lucid";
+
 import { type WatcherDaBondPoolObservation } from "./pool-observation.js";
 import {
   beyondRetention,

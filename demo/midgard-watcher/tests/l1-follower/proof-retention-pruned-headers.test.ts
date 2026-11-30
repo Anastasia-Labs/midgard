@@ -6,13 +6,13 @@
  * pin and hold report `already_pruned`. A header a pin kept is never
  * recorded and reads whole.
  */
-import { afterAll, afterEach, describe, expect, it } from "vitest";
-
-import { L1_PROOF_HISTORY_PRUNED } from "../../src/l1-follower/proof-retention.js";
+import { L1_PROOF_HISTORY_PRUNED } from "@al-ft/midgard-replica/l1-follower";
 import {
   WATCHER_PROOF_PINS_TABLE,
   WATCHER_PRUNED_HEADERS_TABLE,
-} from "../../src/l1-follower/tables.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+
 import { okValue, reasonOf } from "../support/l1-follower-raw-reads-fixture.js";
 import { postgresSchemas } from "../support/postgres-schemas.js";
 import {

@@ -1,10 +1,10 @@
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
-
 import type {
   WatcherAuthenticatedStateQueueObservation,
   WatcherReleasedHeaderProof,
   WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.js";
+} from "@al-ft/midgard-replica/state-queue";
+
 import { verificationRecorder } from "./fault-decision-bridge.classification-record.js";
 import { coverageGapRecorder } from "./fault-decision-bridge.coverage-gaps.js";
 import {

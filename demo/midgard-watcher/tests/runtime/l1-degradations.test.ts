@@ -9,14 +9,14 @@ import {
   FOLLOWER_NODE_BEHIND,
   FOLLOWER_NODE_UNAVAILABLE,
 } from "@al-ft/midgard-l1-follower";
-import { describe, expect, it } from "vitest";
-
-import { FAULT_PROOF_OWN_THREAD_UNRECLAIMED } from "../../src/fault-proofs/own-thread-sweep.js";
-import type { WatcherFollowerReadiness } from "../../src/l1-follower/follower-runtime.js";
+import type { WatcherFollowerReadiness } from "@al-ft/midgard-replica/l1-follower";
 import {
   L1_TX_INPUTS_UNRESOLVABLE,
   type WatcherL1Degradation,
-} from "../../src/l1-follower/tx-inputs.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { describe, expect, it } from "vitest";
+
+import { FAULT_PROOF_OWN_THREAD_UNRECLAIMED } from "../../src/fault-proofs/own-thread-sweep.js";
 import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import {
   WATCHER_DECISION_PASS_FAILED,

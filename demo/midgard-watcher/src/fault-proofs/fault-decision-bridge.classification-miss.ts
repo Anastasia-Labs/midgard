@@ -11,17 +11,17 @@ import {
   validationTraceCaseOpenWindowEndMs,
 } from "@al-ft/midgard-fault-proofs/validation-trace-dispute/stage-unbuilt";
 import { isFraudProofL1WaitError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
-import { StateQueueNode } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
-
+import { isWatcherRetainedDaTransportUnavailable } from "@al-ft/midgard-replica/da";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 import type {
   WatcherAuthenticatedStateQueueObservation,
   WatcherReleasedHeaderProof,
   WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.js";
-import { isWatcherL1TransientFailure } from "../l1/transient-failure.js";
+} from "@al-ft/midgard-replica/state-queue";
+import { StateQueueNode } from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
+
 import { WATCHER_PACKAGE_NAME } from "../runtime/package-name.js";
-import { isWatcherRetainedDaTransportUnavailable } from "../storage/retained-da-transport-unavailable.js";
 import {
   awaitsRetainedDaPayload,
   verificationRecorder,

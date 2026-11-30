@@ -3,10 +3,10 @@ import {
   TransportRequestError,
 } from "@al-ft/l1-node-transport";
 import { FraudProofL1UnavailableError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import { WatcherL1UnavailableError } from "@al-ft/midgard-replica/l1";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { watcherFailureCauses } from "../../src/cli.js";
-import { WatcherL1UnavailableError } from "../../src/l1/transient-retry.js";
 import { unsafeRunWatcherCommandForTest } from "../../src/runtime/scaffold.js";
 import {
   createWatcherStartupProgress,

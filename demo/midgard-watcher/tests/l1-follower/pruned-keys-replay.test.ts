@@ -7,14 +7,14 @@
  * and the unpinned read of the unit minted again takes `beyond_retention`.
  */
 import type { FactStore } from "@al-ft/midgard-l1-follower";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
-
 import {
   WATCHER_PRUNED_HEADERS_TABLE,
   WATCHER_PRUNED_UNITS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
-} from "../../src/l1-follower/tables.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+
 import { reasonOf } from "../support/l1-follower-raw-reads-fixture.js";
 import { postgresSchemas } from "../support/postgres-schemas.js";
 import {

@@ -9,14 +9,14 @@ import {
   simUniverse,
   type SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
+import { openWatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
+import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
+import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
+import { WATCHER_UNIT_HISTORY_TABLE } from "@al-ft/midgard-replica/l1-follower";
+import { L1_TX_INPUTS_UNRESOLVABLE } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
-import { openWatcherFollowerRuntime } from "../../src/l1-follower/follower-runtime.js";
-import { readWatcherObservation } from "../../src/l1-follower/observation.js";
-import { watcherProjection } from "../../src/l1-follower/projection.js";
-import { WATCHER_UNIT_HISTORY_TABLE } from "../../src/l1-follower/tables.js";
-import { L1_TX_INPUTS_UNRESOLVABLE } from "../../src/l1-follower/tx-inputs.js";
 import { startWatcherOperationsHttpServer } from "../../src/runtime/operations-http.js";
 import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import { createWatcherDecisionDriver } from "../../src/runtime/watcher-runtime.decision-driver.js";

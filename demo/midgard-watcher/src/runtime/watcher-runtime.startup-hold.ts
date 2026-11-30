@@ -1,7 +1,7 @@
 import { classifyRoleFailure } from "@al-ft/midgard-l1-follower";
+import { WatcherL1UnavailableError } from "@al-ft/midgard-replica/l1";
 
 import type { WatcherAvailabilityStatusTransition } from "../availability/runtime.js";
-import { WatcherL1UnavailableError } from "../l1/transient-retry.js";
 import { startWatcherOperationsHttpServer } from "./operations-http.js";
 import { hasSystemErrorCode } from "./permanent-refusal.js";
 import type { WatcherProcessConfig } from "./process-config.js";

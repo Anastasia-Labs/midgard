@@ -6,6 +6,12 @@ import {
   simStoreOptions,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
+import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherReplayRetention } from "@al-ft/midgard-replica/l1-follower";
+import {
+  createWatcherLedgerWindowReader,
+  watcherL1TipTimeMs,
+} from "@al-ft/midgard-replica/l1-follower";
 import {
   EVENT_WAIT_DURATION_MS,
   MAX_EVENT_VALIDITY_RANGE_LENGTH_MS,
@@ -13,12 +19,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
-import { watcherProjection } from "../../src/l1-follower/projection.js";
-import { createWatcherReplayRetention } from "../../src/l1-follower/replay-retention.js";
-import {
-  createWatcherLedgerWindowReader,
-  watcherL1TipTimeMs,
-} from "../../src/l1-follower/replay-source.window.js";
 import { loadWatcherVerifiedDeploymentAuthority } from "../../src/runtime/deployment-authority.js";
 import { createWatcherRuntimeReplayHost } from "../../src/runtime/watcher-runtime.replayed-ledger.js";
 import {

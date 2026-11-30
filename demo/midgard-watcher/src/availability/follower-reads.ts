@@ -5,11 +5,11 @@ import {
   type FraudProofRawL1Transaction,
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
+import type { FollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import type { DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
 import { required } from "../l1-follower/fault-proof-l1-source.chain.js";
-import type { FollowerRawReads } from "../l1-follower/raw-reads.types.js";
 
 /**
  * The availability actor's L1 reads: the watcher follower's raw reads and

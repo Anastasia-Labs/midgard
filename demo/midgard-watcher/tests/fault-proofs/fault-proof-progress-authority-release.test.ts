@@ -2,6 +2,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { createWorkflowActuationPermitController } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
+import type {
+  WatcherProofRetention,
+  WatcherProofRetentionTarget,
+} from "@al-ft/midgard-replica/l1-follower";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { installedLaunchScope } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
@@ -14,10 +18,6 @@ import {
 import { watcherFaultProofDeadline } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { openWatcherJournalDatabase } from "../../src/fault-proofs/watcher-journal-database.js";
 import { WATCHER_JOURNAL_DATABASE_FILE } from "../../src/fault-proofs/watcher-journal-database.types.js";
-import type {
-  WatcherProofRetention,
-  WatcherProofRetentionTarget,
-} from "../../src/l1-follower/proof-retention.js";
 import {
   cleanupClassifiedFaultFixtures,
   deploymentIdentity,

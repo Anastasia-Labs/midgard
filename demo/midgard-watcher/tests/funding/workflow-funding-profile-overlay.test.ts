@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import { CML } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +14,6 @@ import {
   type WatcherWorkflowFundingProfileBody,
   workflowFundingProfileFromOverlay,
 } from "../../src/funding/workflow-funding-profile-overlay.js";
-import { watcherCanonicalJson } from "../../src/storage/durable-store.canonical-json.js";
 import { makeWatcherDeploymentAuthorityFixture } from "../support/deployment-authority-fixture.build-watcher-deployment-authority-fixture.js";
 
 // Ordinary signed wallet transfer, used only to test bundle serialization and

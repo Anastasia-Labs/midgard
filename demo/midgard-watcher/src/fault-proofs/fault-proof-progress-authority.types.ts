@@ -3,8 +3,8 @@ import type {
   HeaderDecision,
   HeaderFaultDecision,
 } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
 import type { WatcherProofCleanupFailure } from "./fault-proof-objective-cleanup.js";
 import type { WatcherProofObjective } from "./fault-proof-objective-journal.js";
 import type {

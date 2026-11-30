@@ -1,5 +1,5 @@
-import { isWatcherL1TransientFailure } from "../l1/transient-failure.js";
-import { retryWatcherL1Transient } from "../l1/transient-retry.js";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
+import { retryWatcherL1Transient } from "@al-ft/midgard-replica/l1";
 
 /**
  * How long a startup stage's L1 read waits out transients before startup

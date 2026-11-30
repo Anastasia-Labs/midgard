@@ -1,5 +1,6 @@
-import { type WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import { watcherSameCanonicalJson } from "../storage/durable-store.canonical-json.js";
+import { watcherSameCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+
 import {
   observationPreservesTarget,
   preservesObservationAuthority,

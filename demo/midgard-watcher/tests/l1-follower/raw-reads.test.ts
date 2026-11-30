@@ -9,16 +9,16 @@ import {
   simStoreOptions,
   type SimTx,
 } from "@al-ft/midgard-l1-follower/testing";
+import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
+import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
+import {
+  rawPointOf,
+  requireResolvedInputs,
+} from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
-import { watcherProjection } from "../../src/l1-follower/projection.js";
-import { createFollowerRawReads } from "../../src/l1-follower/raw-reads.js";
-import {
-  rawPointOf,
-  requireResolvedInputs,
-} from "../../src/l1-follower/raw-reads.types.js";
 import {
   bech32,
   byOutRef,

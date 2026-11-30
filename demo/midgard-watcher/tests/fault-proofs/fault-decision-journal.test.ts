@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
+import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -20,7 +21,6 @@ import {
   watcherJournalIntegrityFailure,
 } from "../../src/fault-proofs/watcher-journal-database.js";
 import { watcherObjectiveScope } from "../../src/fault-proofs/watcher-journal-schema.js";
-import { watcherSha256CanonicalJson } from "../../src/storage/durable-store.canonical-json.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import {
   journalDirectory,

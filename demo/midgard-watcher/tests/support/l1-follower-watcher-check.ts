@@ -5,14 +5,14 @@
  */
 import { type FactStore } from "@al-ft/midgard-l1-follower";
 import { type ForkStep } from "@al-ft/midgard-l1-follower/testing";
+import { readWatcherTransactionCheckpoint } from "@al-ft/midgard-replica/l1-follower";
+import { WATCHER_QUEUE_CHECKPOINTS_TABLE } from "@al-ft/midgard-replica/l1-follower";
+import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
+import { rawPointOf } from "@al-ft/midgard-replica/l1-follower";
+import { readWatcherQueueView } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 
-import { readWatcherTransactionCheckpoint } from "../../src/l1-follower/checkpoints.read.js";
-import { WATCHER_QUEUE_CHECKPOINTS_TABLE } from "../../src/l1-follower/projection.js";
-import { createFollowerRawReads } from "../../src/l1-follower/raw-reads.js";
-import { rawPointOf } from "../../src/l1-follower/raw-reads.types.js";
-import { readWatcherQueueView } from "../../src/l1-follower/view.js";
 import {
   type ChainModel,
   createChainFollower,

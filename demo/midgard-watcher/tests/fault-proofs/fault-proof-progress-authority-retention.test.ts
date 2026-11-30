@@ -1,12 +1,12 @@
+import type {
+  WatcherProofRetention,
+  WatcherProofRetentionTarget,
+} from "@al-ft/midgard-replica/l1-follower";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { completeWatcherProofObjective } from "../../src/fault-proofs/fault-proof-objective-table.js";
 import { createWatcherFaultProofProgressAuthority } from "../../src/fault-proofs/fault-proof-progress-authority.js";
 import { openWatcherJournalDatabase } from "../../src/fault-proofs/watcher-journal-database.js";
-import type {
-  WatcherProofRetention,
-  WatcherProofRetentionTarget,
-} from "../../src/l1-follower/proof-retention.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import {
   journalDirectory,

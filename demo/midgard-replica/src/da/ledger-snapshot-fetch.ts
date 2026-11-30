@@ -13,8 +13,8 @@ import {
 } from "@al-ft/midgard-core/da-transport";
 import type { LedgerEntry } from "@al-ft/midgard-fault-proofs/ledger-at";
 
-import type { WatcherConfig } from "../runtime/config.js";
 import type {
+  ReplicaPublicDaPeer,
   WatcherPublicDaLibp2pTransportV1,
   WatcherPublicDaRequest,
 } from "./public-da-client.js";
@@ -39,7 +39,7 @@ export type WatcherLedgerSnapshotPeer = Readonly<{
 export const watcherLedgerSnapshotPeers = (
   input: Readonly<{
     transport: WatcherPublicDaLibp2pTransportV1;
-    peers: readonly WatcherConfig["da"]["peers"][number][];
+    peers: readonly ReplicaPublicDaPeer[];
     /** The deployment fingerprint, hex. */
     deploymentFingerprint: string;
     timeoutMs: number;

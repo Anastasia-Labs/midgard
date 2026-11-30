@@ -1,14 +1,14 @@
 import "./capture-scope.fixture.js";
 
 import { FraudProofL1UnavailableError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { expect, it } from "vitest";
 
 import { createWatcherL1AvailabilityPayloadSource } from "../../src/availability/published-payload.js";
 import { createWatcherAvailabilityReadAttempt } from "../../src/availability/runtime.read-attempt.js";
-import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
-import { isWatcherL1TransientFailure } from "../../src/l1/transient-failure.js";
 import type { WatcherProcessConfig } from "../../src/runtime/process-config.js";
 import { watcherRetainedDaReadScope } from "../../src/storage/retained-da-runtime.read-scope.js";
 import {

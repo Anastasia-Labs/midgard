@@ -1,4 +1,5 @@
-import type { WatcherReleasedHeaderProof } from "../indexers/authenticated-state-queue-observation.js";
+import type { WatcherReleasedHeaderProof } from "@al-ft/midgard-replica/state-queue";
+
 import type {
   WatcherAlertCode,
   WatcherOperationsSink,

@@ -14,17 +14,17 @@ import {
   openSqliteFactStore,
   projectionStoreOptions,
 } from "@al-ft/midgard-l1-follower";
+import { watcherFollowerProjections } from "@al-ft/midgard-replica/l1-follower";
+import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
+import { watcherUnitHistoryPolicies } from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherProofRosterRetention } from "@al-ft/midgard-replica/l1-follower";
+import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherFollowerUserEvents } from "@al-ft/midgard-replica/l1-follower";
+import { RELEASE_FINALITY_DEPTH } from "@al-ft/midgard-replica/state-queue";
 import { CML } from "@lucid-evolution/lucid";
 
-import { RELEASE_FINALITY_DEPTH } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import { watcherFollowedScripts } from "../../src/l1-follower/deployment-follower.js";
-import { watcherFollowerProjections } from "../../src/l1-follower/follower-runtime.js";
-import { readWatcherObservation } from "../../src/l1-follower/observation.js";
-import { watcherUnitHistoryPolicies } from "../../src/l1-follower/projection.js";
-import { createWatcherProofRetention } from "../../src/l1-follower/proof-retention.js";
-import { createWatcherProofRosterRetention } from "../../src/l1-follower/proof-roster-retention.js";
-import { createFollowerRawReads } from "../../src/l1-follower/raw-reads.js";
-import { createWatcherFollowerUserEvents } from "../../src/l1-follower/user-events.js";
 import {
   readWatcherUserEventScriptBinding,
   verifyWatcherUserEventScriptBinding,

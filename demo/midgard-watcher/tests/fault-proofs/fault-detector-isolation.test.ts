@@ -13,6 +13,7 @@ import {
   FraudProofL1RefusedError,
   FraudProofL1UnavailableError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import { WatcherRetainedDaTransportUnavailableError } from "@al-ft/midgard-replica/da";
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +22,6 @@ import {
   watcherFaultDetectorIsolation,
 } from "../../src/fault-proofs/fault-detector-isolation.js";
 import { watcherFaultDetectorFailedAlertSubject } from "../../src/runtime/operations-observability.alert-book.js";
-import { WatcherRetainedDaTransportUnavailableError } from "../../src/storage/retained-da-transport-unavailable.js";
 import { operations } from "./fault-decision-bridge.released-fixture.js";
 
 const HEADER = "ab".repeat(28);

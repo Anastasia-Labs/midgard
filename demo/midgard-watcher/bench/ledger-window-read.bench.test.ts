@@ -10,12 +10,14 @@ import {
   SimChain,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
+import {
+  createWatcherLedgerWindowReader,
+  WATCHER_QUEUE_OUTPUTS_TABLE,
+} from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { createWatcherLedgerWindowReader } from "../src/l1-follower/replay-source.window.js";
-import { WATCHER_QUEUE_OUTPUTS_TABLE } from "../src/l1-follower/tables.js";
 import {
   commitTx,
   initTx,

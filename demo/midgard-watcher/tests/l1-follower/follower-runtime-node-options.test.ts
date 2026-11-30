@@ -4,9 +4,9 @@
  * refuses (below 2 ms) refuses the follower at construction.
  */
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
+import { openWatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
 import { describe, expect, it } from "vitest";
 
-import { openWatcherFollowerRuntime } from "../../src/l1-follower/follower-runtime.js";
 import { SIM_HUB_ORACLE_ONE_SHOT } from "../support/l1-follower-state-queue-traffic.js";
 import { D, RECOVERY_DEPTH } from "../support/l1-follower-store-reset.js";
 

@@ -10,12 +10,12 @@ import type {
   FraudProofRawL1Point,
   FraudProofRawL1Transaction,
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import type { FollowerVerifiedSpend } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import type { DaAvailabilityForeignSpendReaders } from "@al-ft/midgard-sdk/da";
 import { CML } from "@lucid-evolution/lucid";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
-import type { FollowerVerifiedSpend } from "../../src/l1-follower/raw-reads.types.js";
 import {
   availabilityFollowerIo,
   availabilityFollowerL1,
@@ -29,7 +29,7 @@ const io = vi.hoisted(() => ({
   spend: undefined as FollowerVerifiedSpend | undefined,
 }));
 const follower = availabilityFollowerIo();
-vi.mock("../../src/indexers/authenticated-state-queue-observation.js", () => ({
+vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation: () => {},
 }));
 vi.mock("@al-ft/midgard-sdk/da", async (original) => {

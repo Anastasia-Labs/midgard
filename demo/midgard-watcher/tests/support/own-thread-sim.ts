@@ -7,10 +7,10 @@
  * claimed.
  */
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
+import type { WatcherProjectionDeployment } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { WatcherProjectionDeployment } from "../../src/l1-follower/projection.js";
 import { D, harness, X } from "./l1-follower-raw-reads-fixture.js";
 import { removeTailTx } from "./l1-follower-state-queue-removal.js";
 import {

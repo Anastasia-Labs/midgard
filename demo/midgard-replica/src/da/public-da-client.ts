@@ -1,7 +1,23 @@
 import { type DaRequestResponseProtocol } from "@al-ft/midgard-core/da-transport";
 
-import { type WatcherConfig } from "../runtime/config.js";
-import { type VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
+/** One configured public DA peer endpoint. */
+export type ReplicaPublicDaPeer = Readonly<{
+  identity: string;
+  peerId: string;
+  multiaddr: string;
+}>;
+
+/** Minimal verified deployment admission needed to authorize direct ip4 dialing. */
+export type ReplicaPublicDaAdmission = Readonly<{
+  watcherConfig: Readonly<{
+    targetNetwork: string;
+    da: Readonly<{ peers: readonly ReplicaPublicDaPeer[] }>;
+  }>;
+  deploymentIdentity: Readonly<{
+    network: string;
+    hubOraclePolicyId: string;
+  }>;
+}>;
 
 /** What one public DA libp2p request-response exchange carries. */
 export type WatcherPublicDaRequest = Readonly<{
@@ -14,13 +30,10 @@ export type WatcherPublicDaRequest = Readonly<{
   timeoutMs: number;
   signal: AbortSignal;
   /**
-   * The admitted watcher config and its verified identity: the only
+   * The admitted config and its verified identity: the only
    * authority for dialing an ip4 peer, never a boolean bypass.
    */
-  admission?: Readonly<{
-    watcherConfig: WatcherConfig;
-    deploymentIdentity: VerifiedWatcherDeploymentIdentity;
-  }>;
+  admission?: ReplicaPublicDaAdmission;
 }>;
 
 /**

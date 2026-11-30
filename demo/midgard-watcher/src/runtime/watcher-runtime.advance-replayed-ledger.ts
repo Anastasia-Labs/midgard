@@ -1,5 +1,6 @@
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import type { WatcherObservationRead } from "../l1-follower/observation.js";
+import type { WatcherObservationRead } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+
 import type { WatcherDecisionReadiness } from "./watcher-runtime.decision-readiness.js";
 
 export type WatcherReplayCheckpointDriver = Readonly<{

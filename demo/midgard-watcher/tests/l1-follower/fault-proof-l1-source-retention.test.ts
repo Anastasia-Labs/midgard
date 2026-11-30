@@ -1,17 +1,17 @@
 import type { FraudProofRawL1Snapshot } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import { watcherUnitHistoryPolicies } from "@al-ft/midgard-replica/l1-follower";
+import {
+  createWatcherProofRetention,
+  type WatcherProofRetention,
+  type WatcherProofUnitHoldResult,
+} from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherProofRosterRetention } from "@al-ft/midgard-replica/l1-follower";
 import { describe, expect, it } from "vitest";
 
 import {
   createWatcherFaultProofL1Source,
   WatcherFaultProofL1RefusedError,
 } from "../../src/l1-follower/fault-proof-l1-source.js";
-import { watcherUnitHistoryPolicies } from "../../src/l1-follower/projection.js";
-import {
-  createWatcherProofRetention,
-  type WatcherProofRetention,
-  type WatcherProofUnitHoldResult,
-} from "../../src/l1-follower/proof-retention.js";
-import { createWatcherProofRosterRetention } from "../../src/l1-follower/proof-roster-retention.js";
 import {
   D,
   fixture,

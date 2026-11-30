@@ -28,8 +28,7 @@ import {
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 
-import { WATCHER_PACKAGE_NAME } from "../runtime/package-name.js";
-import type { WatcherLedgerSnapshotPeer } from "../storage/ledger-snapshot-fetch.js";
+import type { WatcherLedgerSnapshotPeer } from "./ledger-snapshot-fetch.js";
 
 /** The warn-level log reason of a DA peer that served a wrong snapshot. */
 export const WATCHER_LEDGER_SNAPSHOT_PEER_EXCLUDED =
@@ -56,9 +55,11 @@ export type WatcherLedgerSnapshotBootstrap = (
 export const createWatcherLedgerSnapshotBootstrap = (
   input: Readonly<{
     store: LedgerStore;
+    packageName?: string;
     log?: (line: string) => void;
   }>,
 ): WatcherLedgerSnapshotBootstrap => {
+  const packageName = input.packageName ?? "midgard-watcher";
   const log =
     input.log ?? ((line: string) => process.stderr.write(`${line}\n`));
   /** The identities of peers that served a wrong snapshot. */
@@ -85,7 +86,7 @@ export const createWatcherLedgerSnapshotBootstrap = (
         excluded.add(peer.identity);
         log(
           JSON.stringify({
-            packageName: WATCHER_PACKAGE_NAME,
+            packageName,
             level: "warn",
             reason: WATCHER_LEDGER_SNAPSHOT_PEER_EXCLUDED,
             peerIdentity: peer.identity,

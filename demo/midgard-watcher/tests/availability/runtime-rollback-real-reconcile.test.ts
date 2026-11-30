@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import {
   buildDaAvailabilityFundingPreparationTx,
   type DaAvailabilityOperationObservation,
@@ -11,7 +12,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createWatcherAvailabilityRuntime } from "../../src/availability/runtime.create-watcher-availability-runtime.js";
-import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
 import type { WatcherProcessConfig } from "../../src/runtime/process-config.js";
 
@@ -64,7 +64,7 @@ vi.mock("@lucid-evolution/scalus-uplc", () => ({
 vi.mock("../../src/runtime/process-config.js", () => ({
   loadWatcherSecretText: async () => "seed",
 }));
-vi.mock("../../src/indexers/authenticated-state-queue-observation.js", () => ({
+vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation() {},
 }));
 vi.mock("../../src/storage/retained-da-runtime.js", () => ({

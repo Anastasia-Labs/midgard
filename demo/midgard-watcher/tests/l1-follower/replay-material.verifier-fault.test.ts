@@ -20,13 +20,12 @@ import {
   createMemoryLedgerStorage,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { oracleLedgerRoot } from "@al-ft/midgard-fault-proofs/test-support/ledger-root-oracle";
+import { watcherReplayMaterial } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherUserEvent } from "@al-ft/midgard-replica/user-event";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { CML, Data } from "@lucid-evolution/lucid";
 import { Cause, Effect, Exit } from "effect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-
-import { watcherReplayMaterial } from "../../src/l1-follower/replay-material.js";
-import type { WatcherUserEvent } from "../../src/verification/user-event.js";
 
 const injected = vi.hoisted(() => ({ fault: undefined as Error | undefined }));
 

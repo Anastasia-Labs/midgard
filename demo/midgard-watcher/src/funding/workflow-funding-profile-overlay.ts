@@ -7,6 +7,7 @@ import {
   type WorkflowFundingRequirements,
   type WorkflowFundingRequirementsInput,
 } from "@al-ft/midgard-fault-proofs/workflow/funding-requirements";
+import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import {
   FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
   type FraudProofCatalogueCategoryName,
@@ -14,7 +15,6 @@ import {
 
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
-import { watcherCanonicalJson } from "../storage/durable-store.canonical-json.js";
 
 export const WATCHER_WORKFLOW_FUNDING_PROFILE_BUNDLE =
   "midgard-watcher-production-workflow-funding-profile-bundle-v1" as const;

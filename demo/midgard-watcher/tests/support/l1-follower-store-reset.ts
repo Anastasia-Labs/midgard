@@ -24,11 +24,11 @@ import {
   simUniverse,
   type SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
+import type { WatcherObservationAuthority } from "@al-ft/midgard-replica/l1-follower";
+import { watcherRetainedDepth } from "@al-ft/midgard-replica/l1-follower";
+import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
 import { expect } from "vitest";
 
-import { watcherRetainedDepth } from "../../src/l1-follower/follower-runtime.js";
-import type { WatcherObservationAuthority } from "../../src/l1-follower/observation.js";
-import { watcherProjection } from "../../src/l1-follower/projection.js";
 import { createWatcherDecisionDriver } from "../../src/runtime/watcher-runtime.decision-driver.js";
 import {
   commitTx,

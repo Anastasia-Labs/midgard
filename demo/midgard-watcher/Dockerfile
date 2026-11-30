@@ -41,6 +41,7 @@ COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
 COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json
+COPY midgard-replica/package.json ./midgard-replica/package.json
 COPY midgard-fault-proofs/package.json ./midgard-fault-proofs/package.json
 COPY midgard-l1-follower/package.json ./midgard-l1-follower/package.json
 COPY midgard-node/package.json ./midgard-node/package.json
@@ -66,6 +67,7 @@ COPY midgard-sdk ./midgard-sdk
 COPY midgard-l1-follower ./midgard-l1-follower
 COPY midgard-validation ./midgard-validation
 COPY midgard-fault-proofs ./midgard-fault-proofs
+COPY midgard-replica ./midgard-replica
 COPY midgard-watcher ./midgard-watcher
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
@@ -74,6 +76,7 @@ RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-fault-proofs run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-replica run build:contrib-raw
 RUN pnpm --filter midgard-watcher run build:contrib-raw
 # Same store as the install step: `deploy --prod` re-resolves the git-hosted
 # merkle-patricia-forestry dependency, and only a store that already holds the
@@ -103,6 +106,7 @@ RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-fault-proofs run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-replica run build:contrib-raw
 RUN pnpm --filter midgard-watcher run build:contrib-raw
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
   pnpm --filter midgard-watcher deploy --prod /prod/public-midgard-watcher

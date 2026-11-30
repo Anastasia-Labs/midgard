@@ -4,6 +4,15 @@ import type {
   SqlRow,
   SqlTx,
 } from "@al-ft/midgard-l1-follower";
+import {
+  outRefLabel,
+  parseOutRefLabel,
+  resolveRawUtxoIn,
+} from "@al-ft/midgard-replica/l1-follower";
+import {
+  WATCHER_QUEUE_OUTPUTS_TABLE,
+  WATCHER_UNIT_CARRIERS_TABLE,
+} from "@al-ft/midgard-replica/l1-follower";
 import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   CML,
@@ -11,12 +20,6 @@ import {
   Data,
   getAddressDetails,
 } from "@lucid-evolution/lucid";
-
-import { outRefLabel, parseOutRefLabel, resolveRawUtxoIn } from "./reads.js";
-import {
-  WATCHER_QUEUE_OUTPUTS_TABLE,
-  WATCHER_UNIT_CARRIERS_TABLE,
-} from "./tables.js";
 
 /**
  * Our computation threads as the follower holds them: the live outputs

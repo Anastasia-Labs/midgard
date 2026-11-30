@@ -1,9 +1,10 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { isSafe } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data } from "@lucid-evolution/lucid";
 
-import { watcherSameCanonicalJson } from "../storage/durable-store.canonical-json.js";
+import { watcherSameCanonicalJson } from "../canonical-json.js";
 
 export const WATCHER_AUTHENTICATED_STATE_QUEUE_OBSERVATION_SCHEMA_VERSION =
   "midgard-watcher-production-state-queue-observation-v1" as const;
@@ -253,7 +254,9 @@ export const parsePersistedHeader = (
     !HEX_32.test(record.observedChainPointId) ||
     typeof record.finalityDepth !== "string" ||
     !NATURAL.test(record.finalityDepth) ||
-    BigInt(record.finalityDepth) < BigInt(RELEASE_FINALITY_DEPTH)
+    !isSafe(Math.min(Number(record.finalityDepth), Number.MAX_SAFE_INTEGER), {
+      confirmationDepth: RELEASE_FINALITY_DEPTH,
+    })
   ) {
     return null;
   }

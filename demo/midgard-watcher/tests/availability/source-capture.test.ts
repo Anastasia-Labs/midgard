@@ -1,6 +1,7 @@
 import type { AvailabilityOperationRecord } from "@al-ft/midgard-core/availability-operation-journal";
 import { FraudProofL1CheckpointChangedError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import { computeFraudProofRawL1PointId } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { CML, utxoToCore } from "@lucid-evolution/lucid";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWatcherAvailabilityObservation } from "../../src/availability/observation.js";
 import { deriveWatcherDaBondPoolObservation } from "../../src/availability/pool-observation.js";
 import { createWatcherL1AvailabilityPayloadSource } from "../../src/availability/published-payload.js";
-import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
 import {
   DA_BOND_POOL_ADDRESS,
@@ -37,7 +37,7 @@ vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
   resolveDaAvailabilityWorkflowRelease: sdk.release,
 }));
 // Real capture/sibling drain; admission and decoding have separate fixtures.
-vi.mock("../../src/indexers/authenticated-state-queue-observation.js", () => ({
+vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation: () => undefined,
 }));
 vi.mock("../../src/runtime/deployment-identity.js", () => ({

@@ -1,5 +1,7 @@
 import { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
 import { retainedDaPayloadCommitmentVerifier } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
   Lucid,
@@ -8,8 +10,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
-import { assertWatcherStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import { type WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
 import {
   loadWatcherSecretText,

@@ -2,14 +2,14 @@ import "./fault-decision-bridge.observation.js";
 import "./fault-decision-bridge.harness.js";
 
 import { FraudProofL1CheckpointChangedError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import {
+  type WatcherAuthenticatedStateQueueObservation,
+  WatcherRetainedHeaderAttestationPendingError,
+} from "@al-ft/midgard-replica/state-queue";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
 import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
-import {
-  type WatcherAuthenticatedStateQueueObservation,
-  WatcherRetainedHeaderAttestationPendingError,
-} from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import { createWatcherOperationsObservability } from "../../src/runtime/operations-observability.js";
 import { harness } from "./fault-decision-bridge.harness.js";
 import {

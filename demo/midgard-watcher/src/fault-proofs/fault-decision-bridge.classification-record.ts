@@ -1,13 +1,13 @@
 import { isRetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
-import { Header } from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
-
 import type {
   WatcherAuthenticatedStateQueueObservation,
   WatcherReleasedHeaderProof,
   WatcherStateQueueRemovalKind,
-} from "../indexers/authenticated-state-queue-observation.js";
+} from "@al-ft/midgard-replica/state-queue";
+import { Header } from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
+
 import { watcherOutcomeSettlesHeader } from "../runtime/operations-observability.alert-book.js";
 import type { WatcherVerificationDiagnostic } from "../runtime/operations-observability.js";
 import type { BridgeDependencies } from "./fault-decision-bridge.selected-target.js";

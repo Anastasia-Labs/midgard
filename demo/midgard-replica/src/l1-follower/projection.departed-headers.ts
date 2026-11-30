@@ -13,7 +13,7 @@ import { Data } from "@lucid-evolution/lucid";
 import {
   WATCHER_STATE_QUEUE_REMOVAL_KINDS,
   type WatcherStateQueueRemovalKind,
-} from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
+} from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   WATCHER_DEPARTED_HEADERS_TABLE,
   WATCHER_PROOF_PINS_TABLE,

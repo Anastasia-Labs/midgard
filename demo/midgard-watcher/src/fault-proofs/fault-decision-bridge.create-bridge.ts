@@ -1,12 +1,12 @@
 import type { WorkflowActuationPermitController } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
-
-import { WatcherRetainedHeaderAttestationPendingError } from "../indexers/authenticated-state-queue-observation.js";
+import { watcherSameCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import { WatcherRetainedHeaderAttestationPendingError } from "@al-ft/midgard-replica/state-queue";
 import {
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherStateQueueHeaderObservation,
-} from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import { watcherSameCanonicalJson } from "../storage/durable-store.canonical-json.js";
+} from "@al-ft/midgard-replica/state-queue";
+
 import { classificationMissRecorder } from "./fault-decision-bridge.classification-miss.js";
 import { verificationRecorder } from "./fault-decision-bridge.classification-record.js";
 import { decisionHolds } from "./fault-decision-bridge.decision-holds.js";

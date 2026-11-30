@@ -8,9 +8,8 @@ import {
   FraudProofL1CheckpointChangedError,
   FraudProofL1UnavailableError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 import { describe, expect, it } from "vitest";
-
-import { isWatcherL1TransientFailure } from "../../src/l1/transient-failure.js";
 
 const refusal = (code: string) =>
   new TransportRequestError(code, "the sidecar refused the request");

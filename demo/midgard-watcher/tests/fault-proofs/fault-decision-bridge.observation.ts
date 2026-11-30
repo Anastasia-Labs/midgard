@@ -1,4 +1,5 @@
 import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
+import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import {
   type CorrectionLockDatum,
   type DaAvailabilityStateQueueStatus,
@@ -10,7 +11,6 @@ import {
 import { Data } from "@lucid-evolution/lucid";
 
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
-import { type WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
 
 export const DEPLOYMENT = "dd".repeat(28);
 

@@ -8,11 +8,11 @@ import {
   type WorkflowActuationRevokedError,
 } from "@al-ft/midgard-fault-proofs";
 import { createWorkflowObjectiveWallet } from "@al-ft/midgard-fault-proofs/workflow/workflow-run";
+import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import { isWatcherRetainedDaTransportUnavailable } from "@al-ft/midgard-replica/da";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
 
-import { isWatcherL1TransientFailure } from "../l1/transient-failure.js";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
-import { watcherSha256CanonicalJson } from "../storage/durable-store.canonical-json.js";
-import { isWatcherRetainedDaTransportUnavailable } from "../storage/retained-da-transport-unavailable.js";
 import type {
   WatcherCompletedFaultProofVerification,
   WatcherFaultProofApplication,

@@ -1,12 +1,12 @@
 import type { AvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
 import type { SimTx, SimUtxo } from "@al-ft/midgard-l1-follower/testing";
+import { watcherAvailabilityTransactionPins } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { expect } from "vitest";
 
 import { pinWatcherAvailabilityJournal } from "../../src/availability/journal-pins.js";
 import { releaseWatcherAvailabilityWorkflows } from "../../src/availability/runtime.release-watcher-availability-workflows.js";
-import { watcherAvailabilityTransactionPins } from "../../src/l1-follower/availability-pins.js";
 import {
   ACTOR,
   type Chain,

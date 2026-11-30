@@ -7,6 +7,15 @@
  * its header.
  */
 import type { WorkflowActuationPermit } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
+import { watcherUnitHistoryPolicies } from "@al-ft/midgard-replica/l1-follower";
+import {
+  createWatcherProofRetention,
+  type WatcherProofRetention,
+} from "@al-ft/midgard-replica/l1-follower";
+import {
+  createWatcherProofRosterRetention,
+  WATCHER_PROOF_ROSTER_FLOOR,
+} from "@al-ft/midgard-replica/l1-follower";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { listWatcherProofObjectives } from "../../src/fault-proofs/fault-proof-objective-table.js";
@@ -14,15 +23,6 @@ import { createWatcherFaultProofProgressAuthority } from "../../src/fault-proofs
 import { watcherFaultProofDeadline } from "../../src/fault-proofs/fault-proof-supervisor.validate-job.js";
 import { openWatcherJournalDatabase } from "../../src/fault-proofs/watcher-journal-database.js";
 import { createWatcherFaultProofL1Source } from "../../src/l1-follower/fault-proof-l1-source.js";
-import { watcherUnitHistoryPolicies } from "../../src/l1-follower/projection.js";
-import {
-  createWatcherProofRetention,
-  type WatcherProofRetention,
-} from "../../src/l1-follower/proof-retention.js";
-import {
-  createWatcherProofRosterRetention,
-  WATCHER_PROOF_ROSTER_FLOOR,
-} from "../../src/l1-follower/proof-roster-retention.js";
 import { progressObservation } from "../support/fault-proof-progress-observation.js";
 import { D, K } from "../support/l1-follower-raw-reads-fixture.js";
 import {

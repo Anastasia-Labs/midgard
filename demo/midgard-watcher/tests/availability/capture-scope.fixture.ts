@@ -1,8 +1,8 @@
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { beforeEach, vi } from "vitest";
 
 import { createWatcherAvailabilityObservation } from "../../src/availability/observation.js";
-import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
 import {
   availabilityFollowerIo,
@@ -19,7 +19,7 @@ vi.mock("@al-ft/midgard-sdk/da", async (original) => ({
 }));
 // Observation admission is a separate tested boundary. This fixture keeps
 // the actual scope, sibling settling and canonical check of a capture.
-vi.mock("../../src/indexers/authenticated-state-queue-observation.js", () => ({
+vi.mock("@al-ft/midgard-replica/state-queue", () => ({
   assertWatcherStateQueueObservation: () => undefined,
 }));
 vi.mock("../../src/runtime/deployment-identity.js", () => ({

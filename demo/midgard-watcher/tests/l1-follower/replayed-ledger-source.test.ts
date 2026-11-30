@@ -3,9 +3,9 @@ import {
   SimChain,
   simUniverse,
 } from "@al-ft/midgard-l1-follower/testing";
+import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
 import { expect, it } from "vitest";
 
-import { readWatcherObservation } from "../../src/l1-follower/observation.js";
 import {
   applyTx,
   attestTx,

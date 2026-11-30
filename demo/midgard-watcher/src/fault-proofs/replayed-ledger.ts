@@ -23,17 +23,17 @@ import {
   FraudProofL1CheckpointChangedError,
   isFraudProofL1WaitError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import type { WatcherLedgerSnapshotPeer } from "@al-ft/midgard-replica/da";
+import { createWatcherLedgerSnapshotBootstrap } from "@al-ft/midgard-replica/da";
+import { isWatcherL1TransientFailure } from "@al-ft/midgard-replica/l1";
+import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import { isWatcherL1TransientFailure } from "../l1/transient-failure.js";
-import type { WatcherFollowerReplaySource } from "../l1-follower/replay-source.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDeploymentAvailabilityChallengeAuthority } from "../runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import type { WatcherDecisionReadiness } from "../runtime/watcher-runtime.decision-driver.js";
-import type { WatcherLedgerSnapshotPeer } from "../storage/ledger-snapshot-fetch.js";
-import { createWatcherLedgerSnapshotBootstrap } from "./ledger-snapshot-bootstrap.js";
 import { replayLocalFaultHolds } from "./replay-local-fault-bound.js";
 import type { WatcherReplayLostRoots } from "./replay-lost-roots.js";
 import type {

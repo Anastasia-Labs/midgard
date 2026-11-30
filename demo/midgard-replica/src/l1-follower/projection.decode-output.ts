@@ -4,7 +4,7 @@ import { CML, Data } from "@lucid-evolution/lucid";
 import {
   lockOutput,
   queueOutput,
-} from "../indexers/authenticated-state-queue-observation.queue-output.js";
+} from "../state-queue/authenticated-state-queue-observation.queue-output.js";
 import type { WatcherProjectionDeployment } from "./projection.js";
 
 /**

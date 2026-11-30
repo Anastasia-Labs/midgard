@@ -1,9 +1,10 @@
+import { type WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
+import { type WatcherUserEvents } from "@al-ft/midgard-replica/l1-follower";
+
 import { type WatcherAvailabilityRuntime } from "../availability/runtime.js";
 import { type WatcherFaultDecisionBridge } from "../fault-proofs/fault-decision-bridge.js";
 import { type WatcherFaultProofApplication } from "../fault-proofs/fault-proof-application.js";
 import { type WatcherFaultProofSupervisor } from "../fault-proofs/fault-proof-supervisor.js";
-import { type WatcherFollowerRuntime } from "../l1-follower/follower-runtime.js";
-import { type WatcherUserEvents } from "../l1-follower/user-events.js";
 import { type WatcherRetainedDaOperationsBinding } from "../storage/retained-da-runtime.js";
 import { type WatcherOperationsHttpServer } from "./operations-http.js";
 import { type WatcherDecisionDriver } from "./watcher-runtime.decision-driver.js";

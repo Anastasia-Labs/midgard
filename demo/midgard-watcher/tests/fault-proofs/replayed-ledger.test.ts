@@ -17,13 +17,13 @@ import {
   FraudProofL1CheckpointChangedError,
   FraudProofL1UnavailableError,
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
+import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
-import type { WatcherFollowerReplaySource } from "../../src/l1-follower/replay-source.js";
 import { observation } from "./fault-decision-bridge.observation.js";
 
 const availabilityAuthority = () => ({

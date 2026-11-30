@@ -11,17 +11,17 @@ import {
   TransportUnavailableError,
 } from "@al-ft/l1-node-transport";
 import type { WalletLedger } from "@al-ft/midgard-l1-follower";
-import { afterEach, describe, expect, it } from "vitest";
-
-import { ledgerOutputsQueryFromTransport } from "../../src/l1-follower/raw-reads.ledger.js";
+import { ledgerOutputsQueryFromTransport } from "@al-ft/midgard-replica/l1-follower";
 import {
   WATCHER_TX_INPUTS_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
-} from "../../src/l1-follower/tables.js";
+} from "@al-ft/midgard-replica/l1-follower";
 import {
   L1_TX_INPUTS_UNRESOLVABLE,
   L1_TX_INPUTS_UNRESOLVED,
-} from "../../src/l1-follower/tx-inputs.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { afterEach, describe, expect, it } from "vitest";
+
 import {
   K,
   okValue,

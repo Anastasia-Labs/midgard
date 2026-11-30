@@ -1,4 +1,5 @@
 import type { openAvailabilityOperationJournal } from "@al-ft/midgard-core/availability-operation-journal";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -9,7 +10,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
 import type { WatcherProcessConfig } from "../runtime/process-config.js";
 import type { WatcherAvailabilityAction } from "./action.js";
 import { minimumWatcherAvailabilityChange } from "./runtime.protocol-parameter-refresh.js";

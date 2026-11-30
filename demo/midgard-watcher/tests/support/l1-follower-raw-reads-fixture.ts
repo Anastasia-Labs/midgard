@@ -23,22 +23,22 @@ import {
   simUniverse,
   type SimUtxo,
 } from "@al-ft/midgard-l1-follower/testing";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { CML } from "@lucid-evolution/lucid";
-import { expect } from "vitest";
-
 import {
   watcherProjection,
   type WatcherProjectionDeployment,
   watcherUnitHistoryPolicies,
-} from "../../src/l1-follower/projection.js";
-import { createFollowerRawReads } from "../../src/l1-follower/raw-reads.js";
-import { ledgerOutputsFromTransport } from "../../src/l1-follower/raw-reads.ledger.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
+import { ledgerOutputsFromTransport } from "@al-ft/midgard-replica/l1-follower";
 import {
   type FollowerRawReads,
   rawPointOf,
   type RawRead,
-} from "../../src/l1-follower/raw-reads.types.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { CML } from "@lucid-evolution/lucid";
+import { expect } from "vitest";
+
 import {
   commitTx,
   initTx,

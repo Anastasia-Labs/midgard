@@ -15,6 +15,7 @@ import { memoryVerifiedHead } from "@al-ft/midgard-fault-proofs/replayed-ledger"
 import { buildCanonicalBlockFixture } from "@al-ft/midgard-fault-proofs/test-support/canonical-block-evidence-fixture";
 import { entriesOf } from "@al-ft/midgard-fault-proofs/test-support/fixture-ledger";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import type { WatcherFollowerReplaySource } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
@@ -22,7 +23,6 @@ import { describe, expect, it } from "vitest";
 
 import { createWatcherReplayRefusals } from "../../src/fault-proofs/replay-refusals.js";
 import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-ledger.js";
-import type { WatcherFollowerReplaySource } from "../../src/l1-follower/replay-source.js";
 import {
   createWatcherOperationsSink,
   createWatcherOperationsView,

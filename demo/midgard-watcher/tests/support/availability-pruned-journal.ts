@@ -9,16 +9,16 @@ import {
 } from "@al-ft/midgard-core/availability-operation-journal";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { encodeTxBody, type SimTx } from "@al-ft/midgard-l1-follower/testing";
+import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import { watcherAvailabilityTransactionPins } from "@al-ft/midgard-replica/l1-follower";
+import { RELEASE_FINALITY_DEPTH } from "@al-ft/midgard-replica/state-queue";
+import { unsafeAdmitWatcherStateQueueObservationForReplayTest } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { CML } from "@lucid-evolution/lucid";
 
 import { reconcileWatcherAvailabilityJournal } from "../../src/availability/journal-pins.js";
 import { createWatcherAvailabilityObservation } from "../../src/availability/observation.js";
-import { RELEASE_FINALITY_DEPTH } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import { unsafeAdmitWatcherStateQueueObservationForReplayTest } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-observation.js";
-import { watcherAvailabilityTransactionPins } from "../../src/l1-follower/availability-pins.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../../src/runtime/deployment-identity.js";
-import { watcherSha256CanonicalJson } from "../../src/storage/durable-store.canonical-json.js";
 import {
   type harness,
   okValue,

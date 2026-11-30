@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 
 import { L1ProviderTransientError } from "@al-ft/midgard-l1-follower/provider";
+import { WatcherL1UnavailableError } from "@al-ft/midgard-replica/l1";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -16,7 +17,6 @@ import {
   WATCHER_PERMANENT_REFUSAL_EXIT_CODE,
   watcherFailureExitCode,
 } from "../../src/cli.js";
-import { WatcherL1UnavailableError } from "../../src/l1/transient-retry.js";
 import { parseWatcherConfigJson } from "../../src/runtime/config.strict-json-reader.js";
 import {
   isWatcherPermanentRefusal,

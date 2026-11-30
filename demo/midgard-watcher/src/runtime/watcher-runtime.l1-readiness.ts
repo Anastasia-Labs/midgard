@@ -1,6 +1,7 @@
+import type { WatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherL1Degradation } from "@al-ft/midgard-replica/l1-follower";
+
 import type { WatcherProofMaterialsViews } from "../fault-proofs/proof-materials-views.js";
-import type { WatcherFollowerRuntime } from "../l1-follower/follower-runtime.js";
-import type { WatcherL1Degradation } from "../l1-follower/tx-inputs.js";
 import type {
   WatcherDecisionDriver,
   WatcherDecisionReadiness,

@@ -1,20 +1,20 @@
 import type { FactStore } from "@al-ft/midgard-l1-follower";
+import {
+  readHandledFollowerGeneration,
+  writeHandledFollowerGeneration,
+} from "@al-ft/midgard-replica/l1-follower";
+import {
+  readWatcherObservation,
+  type WatcherObservationAuthority,
+  type WatcherObservationRead,
+} from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
 import type { WatcherAvailabilityRuntime } from "../availability/runtime.js";
 import {
   type WatcherFaultDecisionBridge,
   WatcherFaultDecisionRetired,
 } from "../fault-proofs/fault-decision-bridge.selected-target.js";
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import {
-  readHandledFollowerGeneration,
-  writeHandledFollowerGeneration,
-} from "../l1-follower/follower-generation.js";
-import {
-  readWatcherObservation,
-  type WatcherObservationAuthority,
-  type WatcherObservationRead,
-} from "../l1-follower/observation.js";
 import {
   advanceWatcherReplayCheckpoint,
   type WatcherReplayCheckpointDriver,

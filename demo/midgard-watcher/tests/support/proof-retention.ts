@@ -1,7 +1,7 @@
 import type {
   WatcherProofRetention,
   WatcherProofRetentionTarget,
-} from "../../src/l1-follower/proof-retention.js";
+} from "@al-ft/midgard-replica/l1-follower";
 
 /**
  * A retention with no follower store behind it: supervisor tests that read

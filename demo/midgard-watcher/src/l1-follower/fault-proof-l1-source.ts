@@ -16,6 +16,13 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
+import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
+import { isTrackedAddress } from "@al-ft/midgard-replica/l1-follower";
+import {
+  type FollowerRawReads,
+  rawPointOf,
+  requireResolvedInputs,
+} from "@al-ft/midgard-replica/l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 
 import {
@@ -26,13 +33,6 @@ import {
   WatcherFaultProofL1RefusedError,
 } from "./fault-proof-l1-source.chain.js";
 import { type WatcherPendingRead, withNodeTipRetries } from "./pending-read.js";
-import type { WatcherProofRetention } from "./proof-retention.js";
-import { isTrackedAddress } from "./raw-reads.facts.js";
-import {
-  type FollowerRawReads,
-  rawPointOf,
-  requireResolvedInputs,
-} from "./raw-reads.types.js";
 
 export { WatcherFaultProofL1RefusedError } from "./fault-proof-l1-source.chain.js";
 

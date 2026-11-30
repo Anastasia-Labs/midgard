@@ -3,13 +3,13 @@
  * refused order is counted and named. The follower runtime also names it in
  * readiness (follower-runtime-liveness.test.ts).
  */
-import { afterEach, describe, expect, it } from "vitest";
-
-import { RELEASE_FINALITY_DEPTH } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import {
   eventRefusalDegradationsIn,
   L1_USER_EVENT_REFUSED,
-} from "../../src/l1-follower/event-refusals.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { RELEASE_FINALITY_DEPTH } from "@al-ft/midgard-replica/state-queue";
+import { afterEach, describe, expect, it } from "vitest";
+
 import {
   type FollowerUserEvents,
   followerUserEventsDeployment,

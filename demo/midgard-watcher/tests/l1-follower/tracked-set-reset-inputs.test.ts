@@ -14,12 +14,12 @@ import {
   resetToOrigin,
 } from "@al-ft/midgard-l1-follower";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
+import { openWatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
+import { WATCHER_TX_INPUTS_TABLE } from "@al-ft/midgard-replica/l1-follower";
+import { createTxInputsResolver } from "@al-ft/midgard-replica/l1-follower";
 import { getAddressDetails } from "@lucid-evolution/lucid";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { openWatcherFollowerRuntime } from "../../src/l1-follower/follower-runtime.js";
-import { WATCHER_TX_INPUTS_TABLE } from "../../src/l1-follower/tables.js";
-import { createTxInputsResolver } from "../../src/l1-follower/tx-inputs.js";
 import { watcherFollowerStarted } from "../../src/runtime/watcher-runtime.decision-driver.js";
 import { okValue } from "../support/l1-follower-raw-reads-fixture.js";
 import { SIM_HUB_ORACLE_ONE_SHOT } from "../support/l1-follower-state-queue-traffic.js";

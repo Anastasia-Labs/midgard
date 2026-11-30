@@ -5,10 +5,10 @@
  * signature or ledger validity is claimed.
  */
 import type { SimTx, SimUtxo } from "@al-ft/midgard-l1-follower/testing";
+import type { WatcherProjectionDeployment } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import type { WatcherProjectionDeployment } from "../../src/l1-follower/projection.js";
 import {
   datum,
   h28,

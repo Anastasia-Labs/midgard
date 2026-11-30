@@ -13,9 +13,11 @@ import {
   type WatcherCommand,
 } from "./runtime/scaffold.js";
 
-const USAGE = `${WATCHER_PACKAGE_NAME}
+const USAGE = `${WATCHER_PACKAGE_NAME} (mg-challenger)
 
 Usage:
+  mg-challenger start --config /absolute/path/watcher-process.json
+  mg-challenger replay --config /absolute/path/watcher-process.json
   midgard-watcher start --config /absolute/path/watcher-process.json
   midgard-watcher replay --config /absolute/path/watcher-process.json
 `;

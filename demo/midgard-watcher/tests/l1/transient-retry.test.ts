@@ -1,10 +1,9 @@
 import { FraudProofL1UnavailableError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
-import { describe, expect, it, vi } from "vitest";
-
 import {
   retryWatcherL1Transient,
   watcherL1TransientRetryDelayMs,
-} from "../../src/l1/transient-retry.js";
+} from "@al-ft/midgard-replica/l1";
+import { describe, expect, it, vi } from "vitest";
 
 const transient = () =>
   new FraudProofL1UnavailableError("Ogmios socket closed");

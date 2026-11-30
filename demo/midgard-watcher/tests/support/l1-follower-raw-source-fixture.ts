@@ -6,6 +6,7 @@ import {
   type VerifiedFraudProofReleaseFinalityPolicy,
 } from "@al-ft/midgard-fault-proofs/workflow/release-finality-policy";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
+import type { FollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { scriptHashToCredential } from "@lucid-evolution/lucid";
 import { credentialToAddress } from "@lucid-evolution/lucid";
@@ -18,7 +19,6 @@ import {
   createWatcherPendingRead,
   type WatcherPendingRead,
 } from "../../src/l1-follower/pending-read.js";
-import type { FollowerRawReads } from "../../src/l1-follower/raw-reads.types.js";
 import { D, K } from "./l1-follower-raw-reads-fixture.js";
 
 /**

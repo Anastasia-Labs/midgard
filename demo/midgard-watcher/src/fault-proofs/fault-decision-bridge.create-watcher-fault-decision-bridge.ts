@@ -3,11 +3,11 @@ import {
   createWorkflowActuationPermitController,
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import { authenticatedStateQueueObservationDigest } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
+import type { WatcherQueueHeaderSource } from "@al-ft/midgard-replica/l1-follower";
+import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import { GENESIS_HEADER_HASH, Header } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import { assertWatcherStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
-import type { WatcherQueueHeaderSource } from "../l1-follower/observation.js";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
 import { WATCHER_PACKAGE_NAME } from "../runtime/package-name.js";
 import { createBridge } from "./fault-decision-bridge.create-bridge.js";

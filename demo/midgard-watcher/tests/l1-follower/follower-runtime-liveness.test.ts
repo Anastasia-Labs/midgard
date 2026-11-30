@@ -8,12 +8,12 @@
 import { fakeL1NodeTransport } from "@al-ft/l1-node-transport/testing";
 import type { FollowStatus } from "@al-ft/midgard-l1-follower";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import {
   L1_FOLLOWER_LOOP_FAILED,
   openWatcherFollowerRuntime,
-} from "../../src/l1-follower/follower-runtime.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { SIM_HUB_ORACLE_ONE_SHOT } from "../support/l1-follower-state-queue-traffic.js";
 import { D, RECOVERY_DEPTH } from "../support/l1-follower-store-reset.js";
 
@@ -51,46 +51,52 @@ vi.mock("@al-ft/midgard-l1-follower", async (load) => {
     },
   };
 });
-vi.mock("../../src/l1-follower/event-refusals.js", async (load) => {
-  const actual =
-    await load<typeof import("../../src/l1-follower/event-refusals.js")>();
-  return {
-    ...actual,
-    eventRefusalDegradationsIn: async (
-      ...args: Parameters<typeof actual.eventRefusalDegradationsIn>
-    ) => {
-      if (faults.refusals) throw new Error("refusals table is locked");
-      if (faults.refused)
-        return [
-          {
-            reason: actual.L1_USER_EVENT_REFUSED,
-            count: 1,
-            detail: "malformed=1; newest: deposit order ab#0",
+vi.mock(
+  "../../../midgard-replica/src/l1-follower/event-refusals.js",
+  async (load) => {
+    const actual =
+      await load<typeof import("@al-ft/midgard-replica/l1-follower")>();
+    return {
+      ...actual,
+      eventRefusalDegradationsIn: async (
+        ...args: Parameters<typeof actual.eventRefusalDegradationsIn>
+      ) => {
+        if (faults.refusals) throw new Error("refusals table is locked");
+        if (faults.refused)
+          return [
+            {
+              reason: actual.L1_USER_EVENT_REFUSED,
+              count: 1,
+              detail: "malformed=1; newest: deposit order ab#0",
+            },
+          ];
+        return await actual.eventRefusalDegradationsIn(...args);
+      },
+    };
+  },
+);
+vi.mock(
+  "../../../midgard-replica/src/l1-follower/tx-inputs.js",
+  async (load) => {
+    const actual =
+      await load<typeof import("@al-ft/midgard-replica/l1-follower")>();
+    return {
+      ...actual,
+      createTxInputsResolver: (
+        ...args: Parameters<typeof actual.createTxInputsResolver>
+      ) => {
+        const resolver = actual.createTxInputsResolver(...args);
+        return {
+          ...resolver,
+          assess: async () => {
+            if (faults.txInputs) throw new Error("tx inputs table is locked");
+            return await resolver.assess();
           },
-        ];
-      return await actual.eventRefusalDegradationsIn(...args);
-    },
-  };
-});
-vi.mock("../../src/l1-follower/tx-inputs.js", async (load) => {
-  const actual =
-    await load<typeof import("../../src/l1-follower/tx-inputs.js")>();
-  return {
-    ...actual,
-    createTxInputsResolver: (
-      ...args: Parameters<typeof actual.createTxInputsResolver>
-    ) => {
-      const resolver = actual.createTxInputsResolver(...args);
-      return {
-        ...resolver,
-        assess: async () => {
-          if (faults.txInputs) throw new Error("tx inputs table is locked");
-          return await resolver.assess();
-        },
-      };
-    },
-  };
-});
+        };
+      },
+    };
+  },
+);
 
 afterEach(() => {
   Object.assign(faults, {

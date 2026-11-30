@@ -1,9 +1,9 @@
 import type { OutRef } from "@al-ft/midgard-l1-follower";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
+import type { WatcherProjectionDeployment } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
-import type { WatcherProjectionDeployment } from "../../src/l1-follower/projection.js";
 import {
   bech32,
   D,

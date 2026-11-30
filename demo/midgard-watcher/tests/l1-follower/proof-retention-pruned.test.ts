@@ -8,13 +8,13 @@
  * decides; the header's own state-queue node unit is held by the header
  * pin, not by a unit hold.
  */
-import { afterEach, describe, expect, it } from "vitest";
-
-import { L1_PROOF_HISTORY_PRUNED } from "../../src/l1-follower/proof-retention.js";
+import { L1_PROOF_HISTORY_PRUNED } from "@al-ft/midgard-replica/l1-follower";
 import {
   WATCHER_PROOF_PIN_UNITS_TABLE,
   WATCHER_UNIT_HISTORY_TABLE,
-} from "../../src/l1-follower/tables.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { afterEach, describe, expect, it } from "vitest";
+
 import { okValue, reasonOf } from "../support/l1-follower-raw-reads-fixture.js";
 import {
   closeRemovedHeaders,

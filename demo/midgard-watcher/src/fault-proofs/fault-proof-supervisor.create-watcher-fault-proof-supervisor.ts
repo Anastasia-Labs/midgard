@@ -3,8 +3,8 @@ import {
   isWorkflowActuationRevokedError,
   type WorkflowActuationRevokedError,
 } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
+import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
-import type { WatcherProofRetention } from "../l1-follower/proof-retention.js";
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import type {
   WatcherFaultProofExecution,

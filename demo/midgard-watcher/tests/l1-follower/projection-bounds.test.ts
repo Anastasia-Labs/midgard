@@ -17,16 +17,16 @@ import {
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
+import {
+  WATCHER_DA_ATTESTATIONS_TABLE,
+  watcherProjection,
+} from "@al-ft/midgard-replica/l1-follower";
+import { readWatcherQueueView } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
-import {
-  WATCHER_DA_ATTESTATIONS_TABLE,
-  watcherProjection,
-} from "../../src/l1-follower/projection.js";
-import { readWatcherQueueView } from "../../src/l1-follower/view.js";
 import {
   createChainFollower,
   modelOf,

@@ -27,6 +27,7 @@ import type {
   OwnThreadCancelOutcome,
 } from "@al-ft/midgard-fault-proofs/own-thread-cancel";
 import type { FactStore } from "@al-ft/midgard-l1-follower";
+import type { WatcherL1Degradation } from "@al-ft/midgard-replica/l1-follower";
 
 import {
   compareOwnThreadOutRefs,
@@ -34,7 +35,6 @@ import {
   readWatcherOwnThreadPage,
   type WatcherOwnThread,
 } from "../l1-follower/own-thread-reads.js";
-import type { WatcherL1Degradation } from "../l1-follower/tx-inputs.js";
 import type { WatcherFaultProofApplication } from "./fault-proof-application.js";
 
 /** A thread of ours due for reclaim whose latest cancel did not go out. */

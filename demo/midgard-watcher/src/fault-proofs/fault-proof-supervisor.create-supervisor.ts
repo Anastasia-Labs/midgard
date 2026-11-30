@@ -10,8 +10,8 @@ import {
   FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
 } from "@al-ft/midgard-fault-proofs/workflow/identity";
 import { isSqliteBusyError } from "@al-ft/midgard-fault-proofs/workflow/sqlite-busy";
+import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 
-import type { WatcherProofRetention } from "../l1-follower/proof-retention.js";
 import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.production-dependencies.js";
 import type { WatcherFaultProofExecutionAdmission } from "./fault-proof-execution.js";

@@ -1,10 +1,9 @@
 import type { HeaderFaultDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
-
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
 import type {
   WatcherProofRetention,
   WatcherProofRetentionTarget,
-} from "../l1-follower/proof-retention.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
 /** An objective's or hold's key: `category:header`. */
 export const objectiveKey = ({

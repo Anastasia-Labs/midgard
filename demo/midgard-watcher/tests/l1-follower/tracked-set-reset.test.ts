@@ -16,10 +16,10 @@ import {
   projectionStoreOptions,
 } from "@al-ft/midgard-l1-follower";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
+import { openWatcherFollowerRuntime } from "@al-ft/midgard-replica/l1-follower";
+import { watcherProjection } from "@al-ft/midgard-replica/l1-follower";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { openWatcherFollowerRuntime } from "../../src/l1-follower/follower-runtime.js";
-import { watcherProjection } from "../../src/l1-follower/projection.js";
 import {
   createWatcherDecisionDriver,
   WATCHER_FOLLOWER_NOT_STARTED,

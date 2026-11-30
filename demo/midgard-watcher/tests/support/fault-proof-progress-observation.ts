@@ -1,8 +1,7 @@
+import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+import { unsafeAdmitWatcherStateQueueObservationForReplayTest } from "@al-ft/midgard-replica/state-queue";
 import { Header, StateQueueNode } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
-
-import { unsafeAdmitWatcherStateQueueObservationForReplayTest } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-observation.js";
-import { watcherSha256CanonicalJson } from "../../src/storage/durable-store.canonical-json.js";
 
 /** Canonical test observation admitted through the real persisted-data parser. */
 export const progressObservation = (input: {

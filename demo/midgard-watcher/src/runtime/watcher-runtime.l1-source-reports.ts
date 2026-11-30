@@ -1,4 +1,5 @@
-import type { WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+
 import type { WatcherOperationsSink } from "./operations-observability.js";
 
 /**

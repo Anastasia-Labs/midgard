@@ -4,11 +4,11 @@ import {
   headerDecisionReplayContext,
   retainedPayloadReplaySource,
 } from "@al-ft/midgard-fault-proofs";
+import { isWatcherRetainedDaTransportUnavailable } from "@al-ft/midgard-replica/da";
 import { EMPTY_MERKLE_TREE_ROOT } from "@al-ft/midgard-sdk/core";
 
 import type { WatcherConfig } from "../runtime/config.js";
 import { type WatcherRetainedDaRuntimeOwner } from "../storage/retained-da-runtime.js";
-import { isWatcherRetainedDaTransportUnavailable } from "../storage/retained-da-transport-unavailable.js";
 import {
   WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES,
   type WatcherFaultProofApplication,

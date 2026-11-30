@@ -26,7 +26,7 @@ import {
   watcherOriginalDepositAssets,
   type WatcherUserEvent,
   type WatcherUserEventKind,
-} from "../verification/user-event.js";
+} from "../user-event.js";
 
 const canonicalField = (cbor: string, path: readonly number[]) =>
   aikenSerialisedPlutusDataCborPreservingMapOrder(

@@ -17,14 +17,14 @@ import {
   type WorkflowAdapterRunner,
   workflowJsonDigest,
 } from "@al-ft/midgard-fault-proofs";
+import {
+  assertWatcherStateQueueHeaderObservation,
+  assertWatcherStateQueueObservation,
+} from "@al-ft/midgard-replica/state-queue";
 import { Header } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
 import { admitWatcherWorkflowFundingProfileOverlay } from "../funding/workflow-funding-profile-overlay.js";
-import {
-  assertWatcherStateQueueHeaderObservation,
-  assertWatcherStateQueueObservation,
-} from "../indexers/authenticated-state-queue-observation.js";
 import { parseWatcherConfig } from "../runtime/config.parse-watcher-config.js";
 import { assertWatcherVerifiedDeploymentAuthority } from "../runtime/deployment-authority.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";

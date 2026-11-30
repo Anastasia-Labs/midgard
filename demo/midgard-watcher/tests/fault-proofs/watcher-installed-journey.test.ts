@@ -9,6 +9,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { resolveProverSigner } from "@al-ft/midgard-fault-proofs/runtime";
 import { recordCrossBlockRawEmulator } from "@al-ft/midgard-fault-proofs/test-support/cross-block-raw-emulator";
 import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
+import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -37,7 +38,6 @@ import {
 } from "../../src/runtime/process-config.js";
 import type { WatcherRuntime } from "../../src/runtime/watcher-runtime.launch-checks.js";
 import { createWatcherRuntime } from "../../src/runtime/watcher-runtime.startup-hold.js";
-import { watcherSha256CanonicalJson } from "../../src/storage/durable-store.canonical-json.js";
 import { createEmulatorChainTransport } from "../support/emulator-chain-transport.js";
 import { serveEmulatorRetainedDa } from "../support/emulator-retained-da.js";
 import { operationsVerifiedHeader } from "../support/operations-verified-header.js";

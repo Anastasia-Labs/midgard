@@ -7,9 +7,6 @@ import {
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
-import { describe, expect, it } from "vitest";
-
 import {
   WATCHER_DA_ATTESTATIONS_TABLE,
   WATCHER_QUEUE_CHECKPOINTS_TABLE,
@@ -17,7 +14,10 @@ import {
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
   watcherProjection,
   type WatcherProjectionDeployment,
-} from "../../src/l1-follower/projection.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import * as SDK from "@al-ft/midgard-sdk/state-queue";
+import { describe, expect, it } from "vitest";
+
 import { createChainFollower } from "../support/l1-follower-chain-oracle.js";
 import {
   SIM_DA_ATTESTATION_ADDRESS,

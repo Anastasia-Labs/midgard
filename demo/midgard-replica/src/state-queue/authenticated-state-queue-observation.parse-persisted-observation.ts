@@ -6,7 +6,7 @@ import { CML, coreToTxOutput, Data } from "@lucid-evolution/lucid";
 import {
   watcherSameCanonicalJson,
   watcherSha256CanonicalJson,
-} from "../storage/durable-store.canonical-json.js";
+} from "../canonical-json.js";
 import {
   admittedHeaders,
   admittedObservations,

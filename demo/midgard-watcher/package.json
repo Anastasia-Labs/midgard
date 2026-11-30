@@ -19,6 +19,7 @@
     }
   },
   "bin": {
+    "mg-challenger": "./dist/cli.js",
     "midgard-watcher": "./dist/cli.js"
   },
   "files": [
@@ -46,6 +47,8 @@
     "@al-ft/midgard-core": "workspace:*",
     "@al-ft/midgard-fault-proofs": "workspace:*",
     "@al-ft/midgard-l1-follower": "workspace:*",
+    "@al-ft/midgard-mpf-native": "workspace:*",
+    "@al-ft/midgard-replica": "workspace:*",
     "@al-ft/midgard-sdk": "workspace:*",
     "@al-ft/midgard-validation": "workspace:*",
     "@chainsafe/libp2p-noise": "17.0.0",
@@ -100,6 +103,14 @@
         {
           "kind": "build",
           "package": "@al-ft/midgard-core"
+        },
+        {
+          "kind": "build",
+          "package": "@al-ft/midgard-mpf-native"
+        },
+        {
+          "kind": "native",
+          "package": "@al-ft/midgard-mpf-native"
         },
         {
           "kind": "blueprint"

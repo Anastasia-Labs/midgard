@@ -1,4 +1,5 @@
-import { watcherSha256CanonicalJson } from "../storage/durable-store.canonical-json.js";
+import { watcherSha256CanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+
 import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
 import { openWatcherProofObjective } from "./fault-proof-objective-table.js";
 import {

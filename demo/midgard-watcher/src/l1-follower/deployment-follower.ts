@@ -1,5 +1,11 @@
 import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
 import { L1FollowerProvider } from "@al-ft/midgard-l1-follower/provider";
+import {
+  openWatcherFollowerRuntime,
+  type WatcherFollowerRuntime,
+  type WatcherFollowerRuntimeInput,
+} from "@al-ft/midgard-replica/l1-follower";
+import { parseHubOracleOneShot } from "@al-ft/midgard-replica/l1-follower";
 import { parseFaultProofBlueprint } from "@al-ft/midgard-sdk/core";
 import { buildComputationThreadValidator } from "@al-ft/midgard-sdk/deployment";
 
@@ -9,12 +15,6 @@ import {
   createWatcherFaultProofL1Source,
   WATCHER_FAULT_PROOF_SOURCE_ID_PREFIX,
 } from "./fault-proof-l1-source.js";
-import {
-  openWatcherFollowerRuntime,
-  type WatcherFollowerRuntime,
-  type WatcherFollowerRuntimeInput,
-} from "./follower-runtime.js";
-import { parseHubOracleOneShot } from "./hub-oracle-one-shot.js";
 import { createWatcherPendingRead } from "./pending-read.js";
 
 export type WatcherDeploymentFollower = WatcherFollowerRuntime &

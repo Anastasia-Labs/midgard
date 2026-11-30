@@ -6,6 +6,11 @@
  */
 import { readFile } from "node:fs/promises";
 
+import type { RawReadRefusal } from "@al-ft/midgard-replica/l1-follower";
+import {
+  L1_EVENT_REFUSALS_UNREADABLE,
+  L1_USER_EVENT_REFUSED,
+} from "@al-ft/midgard-replica/l1-follower";
 import { alertRuleSelectors } from "midgard-node/tests/helpers/alert-rule-selectors";
 import { describe, expect, it } from "vitest";
 
@@ -21,11 +26,6 @@ import {
   WATCHER_REPLAY_REFUSAL_KINDS,
   WATCHER_REPLAY_REFUSAL_PHASES,
 } from "../../src/fault-proofs/replay-refusals.js";
-import {
-  L1_EVENT_REFUSALS_UNREADABLE,
-  L1_USER_EVENT_REFUSED,
-} from "../../src/l1-follower/event-refusals.js";
-import type { RawReadRefusal } from "../../src/l1-follower/raw-reads.types.js";
 import {
   createWatcherOperationsObservability,
   WATCHER_ALERT_CODES,

@@ -18,12 +18,12 @@ import {
   type RetainedDaPayloadFetchOptions,
   type RetainedDaPayloadSource,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
+import type { WatcherPublicDaRequest } from "@al-ft/midgard-replica/da";
+import { watcherLedgerSnapshotPeers } from "@al-ft/midgard-replica/da";
 
 import { type WatcherConfig } from "../runtime/config.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDaFetchAlertSubject } from "../runtime/operations-observability.alert-book.js";
-import { watcherLedgerSnapshotPeers } from "./ledger-snapshot-fetch.js";
-import type { WatcherPublicDaRequest } from "./public-da-client.js";
 import {
   createWatcherPublicDaLibp2pTransport,
   WatcherPublicDaLibp2pTransport,

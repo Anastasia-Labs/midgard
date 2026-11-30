@@ -61,19 +61,9 @@ export {
   workflowFundingProfileFromOverlay,
 } from "./funding/workflow-funding-profile-overlay.js";
 export {
-  assertWatcherStateQueueObservation,
-  type WatcherAuthenticatedStateQueueObservation,
-  type WatcherCorrectionLockObservation,
-  type WatcherStateQueueHeaderObservation,
-} from "./indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-export {
   deriveWatcherNativeGenesisIdentity,
   type WatcherNativeNodeConfig,
 } from "./l1/native-chain-sync.derive-watcher-native-genesis-identity.js";
-export {
-  retryWatcherL1Transient,
-  WatcherL1UnavailableError,
-} from "./l1/transient-retry.js";
 export {
   openWatcherDeploymentFollower,
   type WatcherDeploymentFollower,
@@ -196,15 +186,6 @@ export {
 } from "./runtime/watcher-runtime.launch-checks.js";
 export { createWatcherRuntime } from "./runtime/watcher-runtime.startup-hold.js";
 export {
-  watcherCanonicalJson,
-  WatcherDurableStoreError,
-  type WatcherDurableStoreErrorCode,
-} from "./storage/durable-store.canonical-json.js";
-export type {
-  WatcherPublicDaLibp2pTransportV1,
-  WatcherPublicDaRequest,
-} from "./storage/public-da-client.js";
-export {
   createWatcherPublicDaLibp2pTransport,
   encodeWatcherPublicDaFrame,
   readWatcherPublicDaFrames,
@@ -251,3 +232,22 @@ export {
   DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION as WATCHER_DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION,
   SIGNED_DEPLOYMENT_RELEASE_SCHEMA_VERSION as WATCHER_SIGNED_DEPLOYMENT_IDENTITY_SCHEMA_VERSION,
 } from "@al-ft/midgard-core/deployment-release";
+export {
+  watcherCanonicalJson,
+  WatcherDurableStoreError,
+  type WatcherDurableStoreErrorCode,
+} from "@al-ft/midgard-replica/canonical-json";
+export type {
+  WatcherPublicDaLibp2pTransportV1,
+  WatcherPublicDaRequest,
+} from "@al-ft/midgard-replica/da";
+export {
+  retryWatcherL1Transient,
+  WatcherL1UnavailableError,
+} from "@al-ft/midgard-replica/l1";
+export {
+  assertWatcherStateQueueObservation,
+  type WatcherAuthenticatedStateQueueObservation,
+  type WatcherCorrectionLockObservation,
+  type WatcherStateQueueHeaderObservation,
+} from "@al-ft/midgard-replica/state-queue";

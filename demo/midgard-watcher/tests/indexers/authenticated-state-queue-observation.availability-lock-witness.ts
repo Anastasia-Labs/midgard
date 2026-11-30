@@ -1,4 +1,5 @@
 import type { FraudProofRawL1Transaction } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
+import { unsafeCorrectionLockWitnessForTest } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -9,7 +10,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { unsafeCorrectionLockWitnessForTest } from "../../src/indexers/authenticated-state-queue-observation.correction-lock-witness.js";
 import {
   h28,
   h32,

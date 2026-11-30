@@ -1,9 +1,9 @@
 import type { AvailabilityOperationIntent } from "@al-ft/midgard-core/availability-operation-journal";
+import { watcherAvailabilityTransactionPins } from "@al-ft/midgard-replica/l1-follower";
 import { CML } from "@lucid-evolution/lucid";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pinnedWatcherAvailabilitySubmit } from "../../src/availability/journal-pins.js";
-import { watcherAvailabilityTransactionPins } from "../../src/l1-follower/availability-pins.js";
 import {
   ACTOR,
   advance,

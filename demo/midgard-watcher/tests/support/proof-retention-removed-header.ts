@@ -5,27 +5,27 @@
  */
 import { openSqliteFactStore, type OutRef } from "@al-ft/midgard-l1-follower";
 import type { SimTx } from "@al-ft/midgard-l1-follower/testing";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { expect } from "vitest";
-
 import {
   type WatcherProjectionDeployment,
   watcherUnitHistoryPolicies,
-} from "../../src/l1-follower/projection.js";
-import { createWatcherProofRetention } from "../../src/l1-follower/proof-retention.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { createWatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
 import {
   createWatcherProofRosterRetention,
   type WatcherProofRosterRetention,
-} from "../../src/l1-follower/proof-roster-retention.js";
+} from "@al-ft/midgard-replica/l1-follower";
 import {
   type LedgerOutputsQuery,
   ledgerOutputsQueryFromTransport,
-} from "../../src/l1-follower/raw-reads.ledger.js";
+} from "@al-ft/midgard-replica/l1-follower";
 import {
   WATCHER_DEPARTED_HEADERS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
-} from "../../src/l1-follower/tables.js";
-import { createTxInputsResolver } from "../../src/l1-follower/tx-inputs.js";
+} from "@al-ft/midgard-replica/l1-follower";
+import { createTxInputsResolver } from "@al-ft/midgard-replica/l1-follower";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { expect } from "vitest";
+
 import { D, harness, K, SEED, X } from "./l1-follower-raw-reads-fixture.js";
 import { removeTailTx } from "./l1-follower-state-queue-removal.js";
 import {

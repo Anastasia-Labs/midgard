@@ -14,6 +14,7 @@ import {
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
+import { watcherFollowerProjections } from "@al-ft/midgard-replica/l1-follower";
 import { EVENTS_CONFIG } from "midgard-node/tests/helpers/l1-events-chain";
 import {
   eventSimProjection,
@@ -22,7 +23,6 @@ import {
 } from "midgard-node/tests/helpers/l1-events-sim";
 import { describe, expect, it } from "vitest";
 
-import { watcherFollowerProjections } from "../../src/l1-follower/follower-runtime.js";
 import {
   SIM_DA_ATTESTATION_ADDRESS,
   SIM_WATCHER_DEPLOYMENT,

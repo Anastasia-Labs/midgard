@@ -5,6 +5,7 @@ import {
 } from "@al-ft/midgard-fault-proofs";
 import { assertWorkflowActuationPermitIdentity } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import { WorkflowFundingUnavailableError } from "@al-ft/midgard-fault-proofs/workflow/workflow-funding-shortfall";
+import { WatcherRetainedDaTransportUnavailableError } from "@al-ft/midgard-replica/da";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -12,7 +13,6 @@ import {
   WATCHER_FAULT_PROOF_COUNTERPARTY_DEADLINE_PASSED,
 } from "../../src/fault-proofs/fault-proof-pending-hold.js";
 import { WatcherProofDecisionMissingError } from "../../src/fault-proofs/watcher-decision-hold.js";
-import { WatcherRetainedDaTransportUnavailableError } from "../../src/storage/retained-da-transport-unavailable.js";
 import { fundingTerminal } from "../funding/funding-handoff-fixture.js";
 import { setupFaultProofExecution } from "../support/fault-proof-execution-fixture.js";
 

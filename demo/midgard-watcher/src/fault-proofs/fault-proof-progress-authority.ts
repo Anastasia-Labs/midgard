@@ -6,9 +6,9 @@ import {
   revokeWorkflowActuationPermit,
   type WorkflowActuationPermit,
 } from "@al-ft/midgard-fault-proofs";
+import type { WatcherProofRetention } from "@al-ft/midgard-replica/l1-follower";
+import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 
-import { type WatcherAuthenticatedStateQueueObservation } from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
-import type { WatcherProofRetention } from "../l1-follower/proof-retention.js";
 import type { WatcherFaultDecisionJournal } from "./fault-decision-journal.exact-record.js";
 import type { WatcherInstalledWorkflowCategory } from "./fault-proof-application.js";
 import { createWatcherProofObjectiveCleanup } from "./fault-proof-objective-cleanup.js";
@@ -52,7 +52,8 @@ export type {
   WatcherProofDepartureStep,
   WatcherProofMaterialsRoster,
 } from "./fault-proof-progress-authority.types.js";
-import { assertWatcherStateQueueObservation } from "../indexers/authenticated-state-queue-observation.js";
+import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
+
 import { openWatcherFaultDecisionJournal } from "./fault-decision-journal.js";
 
 type Objective = {

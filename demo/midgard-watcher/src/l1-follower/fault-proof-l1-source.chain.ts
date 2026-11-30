@@ -5,12 +5,11 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
 import type { FraudProofRawL1Point } from "@al-ft/midgard-fault-proofs/workflow/raw-l1-snapshot";
 import type { FactStore, StoredBlock, View } from "@al-ft/midgard-l1-follower";
-
 import {
   rawPointOf,
   type RawRead,
   type RawReadRefusal,
-} from "./raw-reads.types.js";
+} from "@al-ft/midgard-replica/l1-follower";
 
 /**
  * Chain positions and refusals shared by the watcher's fault-proof L1

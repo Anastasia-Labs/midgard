@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { watcherCanonicalJson } from "../storage/durable-store.canonical-json.js";
+import { watcherCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
+
 import type { StoredRow } from "./watcher-journal-database.types.js";
 
 const MAC_DOMAIN = "midgard-watcher-journal-row-v1";

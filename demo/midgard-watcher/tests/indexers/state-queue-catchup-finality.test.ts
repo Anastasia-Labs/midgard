@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
-
 import {
   assertWatcherStateQueueObservation,
   RELEASE_FINALITY_DEPTH,
-} from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
+} from "@al-ft/midgard-replica/state-queue";
+import { describe, expect, it } from "vitest";
+
 import {
   followerUserEventsDeployment,
   openFollowerUserEvents,

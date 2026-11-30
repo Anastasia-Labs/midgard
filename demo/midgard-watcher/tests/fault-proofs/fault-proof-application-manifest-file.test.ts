@@ -30,22 +30,17 @@ import {
  */
 
 /** Hand-built queue observations stand in for the production source's admission. */
-vi.mock(
-  "../../src/indexers/authenticated-state-queue-observation.js",
-  async (load) => ({
-    ...(await load<
-      typeof import("../../src/indexers/authenticated-state-queue-observation.js")
-    >()),
-    assertWatcherStateQueueObservation: (value: object) => {
-      if (value !== queueObservation)
-        throw new Error("test queue observation was not admitted");
-    },
-    assertWatcherStateQueueHeaderObservation: (value: object) => {
-      if (value !== queueHeader)
-        throw new Error("test queue header was not admitted");
-    },
-  }),
-);
+vi.mock("@al-ft/midgard-replica/state-queue", async (load) => ({
+  ...(await load<typeof import("@al-ft/midgard-replica/state-queue")>()),
+  assertWatcherStateQueueObservation: (value: object) => {
+    if (value !== queueObservation)
+      throw new Error("test queue observation was not admitted");
+  },
+  assertWatcherStateQueueHeaderObservation: (value: object) => {
+    if (value !== queueHeader)
+      throw new Error("test queue header was not admitted");
+  },
+}));
 
 /** The signed manifest with one field changed under the same hub-oracle policy id. */
 const ALTERED_MANIFEST = JSON.stringify({
