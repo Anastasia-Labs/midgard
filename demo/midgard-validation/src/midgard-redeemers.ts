@@ -5,15 +5,15 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import { assertMidgardPlutusDataWellFormed } from "@al-ft/midgard-core/plutus-data-cbor";
-import { CML, Constr } from "@lucid-evolution/lucid";
+import { Constr } from "@lucid-evolution/lucid";
 
 import { txOutRefData } from "./tx-out-ref.js";
 
 export const MidgardRedeemerTag = {
-  Spend: CML.RedeemerTag.Spend,
-  Mint: CML.RedeemerTag.Mint,
-  Reward: CML.RedeemerTag.Reward,
-  Receiving: 6,
+  Spend: MIDGARD_REDEEMER_PURPOSE_TAGS.Spend,
+  Mint: MIDGARD_REDEEMER_PURPOSE_TAGS.Mint,
+  Reward: MIDGARD_REDEEMER_PURPOSE_TAGS.Reward,
+  Receiving: MIDGARD_REDEEMER_PURPOSE_TAGS.Receive,
 } as const;
 
 export type MidgardRedeemerPointer = {

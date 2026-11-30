@@ -72,19 +72,23 @@ export const validateCandidateAgainstState = (
     }
 
     // Stage1 Data audit precedes all purpose/source discovery (including missing sources).
-    for (const [index, redeemer] of ledgerTx.redeemers.entries()) {
-      const inspection = inspectMidgardRedeemerData(redeemer.dataCbor);
-      if (inspection.kind === "refusal") {
-        return fail(
-          RejectCodes.InvalidFieldType,
-          `noncanonical redeemer Data at ${index}:${inspection.offset}`,
-          "scriptSources",
-          { arm: "RedeemerMalformed", index: BigInt(index) },
-        );
+    // Normal submissions already validated canonical PlutusData on every redeemer during
+    // decode (`decodeMidgardRedeemers(..., true)`); only forced txs can carry non-canonical Data.
+    if (candidate.submission.sourceKind !== "normal") {
+      for (const [index, redeemer] of ledgerTx.redeemers.entries()) {
+        const inspection = inspectMidgardRedeemerData(redeemer.dataCbor);
+        if (inspection.kind === "refusal") {
+          return fail(
+            RejectCodes.InvalidFieldType,
+            `noncanonical redeemer Data at ${index}:${inspection.offset}`,
+            "scriptSources",
+            { arm: "RedeemerMalformed", index: BigInt(index) },
+          );
+        }
+        // An unsupported earlier prefix cannot be skipped to cite a later Data fault.
+        // Keep its existing classification/mandatory-trace prerequisite behavior.
+        if (inspection.kind === "unsupported") break;
       }
-      // An unsupported earlier prefix cannot be skipped to cite a later Data fault.
-      // Keep its existing classification/mandatory-trace prerequisite behavior.
-      if (inspection.kind === "unsupported") break;
     }
 
     const outputScriptFault = validateCarriedPlutusOutputScripts(ledgerTx);

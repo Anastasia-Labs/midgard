@@ -23,13 +23,33 @@ import {
 
 const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 const HASH32 = "ff".repeat(32);
+
 export const daEntryTupleBytes = (key: Uint8Array, value: Uint8Array): bigint =>
   BigInt(
-    SDKDa.daPayloadEntryEncodedSize([
-      Buffer.from(key).toString("hex"),
-      Buffer.from(value).toString("hex"),
-    ]),
+    SDKDa.daPayloadEntryBytesEncodedSize(key.byteLength, value.byteLength),
   );
+
+const TRANSITION_INDEX_MAX_BYTES =
+  encodeTransitionIntegerCbor(UINT64_MAX).byteLength;
+
+const VALIDATION_TRACE_DESCRIPTOR_MAX_BYTES = Buffer.from(
+  LucidData.to(
+    {
+      schema_version: 1n,
+      machine_version: 1n,
+      trace_root: HASH32,
+      step_count: UINT64_MAX,
+      initial_state_hash: HASH32,
+      terminal_state_hash: HASH32,
+      verdict: "Rejected",
+      rejection_code_hash: HASH32,
+    } satisfies SDK.ValidationTraceDescriptor,
+    SDK.ValidationTraceDescriptor,
+  ),
+  "hex",
+).byteLength;
+
+const l2EventTraceBytesCache = new Map<string, bigint>();
 
 /** Widest native header/count integers, fixed hash widths, every outer wrapper,
  * and one extra byte for each of the nine possibly nonempty entry lists. */
@@ -69,41 +89,45 @@ export const additiveEventTraceBytes = (
   phase: SDK.TransitionPhase,
   validation: boolean,
 ): bigint => {
-  const key = encodeTransitionEventKeyCbor(eventKey);
+  const isFixedWidthL2Tx =
+    "L2TransactionEventKey" in eventKey &&
+    eventKey.L2TransactionEventKey.tx_id.length === 64;
+  const cacheKey = isFixedWidthL2Tx ? `${phase}:${validation ? "1" : "0"}` : "";
+  if (isFixedWidthL2Tx) {
+    const cached = l2EventTraceBytesCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+  }
+  const keyBytes = encodeTransitionEventKeyCbor(eventKey).byteLength;
+  const stepBytes = encodeTransitionStepCbor({
+    schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
+    step_index: UINT64_MAX,
+    event_key: eventKey,
+    phase,
+    pre_utxos_root: HASH32,
+    post_utxos_root: HASH32,
+  }).byteLength;
+  const eventToStepBytes = encodeEventToStepValueCbor({
+    step_index: UINT64_MAX,
+    phase,
+  }).byteLength;
   let bytes =
-    daEntryTupleBytes(
-      encodeTransitionIntegerCbor(UINT64_MAX),
-      encodeTransitionStepCbor({
-        schema_version: SDK.TRANSITION_STEP_SCHEMA_VERSION,
-        step_index: UINT64_MAX,
-        event_key: eventKey,
-        phase,
-        pre_utxos_root: HASH32,
-        post_utxos_root: HASH32,
-      }),
+    BigInt(
+      SDKDa.daPayloadEntryBytesEncodedSize(
+        TRANSITION_INDEX_MAX_BYTES,
+        stepBytes,
+      ),
     ) +
-    daEntryTupleBytes(
-      key,
-      encodeEventToStepValueCbor({ step_index: UINT64_MAX, phase }),
-    );
+    BigInt(SDKDa.daPayloadEntryBytesEncodedSize(keyBytes, eventToStepBytes));
   if (validation) {
-    const descriptor: SDK.ValidationTraceDescriptor = {
-      schema_version: 1n,
-      machine_version: 1n,
-      trace_root: HASH32,
-      step_count: UINT64_MAX,
-      initial_state_hash: HASH32,
-      terminal_state_hash: HASH32,
-      verdict: "Rejected",
-      rejection_code_hash: HASH32,
-    };
-    bytes += daEntryTupleBytes(
-      key,
-      Buffer.from(
-        LucidData.to(descriptor, SDK.ValidationTraceDescriptor),
-        "hex",
+    bytes += BigInt(
+      SDKDa.daPayloadEntryBytesEncodedSize(
+        keyBytes,
+        VALIDATION_TRACE_DESCRIPTOR_MAX_BYTES,
       ),
     );
+  }
+  if (isFixedWidthL2Tx) {
+    l2EventTraceBytesCache.set(cacheKey, bytes);
   }
   return bytes;
 };

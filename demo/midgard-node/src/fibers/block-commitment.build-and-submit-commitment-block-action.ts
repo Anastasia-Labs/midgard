@@ -1,6 +1,6 @@
 import { Duration, Effect, Metric, Ref, Runtime } from "effect";
 
-import { MpfEngineStateDB } from "../database/index.js";
+import { MpfEngineStateDB, WithdrawalsDB } from "../database/index.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import {
   FollowerWrite,
@@ -142,6 +142,9 @@ export const buildAndSubmitCommitmentBlockAction = (
       // whose mempool_ledger revert the cache has not seen, at rows nothing
       // names.
       Effect.tapError(() => markMempoolLedgerStale(globals, "all")),
+      Effect.ensuring(
+        Effect.sync(WithdrawalsDB.invalidatePendingWithdrawalsCache),
+      ),
       Effect.catchAll((workerError) =>
         recoverNativeMpfFromLiveJournalAfterWorkerFailure(nativeMpfOwner).pipe(
           Effect.tap((recovered) =>

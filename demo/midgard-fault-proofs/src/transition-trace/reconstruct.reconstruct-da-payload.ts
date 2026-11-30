@@ -1,7 +1,6 @@
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -17,10 +16,11 @@ import {
   rootMismatches,
 } from "./reconstruct.authenticate-forced-transaction-preimages.js";
 import {
-  decodePayloadStrict,
   decodeTransactions,
   decodeTypedEntries,
   rawEntries,
+  unwrapAndDecodeDaPayload,
+  validateDecodedPayloadStrict,
   validateDenseTransitionTrace,
 } from "./reconstruct.decode-transactions.js";
 import {
@@ -37,23 +37,30 @@ export const reconstructDaPayload = async ({
   committedHeader,
 }: ReconstructDaPayloadOptions): Promise<TransitionTraceReconstruction> => {
   let payloadCbor: Buffer;
+  let decodedPayload: SDKDa.DaPayload;
   try {
-    payloadCbor = (
-      await unwrapDaPayload(payloadEnvelopeCbor, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-      })
-    ).innerBytes;
+    ({ payloadCbor, payload: decodedPayload } =
+      await unwrapAndDecodeDaPayload(payloadEnvelopeCbor));
   } catch (cause) {
+    if (cause instanceof SDKDa.DaPayloadNonCanonicalError) {
+      throw transitionTraceError(
+        "nonCanonicalPayload",
+        "DA payload CBOR is not canonical for DaPayloadV1.",
+        cause,
+      );
+    }
     throw transitionTraceError(
       "malformedPayload",
       "Failed to decode the mandatory DaPayloadEnvelopeV1.",
       cause,
     );
   }
-  const payload = decodePayloadStrict(payloadCbor);
+  const payload = validateDecodedPayloadStrict(decodedPayload);
   const body = payload.block_body;
-  const payloadBuffer = Buffer.from(payloadCbor);
-  const payloadEnvelopeBuffer = Buffer.from(payloadEnvelopeCbor);
+  const payloadBuffer = payloadCbor;
+  const payloadEnvelopeBuffer = Buffer.isBuffer(payloadEnvelopeCbor)
+    ? payloadEnvelopeCbor
+    : Buffer.from(payloadEnvelopeCbor);
   const header = body.header;
   const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
   if (headerHash !== body.header_hash) {
@@ -84,43 +91,53 @@ export const reconstructDaPayload = async ({
   }
 
   const rawTransactions = rawEntries("transactions", body.transactions);
-  const rootData = {
-    withdrawals: await buildCountedRoot(
+  const [
+    withdrawalsRootData,
+    forcedTransactionsRootData,
+    transactionsRootData,
+    depositsRootData,
+    transitionTraceRootData,
+    eventToStepRootData,
+  ] = await Promise.all([
+    buildCountedRoot(
       SDK.ROOT_DOMAINS.withdrawals,
       rawEntries("withdrawals", body.withdrawals),
     ),
-    forcedTransactions: await buildCountedRoot(
+    buildCountedRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       rawEntries("forced_transactions", body.forced_transactions),
     ),
-    transactions: await buildCountedRoot(
-      SDK.ROOT_DOMAINS.transactionsV1,
-      rawTransactions,
-    ),
-    deposits: await buildCountedRoot(
+    buildCountedRoot(SDK.ROOT_DOMAINS.transactionsV1, rawTransactions),
+    buildCountedRoot(
       SDK.ROOT_DOMAINS.deposits,
       rawEntries("deposits", body.deposits),
     ),
-    transitionTrace: await buildCountedRoot(
+    buildCountedRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
       rawEntries("transition_trace", body.transition_trace),
     ),
-    eventToStep: await buildCountedRoot(
+    buildCountedRoot(
       SDK.ROOT_DOMAINS.eventToStep,
       rawEntries("event_to_step", body.event_to_step),
     ),
-    validationTraces: await buildCountedRoot(
-      SDK.ROOT_DOMAINS.validationTraces,
-      rawEntries("validation_traces", body.validation_traces),
-    ),
+  ]);
+  const rootData = {
+    withdrawals: withdrawalsRootData,
+    forcedTransactions: forcedTransactionsRootData,
+    transactions: transactionsRootData,
+    deposits: depositsRootData,
+    transitionTrace: transitionTraceRootData,
+    eventToStep: eventToStepRootData,
   };
   // The header pins the validation-trace pair to the empty tree, so it
-  // commits none of the body's members. The body trie is checked only against
-  // the body's own declared count; its members stay derived body data.
-  if (body.counts.validationTraceCount !== rootData.validationTraces.count) {
+  // commits none of the body's members. Only check the body's declared count
+  // against the already-validated entry array length; skip building a trie
+  // whose root nothing commits.
+  const validationTraceCount = BigInt(body.validation_traces.length);
+  if (body.counts.validationTraceCount !== validationTraceCount) {
     throw transitionTraceError(
       "countMismatch",
-      `Payload declares ${body.counts.validationTraceCount.toString()} validation traces but carries ${rootData.validationTraces.count.toString()}.`,
+      `Payload declares ${body.counts.validationTraceCount.toString()} validation traces but carries ${validationTraceCount.toString()}.`,
     );
   }
   const roots: PayloadRootSet = {

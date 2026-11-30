@@ -14,6 +14,7 @@ import {
   FollowerDriverWrite,
   followerWriteHeld,
   followerWriteUnavailable,
+  gateViewOf,
 } from "./follower-write-gate.js";
 import { Globals } from "./globals.globals.js";
 
@@ -108,8 +109,12 @@ export const publishDriverView = (epoch: string, view: View) =>
         ),
       );
     const globals = yield* Globals;
+    const applied = gateViewOf(view);
     yield* Ref.update(globals.FOLLOWER_WRITE_GATE, (local) => {
-      if (local.epoch === epoch) local.recomputing = false;
+      if (local.epoch === epoch) {
+        local.applied = applied;
+        local.recomputing = false;
+      }
       return local;
     });
   }).pipe(

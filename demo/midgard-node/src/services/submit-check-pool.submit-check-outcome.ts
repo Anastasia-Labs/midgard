@@ -66,3 +66,40 @@ export const outcomeOf = (
   }
   return { kind: "checked", check: result };
 };
+
+export type DispatchSlotLoad = {
+  readonly inFlightBodies: number;
+  readonly inFlightBytes: number;
+};
+
+/**
+ * Selects target workers for a burst of `itemCount` bodies totaling
+ * `totalBytes`: keeps small low-byte bursts coalesced in one IPC message while
+ * spreading heavy script-bearing bursts across idle / least-loaded workers.
+ */
+export const selectDispatchTargets = <S extends DispatchSlotLoad>(
+  live: readonly S[],
+  itemCount: number,
+  totalBytes: number,
+  minChunkBodies: number,
+  minChunkBytes: number,
+): readonly S[] => {
+  const byteChunks = Math.floor(totalBytes / minChunkBytes);
+  const bodyChunks = Math.floor(itemCount / minChunkBodies);
+  const idleChunks =
+    totalBytes >= minChunkBytes
+      ? live.filter((slot) => slot.inFlightBodies === 0).length
+      : 0;
+  const targetCount = Math.min(
+    live.length,
+    itemCount,
+    Math.max(1, byteChunks, bodyChunks, idleChunks),
+  );
+  return [...live]
+    .sort(
+      (a, b) =>
+        a.inFlightBytes - b.inFlightBytes ||
+        a.inFlightBodies - b.inFlightBodies,
+    )
+    .slice(0, targetCount);
+};

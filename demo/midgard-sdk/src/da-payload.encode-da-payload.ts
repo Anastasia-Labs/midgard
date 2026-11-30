@@ -17,9 +17,7 @@ import {
 const integerSize = (value: bigint): number =>
   cborArgumentSize(value >= 0n ? value : -1n - value);
 
-const bytesSize = (value: string): number => {
-  assertBytesHex(value);
-  const length = value.length / 2;
+const byteLengthSize = (length: number): number => {
   if (length <= PLUTUS_BYTES_CHUNK) {
     return cborArgumentSize(BigInt(length)) + length;
   }
@@ -32,6 +30,17 @@ const bytesSize = (value: string): number => {
     (remainder === 0 ? 0 : cborArgumentSize(BigInt(remainder)) + remainder)
   );
 };
+
+const bytesSize = (value: string): number => {
+  assertBytesHex(value);
+  return byteLengthSize(value.length / 2);
+};
+
+/** Exact canonical Plutus-Data CBOR bytes occupied by one `[key, value]` tuple given raw byte lengths. */
+export const daPayloadEntryBytesEncodedSize = (
+  keyBytes: number,
+  valueBytes: number,
+): number => 2 + byteLengthSize(keyBytes) + byteLengthSize(valueBytes);
 
 /** Exact canonical Plutus-Data CBOR bytes occupied by one `[key, value]` tuple. */
 export const daPayloadEntryEncodedSize = ([
@@ -50,11 +59,8 @@ const listSize = (entries: readonly DaPayloadEntry[]): number =>
 const constructorSize = (fieldSizes: readonly number[]): number =>
   4 + fieldSizes.reduce((total, size) => total + size, 0);
 
-/** Exact encoded inner DaPayload size without allocating its CBOR bytes. */
-export const daPayloadEncodedSize = (payload: DaPayload): number => {
-  const body = payload.block_body;
-  const header = body.header;
-  const headerSize = constructorSize([
+const headerEncodedSize = (header: DaPayload["block_body"]["header"]): number =>
+  constructorSize([
     bytesSize(header.prevUtxosRoot),
     bytesSize(header.utxosRoot),
     bytesSize(header.withdrawalsRoot),
@@ -81,8 +87,9 @@ export const daPayloadEncodedSize = (payload: DaPayload): number => {
     bytesSize(header.operatorVkey),
     integerSize(header.protocolVersion),
   ]);
-  const counts = body.counts;
-  const countsSize = constructorSize([
+
+const countsEncodedSize = (counts: DaPayload["block_body"]["counts"]): number =>
+  constructorSize([
     integerSize(counts.withdrawalCount),
     integerSize(counts.forcedTransactionCount),
     integerSize(counts.l2TransactionCount),
@@ -91,9 +98,13 @@ export const daPayloadEncodedSize = (payload: DaPayload): number => {
     integerSize(counts.transitionStepCount),
     integerSize(counts.validationTraceCount),
   ]);
+
+/** Exact encoded inner DaPayload size without allocating its CBOR bytes. */
+export const daPayloadEncodedSize = (payload: DaPayload): number => {
+  const body = payload.block_body;
   const bodySize = constructorSize([
     bytesSize(body.header_hash),
-    headerSize,
+    headerEncodedSize(body.header),
     listSize(body.withdrawals),
     listSize(body.forced_transactions),
     listSize(body.transactions),
@@ -105,7 +116,42 @@ export const daPayloadEncodedSize = (payload: DaPayload): number => {
     listSize(body.validation_traces),
     // validation_trace_witnesses: always the empty list.
     1,
-    countsSize,
+    countsEncodedSize(body.counts),
+  ]);
+  return constructorSize([integerSize(payload.version), bodySize]);
+};
+
+/** Exact encoded inner DaPayload size from precomputed entry-list byte lengths without intermediate arrays. */
+export const daPayloadEncodedSizeFromSectionBytes = (payload: {
+  readonly version: bigint;
+  readonly header_hash: string;
+  readonly header: DaPayload["block_body"]["header"];
+  readonly withdrawalsBytes: number;
+  readonly forcedTransactionsBytes: number;
+  readonly transactionsBytes: number;
+  readonly transactionPreimagesBytes: number;
+  readonly forcedTransactionPreimagesBytes: number;
+  readonly depositsBytes: number;
+  readonly transitionTraceBytes: number;
+  readonly eventToStepBytes: number;
+  readonly validationTracesBytes: number;
+  readonly counts: DaPayload["block_body"]["counts"];
+}): number => {
+  const bodySize = constructorSize([
+    bytesSize(payload.header_hash),
+    headerEncodedSize(payload.header),
+    payload.withdrawalsBytes,
+    payload.forcedTransactionsBytes,
+    payload.transactionsBytes,
+    payload.transactionPreimagesBytes,
+    payload.forcedTransactionPreimagesBytes,
+    payload.depositsBytes,
+    payload.transitionTraceBytes,
+    payload.eventToStepBytes,
+    payload.validationTracesBytes,
+    // validation_trace_witnesses: always the empty list.
+    1,
+    countsEncodedSize(payload.counts),
   ]);
   return constructorSize([integerSize(payload.version), bodySize]);
 };

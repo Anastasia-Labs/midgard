@@ -65,6 +65,15 @@ export type PhaseACacheEntry = {
 
 export type PhaseACache = Map<string, PhaseACacheEntry>;
 
+export type PendingWithdrawalOutRefsCacheEntry = {
+  readonly withdrawalsVersion: number;
+  readonly l1HeadSequence: number;
+  readonly gateEpoch: string | undefined;
+  readonly gateAppliedSlot: number | undefined;
+  readonly gateAppliedHash: string | undefined;
+  readonly outRefs: ReadonlySet<string>;
+};
+
 export const PHASE_A_CACHE_MAX_ENTRIES = 8_192;
 
 const consensusProfileDigests = new WeakMap<MidgardConsensusProfile, string>();
@@ -287,6 +296,11 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     // Bounded one-shot FIFO cache of Phase A candidates built on submit-check
     // workers and consumed by the tx-queue processor on the first batch.
     const PHASE_A_CACHE: PhaseACache = new Map();
+    // Cached pending withdrawal ledger outrefs for tx-queue-processor Phase B,
+    // invalidated whenever withdrawal_utxos or the applied L1 follower view changes.
+    const PENDING_WITHDRAWAL_OUTREFS = MutableRef.make<
+      PendingWithdrawalOutRefsCacheEntry | undefined
+    >(undefined);
 
     // Worker liveness signals used by readiness checks.
     const HEARTBEAT_BLOCK_COMMITMENT = yield* Ref.make<number>(now);
@@ -385,6 +399,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       ADMISSION_BACKLOG_GAUGE,
       ADMISSION_INPUT_CLAIMS,
       PHASE_A_CACHE,
+      PENDING_WITHDRAWAL_OUTREFS,
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,
       HEARTBEAT_TX_QUEUE_PROCESSOR,

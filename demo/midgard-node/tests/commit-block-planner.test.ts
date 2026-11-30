@@ -125,12 +125,10 @@ describe("commit block planner", () => {
         maxLedgerOpCount: 1_000,
         maxTransitionStepCount: 1_000,
         maxDaPayloadBytes: 10_000,
-        maxCommitTxBytes: 1_000,
         maxEstimatedCommitBuildMs: 1_000,
         estimatedLedgerOpsPerTx: 1,
         estimatedTransitionStepsPerTx: 1,
         estimatedDaOverheadBytesPerTx: 1,
-        estimatedCommitTxOverheadBytes: 1,
         estimatedCommitBuildMsPerTx: 1,
         blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
       },
@@ -140,6 +138,16 @@ describe("commit block planner", () => {
     expect(planned.plan.selectedTxCount).toBe(2);
     expect(planned.prunedTxCount).toBe(1);
     expect(planned.candidateSelection.candidateTxHashes).toHaveLength(2);
+  });
+
+  it("does not cap batches at 4,080 txs under default limits", () => {
+    const selection = selectCommitTxCandidates({
+      mempoolTxs: Array.from({ length: 5_000 }, (_, i) => mkTxEntry(i + 1)),
+      processedMempoolTxs: [],
+    });
+    const planned = planCommitBatchBudgets({ candidateSelection: selection });
+    expect(planned.plan.selectedTxCount).toBe(5_000);
+    expect(planned.plan.stopReason).toBe("mempool_exhausted");
   });
 
   it("fails closed with an empty selection when the first candidate exceeds a bound", () => {
@@ -156,12 +164,10 @@ describe("commit block planner", () => {
         maxLedgerOpCount: 10,
         maxTransitionStepCount: 10,
         maxDaPayloadBytes: 10,
-        maxCommitTxBytes: 10_000,
         maxEstimatedCommitBuildMs: 10_000,
         estimatedLedgerOpsPerTx: 1,
         estimatedTransitionStepsPerTx: 1,
         estimatedDaOverheadBytesPerTx: 0,
-        estimatedCommitTxOverheadBytes: 0,
         estimatedCommitBuildMsPerTx: 1,
         blockExUnitsBudget: DEFAULT_BLOCK_EX_UNITS_BUDGET,
       },

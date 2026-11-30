@@ -203,8 +203,7 @@ export const tryCleanOwnBlockFastPath = (input: {
     if (block === undefined) return FALLBACK;
     const owner = yield* Ref.get(globals.NATIVE_MPF_OWNER);
     if (owner === undefined) return FALLBACK;
-    const diag = yield* Effect.tryPromise(() => owner.diagnostics());
-    if (diag.durableRoot !== block.utxosRoot) return FALLBACK;
+    if (owner.currentDurableRoot() !== block.utxosRoot) return FALLBACK;
     const read = yield* Effect.tryPromise(() => input.planCurrent());
     if (read.kind === "none") return FALLBACK;
     const prebuiltDaPayloads = yield* prebuildOwnDaPayloads([block]);

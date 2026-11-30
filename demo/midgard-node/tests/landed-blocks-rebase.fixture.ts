@@ -71,6 +71,7 @@ export type Native = {
 export const nativeOwner = (native: Native) => {
   const reached = (base: string) => native.reaches ?? native.next?.[base] ?? R1;
   return {
+    currentDurableRoot: () => native.durableRoot,
     diagnostics: async () => ({ durableRoot: native.durableRoot }),
     restoreCanonicalRoot: async ({ targetRoot }: { targetRoot: string }) => {
       if (native.retainsNothing) throw new NativeMpfRootNotRetained(targetRoot);

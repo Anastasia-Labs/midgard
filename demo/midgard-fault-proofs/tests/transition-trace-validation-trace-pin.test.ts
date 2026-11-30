@@ -108,12 +108,9 @@ describe("validation-trace pair pinned to the empty tree", () => {
       SDK.EMPTY_MERKLE_TREE_ROOT,
     );
     expect(reconstruction.counts.validationTraceCount).toBe(0n);
-    expect(reconstruction.rootData.validationTraces.root).toBe(
-      built.validationTracesRoot,
-    );
-    expect(reconstruction.rootData.validationTraces.count).toBe(
-      block.payload.block_body.counts.validationTraceCount,
-    );
+    expect(
+      BigInt(reconstruction.payload.block_body.validation_traces.length),
+    ).toBe(block.payload.block_body.counts.validationTraceCount);
     expect(await detectTransitionTraceFaults(reconstruction)).toEqual([]);
   });
 

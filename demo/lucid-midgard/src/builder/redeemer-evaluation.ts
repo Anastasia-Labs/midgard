@@ -25,6 +25,16 @@ import { RedeemerTags } from "./script-witnesses.known-script-source.js";
 /** Rounds of draft-and-evaluate before giving up on stable budgets. */
 const MAX_REDEEMER_EVALUATION_ROUNDS = 4;
 
+/**
+ * 5-byte uint32 CBOR placeholders (`0x1a` + 4 bytes) for round 0 so real Plutus
+ * scripts whose evaluated ex-units also encode as 5-byte uint32s produce the
+ * exact same tx byte length, fee, and change output on the first pass.
+ */
+const PLACEHOLDER_EX_UNITS: ExUnits = {
+  mem: 1_000_000n,
+  steps: 1_000_000_000n,
+};
+
 type ExUnitsByIntent = ReadonlyMap<string, ExUnits>;
 
 const missing = (redeemer: Redeemer | undefined): boolean =>
@@ -40,18 +50,20 @@ const fill = <R extends Redeemer | undefined>(
   redeemer: R,
   key: string,
   units: ExUnitsByIntent,
+  fallback: ExUnits,
 ): R =>
   redeemer !== undefined && redeemer.exUnits === undefined
-    ? { ...redeemer, exUnits: units.get(key) ?? { mem: 0n, steps: 0n } }
+    ? { ...redeemer, exUnits: units.get(key) ?? fallback }
     : redeemer;
 
 /**
  * The state with every redeemer that has no exUnits given the units recorded
- * for its intent, or zero. Redeemers with exUnits are kept as they are.
+ * for its intent, or `fallback`. Redeemers with exUnits are kept as they are.
  */
 const withRedeemerExUnits = (
   state: BuilderState,
   units: ExUnitsByIntent,
+  fallback: ExUnits = { mem: 0n, steps: 0n },
 ): BuilderState => ({
   ...state,
   scripts: {
@@ -62,6 +74,7 @@ const withRedeemerExUnits = (
         intent.redeemer,
         redeemerIntentKey("spend", outRefLabel(intent)),
         units,
+        fallback,
       ),
     })),
     mints: state.scripts.mints.map((intent) => ({
@@ -70,6 +83,7 @@ const withRedeemerExUnits = (
         intent.redeemer,
         redeemerIntentKey("mint", intent.policyId),
         units,
+        fallback,
       ),
     })),
     observers: state.scripts.observers.map((intent) => ({
@@ -78,6 +92,7 @@ const withRedeemerExUnits = (
         intent.redeemer,
         redeemerIntentKey("observe", intent.scriptHash),
         units,
+        fallback,
       ),
     })),
     receiveRedeemers: state.scripts.receiveRedeemers.map((intent) => ({
@@ -86,6 +101,7 @@ const withRedeemerExUnits = (
         intent.redeemer,
         redeemerIntentKey("receive", intent.scriptHash),
         units,
+        fallback,
       ),
     })),
   },
@@ -184,10 +200,26 @@ const maxExUnits = (
 };
 
 /**
+ * True when rebuilding with evaluated ex-units kept the transaction body's
+ * fee, spend inputs, and outputs identical, so the Plutus ScriptContext is
+ * unchanged and round 0's evaluated budgets are already exact.
+ */
+const txBodyUnchanged = (
+  left: MidgardNativeTxFull,
+  right: MidgardNativeTxFull,
+): boolean =>
+  left.body.fee === right.body.fee &&
+  left.body.spendInputsPreimageCbor.equals(
+    right.body.spendInputsPreimageCbor,
+  ) &&
+  left.body.outputsPreimageCbor.equals(right.body.outputsPreimageCbor);
+
+/**
  * `state` with every redeemer that has no exUnits given the budget the
- * provider evaluates for it. Drafts are rebuilt with the evaluated budgets
- * until every script fits what its draft declares, since fee and change can
- * move with the declared units.
+ * provider evaluates for it. Round 0 seeds uint32 placeholders so that when
+ * fee, inputs, and outputs do not move after substituting evaluated budgets,
+ * evaluation settles in a single `/tx/evaluate` roundtrip; otherwise it
+ * re-evaluates until every script fits what its draft declares.
  */
 export const evaluateMissingExUnits = async (
   state: BuilderState,
@@ -198,9 +230,9 @@ export const evaluateMissingExUnits = async (
   }>,
 ): Promise<BuilderState> => {
   let declared: ExUnitsByIntent = new Map();
+  let candidate = withRedeemerExUnits(state, declared, PLACEHOLDER_EX_UNITS);
+  let draft = await completeDraft(candidate);
   for (let round = 0; round < MAX_REDEEMER_EVALUATION_ROUNDS; round += 1) {
-    const candidate = withRedeemerExUnits(state, declared);
-    const draft = await completeDraft(candidate);
     // The draft is built first so that a malformed transaction reports its
     // own error rather than the provider's.
     if (provider.evaluateTx === undefined) {
@@ -217,7 +249,17 @@ export const evaluateMissingExUnits = async (
     if (round > 0 && budgetsFitDeclared(declared, evaluated)) {
       return candidate;
     }
-    declared = maxExUnits(declared, evaluated);
+    if (round + 1 === MAX_REDEEMER_EVALUATION_ROUNDS) {
+      break;
+    }
+    declared = round === 0 ? evaluated : maxExUnits(declared, evaluated);
+    const nextCandidate = withRedeemerExUnits(state, declared);
+    const nextDraft = await completeDraft(nextCandidate);
+    if (round === 0 && txBodyUnchanged(draft.tx, nextDraft.tx)) {
+      return nextCandidate;
+    }
+    candidate = nextCandidate;
+    draft = nextDraft;
   }
   throw new BuilderInvariantError(
     "Evaluated redeemer budgets did not settle",

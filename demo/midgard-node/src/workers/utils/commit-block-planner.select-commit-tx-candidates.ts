@@ -158,36 +158,6 @@ export const estimatedTxDaPayloadBytes = (
   return 2 * copyBytes + limits.estimatedDaOverheadBytesPerTx;
 };
 
-const estimateCommitBatchPlan = (
-  txs: readonly EntryWithTimeStamp[],
-  limits: CommitBatchBudgetLimits,
-  stopReason: CommitBatchStopReason,
-  baseDaPayloadBytes: number,
-): CommitBatchPlan => {
-  const selectedTxBytes = txs.reduce(
-    (total, entry) => total + entry[TxColumns.TX].length,
-    0,
-  );
-  const selectedTxCount = txs.length;
-  return {
-    selectedTxCount,
-    selectedTxBytes,
-    selectedLedgerOpCount: selectedTxCount * limits.estimatedLedgerOpsPerTx,
-    selectedTransitionStepCount:
-      selectedTxCount * limits.estimatedTransitionStepsPerTx,
-    estimatedDaPayloadBytes: txs.reduce(
-      (total, entry) =>
-        total + estimatedTxDaPayloadBytes(entry[TxColumns.TX].length, limits),
-      baseDaPayloadBytes,
-    ),
-    estimatedCommitTxBytes:
-      limits.estimatedCommitTxOverheadBytes + selectedTxCount * 32,
-    estimatedCommitBuildMs:
-      selectedTxCount * limits.estimatedCommitBuildMsPerTx,
-    stopReason,
-  };
-};
-
 const firstExceededBudget = (
   plan: CommitBatchPlan,
   limits: CommitBatchBudgetLimits,
@@ -210,9 +180,6 @@ const firstExceededBudget = (
     plan.estimatedDaPayloadBytes > limits.maxDaPayloadBytes
   ) {
     return "da_payload_budget";
-  }
-  if (plan.estimatedCommitTxBytes > limits.maxCommitTxBytes) {
-    return "commit_tx_budget";
   }
   if (plan.estimatedCommitBuildMs > limits.maxEstimatedCommitBuildMs) {
     return "latency_budget";
@@ -248,8 +215,6 @@ export const planCommitBatchBudgets = ({
       selectedTransitionStepCount:
         selectedTxCount * limits.estimatedTransitionStepsPerTx,
       estimatedDaPayloadBytes: nextEstimatedDaPayloadBytes,
-      estimatedCommitTxBytes:
-        limits.estimatedCommitTxOverheadBytes + selectedTxCount * 32,
       estimatedCommitBuildMs:
         selectedTxCount * limits.estimatedCommitBuildMsPerTx,
       stopReason: "mempool_exhausted",
@@ -273,23 +238,28 @@ export const planCommitBatchBudgets = ({
 
   // Empty is the only safe result when the first candidate does not fit:
   // including it anyway would exceed consensus bounds.
-  const candidateTxs = selected;
-  const finalPlan = estimateCommitBatchPlan(
-    candidateTxs,
-    limits,
+  const selectedTxCount = selected.length;
+  const finalPlan: CommitBatchPlan = {
+    selectedTxCount,
+    selectedTxBytes,
+    selectedLedgerOpCount: selectedTxCount * limits.estimatedLedgerOpsPerTx,
+    selectedTransitionStepCount:
+      selectedTxCount * limits.estimatedTransitionStepsPerTx,
+    estimatedDaPayloadBytes,
+    estimatedCommitBuildMs:
+      selectedTxCount * limits.estimatedCommitBuildMsPerTx,
     stopReason,
-    baseDaPayloadBytes,
-  );
+  };
   return {
     candidateSelection: buildCommitTxCandidateSelection(
-      candidateTxs,
+      selected,
       candidateSelection.sourceTable,
     ),
     plan: finalPlan,
     originalTxCount: candidateSelection.candidateTxs.length,
     prunedTxCount: Math.max(
       0,
-      candidateSelection.candidateTxs.length - candidateTxs.length,
+      candidateSelection.candidateTxs.length - selectedTxCount,
     ),
   };
 };

@@ -140,15 +140,18 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     }
   }
 
+  public currentDurableRoot = (): string => {
+    this.assertCanOperate();
+    return this.durableRoot;
+  };
   public async fork(baseRoot: string): Promise<NativeMpfGenerationHandle> {
     return this.runOperation(async () => {
       const rpc = await this.ensureRpc();
       assertNativeMpfHashHex(baseRoot, "baseRoot");
-      if (baseRoot !== this.durableRoot) {
+      if (baseRoot !== this.durableRoot)
         throw new Error(
           `Native MPF fork base is stale: requested=${baseRoot},durable=${this.durableRoot}`,
         );
-      }
       const response = await rpc.request(
         NativeMpfRpcKind.Fork,
         Buffer.from(baseRoot, "hex"),
@@ -814,20 +817,13 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
         });
         value = handle;
       } else if (request.method === "applyEvents") {
-        this.assertWorkerLease(
-          port,
-          request.handle as NativeMpfGenerationHandle,
-        );
-        value = await this.applyEvents(
-          request.handle as NativeMpfGenerationHandle,
-          request.eventLog as Uint8Array,
-        );
+        const handle = request.handle as NativeMpfGenerationHandle;
+        this.assertWorkerLease(port, handle);
+        value = await this.applyEvents(handle, request.eventLog as Uint8Array);
       } else if (request.method === "discard") {
-        this.assertWorkerLease(
-          port,
-          request.handle as NativeMpfGenerationHandle,
-        );
-        await this.discard(request.handle as NativeMpfGenerationHandle);
+        const handle = request.handle as NativeMpfGenerationHandle;
+        this.assertWorkerLease(port, handle);
+        await this.discard(handle);
         value = undefined;
       } else if (request.method === "retainForJournal") {
         const handle = request.handle as NativeMpfGenerationHandle;

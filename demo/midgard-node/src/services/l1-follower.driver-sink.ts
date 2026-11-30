@@ -6,7 +6,10 @@
 import { Cause, Data, Effect, Ref, Runtime } from "effect";
 
 import { reconcileFollowerEvents } from "../database/follower-events.js";
-import { PendingBlockFinalizationsDB } from "../database/index.js";
+import {
+  PendingBlockFinalizationsDB,
+  WithdrawalsDB,
+} from "../database/index.js";
 import {
   EVENTS_INGESTION_FAILED,
   type FollowerChange,
@@ -20,6 +23,7 @@ import { withDriverView } from "./follower-write-gate.driver.js";
 import {
   advanceDriverView,
   followerWriteHoldOf,
+  gateViewOf,
   readFollowerWriteGate,
   withFollowerWrite,
 } from "./follower-write-gate.js";
@@ -60,32 +64,48 @@ export const driverSink = (recompute: DriverRecompute) =>
     const globals = yield* Globals;
     const runtime = yield* Effect.runtime<Globals | Database>();
     const advance = (plan: IngestionPlan) =>
-      withDriverView(plan.view)(
-        withFollowerWrite(
-          Effect.gen(function* () {
-            const outcome = yield* reconcileFollowerEvents(plan, {
-              network: config.NETWORK,
-              slotToUnixTime: lucid.api.slotToUnixTime,
-              cutoffMs: lucid.api.slotToUnixTime(plan.view.point.slot),
-              dead: PendingBlockFinalizationsDB.deadHeadersOf(
-                yield* PendingBlockFinalizationsDB.deadJournals,
-              ),
-            });
-            if (outcome.kind === "stale") return outcome;
-            if (outcome.ingestion.orphans > 0)
-              return yield* new FollowerRecomputeRequired({
-                reason: `L1 follower rewind orphaned ${outcome.ingestion.orphans.toString()} event admissions; their dependents must be rejected`,
+      Effect.gen(function* () {
+        const epochBefore = (yield* Ref.get(globals.FOLLOWER_WRITE_GATE)).epoch;
+        const outcome = yield* withDriverView(plan.view)(
+          withFollowerWrite(
+            Effect.gen(function* () {
+              const result = yield* reconcileFollowerEvents(plan, {
+                network: config.NETWORK,
+                slotToUnixTime: lucid.api.slotToUnixTime,
+                cutoffMs: lucid.api.slotToUnixTime(plan.view.point.slot),
+                dead: PendingBlockFinalizationsDB.deadHeadersOf(
+                  yield* PendingBlockFinalizationsDB.deadJournals,
+                ),
               });
-            if (outcome.ingestion.spendableRestored.length > 0)
-              return yield* new FollowerRecomputeRequired({
-                reason:
-                  "Header-assigned deposit outputs became spendable again; the validation cache must reload",
-              });
-            yield* advanceDriverView;
-            return outcome;
-          }),
-        ),
-      );
+              if (result.kind === "stale") return result;
+              if (result.ingestion.orphans > 0)
+                return yield* new FollowerRecomputeRequired({
+                  reason: `L1 follower rewind orphaned ${result.ingestion.orphans.toString()} event admissions; their dependents must be rejected`,
+                });
+              if (result.ingestion.spendableRestored.length > 0)
+                return yield* new FollowerRecomputeRequired({
+                  reason:
+                    "Header-assigned deposit outputs became spendable again; the validation cache must reload",
+                });
+              yield* advanceDriverView;
+              return result;
+            }),
+          ),
+        );
+        if (outcome.kind !== "stale") {
+          const applied = gateViewOf(plan.view);
+          yield* Ref.update(globals.FOLLOWER_WRITE_GATE, (local) => {
+            if (!local.recomputing && local.epoch === epochBefore) {
+              local.applied = applied;
+            }
+            return local;
+          });
+          if (outcome.ingestion.inserted > 0 || outcome.ingestion.orphans > 0) {
+            WithdrawalsDB.invalidatePendingWithdrawalsCache();
+          }
+        }
+        return outcome;
+      });
     const recomputed = async (
       reason: string,
       plan: IngestionPlan,

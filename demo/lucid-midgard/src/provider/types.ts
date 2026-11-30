@@ -90,6 +90,7 @@ export type MidgardProvider = {
     txCanonicalCborHex: string,
   ): Promise<readonly MidgardRedeemerBudget[]>;
   getTxStatus(txId: TxHash): Promise<TxStatus>;
+  getTxStatuses?(txIds: readonly TxHash[]): Promise<readonly TxStatus[]>;
   diagnostics(): ProviderDiagnostics;
 };
 

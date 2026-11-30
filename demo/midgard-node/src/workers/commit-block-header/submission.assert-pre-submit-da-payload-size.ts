@@ -158,10 +158,139 @@ export const commitDaPayloadForSizing = ({
     };
   });
 
-const daPayloadInnerBytes = (
-  content: Parameters<typeof commitDaPayloadForSizing>[0],
-) =>
-  commitDaPayloadForSizing(content).pipe(Effect.map(SDK.daPayloadEncodedSize));
+const sectionBytes = <T>(
+  items: readonly T[],
+  entryBytes: (item: T) => number,
+): number => {
+  if (items.length === 0) return 1;
+  let size = 2;
+  for (let index = 0; index < items.length; index += 1) {
+    size += entryBytes(items[index]!);
+  }
+  return size;
+};
+
+const daPayloadInnerBytes = ({
+  headerHash,
+  header,
+  includedDepositEntries,
+  includedForcedTransactionEntries,
+  includedWithdrawalEntries,
+  processedMempoolTxs,
+  transactionRootValues,
+  transitionTraceMembers,
+  eventToStepMembers,
+  validationTraceMembers,
+}: Parameters<typeof commitDaPayloadForSizing>[0]): Effect.Effect<
+  number,
+  DatabaseError
+> =>
+  Effect.gen(function* () {
+    const transactionsBytes = yield* Effect.try({
+      try: () =>
+        sectionBytes(processedMempoolTxs, (entry) => {
+          const txId = entry[TxColumns.TX_ID];
+          const rootValue =
+            transactionRootValues?.get(txId.toString("hex")) ??
+            encodeTransactionRootValue(
+              entry[TxColumns.TX],
+              MIDGARD_CONSENSUS_PROFILE,
+            );
+          return SDK.daPayloadEntryBytesEncodedSize(
+            txId.byteLength,
+            rootValue.byteLength,
+          );
+        }),
+      catch: (cause) =>
+        new DatabaseError({
+          table: PendingBlockFinalizationsDB.tableName,
+          message: "Failed to derive V1 transaction sources for DA sizing",
+          cause,
+        }),
+    });
+    let withdrawalsBytes = includedWithdrawalEntries.length === 0 ? 1 : 2;
+    for (const entry of includedWithdrawalEntries) {
+      const value = entry[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO];
+      if (value === null) {
+        return yield* Effect.fail(
+          new DatabaseError({
+            table: PendingBlockFinalizationsDB.tableName,
+            message: "Cannot size DA payload for an unclassified withdrawal",
+            cause: `withdrawal_event_id=${entry[
+              WithdrawalsDB.Columns.ID
+            ].toString("hex")}`,
+          }),
+        );
+      }
+      withdrawalsBytes += SDK.daPayloadEntryBytesEncodedSize(
+        entry[WithdrawalsDB.Columns.ID].byteLength,
+        value.byteLength,
+      );
+    }
+    return SDK.daPayloadEncodedSizeFromSectionBytes({
+      version: SDK.DA_PAYLOAD_VERSION,
+      header_hash: headerHash,
+      header,
+      withdrawalsBytes,
+      forcedTransactionsBytes: sectionBytes(
+        includedForcedTransactionEntries,
+        (entry) =>
+          SDK.daPayloadEntryBytesEncodedSize(
+            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].byteLength,
+            entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE]
+              .byteLength,
+          ),
+      ),
+      transactionsBytes,
+      transactionPreimagesBytes: sectionBytes(processedMempoolTxs, (entry) =>
+        SDK.daPayloadEntryBytesEncodedSize(
+          entry[TxColumns.TX_ID].byteLength,
+          entry[TxColumns.TX].byteLength,
+        ),
+      ),
+      forcedTransactionPreimagesBytes: sectionBytes(
+        includedForcedTransactionEntries,
+        (entry) =>
+          SDK.daPayloadEntryBytesEncodedSize(
+            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].byteLength,
+            entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR].byteLength,
+          ),
+      ),
+      depositsBytes: sectionBytes(includedDepositEntries, (entry) =>
+        SDK.daPayloadEntryBytesEncodedSize(
+          entry[DepositsDB.Columns.ID].byteLength,
+          entry[DepositsDB.Columns.INFO].byteLength,
+        ),
+      ),
+      transitionTraceBytes: sectionBytes(transitionTraceMembers, (entry) =>
+        SDK.daPayloadEntryBytesEncodedSize(
+          entry.keyCbor.byteLength,
+          entry.valueCbor.byteLength,
+        ),
+      ),
+      eventToStepBytes: sectionBytes(eventToStepMembers, (entry) =>
+        SDK.daPayloadEntryBytesEncodedSize(
+          entry.keyCbor.byteLength,
+          entry.valueCbor.byteLength,
+        ),
+      ),
+      validationTracesBytes: sectionBytes(validationTraceMembers, (entry) =>
+        SDK.daPayloadEntryBytesEncodedSize(
+          entry.keyCbor.byteLength,
+          entry.valueCbor.byteLength,
+        ),
+      ),
+      counts: {
+        withdrawalCount: header.withdrawalCount,
+        forcedTransactionCount: header.forcedTransactionCount,
+        l2TransactionCount: header.l2TransactionCount,
+        depositCount: header.depositCount,
+        totalEventCount: header.totalEventCount,
+        transitionStepCount: header.transitionStepCount,
+        validationTraceCount: header.validationTraceCount,
+      },
+    });
+  });
 
 export const DA_FRAME_REFUSAL_MESSAGE =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";

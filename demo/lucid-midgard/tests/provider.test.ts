@@ -472,6 +472,28 @@ describe("MidgardNodeProvider", () => {
     );
   });
 
+  it("batches getTxStatuses over POST /tx-status in chunks of 100", async () => {
+    const requestedChunks: number[] = [];
+    const provider = await makeProvider(async (_url, init) => {
+      expect(init?.method).toBe("POST");
+      const { txHashes } = JSON.parse(String(init?.body)) as {
+        txHashes: string[];
+      };
+      requestedChunks.push(txHashes.length);
+      return jsonResponse({
+        results: txHashes.map((txId) => ({ txId, status: "accepted" })),
+      });
+    });
+    const txIds = Array.from({ length: 105 }, (_, i) =>
+      i.toString(16).padStart(64, "0"),
+    );
+    const statuses = await provider.getTxStatuses(txIds);
+    expect(requestedChunks).toEqual([100, 5]);
+    expect(statuses[0]).toEqual({ kind: "accepted", txId: txIds[0] });
+    expect(statuses[104]).toEqual({ kind: "accepted", txId: txIds[104] });
+    await expect(provider.getTxStatuses([])).resolves.toEqual([]);
+  });
+
   it("submits new and duplicate transactions with durable admission metadata", async () => {
     const responses = [
       submitAdmission({

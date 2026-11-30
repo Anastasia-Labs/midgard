@@ -996,43 +996,38 @@ export const processMpfs = (
       l2TransactionCount: processedMempoolTxs.length,
       depositCount: includedDepositEntries.length,
     });
+    const hydration = transitionTraceBuild.pathHydration;
     yield* logCommitMpfPhaseTiming(
       "transition_trace_build",
       transitionTraceStartedAtMs,
       {
         source_event_count: sourceEvents.length,
         ledger_op_count: transitionLedgerOps.length,
-        prefetch_ms: transitionTraceBuild.pathHydration.prefetchMs,
-        prefetch_unique_paths: transitionTraceBuild.pathHydration.uniquePaths,
-        prefetch_nodes_requested:
-          transitionTraceBuild.pathHydration.nodesRequested,
-        prefetch_hydration_hits:
-          transitionTraceBuild.pathHydration.hydrationHits,
-        prefetch_hydration_misses:
-          transitionTraceBuild.pathHydration.hydrationMisses,
-        prefetch_max_in_flight: transitionTraceBuild.pathHydration.maxInFlight,
-        prefetch_max_batch_keys:
-          transitionTraceBuild.pathHydration.maxBatchKeys,
-        prefetch_retained_bytes_estimate:
-          transitionTraceBuild.pathHydration.retainedBytesEstimate,
-        hydration_chunk_count: transitionTraceBuild.pathHydration.chunkCount,
-        arena_checkpoint_ms: transitionTraceBuild.pathHydration.checkpointMs,
-        arena_authentication_ms:
-          transitionTraceBuild.pathHydration.authenticationMs,
-        arena_materialize_ms: transitionTraceBuild.pathHydration.materializeMs,
-        arena_collapse_ms: transitionTraceBuild.pathHydration.collapseMs,
-        arena_checkpoint_serialized_nodes:
-          transitionTraceBuild.pathHydration.checkpointSerializedNodes,
-        arena_checkpoint_serialized_bytes:
-          transitionTraceBuild.pathHydration.checkpointSerializedBytes,
-        arena_verified_upper_nodes:
-          transitionTraceBuild.pathHydration.verifiedUpperNodes,
-        arena_retained_upper_nodes:
-          transitionTraceBuild.pathHydration.retainedUpperNodes,
-        arena_collapsed_nodes:
-          transitionTraceBuild.pathHydration.collapsedNodes,
-        arena_peak_decoded_nodes:
-          transitionTraceBuild.pathHydration.peakDecodedNodes,
+        ...(hydration === undefined
+          ? {}
+          : {
+              prefetch_ms: hydration.prefetchMs,
+              prefetch_unique_paths: hydration.uniquePaths,
+              prefetch_nodes_requested: hydration.nodesRequested,
+              prefetch_hydration_hits: hydration.hydrationHits,
+              prefetch_hydration_misses: hydration.hydrationMisses,
+              prefetch_max_in_flight: hydration.maxInFlight,
+              prefetch_max_batch_keys: hydration.maxBatchKeys,
+              prefetch_retained_bytes_estimate: hydration.retainedBytesEstimate,
+              hydration_chunk_count: hydration.chunkCount,
+              arena_checkpoint_ms: hydration.checkpointMs,
+              arena_authentication_ms: hydration.authenticationMs,
+              arena_materialize_ms: hydration.materializeMs,
+              arena_collapse_ms: hydration.collapseMs,
+              arena_checkpoint_serialized_nodes:
+                hydration.checkpointSerializedNodes,
+              arena_checkpoint_serialized_bytes:
+                hydration.checkpointSerializedBytes,
+              arena_verified_upper_nodes: hydration.verifiedUpperNodes,
+              arena_retained_upper_nodes: hydration.retainedUpperNodes,
+              arena_collapsed_nodes: hydration.collapsedNodes,
+              arena_peak_decoded_nodes: hydration.peakDecodedNodes,
+            }),
       },
     );
     const txRoot = yield* Fiber.join(txRootFiber);

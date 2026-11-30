@@ -1,5 +1,3 @@
-import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
@@ -8,6 +6,7 @@ import {
   normalizeHeaderHash,
   type RetainedDaPayloadVerifier,
 } from "./fetch.admit-retained-da-provenance.js";
+import { unwrapAndDecodeDaPayload } from "./reconstruct.decode-transactions.js";
 
 /**
  * Accepts a copy only when it is a canonical DaPayloadV1 whose embedded header
@@ -24,28 +23,21 @@ export const retainedDaPayloadHeaderVerifier = (
 ): RetainedDaPayloadVerifier => {
   const expected = normalizeHeaderHash(headerHash);
   return async (payloadEnvelopeCbor) => {
-    let payloadCbor: Buffer;
     let payload: SDKDa.DaPayload;
     let embedded: string;
     // Every step below is a pure function of the served bytes, so any throw
     // is a defect of this copy rather than of the fetch.
     try {
-      payloadCbor = Buffer.from(
-        (
-          await unwrapDaPayload(payloadEnvelopeCbor, {
-            maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-          })
-        ).innerBytes,
-      );
-      payload = SDKDa.decodeDaPayload(payloadCbor);
+      ({ payload } = await unwrapAndDecodeDaPayload(payloadEnvelopeCbor));
       embedded = await Effect.runPromise(
         SDK.hashBlockHeader(payload.block_body.header),
       );
     } catch (cause) {
+      if (cause instanceof SDKDa.DaPayloadNonCanonicalError) {
+        return refuse("payload CBOR is not canonical DaPayloadV1");
+      }
       return refuse(`malformed payload: ${String(cause)}`);
     }
-    if (!SDKDa.encodeDaPayload(payload).equals(payloadCbor))
-      return refuse("payload CBOR is not canonical DaPayloadV1");
     if (payload.version !== SDKDa.DA_PAYLOAD_VERSION)
       return refuse(
         `payload version ${payload.version.toString()} is not ${SDKDa.DA_PAYLOAD_VERSION.toString()}`,
