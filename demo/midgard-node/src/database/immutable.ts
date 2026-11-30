@@ -1,5 +1,3 @@
-import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import { computeMidgardTxIdFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
 import { SqlClient, SqlError } from "@effect/sql";
 import { Effect } from "effect";
 
@@ -56,37 +54,6 @@ const assertNoConflictingEntries = (
     }
   });
 
-const assertNativeTxEntryIdsMatchPayload = (
-  txs: readonly Tx.Entry[],
-): Effect.Effect<void, SqlError.SqlError> =>
-  Effect.gen(function* () {
-    for (let index = 0; index < txs.length; index += 1) {
-      const tx = txs[index];
-      const txId = tx[Tx.Columns.TX_ID];
-      const txPayload = tx[Tx.Columns.TX];
-      try {
-        const computedTxId = computeMidgardTxIdFromCanonicalCbor(txPayload);
-        if (!computedTxId.equals(txId)) {
-          yield* Effect.fail(
-            new SqlError.SqlError({
-              cause: `immutable integrity violation: tx_id mismatch at index=${index},stored=${txId.toString(
-                "hex",
-              )},computed=${computedTxId.toString("hex")}`,
-            }),
-          );
-        }
-      } catch (error) {
-        yield* Effect.fail(
-          new SqlError.SqlError({
-            cause: `immutable integrity violation: invalid Midgard-native tx payload at index=${index},tx_id=${txId.toString(
-              "hex",
-            )},error=${formatUnknownError(error)}`,
-          }),
-        );
-      }
-    }
-  });
-
 export const insertTx = (
   tx: Tx.Entry,
 ): Effect.Effect<void, DatabaseError, Database> =>
@@ -113,24 +80,6 @@ export const insertTxs = (
       "Failed to insert the given transactions",
     ),
   );
-
-/**
- * Strict insertion path for commit finalization.
- * Ensures each immutable row carries a canonical Midgard-native tx envelope
- * whose computed tx_id matches the primary key.
- */
-export const insertTxsValidatedNative = (
-  txs: Tx.Entry[],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    yield* assertNativeTxEntryIdsMatchPayload(txs).pipe(
-      sqlErrorToDatabaseError(
-        tableName,
-        "Failed native tx payload validation for immutable insertion",
-      ),
-    );
-    yield* insertTxs(txs);
-  });
 
 export const retrieve = Tx.retrieveAllEntries(tableName);
 

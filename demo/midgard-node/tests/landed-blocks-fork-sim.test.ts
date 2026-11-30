@@ -95,17 +95,10 @@ import { createOwnerService } from "./helpers/native-owner-ledger.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
 
-// The simulator's own blocks are synthetic: their transactions are not
-// native payloads and their headers' roots do not commit their members. The
-// rebase that applies one inserts its transactions into `immutable` without
-// the native payload check, stores a fixture DA payload under its header and
-// seeds no publication outbox. Neither is part of the derivation compared
-// here.
-vi.mock("../src/database/immutable.js", async (original) => {
-  const actual =
-    await original<typeof import("../src/database/immutable.js")>();
-  return { ...actual, insertTxsValidatedNative: actual.insertTxs };
-});
+// The simulator's own blocks are synthetic: their headers' roots do not
+// commit their members. The rebase that applies one stores a fixture DA
+// payload under its header and seeds no publication outbox. Neither is part
+// of the derivation compared here.
 vi.mock(
   "../src/workers/commit-block-header/da-payload.js",
   async (original) => {

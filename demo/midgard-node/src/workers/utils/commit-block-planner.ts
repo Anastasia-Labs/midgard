@@ -36,7 +36,6 @@ export {
 } from "./commit-block-planner.plan-scheduler-aware-commit-selection.js";
 export {
   buildCommitTxCandidateSelection,
-  commitDaFrameStepDownPassBound,
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
   EMPTY_BLOCK_DA_PAYLOAD_UPPER_BOUND_BYTES,

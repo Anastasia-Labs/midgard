@@ -22,7 +22,6 @@ export {
   blockHeader2,
   ledgerEntry1,
   ledgerEntry2,
-  makeValidNativeImmutableEntry,
   removeTimestampFromLedgerEntry,
   removeTimestampFromTxEntry,
   tx1,

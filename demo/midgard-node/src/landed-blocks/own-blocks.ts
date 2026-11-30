@@ -84,7 +84,7 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
               row.headerHash,
             ),
           );
-        yield* ImmutableDB.insertTxsValidatedNative(entries);
+        yield* ImmutableDB.insertTxs(entries);
         yield* BlocksDB.insert(
           header,
           entries.map((entry) => entry[TxColumns.TX_ID]),
