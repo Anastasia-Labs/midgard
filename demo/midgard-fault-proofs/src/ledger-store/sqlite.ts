@@ -1,14 +1,14 @@
 /**
- * The SQLite storage adapter, for the watcher. A separate entry point
- * (`./ledger-store/sqlite`) so that loading the ledger store never loads
- * `node:sqlite`.
+ * The SQLite storage adapter, for `mg-node` and `mg-challenger`. A separate
+ * entry point (`./ledger-store/sqlite`) so that loading the ledger store never
+ * loads `node:sqlite`.
  *
- * Nodes are kept in the trie library's JSON shape, keyed by their 32 hash
- * bytes, and outputs keyed by their out-ref bytes; each row carries its
- * reference count. The dead queue is a table of node hashes. Every change to
- * them is one IMMEDIATE transaction.
+ * Nodes are stored in compact binary form (`@al-ft/midgard-mpf-native/node-codec`),
+ * keyed by their 32 hash bytes, and outputs keyed by their out-ref bytes; each
+ * row carries its reference count. The dead queue is a table of node hashes.
+ * Every change to them is one IMMEDIATE transaction.
  *
- * The same database keeps the watcher's verified confirmed head
+ * The same database keeps the verified confirmed head
  * (`replayed-ledger.confirmed.ts`), one header hash, beside the ledgers it
  * speaks of; a write of it is one statement.
  */
@@ -18,13 +18,16 @@ import {
   isSqliteMutexBusy,
   SqliteProcessMutex,
 } from "@al-ft/midgard-core/sqlite-process-mutex";
+import {
+  decodeStoredNodeBody,
+  encodeStoredNodeBody,
+} from "@al-ft/midgard-mpf-native/node-codec";
 
 import type {
   LedgerStorage,
   LedgerStorageChange,
   NodeHash,
   OutRefHex,
-  StoredNode,
 } from "./storage.js";
 
 export type SqliteLedgerStorage = LedgerStorage & {
@@ -42,7 +45,7 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS ledger_nodes (
     hash BLOB PRIMARY KEY,
     refs INTEGER NOT NULL,
-    node TEXT NOT NULL
+    node BLOB NOT NULL
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS ledger_outputs (
     out_ref BLOB PRIMARY KEY,
@@ -159,7 +162,7 @@ export const openSqliteLedgerStorage = (path: string): SqliteLedgerStorage => {
 
   const apply = (change: LedgerStorageChange) => {
     for (const [hash, { node, refs }] of change.putNodes)
-      statement.putNode.run(bytes(hash), refs, JSON.stringify(node));
+      statement.putNode.run(bytes(hash), refs, encodeStoredNodeBody(node));
     for (const [hash, refs] of change.nodeRefs)
       statement.setNodeRefs.run(refs, bytes(hash));
     for (const hash of change.deleteNodes)
@@ -187,11 +190,9 @@ export const openSqliteLedgerStorage = (path: string): SqliteLedgerStorage => {
     readNodes: async (hashes: readonly NodeHash[]) =>
       hashes.map((hash) => {
         const row = statement.node.get(bytes(hash)) as
-          | { node: string }
+          | { node: Uint8Array }
           | undefined;
-        return row === undefined
-          ? undefined
-          : (JSON.parse(row.node) as StoredNode);
+        return row === undefined ? undefined : decodeStoredNodeBody(row.node);
       }),
     readOutputs: async (outRefs: readonly OutRefHex[]) =>
       outRefs.map((outRef) => {

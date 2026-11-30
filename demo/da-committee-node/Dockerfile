@@ -35,6 +35,7 @@ COPY da-committee-node/package.json ./da-committee-node/package.json
 COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
+COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json
 COPY midgard-fault-proofs/package.json ./midgard-fault-proofs/package.json
 COPY midgard-l1-follower/package.json ./midgard-l1-follower/package.json
 COPY midgard-node/package.json ./midgard-node/package.json

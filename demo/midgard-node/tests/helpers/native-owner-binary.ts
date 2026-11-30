@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 export const nativeOwnerBinaryPath = fileURLToPath(
   new URL(
-    "../../native/mpf-event-flat-wasm/target/release/architecture-g-owner",
+    "../../../midgard-mpf-native/native/target/release/architecture-g-owner",
     import.meta.url,
   ),
 );

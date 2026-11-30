@@ -10,11 +10,11 @@ RUN corepack enable
 
 FROM ${MIDGARD_RUST_BUILD_IMAGE} AS native-mpf-owner
 WORKDIR /src
-COPY midgard-node/native/mpf-event-flat-wasm ./mpf-event-flat-wasm
+COPY midgard-mpf-native/native ./midgard-mpf-native
 RUN cargo build --release --locked --bin architecture-g-owner \
-  --manifest-path mpf-event-flat-wasm/Cargo.toml
+  --manifest-path midgard-mpf-native/Cargo.toml
 RUN mkdir -p /native \
-  && cp mpf-event-flat-wasm/target/release/architecture-g-owner /native/ \
+  && cp midgard-mpf-native/target/release/architecture-g-owner /native/ \
   && sha256sum /native/architecture-g-owner \
     | cut -d ' ' -f 1 > /native/architecture-g-owner.sha256
 
@@ -57,6 +57,7 @@ COPY da-committee-node/package.json ./da-committee-node/package.json
 COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
+COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json
 COPY midgard-fault-proofs/package.json ./midgard-fault-proofs/package.json
 COPY midgard-l1-follower/package.json ./midgard-l1-follower/package.json
 COPY midgard-node/package.json ./midgard-node/package.json
@@ -77,6 +78,7 @@ COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
 COPY scripts/lib/vendored-imports.mjs ./scripts/lib/vendored-imports.mjs
 COPY l1-node-transport ./l1-node-transport
 COPY midgard-core ./midgard-core
+COPY midgard-mpf-native ./midgard-mpf-native
 COPY midgard-validation ./midgard-validation
 COPY lucid-midgard ./lucid-midgard
 COPY midgard-sdk ./midgard-sdk
@@ -85,6 +87,7 @@ COPY midgard-fault-proofs ./midgard-fault-proofs
 COPY midgard-node ./midgard-node
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
 RUN pnpm --filter @al-ft/lucid-midgard run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
@@ -114,6 +117,7 @@ RUN node scripts/deployment-profiles.mjs generate "$MIDGARD_DEPLOYMENT_PROFILE" 
   && node ../scripts/release/check-image-inputs.mjs "$MIDGARD_DEPLOYMENT_PROFILE" "$MIDGARD_RELEASE_REVISION" /workspace/public-build-inputs.json
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-validation run build:contrib-raw
 RUN pnpm --filter @al-ft/lucid-midgard run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw

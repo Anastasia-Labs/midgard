@@ -173,7 +173,7 @@ describe("native build targets", () => {
     expect(nativeBuildTargets(layout).map((target) => target.dist)).toEqual([
       join(
         layout.nodeRoot,
-        "native/mpf-event-flat-wasm/target/release/architecture-g-owner",
+        "../midgard-mpf-native/native/target/release/architecture-g-owner",
       ),
       join(layout.transportRoot, "dist/native/midgard-l1-node-transport"),
     ]);

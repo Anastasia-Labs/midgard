@@ -3,6 +3,12 @@
  * from. `apply` returns a new value and leaves this one valid; its new nodes
  * and outputs stay in memory (an overlay) until `LedgerStore.persist`.
  */
+import {
+  NativeMpfClosureIncomplete,
+  type NativeMpfEventOp,
+  NativeMpfMutationRefused,
+} from "@al-ft/midgard-mpf-native";
+
 import { type LedgerEntry, ledgerEntryLeaf } from "../ledger-at.js";
 import {
   EMPTY_LEDGER_ROOT,
@@ -117,9 +123,32 @@ const overlayOver = (
 /** Where a ledger's nodes and outputs come from below its overlay. */
 export type LedgerSource = {
   readonly node: (hash: NodeHash) => Promise<StoredNode | undefined>;
+  /** Optional batched node lookup; falls back to `node` per hash when omitted. */
+  readonly nodes?: (
+    hashes: readonly NodeHash[],
+  ) => Promise<(StoredNode | undefined)[]>;
   readonly outputs: (
     outRefs: readonly OutRefHex[],
   ) => Promise<(Buffer | undefined)[]>;
+};
+
+/** Optional native MPF batch engine that runs `Ledger.apply` off the JS event loop. */
+export type LedgerApplyEngine = Readonly<{
+  apply(
+    baseRoot: NodeHash,
+    ops: readonly NativeMpfEventOp[],
+    readNodes: (
+      hashes: readonly NodeHash[],
+    ) => Promise<(StoredNode | undefined)[]>,
+  ): Promise<{
+    readonly root: NodeHash;
+    readonly nodes: ReadonlyMap<NodeHash, StoredNode>;
+  }>;
+}>;
+
+export type LedgerStoreOptions = {
+  /** Optional native Rust MPF engine (`createNativeMpfBatchEngine`) for fast off-loop `apply` and `admit`. */
+  readonly engine?: LedgerApplyEngine;
 };
 
 export const overlayNode = (
@@ -165,11 +194,27 @@ export class LedgerValue implements Ledger {
     readonly owner: object | undefined,
     readonly overlay: Overlay | undefined,
     readonly source: LedgerSource,
+    readonly engine?: LedgerApplyEngine,
   ) {}
 
   /** A node of this ledger's lineage: overlay first, then the source. */
   readonly readNode = async (hash: NodeHash): Promise<StoredNode | undefined> =>
     overlayNode(this.overlay, hash) ?? (await this.source.node(hash));
+
+  /** Batched node lookup across this ledger's lineage: overlay first, then source. */
+  readonly readNodes = async (
+    hashes: readonly NodeHash[],
+  ): Promise<(StoredNode | undefined)[]> => {
+    const found = hashes.map((hash) => overlayNode(this.overlay, hash));
+    const missing = hashes.filter((_, index) => found[index] === undefined);
+    if (missing.length === 0) return found;
+    const fetched =
+      this.source.nodes !== undefined
+        ? await this.source.nodes(missing)
+        : await Promise.all(missing.map((hash) => this.source.node(hash)));
+    let next = 0;
+    return found.map((node) => node ?? fetched[next++]);
+  };
 
   /** Outputs of this ledger's lineage: overlay first, then the source. */
   readonly readOutputs = async (
@@ -237,7 +282,77 @@ export class LedgerValue implements Ledger {
     return result;
   }
 
+  private async findRefusedIndex(
+    mutations: readonly LedgerMutation[],
+    keyHex: string,
+  ): Promise<number> {
+    const keyBuf = Buffer.from(keyHex, "hex");
+    const store = new LedgerTrieStore(this.readNode);
+    const trie = await loadTrie(store, this.root);
+    let held = (await trie.get(keyBuf)) !== undefined;
+    for (const [index, mutation] of mutations.entries()) {
+      if (mutation.outRef.toString("hex") !== keyHex) continue;
+      if (mutation.type === "delete") {
+        if (!held) return index;
+        held = false;
+      } else {
+        if (held) return index;
+        held = true;
+      }
+    }
+    return 0;
+  }
+
+  private async applyNative(
+    engine: LedgerApplyEngine,
+    mutations: readonly LedgerMutation[],
+  ): Promise<Ledger> {
+    if (mutations.length === 0) return this;
+    const ops: NativeMpfEventOp[] = [];
+    const outputs = new Map<OutRefHex, Buffer>();
+    for (const mutation of mutations) {
+      const key = Buffer.from(mutation.outRef);
+      if (mutation.type === "delete") {
+        ops.push({ type: "delete", key });
+        continue;
+      }
+      const { entry, leaf } = storedEntryLeaf({
+        outRef: key,
+        output: mutation.output,
+        descriptor: mutation.descriptor,
+      });
+      ops.push({ type: "insert", key, value: leaf });
+      outputs.set(key.toString("hex"), Buffer.from(entry.output));
+    }
+    try {
+      const result = await engine.apply(this.root, ops, this.readNodes);
+      return new LedgerValue(
+        result.root,
+        this.owner,
+        overlayOver(this.overlay, result.nodes, outputs),
+        this.source,
+        this.engine,
+      );
+    } catch (error) {
+      if (error instanceof NativeMpfMutationRefused) {
+        const index = await this.findRefusedIndex(mutations, error.keyHex);
+        throw new LedgerMutationRefused(
+          error.reason,
+          Buffer.from(error.keyHex, "hex"),
+          index,
+        );
+      }
+      if (error instanceof NativeMpfClosureIncomplete) {
+        throw new LedgerNodeMissing(error.missing[0] ?? this.root);
+      }
+      throw error;
+    }
+  }
+
   async apply(mutations: readonly LedgerMutation[]): Promise<Ledger> {
+    if (this.engine !== undefined) {
+      return await this.applyNative(this.engine, mutations);
+    }
     const { store, trie } = await this.trie();
     const outputs = new Map<OutRefHex, Buffer>();
     for (const [index, mutation] of mutations.entries()) {
@@ -262,6 +377,7 @@ export class LedgerValue implements Ledger {
       this.owner,
       overlayOver(this.overlay, store.writes, outputs),
       this.source,
+      this.engine,
     );
   }
 

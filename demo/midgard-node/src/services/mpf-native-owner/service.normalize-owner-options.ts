@@ -1,72 +1,40 @@
 import { readFile } from "node:fs/promises";
 import { type MessagePort } from "node:worker_threads";
 
-import { positiveSafeInteger } from "../../artifact-schema.js";
-import { createEventFlatDigest } from "../../workers/utils/mpf-event-flat-digest.js";
 import {
+  DEFAULT_RESTART_BACKOFF_BASE_MS,
+  DEFAULT_RESTART_BACKOFF_MAX_MS,
+  DEFAULT_RESTART_WINDOW_MS,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NATIVE_MPF_OWNER_NODE_CACHE_BYTES,
   type NativeMpfGenerationHandle,
   type NativeMpfRpcFrame,
   NativeMpfRpcKind,
-} from "./protocol.js";
-import {
-  DEFAULT_RESTART_BACKOFF_BASE_MS,
-  DEFAULT_RESTART_BACKOFF_MAX_MS,
-} from "./service.restart-policy.js";
+  type StoredNode,
+} from "@al-ft/midgard-mpf-native";
 
-export const HASH_BYTES = 32;
+import { positiveSafeInteger } from "../../artifact-schema.js";
+import { createEventFlatDigest } from "../../workers/utils/mpf-event-flat-digest.js";
 
-export const EVENT_LOG_HEADER_BYTES = 92;
-
-/** The largest event log the child takes (its `ABSOLUTE_MAX_INPUT_BYTES`),
- * which the log's header also states. */
-export const EVENT_LOG_MAX_BYTES = 512 * 1024 * 1024;
-
-export const EVENT_LOG_DIGEST_DOMAIN = Buffer.from(
-  "MIDGARD-MPF-ARCH-G-EVENT-LOG-V1",
-);
-
-export const EVENT_STREAM_DIGEST_DOMAIN = Buffer.from(
-  "MIDGARD-MPF-ARCH-G-EVENTS-V1",
-);
-
-export const PROMOTION_DIGEST_DOMAIN = Buffer.from(
-  "MIDGARD-MPF-OWNER-PROMOTION-V1",
-);
-
-export const SELF_TEST_DOMAIN = Buffer.from(
-  "MIDGARD-MPF-OWNER-BLAKE2B-SELFTEST-V1",
-);
-
-export const ZERO_EPOCH = Buffer.alloc(16);
+export {
+  assertBufferLength,
+  type DecodedPromotionRecord,
+  DEFAULT_RESTART_WINDOW_MS,
+  EVENT_LOG_DIGEST_DOMAIN,
+  EVENT_LOG_HEADER_BYTES,
+  EVENT_LOG_MAX_BYTES,
+  EVENT_STREAM_DIGEST_DOMAIN,
+  HASH_BYTES,
+  type NativeMpfEventOp,
+  PROMOTION_DIGEST_DOMAIN,
+  SELF_TEST_DOMAIN,
+  type StoredNode,
+  ZERO_EPOCH,
+} from "@al-ft/midgard-mpf-native";
 
 const NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES = 1024 * 1024 * 1024;
 
-export const DEFAULT_RESTART_WINDOW_MS = 60 * 60 * 1000;
-
-type StoredLeaf = {
-  readonly __kind: "Leaf";
-  readonly prefix: string;
-  readonly key: string;
-  readonly value: string;
-};
-
-type StoredBranch = {
-  readonly __kind: "Branch";
-  readonly prefix: string;
-  readonly children: readonly (string | null)[];
-  readonly size: number;
-};
-
-export type StoredNode = StoredLeaf | StoredBranch;
-
 export type StoredValue = StoredNode | string;
-
-export type DecodedPromotionRecord = {
-  readonly hashHex: string;
-  readonly stored: StoredNode;
-};
 
 export type PendingRequest = {
   readonly expected: ReadonlySet<NativeMpfRpcKind>;
@@ -90,14 +58,6 @@ export type WorkerGenerationLease = {
   readonly handle: NativeMpfGenerationHandle;
   journalOwned: boolean;
 };
-
-export type NativeMpfEventOp =
-  | {
-      readonly type: "insert";
-      readonly key: Uint8Array;
-      readonly value: Uint8Array;
-    }
-  | { readonly type: "delete"; readonly key: Uint8Array };
 
 export type NativeMpfOwnerServiceOptions = {
   readonly binaryPath: string;
@@ -296,18 +256,6 @@ export const readCgroupMemoryBudget =
     ).catch(() => false);
     return { kind: "unavailable", containerized };
   };
-
-export const assertBufferLength = (
-  value: Uint8Array,
-  length: number,
-  field: string,
-): Buffer => {
-  const buffer = Buffer.from(value);
-  if (buffer.byteLength !== length) {
-    throw new Error(`${field} must contain exactly ${length.toString()} bytes`);
-  }
-  return buffer;
-};
 
 export const assertStoredHash = (value: unknown, field: string): string => {
   if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {

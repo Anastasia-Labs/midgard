@@ -40,7 +40,7 @@ node ceiling, and the readiness reasons
 `native_mpf_promotion_index_cap_exceeded` and
 `native_mpf_restore_index_cap_exceeded`. Roots, the node encoding and the
 LevelDB format are unchanged. The message layouts are in
-[the crate README](../../../demo/midgard-node/native/mpf-event-flat-wasm/README.md).
+[the crate README](../../../demo/midgard-mpf-native/native/README.md).
 
 Measured once on each ledger, before and after, with
 `demo/midgard-node/tests/benchmarks/native-owner-node-cache.bench.ts` (blocks

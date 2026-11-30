@@ -115,10 +115,10 @@ export const runtimeDistTargets = (layout: Layout): DistTarget[] => {
  * run's first snapshot read them.
  */
 export const nativeBuildTargets = (layout: Layout): DistTarget[] => {
-  const owner = join(layout.nodeRoot, "native/mpf-event-flat-wasm");
+  const owner = join(layout.nodeRoot, "../midgard-mpf-native/native");
   return [
     {
-      packageName: "midgard-node native MPF owner",
+      packageName: "midgard-mpf-native MPF owner",
       dist: join(owner, "target/release/architecture-g-owner"),
       sources: [
         join(owner, "src"),

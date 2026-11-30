@@ -19,6 +19,7 @@ import {
 import {
   type Ledger,
   type LedgerSource,
+  type LedgerStoreOptions,
   LedgerValue,
   overlayNode,
   overlayOutput,
@@ -148,6 +149,7 @@ const nextTurn = (): Promise<void> =>
 
 const toLedgerSource = (storage: LedgerStorage): LedgerSource => ({
   node: async (hash) => (await storage.readNodes([hash]))[0],
+  nodes: async (hashes) => await storage.readNodes(hashes),
   outputs: async (outRefs) => await storage.readOutputs(outRefs),
 });
 
@@ -198,12 +200,16 @@ const ownedStorages = new WeakSet<LedgerStorage>();
  * The store over `storage`. One store per storage object: a second
  * `createLedgerStore` over the same object throws.
  */
-export const createLedgerStore = (storage: LedgerStorage): LedgerStore => {
+export const createLedgerStore = (
+  storage: LedgerStorage,
+  options?: LedgerStoreOptions,
+): LedgerStore => {
   if (ownedStorages.has(storage))
     throw new Error("createLedgerStore: a store already owns this storage");
   ownedStorages.add(storage);
   const owner = {};
   const source = toLedgerSource(storage);
+  const engine = options?.engine;
   /** Serialises every write, and the reads its counts come from. */
   const writeLock = exclusive();
   /**
@@ -416,7 +422,8 @@ export const createLedgerStore = (storage: LedgerStorage): LedgerStore => {
   ): Promise<Ledger> => {
     let root = EMPTY_LEDGER_ROOT;
     for await (const batch of snapshotBatches(entries)) {
-      const built = (await new LedgerValue(root, owner, undefined, source)
+      const value = new LedgerValue(root, owner, undefined, source, engine);
+      const built = (await value
         .apply(batch.entries.map((entry) => ({ type: "insert", ...entry })))
         .catch((error: unknown) => {
           if (error instanceof LedgerMutationRefused)
@@ -435,13 +442,13 @@ export const createLedgerStore = (storage: LedgerStorage): LedgerStore => {
         await storage.write(await rootChange(root, overlayOf(built), false));
       if (!batch.last) await nextTurn();
     }
-    return new LedgerValue(root, owner, undefined, source);
+    return new LedgerValue(root, owner, undefined, source, engine);
   };
 
   return {
     at: async (root) => {
       if (!(await retained(root))) throw new LedgerNotRetained(root);
-      return new LedgerValue(root, owner, undefined, source);
+      return new LedgerValue(root, owner, undefined, source, engine);
     },
 
     admit: async (entries, expectedRoot, options) =>

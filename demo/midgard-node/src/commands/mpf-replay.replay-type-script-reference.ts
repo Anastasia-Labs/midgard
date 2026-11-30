@@ -61,7 +61,7 @@ export const IMPLEMENTATIONS = [
 export const SCRATCH_BUILDS = ["insert", "fromlist"] as const;
 
 export const DEFAULT_NATIVE_OWNER_BINARY_PATH =
-  "native/mpf-event-flat-wasm/target/release/architecture-g-owner";
+  "../midgard-mpf-native/native/target/release/architecture-g-owner";
 
 export const decodeEntry = (entry: {
   readonly key: string;

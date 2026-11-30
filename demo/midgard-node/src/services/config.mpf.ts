@@ -42,7 +42,7 @@ export const mpfConfig = Config.all({
   LEDGER_SNAPSHOT_PEERS: ledgerSnapshotPeersConfig,
   MPF_NATIVE_OWNER_BINARY_PATH: stringConfig(
     "MPF_NATIVE_OWNER_BINARY_PATH",
-    "native/mpf-event-flat-wasm/target/release/architecture-g-owner",
+    "../midgard-mpf-native/native/target/release/architecture-g-owner",
   ),
   MPF_NATIVE_OWNER_BINARY_SHA256: stringConfig(
     "MPF_NATIVE_OWNER_BINARY_SHA256",

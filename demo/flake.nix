@@ -82,8 +82,8 @@
         architectureGOwner = (pkgs.makeRustPlatform { cargo = rust; rustc = rust; }).buildRustPackage {
           pname = "architecture-g-owner";
           version = "0";
-          src = ./midgard-node/native/mpf-event-flat-wasm;
-          cargoLock.lockFile = ./midgard-node/native/mpf-event-flat-wasm/Cargo.lock;
+          src = ./midgard-mpf-native/native;
+          cargoLock.lockFile = ./midgard-mpf-native/native/Cargo.lock;
           cargoBuildFlags = [ "--bin" "architecture-g-owner" ];
           doCheck = false;
         };

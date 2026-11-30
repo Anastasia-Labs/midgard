@@ -53,9 +53,9 @@
     "bench:l2:e2e": "STRESS_MODE=find-max STRESS_WAIT_FOR_COMMIT=true STRESS_WAIT_FOR_MERGE=true STRESS_CLIENT_SELF_CHECK_REQUIRED=true node scripts/throughput-valid-stress.mjs",
     "bench:l2:profile": "STRESS_PROFILE_MODE=true node --cpu-prof --heap-prof scripts/throughput-valid-stress.mjs",
     "test:mpf:differential": "pnpm run native:mpf-owner:build && vitest run tests/mpf-differential.test.ts --reporter=default",
-    "native:mpf-owner:check": "cargo fmt --check --manifest-path native/mpf-event-flat-wasm/Cargo.toml && cargo test --release --locked --manifest-path native/mpf-event-flat-wasm/Cargo.toml",
-    "native:mpf-owner:build": "node ../../scripts/contrib.mjs native --package midgard-node",
-    "native:mpf-owner:build:contrib-raw": "cargo build --release --locked --bin architecture-g-owner --manifest-path native/mpf-event-flat-wasm/Cargo.toml",
+    "native:mpf-owner:check": "cargo fmt --check --manifest-path ../midgard-mpf-native/native/Cargo.toml && cargo test --release --locked --manifest-path ../midgard-mpf-native/native/Cargo.toml",
+    "native:mpf-owner:build": "node ../../scripts/contrib.mjs native --package @al-ft/midgard-mpf-native",
+    "native:mpf-owner:build:contrib-raw": "cargo build --release --locked --bin architecture-g-owner --manifest-path ../midgard-mpf-native/native/Cargo.toml",
     "test:mpf-native-owner": "pnpm run native:mpf-owner:build && vitest run tests/mpf-native-owner-protocol.test.ts tests/mpf-native-owner-service.test.ts tests/mpf-native-owner-node-cache.test.ts tests/mpf-native-promotion-recovery.test.ts tests/mpf-runtime-config.test.ts --reporter=default",
     "stress:noop": "node scripts/stress-noop-echo-server.mjs",
     "test:operator-lifecycle:emulator": "export NODE_ENV='emulator' && vitest run tests/operator-lifecycle-emulator.test.ts --disableConsoleIntercept",
@@ -86,6 +86,7 @@
     "@al-ft/midgard-core": "workspace:*",
     "@al-ft/midgard-fault-proofs": "workspace:*",
     "@al-ft/midgard-l1-follower": "workspace:*",
+    "@al-ft/midgard-mpf-native": "workspace:*",
     "@al-ft/midgard-sdk": "workspace:*",
     "@al-ft/midgard-validation": "workspace:*",
     "@chainsafe/libp2p-noise": "17.0.0",
@@ -209,7 +210,7 @@
         },
         {
           "kind": "native",
-          "package": "midgard-node"
+          "package": "@al-ft/midgard-mpf-native"
         }
       ],
       "environment": {

@@ -85,14 +85,14 @@ export async function buildStackPrograms(processes: StackProcesses) {
   await processes.command(
     "native-owner-build",
     "pnpm",
-    ["--filter", "midgard-node", "native:mpf-owner:build"],
+    ["--filter", "@al-ft/midgard-mpf-native", "native:build"],
     {},
     workspace,
     "host",
   );
   const owner = join(
     processes.config.nodeRoot,
-    "native/mpf-event-flat-wasm/target/release/architecture-g-owner",
+    "../midgard-mpf-native/native/target/release/architecture-g-owner",
   );
   processes.env.MPF_NATIVE_OWNER_BINARY_PATH = owner;
   processes.env.MPF_NATIVE_OWNER_BINARY_SHA256 = createHash("sha256")
