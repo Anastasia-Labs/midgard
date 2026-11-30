@@ -1,0 +1,379 @@
+import http, {
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
+
+import {
+  MIDGARD_NATIVE_TX_VERSION,
+  MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
+} from "@al-ft/midgard-core/codec";
+import {
+  MIDGARD_CONSENSUS_LIMITS,
+  MIDGARD_CONSENSUS_PROFILE,
+  MIDGARD_PROTOCOL_INFO_API_VERSION,
+} from "@al-ft/midgard-core/consensus-profile";
+import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
+import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
+import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
+import type { Network } from "@lucid-evolution/lucid";
+
+import {
+  emptyL1EventsReader,
+  type L1EventsReader,
+} from "../projection/l1-events.js";
+import type { MgNodeProjectionStore } from "../projection/store.js";
+import {
+  type MultiOperatorSubmitRouter,
+  V1_SUBMISSION_MEDIA_TYPE,
+} from "../submit/router.js";
+import {
+  createLocalTxEvaluator,
+  MAX_EVALUATE_JSON_BODY_BYTES,
+} from "./evaluate.js";
+import { parseHeadParam, requestMediaType } from "./params.js";
+import { handleReadRoute } from "./routes-read.js";
+
+export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
+  "access-control-allow-origin": "*",
+  "access-control-expose-headers": "Retry-After",
+};
+
+const ROUTE_METHODS: Readonly<Record<string, readonly string[]>> = {
+  "/healthz": ["GET"],
+  "/readyz": ["GET"],
+  "/protocol-info": ["GET"],
+  "/utxos": ["GET", "POST"],
+  "/utxo": ["GET"],
+  "/blocks": ["GET"],
+  "/block": ["GET"],
+  "/tx": ["GET"],
+  "/tx-status": ["GET", "POST"],
+  "/deposit-status": ["GET"],
+  "/txs": ["GET"],
+  "/tx/evaluate": ["POST"],
+  "/submit": ["POST"],
+};
+
+const MAX_JSON_BODY_BYTES = 128 * 1024;
+const MAX_SUBMIT_BODY_BYTES =
+  MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes + 64 * 1024;
+
+export type MgNodeProtocolInfoConfig = Readonly<{
+  hubOraclePolicyId: string;
+  network: Network;
+  minFeeA: bigint;
+  minFeeB: bigint;
+  maxSubmitTxCborBytes: number;
+  currentSlot: () => number | bigint;
+}>;
+
+export type MgNodeReadinessCheck = () => Promise<
+  Readonly<{ ready: boolean; reasons?: readonly string[] }>
+>;
+
+export type MgNodeHttpServerOptions = Readonly<{
+  projection: MgNodeProjectionStore;
+  ledgerStore?: LedgerStore;
+  l1Events?: L1EventsReader;
+  l1SlotConfig: L1SlotConfig;
+  protocolInfo: MgNodeProtocolInfoConfig;
+  submitRouter: MultiOperatorSubmitRouter;
+  readiness?: MgNodeReadinessCheck;
+  maxEvaluateConcurrency?: number;
+  evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
+}>;
+
+export type MgNodeHttpServer = Readonly<{
+  server: Server;
+  listen(port: number, host?: string): Promise<{ host: string; port: number }>;
+  close(): Promise<void>;
+}>;
+
+class BodyTooLargeError extends Error {}
+
+const readBoundedBody = (
+  req: IncomingMessage,
+  maxBytes: number,
+): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    const contentLength = req.headers["content-length"];
+    if (contentLength !== undefined) {
+      const declared = Number(contentLength);
+      if (!Number.isSafeInteger(declared) || declared < 0) {
+        reject(new Error("Invalid Content-Length"));
+        return;
+      }
+      if (declared > maxBytes) {
+        reject(new BodyTooLargeError("Request body exceeds maximum size"));
+        return;
+      }
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        req.pause();
+        reject(new BodyTooLargeError("Request body exceeds maximum size"));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.once("end", () => resolve(Buffer.concat(chunks, total)));
+    req.once("error", reject);
+  });
+
+const sendJson = (
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders?: Readonly<Record<string, string>>,
+): void => {
+  if (res.headersSent || res.destroyed) return;
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(payload).toString(),
+    ...PUBLIC_CORS_HEADERS,
+    ...extraHeaders,
+  });
+  res.end(payload);
+};
+
+const sendRaw = (
+  res: ServerResponse,
+  status: number,
+  bodyText: string,
+  contentType: string,
+  extraHeaders?: Readonly<Record<string, string>>,
+): void => {
+  if (res.headersSent || res.destroyed) return;
+  res.writeHead(status, {
+    "content-type": contentType,
+    "content-length": Buffer.byteLength(bodyText).toString(),
+    ...PUBLIC_CORS_HEADERS,
+    ...extraHeaders,
+  });
+  res.end(bodyText);
+};
+
+const encodeProtocolInfoJson = (cfg: MgNodeProtocolInfoConfig) => ({
+  apiVersion: MIDGARD_PROTOCOL_INFO_API_VERSION,
+  network: cfg.network,
+  midgardNativeTxVersion: Number(MIDGARD_NATIVE_TX_VERSION) as 1,
+  currentSlot: BigInt(cfg.currentSlot()).toString(10),
+  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
+  hubOraclePolicyId: cfg.hubOraclePolicyId,
+  supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
+  codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
+  protocolFeeParameters: {
+    minFeeA: cfg.minFeeA.toString(10),
+    minFeeB: cfg.minFeeB.toString(10),
+  },
+  submissionLimits: {
+    maxSubmitTxCborBytes: cfg.maxSubmitTxCborBytes,
+  },
+  validation: {
+    strictnessProfile: "phase1_midgard",
+    localValidationIsAuthoritative: false as const,
+  },
+});
+
+/**
+ * Keyless public HTTP RPC server for `mg-node`.
+ */
+export const createMgNodeHttpServer = (
+  options: MgNodeHttpServerOptions,
+): MgNodeHttpServer => {
+  const { projection, ledgerStore, protocolInfo, submitRouter } = options;
+  const l1Events = options.l1Events ?? emptyL1EventsReader;
+  const evaluator = createLocalTxEvaluator({
+    projection,
+    ledgerStore,
+    expectedNetworkId: protocolInfo.network === "Mainnet" ? 1n : 0n,
+    l1SlotConfig: options.l1SlotConfig,
+    maxConcurrency: options.maxEvaluateConcurrency,
+    evaluateCekVerdict: options.evaluateCekVerdict,
+  });
+
+  const readCtx = {
+    projection,
+    ledgerStore,
+    l1Events,
+    readBoundedJson: async (req: IncomingMessage): Promise<unknown> => {
+      const raw = await readBoundedBody(req, MAX_JSON_BODY_BYTES);
+      return JSON.parse(raw.toString("utf8")) as unknown;
+    },
+    sendJson,
+    isBodyTooLarge: (error: unknown) => error instanceof BodyTooLargeError,
+  };
+
+  const handleRequest = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> => {
+    const method = (req.method ?? "GET").toUpperCase();
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const pathname = url.pathname;
+    const params = url.searchParams;
+
+    if (method === "OPTIONS") {
+      const allowed = ROUTE_METHODS[pathname];
+      if (allowed === undefined) {
+        sendJson(res, 404, { error: "Not found" });
+        return;
+      }
+      res.writeHead(204, {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": [...allowed, "OPTIONS"].join(", "),
+        "access-control-allow-headers": "Content-Type",
+        "access-control-max-age": "86400",
+      });
+      res.end();
+      return;
+    }
+
+    if (method === "GET" && pathname === "/healthz") {
+      sendJson(res, 200, { status: "ok", now: new Date().toISOString() });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/readyz") {
+      const tip = projection.tip();
+      const extra =
+        options.readiness === undefined
+          ? { ready: tip !== undefined }
+          : await options.readiness();
+      const ready = extra.ready && tip !== undefined;
+      sendJson(res, ready ? 200 : 503, {
+        status: ready ? "ready" : "not_ready",
+        ...(tip === undefined ? {} : { head: tip }),
+        ...(extra.reasons === undefined || extra.reasons.length === 0
+          ? {}
+          : { reasons: extra.reasons }),
+      });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/protocol-info") {
+      sendJson(res, 200, encodeProtocolInfoJson(protocolInfo));
+      return;
+    }
+
+    if (await handleReadRoute(method, pathname, params, req, res, readCtx)) {
+      return;
+    }
+
+    if (method === "POST" && pathname === "/tx/evaluate") {
+      let head: ReplicaHeadLevel | undefined;
+      try {
+        head = parseHeadParam(params);
+      } catch {
+        sendJson(res, 400, { error: "Invalid head parameter" });
+        return;
+      }
+      const mediaType = requestMediaType(req.headers["content-type"]);
+      const maxBytes =
+        mediaType === "application/json"
+          ? MAX_EVALUATE_JSON_BODY_BYTES
+          : MAX_SUBMIT_BODY_BYTES;
+      let body: Buffer;
+      try {
+        body = await readBoundedBody(req, maxBytes);
+      } catch (error) {
+        sendJson(res, error instanceof BodyTooLargeError ? 413 : 400, {
+          error:
+            error instanceof BodyTooLargeError
+              ? "Request body exceeded the bounded read"
+              : "Invalid Content-Length",
+        });
+        return;
+      }
+      const evaluated = await evaluator.evaluateHttpRequest({
+        contentType: req.headers["content-type"],
+        body,
+        head,
+      });
+      sendJson(res, evaluated.status, evaluated.body, evaluated.headers);
+      return;
+    }
+
+    if (method === "POST" && pathname === "/submit") {
+      if (
+        requestMediaType(req.headers["content-type"]) !==
+        V1_SUBMISSION_MEDIA_TYPE
+      ) {
+        sendJson(res, 415, {
+          error: `V1 requests must be a canonical proof submission envelope with Content-Type ${V1_SUBMISSION_MEDIA_TYPE}`,
+        });
+        return;
+      }
+      let body: Buffer;
+      try {
+        body = await readBoundedBody(req, MAX_SUBMIT_BODY_BYTES);
+      } catch (error) {
+        sendJson(res, error instanceof BodyTooLargeError ? 413 : 400, {
+          error:
+            error instanceof BodyTooLargeError
+              ? "V1 submission exceeds maximum size"
+              : "Invalid Content-Length",
+        });
+        return;
+      }
+      const forwarded = await submitRouter.forward({
+        body,
+        contentType: V1_SUBMISSION_MEDIA_TYPE,
+        clientIp: req.socket.remoteAddress,
+      });
+      sendRaw(
+        res,
+        forwarded.status,
+        forwarded.bodyText,
+        forwarded.contentType,
+        forwarded.retryAfter === undefined
+          ? undefined
+          : { "retry-after": forwarded.retryAfter },
+      );
+      return;
+    }
+
+    if (ROUTE_METHODS[pathname] !== undefined) {
+      sendJson(res, 405, { error: "Method not allowed" });
+      return;
+    }
+    sendJson(res, 404, { error: "Not found" });
+  };
+
+  const server = http.createServer((req, res) => {
+    void handleRequest(req, res).catch(() => {
+      sendJson(res, 500, {
+        error: "Request could not be completed",
+        error_code: "E_HTTP_INTERNAL",
+      });
+    });
+  });
+
+  return Object.freeze({
+    server,
+    listen: (port: number, host = "127.0.0.1") =>
+      new Promise<{ host: string; port: number }>((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(port, host, () => {
+          server.off("error", reject);
+          const addr = server.address() as AddressInfo;
+          resolve({ host: addr.address, port: addr.port });
+        });
+      }),
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        if (!server.listening) {
+          resolve();
+          return;
+        }
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  });
+};

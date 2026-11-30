@@ -1,0 +1,182 @@
+import { outRefToCbor } from "@al-ft/lucid-midgard";
+import {
+  decodeMidgardSpendInputItem,
+  midgardAddressFromText,
+} from "@al-ft/midgard-core/codec";
+import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
+
+import type { DepositLookupQuery } from "../projection/l1-events.js";
+import {
+  decodeRecentBlockCursor,
+  isReplicaHeadLevel,
+  RECENT_BLOCK_CURSOR_BYTES,
+} from "../projection/schema.js";
+
+export const HTTP_RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
+
+export type ReadPage = Readonly<{
+  limit: number;
+  cursor: Buffer | undefined;
+}>;
+
+export const parseReadPage = (
+  params: URLSearchParams,
+  cursorBytes = 32,
+): ReadPage => {
+  const rawLimit = params.get("limit") ?? "25";
+  const rawCursor = params.get("cursor") ?? undefined;
+  if (!/^[1-9][0-9]{0,2}$/u.test(rawLimit) || Number(rawLimit) > 100) {
+    throw new Error("limit must be an integer from 1 to 100");
+  }
+  if (
+    rawCursor !== undefined &&
+    (rawCursor.length !== cursorBytes * 2 ||
+      !/^(?:[0-9a-f]{2}){1,80}$/u.test(rawCursor))
+  ) {
+    throw new Error("cursor must be a bounded lowercase hex key");
+  }
+  return {
+    limit: Number(rawLimit),
+    cursor: rawCursor === undefined ? undefined : Buffer.from(rawCursor, "hex"),
+  };
+};
+
+export const encodeReadPage = <A>(
+  rows: readonly A[],
+  page: ReadPage,
+  key: (row: A) => Buffer,
+  encode: (row: A) => unknown,
+): Readonly<{ entries: readonly unknown[]; nextCursor: string | null }> => {
+  const entries: unknown[] = [];
+  let bytes = 256;
+  let last: Buffer | undefined;
+  for (const row of rows.slice(0, page.limit)) {
+    const entry = encode(row);
+    const size = Buffer.byteLength(JSON.stringify(entry)) + 1;
+    if (bytes + size > HTTP_RESPONSE_MAX_BYTES) {
+      if (entries.length === 0) {
+        throw new Error("E_HTTP_READ_DATA_LIMIT");
+      }
+      break;
+    }
+    entries.push(entry);
+    bytes += size;
+    last = key(row);
+  }
+  const hasMore = entries.length < rows.length;
+  return { entries, nextCursor: hasMore ? last!.toString("hex") : null };
+};
+
+export const parseHeadParam = (
+  params: URLSearchParams,
+): ReplicaHeadLevel | undefined => {
+  const raw = params.get("head");
+  if (raw === null || raw === "") return undefined;
+  if (!isReplicaHeadLevel(raw)) {
+    throw new Error("head must be one of landed, safe, merged, final");
+  }
+  return raw;
+};
+
+export const parseFixedHexParam = (
+  raw: string | null,
+  expectedBytes: number,
+): Buffer | null => {
+  if (raw === null) return null;
+  const lower = raw.toLowerCase();
+  if (lower.length !== expectedBytes * 2 || !/^[0-9a-f]+$/u.test(lower)) {
+    return null;
+  }
+  return Buffer.from(lower, "hex");
+};
+
+export const parseAddressParam = (raw: string | null): string => {
+  if (raw === null || raw.trim().length === 0) {
+    throw new Error("Invalid address");
+  }
+  const trimmed = raw.trim();
+  midgardAddressFromText(trimmed);
+  return trimmed;
+};
+
+export const parseTxOutRefCborHex = (raw: string | null): Buffer => {
+  const bytes = parseFixedHexParam(raw, 38);
+  if (bytes === null) throw new Error("Invalid txOutRef");
+  decodeMidgardSpendInputItem(bytes);
+  return bytes;
+};
+
+export const parseTxOutRefLabel = (raw: unknown): Buffer => {
+  if (typeof raw !== "string") throw new Error("Invalid txOutRef label");
+  const match = /^([0-9a-fA-F]{64})#(0|[1-9][0-9]*)$/u.exec(raw.trim());
+  if (match === null) throw new Error("Invalid txOutRef label");
+  const outputIndex = Number(match[2]);
+  if (!Number.isSafeInteger(outputIndex) || outputIndex > 0xffff) {
+    throw new Error("Invalid txOutRef output index");
+  }
+  return outRefToCbor({
+    txHash: match[1]!.toLowerCase(),
+    outputIndex,
+  });
+};
+
+export const parseTxOutRefsBody = (body: unknown): readonly Buffer[] => {
+  if (!Array.isArray(body) || body.length === 0 || body.length > 100) {
+    throw new Error("txOutRefs must contain 1 to 100 references");
+  }
+  const seen = new Set<string>();
+  return body.map((item) => {
+    const outRef = parseTxOutRefLabel(item);
+    const hex = outRef.toString("hex");
+    if (seen.has(hex)) throw new Error("Duplicate txOutRef");
+    seen.add(hex);
+    return outRef;
+  });
+};
+
+export const parseRecentBlocksPage = (params: URLSearchParams) => {
+  const page = parseReadPage(params, RECENT_BLOCK_CURSOR_BYTES);
+  const decodedCursor =
+    page.cursor === undefined
+      ? undefined
+      : decodeRecentBlockCursor(page.cursor);
+  return { page, decodedCursor };
+};
+
+export const parseDepositStatusLookup = (
+  params: URLSearchParams,
+): DepositLookupQuery => {
+  const eventIdParam = params.get("eventId");
+  const cardanoTxHashParam = params.get("cardanoTxHash");
+  if (eventIdParam === null && cardanoTxHashParam === null) {
+    throw new Error("GET /deposit-status requires eventId or cardanoTxHash.");
+  }
+  let eventId: Buffer | undefined;
+  if (eventIdParam !== null) {
+    const normalized = eventIdParam.trim().toLowerCase();
+    if (
+      normalized.length === 0 ||
+      normalized.length % 2 !== 0 ||
+      !/^[0-9a-f]+$/u.test(normalized)
+    ) {
+      throw new Error("Invalid eventId");
+    }
+    Data.from(normalized, SDK.OutputReference);
+    eventId = Buffer.from(normalized, "hex");
+  }
+  let cardanoTxHash: Buffer | undefined;
+  if (cardanoTxHashParam !== null) {
+    const parsed = parseFixedHexParam(cardanoTxHashParam.trim(), 32);
+    if (parsed === null) throw new Error("Invalid cardanoTxHash");
+    cardanoTxHash = parsed;
+  }
+  return {
+    ...(eventId === undefined ? {} : { eventId }),
+    ...(cardanoTxHash === undefined ? {} : { cardanoTxHash }),
+  };
+};
+
+export const requestMediaType = (header: string | undefined): string =>
+  (header ?? "").split(";", 1)[0]!.trim().toLowerCase();

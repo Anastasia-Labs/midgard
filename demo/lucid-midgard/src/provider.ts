@@ -1,10 +1,4 @@
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
-import {
-  computeMidgardNativeTxId,
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  encodeMidgardNativeTxCanonical,
-  midgardAddressFromText,
-} from "@al-ft/midgard-core/codec";
 
 import {
   ProviderCapabilityError,
@@ -33,15 +27,17 @@ import {
   trimTrailingSlash,
 } from "./provider/diagnostics.js";
 import {
+  buildEvaluateTxRequest,
   isObject,
+  normalizeAddressForUtxoQuery,
   normalizeTxIdHex,
   parseProtocolInfo,
   parseRedeemerBudgets,
-  parseSubmitTxCanonicalCbor,
   parseSubmitTxResult,
   parseTxStatus,
   parseUtxoResponse,
   parseUtxosResponse,
+  submittedTxCanonicalCbor,
   txOutRefCborHex,
 } from "./provider/payload.js";
 import {
@@ -55,6 +51,7 @@ import {
 import type {
   MidgardBlocksPage,
   MidgardBlocksQueryOptions,
+  MidgardEvaluateTxOptions,
   MidgardNodeProviderOptions,
   MidgardProtocolInfo,
   MidgardProvider,
@@ -67,6 +64,7 @@ export type {
   MidgardBlocksPage,
   MidgardBlocksQueryOptions,
   MidgardBlockSummary,
+  MidgardEvaluateTxOptions,
   MidgardFetch,
   MidgardNodeProviderOptions,
   MidgardProtocolInfo,
@@ -110,54 +108,10 @@ const heldTxAdmissionStatus: Partial<
   committed: "accepted",
 };
 
-const normalizeAddressForUtxoQuery = (
-  address: Address,
-  endpoint: string,
-): Address => {
-  try {
-    const normalized = address.trim();
-    midgardAddressFromText(normalized);
-    return normalized;
-  } catch (cause) {
-    throw new ProviderPayloadError(
-      endpoint,
-      "address must be a canonical Midgard address",
-      cause instanceof Error ? cause.message : String(cause),
-    );
-  }
-};
-
-const submittedTxCanonicalCbor = (
-  txCanonicalCborHex: string,
-  endpoint: string,
-  maxSubmitTxCborBytes: number,
-): { readonly txCanonicalCbor: Buffer; readonly txId: string } => {
-  const txCanonicalCbor = parseSubmitTxCanonicalCbor(
-    txCanonicalCborHex,
-    endpoint,
-    maxSubmitTxCborBytes,
-  );
-  try {
-    const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
-    if (!encodeMidgardNativeTxCanonical(tx).equals(txCanonicalCbor)) {
-      throw new Error("transaction CBOR is not canonical");
-    }
-    return {
-      txCanonicalCbor,
-      txId: computeMidgardNativeTxId(tx).toString("hex"),
-    };
-  } catch (cause) {
-    throw new ProviderPayloadError(
-      endpoint,
-      "tx_canonical_cbor must be a canonical Midgard native transaction",
-      cause instanceof Error ? cause.message : String(cause),
-    );
-  }
-};
-
 export class MidgardNodeProvider implements MidgardProvider {
   readonly endpoint: string;
   private readonly transport: MidgardNodeTransport;
+  private readonly submitTransport: MidgardNodeTransport;
   private protocolInfoSource: ProviderDiagnostics["protocolInfoSource"] =
     "unknown";
   private cachedProtocolInfo?: MidgardProtocolInfo;
@@ -177,11 +131,16 @@ export class MidgardNodeProvider implements MidgardProvider {
         "Use MidgardNodeProvider.create() so protocol-info is checked before use",
       );
     }
+    const fetchImpl = options.fetch ?? fetch;
     this.endpoint = trimTrailingSlash(options.endpoint);
-    this.transport = new MidgardNodeTransport(
-      this.endpoint,
-      options.fetch ?? fetch,
-    );
+    this.transport = new MidgardNodeTransport(this.endpoint, fetchImpl);
+    this.submitTransport =
+      options.submitEndpoint === undefined
+        ? this.transport
+        : new MidgardNodeTransport(
+            trimTrailingSlash(options.submitEndpoint),
+            fetchImpl,
+          );
   }
 
   static async create(
@@ -333,13 +292,16 @@ export class MidgardNodeProvider implements MidgardProvider {
     const body = encodeMidgardProofSubmission({
       transactionCbor: submittedTx.txCanonicalCbor,
     });
-    const { response, payload } = await this.transport.requestJson(endpoint, {
-      method: "POST",
-      headers: {
-        "content-type": "application/vnd.midgard.v1+cbor",
+    const { response, payload } = await this.submitTransport.requestJson(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/vnd.midgard.v1+cbor",
+        },
+        body,
       },
-      body,
-    });
+    );
     if (
       response.status === 409 &&
       isObject(payload) &&
@@ -396,6 +358,7 @@ export class MidgardNodeProvider implements MidgardProvider {
 
   async evaluateTx(
     txCanonicalCborHex: string,
+    options?: MidgardEvaluateTxOptions,
   ): Promise<readonly MidgardRedeemerBudget[]> {
     const endpoint = "/tx/evaluate";
     const protocolInfo = await this.staticProtocolInfo();
@@ -404,13 +367,12 @@ export class MidgardNodeProvider implements MidgardProvider {
       endpoint,
       protocolInfo.submissionLimits.maxSubmitTxCborBytes,
     );
-    const { response, payload } = await this.transport.requestJson(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/vnd.midgard.v1+cbor" },
-      body: encodeMidgardProofSubmission({
-        transactionCbor: draft.txCanonicalCbor,
-      }),
-    });
+    const req = buildEvaluateTxRequest(draft.txCanonicalCbor, options);
+    const { response, payload } = await this.transport.requestJson(
+      endpoint,
+      req.init,
+      req.params,
+    );
     if (response.status !== 200) {
       const detail = isObject(payload)
         ? [payload.error, payload.detail]

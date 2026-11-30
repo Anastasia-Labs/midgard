@@ -90,6 +90,10 @@ export type ReplicaAppliedBlock = Readonly<{
   produced: ReadonlyMap<string, Buffer>;
   /** Accepted L2 transaction ids (hex) in canonical order. */
   txIds: readonly string[];
+  /** Accepted L2 transactions as `[txIdHex, txCborHex]` pairs in canonical order. */
+  transactions: readonly (readonly [string, string])[];
+  /** Retained DA payload replayed for this block. */
+  payload: SDKDa.DaPayload;
   /** Deposit event ids included in this block. */
   depositIds: readonly string[];
   /** Withdrawal event ids included in this block. */
@@ -364,6 +368,8 @@ export const replayCanonicalBlock = async (
       spent,
       produced,
       txIds: body.transactions.map(([txId]) => txId),
+      transactions: body.transaction_preimages,
+      payload,
       depositIds: body.deposits.map(([id]) => id),
       withdrawalIds: body.withdrawals.map(([id]) => id),
       forcedTxIds: body.forced_transactions.map(([id]) => id),

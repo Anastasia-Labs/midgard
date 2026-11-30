@@ -5,7 +5,12 @@ export {
   parseSubmitTxResult,
   parseTxStatus,
 } from "./payload.parse-protocol-info.js";
-export { parseRedeemerBudgets } from "./payload.parse-redeemer-budgets.js";
+export {
+  buildEvaluateTxRequest,
+  normalizeAddressForUtxoQuery,
+  parseRedeemerBudgets,
+  submittedTxCanonicalCbor,
+} from "./payload.parse-redeemer-budgets.js";
 export {
   cloneSupportedScriptLanguages,
   decodeEncodedUtxo,

@@ -3,6 +3,7 @@ packages:
   - midgard-core
   - midgard-mpf-native
   - midgard-replica
+  - mg-node
   - midgard-fault-proofs
   - midgard-validation
   - midgard-node

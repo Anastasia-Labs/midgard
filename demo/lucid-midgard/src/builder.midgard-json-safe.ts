@@ -185,7 +185,9 @@ export const privateKeyFromInput = (
 export const partialBundleInputs = (
   bundles: PartialWitnessBundleInput | readonly PartialWitnessBundleInput[],
 ): readonly PartialWitnessBundleInput[] =>
-  Array.isArray(bundles) ? bundles : [bundles];
+  Array.isArray(bundles)
+    ? (bundles as readonly PartialWitnessBundleInput[])
+    : [bundles as PartialWitnessBundleInput];
 
 export const completeWitnessSet = (
   actual: readonly string[],
