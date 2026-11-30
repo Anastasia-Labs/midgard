@@ -7,7 +7,10 @@ import {
 import { depositEventsRetainedBlock as buildDeposit } from "@al-ft/midgard-fault-proofs/test-support/transition-trace-retained";
 
 import type { VerifiableJourneyBlock } from "./fixture-verification.js";
-import { checkedJourneyConstruction } from "./journey-ledger.js";
+import {
+  checkedJourneyConstruction,
+  type JourneyLedger,
+} from "./journey-ledger.js";
 
 /** Explicit test-only recorded state; production journey consumers require a real keeper. */
 export const checkedFixtureBlock = <T extends VerifiableJourneyBlock>(
@@ -18,8 +21,10 @@ export const checkedFixtureBlock = <T extends VerifiableJourneyBlock>(
     fixtureLedgerEntriesByRoot(block.header.utxosRoot),
   );
 
-export const depositEventsRetainedBlock = async (
+export const depositEventsRetainedBlock: (
   ...args: Parameters<typeof buildDeposit>
+) => Promise<Awaited<ReturnType<typeof buildDeposit>> & JourneyLedger> = async (
+  ...args
 ) => {
   const block = await buildDeposit(...args);
   return checkedJourneyConstruction(block, block.postLedgerEntries);
