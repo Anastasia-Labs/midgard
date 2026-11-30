@@ -777,7 +777,6 @@ export const registerLifecycleTests = () => {
             : [],
       },
       signerValidation: committeeValidation,
-      availabilityCommitmentAuthority: commitmentAuthority(config),
       store,
       requestTimeoutMs: 1000,
     });

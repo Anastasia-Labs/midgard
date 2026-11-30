@@ -16,12 +16,6 @@
  * rather than forking the encoder.
  */
 
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "../staged-field-walk/index.js";
-import "./submit-common.js";
-import "./forced-scan-plan.advance-grammar-by.js";
-import "./forced-scan-plan.plan-network-id-forced-scan.js";
 export {
   encodeNetworkIdForcedScanGrammarCheckpoint,
   encodeNetworkIdForcedScanWalkCheckpoint,

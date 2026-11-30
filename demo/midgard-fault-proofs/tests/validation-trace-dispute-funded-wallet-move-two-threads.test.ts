@@ -16,6 +16,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, type UTxO } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -58,9 +59,6 @@ const SHORT = 1n * ADA;
 
 let journey: FundedMoves & Readonly<{ second: SecondDefense }>;
 let restoreFees: (() => void) | undefined;
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** Both threads' tokens: the scene operator's, then the successor's. */
 const units = () => [journey.unit, journey.second.unit];
@@ -161,7 +159,7 @@ const expectUnfundedAlarms = async ({
       );
       if (result.kind !== "pending") throw new Error("no alarm");
       expect(result.reason).toContain(
-        `cannot fund validation-trace-${stage}:${outRefOf(thread)} on thread ${outRefOf(thread)} of case ${caseUnit},`,
+        `cannot fund validation-trace-${stage}:${outRefLabel(thread)} on thread ${outRefLabel(thread)} of case ${caseUnit},`,
       );
       expect(result.reason).toContain(
         `before its deadline ${deadline.toString()};`,
@@ -172,7 +170,9 @@ const expectUnfundedAlarms = async ({
     watch.restore();
   }
   const unit = units().find((held) => thread.assets[held] === 1n)!;
-  expect(outRefOf((await liveThread(scene, unit))!)).toBe(outRefOf(thread));
+  expect(outRefLabel((await liveThread(scene, unit))!)).toBe(
+    outRefLabel(thread),
+  );
 };
 
 /** Our case's expiry. */

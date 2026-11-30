@@ -217,7 +217,6 @@ const CONFIGS: readonly (readonly [string, PhaseAConfig])[] = [
       minFeeA: 0n,
       minFeeB: 0n,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     },
   ],
   [
@@ -227,7 +226,6 @@ const CONFIGS: readonly (readonly [string, PhaseAConfig])[] = [
       minFeeA: 1n,
       minFeeB: 2_000n,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     },
   ],
 ];

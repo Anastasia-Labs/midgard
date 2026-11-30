@@ -407,7 +407,6 @@ describe("loadCommitteeConfig", () => {
     }
     expect(config.daTransport).toMatchObject({
       deploymentFingerprint: DEPLOYMENT_HUB_ORACLE_POLICY_ID,
-      noHttpDaTransport: true,
       threshold: 1,
       listenMultiaddrs: ["/ip4/0.0.0.0/tcp/0"],
       announceMultiaddrs: [
@@ -417,9 +416,6 @@ describe("loadCommitteeConfig", () => {
         `/dns4/bootstrap.example/tcp/4001/p2p/${LIBP2P_PEER_ID_B}`,
       ],
       gossip: {
-        strictSign: true,
-        emitSelf: false,
-        allowedTopicsOnly: true,
         maxGossipMessageBytes: LIBP2P_DA_GOSSIP_MAX_MESSAGE_BYTES,
       },
       limits: LIBP2P_DA_TRANSPORT_LIMITS,
@@ -666,27 +662,16 @@ describe("loadCommitteeConfig", () => {
     ).rejects.toThrow(/must be omitted for named Cardano networks/);
   });
 
-  it("loads with no chain index configured: no Kupo, Ogmios or provider-URL key", async () => {
+  it("derives the preprod network magic for a named network", async () => {
     const dir = await tempDir();
     const { manifestPath, deploymentInfoPath } = await writeConfigFiles(
       dir,
       libp2pManifest("01".repeat(32)),
     );
-    const env = libp2pConfigEnv(manifestPath, deploymentInfoPath);
-    expect(
-      Object.entries(env).filter(([name, value]) =>
-        /kupo|ogmios|kupmios|PROVIDER_URL|L1_SOURCE_MODE|CHAIN_SYNC_URL/iu.test(
-          `${name}=${value}`,
-        ),
-      ),
-    ).toEqual([]);
-    const config = await loadCommitteeConfig(env);
+    const config = await loadCommitteeConfig(
+      libp2pConfigEnv(manifestPath, deploymentInfoPath),
+    );
     expect(config.cardanoL1Source).toEqual({ networkMagic: 1 });
-    expect(
-      Object.keys(config).filter((key) =>
-        /provider|^l1Source$|kupo|ogmios/iu.test(key),
-      ),
-    ).toEqual([]);
   });
 
   it("binds the L1 source authority digest to the network and node authority, never the L1 origin", () => {

@@ -247,7 +247,6 @@ export const phaseAConfig = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "phase1_midgard",
 } as const;
 
 export const mkQueued = (txId: Buffer, txCbor: Buffer): QueuedTx => ({

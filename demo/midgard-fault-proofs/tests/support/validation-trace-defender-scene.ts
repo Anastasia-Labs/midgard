@@ -20,28 +20,17 @@ export { publishAuthenticatedValidationDisputeControl } from "./emulator/referen
 export { enrollSuccessor } from "./rotated-successor-operator.js";
 export { l1SlotConfig } from "./validation-trace-claim-material.js";
 export {
-  activeNodeOf,
   type Defender,
-  defendersProofFor,
   defendPending,
-  defendTx,
-  defendWith,
-  type DefenseTrace,
-  sceneOperator,
 } from "./validation-trace-dispute-defend.js";
 export {
-  challengerEntersResolution,
   challengerReveal,
   type ExpiryReferences,
   type FalseClaim,
   falseClaimMaterial,
-  type Landed,
   landWith,
-  movedThread,
   openFalseClaim,
-  operatorReveal,
   publishExpiryReferences,
-  threadExpiry,
 } from "./validation-trace-dispute-defender-moves.js";
 export {
   defenderWonCaseClose,
@@ -49,20 +38,13 @@ export {
 } from "./validation-trace-dispute-defender-won-close.js";
 export {
   type Block,
-  BOND_LOVELACE,
-  detectOn,
   failingClaim,
   failingMaterial,
   honestPresentation,
   initAndOpen,
   type Scene,
-  type SceneContracts,
   setUpScene,
   verifySource,
 } from "./validation-trace-dispute-open-scene.js";
-export { passingTrace } from "./validation-trace-dispute-passing-trace.js";
-export {
-  commitSceneSuccessor,
-  type CommittedBlock,
-} from "./validation-trace-dispute-scene-successor.js";
+export { commitSceneSuccessor } from "./validation-trace-dispute-scene-successor.js";
 export { measureWithinTransactionLimits } from "./validation-trace-dispute-transaction-limits.js";

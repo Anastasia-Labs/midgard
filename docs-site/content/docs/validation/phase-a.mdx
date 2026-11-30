@@ -31,7 +31,6 @@ type PhaseAConfig = {
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
   readonly concurrency: number;
-  readonly strictnessProfile: string;
   readonly consensusProfile?: MidgardConsensusProfile;
 };
 ```
@@ -61,7 +60,6 @@ compiled V1 consensus profile and checks consensus size/count/encoding bounds.
 Carried Plutus programs are decoded later, whether or not the transaction runs
 them: witnesses at step 7, output reference scripts in Phase B. Reference
 inputs are resolved in Phase B.
-Configurable strictness does not bypass these checks.
 
 | Check          | Reject code                  | Condition                                                                    |
 | -------------- | ---------------------------- | ---------------------------------------------------------------------------- |

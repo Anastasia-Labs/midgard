@@ -1,7 +1,3 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { inspect } from "node:util";
-
 import { coreToTxOutput } from "@lucid-evolution/lucid";
 import { Effect, Ref } from "effect";
 import { expect, it, vi } from "vitest";
@@ -50,7 +46,6 @@ it("retains the original signed intent through landing and an accepted queue poi
   const lucid = fixture.operatorLucid;
   const wallet = fixture.depositorLucid;
   const address = await wallet.wallet().address();
-  const diagnostic: Record<string, unknown> = { stage: "deposit-admission" };
   const observingSubmit = fixture.emulator.submitTx;
   const responseLoss =
     "fixture response lost after emulator accepted signed commitment";
@@ -109,8 +104,6 @@ it("retains the original signed intent through landing and an accepted queue poi
       fixture.contracts,
     );
     let receiptsBefore = h.receipts.length;
-    diagnostic.deposit = { depositHash, deposit, latestBefore };
-    diagnostic.stage = "accepted-response-loss";
 
     fixture.emulator.submitTx = async (signedCbor) => {
       const transaction = CML.Transaction.from_cbor_hex(signedCbor);
@@ -152,22 +145,12 @@ it("retains the original signed intent through landing and an accepted queue poi
       expect(
         Data.from(row[Pending.Columns.HEADER_CBOR].toString("hex"), SDK.Header),
       ).toEqual(header);
-      diagnostic.beforeProvider = {
-        row,
-        txHash,
-        signedCbor,
-        header,
-        observedSlot: fixture.emulator.slot,
-      };
       const returnedHash = await observingSubmit.call(
         fixture.emulator,
         signedCbor,
       );
       expect(returnedHash).toBe(txHash);
       accepted = { txHash, signedCbor, header, headerHash };
-      diagnostic.accepted = accepted;
-      diagnostic.providerStatusAfterAcceptance =
-        await lucid.transactionStatus(txHash);
       throw new Error(responseLoss);
     };
 
@@ -178,7 +161,6 @@ it("retains the original signed intent through landing and an accepted queue poi
     // provider, over the wallet view the node signs with.
     const node = await openNodeServices(h);
     let output: Awaited<ReturnType<typeof runCommitWorker>>;
-    const dueWorkOutputs: unknown[] = [];
     try {
       for (let attempt = 1; ; attempt += 1) {
         // Scheduler refreshes are L1 receipts of their own; the worker run
@@ -195,7 +177,6 @@ it("retains the original signed intent through landing and an accepted queue poi
         if (output.type !== "RegisteredDueWorkOutput") break;
         expect(providerCalls).toBe(0);
         expect(attempt).toBeLessThan(4);
-        dueWorkOutputs.push(output);
         await advanceEmulatorToDueWork(fixture, output.dueWork);
         await alignCommitSchedulerBeforeTestWorker({
           fixture,
@@ -209,8 +190,6 @@ it("retains the original signed intent through landing and an accepted queue poi
       fixture.emulator.submitTx = observingSubmit;
       await node.close();
     }
-    diagnostic.dueWorkOutputs = dueWorkOutputs;
-    diagnostic.workerOutput = output;
     expect(providerCalls).toBe(1);
     expect(accepted).toBeDefined();
     if (accepted === undefined)
@@ -230,9 +209,7 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect((await lucid.transactionStatus(accepted.txHash)).status).toBe(
       "pending",
     );
-    diagnostic.afterResponseLoss = pending;
 
-    diagnostic.stage = "original-lands";
     expect(await lucid.awaitTx(accepted.txHash)).toBe(true);
     await h.applyLanded(accepted.headerHash);
     const confirmedReceipts = h.receipts.filter(
@@ -271,7 +248,6 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect(canonical.utxo.txHash).toBe(accepted.txHash);
     expect(canonical.datum.next).toBe("Empty");
 
-    diagnostic.stage = "authorized-child";
     await advanceEmulatorPastUnixTime(fixture, Number(accepted.header.endTime));
     vi.setSystemTime(fixture.emulator.now());
     await alignCommitSchedulerBeforeTestWorker({
@@ -305,7 +281,6 @@ it("retains the original signed intent through landing and an accepted queue poi
       appendFenceEndTimeMs:
         parentEndTimeMs + Number(SDK.DA_ATTESTATION_TIMEOUT_MS) - 1,
     });
-    diagnostic.childEndTime = childEndTime;
     expect(childEndTime.status).toBe("fits");
     // The child preserves the actual parent ledger without repeating its
     // deposit; its one event is a placeholder withdrawal.
@@ -416,20 +391,6 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect((await nativeBefore!.diagnostics()).durableRoot).toBe(
       nativeBeforeContinuation.durableRoot,
     );
-    diagnostic.continuation = {
-      original: canonical,
-      child,
-      childHeader,
-      childSignedCbor,
-      childInputs,
-      continuedParent: parent,
-      afterChild,
-      nativeBeforeContinuation,
-      nativeAfterChild: await nativeBefore!.diagnostics(),
-      submissionMode:
-        "Authorized operator explicit event-only child builder, not automatic pending worker",
-    };
-    diagnostic.stage = "after-child";
     // The node follows the chain past the child, another block to this
     // node, never taken for the transaction that signed the parent: the
     // parent's journal stays as landing left it.
@@ -444,11 +405,6 @@ it("retains the original signed intent through landing and an accepted queue poi
     expect((await native!.diagnostics()).durableRoot).toBe(
       accepted.header.utxosRoot,
     );
-    diagnostic.afterChild = {
-      journal: await readSignedCommitJournal(accepted.txHash),
-      native: await native!.diagnostics(),
-      l2,
-    };
 
     const finalRow = await readSignedCommitJournal(accepted.txHash);
     expectSignedCommit(finalRow, accepted.txHash, accepted.signedCbor);
@@ -462,49 +418,12 @@ it("retains the original signed intent through landing and an accepted queue poi
     ).toHaveLength(1);
     expect(providerCalls).toBe(1);
     expect(h.observer.pendingCount()).toBe(0);
-    diagnostic.final = {
-      journal: finalRow,
-      continuedParent: parent,
-      child,
-      native: await native!.diagnostics(),
-    };
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
     fixture.emulator.submitTx = observingSubmit;
     try {
-      const path = process.env.MIDGARD_SIGNED_INTENT_CONTINUATION_EVIDENCE_PATH;
-      if (path !== undefined) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(
-          path,
-          JSON.stringify(
-            {
-              scope:
-                "Actual emulator acceptance followed by one lost provider response; independent durable pre-provider SQL read; the parent applied when it lands; real authorized explicit event-only child submission recreates the parent queue outref. Original signed intent identity preserved through landing and the child's submission; the child is not taken in. Synthetic transport ancestry. No automatic-worker child, service restart, OS kill, or production FailureOutput mutation-lease classification coverage.",
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              deploymentInfoSha256: h.deploymentInfoSha256,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              diagnostic,
-              providerCalls,
-              receipts: h.receipts,
-              production: await h.evidence(),
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
+      await h.close();
     } finally {
-      try {
-        await h.close();
-      } finally {
-        vi.useRealTimers();
-      }
+      vi.useRealTimers();
     }
   }
 });

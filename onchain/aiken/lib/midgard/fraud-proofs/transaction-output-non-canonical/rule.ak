@@ -1,7 +1,6 @@
 //// Narrow semantic engine for `transactionOutputNonCanonical`.
 
 use aiken/builtin
-use aiken/cbor
 use aiken/collection/list
 use aiken/primitive/bytearray
 use midgard/canonical_plutus_data_stream_v1.{
@@ -336,8 +335,4 @@ pub fn terminal_contradiction_v1(state: OutputScanStateV1) -> Bool {
       state.outcome == outcome_non_canonical,
     )
   }
-}
-
-pub fn encode_scan_state_v1(state: OutputScanStateV1) -> ByteArray {
-  cbor.serialise(state)
 }

@@ -25,6 +25,11 @@ export type SignatureRecordValidationArgs = {
   readonly localSignerIndex?: number;
   readonly signerValidation?: DaCommitteeValidation;
   readonly verifiedPayload?: DaPayloadRecord;
+  /**
+   * Must be the commitment derived from `verifiedPayload` when both are given:
+   * equality with it then stands in for rebuilding the commitment from the
+   * payload.
+   */
   readonly expectedAvailabilityCommitmentCbor?: string;
   readonly expectedAvailabilityCommitmentDigest?: string;
 };
@@ -203,6 +208,9 @@ export const validateDaSignatureRecord = ({
   ) {
     return "invalid signature record";
   }
+  const availabilityCommitment = SDK.parseDaAvailabilityCommitmentCbor(
+    record.availabilityCommitmentCbor,
+  );
   const signerIndex = record.signerIndex;
   const validation = record.validation;
   if (validation.headerHash !== headerHash || validation.rootsMatch !== true) {
@@ -218,12 +226,11 @@ export const validateDaSignatureRecord = ({
     return "signature witness signer index does not match record";
   }
   if (verifiedPayload !== undefined) {
-    const payloadError = validateSignatureMatchesVerifiedPayload(
-      record,
-      verifiedPayload,
-    );
-    if (payloadError !== undefined) {
-      return payloadError;
+    if (verifiedPayload.validationStatus !== "verified") {
+      return "local payload is not verified";
+    }
+    if (verifiedPayload.payloadSha256 !== record.payloadHash) {
+      return "signature payload hash does not match local verified payload";
     }
   }
   if (
@@ -232,13 +239,23 @@ export const validateDaSignatureRecord = ({
   ) {
     return "expected availability commitment authority is incomplete";
   }
-  if (
-    expectedAvailabilityCommitmentCbor !== undefined &&
-    (record.availabilityCommitmentCbor !== expectedAvailabilityCommitmentCbor ||
+  if (expectedAvailabilityCommitmentCbor !== undefined) {
+    if (
+      record.availabilityCommitmentCbor !==
+        expectedAvailabilityCommitmentCbor ||
       record.availabilityCommitmentDigest !==
-        expectedAvailabilityCommitmentDigest)
+        expectedAvailabilityCommitmentDigest
+    ) {
+      return "signature availability commitment does not match authenticated release parameters";
+    }
+  } else if (
+    verifiedPayload !== undefined &&
+    !SDK.verifyDaAvailabilityPayloadCommitment({
+      commitment: availabilityCommitment,
+      payload: Buffer.from(verifiedPayload.payloadCborHex, "hex"),
+    })
   ) {
-    return "signature availability commitment does not match authenticated release parameters";
+    return "signature availability commitment does not match local verified payload";
   }
   if (signerValidation === undefined) {
     return signerIndex === localSignerIndex
@@ -252,9 +269,6 @@ export const validateDaSignatureRecord = ({
     return "signature signer index is outside the DA committee";
   }
   const publicKeyHex = signerValidation.committeeKeys[signerIndex]!;
-  const availabilityCommitment = SDK.parseDaAvailabilityCommitmentCbor(
-    record.availabilityCommitmentCbor,
-  );
   return verifyDaSignatureWitness({
     publicKeyHex,
     availabilityCommitment,
@@ -262,31 +276,4 @@ export const validateDaSignatureRecord = ({
   })
     ? undefined
     : "signature witness verification failed";
-};
-
-export const validateSignatureMatchesVerifiedPayload = (
-  signature: Pick<
-    DaSignatureRecord,
-    "payloadHash" | "availabilityCommitmentCbor"
-  >,
-  payload: DaPayloadRecord,
-): string | undefined => {
-  if (payload.validationStatus !== "verified") {
-    return "local payload is not verified";
-  }
-  if (payload.payloadSha256 !== signature.payloadHash) {
-    return "signature payload hash does not match local verified payload";
-  }
-  const commitment = SDK.parseDaAvailabilityCommitmentCbor(
-    signature.availabilityCommitmentCbor,
-  );
-  if (
-    !SDK.verifyDaAvailabilityPayloadCommitment({
-      commitment,
-      payload: Buffer.from(payload.payloadCborHex, "hex"),
-    })
-  ) {
-    return "signature availability commitment does not match local verified payload";
-  }
-  return undefined;
 };

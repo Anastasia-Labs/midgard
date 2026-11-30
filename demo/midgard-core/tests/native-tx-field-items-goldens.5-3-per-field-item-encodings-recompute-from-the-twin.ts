@@ -61,10 +61,6 @@ type GoldenField = {
 };
 
 type Golden = {
-  readonly schema: string;
-  readonly version: number;
-  readonly specDocument: string;
-  readonly generator: string;
   readonly fieldCount: number;
   readonly fields: readonly GoldenField[];
   readonly languageTags: readonly {
@@ -196,15 +192,6 @@ describe("per-field golden fixture provenance", () => {
     for (const name of Object.keys(DECLARED_VECTOR_EXPORTS)) {
       expect(vectors[name as keyof typeof vectors]).toBeDefined();
     }
-  });
-
-  it("declares the schema, spec document and generator it came from", () => {
-    expect(golden.schema).toBe("midgard-native-tx-field-items-v1-golden");
-    expect(golden.version).toBe(1);
-    expect(golden.specDocument).toBe("docs/spec/midgard-tx.md");
-    expect(golden.generator).toBe(
-      "demo/midgard-core/scripts/generate-native-tx-field-items-v1-goldens.mjs",
-    );
   });
 
   it("covers every one of the nine §2.5 fields exactly once", () => {

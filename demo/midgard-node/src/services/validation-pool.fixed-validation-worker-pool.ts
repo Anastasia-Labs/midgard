@@ -43,13 +43,6 @@ export class FixedValidationWorkerPool {
   closed = false;
   started = false;
   startPromise: Promise<void> | null = null;
-  readonly cpuProfileHandles = new Map<
-    number,
-    {
-      readonly threadId: number;
-      readonly stop: () => Promise<string>;
-    }
-  >();
 
   constructor(
     readonly size: number,
@@ -71,56 +64,6 @@ export class FixedValidationWorkerPool {
 
   isClosed(): boolean {
     return this.closed;
-  }
-
-  async startCpuProfiles(): Promise<void> {
-    if (!this.started) {
-      throw new Error(
-        "validation worker pool must be started before profiling",
-      );
-    }
-    if (this.cpuProfileHandles.size > 0) {
-      throw new Error("validation worker CPU profiling is already active");
-    }
-    await Promise.all(
-      this.slots.map(async (slot) => {
-        const profileWorker = slot.worker as Worker & {
-          readonly startCpuProfile?: (name: string) => Promise<{
-            readonly stop: () => Promise<string>;
-          }>;
-        };
-        if (profileWorker.startCpuProfile === undefined) {
-          throw new Error(
-            "Node runtime does not expose Worker.startCpuProfile",
-          );
-        }
-        const handle = await profileWorker.startCpuProfile(
-          `validation-worker-${slot.index.toString()}`,
-        );
-        this.cpuProfileHandles.set(slot.index, {
-          threadId: slot.worker.threadId,
-          stop: handle.stop.bind(handle),
-        });
-      }),
-    );
-  }
-
-  async stopCpuProfiles(): Promise<
-    readonly {
-      readonly workerIndex: number;
-      readonly threadId: number;
-      readonly profileJson: string;
-    }[]
-  > {
-    const handles = [...this.cpuProfileHandles];
-    this.cpuProfileHandles.clear();
-    return await Promise.all(
-      handles.map(async ([workerIndex, profile]) => ({
-        workerIndex,
-        threadId: profile.threadId,
-        profileJson: await profile.stop(),
-      })),
-    );
   }
 
   private async startOnce(): Promise<void> {
@@ -167,40 +110,6 @@ export class FixedValidationWorkerPool {
       liveWorkers: this.slots.filter((slot) => !slot.restarting).length,
       restartingWorkers: this.slots.filter((slot) => slot.restarting).length,
     };
-  }
-
-  async workerMemoryStatistics(): Promise<
-    readonly {
-      readonly workerIndex: number;
-      readonly threadId: number;
-      readonly usedHeapBytes: number;
-      readonly externalBytes: number;
-      readonly comparableFootprintBytes: number;
-    }[]
-  > {
-    if (!this.started || this.closed) {
-      throw new ValidationWorkerError({
-        message: "validation pool must be running to sample worker memory",
-      });
-    }
-    return await Promise.all(
-      this.slots.map(async (slot) => {
-        if (slot.restarting || slot.worker.threadId < 0) {
-          throw new ValidationWorkerError({
-            message: `validation worker ${slot.index.toString()} is unavailable during memory sampling`,
-          });
-        }
-        const threadId = slot.worker.threadId;
-        const heap = await slot.worker.getHeapStatistics();
-        return {
-          workerIndex: slot.index,
-          threadId,
-          usedHeapBytes: heap.used_heap_size,
-          externalBytes: heap.external_memory,
-          comparableFootprintBytes: heap.used_heap_size + heap.external_memory,
-        };
-      }),
-    );
   }
 
   terminateWorker(index: number): Promise<number> {
@@ -284,9 +193,6 @@ export class FixedValidationWorkerPool {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    if (this.cpuProfileHandles.size > 0) {
-      await this.stopCpuProfiles();
-    }
     for (const timer of this.restartTimers) clearTimeout(timer);
     this.restartTimers.clear();
     const error = new ValidationWorkerError({

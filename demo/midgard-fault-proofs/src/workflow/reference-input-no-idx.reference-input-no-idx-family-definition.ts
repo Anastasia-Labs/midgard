@@ -9,8 +9,6 @@ import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certif
 import { REFERENCE_INPUT_NO_IDX_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import {
   admitReferenceInputNoIdxArtifact,
   WITNESS_ROLES,
@@ -19,8 +17,6 @@ import {
   actionInput,
   createTransactionPort,
   fieldPreimageCertificate,
-  type ManifestBoundReferenceInputNoIdxWorkflow,
-  type ManifestBoundReferenceInputNoIdxWorkflowConfig,
 } from "./reference-input-no-idx.create-transaction-port.js";
 
 export const REFERENCE_INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
@@ -99,14 +95,3 @@ export const REFERENCE_INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
         : null;
   },
 });
-
-export const createManifestBoundReferenceInputNoIdxWorkflow = (
-  config: ManifestBoundReferenceInputNoIdxWorkflowConfig,
-): Promise<ManifestBoundReferenceInputNoIdxWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    REFERENCE_INPUT_NO_IDX_FAMILY_DEFINITION,
-    config,
-  );
-
-export const runOrResumeManifestBoundReferenceInputNoIdxWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

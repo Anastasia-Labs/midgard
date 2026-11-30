@@ -4,10 +4,7 @@ import { join } from "node:path";
 
 import {
   computeHash32,
-  computeMidgardNativeTxId,
   encodeCbor,
-  encodeMidgardNativeTxCanonical,
-  encodeMidgardSpendInputItem,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -19,22 +16,19 @@ import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import type { NodeTransactionPayload } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
 import {
   prepareReferenceInputNoIdxFromFile,
   prepareReferenceInputNoIdxFromNode,
 } from "../src/prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-node.js";
 import { prepareReferenceInputNoIdxFromTransactions } from "../src/prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-transactions.js";
+import {
+  inputCbor,
+  payloadFromTx,
+} from "./prepare-input-no-idx.make-native-tx.js";
 
 const EMPTY_CBOR_LIST = encodeCbor([]);
 const EMPTY_CBOR_NULL = encodeCbor(null);
 const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
-
-const inputCbor = (txHash: string, outputIndex: bigint): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHash, "hex"),
-    outputIndex: Number(outputIndex),
-  });
 
 const makeNativeTx = ({
   spendInputs,
@@ -70,11 +64,6 @@ const makeNativeTx = ({
       redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
     },
   });
-
-const payloadFromTx = (tx: MidgardNativeTxFull): NodeTransactionPayload => ({
-  nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
-  txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
-});
 
 // A producing transaction with a single output (`h32(0xc4)`).
 const PRODUCING_OUTPUT = Buffer.from(h32(0xc4), "hex");

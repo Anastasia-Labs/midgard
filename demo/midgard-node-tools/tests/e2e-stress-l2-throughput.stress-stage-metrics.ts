@@ -3,44 +3,10 @@ import "./e2e-stress-l2-throughput.e2e-stress-l2-throughput-runner.js";
 import { describe, expect, it } from "vitest";
 
 import {
-  parseOpenLoopCorpusNdjson,
-  planOpenLoopCorpus,
-} from "../src/commands/stress-open-loop.js";
-import {
   buildStressMetrics,
   computeMetricWindow,
 } from "../src/commands/stress-stage-metrics.js";
-import {
-  corpusRow,
-  txHashForIndex,
-} from "./e2e-stress-l2-throughput.e2e-stress-l2-throughput-config.js";
-
-describe("open-loop corpus planning", () => {
-  it("rejects duplicate input outrefs within a corpus slice", () => {
-    const rows = [
-      corpusRow(1),
-      {
-        ...corpusRow(2),
-        selectedInputOutref: corpusRow(1).selectedInputOutref,
-      },
-    ];
-    const parsed = parseOpenLoopCorpusNdjson(
-      rows.map((row) => JSON.stringify(row)).join("\n"),
-    );
-
-    expect(() =>
-      planOpenLoopCorpus({
-        rows: parsed,
-        targetRateTps: 2,
-        durationMs: 1000,
-        warmupCount: 0,
-        cooldownCount: 0,
-        corpusShape: "fanout",
-        corpusSliceId: "slice-a",
-      }),
-    ).toThrow("duplicate selected input");
-  });
-});
+import { txHashForIndex } from "./e2e-stress-l2-throughput.e2e-stress-l2-throughput-config.js";
 
 describe("stress stage metrics", () => {
   it("uses null rate instead of infinity for a zero-duration window", () => {

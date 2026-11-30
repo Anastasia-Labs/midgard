@@ -41,6 +41,10 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
   getCompiledScript,
@@ -66,7 +70,10 @@ import {
 } from "../witness-reference-scripts.js";
 import { workflowReferenceScriptsUsedByTransaction } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { ValueNotPreservedContracts } from "./contracts.js";
+import {
+  VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+  type ValueNotPreservedContracts,
+} from "./contracts.js";
 import {
   type ClaimedAsset,
   claimedAssetIsWellFormed,
@@ -76,8 +83,6 @@ import {
   type ValueNotPreservedStep02State,
 } from "./schemas.js";
 import {
-  requireValueNotPreservedReferenceScript,
-  requireValueNotPreservedThreadUtxo,
   valueNotPreservedStepLabel,
   valueNotPreservedSubmitError,
 } from "./submit-common.js";
@@ -140,7 +145,8 @@ export const buildValueNotPreservedStep01 = async ({
   /** Published witness reference scripts required by this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<ValueNotPreservedStep01Build> => {
-  const { threadUtxo, threadToken } = await requireValueNotPreservedThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -215,7 +221,8 @@ export const buildValueNotPreservedStep01 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireValueNotPreservedReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[0].spendingScriptHash,
           stepIndex: 0,

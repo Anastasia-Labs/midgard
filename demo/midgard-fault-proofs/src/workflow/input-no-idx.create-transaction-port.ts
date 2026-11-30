@@ -13,11 +13,7 @@ import { buildInputNoIdxStep02 } from "../submit-input-no-idx-step-02.submit-inp
 import { buildInputNoIdxStep03 } from "../submit-input-no-idx-step-03.js";
 import { buildInputNoIdxStep04 } from "../submit-input-no-idx-step-04.submit-input-no-idx-step04.js";
 import { INPUT_NO_IDX_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import type { ManifestBoundLinearFamilyWorkflowConfig } from "./family-definition.family-adapter-arm.js";
-import {
-  defineLinearFamily,
-  type ManifestBoundLinearFamilyWorkflow,
-} from "./family-definition.family-definition.js";
+import { defineLinearFamily } from "./family-definition.family-definition.js";
 import type { FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
 import {
   actionInput,
@@ -34,8 +30,6 @@ import {
   LINEAR_FAMILY_TRANSACTION_PORT,
   type LinearFamilyTransactionPort,
 } from "./linear-family-adapter.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "./proof-materials-view.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
@@ -231,18 +225,6 @@ const createTransactionPort = (
   },
 });
 
-export type ManifestBoundInputNoIdxWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "nonExistentInputNoIndex",
-    (typeof WITNESS_ROLES)[number],
-    true
-  >;
-
-export type ManifestBoundInputNoIdxWorkflow = ManifestBoundLinearFamilyWorkflow<
-  "nonExistentInputNoIndex",
-  true
->;
-
 const fieldPreimageCertificate = (context: AssemblyContext) => ({
   policyId: context.certificate.policyId,
   mintingScript: context.certificate.mintingScript,
@@ -325,11 +307,3 @@ export const INPUT_NO_IDX_FAMILY_DEFINITION = defineLinearFamily({
         : null;
   },
 });
-
-export const createManifestBoundInputNoIdxWorkflow = (
-  config: ManifestBoundInputNoIdxWorkflowConfig,
-): Promise<ManifestBoundInputNoIdxWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(INPUT_NO_IDX_FAMILY_DEFINITION, config);
-
-export const runOrResumeManifestBoundInputNoIdxWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

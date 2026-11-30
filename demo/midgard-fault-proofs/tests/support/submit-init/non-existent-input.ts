@@ -55,7 +55,6 @@ export const buildNonExistentInputFixture = async ({
   readonly missingInputTxId: string;
   readonly nativeTxId: string;
   readonly badTxMembershipProof: MembershipProofShape;
-  readonly txsNonMembershipProofCborBytes: number;
 }> => {
   const phantomOutRef: TestOutputReference = {
     transactionId: h32("de"),
@@ -166,7 +165,6 @@ export const buildNonExistentInputFixture = async ({
       branchLevels: adversarialBranchLevels,
       siblingCount: adversarialSiblings.length,
     }),
-    txsNonMembershipProofCborBytes: txsNonMembershipProofCbor.length / 2,
     inclusion: parseSubmitStep01TxInclusion({
       nativeTxId: badTx.nativeTxId,
       nativeTx: badTx.nativeTx,

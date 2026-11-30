@@ -9,7 +9,7 @@
  * through the shared removal, keeping the record, and completes on the
  * authenticated terminal. A close whose lower bound is not yet past the
  * deadline is refused by the case validator. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -62,9 +62,6 @@ let scene: Scene;
 let runner: Runner;
 let artifact: ValidationTraceDisputeArtifact;
 let verified: ConfirmedValidationTraceStage;
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const liveAt = async (outRef: string): Promise<UTxO | undefined> =>
   (await scene.h.proverLucid.utxosByOutRef([parseOutRefLabel(outRef)]))[0];
@@ -175,7 +172,7 @@ describe("validation-trace dispute runner: conviction of an undefended case", ()
     expect(seen.stage).toMatchObject({
       kind: "step",
       step: 3,
-      threadOutRef: outRefOf(caseUtxo),
+      threadOutRef: outRefLabel(caseUtxo),
     });
     h.emulator.awaitSlot(1);
     const { result } = await runUntil(
@@ -192,7 +189,7 @@ describe("validation-trace dispute runner: conviction of an undefended case", ()
       ({ action }) => action.stage === "close",
     )!;
     closed = close;
-    expect(close.action.consumes).toBe(outRefOf(caseUtxo));
+    expect(close.action.consumes).toBe(outRefLabel(caseUtxo));
     const record = close.outputs[0]!;
     if (!("reason" in result)) throw new Error("no reason");
     expect(result.reason).toContain(`${proofUnit} at ${record.outRef}`);
@@ -214,8 +211,8 @@ describe("validation-trace dispute runner: conviction of an undefended case", ()
 
     // The bond and the case are spent; the bond comes back in full at
     // output 0, the case's lovelace less the record and the lock at 1.
-    expect(await liveAt(outRefOf(caseUtxo))).toBeUndefined();
-    expect(await liveAt(outRefOf(bond))).toBeUndefined();
+    expect(await liveAt(outRefLabel(caseUtxo))).toBeUndefined();
+    expect(await liveAt(outRefLabel(bond))).toBeUndefined();
     const ours = credentialToAddress(network, {
       type: "Key",
       hash: h.proverSigner.paymentKeyHash,

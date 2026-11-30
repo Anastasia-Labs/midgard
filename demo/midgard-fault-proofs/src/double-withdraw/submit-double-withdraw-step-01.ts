@@ -36,6 +36,10 @@ import {
 import { Effect } from "effect";
 
 import { parseHex, requireRecord } from "../json-file.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { PreparedDoubleWithdrawInclusion } from "../prepare-double-withdraw.js";
 import {
   fetchUtxoByOutRef,
@@ -50,12 +54,11 @@ import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { DoubleWithdrawContracts } from "./contracts.js";
 import {
-  doubleWithdrawSubmitError,
-  requireDoubleWithdrawReferenceScript,
-  requireDoubleWithdrawThreadUtxo,
-} from "./submit-common.js";
+  DOUBLE_WITHDRAW_CATEGORY_LABEL,
+  type DoubleWithdrawContracts,
+} from "./contracts.js";
+import { doubleWithdrawSubmitError } from "./submit-common.js";
 
 export type SubmitDoubleWithdrawInclusion = PreparedDoubleWithdrawInclusion & {
   readonly withdrawalMembershipProof: Proof;
@@ -178,7 +181,8 @@ export const buildDoubleWithdrawStep01 = async ({
 }): Promise<DoubleWithdrawStep01Build> => {
   const [{ threadUtxo, threadToken }, hubOracleUtxo, stateQueueBlockUtxo] =
     await Promise.all([
-      requireDoubleWithdrawThreadUtxo({
+      requireLinearFaultThreadUtxo({
+        family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
         lucid,
         contracts,
         categoryId,
@@ -297,7 +301,8 @@ export const buildDoubleWithdrawStep01 = async ({
       },
     );
   const tx = base.readFrom([
-    requireDoubleWithdrawReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: DOUBLE_WITHDRAW_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[0].spendingScriptHash,
       stepIndex: 0,

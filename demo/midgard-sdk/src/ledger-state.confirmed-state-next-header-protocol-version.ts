@@ -146,12 +146,6 @@ export const NativeTxProofSourceSchema = Data.Object({
   field_preimage_lengths_cbor: Data.Bytes(),
 });
 
-export type NativeTxProofSource = Data.Static<typeof NativeTxProofSourceSchema>;
-
-export const NativeTxProofSource = asDataType<NativeTxProofSource>(
-  NativeTxProofSourceSchema,
-);
-
 /**
  * `validation_merkle_v1.FrontierPeak` with a 32-byte hash, for peaks this
  * side builds; `FrontierPeakSchema` is the loose twin for decoding chain data.
@@ -168,42 +162,6 @@ export type BoundedBlobFrontierPeak = Data.Static<
 export const BoundedBlobFrontierPeak = asDataType<BoundedBlobFrontierPeak>(
   BoundedBlobFrontierPeakSchema,
 );
-
-export const BoundedBlobChunkProofSchema = Data.Object({
-  version: Data.Integer(),
-  field_index: Data.Integer(),
-  total_length: Data.Integer(),
-  chunk_index: Data.Integer(),
-  chunk: Data.Bytes(),
-  frontier: Data.Array(BoundedBlobFrontierPeakSchema),
-  siblings: Data.Array(H32Schema),
-});
-
-export type BoundedBlobChunkProof = Data.Static<
-  typeof BoundedBlobChunkProofSchema
->;
-
-export const BoundedBlobChunkProof = asDataType<BoundedBlobChunkProof>(
-  BoundedBlobChunkProofSchema,
-);
-
-export const BoundedCollectionItemProofSchema = Data.Object({
-  version: Data.Integer(),
-  field_index: Data.Integer(),
-  item_count: Data.Integer(),
-  item_index: Data.Integer(),
-  item_length: Data.Integer(),
-  item_commitment: H32Schema,
-  frontier: Data.Array(BoundedBlobFrontierPeakSchema),
-  siblings: Data.Array(H32Schema),
-});
-
-export type BoundedCollectionItemProof = Data.Static<
-  typeof BoundedCollectionItemProofSchema
->;
-
-export const BoundedCollectionItemProof =
-  asDataType<BoundedCollectionItemProof>(BoundedCollectionItemProofSchema);
 
 export const BoundedItemChunkProofSchema = Data.Object({
   version: Data.Integer(),

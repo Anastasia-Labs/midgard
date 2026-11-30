@@ -56,7 +56,6 @@ import {
   awaitHeaderCommitWindow,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
-  recordFamilyTransaction,
 } from "./support/emulator/family-history.js";
 import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init-emulator-fixtures.js";
@@ -653,11 +652,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
 
       // ## init
       const initResult = await submitFabricatedFamilyInit({
-        onSigned: (signed) =>
-          recordFamilyTransaction(
-            `withdrawal-init-${mode}-${scenario}`,
-            signed,
-          ),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -705,11 +699,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step01Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep01,
         {
-          beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(
-              `withdrawal-step-01-${mode}-${scenario}`,
-              signed,
-            ),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -752,11 +741,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step02Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep02,
         {
-          beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(
-              `withdrawal-step-02-${mode}-${scenario}`,
-              signed,
-            ),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -806,11 +790,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step03Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep03,
         {
-          beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(
-              `withdrawal-step-03-${mode}-${scenario}`,
-              signed,
-            ),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -849,11 +828,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       const step04Result = await buildAndSubmit(
         buildFabricatedWithdrawalStep04,
         {
-          beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(
-              `withdrawal-step-04-${mode}-${scenario}`,
-              signed,
-            ),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -908,11 +882,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       });
       const removeNow = BigInt(harness.emulator.now());
       const removal = await submitRemoveFraudulentBlock({
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            `withdrawal-removal-${mode}-${scenario}`,
-            signed,
-          ),
         lucid: proverLucid,
         blueprint: realBlueprint,
         deploymentInfo,
@@ -1006,8 +975,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       );
 
       const initResult = await submitFabricatedFamilyInit({
-        onSigned: (signed) =>
-          recordFamilyTransaction(`withdrawal-honest-init-${mode}`, signed),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -1059,11 +1026,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       });
       await expect(
         buildAndSubmit(buildFabricatedWithdrawalStep01, {
-          beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(
-              `withdrawal-refused-step-01-${mode}`,
-              signed,
-            ),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedWithdrawal,
@@ -1101,8 +1063,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
       // next refusal must come from stage03's applied script, not its off-chain
       // content-matches preflight and not a fabricated thread or commitment.
       const first = await buildAndSubmit(buildFabricatedWithdrawalStep01, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(`withdrawal-honest-step-01-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedWithdrawal,
@@ -1120,8 +1080,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         awaitConfirmation: true,
       });
       const second = await buildAndSubmit(buildFabricatedWithdrawalStep02, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(`withdrawal-honest-step-02-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedWithdrawal,

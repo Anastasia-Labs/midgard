@@ -1,13 +1,8 @@
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
-import {
-  decodeMidgardTxOutput,
-  type MidgardValue,
-} from "@al-ft/midgard-core/codec";
 
 import { LedgerColumns } from "../ledger.js";
 import { type RejectSubject } from "../reject-subject.js";
 import { PhaseAValidatedTx, RejectCode, RejectCodes } from "../types.js";
-import { orderMidgardInputResolutionSchedule } from "../validation-machine/input-resolution.js";
 import {
   describeValueDelta,
   isZeroValueDelta,
@@ -17,6 +12,7 @@ import {
   sumMidgardValues,
   valuePreservationDelta,
 } from "../value-accounting.js";
+import { type ResolvedCandidateInputs } from "./input-resolution.js";
 
 /** The first ValueAndMint rule a transaction fails. */
 export type ValueAndMintRejection = {
@@ -56,17 +52,17 @@ export type ValueAndMintRejection = {
  * `valueAndMint` consensus phase: the rules are stateless, but reaching them
  * earlier would name a rejection the machine never reaches.
  *
- * `spentValues` holds the resolved value of every spend input by its out-ref
- * key; the schedule is taken from `orderMidgardInputResolutionSchedule`, the
- * same function the trace builder orders its schedule with.
+ * `spent` holds every resolved spend input in schedule order; the schedule
+ * is the one input resolution walked, ordered by
+ * `orderMidgardInputResolutionSchedule`, the same function the trace builder
+ * orders its schedule with.
  */
 export const checkValueAndMint = (input: {
   readonly candidate: PhaseAValidatedTx;
-  readonly spentOutRefs: Iterable<string>;
-  readonly referenceOutRefs: Iterable<string>;
-  readonly spentValues: ReadonlyMap<string, MidgardValue>;
+  readonly schedule: ResolvedCandidateInputs["schedule"];
+  readonly spent: ResolvedCandidateInputs["spent"];
 }): ValueAndMintRejection | null => {
-  const { candidate, spentValues } = input;
+  const { candidate, schedule, spent } = input;
   const limit = MIDGARD_CONSENSUS_LIMITS.maxDistinctAssetCount;
   let entries = 0;
   /** True when one more asset entry would cross the bound; counts it otherwise. */
@@ -78,20 +74,11 @@ export const checkValueAndMint = (input: {
   const crossingDetail = (where: string): string =>
     `${where} is an asset entry after ${limit.toString()} have been folded`;
 
-  const schedule = orderMidgardInputResolutionSchedule({
-    spend: [...input.spentOutRefs],
-    reference: [...input.referenceOutRefs],
-    keyOf: (outRefHex) => Buffer.from(outRefHex, "hex"),
-  });
+  let spendCursor = 0;
   for (let index = 0; index < schedule.length; index += 1) {
-    const node = schedule[index]!;
-    if (node.sourceKind !== "spend") continue;
-    const value = spentValues.get(node.item);
-    if (value === undefined) {
-      throw new Error(
-        `phase B value walk: spend input ${node.item} has no resolved value`,
-      );
-    }
+    if (schedule[index]!.sourceKind !== "spend") continue;
+    const { value } = spent[spendCursor]!.output;
+    spendCursor += 1;
     const assetCount = midgardValueAssets(value).length;
     for (let assetIndex = 0; assetIndex < assetCount; assetIndex += 1) {
       if (crosses()) {
@@ -111,12 +98,13 @@ export const checkValueAndMint = (input: {
   }
 
   // The bytes are `graph.produced[i][LedgerColumns.OUTPUT]`, the canonical
-  // output encoding the on-chain descriptor's `total_length` binds; both the
-  // min-ADA price and the asset order are read from them.
+  // encoding of `ledgerTx.outputs[i]` that the on-chain descriptor's
+  // `total_length` binds; the min-ADA price is read from them, the value and
+  // its assets from the decoded output.
   const produced = candidate.graph.produced;
   for (let index = 0; index < produced.length; index += 1) {
     const outputCbor = produced[index]![LedgerColumns.OUTPUT];
-    const value = decodeMidgardTxOutput(outputCbor).value;
+    const value = candidate.ledgerTx.outputs[index]!.value;
     if (!outputCborMeetsMinAda(outputCbor, value.lovelace)) {
       return {
         code: RejectCodes.MinAda,
@@ -156,7 +144,7 @@ export const checkValueAndMint = (input: {
   }
 
   const delta = valuePreservationDelta(
-    sumMidgardValues([...spentValues.values()]),
+    sumMidgardValues(spent.map(({ output }) => output.value)),
     candidate.ledgerTx.fee,
     candidate.derived.mintDelta,
     candidate.derived.outputSum,

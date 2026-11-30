@@ -11,7 +11,6 @@ const nodeConfig = {
   MIN_FEE_A: 44n,
   MIN_FEE_B: 155381n,
   MAX_SUBMIT_TX_CBOR_BYTES: CONFIGURED_SUBMIT_CAP_BYTES,
-  VALIDATION_STRICTNESS_PROFILE: "phase1_midgard",
 } as const;
 const HUB_ORACLE_POLICY_ID = "ab".repeat(28);
 

@@ -1,8 +1,7 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { ROOT_DOMAINS } from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -43,6 +42,7 @@ import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
   outRefCbor,
+  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 import { signedWorkflowTransactionFixture } from "./support/signed-workflow-transaction.js";
 import { terminalVerifierOf } from "./support/terminal-verifier.js";
@@ -108,10 +108,7 @@ const routedQ44Fixture = async () => {
       transactions: [[committedTxId, sourceValue.toString("hex")]],
     },
   };
-  const payloadEnvelopeCbor = await wrapDaPayload(
-    SDKDa.encodeDaPayload(payload),
-    { mode: "identity" },
-  );
+  const payloadEnvelopeCbor = await reencodeFixturePayload(payload);
   const source: RetainedDaPayloadSource = {
     sourceId: "retained-da-peer",
     fetchPayloadByHeaderHash: async () => ({

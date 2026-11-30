@@ -22,7 +22,6 @@ import {
   semanticData,
 } from "./cek-constant.semantic-data.js";
 import { commitMidgardCekDataTree } from "./cek-data-tree.js";
-import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
 import { encodeMidgardCekPlutusData } from "./plutus-data-iterative.encode.js";
 import {
   midgardCekByteStringMemorySize,
@@ -297,13 +296,3 @@ export const encodeMidgardCekCanonicalConstant = (
 export const encodeMidgardCekCanonicalDataConstant = (
   data: Data,
 ): MidgardCekCanonicalConstant => encodeCanonicalConstant(constT.data, data);
-
-export const midgardCekUplcConstantMemorySize = (
-  constant: UPLCConst,
-): bigint => {
-  const canonical = encodeMidgardCekCanonicalConstant(constant);
-  return midgardCekConstantMemorySize(
-    canonical.type,
-    plutusDataFromCborIterative(canonical.payloadCbor),
-  );
-};

@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -35,7 +36,7 @@ export const UNUSED_SCRIPT_WITNESS_FAULT_PROOF_TITLES = {
 /** Each spending role bound once to its deployment member, in deployment step
  * order. Off-chain code reads named roles through `unusedScriptWitnessRoles`,
  * so a manifest-restored chain carries them. */
-const UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS = [
+export const UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS = [
   ["step01", "fraudProofUnusedScriptWitness"],
   ["bindEvent", "fraudProofUnusedScriptWitnessBindEvent"],
   ["bindPreState", "fraudProofUnusedScriptWitnessBindPreState"],
@@ -80,23 +81,6 @@ export type UnusedScriptWitnessRole =
 export const UNUSED_SCRIPT_WITNESS_ROLE_ORDER: readonly UnusedScriptWitnessRole[] =
   Object.freeze(UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS.map(([role]) => role));
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `unusedScriptWitness` family. */
-export const checkUnusedScriptWitnessRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS.length)
-    throw new Error(
-      `unused-script-witness has ${UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS.forEach(([role, member], index) => {
-    if (steps[index] !== member)
-      throw new Error(
-        `unused-script-witness role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-      );
-  });
-};
-
 export type UnusedScriptWitnessChain = FraudProofChain;
 
 export type UnusedScriptWitnessRoles = Readonly<
@@ -107,7 +91,9 @@ export type UnusedScriptWitnessRoles = Readonly<
 export const unusedScriptWitnessRoles = (
   chain: FraudProofChain,
 ): UnusedScriptWitnessRoles => {
-  checkUnusedScriptWitnessRoleOrder(
+  checkFamilyRoleOrder(
+    "unused-script-witness",
+    UNUSED_SCRIPT_WITNESS_ROLE_MEMBERS,
     deploymentFamilyStepNames("unusedScriptWitness"),
   );
   if (chain.steps.length !== UNUSED_SCRIPT_WITNESS_ROLE_ORDER.length)

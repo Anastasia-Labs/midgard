@@ -131,8 +131,6 @@ const statelessRefusal = (
         minFeeA: rules.minFeeA,
         minFeeB: rules.minFeeB,
         concurrency: 1,
-        // Phase A reads no strictness profile; the type asks for one.
-        strictnessProfile: "phase1_midgard",
       },
     );
   } catch (cause) {

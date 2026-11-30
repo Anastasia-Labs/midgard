@@ -1,5 +1,3 @@
-import "./validation-machine.v1-purpose-kind-to-redeemer-pointer-mapping.js";
-
 import {
   buildMidgardValidationTraceTree,
   encodeCbor,

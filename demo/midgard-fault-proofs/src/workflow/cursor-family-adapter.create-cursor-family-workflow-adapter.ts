@@ -9,7 +9,6 @@ import {
   type CursorFamilyTransactionPort,
   preflightOf,
   requiresMutationLease,
-  sameJson,
 } from "./cursor-family-adapter.admit-reference-scripts.js";
 import {
   cursorFamilyObservation,
@@ -20,7 +19,7 @@ import {
   type FraudProofFamilyL1ObservationPort,
 } from "./family-l1-observation.js";
 import type { WorkflowJsonObject } from "./identity.js";
-import { normalizeWorkflowJson } from "./identity.js";
+import { normalizeWorkflowJson, sameJson } from "./identity.js";
 import {
   FRAUD_PROOF_WORKFLOW_ADAPTER,
   FRAUD_PROOF_WORKFLOW_SAFETY,

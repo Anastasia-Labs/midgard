@@ -1,5 +1,3 @@
-import "./tx-queue-processor.classify-plutus-evaluation-failure.js";
-
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { type PhaseAResult, QueuedTx } from "@al-ft/midgard-validation/types";
 import { Cause, Chunk, Effect, Ref, Schedule } from "effect";
@@ -57,19 +55,6 @@ export const repeatScheduledWithCauseLogging = <R>(
       schedule,
     );
   });
-
-export const withAdmissionLeaseRecovery = <A, E, R, E2, R2>(
-  effect: Effect.Effect<A, E, R>,
-  releaseForRetry: Effect.Effect<void, E2, R2>,
-): Effect.Effect<A, E, R | R2> =>
-  effect.pipe(
-    Effect.catchAllCause((cause) =>
-      releaseForRetry.pipe(
-        Effect.catchAllCause(Effect.logWarning),
-        Effect.zipRight(Effect.failCause(cause)),
-      ),
-    ),
-  );
 
 /**
  * Normalizes one queued payload into either a validated queue entry or an
@@ -159,7 +144,6 @@ export const runPhaseAForBatch = (
     minFeeA: nodeConfig.MIN_FEE_A,
     minFeeB: nodeConfig.MIN_FEE_B,
     concurrency: nodeConfig.VALIDATION_PHASE_A_CONCURRENCY,
-    strictnessProfile: nodeConfig.VALIDATION_STRICTNESS_PROFILE,
     consensusProfile: pool.consensusProfile,
   };
   if (

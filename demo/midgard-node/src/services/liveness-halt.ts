@@ -361,10 +361,9 @@ export const NATIVE_MPF_RESTORE_READ_ESCALATION_MS = 10 * 60_000;
  * the reason only makes that refusal visible on /readyz. The next measured
  * tick whose block fits the frame, or the next tick with no transaction or
  * user event pending, clears it; a block left unmeasured, or a tick that
- * returns before the step-down for another reason, leaves it as it is. */
+ * returns before measuring its block, leaves it as it is. */
 export const COMMIT_DA_FRAME_SOURCE = "commit_da_frame";
 
-/** A block's required events alone overflow the DA frame: the step-down
- * has no transaction left to drop. */
+/** A block's required events alone overflow the DA frame. */
 export const COMMIT_DA_FRAME_EVENTS_OVERFLOW =
   "commit_da_frame_events_overflow";

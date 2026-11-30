@@ -91,7 +91,6 @@ type BenchmarkReport = {
     smallMeasuredRuns: number;
     largeMeasuredRuns: number;
     phaseAConcurrency: number;
-    strictnessProfile: string;
     expectedNetworkId: string;
     minFeeA: string;
     minFeeB: string;
@@ -111,8 +110,6 @@ const PHASE_A_CONCURRENCY = Number.parseInt(
   process.env.BENCH_PHASE_A_CONCURRENCY ?? "32",
   10,
 );
-const STRICTNESS_PROFILE =
-  process.env.BENCH_STRICTNESS_PROFILE ?? "phase1_midgard";
 const EXPECTED_NETWORK_ID = BigInt(process.env.BENCH_NETWORK_ID ?? "0");
 const MIN_FEE_A = BigInt(process.env.BENCH_MIN_FEE_A ?? "0");
 const MIN_FEE_B = BigInt(process.env.BENCH_MIN_FEE_B ?? "0");
@@ -134,7 +131,6 @@ const phaseAConfig = {
   minFeeA: MIN_FEE_A,
   minFeeB: MIN_FEE_B,
   concurrency: PHASE_A_CONCURRENCY,
-  strictnessProfile: STRICTNESS_PROFILE,
 } as const;
 
 /**
@@ -419,7 +415,6 @@ describe("validation benchmark", () => {
         smallMeasuredRuns: SMALL_MEASURED_RUNS,
         largeMeasuredRuns: LARGE_MEASURED_RUNS,
         phaseAConcurrency: PHASE_A_CONCURRENCY,
-        strictnessProfile: STRICTNESS_PROFILE,
         expectedNetworkId: EXPECTED_NETWORK_ID.toString(),
         minFeeA: MIN_FEE_A.toString(),
         minFeeB: MIN_FEE_B.toString(),

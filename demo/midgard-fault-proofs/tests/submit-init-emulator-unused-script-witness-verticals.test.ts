@@ -13,7 +13,6 @@ import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
   prepareUnusedScriptWitnessProof,
   requireConvictingUnusedScriptWitnessProof,
@@ -21,18 +20,15 @@ import {
 } from "../src/unused-script-witness/prover.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
 import {
-  type DirectWalkHarness,
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
 } from "./support/direct-walk-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import {
   type IntegritySource,
   type IntegritySubjectShape,
@@ -52,31 +48,6 @@ import {
 const witnessReason = (script_index: bigint): SDKCore.RejectionReason => ({
   UnusedScriptWitness: { script_index },
 });
-
-const removeBlock = async (harness: DirectWalkHarness, headerHash: string) => {
-  const removalReferenceScripts = await publishRemovalReferenceScripts({
-    lucid: harness.proverLucid,
-    contracts: harness.contracts,
-  });
-  const now = BigInt(harness.emulator.now());
-  return submitRemoveFraudulentBlock({
-    lucid: harness.proverLucid,
-    blueprint: harness.realBlueprint,
-    deploymentInfo: buildRemovalDeploymentInfo(
-      harness.contracts,
-      harness.catalogue,
-      { removalReferenceScripts: removalReferenceScripts.published },
-    ),
-    network,
-    signer: harness.proverSigner,
-    fraudCategory: "unusedScriptWitness",
-    fraudulentHeaderHash: headerHash,
-    awaitConfirmation: true,
-    requireReferenceScripts: true,
-    validFrom: now > 120_000n ? now - 120_000n : 0n,
-    validTo: now + 300_000n,
-  });
-};
 
 /** Drives a convicting thread to its terminal and checks the token. */
 const convictAndCheck = async (
@@ -129,17 +100,7 @@ describe("unused-script-witness genuine-Init verticals", () => {
     );
     expect(run.prepared.scriptIndex).toBe(EVERY_PURPOSE_FIRST_EXTRA);
     expect(run.prepared.unused).toBe(true);
-    const removal = await removeBlock(harness, scenario.setup.headerHash);
-    expect(removal.fraudCategory).toBe("unusedScriptWitness");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
+    await removeDirectWalkBlock(harness, scenario.setup, "unusedScriptWitness");
   }, 1_800_000);
 
   it("A-F: convicts a forced acceptance carrying an unused native witness that holds", async () => {

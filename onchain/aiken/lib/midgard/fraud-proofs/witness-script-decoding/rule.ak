@@ -5,9 +5,7 @@ use aiken/crypto.{blake2b_256}
 use aiken/primitive/bytearray
 use midgard/bounded_item_v1
 use midgard/fraud_proofs/native_script_decoding/engine as scan_engine
-use midgard/fraud_proofs/native_tx/codec.{
-  encode_definite_array_header, encode_definite_bytes,
-}
+use midgard/fraud_proofs/native_tx/codec.{encode_definite_bytes}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/native_script_scan_v1
 use midgard/rejection_reason_v1.{
@@ -385,12 +383,4 @@ pub fn terminal_contradiction_v1(state: WitnessScriptScanStateV1) -> Bool {
   } else {
     substrate.terminal_contradiction_v1(state.bound.subject, fault_holds)
   }
-}
-
-pub fn encode_bound_v1(bound: BoundWitnessScriptV1) -> ByteArray {
-  cbor.serialise(bound)
-}
-
-pub fn encode_scan_state_v1(state: WitnessScriptScanStateV1) -> ByteArray {
-  cbor.serialise(state)
 }

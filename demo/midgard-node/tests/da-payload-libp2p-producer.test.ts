@@ -24,7 +24,6 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  assertDaEnvelopeCapabilityQuorum,
   closeDaLibp2pPublicationTransport,
   createDaLibp2pProducerProbeTransport,
   createDaLibp2pRetainedPayloadRequestHandlers,
@@ -33,6 +32,7 @@ import {
   type DaProducerTransport,
   getDaPublicationTransportForTest,
   parseDaProducerPublicationManifest,
+  probeDaEnvelopeCapabilities,
   publishDaPayloadInsert,
   runDaLibp2pPreflight,
   runDaLibp2pPreflightFromEnv,
@@ -61,7 +61,7 @@ import {
 } from "./da-payload-libp2p-producer.manifest-fixture.js";
 
 describe("DA payload libp2p producer publication", () => {
-  it("requires a threshold of exact V1 envelope capabilities", async () => {
+  it("marks a peer capable only with exact V1 envelope capabilities", async () => {
     const manifest = parseThreeCommitteePeerManifest();
     let incapablePeers = new Set([PEER_C]);
     const transport: DaProducerProbeTransport = {
@@ -92,21 +92,27 @@ describe("DA payload libp2p producer publication", () => {
       },
     };
 
-    await expect(
-      assertDaEnvelopeCapabilityQuorum({
-        manifest,
-        mode: "zstd",
-        transport,
-      }),
-    ).resolves.toHaveLength(3);
+    const capableByPeer = async () =>
+      Object.fromEntries(
+        (
+          await probeDaEnvelopeCapabilities({
+            manifest,
+            mode: "zstd",
+            transport,
+          })
+        ).map((result) => [result.peerId, result.capable]),
+      );
+    expect(await capableByPeer()).toEqual({
+      [PEER_A]: true,
+      [PEER_B]: true,
+      [PEER_C]: false,
+    });
     incapablePeers = new Set([PEER_B, PEER_C]);
-    await expect(
-      assertDaEnvelopeCapabilityQuorum({
-        manifest,
-        mode: "zstd",
-        transport,
-      }),
-    ).rejects.toThrow(/capability quorum failed/);
+    expect(await capableByPeer()).toEqual({
+      [PEER_A]: true,
+      [PEER_B]: false,
+      [PEER_C]: false,
+    });
   });
 
   it("sends payload-submit/1 to manifest committee peers and gossips an announcement", async () => {

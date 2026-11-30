@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 
 import { disposableDatabaseName } from "@al-ft/midgard-test-support/database-identity";
 
-import { testDatabasePrefix, worktreeIdentity } from "./worktree-identity.js";
+import {
+  testDatabasePrefix,
+  worktreeIdentity,
+} from "../../../scripts/lib/worktree-identity.mjs";
 
 /**
  * How many test files may run at once. Overridable with
@@ -50,8 +53,9 @@ export const testMaxForks = (): number =>
  * same server never share a database even when they run concurrently. An
  * explicit value always wins. Without one, the main checkout keeps the
  * historical `midgard_test` and a linked git worktree gets
- * `midgard_test_<hash>` (`worktree-identity.ts`), so two checkouts running the
- * suite against the shared server never share a shard either.
+ * `midgard_test_<hash>` (`scripts/lib/worktree-identity.mjs`), so two
+ * checkouts running the suite against the shared server never share a shard
+ * either.
  */
 export const defaultTestDatabasePrefix = (family: string): string =>
   testDatabasePrefix(

@@ -34,8 +34,7 @@ import {
   driveDirectWalkThread,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepTable,
+  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import {
@@ -133,21 +132,6 @@ const claimingAbsent = (
   }),
 });
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
-};
-
 describe("missing-script-source consensus-maximum observer shape", () => {
   // The cap search builds a full transaction per step.
   it("fills every observer-route field to its cap", () => {
@@ -186,7 +170,7 @@ describe("missing-script-source consensus-maximum observer shape", () => {
     ).toStrictEqual({ kind: 2n, index: BigInt(dimensions.count - 1) });
     console.log(
       "MSS max-shape conviction",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
+      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
     );
   }, 3_600_000);
 
@@ -268,7 +252,7 @@ describe("missing-script-source consensus-maximum observer shape", () => {
     expect(run.thread.datum).toBe(run.prepared.transitions.at(-1)!.datum);
     console.log(
       "MSS max-shape honest",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
+      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
     );
     await expectOnchainRefusal(async () =>
       (

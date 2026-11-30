@@ -4,7 +4,6 @@ import {
   type PromiseCapacityEvidence,
   promiseCapacityEvidenceKey,
 } from "../src/availability/promise-capacity-evidence.js";
-import { retiredPromiseCutoffs } from "../src/availability/promise-cutoff-source.js";
 import type { L1SourceState } from "../src/store.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.js";
 import { postgresTestDatabases } from "./helpers/postgres-database.js";
@@ -45,59 +44,6 @@ const open = async (url: string) => {
 };
 
 describe("Postgres durable promise capacity evidence", () => {
-  it("initializes its schema, releases at the observed cutoff, certifies only beyond k, and reconstructs exact bindings and protected floor on restart", async () => {
-    const database = await databases.create();
-    let store = await open(database.url);
-    await store.saveL1SourceState(source);
-    const beforeUsage = await store.promiseStoreResourceUsage();
-    expect(beforeUsage.storeRecords).toBe(1);
-    let boundary = record.point;
-    const run = () =>
-      retiredPromiseCutoffs({
-        store,
-        ...identity,
-        recoveryDepth: 2160,
-        boundary,
-        canonicalTimeMs: boundary.slot * 1000,
-        slotTimeMs: (slot) => slot * 1000,
-        liabilities: [record],
-        readCanonicalPoint: async (point) => ({ point, tip: boundary }),
-        assertCurrent: async () => {},
-      });
-    const certifiedAt = async () =>
-      (
-        await store.getPromiseCapacityEvidence(
-          promiseCapacityEvidenceKey(record),
-        )
-      )?.certifiedAt;
-    expect(await run()).toEqual(new Set([record.commitmentDigest]));
-    expect(await certifiedAt()).toBeUndefined();
-    // Depth 2160 (k) is not final; depth 2161 is.
-    boundary = { slot: 2259, blockNo: 2259, blockHash: "9a".repeat(32) };
-    expect(await run()).toEqual(new Set([record.commitmentDigest]));
-    expect(await certifiedAt()).toBeUndefined();
-    boundary = { slot: 2260, blockNo: 2260, blockHash: "bc".repeat(32) };
-    expect(await run()).toEqual(new Set([record.commitmentDigest]));
-    await store.close();
-    stores.delete(store);
-    store = await open(database.url);
-    expect(await run()).toEqual(new Set([record.commitmentDigest]));
-    expect(
-      await store.getPromiseCapacityEvidence(
-        promiseCapacityEvidenceKey(record),
-      ),
-    ).toEqual({ ...record, certifiedAt: boundary });
-    const afterUsage = await store.promiseStoreResourceUsage();
-    expect(afterUsage.storeRecords).toBe(2);
-    expect(afterUsage.storeEncodedBytes).toBeGreaterThan(
-      beforeUsage.storeEncodedBytes,
-    );
-    expect(
-      await store.getPromiseCapacityEvidence(
-        promiseCapacityEvidenceKey({ ...record, actorId: "de".repeat(28) }),
-      ),
-    ).toBeUndefined();
-  });
   it("requires durable source authority before any capacity write", async () => {
     const store = await open((await databases.create()).url);
     await expect(store.savePromiseCapacityEvidence(record)).rejects.toThrow(

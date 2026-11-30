@@ -66,13 +66,6 @@ export const deepCanonicalData = (shape: DeepShape, depth: number): Buffer => {
   }
 };
 
-/**
- * The same nesting with definite arrays, which Cardano accepts as Data but a
- * Midgard transaction never carries: its Data must be canonical.
- */
-export const deepDefiniteArrayData = (depth: number): Buffer =>
-  Buffer.concat([Buffer.alloc(depth, 0x81), Buffer.from([0x80])]);
-
 /** Compares the whole script context with itself, then returns unit. */
 export const walkingProgram = () =>
   plutusProgram(

@@ -15,12 +15,6 @@ export const DirectReceiveFinishArgsSchema = Data.Object({
   checkpoint_bytes: Data.Bytes(),
   target_ordinal: Data.Nullable(Data.Integer()),
 });
-export type DirectReceiveFinishArgs = Data.Static<
-  typeof DirectReceiveFinishArgsSchema
->;
-export const DirectReceiveFinishArgs = asDataType<DirectReceiveFinishArgs>(
-  DirectReceiveFinishArgsSchema,
-);
 export const DirectReceiveFinishDatumSchema = faultProofStepDatumSchema(
   DirectReceiveOutputStateSchema,
 );

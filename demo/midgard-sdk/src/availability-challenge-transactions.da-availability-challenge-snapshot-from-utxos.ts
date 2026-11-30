@@ -6,7 +6,6 @@ import {
   type DaAvailabilityChallengeSnapshot,
   type DaAvailabilityDeployment,
   datum,
-  effect,
   fail,
   state,
   terminalDatum,
@@ -224,9 +223,3 @@ export const fetchDaAvailabilityChallengeSnapshot = async (
     poolUtxos,
   });
 };
-
-export const fetchDaAvailabilityChallengeSnapshotProgram = (
-  lucid: Pick<LucidEvolution, "utxosAt">,
-  d: DaAvailabilityDeployment,
-  headerHash: string,
-) => effect(() => fetchDaAvailabilityChallengeSnapshot(lucid, d, headerHash));

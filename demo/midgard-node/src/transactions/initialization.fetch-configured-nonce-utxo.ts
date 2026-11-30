@@ -3,6 +3,7 @@ import {
   ledgerTipBackdatedValidFromMs,
   type SubmitSlotSnapshot,
 } from "@al-ft/midgard-core/ogmios-slot";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   LucidEvolution,
@@ -19,7 +20,6 @@ import {
   type IntentPlan,
   journaledIntent,
 } from "../services/intent-journal.js";
-import { outRefLabel } from "../tx-context.js";
 import {
   DEFAULT_DEPLOYMENT_VALIDITY_BACKOFF_MS,
   DEFAULT_DEPLOYMENT_VALIDITY_WINDOW_MS,

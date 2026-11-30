@@ -20,9 +20,6 @@
  * These tests assert encoding agreement, not file existence.
  */
 
-import "./structural-na-event-window-variants.expect-arm-matches-blueprint.js";
-import "./structural-na-event-window-variants.omitted-withdrawal-fault.js";
-
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Constr, Data } from "@lucid-evolution/lucid";

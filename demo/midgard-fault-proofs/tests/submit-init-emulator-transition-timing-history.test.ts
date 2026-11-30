@@ -365,7 +365,7 @@ describe("applied timed history final", () => {
         "ff".repeat(32),
         [],
       );
-      await history.submit("timed-order-pointer-churn", churn);
+      await history.submit(churn);
       expect(
         await h.proverLucid.utxosByOutRef([
           { txHash: staleOrder.txHash, outputIndex: staleOrder.outputIndex },

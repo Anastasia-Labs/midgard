@@ -26,6 +26,7 @@ import { buildCommittedFieldShapeInit } from "../src/committed-field-shape/submi
 import { buildCommittedFieldShapeStep01 } from "../src/committed-field-shape/submit-committed-field-shape-step-01.submit-committed-field-shape-step01.js";
 import { buildCommittedFieldShapeStep02 } from "../src/committed-field-shape/submit-committed-field-shape-step-02.js";
 import { buildLinearFaultCancel } from "../src/linear-fault-cancel.js";
+import { requireLinearFaultThreadUtxo } from "../src/linear-fault-family.js";
 import {
   type CommittedFieldShapeEmulatorHarness,
   type CommittedFieldShapeScenario,
@@ -424,17 +425,14 @@ describe("committed-field-shape adversarial prover and recovery", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     ).rejects.toThrow(/committed-field-shape: signer does not own thread/u);
-    const { threadUtxo, threadToken } = await import(
-      "../src/committed-field-shape/submit-common.js"
-    ).then(({ requireCommittedFieldShapeThreadUtxo }) =>
-      requireCommittedFieldShapeThreadUtxo({
-        lucid: harness.proverLucid,
-        contracts: harness.committedFieldShape,
-        categoryId: harness.category.categoryId,
-        stepIndex: 0,
-        threadOutRef: outsiderTarget.nextThreadOutRef,
-      }),
-    );
+    const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+      lucid: harness.proverLucid,
+      contracts: harness.committedFieldShape,
+      categoryId: harness.category.categoryId,
+      family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+      stepIndex: 0,
+      threadOutRef: outsiderTarget.nextThreadOutRef,
+    });
     const outsiderRefusal = await expectCommittedFieldShapeOnchainRefusal(() =>
       submitRawCommittedFieldShapeCancel({
         lucid: harness.outsiderLucid,

@@ -11,7 +11,6 @@ import {
 import { bytesToHex } from "../src/utils/hex.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 import {
-  availabilityCommitmentAuthority,
   commitmentFor,
   signatureRecord,
 } from "./peer-coordinator.signature-record.js";
@@ -81,7 +80,6 @@ const harness = async (retryMaxAttempts = 2) => {
     signer,
     signerIndex: 0,
     signerValidation,
-    availabilityCommitmentAuthority,
     store,
     retryInitialDelayMs: 0,
     retryMaxDelayMs: 0,

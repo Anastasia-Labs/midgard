@@ -3,25 +3,13 @@
  * applies their ledger effects in order, and every root is computed from the
  * actual outputs unless a step's post-state root is replaced. Each spend runs
  * its own PlutusV3 script, failing or passing. */
-import {
-  computeHash28,
-  encodeMidgardSpendInputItem,
-} from "@al-ft/midgard-core";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core";
 import { makeOutput } from "@al-ft/midgard-validation/tests/validation-fixtures";
 
-import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../../src/ledger-at.js";
-import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
-import { singleLedgerAt } from "../support/predecessor-ledger.js";
-import {
-  authenticatedHeaderObservation,
-  buildCanonicalBlockFixture,
-  fixtureTransactionFromCanonicalCbor,
-  reencodeFixturePayload,
-} from "./canonical-block-evidence-fixture.js";
+import { fixtureTransactionFromCanonicalCbor } from "./canonical-block-evidence-fixture.js";
+import { committedL2BlockFixture } from "./committed-l2-block-fixture.js";
 import {
   depositSeed,
   scenarioTransaction,
@@ -93,48 +81,15 @@ export const plutusExecutionEventsBlockFixture = async (
         ? FOREIGN_UTXOS_ROOT
         : await oracleLedgerRoot(entries),
     );
-  const base = await buildCanonicalBlockFixture({
-    transactions: txs,
-    prevUtxosRoot,
-    transitionSteps: txs.map((tx, index) => ({
-      schema_version: 1n,
-      step_index: BigInt(index),
-      event_key: { L2TransactionEventKey: { tx_id: tx.txId } },
-      phase: "L2Transaction",
-      pre_utxos_root: roots[index]!,
-      post_utxos_root: roots[index + 1]!,
+  return {
+    ...(await committedL2BlockFixture({
+      predecessorEntries,
+      txs,
+      steps: txs.map((_, index) => ({
+        pre: roots[index]!,
+        post: roots[index + 1]!,
+      })),
     })),
-  });
-  const header: SDK.Header = { ...base.header, utxosRoot: roots.at(-1)! };
-  const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
-    "hex",
-  );
-  const payload: SDKDa.DaPayload = {
-    ...base.payload,
-    block_body: {
-      ...base.payload.block_body,
-      header,
-      header_hash: headerHash,
-    },
+    txs,
   };
-  const evidence = await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation({ header, headerHash }),
-    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
-    daProvenance: {
-      trustClass: "public_or_permissionless_da",
-      sourceId: "test/plutus-execution-events",
-      grade: "security",
-    },
-  });
-  const context = {
-    predecessor: await admitCompleteCanonicalReplayPredecessor({
-      currentEvidence: evidence,
-      ledgerAt: singleLedgerAt(
-        header.prevHeaderHash,
-        predecessorEntries,
-        header.prevUtxosRoot,
-      ),
-    }),
-  };
-  return { evidence, context, txs };
 };

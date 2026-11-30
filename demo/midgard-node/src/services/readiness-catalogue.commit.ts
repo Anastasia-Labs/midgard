@@ -98,7 +98,7 @@ export const COMMIT_READINESS_ROWS: readonly ReadinessRow[] = [
   detail(COMMIT_STAGE_BREAKER, COMMIT_STAGE),
   detail(
     "commit_da_frame_pressure",
-    oneOf("candidate", "initial_candidate", "required_work"),
+    oneOf("candidate", "required_work"),
     // The stages reached; the producer leaves out 0 (`readiness.ts`).
     oneOf(...DA_PAYLOAD_FRAME_PRESSURE_STAGES.map(String)),
   ),

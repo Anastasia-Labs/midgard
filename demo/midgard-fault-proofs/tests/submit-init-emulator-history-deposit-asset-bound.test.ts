@@ -23,7 +23,7 @@ it.each([
 ])(
   "$mode deposit original Value: $nativeAssets native assets plus ADA, admitted=$admitted",
   async ({ mode, nativeAssets, admitted }) => {
-    const h = await setupHistoryPair({ blueprint, records: [] });
+    const h = await setupHistoryPair({ blueprint });
     const assets = Object.fromEntries(
       Array.from({ length: nativeAssets }, (_, i) => [
         h.hubPolicy + i.toString(16).padStart(2, "0"),

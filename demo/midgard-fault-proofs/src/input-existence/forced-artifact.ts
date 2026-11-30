@@ -1,8 +1,8 @@
-import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
 import { computeHash28 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
+import { verifyMpf } from "../mpf-proof-steps.js";
 import { commitCountedRoot } from "../transition-trace/phas.js";
 import {
   normalizeWorkflowJson,
@@ -14,60 +14,6 @@ import {
   inputExistenceWrongfulRejection,
   type PreparedInputExistenceWrongfulRejection,
 } from "./wrongful-rejection.js";
-
-const proofSteps = (proof: SDK.Proof) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
-const verifyMpf = ({
-  root,
-  key,
-  value,
-  proof,
-  membership,
-  label,
-}: {
-  readonly root: string;
-  readonly key: Buffer;
-  readonly value?: Buffer;
-  readonly proof: SDK.Proof;
-  readonly membership: boolean;
-  readonly label: string;
-}): void => {
-  const actual = MpfProof.fromJSON(key, value, proofSteps(proof)).verify(
-    membership,
-  );
-  const actualHex =
-    actual === null
-      ? SDK.EMPTY_MERKLE_TREE_ROOT
-      : Buffer.from(actual).toString("hex");
-  if (actualHex !== root) {
-    throw new Error(`${label} does not open its authenticated MPF root`);
-  }
-};
 
 /** The durable artifact of a family's forced wrongful-rejection proof, and
  * its admission. */

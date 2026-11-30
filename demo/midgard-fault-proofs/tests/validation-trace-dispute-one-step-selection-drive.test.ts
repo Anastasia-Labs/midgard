@@ -10,6 +10,7 @@
  * selection's successor yield refuses a selection whose record reference
  * names an output that only looks like the record. */
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -67,9 +68,6 @@ const order: string[] = [];
 /** The successor thread's moves past the game, and its awarded close. */
 let moves: PreparedMove[];
 let close: PreparedMove | undefined;
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The body of a transaction the emulator accepted. */
 const bodyOf = (hash: string) =>
@@ -239,7 +237,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
     }
     expect(read).toStrictEqual(
       new Set(
-        [reference, ...reads.yields.references, reads.record!].map(outRefOf),
+        [reference, ...reads.yields.references, reads.record!].map(outRefLabel),
       ),
     );
     const withdrawals = body.withdrawals()!;
@@ -353,7 +351,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
           /^expect assets\.quantity_of\( value, script_decode_policy_id, record_script_hash_v1\(record\), \) == 1$/u,
       },
     );
-    expect(outRefOf((await placeOfB()).utxo)).toBe(outRefOf(before.utxo));
+    expect(outRefLabel((await placeOfB()).utxo)).toBe(outRefLabel(before.utxo));
   }, 600_000);
   it("moves the selection's thread to the award and closes it", async () => {
     const { scene, deployment, runner, prepared, a, b } = dispute;
@@ -380,7 +378,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
       "resolve",
     ]);
     const hop = moves[3]!;
-    expect(hop.consumes).toBe(outRefOf(atSelection.utxo));
+    expect(hop.consumes).toBe(outRefLabel(atSelection.utxo));
     close = prepared.find(
       ({ stage, consumes }) =>
         stage === "close_awarded" &&
@@ -412,7 +410,7 @@ describe("validation-trace dispute runner: driving a thread at a CEK script sele
       selection.authenticate,
       selection.successor,
     ])
-      expect(read.has(outRefOf(utxo))).toBe(true);
+      expect(read.has(outRefLabel(utxo))).toBe(true);
     // The reserve a VerifySource keeps covers this hop, as every other move.
     await expectWithinWalletMoveShape(
       scene,

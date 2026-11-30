@@ -7,10 +7,7 @@ import {
   MIDGARD_FIRST_WITNESS_SET_FIELD_INDEX,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   committedFieldShapeStepLabel,
   committedFieldShapeSubmitError,
@@ -37,9 +34,6 @@ export type CommittedFieldShapeStep01Build = {
   readonly outputIndex: number;
   readonly proofCarriage: "redeemer" | "published-chunks";
 };
-
-export type SubmitCommittedFieldShapeStep01Result =
-  OutsideWorkflowSubmission<CommittedFieldShapeStep01Build>;
 
 /**
  * The slot a claim names, its witness-set hash, and — when the claim spells a

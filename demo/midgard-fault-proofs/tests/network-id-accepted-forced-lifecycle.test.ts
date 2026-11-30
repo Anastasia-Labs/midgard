@@ -11,8 +11,6 @@
  * an honest commitment binds at the door and is refused at the step-02
  * network predicate.
  */
-import "./network-id-wrongful-rejection-lifecycle.commit-forced-block.js";
-import "./network-id-wrongful-rejection-lifecycle.make-stages.js";
 
 import {
   forcedVerdictSubject,

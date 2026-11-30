@@ -1,5 +1,5 @@
 use aiken/collection/list
-use aiken/crypto.{ScriptHash, blake2b_256}
+use aiken/crypto.{blake2b_256}
 use aiken/merkle_patricia_forestry as mpf
 use aiken/merkle_patricia_forestry/helpers.{nibble}
 use cardano/address.{Address}
@@ -19,7 +19,7 @@ use midgard/fraud_proofs/input_existence_fixture_v1 as carriage_fixture
 use midgard/fraud_proofs/input_existence_v1/terminal
 use midgard/fraud_proofs/input_existence_v1/terminal_step
 use midgard/fraud_proofs/input_existence_v1/types.{
-  Absent, LedgerEvidenceV1, LedgerStateV1, OutOfDomain, Present, TerminalArgsV1,
+  Absent, LedgerStateV1, OutOfDomain, Present, TerminalArgsV1,
 }
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
 use midgard/fraud_proofs/native_tx/components.{encode_midgard_tx_input}

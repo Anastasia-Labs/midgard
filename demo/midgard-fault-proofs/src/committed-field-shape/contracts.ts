@@ -1,13 +1,9 @@
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in fail-closed submission errors. */
 export const COMMITTED_FIELD_SHAPE_CATEGORY_LABEL = "committed-field-shape";
-
-export type CommittedFieldShapeStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
 
 /**
  * Explicit pre-registration deployment record. There is deliberately no
@@ -15,10 +11,7 @@ export type CommittedFieldShapeStepContract = {
  * while production allocation remains a registration-wave decision.
  */
 export type CommittedFieldShapeContracts = {
-  readonly steps: readonly [
-    CommittedFieldShapeStepContract,
-    CommittedFieldShapeStepContract,
-  ];
+  readonly steps: readonly [LinearFaultStepContract, LinearFaultStepContract];
   readonly computationThread: {
     readonly policyId: string;
     readonly mintingScript: Script;

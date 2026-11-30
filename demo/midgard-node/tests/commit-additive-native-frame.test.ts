@@ -122,7 +122,6 @@ it("accounts for repeated script references without republishing their program b
     await runNativeFrameDatabase(
       verifyAdditiveCommitDaFrame({
         processed: built.processed,
-        baseRoot: root,
         profile: MIDGARD_CONSENSUS_PROFILE,
         nodeConfig: { NETWORK: "Preprod", MIN_FEE_A: 0n, MIN_FEE_B: 0n },
         additivePlan: plan,

@@ -1,22 +1,3 @@
-import "./support/emulator/expect-onchain-refusal.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/native-tx.js";
-import "./support/emulator/reference-scripts.js";
-import "./support/emulator/registered-chain.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/lifecycle-coverage.js";
-import "./support/submit-init/removal.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/setup-tx.submit-setup-tx.js";
-import "./support/emulator/header-fixtures.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./support/transaction-output-non-canonical-emulator.build-forced-output-fixture.js";
-import "./support/transaction-output-non-canonical-emulator.continue-raw.js";
-import "./support/transaction-output-non-canonical-emulator.publish-output-field-carriage.js";
-import "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
-import "./transaction-output-non-canonical-lifecycle.scan-to-terminal.js";
-
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
@@ -26,6 +7,11 @@ import { describe, expect, it } from "vitest";
 
 import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
+import {
+  committedInclusions,
+  type Inclusion,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -66,17 +52,14 @@ import {
   recordPublication,
 } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
-  committedInclusions,
   coverage,
   type Evidence,
   evidenceOf,
-  type Inclusion,
   MAXIMUM_OUTPUT_BYTES,
   type NativeTx,
   network,
   registeredContracts,
   stepLabel,
-  witnessSetCborOf,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 import { scanToTerminal } from "./transaction-output-non-canonical-lifecycle.scan-to-terminal.js";
 

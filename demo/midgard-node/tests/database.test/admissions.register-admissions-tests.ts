@@ -29,7 +29,7 @@ import {
 import { superviseHostProcess } from "midgard-node-tools/e2e/service-supervisor";
 import { describe, expect } from "vitest";
 
-import { normalizeSubmitTxCanonicalCborToNative } from "../../src/commands/listen-utils.js";
+import { decodeSubmitTxCanonicalCbor } from "../../src/commands/listen-utils.js";
 import {
   AddressHistoryDB,
   DepositsDB,
@@ -47,7 +47,6 @@ import {
   readAdmissionBacklogSize,
   refreshAdmissionBacklogGauge,
 } from "../../src/fibers/admission-backlog-gauge.js";
-import { withAdmissionLeaseRecovery } from "../../src/fibers/tx-queue-processor.run-phase-afor-batch.js";
 import { requestTxQueueProcessorWakeup } from "../../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import {
   COMMIT_REJECT_CODE_SPENDS_REJECTED_OUTPUT,
@@ -66,7 +65,6 @@ import { MempoolLedgerCache } from "../../src/services/mempool-ledger-cache.memp
 import {
   ValidationPool,
   type ValidationPoolService,
-  ValidationWorkerError,
 } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
 import { breakDownTx, ProcessedTx } from "../../src/utils.js";
@@ -81,7 +79,6 @@ import { openFollowerWriteGateAt } from "../helpers/follower-write-gate.js";
 import { attachTestL1Access } from "../helpers/l1-tip.js";
 import { admitTx, claimTxBatch } from "../helpers/tx-admissions.js";
 import { testingInlineCekVerdicts } from "../helpers/validation-pool-cek.js";
-import { databaseTestDirectory } from "./admissions.database-test-directory.js";
 import {
   databaseFixtureBytes,
   databaseOutputReferenceId,
@@ -90,6 +87,7 @@ import {
 import {
   bundleChildProcessHelper,
   databaseChildProcessEnv,
+  databaseTestDirectory,
   isolatedDb,
 } from "./fixtures.environment.js";
 import { makeDepositEntry } from "./fixtures.events.js";
@@ -574,11 +572,11 @@ export const registerAdmissionsTests = () => {
             const admissionSql = yield* AdmissionSql;
             const nodeConfig = yield* NodeConfig;
             const attempt = makeScriptProofSubmitTx(211);
-            const fixtureNormalization = normalizeSubmitTxCanonicalCborToNative(
+            const fixtureDecode = decodeSubmitTxCanonicalCbor(
               attempt.txCanonicalCbor,
             );
-            if (!fixtureNormalization.ok) {
-              throw new Error(fixtureNormalization.detail);
+            if (!fixtureDecode.ok) {
+              throw new Error(fixtureDecode.detail);
             }
             const submit = () =>
               submitThroughRouter(attempt.proofEnvelope, Effect.void).pipe(
@@ -2109,56 +2107,6 @@ export const registerAdmissionsTests = () => {
     );
 
     it.effect(
-      "claims disjoint leases for two concurrent validation loops",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const inputs = Array.from({ length: 8 }, (_, index) => ({
-              txId: databaseTxHash(`admission.parallel-claim-${index}`),
-              txCanonicalCbor: databaseFixtureBytes(
-                `admission.parallel-claim-${index}`,
-                64,
-              ),
-            }));
-            yield* Effect.all(
-              inputs.map((input) =>
-                admitTx({
-                  ...input,
-                  submitSource: "native",
-                }),
-              ),
-              { concurrency: "unbounded" },
-            );
-            const [left, right] = yield* Effect.all(
-              [
-                claimTxBatch({
-                  limit: 4,
-                  leaseOwner: "parallel-loop:left",
-                  leaseDurationMs: 30_000,
-                }),
-                claimTxBatch({
-                  limit: 4,
-                  leaseOwner: "parallel-loop:right",
-                  leaseDurationMs: 30_000,
-                }),
-              ],
-              { concurrency: "unbounded" },
-            );
-            const leftIds = new Set(
-              left.map((entry) => entry.tx_id.toString("hex")),
-            );
-            const rightIds = new Set(
-              right.map((entry) => entry.tx_id.toString("hex")),
-            );
-            expect(left).toHaveLength(4);
-            expect(right).toHaveLength(4);
-            expect([...leftIds].some((txId) => rightIds.has(txId))).toBe(false);
-            expect(new Set([...leftIds, ...rightIds]).size).toBe(8);
-          }),
-        ),
-    );
-
-    it.effect(
       "loads exact payloads after a lightweight ordered claim and fails closed on loss",
       () =>
         isolatedDb(
@@ -2313,7 +2261,7 @@ export const registerAdmissionsTests = () => {
     );
 
     it.effect(
-      "releases a validation lease after a worker infrastructure crash",
+      "returns a released validation lease to the queue for a retry claim",
       () =>
         isolatedDb(
           Effect.gen(function* () {
@@ -2330,22 +2278,12 @@ export const registerAdmissionsTests = () => {
               leaseOwner,
               leaseDurationMs: 30_000,
             });
-            const exit = yield* Effect.exit(
-              withAdmissionLeaseRecovery(
-                Effect.die(
-                  new ValidationWorkerError({
-                    message: "worker crashed during UPLC evaluation",
-                  }),
-                ),
-                TxAdmissionsDB.releaseForRetry({
-                  txIds: claimed.map((entry) => entry.tx_id),
-                  leaseOwner,
-                  baseDelayMs: 0,
-                  maxDelayMs: 0,
-                }),
-              ),
-            );
-            expect(exit._tag).toBe("Failure");
+            yield* TxAdmissionsDB.releaseForRetry({
+              txIds: claimed.map((entry) => entry.tx_id),
+              leaseOwner,
+              baseDelayMs: 0,
+              maxDelayMs: 0,
+            });
             const recovered = yield* TxAdmissionsDB.getByTxId(txId);
             expect(recovered?.status).toBe(TxAdmissionsDB.Status.Queued);
             expect(recovered?.lease_owner).toBeNull();

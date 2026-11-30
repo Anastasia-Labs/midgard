@@ -3,10 +3,10 @@ import {
   encodeMidgardAddressText,
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,
-  type MidgardTxOutput,
 } from "@al-ft/midgard-core/codec";
 
 import { LedgerColumns, type LedgerEntry, type ProcessedTx } from "./ledger.js";
+import { ledgerOutputToTxOutput } from "./ledger-tx/codec.copy-native-tx-compact.js";
 import type { MidgardForcedTxOutputFault } from "./ledger-tx/codec.locate-forced-tx-item-fault.js";
 import type {
   MidgardLedgerOutput,
@@ -106,15 +106,6 @@ export const midgardOutRefToCbor = (outRef: MidgardOutRef): Buffer =>
 
 export const midgardOutRefToCborHex = (outRef: MidgardOutRef): string =>
   midgardOutRefToCbor(outRef).toString("hex");
-
-const ledgerOutputToTxOutput = (
-  output: MidgardLedgerOutput,
-): MidgardTxOutput => ({
-  address: output.address,
-  value: output.value,
-  ...(output.datum === undefined ? {} : { datum: output.datum }),
-  ...(output.scriptRef === undefined ? {} : { script_ref: output.scriptRef }),
-});
 
 export const ledgerOutputToCbor = (output: MidgardLedgerOutput): Buffer =>
   encodeMidgardTxOutput(ledgerOutputToTxOutput(output));

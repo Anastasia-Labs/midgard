@@ -8,17 +8,13 @@ import type {
 import { fail } from "./deployment-identity.catalogue-category-to-contract.js";
 import {
   appliedScriptHashesByDeploymentIdentity,
-  authenticatedWatcherAvailabilityChallengeAuthorities,
-  authenticatedWatcherProtocolParameterAuthorities,
   availabilityChallengeAuthorityByDeploymentIdentity,
-  protocolParameterAuthorityByDeploymentIdentity,
   releaseEconomicsAuthorityByDeploymentIdentity,
   releaseFinalityAuthorityByDeploymentIdentity,
   releaseFinalityByDeploymentIdentity,
   signedManifestByDeploymentIdentity,
   type VerifiedWatcherDeploymentIdentity,
   type WatcherDeploymentAvailabilityChallengeAuthority,
-  type WatcherDeploymentProtocolParameterAuthority,
 } from "./deployment-identity.parse-trust-roots.js";
 import { assertVerifiedWatcherDeploymentIdentity } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
 
@@ -31,32 +27,6 @@ export const watcherDeploymentAppliedScriptHashes = (
     appliedScriptHashesByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.appliedScriptHashes")
   );
-};
-
-export const assertWatcherDeploymentProtocolParameterAuthority = (
-  authority: WatcherDeploymentProtocolParameterAuthority,
-): void => {
-  if (!authenticatedWatcherProtocolParameterAuthorities.has(authority)) {
-    fail("invalid_field", "$.protocolParameterAuthority");
-  }
-};
-
-export const watcherDeploymentProtocolParameterAuthority = (
-  identity: VerifiedWatcherDeploymentIdentity,
-): WatcherDeploymentProtocolParameterAuthority => {
-  assertVerifiedWatcherDeploymentIdentity(identity);
-  return (
-    protocolParameterAuthorityByDeploymentIdentity.get(identity) ??
-    fail("invalid_field", "$.verifiedDeploymentIdentity.protocolParameters")
-  );
-};
-
-export const assertWatcherDeploymentAvailabilityChallengeAuthority = (
-  authority: WatcherDeploymentAvailabilityChallengeAuthority,
-): void => {
-  if (!authenticatedWatcherAvailabilityChallengeAuthorities.has(authority)) {
-    fail("invalid_field", "$.availabilityChallengeAuthority");
-  }
 };
 
 /**

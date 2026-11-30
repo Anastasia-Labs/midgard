@@ -27,8 +27,8 @@ import {
 import {
   ADMIN_ROUTE_PATHS,
   authorizeAdminRoute,
+  decodeSubmitTxCanonicalCbor,
   isAdminRoutePath,
-  normalizeSubmitTxCanonicalCborToNative,
   validateSubmitTxCanonicalCbor,
 } from "../src/commands/listen-utils.js";
 import { makeCardanoSignedMapOutputTxBytes } from "./helpers/cardano-native-fixtures.js";
@@ -278,7 +278,7 @@ describe("submit admission helpers", () => {
 
   it("rejects ordinary Cardano-signed tx bytes at ingress", () => {
     const cardanoBytes = makeCardanoSignedMapOutputTxBytes();
-    expect(normalizeSubmitTxCanonicalCborToNative(cardanoBytes)).toMatchObject({
+    expect(decodeSubmitTxCanonicalCbor(cardanoBytes)).toMatchObject({
       ok: false,
       error: "Invalid canonical transaction CBOR payload",
       detail: expect.stringContaining(
@@ -327,9 +327,7 @@ describe("submit admission helpers", () => {
 
     const cardanoTx = CML.Transaction.new(body, witnessSet, true, undefined);
     expect(
-      normalizeSubmitTxCanonicalCborToNative(
-        Buffer.from(cardanoTx.to_cbor_bytes()),
-      ),
+      decodeSubmitTxCanonicalCbor(Buffer.from(cardanoTx.to_cbor_bytes())),
     ).toMatchObject({
       ok: false,
       error: "Invalid canonical transaction CBOR payload",
@@ -343,20 +341,15 @@ describe("submit admission helpers", () => {
     const cardanoBytes = makeCardanoSignedMapOutputTxBytes();
     const nativeBytes =
       cardanoTxBytesToMidgardNativeTxCanonicalCbor(cardanoBytes);
-    const normalized = normalizeSubmitTxCanonicalCborToNative(nativeBytes);
-    expect(normalized).toMatchObject({
-      ok: true,
-      source: "native",
-    });
-    expect(
-      normalized.ok && normalized.txCanonicalCbor.equals(nativeBytes),
-    ).toBe(true);
-    expect(normalized).not.toHaveProperty("txBodyHashForWitnesses");
+    const decoded = decodeSubmitTxCanonicalCbor(nativeBytes);
+    expect(decoded.ok && decoded.submittedTx.txCbor.equals(nativeBytes)).toBe(
+      true,
+    );
   });
 
   it("returns an invalid payload result for bytes that are neither native nor convertible Cardano", () => {
     expect(
-      normalizeSubmitTxCanonicalCborToNative(Buffer.from("ffff", "hex")),
+      decodeSubmitTxCanonicalCbor(Buffer.from("ffff", "hex")),
     ).toMatchObject({
       ok: false,
       error: "Invalid canonical transaction CBOR payload",

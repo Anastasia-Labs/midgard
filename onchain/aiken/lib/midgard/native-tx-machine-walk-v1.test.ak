@@ -63,8 +63,8 @@ use midgard/fraud_proofs/native_tx/components.{
 }
 use midgard/fraud_proofs/native_tx/types.{
   MidgardTxInput, MidgardVersionedScript, NativeCardanoScript,
-  NativeTxBodyCompact, NativeTxCompact, NativeTxWitnessSetCompact,
-  PlutusV3Script, TxCompactView, VerifiedTxSourceView, native_tx_version_v1,
+  NativeTxBodyCompact, NativeTxWitnessSetCompact, PlutusV3Script, TxCompactView,
+  VerifiedTxSourceView, native_tx_version_v1,
 }
 use midgard/native_tx_field_access_v1.{
   Certified, FieldCarriageV1, FieldPreimageCertificateV1, FieldViewV1, Inline,

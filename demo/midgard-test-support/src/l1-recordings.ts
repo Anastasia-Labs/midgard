@@ -24,7 +24,7 @@ import { isDeepStrictEqual } from "node:util";
  * answered with something invented, with one exception that *is* the recorded
  * behaviour: a `nextBlock` past the end of the recorded stream is left
  * unanswered, which is what Ogmios does at the tip until the node adopts the
- * next block (the network recording shows it waiting 34 s for one).
+ * next block.
  *
  * `loadL1Recording` parses the file afresh on every call, so a test may mutate
  * its copy — a field Kupo never sends, a redeemer the transaction never carried
@@ -33,9 +33,7 @@ import { isDeepStrictEqual } from "node:util";
 
 export type L1RecordingName =
   | "preprod-state-queue-removal-a2a47d2e"
-  | "preprod-reference-sweep-e1e70271"
-  | "preprod-ogmios-network"
-  | "preprod-ogmios-follow-tip";
+  | "preprod-reference-sweep-e1e70271";
 
 /** A response body: parsed when that reproduces the bytes, raw otherwise. */
 export type RecordedBody =

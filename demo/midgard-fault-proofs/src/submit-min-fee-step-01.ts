@@ -25,13 +25,15 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { MinFeeContracts } from "./min-fee-contracts.js";
 import {
-  minFeeStepLabel,
-  minFeeSubmitError,
-  requireMinFeeReferenceScript,
-  requireMinFeeThreadUtxo,
-} from "./min-fee-submit-common.js";
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "./linear-fault-family.js";
+import {
+  MIN_FEE_CATEGORY_LABEL,
+  type MinFeeContracts,
+} from "./min-fee-contracts.js";
+import { minFeeStepLabel, minFeeSubmitError } from "./min-fee-submit-common.js";
 import { prepareNativeTxInclusionCarriage } from "./native-inclusion-carriage.js";
 import { type PublishedProofChunk } from "./proof-chunk-carriage.js";
 import {
@@ -96,7 +98,8 @@ export const buildMinFeeStep01 = async ({
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<MinFeeStep01Build> => {
-  const { threadUtxo, threadToken } = await requireMinFeeThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MIN_FEE_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -157,7 +160,8 @@ export const buildMinFeeStep01 = async ({
     datum: step02Datum,
     unit: threadToken.unit,
   });
-  const stepReference = requireMinFeeReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: MIN_FEE_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

@@ -7,6 +7,11 @@ import {
 import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  exactArtifactRecord,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const INVALID_SIGNATURE_ARTIFACT =
   "midgard-production-invalid-signature-artifact-v1" as const;
@@ -42,15 +47,7 @@ export type AdmittedArtifact = Readonly<{
   fieldPlan: FaultProofFieldOpeningPlan;
 }>;
 
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
 const HEX_64 = /^[0-9a-f]{128}$/u;
-
-export const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const record = (
   value: unknown,
@@ -68,55 +65,24 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-export const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-export const hex = (value: unknown, pattern: RegExp, label: string): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
-export const safeNatural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a non-negative safe integer`);
-  }
-  return value as number;
-};
-
 export const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     ["addr_tx_wits_hash", "script_tx_wits_hash", "redeemer_tx_wits_hash"],
     "invalid-signature witness set",
   );
   return Object.freeze({
-    addr_tx_wits_hash: hex(
+    addr_tx_wits_hash: canonicalHex(
       parsed.addr_tx_wits_hash,
       HEX_32,
       "address-witness hash",
     ),
-    script_tx_wits_hash: hex(
+    script_tx_wits_hash: canonicalHex(
       parsed.script_tx_wits_hash,
       HEX_32,
       "script-witness hash",
     ),
-    redeemer_tx_wits_hash: hex(
+    redeemer_tx_wits_hash: canonicalHex(
       parsed.redeemer_tx_wits_hash,
       HEX_32,
       "redeemer-witness hash",
@@ -132,18 +98,18 @@ export const parseAddressWitnesses = (
   }
   return Object.freeze(
     value.map((item, index) => {
-      const parsed = exact(
+      const parsed = exactArtifactRecord(
         item,
         ["verification_key", "signature"],
         `invalid-signature address witness ${index.toString()}`,
       );
       return Object.freeze({
-        verification_key: hex(
+        verification_key: canonicalHex(
           parsed.verification_key,
           HEX_32,
           `address witness ${index.toString()} verification key`,
         ),
-        signature: hex(
+        signature: canonicalHex(
           parsed.signature,
           HEX_64,
           `address witness ${index.toString()} signature`,
@@ -152,35 +118,6 @@ export const parseAddressWitnesses = (
     }),
   );
 };
-
-export const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
 
 export const witnessSetCbor = (witnessSet: NativeTxWitnessSetCompact): string =>
   encodeMidgardNativeTxWitnessSetCompact({

@@ -40,14 +40,6 @@ export const InputNoIdxStep04ArgsSchema = Data.Object({
   grammar_ref_input_index: Data.Nullable(Data.Integer()),
 });
 
-export type InputNoIdxStep04Args = Data.Static<
-  typeof InputNoIdxStep04ArgsSchema
->;
-
-export const InputNoIdxStep04Args = asDataType<InputNoIdxStep04Args>(
-  InputNoIdxStep04ArgsSchema,
-);
-
 export const InputNoIdxStep04SpendRedeemerSchema = faultProofStepRedeemerSchema(
   InputNoIdxStep04ArgsSchema,
 );
@@ -109,12 +101,6 @@ export const inputNoIdxStep04StateFromEvidence = ({
 // preimage-opening steps of this family re-derive their bounded-collection
 // commitment from these encoders rather than trusting a prepared file, so an
 // off-chain builder and the L1 verifier cannot drift.
-
-/** Canonical spend-inputs field index of a native V1 transaction body. */
-export const INPUT_NO_IDX_SPEND_INPUTS_FIELD_INDEX = 0;
-
-/** Canonical outputs field index of a native V1 transaction body. */
-export const INPUT_NO_IDX_OUTPUTS_FIELD_INDEX = 2;
 
 const definiteBytes = (bytes: Buffer): Buffer => {
   const length = bytes.length;

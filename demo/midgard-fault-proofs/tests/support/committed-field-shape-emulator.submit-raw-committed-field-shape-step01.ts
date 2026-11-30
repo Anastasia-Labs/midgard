@@ -25,7 +25,8 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { requireCommittedFieldShapeThreadUtxo } from "../../src/committed-field-shape/submit-common.js";
+import { COMMITTED_FIELD_SHAPE_CATEGORY_LABEL } from "../../src/committed-field-shape/contracts.js";
+import { requireLinearFaultThreadUtxo } from "../../src/linear-fault-family.js";
 import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
@@ -122,14 +123,14 @@ export const submitRawCommittedFieldShapeStep01 = async ({
   readonly signer?: ResolvedProverSigner;
   readonly lucid?: LucidEvolution;
 }): Promise<{ readonly txHash: string; readonly nextThreadOutRef: string }> => {
-  const { threadUtxo, threadToken } =
-    await requireCommittedFieldShapeThreadUtxo({
-      lucid,
-      contracts: harness.committedFieldShape,
-      categoryId: harness.category.categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+    lucid,
+    contracts: harness.committedFieldShape,
+    categoryId: harness.category.categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   if (threadUtxo.datum == null) {
     throw new Error("raw committed-field-shape step-01 thread has no datum");
   }

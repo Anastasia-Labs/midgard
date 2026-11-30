@@ -1,3 +1,4 @@
+import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKOperators from "@al-ft/midgard-sdk/operators";
 import {
@@ -15,8 +16,6 @@ import {
   UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-
-import { compareOutRefs } from "../tx-context.js";
 
 export const REGISTERED_ACTIVATION_DELAY_MS = SDK.REGISTRATION_DURATION_MS;
 

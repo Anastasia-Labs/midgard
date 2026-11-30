@@ -8,6 +8,8 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 
+import { sleep } from "midgard-node/sleep";
+
 import { onlyAwaitingActivation } from "../full-stack/readiness.js";
 import { type DeployContext, nodeCli } from "./deploy.js";
 import { codeStamp, runtimeDistTargets } from "./dist-freshness.js";
@@ -15,7 +17,7 @@ import { readJsonIfPresent, writeDurableFile } from "./durable.js";
 import { lastJsonValue, requireSuccess } from "./exec.js";
 import type { Journal } from "./journal.js";
 import type { Layout } from "./layout.js";
-import { lockOwner } from "./lock.js";
+import { alive, lockOwner } from "./lock.js";
 import type { HubOracleOneShot } from "./node-env.js";
 import {
   hasReadinessProbe,
@@ -27,18 +29,6 @@ import { DEFAULT_POLICY, probe, type ServiceSpec } from "./supervisor.js";
 
 // Each service gets its own stop grace; they stop in parallel.
 export const SUPERVISOR_STOP_MS = DEFAULT_POLICY.stopGraceMs + 30_000;
-
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /** The hub-oracle nonce the run state records, once it is complete. */
 export const recordedOneShot = (

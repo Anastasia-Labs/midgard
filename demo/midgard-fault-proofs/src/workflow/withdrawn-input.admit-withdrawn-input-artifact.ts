@@ -1,7 +1,6 @@
 import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
 import {
   commitCountedRootProgram,
-  type Proof,
   ROOT_DOMAINS,
   WithdrawalSourceMembershipProof,
   type WithdrawalSourceMembershipProof as WithdrawalSourceMembershipProofV1,
@@ -20,6 +19,7 @@ import {
   type FaultProofFieldOpeningPlan,
   planFaultProofFieldOpening,
 } from "../field-opening.plan-fault-proof-field-opening.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import { type WorkflowJsonObject } from "./identity.js";
 import {
@@ -60,33 +60,6 @@ type AdmittedWithdrawnInputArtifact = Readonly<{
   withdrawalMembership: WithdrawalSourceMembershipProofV1;
   spendPlan: FaultProofFieldOpeningPlan;
 }>;
-
-const proofSteps = (proof: Proof) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
 
 const verifyWithdrawalMembership = async (
   membership: WithdrawalSourceMembershipProofV1,

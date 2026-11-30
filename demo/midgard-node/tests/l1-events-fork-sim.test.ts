@@ -8,13 +8,13 @@
 import {
   type FactStore,
   openPostgresFactStore,
-  openSqliteFactStore,
 } from "@al-ft/midgard-l1-follower";
 import {
   forkCorpus,
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
 import fc from "fast-check";
@@ -34,11 +34,6 @@ const databases = testDatabases();
 afterAll(async () => {
   await databases.dropAll();
 });
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const openPostgres: ForkRunOptions["open"] = async (
   optionsFor,
@@ -72,7 +67,6 @@ const expectEveryCase = (stats: EventSimStats): void => {
     "readmissions",
     "retiredKeyRefusals",
     "sameKeyOtherKind",
-    "notYetDue",
     "prunedRetirements",
     "refusedAfterPrune",
     "admittedAfterPrune",

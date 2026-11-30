@@ -13,9 +13,9 @@ import {
   retentionFixture,
 } from "./helpers/committee-retirement.js";
 import {
+  emulatorCommitteeConfig,
   emulatorFollower,
   emulatorWallet,
-  noChainIndexCommitteeConfig,
   transactionId,
 } from "./helpers/emulator-follower.js";
 import { postgresTestDatabases } from "./helpers/postgres-database.js";
@@ -61,7 +61,7 @@ const fixture = async (
   options: Readonly<{ pins: boolean }> = { pins: true },
 ) => {
   const wallet = await emulatorWallet();
-  const config = await noChainIndexCommitteeConfig(wallet.account.seedPhrase);
+  const config = await emulatorCommitteeConfig(wallet.account.seedPhrase);
   const follower = await emulatorFollower(config, K);
   closers.push(follower.close);
   const db = await databases.create();

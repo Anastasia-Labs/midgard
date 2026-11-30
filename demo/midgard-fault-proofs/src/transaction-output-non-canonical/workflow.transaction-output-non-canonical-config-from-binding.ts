@@ -4,7 +4,6 @@ import {
   type OutputReference,
   type RootMembershipProof,
 } from "@al-ft/midgard-sdk/core";
-import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import { resolveFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
@@ -13,21 +12,11 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import {
-  assertManifestBoundWorkflowSigner,
-  bindFraudProofWorkflowDeployment,
-  requireManifestBoundReferenceScriptUtxo,
-} from "../workflow/deployment-manifest-binding.js";
+import { requireManifestBoundReferenceScriptUtxo } from "../workflow/deployment-manifest-binding.js";
 import {
   TRANSACTION_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES,
   type TransactionOutputNonCanonicalContracts,
 } from "./contracts.js";
-import {
-  TransactionOutputStep02DatumSchema,
-  TransactionOutputStep03DatumDatumSchema,
-  TransactionOutputStep03DatumSchema,
-  TransactionOutputStep04DatumSchema,
-} from "./schemas.js";
 
 export const TRANSACTION_OUTPUT_NON_CANONICAL_WORKFLOW =
   "midgard-transaction-output-non-canonical-production-workflow-v1" as const;
@@ -158,41 +147,6 @@ export const bindTransactionOutputNonCanonicalReferenceScripts = ({
         utxo: referenceScripts.witnesses.phasMembershipWithdraw,
       }),
     }),
-  });
-};
-
-export const loadManifestBoundTransactionOutputNonCanonicalConfig = async (
-  input: LoadManifestBoundTransactionOutputNonCanonicalConfig,
-): Promise<ManifestBoundTransactionOutputNonCanonicalConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "transactionOutputNonCanonical",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas: [
-      FraudProofComputationThreadStepDatum,
-      TransactionOutputStep02DatumSchema,
-      TransactionOutputStep03DatumSchema,
-      TransactionOutputStep03DatumDatumSchema,
-      TransactionOutputStep04DatumSchema,
-    ],
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-  const referenceScripts = bindTransactionOutputNonCanonicalReferenceScripts({
-    binding,
-    referenceScripts: input.referenceScripts,
-  });
-  return transactionOutputNonCanonicalConfigFromBinding({
-    ...input,
-    binding,
-    referenceScripts,
   });
 };
 

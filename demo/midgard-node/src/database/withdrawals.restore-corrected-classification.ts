@@ -12,73 +12,10 @@ import { decodeWithdrawalLedgerOutRef } from "./withdrawal-ledger-outref.decode.
 import {
   Columns,
   type Entry,
-  type SettlementInfoAssignment,
   Status,
   tableName,
   Validity,
 } from "./withdrawals.insert-entries.js";
-
-/** Only a validated, locked correction journal may supply these snapshots.
- * Each withdrawal must be unassigned and reopened from one of `reopenedFrom`
- * (by default `headerHash` itself): a replaced block that won its state-queue
- * slot takes back withdrawals a later replacement of it re-included and then
- * reopened again. */
-export const restoreCorrectedClassification = (
-  assignments: readonly Omit<
-    SettlementInfoAssignment,
-    "expectedClassificationRevision"
-  >[],
-  headerHash: Buffer,
-  reopenedFrom: readonly Buffer[] = [headerHash],
-): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql.withTransaction(
-      Effect.forEach(
-        [...assignments].sort((a, b) => Buffer.compare(a.eventId, b.eventId)),
-        (assignment) =>
-          Effect.gen(function* () {
-            const [current] =
-              yield* sql<Entry>`SELECT * FROM ${sql(tableName)} WHERE ${sql(Columns.ID)} = ${assignment.eventId} FOR UPDATE`;
-            if (
-              !current ||
-              current[Columns.PROJECTED_HEADER_HASH] !== null ||
-              !reopenedFrom.some(
-                (header) =>
-                  current[Columns.REOPENED_FROM_HEADER_HASH]?.equals(header) ===
-                  true,
-              )
-            ) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: tableName,
-                  message:
-                    "Cannot restore corrected withdrawal after conflicting header assignment or correction",
-                  cause: assignment.eventId.toString("hex"),
-                }),
-              );
-            }
-            yield* sql`UPDATE ${sql(tableName)} SET
-        ${sql(Columns.SETTLEMENT_EVENT_INFO)} = ${assignment.settlementEventInfo},
-        ${sql(Columns.VALIDITY)} = ${assignment.validity},
-        ${sql(Columns.VALIDITY_DETAIL)} = CAST(${JSON.stringify(assignment.validityDetail ?? {})} AS TEXT)::JSONB,
-        ${sql(Columns.STATUS)} = ${Status.Projected},
-        ${sql(Columns.PROJECTED_HEADER_HASH)} = ${headerHash},
-        ${sql(Columns.REOPENED_FROM_HEADER_HASH)} = NULL,
-        ${sql(Columns.CLASSIFICATION_REVISION)} = ${sql(Columns.CLASSIFICATION_REVISION)} + 1,
-        updated_at = NOW()
-        WHERE ${sql(Columns.ID)} = ${assignment.eventId}`;
-          }),
-        { discard: true },
-      ),
-    );
-  }).pipe(
-    withFollowerWrite,
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to restore corrected withdrawal classification",
-    ),
-  );
 
 export const markFinalizedByEventIds = (
   ids: readonly Buffer[],

@@ -1,19 +1,15 @@
 import type { Script } from "@lucid-evolution/lucid";
 
-export const WITHDRAWN_INPUT_CATEGORY_LABEL = "withdrawn-input";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 
-export type WithdrawnInputStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
+export const WITHDRAWN_INPUT_CATEGORY_LABEL = "withdrawn-input";
 
 /** Explicit pre-registration deployment record. */
 export type WithdrawnInputContracts = {
   readonly steps: readonly [
-    WithdrawnInputStepContract,
-    WithdrawnInputStepContract,
-    WithdrawnInputStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

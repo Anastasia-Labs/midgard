@@ -256,7 +256,6 @@ const makeValidationPool = Effect.gen(function* () {
             expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
             minFeeA: config.MIN_FEE_A,
             minFeeB: config.MIN_FEE_B,
-            strictnessProfile: config.VALIDATION_STRICTNESS_PROFILE,
             consensusProfile: deploymentIdentity.consensusProfile,
           },
         },

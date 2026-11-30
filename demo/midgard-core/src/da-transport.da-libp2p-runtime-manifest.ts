@@ -10,8 +10,6 @@ export const DA_DEPLOYMENT_FINGERPRINT_LENGTH = 28;
 
 export const DA_HEADER_HASH_LENGTH = 28;
 
-export const DA_HASH_LENGTH = 32;
-
 export const DA_GOSSIP_SIGNATURE_LENGTH = 64;
 
 export const DA_ON_CHAIN_WITNESS_LENGTH = 65;

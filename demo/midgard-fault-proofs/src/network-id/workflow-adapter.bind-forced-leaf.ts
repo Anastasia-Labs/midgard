@@ -5,10 +5,8 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 
-import {
-  type ForcedSourcePayload,
-  proofSteps,
-} from "./workflow-adapter.prepared-from-artifact.js";
+import { proofSteps } from "../mpf-proof-steps.js";
+import { type ForcedSourcePayload } from "./workflow-adapter.prepared-from-artifact.js";
 
 /**
  * Replays the counted-root membership the forced door re-derives on chain, so a

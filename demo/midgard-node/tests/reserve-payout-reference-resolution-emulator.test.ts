@@ -29,13 +29,13 @@ import {
   __reservePayoutTest,
   buildConcludePayoutTxProgram,
 } from "../src/transactions/reserve-payout.js";
+import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import { makeSeededScriptAccount } from "./reserve-payout-builders.make-reserve-payout-builder-fixture.js";
 import {
   canonicalDatumCbor,
   EMULATOR_PROTOCOL_PARAMETERS,
   findPureAdaUtxo,
   findUtxoWithUnit,
-  loadRealContracts,
   submitWithWallet,
 } from "./reserve-payout-builders.submit-with-wallet.js";
 
@@ -49,7 +49,7 @@ const FOREIGN_POLICY = "ab".repeat(28);
 const makeFixture = async ({ genuine }: { readonly genuine: boolean }) => {
   const operator = generateEmulatorAccount({ lovelace: 30_000_000_000n });
   const beneficiary = generateEmulatorAccount({ lovelace: 2_000_000n });
-  const contracts = await loadRealContracts({
+  const contracts = await loadRealMidgardContractsForTest({
     txHash: "00".repeat(32),
     outputIndex: 0,
   });

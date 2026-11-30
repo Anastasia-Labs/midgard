@@ -53,7 +53,7 @@ export const replaySource = (
     userEvents: {
       hubOraclePolicyId: D.hubOracleMint,
       blueprintHash: "00".repeat(32),
-      eventAuthority: async () => {
+      event: async () => {
         throw new Error("checkpoint read does not read events");
       },
       headerFence: async () => {

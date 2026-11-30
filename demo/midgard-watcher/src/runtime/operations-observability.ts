@@ -1,7 +1,3 @@
-import "./operations-observability.watcher-operations-metrics.js";
-import "./operations-observability.percentile.js";
-import "./operations-observability.sink.js";
-import "./operations-observability.create-watcher-operations-observability.js";
 export {
   createWatcherOperationsObservability,
   createWatcherOperationsView,

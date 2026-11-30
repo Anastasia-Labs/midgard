@@ -134,30 +134,19 @@ describe("production process authority separation", () => {
     );
   });
 
-  it("rejects the deleted Midgard node lease coordination keys as unknown fields", () => {
+  it("rejects an unknown fault-proof infrastructure field", () => {
     const base = productionConfig();
-    for (const deleted of [
-      { midgardNodeUrl: "http://127.0.0.1:3000" },
-      {
-        midgardNodeAdminKeySource: {
-          kind: "environment",
-          variable: "MIDGARD_NODE_ADMIN_KEY",
+    expect(() =>
+      parseWatcherProcessConfig({
+        ...base,
+        faultProofInfrastructure: {
+          ...base.faultProofInfrastructure,
+          unexpected: true,
         },
-      },
-      { stateQueueLeaseTtlMs: 30_000 },
-    ]) {
-      expect(() =>
-        parseWatcherProcessConfig({
-          ...base,
-          faultProofInfrastructure: {
-            ...base.faultProofInfrastructure,
-            ...deleted,
-          },
-        }),
-      ).toThrow(
-        "watcher fault-proof infrastructure has unknown or missing fields",
-      );
-    }
+      }),
+    ).toThrow(
+      "watcher fault-proof infrastructure has unknown or missing fields",
+    );
   });
 
   it("parses the shipped watcher-process.example.json template", async () => {
@@ -172,22 +161,6 @@ describe("production process authority separation", () => {
       "deploymentInfoPath",
       "manifestPath",
     ]);
-  });
-
-  it("refuses the deleted trusted-head authority keys as unknown fields", () => {
-    const base = productionConfig();
-    for (const deleted of [
-      { trustedHeadAuthorityEndpoint: "http://127.0.0.1:43123" },
-      {
-        httpBearerSecretSource: {
-          kind: "environment",
-          variable: "MIDGARD_WATCHER_TRUSTED_HEAD_BEARER",
-        },
-      },
-    ])
-      expect(() => parseWatcherProcessConfig({ ...base, ...deleted })).toThrow(
-        "unknown or missing fields",
-      );
   });
 
   it("requires a durable availability journal, positive capital, and a distinct challenger key", () => {

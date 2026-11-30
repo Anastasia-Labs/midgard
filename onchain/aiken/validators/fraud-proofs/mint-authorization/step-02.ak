@@ -32,7 +32,6 @@ use midgard/fraud_proofs/mint_authorization/step_02.{
 }
 use midgard/fraud_proofs/mint_authorization/step_03
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
-use midgard/fraud_proofs/native_script_decoding/engine as decoding_engine
 use midgard/fraud_proofs/native_script_decoding/thread_fixture_v1 as tf
 use midgard/fraud_proofs/native_tx/preimages
 use midgard/fraud_proofs/native_tx/types as native_types

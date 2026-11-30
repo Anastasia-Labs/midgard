@@ -1,5 +1,3 @@
-import "./validation-fixtures.make-min-ada-funded-exact-size-output-item.js";
-import "./validation-fixtures.make-native-tx.js";
 export {
   canonicalDatumOfExactLength,
   EMPTY_CBOR_LIST,

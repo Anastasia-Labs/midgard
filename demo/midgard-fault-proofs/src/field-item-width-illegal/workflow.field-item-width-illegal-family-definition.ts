@@ -13,8 +13,6 @@ import {
   cursorFamilyActionInput,
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
-import { assertManifestBoundWorkflowSigner } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import { bindFraudProofWorkflowDeployment } from "../workflow/deployment-manifest-binding.js";
 import { CORE_WITNESS_ROLES } from "../workflow/family-definition.family-adapter-arm.js";
 import {
   cursorStepContractNames,
@@ -27,41 +25,13 @@ import {
   FieldItemWidthStep02DatumSchema,
   FieldItemWidthStep03DatumSchema,
 } from "./schemas.js";
-import {
-  createFieldItemWidthIllegalBoundConfig,
-  createFieldItemWidthIllegalRawL1StageResolver,
-  type LoadManifestBoundFieldItemWidthIllegalConfig,
-  type ManifestBoundFieldItemWidthIllegalConfig,
-} from "./workflow.create-field-item-width-illegal-raw-l1-stage-resolver.js";
+import { createFieldItemWidthIllegalRawL1StageResolver } from "./workflow.create-field-item-width-illegal-raw-l1-stage-resolver.js";
 import { createManifestBoundFieldItemWidthIllegalSubmission } from "./workflow.create-manifest-bound-field-item-width-illegal-submission.js";
 import {
   type FieldItemWidthIllegalAssemblyRuntime,
   fieldItemWidthStageFromL1,
 } from "./workflow.derive-field-item-width-illegal-authenticated-source.js";
 import { FIELD_ITEM_WIDTH_ILLEGAL_CURSOR_SPEC } from "./workflow-spec.js";
-
-export const loadManifestBoundFieldItemWidthIllegalConfig = async (
-  input: LoadManifestBoundFieldItemWidthIllegalConfig,
-): Promise<ManifestBoundFieldItemWidthIllegalConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "fieldItemWidthIllegal",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas:
-      FIELD_ITEM_WIDTH_ILLEGAL_FAMILY_DEFINITION.stepDatumSchemas,
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-
-  return createFieldItemWidthIllegalBoundConfig(input, binding);
-};
 
 export const FIELD_ITEM_WIDTH_ILLEGAL_FAMILY_DEFINITION = defineFamily<
   "fieldItemWidthIllegal",

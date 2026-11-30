@@ -53,7 +53,6 @@ import {
   sameStoredPayload,
   type StoredPayloadResolution,
   validateChunkManifest,
-  validateLimits,
 } from "./payload-protocols.validate-limits.js";
 
 export class DaLibp2pPayloadProtocolHandlers<
@@ -92,7 +91,6 @@ export class DaLibp2pPayloadProtocolHandlers<
     };
     this.now = options.now ?? (() => new Date());
     this.log = options.log ?? ((message) => console.warn(message));
-    validateLimits(this.limits);
   }
 
   async handleCapabilities(requestCbor: Uint8Array): Promise<Buffer> {

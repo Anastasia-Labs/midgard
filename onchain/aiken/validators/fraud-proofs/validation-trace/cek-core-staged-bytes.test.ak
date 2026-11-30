@@ -7,7 +7,7 @@
 
 use aiken/builtin
 use aiken/collection/list
-use cardano/transaction.{Input, Transaction}
+use cardano/transaction.{Input}
 use fraud_proofs/validation_trace/cek_core_builtin_budget as budget
 use fraud_proofs/validation_trace/cek_core_semantic_data_misc as data_misc
 use fraud_proofs/validation_trace/cek_core_staged_bytes as staged_bytes

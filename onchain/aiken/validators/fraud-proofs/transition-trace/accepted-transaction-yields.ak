@@ -14,7 +14,7 @@ use midgard/fraud_proofs/field_opening_v1 as opening
 use midgard/fraud_proofs/native_tx/components
 use midgard/fraud_proofs/native_tx/types.{MidgardTxInput}
 use midgard/fraud_proofs/transition_trace/final_yield.{
-  WalkStep, dispatched, one_step_witness,
+  WalkStep, one_step_witness,
 }
 use midgard/fraud_proofs/transition_trace/final_yield as delegation
 use midgard/fraud_proofs/transition_trace/output_pipeline as pipeline

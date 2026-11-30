@@ -349,7 +349,7 @@ describe("double-withdraw emulator lifecycle", () => {
         referenceScriptUtxo: refs[1],
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
-    ).rejects.toThrow(/not the signing wallet/u);
+    ).rejects.toThrow(/does not name the signer/u);
     const threadUtxo = await fetchUtxoByOutRef({
       lucid: harness.proverLucid,
       outRef: parseOutRef(step01.nextThreadOutRef, "thread"),

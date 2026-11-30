@@ -7,9 +7,8 @@ import {
   deriveMidgardForcedTxFaultEvidenceMaterial,
   encodeMidgardForcedTxCanonical,
 } from "@al-ft/midgard-core/codec/forced";
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
+import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -32,6 +31,7 @@ import {
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
   outRefCbor,
+  reencodeFixturePayload,
 } from "./helpers/canonical-block-evidence-fixture.js";
 
 const forcedBytes = () => {
@@ -171,9 +171,7 @@ const admittedForcedSubjects = async (
   };
   const block = await canonicalBlockEvidenceFromVerifiedPayload({
     observation: authenticatedHeaderObservation({ header, headerHash }),
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
     daProvenance: {
       trustClass: "public_or_permissionless_da",
       sourceId: "fiwi-prerequisite-regression",

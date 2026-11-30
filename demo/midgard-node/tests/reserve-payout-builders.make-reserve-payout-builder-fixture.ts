@@ -20,6 +20,7 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { __reservePayoutTest } from "../src/transactions/reserve-payout.js";
+import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   findRedeemerDataCbor,
   getRedeemerPointersInContextOrder,
@@ -31,7 +32,6 @@ import {
   findPureAdaUtxo,
   findReferenceScriptUtxo,
   findUtxoWithUnit,
-  loadRealContracts,
   mintPointer,
   requireEventOutputIndex,
   requireTxInputIndex,
@@ -143,7 +143,7 @@ export const makeReservePayoutBuilderFixture = async ({
   const beneficiary = generateEmulatorAccount({
     lovelace: 2_000_000n,
   });
-  const contracts = await loadRealContracts({
+  const contracts = await loadRealMidgardContractsForTest({
     txHash: "00".repeat(32),
     outputIndex: 0,
   });

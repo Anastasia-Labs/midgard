@@ -7,12 +7,13 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { stepWalletFunding } from "../../src/funding/plain-funding-output.js";
-import { buildMintAuthorizationStep02Evidence } from "../../src/mint-authorization/evidence.js";
 import {
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
-} from "../../src/mint-authorization/submit-common.js";
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
+import { MINT_AUTHORIZATION_CATEGORY_LABEL } from "../../src/mint-authorization/contracts.js";
+import { buildMintAuthorizationStep02Evidence } from "../../src/mint-authorization/evidence.js";
 import { computationThreadOutputPredicate } from "../../src/tx-layout.js";
 import {
   type MintAuthorizationHarness,
@@ -42,14 +43,16 @@ export const submitRawMintAuthorizationStep02TamperedMint = async ({
   const lucid = harness.proverLucid;
   const signer = harness.proverSigner;
   const contracts = harness.family;
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId: harness.category.categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const anchorState = requireMintAuthorizationStepState({
+  const anchorState = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: SDKFraudProof.MintAuthorizationStep02Datum,
@@ -66,7 +69,8 @@ export const submitRawMintAuthorizationStep02TamperedMint = async ({
   });
   const referenceInputs = [
     tamperedUtxo,
-    requireMintAuthorizationReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: MINT_AUTHORIZATION_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[1].spendingScriptHash,
       stepIndex: 1,

@@ -7,18 +7,11 @@ import type { DoubleWithdrawContracts } from "../double-withdraw/contracts.js";
 import { DOUBLE_WITHDRAW_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import {
   type AssemblyContext,
-  type BoundDoubleWithdrawTransactionsConfig,
   createBoundTransactionPort,
-  type DoubleWithdrawBuilderSet,
-  type ManifestBoundDoubleWithdrawWorkflow,
-  type ManifestBoundDoubleWithdrawWorkflowConfig,
   productionBuilders,
   WITNESS_ROLES,
 } from "./double-withdraw.create-bound-transaction-port.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
-import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 
 const contracts = (context: AssemblyContext): DoubleWithdrawContracts => {
   const { binding } = context;
@@ -78,20 +71,3 @@ export const DOUBLE_WITHDRAW_FAMILY_DEFINITION = defineLinearFamily({
       }),
   },
 });
-
-export const createManifestBoundDoubleWithdrawWorkflow = (
-  config: ManifestBoundDoubleWithdrawWorkflowConfig,
-): Promise<ManifestBoundDoubleWithdrawWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    DOUBLE_WITHDRAW_FAMILY_DEFINITION,
-    config,
-  );
-
-export const runOrResumeManifestBoundDoubleWithdrawWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;
-
-export const unsafeCreateDoubleWithdrawTransactionPortForTest = (input: {
-  readonly config: BoundDoubleWithdrawTransactionsConfig;
-  readonly builders: DoubleWithdrawBuilderSet;
-}): LinearFamilyTransactionPort<"doubleWithdraw"> =>
-  createBoundTransactionPort(input);

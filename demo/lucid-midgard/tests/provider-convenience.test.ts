@@ -21,15 +21,11 @@ import {
   ProviderPayloadError,
   type TxStatus,
 } from "../src/index.js";
+import { makeOutRef } from "./finalization.fake-provider.js";
 
 const address =
   "addr_test1wzylc3gg4h37gt69yx057gkn4egefs5t9rsycmryecpsenswtdp58";
 const unit = `${"ab".repeat(28)}${"cd".repeat(2)}`;
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
 
 const protocolInfo: MidgardProtocolInfo = {
   apiVersion: 1,

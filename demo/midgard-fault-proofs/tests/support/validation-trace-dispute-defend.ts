@@ -96,7 +96,7 @@ export const defendAsOperator = async (
   await defendPending(scene, caseUtxo, sceneOperator(scene), [], decoys);
 
 /** The defender's active-operator node, by its unit. */
-export const activeNodeOf = async (
+const activeNodeOf = async (
   scene: Scene,
   defender: Defender,
 ): Promise<UTxO> => {

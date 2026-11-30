@@ -7,6 +7,10 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type LucidEvolution } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
@@ -30,11 +34,8 @@ import {
   admitMintAuthorizationWorkflowArtifact,
   prepareMintAuthorizationWorkflowArtifact,
 } from "./artifact.js";
+import { MINT_AUTHORIZATION_CATEGORY_LABEL } from "./contracts.js";
 import { mintAuthorizationInputProof } from "./replay.js";
-import {
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
-} from "./submit-common.js";
 import { buildMintAuthorizationEvaluate } from "./submit-mint-authorization-evaluate.js";
 import { buildMintAuthorizationStep01 } from "./submit-mint-authorization-step-01.js";
 import { buildMintAuthorizationStep02 } from "./submit-mint-authorization-step-02.submit-mint-authorization-step02.js";
@@ -198,20 +199,20 @@ export const createMintAuthorizationTransactionPort = (
                 });
               }
             } else if (stage === "step_04") {
-              const { threadUtxo } = await requireMintAuthorizationThreadUtxo({
+              const { threadUtxo } = await requireLinearFaultThreadUtxo({
+                family: MINT_AUTHORIZATION_CATEGORY_LABEL,
                 ...common,
                 stepIndex: 3,
                 threadOutRef,
               });
               const state =
-                requireMintAuthorizationStepState<MintAuthorizationStep04State>(
-                  {
-                    threadUtxo,
-                    signer: config.signer,
-                    schema: MintAuthorizationStep04Datum,
-                    stepIndex: 3,
-                  },
-                );
+                requireLinearFaultStepState<MintAuthorizationStep04State>({
+                  family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+                  threadUtxo,
+                  signer: config.signer,
+                  schema: MintAuthorizationStep04Datum,
+                  stepIndex: 3,
+                });
               if (
                 mintAuthorizationStep04ScanField(input) !==
                 Number(state.field_index)

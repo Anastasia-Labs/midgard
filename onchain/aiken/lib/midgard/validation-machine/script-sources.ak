@@ -6,8 +6,7 @@ use midgard/script_proof_v1
 use midgard/script_sources_raw_frame_v1 as raw_frame
 use midgard/validation_machine/machine_types.{
   RedeemerItemStepWitness, RedeemerScanBeginWitness, ScriptSourcesControlV1,
-  SignerSetProofV1, TransactionRedeemerItemBeginWitness,
-  ValidationAuxiliaryWitnessV1, ValidationOneStepEvidenceV1,
+  SignerSetProofV1, ValidationAuxiliaryWitnessV1, ValidationOneStepEvidenceV1,
   ValidationOneStepWitnessV1,
 }
 use midgard/validation_machine/script_sources_early_stages.{
@@ -21,9 +20,9 @@ use midgard/validation_machine/script_sources_late_stages.{
   script_sources_stage_twelve,
 }
 use midgard/validation_machine/script_sources_middle_stages.{
-  script_sources_output_proof_begin, script_sources_output_proof_finalize,
-  script_sources_output_proof_step, script_sources_replay_item,
-  script_sources_stage_five, script_sources_stage_four, script_sources_stage_six,
+  script_sources_output_proof_finalize, script_sources_output_proof_step,
+  script_sources_replay_item, script_sources_stage_five,
+  script_sources_stage_four, script_sources_stage_six,
   script_sources_stage_three,
 }
 use midgard/validation_machine/witness.{

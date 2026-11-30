@@ -1,4 +1,3 @@
-import type { MidgardValidationMachineState } from "@al-ft/midgard-core";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
 import { lucidDataToCborIterative } from "@al-ft/midgard-core/plutus-data-lucid-iterative";
 import { hashMidgardValidationWorkWitness } from "@al-ft/midgard-core/validation-trace";
@@ -22,12 +21,6 @@ import {
   type ValidationOneStepArgument,
   validationSemanticResolverIndex,
 } from "./validation-machine-data.validation-semantic-resolver-index.js";
-
-export const encodeValidationOneStepWitnessCbor = (input: {
-  readonly witness: ValidationMachineWorkWitness;
-  readonly claimedSuccessor: MidgardValidationMachineState;
-}): Buffer =>
-  lucidDataToCborIterative(validationOneStepWitnessData(input) as never);
 
 export const encodeValidationAuxiliaryWitnessCbor = (
   auxiliary: ValidationMachineWorkWitness["auxiliary"],

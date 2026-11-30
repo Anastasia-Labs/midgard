@@ -24,13 +24,6 @@ export const ReceivePurposeLanguageEntryActionSchema = Data.Enum([
   Data.Object({ Observe: Data.Object(indices) }),
   Data.Object({ Contradict: Data.Object(indices) }),
 ]);
-export type ReceivePurposeLanguageEntryAction = Data.Static<
-  typeof ReceivePurposeLanguageEntryActionSchema
->;
-export const ReceivePurposeLanguageEntryAction =
-  asDataType<ReceivePurposeLanguageEntryAction>(
-    ReceivePurposeLanguageEntryActionSchema,
-  );
 
 export const ReceivePurposeLanguageEntryRedeemerSchema =
   faultProofStepRedeemerSchema(ReceivePurposeLanguageEntryActionSchema);

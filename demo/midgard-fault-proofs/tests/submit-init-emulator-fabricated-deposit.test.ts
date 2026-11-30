@@ -56,7 +56,6 @@ import {
   awaitHeaderCommitWindow,
   FAMILY_HISTORY_HEADER_LEAD_MS,
   prepareFamilyHistory,
-  recordFamilyTransaction,
 } from "./support/emulator/family-history.js";
 import { pinStepTranscript } from "./support/step-transcript.js";
 import { expectStateQueueHeaderOrder } from "./support/submit-init-emulator-fixtures.js";
@@ -604,8 +603,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
 
       // ## init
       const initResult = await submitFabricatedFamilyInit({
-        onSigned: (signed) =>
-          recordFamilyTransaction(`deposit-init-${mode}-${scenario}`, signed),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -655,11 +652,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
         inclusion,
       });
       const step01Result = await buildAndSubmit(buildFabricatedDepositStep01, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            `deposit-step-01-${mode}-${scenario}`,
-            signed,
-          ),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -697,11 +689,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
 
       // ## step-02: authenticate the L1 deposit-event witness
       const step02Result = await buildAndSubmit(buildFabricatedDepositStep02, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            `deposit-step-02-${mode}-${scenario}`,
-            signed,
-          ),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -748,11 +735,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
 
       // ## step-03: re-open the authenticated event datum and pin the fault
       const step03Result = await buildAndSubmit(buildFabricatedDepositStep03, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            `deposit-step-03-${mode}-${scenario}`,
-            signed,
-          ),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -788,11 +770,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
 
       // ## step-04: adjudicate and mint the permanent fraud-proof token
       const step04Result = await buildAndSubmit(buildFabricatedDepositStep04, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            `deposit-step-04-${mode}-${scenario}`,
-            signed,
-          ),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -846,11 +823,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       });
       const removeNow = BigInt(harness.emulator.now());
       const removal = await submitRemoveFraudulentBlock({
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(
-            `deposit-removal-${mode}-${scenario}`,
-            signed,
-          ),
         lucid: proverLucid,
         blueprint: realBlueprint,
         deploymentInfo,
@@ -940,8 +912,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       );
 
       const initResult = await submitFabricatedFamilyInit({
-        onSigned: (signed) =>
-          recordFamilyTransaction(`deposit-honest-init-${mode}`, signed),
         lucid: proverLucid,
         realBlueprint,
         contracts,
@@ -991,8 +961,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       });
       await expect(
         buildAndSubmit(buildFabricatedDepositStep01, {
-          beforeSubmit: async ({ signed }) =>
-            recordFamilyTransaction(`deposit-refused-step-01-${mode}`, signed),
           now: () => harness.emulator.now(),
           lucid: proverLucid,
           contracts: fabricatedDeposit,
@@ -1030,8 +998,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
       // next refusal must come from stage03's applied script, not its off-chain
       // content-matches preflight and not a fabricated thread or commitment.
       const first = await buildAndSubmit(buildFabricatedDepositStep01, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(`deposit-honest-step-01-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,
@@ -1049,8 +1015,6 @@ describe("fabricated-deposit fault-proof emulator lifecycle", () => {
         awaitConfirmation: true,
       });
       const second = await buildAndSubmit(buildFabricatedDepositStep02, {
-        beforeSubmit: async ({ signed }) =>
-          recordFamilyTransaction(`deposit-honest-step-02-${mode}`, signed),
         now: () => harness.emulator.now(),
         lucid: proverLucid,
         contracts: fabricatedDeposit,

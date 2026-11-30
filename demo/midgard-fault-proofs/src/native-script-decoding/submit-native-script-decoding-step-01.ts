@@ -16,20 +16,5 @@
  *   needs no reference inputs at all.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../proof-chunk-carriage.js";
-import "../runtime.js";
-import "../step-support.js";
-import "../tx-layout.js";
-import "../witness-reference-scripts.js";
-import "../workflow/transaction-boundary.js";
-import "./submit-common.js";
-import "./submit-native-script-decoding-step-01.source-step-script.js";
-import "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-bind-normal.js";
-import "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-record-forced.js";
-export { type SubmitNativeScriptDecodingStep01Result } from "./submit-native-script-decoding-step-01.source-step-script.js";
 export { buildNativeScriptDecodingStep01BindNormal } from "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-bind-normal.js";
 export { buildNativeScriptDecodingStep01RecordForced } from "./submit-native-script-decoding-step-01.submit-native-script-decoding-step01-record-forced.js";

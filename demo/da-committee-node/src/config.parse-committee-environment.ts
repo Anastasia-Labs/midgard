@@ -55,13 +55,9 @@ export type CommitteeEnvironmentConfig = Pick<
   | "l1LeaderFailoverMs"
   | "localState"
   | "peerRequestTimeoutMs"
-  | "peerReplayWindowMs"
-  | "peerMaxBodyBytes"
   | "peerRetryInitialDelayMs"
   | "peerRetryMaxDelayMs"
   | "peerRetryMaxAttempts"
-  | "peerRateLimitWindowMs"
-  | "peerRateLimitMaxRequests"
   | "apiHost"
   | "apiPort"
   | "pollIntervalMs"
@@ -181,14 +177,6 @@ export const parseCommitteeEnvironment = (
       env.DA_PEER_REQUEST_TIMEOUT_MS ?? "5000",
       "DA_PEER_REQUEST_TIMEOUT_MS",
     ),
-    peerReplayWindowMs: positiveInt(
-      env.DA_PEER_REPLAY_WINDOW_MS ?? "300000",
-      "DA_PEER_REPLAY_WINDOW_MS",
-    ),
-    peerMaxBodyBytes: positiveInt(
-      env.DA_PEER_MAX_BODY_BYTES ?? "1048576",
-      "DA_PEER_MAX_BODY_BYTES",
-    ),
     peerRetryInitialDelayMs: positiveInt(
       env.DA_PEER_RETRY_INITIAL_DELAY_MS ?? "1000",
       "DA_PEER_RETRY_INITIAL_DELAY_MS",
@@ -200,14 +188,6 @@ export const parseCommitteeEnvironment = (
     peerRetryMaxAttempts: positiveInt(
       env.DA_PEER_RETRY_MAX_ATTEMPTS ?? "12",
       "DA_PEER_RETRY_MAX_ATTEMPTS",
-    ),
-    peerRateLimitWindowMs: positiveInt(
-      env.DA_PEER_RATE_LIMIT_WINDOW_MS ?? "60000",
-      "DA_PEER_RATE_LIMIT_WINDOW_MS",
-    ),
-    peerRateLimitMaxRequests: positiveInt(
-      env.DA_PEER_RATE_LIMIT_MAX_REQUESTS ?? "120",
-      "DA_PEER_RATE_LIMIT_MAX_REQUESTS",
     ),
     apiHost: env.DA_COMMITTEE_API_HOST ?? "127.0.0.1",
     apiPort: positiveInt(

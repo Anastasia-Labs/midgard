@@ -6,23 +6,16 @@ import { Effect } from "effect";
 import {
   hashHexWithBlake2b,
   type HashingError,
-  type MerkleRoot,
   OutputReference,
 } from "../common.js";
 import { DepositInfo } from "../ledger-state.js";
 import { CompletedFraudWitnessSchema } from "../state-queue.js";
 import { DepositDatum } from "../user-events/deposit.js";
 import {
-  type ChallengedHeaderHash,
-  type CommittedDepositSourceProof,
   FabricatedDepositEvidenceVerdict,
   FabricatedDepositFault,
-  FabricatedDepositStep01DatumSchema,
-  FabricatedDepositStep02DatumSchema,
   FabricatedDepositStep02State,
-  FabricatedDepositStep03DatumSchema,
   FabricatedDepositStep03State,
-  FabricatedDepositStep04DatumSchema,
   FabricatedDepositStep04State,
 } from "./fabricated-deposit.fabricated-deposit-fault-schema.js";
 import { faultProofStepRedeemerSchema } from "./native.js";
@@ -37,13 +30,6 @@ export const FabricatedDepositStep04ArgsSchema = Data.Object({
   completed_fraud_witness: CompletedFraudWitnessSchema,
 });
 
-export type FabricatedDepositStep04Args = Data.Static<
-  typeof FabricatedDepositStep04ArgsSchema
->;
-
-export const FabricatedDepositStep04Args =
-  asDataType<FabricatedDepositStep04Args>(FabricatedDepositStep04ArgsSchema);
-
 export const FabricatedDepositStep04SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep04ArgsSchema);
 
@@ -55,37 +41,6 @@ export const FabricatedDepositStep04SpendRedeemer =
   asDataType<FabricatedDepositStep04SpendRedeemer>(
     FabricatedDepositStep04SpendRedeemerSchema,
   );
-
-// ## Step resolver
-
-export const FABRICATED_DEPOSIT_STEP_NAMES = [
-  "step_01",
-  "step_02",
-  "step_03",
-  "step_04",
-] as const;
-
-export type FabricatedDepositStepName =
-  (typeof FABRICATED_DEPOSIT_STEP_NAMES)[number];
-
-/**
- * Explicit, exhaustive step-datum resolver. There is no fallback branch: adding
- * a step without adding its schema fails to compile.
- */
-export const fabricatedDepositStepDatumSchema = (
-  step: FabricatedDepositStepName,
-) => {
-  switch (step) {
-    case "step_01":
-      return FabricatedDepositStep01DatumSchema;
-    case "step_02":
-      return FabricatedDepositStep02DatumSchema;
-    case "step_03":
-      return FabricatedDepositStep03DatumSchema;
-    case "step_04":
-      return FabricatedDepositStep04DatumSchema;
-  }
-};
 
 // ## Commitments
 
@@ -140,39 +95,6 @@ export const committedDepositValueBytes = (info: DepositInfo): string =>
   aikenSerialisedPlutusDataCborPreservingMapOrder(Data.to(info, DepositInfo));
 
 // ## Handoffs
-
-/**
- * The step-01 → step-02 handoff, derived from the authenticated header facts and
- * the committed leaf the membership witness opens. Twin of the step-01
- * validator's `expected_output_state`.
- */
-export const fabricatedDepositStep02State = ({
-  stateQueuePolicy,
-  challengedHeaderHash,
-  headerStartTime,
-  headerEndTime,
-  headerBlockTime,
-  committedDeposit,
-}: {
-  readonly stateQueuePolicy: string;
-  readonly challengedHeaderHash: ChallengedHeaderHash;
-  readonly headerStartTime: bigint;
-  readonly headerEndTime: bigint;
-  readonly headerBlockTime: bigint;
-  readonly committedDeposit: CommittedDepositSourceProof;
-}): Effect.Effect<FabricatedDepositStep02State, HashingError> =>
-  Effect.map(
-    depositInfoCommitment(committedDeposit.value),
-    (committed_deposit_info_hash) => ({
-      state_queue_policy: stateQueuePolicy,
-      challenged_header_hash: challengedHeaderHash,
-      header_start_time: headerStartTime,
-      header_end_time: headerEndTime,
-      header_block_time: headerBlockTime,
-      committed_deposit_id: committedDeposit.key,
-      committed_deposit_info_hash,
-    }),
-  );
 
 /** The step-02 → step-03 handoff: the same facts plus the authenticated verdict. */
 export const fabricatedDepositStep03State = (
@@ -231,14 +153,4 @@ export const isFabricatedDepositFault = (
     state.header_start_time < event_inclusion_time &&
     event_inclusion_time <= state.header_end_time
   );
-};
-
-/**
- * The counted `deposits_root` a header must carry for a raw deposits MPF root
- * and cardinality. Re-exported through the family so a builder never re-derives
- * the counted-root tag itself.
- */
-export type FabricatedDepositCountedRootInput = {
-  readonly phasRoot: MerkleRoot;
-  readonly count: bigint;
 };

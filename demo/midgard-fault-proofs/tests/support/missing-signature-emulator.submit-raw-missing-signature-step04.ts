@@ -12,11 +12,12 @@ import { Effect } from "effect";
 
 import { faultProofFieldOpening } from "../../src/field-opening.publish-fault-proof-field-carriage.js";
 import { stepWalletFunding } from "../../src/funding/plain-funding-output.js";
-import { planMissingSignatureAddressWitnessesOpening } from "../../src/missing-signature/evidence.js";
 import {
-  requireMissingSignatureStepState,
-  requireMissingSignatureThreadUtxo,
-} from "../../src/missing-signature/submit-common.js";
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
+import { MISSING_SIGNATURE_CATEGORY_LABEL } from "../../src/missing-signature/contracts.js";
+import { planMissingSignatureAddressWitnessesOpening } from "../../src/missing-signature/evidence.js";
 import { outputWithDatumAndUnitPredicate } from "../../src/tx-layout.js";
 import { witnessMintingPolicyCarriage } from "../../src/witness-reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.js";
@@ -127,14 +128,16 @@ export const submitRawMissingSignatureStep04 = async ({
   readonly scenario: MissingSignatureScenario;
   readonly referenceScriptUtxo: UTxO;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } = await requireMissingSignatureThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     lucid: harness.proverLucid,
     contracts: harness.missingSignature,
     categoryId: harness.category.categoryId,
     stepIndex: 3,
     threadOutRef,
   });
-  const state = requireMissingSignatureStepState({
+  const state = requireLinearFaultStepState({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     threadUtxo,
     signer: harness.proverSigner,
     schema: SDKFraudProof.MissingSignatureStep04Datum,

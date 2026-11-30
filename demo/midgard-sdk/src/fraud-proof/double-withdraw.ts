@@ -62,16 +62,6 @@ export type DoubleWithdrawChallengedHeaderHash = Data.Static<
   typeof DoubleWithdrawChallengedHeaderHashSchema
 >;
 
-/**
- * A double-withdraw computation-thread token's asset name under a given
- * (deployment-chosen) category id: the id followed by the challenged header
- * hash. The id is a parameter — this family has no registered production id.
- */
-export const doubleWithdrawThreadTokenAssetName = (
-  categoryId: string,
-  challengedHeaderHash: DoubleWithdrawChallengedHeaderHash,
-): string => `${categoryId}${challengedHeaderHash}`;
-
 // ## Membership witness
 
 /**
@@ -88,16 +78,6 @@ export type DoubleWithdrawSourceProof = RootMembershipProof<
 
 // ## Step 01 — first payable withdrawal leaf
 
-export const DoubleWithdrawStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-export type DoubleWithdrawStep01Datum = Data.Static<
-  typeof DoubleWithdrawStep01DatumSchema
->;
-export const DoubleWithdrawStep01Datum = asDataType<DoubleWithdrawStep01Datum>(
-  DoubleWithdrawStep01DatumSchema,
-);
-
 export const DoubleWithdrawStep01ArgsSchema = Data.Object({
   /** Own input index. */
   input_index: Data.Integer(),
@@ -110,12 +90,6 @@ export const DoubleWithdrawStep01ArgsSchema = Data.Object({
   /** The first committed payable withdrawal leaf this thread challenges. */
   committed_withdrawal: DoubleWithdrawSourceProofSchema,
 });
-export type DoubleWithdrawStep01Args = Data.Static<
-  typeof DoubleWithdrawStep01ArgsSchema
->;
-export const DoubleWithdrawStep01Args = asDataType<DoubleWithdrawStep01Args>(
-  DoubleWithdrawStep01ArgsSchema,
-);
 
 export const DoubleWithdrawStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(DoubleWithdrawStep01ArgsSchema);

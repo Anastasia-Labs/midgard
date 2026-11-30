@@ -1,5 +1,3 @@
-import "./artifacts.parse-stress-wallet-fanout-artifact.js";
-
 import {
   artifactDecimal,
   artifactExactString,

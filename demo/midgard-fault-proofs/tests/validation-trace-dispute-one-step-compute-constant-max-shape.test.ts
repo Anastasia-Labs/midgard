@@ -18,7 +18,7 @@
  * the case's defense deadline, closes it Convicted with our bond back; every
  * move of ours lands within the transaction limits. */
 import { hashMidgardValidationMachineState } from "@al-ft/midgard-core";
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { MIDGARD_CEK_MAX_DIRECT_CONSTANT_PAYLOAD_BYTES } from "@al-ft/midgard-validation/cek-constant";
 import { plutusV3ScriptWitness } from "@al-ft/midgard-validation/tests/validation-fixtures";
@@ -50,7 +50,6 @@ import {
   hopFrom,
   maximumConstantScript,
   otherWindow,
-  outRefOf,
   place,
   secondCaseAtTheStep,
 } from "./support/validation-trace-dispute-compute-constant-step.js";
@@ -134,7 +133,7 @@ const resolveToTheArm = async (index: number, named: Buffer) => {
   });
   const after = await place(theirs, unit);
   expect(after.holder).toBe("compute");
-  expect(outRefOf(after.utxo)).toBe(outRefOf(before.utxo));
+  expect(outRefLabel(after.utxo)).toBe(outRefLabel(before.utxo));
 };
 
 describe("validation-trace dispute: one-step resolution of a CEK step computing a constant past the direct payload bound, at the field bound", () => {

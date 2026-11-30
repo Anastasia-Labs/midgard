@@ -1,12 +1,9 @@
-import {
-  type FollowerProjection,
-  openSqliteFactStore,
-} from "@al-ft/midgard-l1-follower";
+import type { FollowerProjection } from "@al-ft/midgard-l1-follower";
 import {
   buildForkSteps,
   forkCorpus,
-  type ForkRunOptions,
   type ForkScenario,
+  openSqlite,
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
@@ -72,11 +69,6 @@ const projection = (
   };
   return options.edit?.(base) ?? base;
 };
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const run = (scenario: ForkScenario, projections: FollowerProjection[]) =>
   runForkScenario(scenario, { open: openSqlite, k: K, projections });

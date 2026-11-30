@@ -6,6 +6,7 @@
  * `nativeScriptDecoding` entry in the production `buildInit` category union is
  * parent-owned and lands at registration.
  */
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 import type {
   ResolvedInitBuild,
   SubmitResolvedInitParams,
@@ -14,7 +15,6 @@ import { buildResolvedInit } from "../submit-init.submit-resolved-init.js";
 import {
   NATIVE_SCRIPT_DECODING_CATEGORY_LABEL,
   type NativeScriptDecodingContracts,
-  type NativeScriptDecodingStepContract,
 } from "./contracts.js";
 import {
   type NativeScriptDecodingCatalogueCategory,
@@ -26,8 +26,8 @@ export type NativeScriptDecodingInitContracts = Omit<
   "steps"
 > & {
   readonly steps: readonly [
-    NativeScriptDecodingStepContract,
-    ...NativeScriptDecodingStepContract[],
+    LinearFaultStepContract,
+    ...LinearFaultStepContract[],
   ];
 };
 

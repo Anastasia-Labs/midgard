@@ -1,10 +1,5 @@
-import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { describe, expect, it } from "vitest";
 
-import {
-  checkDistinctAssetAccumulationLimitRoleOrder,
-  DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER,
-} from "../src/fraud-proof/contracts/families/distinct-asset-accumulation-limit.js";
 import {
   distinctAssetAccumulationLimitConvicts,
   distinctAssetCrossing,
@@ -17,61 +12,6 @@ import {
   type VerdictSubject,
 } from "../src/fraud-proof/proof-thread-substrate.js";
 import type { RejectionReason } from "../src/rejection-reason.js";
-
-const manifestSteps = () => [
-  ...deploymentFamilyStepNames("distinctAssetAccumulationLimit"),
-];
-
-const swapped = (first: number, second: number) => {
-  const steps = manifestSteps();
-  [steps[first], steps[second]] = [steps[second]!, steps[first]!];
-  return steps;
-};
-
-describe("distinct-asset-accumulation-limit role order", () => {
-  it("names every manifest step in the manifest's order", () => {
-    expect(manifestSteps()).toHaveLength(
-      DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.length,
-    );
-    expect(() =>
-      checkDistinctAssetAccumulationLimitRoleOrder(manifestSteps()),
-    ).not.toThrow();
-  });
-
-  it("refuses a manifest that swaps the spend take and resolve steps", () => {
-    const take = DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.indexOf("inputs");
-    const resolve =
-      DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.indexOf("inputsResolve");
-    expect(resolve).toBe(take + 1);
-    expect(() =>
-      checkDistinctAssetAccumulationLimitRoleOrder(swapped(take, resolve)),
-    ).toThrow(
-      `distinct-asset-accumulation-limit role inputs is fraudProofDistinctAssetAccumulationLimitInputs, but manifest step ${take} is fraudProofDistinctAssetAccumulationLimitInputsResolve`,
-    );
-  });
-
-  it("refuses a manifest that swaps two of the appended steps", () => {
-    const grammar =
-      DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.indexOf("mintGrammar");
-    const mint = DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.indexOf("mint");
-    expect(() =>
-      checkDistinctAssetAccumulationLimitRoleOrder(swapped(grammar, mint)),
-    ).toThrow(
-      `distinct-asset-accumulation-limit role mintGrammar is fraudProofDistinctAssetAccumulationLimitMintGrammar, but manifest step ${grammar} is fraudProofDistinctAssetAccumulationLimitMint`,
-    );
-  });
-
-  it("refuses a manifest with a step more or less than the roles", () => {
-    const steps = manifestSteps();
-    const roles = DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER.length;
-    for (const changed of [steps.slice(1), [...steps, steps[0]!]])
-      expect(() =>
-        checkDistinctAssetAccumulationLimitRoleOrder(changed),
-      ).toThrow(
-        `distinct-asset-accumulation-limit has ${roles} roles; the manifest has ${changed.length} steps`,
-      );
-  });
-});
 
 // The fold rows below are pinned on-chain in
 // distinct-asset-accumulation-limit/fold.test.ak; change both together.

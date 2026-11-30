@@ -3,10 +3,11 @@ import {
   midgardBlake2b,
 } from "@al-ft/midgard-core";
 import {
+  computeMidgardNativeTxId,
   decodeMidgardFieldPreimage,
+  decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardVersionedScript,
   deriveMidgardNativeTxFaultEvidenceMaterial,
-  encodeMidgardNativeTxCanonical,
   MidgardScriptHashPrefixes,
   MidgardTxCodecError,
   MidgardTxCodecErrorCodes,
@@ -34,7 +35,6 @@ import {
   decodeMidgardSubmittedTxFromCanonicalCbor,
   decodeRedeemers,
   expectedRequiresPlutusEvaluation,
-  toNativeTx,
 } from "./codec.encode-mint.js";
 import {
   decodeMint,
@@ -326,19 +326,12 @@ export const projectMidgardMalformedNativeWitnessEnvelopeV1 = (
 export const computeMidgardTxIdFromCanonicalCbor = (
   txCbor: Uint8Array,
 ): Buffer =>
-  Buffer.from(decodeMidgardSubmittedTxFromCanonicalCbor(txCbor).ledgerTx.txId);
-
-export const decodeMidgardTxCommitmentsFromCanonicalCbor = (
-  txCbor: Uint8Array,
-): MidgardSubmittedTx["commitments"] =>
-  decodeMidgardSubmittedTxFromCanonicalCbor(txCbor).commitments;
+  computeMidgardNativeTxId(
+    decodeMidgardNativeTxFullFromCanonicalCbor(txCbor).compact,
+  );
 
 export const decodeMidgardLedgerTxFromCanonicalCbor = (
   txCbor: Uint8Array,
   sourceKind: "normal" | "forced" = "normal",
 ): MidgardLedgerTx =>
   decodeMidgardSubmittedTxFromCanonicalCbor(txCbor, sourceKind).ledgerTx;
-
-export const encodeMidgardLedgerTxToCanonicalCbor = (
-  tx: MidgardLedgerTx,
-): Buffer => encodeMidgardNativeTxCanonical(toNativeTx(tx));

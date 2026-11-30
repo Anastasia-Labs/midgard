@@ -18,20 +18,6 @@
  * {@link planFaultProofFieldOpening} before a transaction is built.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "./field-opening.js";
-import "./json-file.js";
-import "./runtime.js";
-import "./spend-input-witness.js";
-import "./step-support.js";
-import "./tx-layout.js";
-import "./witness-reference-scripts.js";
-import "./workflow/transaction-boundary.js";
-import "./submit-input-no-idx-step-02.parse-submit-input-no-idx-inputs-preimage.js";
-import "./submit-input-no-idx-step-02.submit-input-no-idx-step02.js";
 export {
   parseSubmitInputNoIdxInputsPreimage,
   type SubmitInputNoIdxInputsPreimage,

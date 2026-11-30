@@ -39,10 +39,6 @@ const ONE_SHOT = {
 };
 
 describe("operator compose and the node's L1 follower", () => {
-  it("ships L1_ORIGIN empty in .env.example, an override of the manifest's recorded l1Origin", () => {
-    expect(operatorFile(".env.example")).toMatch(/^L1_ORIGIN=$/mu);
-  });
-
   it("keeps the node up, unready by name, with the local node and no origin", () => {
     const plan = nodeFollowerPlan({
       ...composeLocalNodeKeys(),

@@ -68,7 +68,6 @@ export type StrictRetainedDaPairFixture = {
   readonly transactionIdHex: string;
   readonly transactionCommitmentHex: string;
   readonly forcedTransactionCommitmentHex: string;
-  readonly forcedOrderIdHex: string;
   /** The ledger the header's UTxO roots commit to; the payload does not carry it. */
   readonly ledger: readonly SDKDa.DaPayloadEntry[];
 };
@@ -306,7 +305,6 @@ export const buildStrictRetainedDaPairFixture = async ({
     transactionCommitmentHex,
     forcedTransactionCommitmentHex:
       computeMidgardForcedTxProofCommitment(forcedProofSource).toString("hex"),
-    forcedOrderIdHex,
     ledger: utxos,
   };
 };

@@ -1,7 +1,6 @@
 use aiken/builtin
 use aiken/cbor
 use aiken/collection/list
-use aiken/crypto.{blake2b_256}
 use aiken/fuzz
 use aiken/primitive/bytearray
 use midgard/bounded_item_v1

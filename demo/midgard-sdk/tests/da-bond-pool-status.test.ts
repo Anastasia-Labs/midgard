@@ -13,7 +13,6 @@ import {
   daAvailabilityParameters,
 } from "../src/availability-challenge.js";
 import { daBondPoolStatus, planDaBondPoolSlash } from "../src/da-bond-pool.js";
-import * as Sdk from "../src/index.js";
 
 const parameters = daAvailabilityParameters({
   responseGeometry: availabilityResponseGeometry(
@@ -33,12 +32,6 @@ const BOND = parameters.da_bond_lovelace;
 const UNLOCK_AT = 1_900_000_000_000n;
 
 describe("DA bond pool status readout", () => {
-  it("is exported from the package entry point", () => {
-    expect(Sdk.daBondPoolStatus).toBe(daBondPoolStatus);
-    expect(FLOOR).toBeGreaterThan(0n);
-    expect(BOND).toBeGreaterThan(1n);
-  });
-
   it("reads a full Bonded pool as backed, with no unlock_at", () => {
     const lovelace = FLOOR + 3n * BOND;
     const status = daBondPoolStatus({ lovelace, datum: "Bonded", parameters });

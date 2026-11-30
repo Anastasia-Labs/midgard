@@ -119,7 +119,6 @@ export const loadClaimedPayloads = ({
   Effect.gen(function* () {
     if (claimed.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
-    const claimedIds = claimed.map((entry) => entry[Columns.TX_ID]);
     const rows = yield* sql<RawClaimedEntry>`SELECT
         admission.${sql(Columns.TX_ID)},
         payload.${sql(Columns.TX_CANONICAL_CBOR)},
@@ -135,14 +134,12 @@ export const loadClaimedPayloads = ({
         admission.${sql(Columns.ARRIVAL_SEQ)} ASC,
         admission.${sql(Columns.TX_ID)} ASC`;
     const entries = rows.map(normalizeClaimedEntry);
-    const expectedIds = new Set(claimedIds.map((txId) => txId.toString("hex")));
-    const actualIds = new Set(
-      entries.map((entry) => entry[Columns.TX_ID].toString("hex")),
-    );
     if (
       entries.length !== claimed.length ||
-      actualIds.size !== expectedIds.size ||
-      [...expectedIds].some((txId) => !actualIds.has(txId))
+      entries.some(
+        (entry, index) =>
+          !entry[Columns.TX_ID].equals(claimed[index]![Columns.TX_ID]),
+      )
     ) {
       return yield* Effect.fail(
         new DatabaseError({

@@ -51,6 +51,11 @@ import {
   faultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
@@ -59,13 +64,11 @@ import {
   type LocallyEvaluatedTransaction,
   workflowReferenceScript,
 } from "../workflow/transaction-boundary.js";
-import type { WithdrawnReferenceInputContracts } from "./contracts.js";
 import {
-  requireWithdrawnReferenceInputReferenceScript,
-  requireWithdrawnReferenceInputStepState,
-  requireWithdrawnReferenceInputThreadUtxo,
-  withdrawnReferenceInputSubmitError,
-} from "./submit-common.js";
+  WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+  type WithdrawnReferenceInputContracts,
+} from "./contracts.js";
+import { withdrawnReferenceInputSubmitError } from "./submit-common.js";
 
 export type WithdrawnReferenceInputStep02Build = {
   readonly transaction: LocallyEvaluatedTransaction;
@@ -126,15 +129,16 @@ export const buildWithdrawnReferenceInputStep02 = async ({
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<WithdrawnReferenceInputStep02Build>> => {
   const steps = contracts.steps;
-  const { threadUtxo, threadToken } =
-    await requireWithdrawnReferenceInputThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    });
-  const inputState = requireWithdrawnReferenceInputStepState({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
+  const inputState = requireLinearFaultStepState({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: WithdrawnReferenceInputStep02Datum,
@@ -165,7 +169,8 @@ export const buildWithdrawnReferenceInputStep02 = async ({
     label: "Withdrawn-reference-input step 02 reference-inputs",
   });
   const verifiedTxReferenceInputsHash = planned.commitment;
-  const stepReference = requireWithdrawnReferenceInputReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: steps[1].spendingScriptHash,
     stepIndex: 1,

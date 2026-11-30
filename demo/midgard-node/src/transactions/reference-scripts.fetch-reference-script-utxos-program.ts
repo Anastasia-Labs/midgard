@@ -1,10 +1,10 @@
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { type ReferenceScriptAuthPolicyRef } from "@al-ft/midgard-sdk/state-queue";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { runProviderStepWithRetry } from "../provider-retry.js";
-import { compareOutRefs, outRefLabel } from "../tx-context.js";
 import {
   hasPositiveNonLovelaceAsset,
   isPlainAdaOnlyUtxo,

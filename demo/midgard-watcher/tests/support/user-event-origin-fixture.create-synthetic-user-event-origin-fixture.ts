@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import {
   mkdtemp,
   readFile,
@@ -33,9 +32,6 @@ import {
 } from "./user-event-origin-fixture.build-block.js";
 import {
   blueprintBytes,
-  type Consumption,
-  type Creating,
-  type CreatingOutput,
   GENESIS_BYTES,
   makeConfig,
   makeOriginDeployment,
@@ -51,12 +47,10 @@ const nativeHandlerModule = fileURLToPath(
 
 export const createSyntheticUserEventOriginFixture = async (
   options: Readonly<{
-    queryEndpoints?: Readonly<{ ogmios: string; kupo: string }>;
     nativeTipBaseDepth?: number;
     nativeTipMode?: "query_counter" | "controlled";
     blockSlotInterval?: number;
     ruleBundleCommitment?: string;
-    protocolParameters?: unknown;
     /**
      * When given, the native node answers the `protocol_params` ledger
      * query with these parameters (the follower's funding read).
@@ -122,11 +116,8 @@ export const createSyntheticUserEventOriginFixture = async (
     });
   const watcherConfig = makeConfig(nodeConfig);
   const blocks: SyntheticUserEventBlock[] = [];
-  const creating: Creating[] = [];
-  const creatingByHash = new Map<string, Creating>();
-  const outputsByAddress = new Map<string, CreatingOutput[]>();
-  const outputsByUnit = new Map<string, CreatingOutput[]>();
-  const consumptionsByOutRef = new Map<string, Consumption[]>();
+  // Each registered transaction's hash, with the block that carries it when known.
+  const creatingByHash = new Map<string, string | undefined>();
   const closed: (() => Promise<void>)[] = [];
   // The node's ledger, for `utxo_by_address`: the outputs the initialization
   // frames leave unspent, and each native block's spends and outputs.
@@ -158,10 +149,6 @@ export const createSyntheticUserEventOriginFixture = async (
       "Synthetic initialization has insufficient prior slots for its creating transactions",
     );
   }
-  // Reference-only prehistory must precede Init in both coordinates. A fixed
-  // native height of 100 placed later seeded references after live proof blocks.
-  const referenceStartSlot =
-    latestReferenceStartSlot < 100n ? latestReferenceStartSlot : 100n;
   const anchorHeight = seededReferenceSpan + 1n;
   const anchor = pointAt(
     "ab".repeat(32),
@@ -230,130 +217,18 @@ export const createSyntheticUserEventOriginFixture = async (
   const registerCreating = (
     transactionCbor: string,
     knownBlock?: SyntheticUserEventBlock,
-    index = 0,
   ) => {
-    const source = withFixtureCml((own) => {
+    withFixtureCml((own) => {
       const transaction = own(CML.Transaction.from_cbor_hex(transactionCbor));
       const body = own(transaction.body());
       const txHash = own(CML.hash_transaction(body)).to_hex();
-      const existing = creatingByHash.get(txHash);
-      if (existing !== undefined) return existing;
-      const position = BigInt(creating.length);
-      const predecessorPoint =
-        knownBlock?.parentPoint ??
-        pointAt(
-          createHash("sha256")
-            .update(`synthetic-reference-parent-${txHash}`)
-            .digest("hex"),
-          1n + position * 2n,
-          referenceStartSlot + position * 2n,
-        );
-      const creatingPoint =
-        knownBlock?.point ??
-        pointAt(
-          createHash("sha256")
-            .update(`synthetic-reference-child-${txHash}`)
-            .digest("hex"),
-          2n + position * 2n,
-          referenceStartSlot + 1n + position * 2n,
-        );
+      if (creatingByHash.has(txHash)) return;
       const inputs = own(body.inputs());
       const inputOutRefs = Array.from({ length: inputs.len() }, (_, index) => {
         const input = own(inputs.get(index));
         return `${own(input.transaction_id()).to_hex()}#${input.index().toString()}`;
       });
       const bodyOutputs = own(body.outputs());
-      const outputs = Array.from(
-        { length: bodyOutputs.len() },
-        (_, outputIndex): CreatingOutput => {
-          const output = own(bodyOutputs.get(outputIndex));
-          const address = own(output.address()).to_bech32();
-          const value = own(output.amount());
-          const multiAsset = own(value.multi_asset());
-          const policies = own(multiAsset.keys());
-          const assets: Record<string, string> = {};
-          for (let index = 0; index < policies.len(); index++) {
-            const policy = own(policies.get(index));
-            const policyAssets = own(multiAsset.get_assets(policy));
-            if (policyAssets === undefined)
-              throw new Error("Synthetic output lost its asset policy");
-            const names = own(policyAssets.keys());
-            for (let assetIndex = 0; assetIndex < names.len(); assetIndex++) {
-              const name = own(names.get(assetIndex));
-              const amount = policyAssets.get(name);
-              if (amount === undefined)
-                throw new Error("Synthetic output lost its asset quantity");
-              // Kupo writes an empty asset name as the bare policy id.
-              const key = `${policy.to_hex()}.${name.to_hex()}`;
-              assets[key.replace(/\.$/u, "")] = amount.toString();
-            }
-          }
-          const datum = own(output.datum());
-          const inline = own(datum?.as_datum());
-          const datumHash = own(
-            inline === undefined
-              ? output.datum_hash()
-              : CML.hash_plutus_data(inline),
-          );
-          const script = own(output.script_ref());
-          const scriptHash = own(script?.hash());
-          const resolvedScript = (() => {
-            if (script === undefined) return null;
-            const native = own(script.as_native());
-            if (native !== undefined)
-              return { language: "native", script: native.to_cbor_hex() };
-            const versions = [
-              ["plutus:v1", own(script.as_plutus_v1())],
-              ["plutus:v2", own(script.as_plutus_v2())],
-              ["plutus:v3", own(script.as_plutus_v3())],
-            ] as const;
-            for (const [language, plutus] of versions) {
-              if (plutus !== undefined)
-                return {
-                  language,
-                  script: Buffer.from(plutus.to_raw_bytes()).toString("hex"),
-                };
-            }
-            throw new Error("Unsupported fixture reference script");
-          })();
-          return Object.freeze({
-            transaction_index: index,
-            transaction_id: txHash,
-            output_index: outputIndex,
-            address,
-            value: Object.freeze({
-              coins: value.coin().toString(),
-              assets: Object.freeze(assets),
-            }),
-            datum_hash: datumHash?.to_hex() ?? null,
-            ...(datumHash === undefined
-              ? {}
-              : {
-                  datum_type:
-                    inline === undefined
-                      ? ("hash" as const)
-                      : ("inline" as const),
-                }),
-            script_hash: scriptHash?.to_hex() ?? null,
-            created_at: Object.freeze({
-              slot_no: Number(creatingPoint.slot),
-              header_hash: creatingPoint.blockHash,
-            }),
-            datum: inline?.to_cbor_hex() ?? null,
-            script: resolvedScript,
-          });
-        },
-      );
-      const source: Creating = Object.freeze({
-        txHash,
-        transactionCbor,
-        creatingPoint,
-        predecessorPoint,
-        creatingTransactionIndex: index,
-        inputOutRefs: Object.freeze(inputOutRefs),
-        outputs: Object.freeze(outputs),
-      });
-      creating.push(source);
       const created = Array.from({ length: bodyOutputs.len() }, (_, index) => {
         const output = own(bodyOutputs.get(index));
         return {
@@ -376,38 +251,8 @@ export const createSyntheticUserEventOriginFixture = async (
         for (const output of created)
           ledger.preOrigin.set(output.outRef, output);
       }
-      creatingByHash.set(txHash, source);
-      for (const output of outputs) {
-        const addressRows = outputsByAddress.get(output.address) ?? [];
-        addressRows.push(output);
-        outputsByAddress.set(output.address, addressRows);
-        for (const [key, amount] of Object.entries(output.value.assets)) {
-          if (amount === "0") continue;
-          const unit = key.replace(".", "");
-          const unitRows = outputsByUnit.get(unit) ?? [];
-          unitRows.push(output);
-          outputsByUnit.set(unit, unitRows);
-        }
-      }
-      return source;
+      creatingByHash.set(txHash, knownBlock?.point.blockHash);
     });
-    // Reference-only creating frames do not consume inputs in the native chain.
-    // Keep every coordinate, including duplicates, so history queries preserve
-    // their existing refusal when a synthetic chain spends an outref twice.
-    if (knownBlock !== undefined) {
-      source.inputOutRefs.forEach((outRef, inputIndex) => {
-        const consumptions = consumptionsByOutRef.get(outRef) ?? [];
-        consumptions.push(
-          Object.freeze({
-            transaction_id: source.txHash,
-            input_index: inputIndex,
-            slot_no: Number(knownBlock.point.slot),
-            header_hash: knownBlock.point.blockHash,
-          }),
-        );
-        consumptionsByOutRef.set(outRef, consumptions);
-      });
-    }
   };
   for (const frame of initialization.creatingTransactions)
     registerCreating(frame.transactionCbor);
@@ -441,253 +286,21 @@ export const createSyntheticUserEventOriginFixture = async (
           }),
     },
   });
-  class BoundarySocket extends EventTarget {
-    readyState = 0;
-    intersection = { slot: Number(anchor.slot), id: anchor.blockHash };
-    constructor() {
-      super();
-      queueMicrotask(() => {
-        if (this.readyState !== 0) return;
-        this.readyState = 1;
-        this.dispatchEvent(new Event("open"));
-      });
-    }
-    send(text: string): void {
-      if (this.readyState !== 1)
-        throw new Error("Synthetic Ogmios socket is not open");
-      const request = JSON.parse(text) as {
-        id: number;
-        method: string;
-        params: { points?: ("origin" | { slot: number; id: string })[] };
-      };
-      let result: unknown;
-      if (request.method === "findIntersection") {
-        const intersection = request.params.points![0]!;
-        if (intersection === "origin") {
-          const tip: SyntheticNativeTip =
-            nativeTipMode === "controlled"
-              ? (
-                  JSON.parse(readFileSync(controlPath, "utf8")) as {
-                    tip: SyntheticNativeTip;
-                  }
-                ).tip
-              : (JSON.parse(
-                  readFileSync(tipPath, "utf8"),
-                ) as SyntheticNativeTip);
-          result = {
-            intersection,
-            tip: {
-              id: tip.blockHash,
-              slot: Number(tip.slot),
-              height: Number(tip.blockNo),
-            },
-          };
-        } else {
-          this.intersection = intersection;
-          result = { intersection };
-        }
-      } else {
-        const block = blocks.find(
-          (block) => block.parentPoint.blockHash === this.intersection.id,
-        );
-        const references = creating.filter(
-          (row) => row.predecessorPoint.blockHash === this.intersection.id,
-        );
-        // Controlled tips can also be parents of later test blocks. Kupo
-        // advertises those checkpoints, so its Ogmios peer must expose their
-        // heights when the boundary search probes them. They carry no txs.
-        const parentCheckpoint = blocks
-          .map(({ parentPoint }) => parentPoint)
-          .filter(
-            (point) => BigInt(point.slot) > BigInt(this.intersection.slot),
-          )
-          .sort((a, b) => Number(BigInt(a.slot) - BigInt(b.slot)))[0];
-        const point =
-          block?.point ?? references[0]?.creatingPoint ?? parentCheckpoint;
-        if (point === undefined)
-          throw new Error("Synthetic fixture has no requested child");
-        const transactions =
-          block === undefined
-            ? references.map((row) => ({
-                id: row.txHash,
-                cbor: row.transactionCbor,
-              }))
-            : block.nativeBlock.transactionIds.map((id, index) => ({
-                id,
-                cbor: block.nativeBlock.transactionCbors[index]!,
-              }));
-        result = {
-          direction: "forward",
-          block: {
-            id: point.blockHash,
-            slot: Number(point.slot),
-            height: Number(point.blockNo),
-            ancestor: this.intersection.id,
-            transactions,
-          },
-        };
-      }
-      queueMicrotask(() =>
-        this.dispatchEvent(
-          new MessageEvent("message", {
-            data: JSON.stringify({ jsonrpc: "2.0", id: request.id, result }),
-          }),
-        ),
-      );
-    }
-    close(): void {
-      if (this.readyState >= 2) return;
-      this.readyState = 2;
-      queueMicrotask(() => {
-        this.readyState = 3;
-        this.dispatchEvent(
-          Object.assign(new Event("close"), {
-            code: 1000,
-            reason: "",
-            wasClean: true,
-          }),
-        );
-      });
-    }
-  }
-  vi.stubGlobal("WebSocket", BoundarySocket);
   const originalFetch = globalThis.fetch;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    // Other local services (mutation leases) retain
-    // their actual HTTP handlers when this fixture supplies chain transport.
-    if (
-      options.queryEndpoints !== undefined &&
-      !Object.values(options.queryEndpoints).some(
-        (endpoint) =>
-          new URL(endpoint.replace(/^ws/u, "http")).origin ===
-          new URL(url).origin,
-      )
-    ) {
-      try {
-        // Synthetic ledger time advances independently of the local HTTP
-        // server's idle timers; do not reuse its idle test connections.
-        const headers = new Headers(init?.headers);
-        headers.set("connection", "close");
-        return await originalFetch(url, { ...init, headers });
-      } catch (cause) {
-        const endpoint = new URL(url);
-        throw new Error(
-          `Fixture service request failed: ${init?.method ?? "GET"} ${endpoint.origin}${endpoint.pathname}`,
-          { cause },
-        );
-      }
-    }
-    const path = new URL(url).pathname;
-    if (init?.method === "POST") {
-      const request = JSON.parse(String(init.body)) as {
-        id: string;
-        method: string;
-      };
-      if (
-        request.method === "queryLedgerState/protocolParameters" &&
-        options.protocolParameters !== undefined
-      ) {
-        return new Response(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: request.id,
-            result: options.protocolParameters,
-          }),
-        );
-      }
-      if (request.method !== "queryNetwork/tip")
-        throw new Error("Synthetic fixture has no requested HTTP RPC");
-      const tip: SyntheticNativeTip =
-        nativeTipMode === "controlled"
-          ? (
-              JSON.parse(readFileSync(controlPath, "utf8")) as {
-                tip: SyntheticNativeTip;
-              }
-            ).tip
-          : (JSON.parse(readFileSync(tipPath, "utf8")) as SyntheticNativeTip);
-      return new Response(
-        JSON.stringify({
-          jsonrpc: "2.0",
-          id: request.id,
-          result: {
-            id: tip.blockHash,
-            height: Number(tip.blockNo),
-            slot: Number(tip.slot),
-          },
-        }),
+    try {
+      // Synthetic ledger time advances independently of the local HTTP
+      // server's idle timers; do not reuse its idle test connections.
+      const headers = new Headers(init?.headers);
+      headers.set("connection", "close");
+      return await originalFetch(url, { ...init, headers });
+    } catch (cause) {
+      const endpoint = new URL(url);
+      throw new Error(
+        `Fixture service request failed: ${init?.method ?? "GET"} ${endpoint.origin}${endpoint.pathname}`,
+        { cause },
       );
     }
-    const headers = {
-      "X-Most-Recent-Checkpoint": "999999",
-      ETag: "55".repeat(32),
-    };
-    if (path.startsWith("/matches/")) {
-      const pattern = decodeURIComponent(path.slice("/matches/".length));
-      const [rawIndex, txHash] = pattern.split("@");
-      const unit = /^[0-9a-f]{56}\.(?:[0-9a-f]{2}){0,32}$/u.test(pattern)
-        ? pattern.replace(".", "")
-        : null;
-      const address = /^addr(?:_test)?1[0-9a-z]+$/u.test(pattern)
-        ? pattern
-        : null;
-      let rows: readonly CreatingOutput[];
-      if (unit !== null) {
-        rows = outputsByUnit.get(unit) ?? [];
-      } else if (address !== null) {
-        rows = outputsByAddress.get(address) ?? [];
-      } else {
-        const source = creatingByHash.get(txHash!);
-        if (source === undefined)
-          throw new Error(
-            `Synthetic fixture has no requested creating frame: ${pattern}`,
-          );
-        if (rawIndex === "*") {
-          rows = source.outputs;
-        } else {
-          const outputIndex = Number(rawIndex);
-          const output = source.outputs[outputIndex];
-          if (!Number.isSafeInteger(outputIndex) || output === undefined)
-            throw new Error(
-              `Synthetic fixture has no requested output: ${pattern}`,
-            );
-          rows = [output];
-        }
-      }
-      const matches = rows.map((output) => {
-        // Unit/address queries report native-chain consumption; exact outref
-        // queries deliberately retain this fixture's existing unspent view.
-        const consumptions =
-          unit !== null || address !== null
-            ? (consumptionsByOutRef.get(
-                `${output.transaction_id}#${output.output_index.toString()}`,
-              ) ?? [])
-            : [];
-        if (consumptions.length > 1)
-          throw new Error(
-            "Synthetic unit history contains a duplicate consumption",
-          );
-        return { ...output, spent_at: consumptions[0] ?? null };
-      });
-      return new Response(JSON.stringify(matches), { headers });
-    }
-    const slot = Number(path.split("/").at(-1));
-    const points = [
-      anchor,
-      ...blocks.flatMap((block) => [block.point, block.parentPoint]),
-      ...creating.flatMap((row) => [row.creatingPoint, row.predecessorPoint]),
-    ];
-    const point = points
-      .sort((a, b) => Number(b.slot) - Number(a.slot))
-      .find((point) => Number(point.slot) <= slot);
-    if (point === undefined)
-      throw new Error("Synthetic fixture has no requested checkpoint");
-    return new Response(
-      JSON.stringify({
-        slot_no: Number(point.slot),
-        header_hash: point.blockHash,
-      }),
-      { headers },
-    );
   });
   const makeBlock = async ({
     transactions,
@@ -722,9 +335,7 @@ export const createSyntheticUserEventOriginFixture = async (
         );
         registerCreating(transaction.to_cbor_hex());
       }
-      transactions.forEach((cbor, index) =>
-        registerCreating(cbor, block, index),
-      );
+      for (const cbor of transactions) registerCreating(cbor, block);
       await persistBlocks();
       return block;
     });
@@ -786,9 +397,7 @@ export const createSyntheticUserEventOriginFixture = async (
         interval,
       );
       blocks.push(block);
-      transactions.forEach((cbor, index) =>
-        registerCreating(cbor, block, index),
-      );
+      for (const cbor of transactions) registerCreating(cbor, block);
       await persistBlocks();
       control.tip = snapshotTip(block.point);
       await persistControl();
@@ -877,25 +486,9 @@ export const createSyntheticUserEventOriginFixture = async (
         blocks.length,
         ...blocks.filter((block) => retained.has(block.point.blockHash)),
       );
-      for (const row of creating)
-        if (removed.has(row.creatingPoint.blockHash))
-          creatingByHash.delete(row.txHash);
-      creating.splice(
-        0,
-        creating.length,
-        ...creating.filter((row) => !removed.has(row.creatingPoint.blockHash)),
-      );
-      for (const index of [outputsByAddress, outputsByUnit])
-        for (const [key, rows] of index)
-          index.set(
-            key,
-            rows.filter((row) => !removed.has(row.created_at.header_hash)),
-          );
-      for (const [key, rows] of consumptionsByOutRef)
-        consumptionsByOutRef.set(
-          key,
-          rows.filter((row) => !removed.has(row.header_hash)),
-        );
+      for (const [hash, block] of creatingByHash)
+        if (block !== undefined && removed.has(block))
+          creatingByHash.delete(hash);
       control.canonicalBranchSelected = true;
       if (nativeTipMode === "controlled") control.tip = snapshotTip(tip);
       await persistBlocks();

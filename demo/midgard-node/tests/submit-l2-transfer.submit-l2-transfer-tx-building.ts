@@ -15,7 +15,6 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { type NodeUtxo } from "../src/commands/command-utils.js";
-import { selectTransferInputs } from "../src/commands/submit-l2-transfer.compare-assets-by-coverage.js";
 import {
   buildTerminalDrainTx,
   buildTransferTx,
@@ -51,7 +50,7 @@ describe("submit-l2-transfer tx building", () => {
     expect(Object.keys(queued)).not.toContain("programMaterialSidecarCbor");
   });
 
-  it("selects sufficient inputs and builds a valid native transfer with change", async () => {
+  it("builds a valid native transfer with change from the selected inputs", async () => {
     const sender = walletFromSeed(TEST_SEED, { network: "Preprod" });
     const destination = walletFromSeed(OTHER_TEST_SEED, { network: "Preprod" });
     const tokenUnit = `${"ab".repeat(28)}${"cd".repeat(2)}`;
@@ -81,16 +80,11 @@ describe("submit-l2-transfer tx building", () => {
       [tokenUnit]: 5n,
     } as const;
 
-    const selected = selectTransferInputs(utxos, requestedAssets);
-    expect(
-      selected.map((utxo) => `${utxo.txHash}#${utxo.outputIndex}`),
-    ).toEqual([`${"11".repeat(32)}#0`, `${"22".repeat(32)}#1`]);
-
     const built = await buildTransferTx({
       senderAddress: sender.address,
       destinationAddress: destination.address,
       signer: CML.PrivateKey.from_bech32(sender.paymentKey),
-      selectedInputs: selected,
+      selectedInputs: utxos,
       requestedAssets,
       networkId: 0n,
     });
@@ -145,7 +139,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA: 0n,
         minFeeB: 0n,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       }),
     );
     expect(validation.rejected).toHaveLength(0);
@@ -188,7 +181,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA,
         minFeeB,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);
@@ -245,7 +237,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA: 44n,
         minFeeB: 155_381n,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
@@ -307,7 +298,6 @@ describe("submit-l2-transfer tx building", () => {
         minFeeA,
         minFeeB,
         concurrency: 1,
-        strictnessProfile: "phase1_midgard",
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);

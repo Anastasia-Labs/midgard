@@ -14,7 +14,6 @@ import {
 } from "./common.js";
 import { EMPTY_MERKLE_TREE_ROOT } from "./ledger-constants.js";
 import {
-  type DepositInfo,
   DepositInfoSchema,
   type EventKey,
   EventKeySchema,
@@ -188,12 +187,6 @@ export const DepositSourceMembershipProofSchema = rootMembershipProofSchema(
   OutputReferenceSchema,
   DepositInfoSchema,
 );
-export type DepositSourceMembershipProof = RootMembershipProof<
-  OutputReference,
-  DepositInfo
->;
-export const DepositSourceMembershipProof =
-  asDataType<DepositSourceMembershipProof>(DepositSourceMembershipProofSchema);
 
 /** A transition-trace deposit source leaf: the value is the committed
  * `DepositInfo` leaf bytes, so its user datum is never decoded on chain. */

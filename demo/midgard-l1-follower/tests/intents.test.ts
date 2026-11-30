@@ -7,7 +7,6 @@ import {
   type IntentHead,
   type IntentReconcilerOptions,
   readIntentEventsIn,
-  readIntentsByContentIn,
   readIntentsByWorkflowIn,
 } from "../src/index.js";
 import {
@@ -70,11 +69,7 @@ describe("recording an intent", () => {
     const byWorkflow = await h.store.transaction("read", (sql) =>
       readIntentsByWorkflowIn(sql, h.store.dialect, "commit:block-7"),
     );
-    const byContent = await h.store.transaction("read", (sql) =>
-      readIntentsByContentIn(sql, h.store.dialect, Buffer.alloc(32, 7)),
-    );
     expect(byWorkflow.map((i) => i.txHash)).toEqual([intent.txHash]);
-    expect(byContent.map((i) => i.txHash)).toEqual([intent.txHash]);
 
     // Idempotent: the first bytes stand, even under another witness set.
     expect(await h.record(tx)).toMatchObject({

@@ -20,7 +20,6 @@ type ProtocolInfoConfig = {
   readonly MIN_FEE_A: bigint;
   readonly MIN_FEE_B: bigint;
   readonly MAX_SUBMIT_TX_CBOR_BYTES: number;
-  readonly VALIDATION_STRICTNESS_PROFILE: string;
 };
 
 type ProtocolInfoCommon = {
@@ -114,7 +113,7 @@ export const encodeProtocolInfo = ({
       maxSubmitTxCborBytes: configuredMax,
     },
     validation: {
-      strictnessProfile: nodeConfig.VALIDATION_STRICTNESS_PROFILE,
+      strictnessProfile: "phase1_midgard",
       localValidationIsAuthoritative: false,
     },
   };

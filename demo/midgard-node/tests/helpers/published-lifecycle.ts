@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { expect, vi } from "vitest";
@@ -13,9 +11,6 @@ import {
 } from "../deposit-flow-emulator-shared.js";
 import { type ConfirmedTransactionObservation } from "./confirmed-transaction-observations.js";
 import { restorePublishedPrefix } from "./published-lifecycle.restore.js";
-
-const hash = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
 
 /** Actual published deployment adapted to the existing node pipeline; it is
  * initialized exactly once and uses its own configured DA cosigner. The
@@ -47,7 +42,6 @@ export const openPublishedLifecycle = async (
   const { manifest } = deployment;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(emulator.now());
-  const deploymentInfoSha256 = hash(JSON.stringify(deployment.deploymentInfo));
   await configureEmulatorDaRuntimeManifest({ manifest });
   const identity = ContractDeploymentIdentity.make({
     kind: "manifest",
@@ -121,7 +115,6 @@ export const openPublishedLifecycle = async (
     lucidService,
     globals,
     deployment,
-    deploymentInfoSha256,
     observer: observation,
     publications,
     receipts,

@@ -1,6 +1,5 @@
 use aiken/cbor
 use aiken/crypto.{ScriptHash}
-use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct

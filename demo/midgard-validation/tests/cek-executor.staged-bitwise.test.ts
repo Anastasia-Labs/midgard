@@ -18,6 +18,7 @@ import { verifyMidgardCekStagedBuiltin } from "../src/cek-staged-builtin.verify.
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB } from "../src/uplc-data.js";
 import type { UPLCTerm } from "../src/uplc-term.js";
+import { builtBytes } from "./helpers/cek-staged-failure-charge.js";
 import {
   built,
   bytes,
@@ -47,19 +48,6 @@ const COUNT_SET_BITS = 84n;
 const FIND_FIRST_SET_BIT = 85n;
 
 const SIZES = [9_215, 9_216, 65_536] as const;
-
-const PIECE = 8_000;
-
-/** The bytes `built(length, salt)` builds at run time. */
-const builtBytes = (length: number, salt = 0): Buffer =>
-  Buffer.concat(
-    Array.from({ length: Math.ceil(length / PIECE) }, (_, piece) =>
-      Uint8Array.from(
-        { length: Math.min(PIECE, length - piece * PIECE) },
-        (_, index) => (index * 7 + salt + piece) & 0xff,
-      ),
-    ),
-  );
 
 const bool = (value: boolean): UPLCTerm => UPLCConst.bool(value);
 

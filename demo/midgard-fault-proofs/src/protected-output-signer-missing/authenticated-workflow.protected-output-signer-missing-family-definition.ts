@@ -14,8 +14,6 @@ import {
   cursorFamilyActionInput,
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
-import { assertManifestBoundWorkflowSigner } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import { bindFraudProofWorkflowDeployment } from "../workflow/deployment-manifest-binding.js";
 import {
   CORE_WITNESS_ROLES,
   type FamilyDeploymentContext,
@@ -31,7 +29,6 @@ import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { workflowTransactionInputOutRefs } from "../workflow/transaction-boundary.js";
 import { createManifestBoundProtectedOutputSignerMissingSubmission } from "./authenticated-workflow.create-manifest-bound-protected-output-signer-missing-submission.js";
 import {
-  createProtectedOutputSignerMissingBoundConfig,
   type LoadManifestBoundProtectedOutputSignerMissingConfig,
   type ManifestBoundProtectedOutputSignerMissingConfig,
   PROTECTED_OUTPUT_SIGNER_MISSING_WORKFLOW,
@@ -45,29 +42,6 @@ import {
 import { planProtectedOutputSignerOutputOpening } from "./field-plans.js";
 import { ProtectedOutputSignerStep02DatumSchema } from "./schemas.js";
 import { PROTECTED_OUTPUT_SIGNER_MISSING_CURSOR_SPEC } from "./workflow-spec.js";
-
-export const loadManifestBoundProtectedOutputSignerMissingConfig = async (
-  input: LoadManifestBoundProtectedOutputSignerMissingConfig,
-): Promise<ManifestBoundProtectedOutputSignerMissingConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "protectedOutputSignerMissing",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas:
-      PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION.stepDatumSchemas,
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-
-  return createProtectedOutputSignerMissingBoundConfig(input, binding);
-};
 
 export type ManifestBoundProtectedOutputSignerMissingWorkflowConfig =
   LoadManifestBoundProtectedOutputSignerMissingConfig &

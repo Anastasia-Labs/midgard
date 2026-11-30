@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core";
 import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -10,6 +11,7 @@ import { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "../src/runtime.fraud
 import { buildInit } from "../src/submit-init.submit-init.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { reconstructDaPayload } from "../src/transition-trace/reconstruct.reconstruct-da-payload.js";
+import { buildTransitionTraceProof } from "../src/transition-trace/submit.submit-transition-trace-proof.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import {
@@ -26,7 +28,11 @@ import { publishFraudProofChainReferenceScripts } from "./support/emulator/refer
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { sortedDaEntries } from "./support/submit-init/transaction-material.js";
-import { buildAndSubmit, type SubmittedStep } from "./support/submit-steps.js";
+import {
+  buildAndSubmit,
+  type SubmittedStep,
+  submitTurns,
+} from "./support/submit-steps.js";
 import { publishTransitionTraceYields } from "./support/transition-trace-yields.js";
 
 export type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
@@ -341,3 +347,31 @@ export const firstThreadUtxo = async ({
     init.firstStepAddress,
     init.computationThreadUnit,
   );
+
+/** Submits `proof` against the challenge's first thread output. */
+export const submitChallengeProof = async (
+  landed: {
+    readonly harness: Harness;
+    readonly lifecycle: Pick<
+      Awaited<ReturnType<typeof setupChallenge>>,
+      "deploymentInfo" | "init"
+    >;
+  },
+  proof: SDKFraudProof.TransitionFaultProof,
+) =>
+  await submitTurns(buildTransitionTraceProof, {
+    lucid: landed.harness.proverLucid,
+    blueprint: landed.harness.realBlueprint,
+    deploymentInfo: landed.lifecycle.deploymentInfo,
+    network,
+    signer: landed.harness.proverSigner,
+    threadOutRef: outRefLabel(
+      await firstThreadUtxo({
+        harness: landed.harness,
+        init: landed.lifecycle.init,
+      }),
+    ),
+    proof,
+    witnessReferenceScripts: landed.harness.witnessReferenceScripts,
+    awaitConfirmation: true,
+  });

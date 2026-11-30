@@ -118,7 +118,6 @@ export {
   readIntentEventsIn,
   readIntentHeadsIn,
   readIntentIn,
-  readIntentsByContentIn,
   readIntentsByWorkflowIn,
   readIntentsIn,
   type RecordIntentInput,
@@ -190,12 +189,7 @@ export {
   protocolInitStatus,
   startFromOrigin,
 } from "./origin.js";
-export {
-  GENERATION_CHANNEL,
-  listenForGenerations,
-  openPostgresFactStore,
-  type PostgresConnection,
-} from "./postgres.js";
+export { openPostgresFactStore, type PostgresConnection } from "./postgres.js";
 export {
   type FollowerProjection,
   mergeTrackedSets,

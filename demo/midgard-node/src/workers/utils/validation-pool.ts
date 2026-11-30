@@ -11,7 +11,6 @@ export type ValidationWorkerInit = {
     readonly expectedNetworkId: bigint;
     readonly minFeeA: bigint;
     readonly minFeeB: bigint;
-    readonly strictnessProfile: string;
     readonly consensusProfile: NonNullable<PhaseAConfig["consensusProfile"]>;
   };
 };

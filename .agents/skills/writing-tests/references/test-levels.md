@@ -21,7 +21,7 @@ tabulated in
   ```
 
   `<module>` is the source path under `lib/` or `validators/` without `.ak`
-  (`midgard/bounded-blob-v1.test` or its underscore spelling). The runner
+  (`midgard/bounded-item-v1.test` or its underscore spelling). The runner
   asserts the pinned compiler, collects from that module only, and fails
   unless exactly as many tests as names passed. The selector forms, dotted
   modules and trace builds are in

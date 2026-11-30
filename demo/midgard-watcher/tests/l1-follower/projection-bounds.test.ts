@@ -8,13 +8,12 @@
 import {
   type FactStore,
   type FollowerProjection,
-  openSqliteFactStore,
 } from "@al-ft/midgard-l1-follower";
 import {
   forkCorpus,
-  type ForkRunOptions,
   type ForkScenario,
   type ForkStep,
+  openSqlite,
   runForkScenario,
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
@@ -61,11 +60,6 @@ const protocolAddresses = [D.correctionLockSpend, D.hubOracleMint]
 const protects = (output: SimOutput): boolean =>
   protocolAddresses.some((address) => address.equals(output.address)) &&
   output.assets !== undefined;
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const failure = (outcome: Awaited<ReturnType<typeof runForkScenario>>) =>
   outcome.ok ? "ok" : `step ${outcome.step}: ${outcome.reason}`;

@@ -27,20 +27,22 @@ import {
 import { normalizeWorkflowJson } from "./identity.js";
 import {
   type AdmittedArtifact,
-  exact,
-  hex,
-  HEX_28,
-  HEX_32,
   INPUT_NO_IDX_ARTIFACT,
   type InputNoIdxArtifact,
-  NATURAL,
-  naturalString,
   parseInclusion,
   parseInputs,
   parseOutputCbors,
   record,
-  safeNatural,
 } from "./input-no-idx.parse-inclusion.js";
+import {
+  canonicalHex,
+  canonicalNaturalString,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+  NATURAL_DECIMAL,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsAccess } from "./proof-materials-view.js";
 
@@ -51,7 +53,7 @@ export const admitInputNoIdxArtifact = (
   if (!HEX_28.test(carriageOwner)) {
     throw new Error("input-no-idx carriage owner is malformed");
   }
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -74,13 +76,17 @@ export const admitInputNoIdxArtifact = (
   ) {
     throw new Error("input-no-idx artifact identity changed");
   }
-  const headerHash = hex(parsed.headerHash, HEX_28, "artifact header hash");
-  const position = safeNatural(parsed.position, "artifact position");
-  const badInputsIndex = safeNatural(
+  const headerHash = canonicalHex(
+    parsed.headerHash,
+    HEX_28,
+    "artifact header hash",
+  );
+  const position = safeNaturalNumber(parsed.position, "artifact position");
+  const badInputsIndex = safeNaturalNumber(
     parsed.badInputsIndex,
     "artifact bad input index",
   );
-  const badInputOutputIndex = naturalString(
+  const badInputOutputIndex = canonicalNaturalString(
     parsed.badInputOutputIndex,
     "artifact bad input output index",
   );
@@ -169,12 +175,12 @@ const selectedIdentity = (
     classification.selected.violationId !== INPUT_NO_IDX_VIOLATION_ID ||
     fields.length !== 7 ||
     fields[0] !== INPUT_NO_IDX_VIOLATION_ID ||
-    !NATURAL.test(fields[1] ?? "") ||
-    !NATURAL.test(fields[2] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[1] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[2] ?? "") ||
     !HEX_32.test(fields[3] ?? "") ||
     !HEX_32.test(fields[4] ?? "") ||
-    !NATURAL.test(fields[5] ?? "") ||
-    !NATURAL.test(fields[6] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[5] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[6] ?? "") ||
     !Number.isSafeInteger(position) ||
     !Number.isSafeInteger(badInputsIndex) ||
     classification.selected.position !== BigInt(fields[1]!)

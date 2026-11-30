@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { Context, Effect, Fiber, Layer } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
@@ -35,17 +35,6 @@ vi.mock("../src/services/native-mpf-startup.js", async (importOriginal) => ({
     ),
 }));
 
-const unusedPort = async (): Promise<number> => {
-  const server = createServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const port = (server.address() as AddressInfo).port;
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => (error ? reject(error) : resolve())),
-  );
-  return port;
-};
-
 const assertPortReleased = async (port: number): Promise<void> => {
   const server = createServer();
   try {
@@ -67,7 +56,7 @@ class ApplicationLabel extends Context.Tag("StartupHttpApplicationLabel")<
 
 describe("node HTTP startup boundary", () => {
   it("binds before caller service bootstrap and keeps serving probes while runNode starts", async () => {
-    const port = await unusedPort();
+    const port = await freeLoopbackPort();
     let releaseBootstrap!: () => void;
     let signalBootstrap!: () => void;
     const bootstrapEntered = new Promise<void>((resolve) => {
@@ -135,7 +124,7 @@ describe("node HTTP startup boundary", () => {
   }, 15_000);
 
   it("serves probes and refuses work while the real startup sequence waits on native preflight", async () => {
-    const port = await unusedPort();
+    const port = await freeLoopbackPort();
     const entered = new Promise<void>((resolve) => {
       nativeStartup.entered = resolve;
     });

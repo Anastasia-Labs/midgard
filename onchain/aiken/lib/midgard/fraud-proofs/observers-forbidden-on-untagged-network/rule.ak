@@ -5,8 +5,6 @@ use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/rejection_reason_v1.{ObserversForbiddenOnUntaggedNetwork}
 use midgard/script_language_views_v1.{empty_script_integrity_hash}
 
-pub const observer_field_index: Int = 3
-
 pub const untagged_network_id: Int = 255
 
 /// The canonical absent `script_integrity_hash`. Phase-A script

@@ -20,7 +20,8 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { requireInputSetUniquenessThreadUtxo } from "../../src/input-set-uniqueness/submit-common.js";
+import { INPUT_SET_UNIQUENESS_CATEGORY_LABEL } from "../../src/input-set-uniqueness/contracts.js";
+import { requireLinearFaultThreadUtxo } from "../../src/linear-fault-family.js";
 import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
@@ -73,15 +74,14 @@ export const submitRawInputSetUniquenessBind = async ({
   const lucid = harness.proverLucid;
   const signer = harness.proverSigner;
   const contracts = harness.family;
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId: harness.category.categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    },
-  );
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId: harness.category.categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   const stateQueueBlockUtxo = await fetchUtxoByOutRef({
     lucid,
     outRef: parseOutRef(stateQueueBlockOutRef, "--state-queue-block-out-ref"),

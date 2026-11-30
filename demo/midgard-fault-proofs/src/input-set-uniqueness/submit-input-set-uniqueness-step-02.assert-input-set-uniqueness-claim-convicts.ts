@@ -1,9 +1,4 @@
-import { type UTxO } from "@lucid-evolution/lucid";
-
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { InputSetUniquenessClaim } from "./scan.js";
 import {
   inputSetUniquenessStepLabel,
@@ -34,25 +29,10 @@ export type InputSetUniquenessStep02Build = {
   readonly fraudProofMintRedeemerIndex: number;
 };
 
-export type SubmitInputSetUniquenessStep02Result =
-  OutsideWorkflowSubmission<InputSetUniquenessStep02Build>;
-
 export type Step02SpendLayout = {
   readonly inputIndex: bigint;
   readonly outputIndex: bigint;
   readonly fraudProofMintRedeemerIndex: bigint;
-};
-
-export const uniqueUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  return utxos.filter((utxo) => {
-    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-    if (seen.has(key)) {
-      return false;
-    }
-    seen.add(key);
-    return true;
-  });
 };
 
 const normalizedItems = (

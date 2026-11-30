@@ -140,10 +140,6 @@ export const TxOrderMintRedeemer = asDataType<TxOrderMintRedeemer>(
   TxOrderMintRedeemerSchema,
 );
 
-export const encodeTxOrderMintRedeemerCbor = (
-  redeemer: TxOrderMintRedeemer,
-): Buffer => encodeCanonicalPlutusData(redeemer, TxOrderMintRedeemerSchema);
-
 export type TxOrderUTxOV1 = AuthenticUTxO<TxOrderDatum, UserEventExtraFields>;
 
 /** One output as a tx order, its datum read as the chain reads it, or why

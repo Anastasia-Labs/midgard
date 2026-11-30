@@ -25,7 +25,7 @@ export const compressDaPayloadZstd = (
   }
   return new Promise((resolve, reject) => {
     zlib.zstdCompress(
-      Buffer.from(bytes),
+      bytes,
       {
         params: {
           [zlib.constants.ZSTD_c_compressionLevel]: level,
@@ -51,17 +51,13 @@ export const decompressDaPayloadZstd = (
     throw new RangeError("DA zstd maxOutputLength must be a positive integer");
   }
   return new Promise((resolve, reject) => {
-    zlib.zstdDecompress(
-      Buffer.from(bytes),
-      { maxOutputLength },
-      (error, result) => {
-        if (error !== null) {
-          reject(error);
-          return;
-        }
-        resolve(result);
-      },
-    );
+    zlib.zstdDecompress(bytes, { maxOutputLength }, (error, result) => {
+      if (error !== null) {
+        reject(error);
+        return;
+      }
+      resolve(result);
+    });
   });
 };
 

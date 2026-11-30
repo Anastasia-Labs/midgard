@@ -1,5 +1,3 @@
-import { PLUTUS_V3_CANONICAL_COST_MODEL_VIEW } from "@al-ft/midgard-core";
-import * as UPLC from "@lucid-evolution/uplc";
 import { describe, expect, it } from "vitest";
 
 import type { MidgardCekDirectValueWitness } from "../src/cek-builtin.argument-kinds.js";
@@ -14,22 +12,23 @@ import type { MidgardCekCoreStepWitness } from "../src/cek-machine.js";
 import { errorSuccessor } from "../src/cek-machine.midgard-cek-builtin-argument-count.js";
 import { MidgardCekErrorCodes } from "../src/cek-machine.midgard-cek-core-step-witness.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
 import {
   midgardCekPlaceholderStaging,
   midgardCekStagedReferenceInputs,
   stageMidgardCekStagedBuiltinMaterial,
 } from "../src/cek-staged-builtin.material.js";
 import { verifyMidgardCekStagedBuiltin } from "../src/cek-staged-builtin.verify.js";
-import type { MidgardUplcEvalProgram } from "../src/plutus-script-evaluator.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB } from "../src/uplc-data.js";
-import { UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
+import type { UPLCTerm } from "../src/uplc-term.js";
+import {
+  builtBytes,
+  evaluatorCharge,
+} from "./helpers/cek-staged-failure-charge.js";
 import { builtinState } from "./helpers/cek-staged-failure-steps.js";
 import { built, call, run, staged } from "./helpers/cek-staged-route-terms.js";
 import {
   app,
-  discard,
   lam,
   MIDGARD_CEK_TX_BUDGET,
   seq,
@@ -93,57 +92,6 @@ const expectPastBudget = (proof: ReturnType<typeof run>): void => {
       proof.result.budget.cpu > MIDGARD_CEK_TX_BUDGET.cpu,
   ).toBe(true);
 };
-
-const CONTEXT = Buffer.from("d87980", "hex");
-
-/** The PV11 evaluator's start-up charge, spent before the first step. */
-const STARTUP = { cpu: 100n, memory: 100n };
-
-/**
- * What the pinned PV11 evaluator charges the failing builtin of `body`,
- * whose arguments are program constants: a run that fails within its first
- * batch of machine steps has spent only the start-up charge and the
- * builtin's.
- */
-const evaluatorCharge = (body: UPLCTerm): MidgardCekBuiltinBudget => {
-  const evaluate = UPLC.eval_program_raw as MidgardUplcEvalProgram;
-  const result = evaluate(
-    Buffer.from(
-      encodeMidgardCekCardanoFlatProgram(
-        new UPLCProgram([1, 1, 0], lam(discard(body))),
-      ),
-    ),
-    [CONTEXT],
-    3,
-    11,
-    BigInt64Array.from(PLUTUS_V3_CANONICAL_COST_MODEL_VIEW.map(BigInt)),
-    MIDGARD_CEK_TX_BUDGET.cpu,
-    MIDGARD_CEK_TX_BUDGET.memory,
-    false,
-  );
-  try {
-    expect(result.ok).toBe(false);
-    return {
-      cpu: BigInt(result.cpu) - STARTUP.cpu,
-      memory: BigInt(result.mem) - STARTUP.memory,
-    };
-  } finally {
-    result.free();
-  }
-};
-
-const PIECE = 8_000;
-
-/** The bytes `built(length, salt)` builds at run time. */
-const builtBytes = (length: number, salt = 0): Buffer =>
-  Buffer.concat(
-    Array.from({ length: Math.ceil(length / PIECE) }, (_, piece) =>
-      Uint8Array.from(
-        { length: Math.min(PIECE, length - piece * PIECE) },
-        (_, index) => (index * 7 + salt + piece) & 0xff,
-      ),
-    ),
-  );
 
 const lastConversion = (outcome: Parameters<typeof steps>[0]) => {
   const step = steps(outcome, "executeBuiltinStaged").at(-1);

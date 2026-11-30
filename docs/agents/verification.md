@@ -40,18 +40,13 @@ Deployment checks remain manual; preparation lanes are selected by preflight. [r
    sleep loop. Node CI gate requires every dependency to succeed. Traced refusals
    are selected by the preflight registry (`traced-refusals`): a changed validator
    selects the pin files that reach it. CI imports the same trigger set. [review]
-3. `--strict --ci-run <Repo-Tools-run-id>` admits only build-guard enrollment
-   reuse, verifying merge tree/parents, inputs,
-   current remote target, Node profile, commands and completed steps. Dirty,
-   stale, absent or different evidence is refused. Record coverage as reused;
-   scheduling supplies no pass. Failures retain gates. [script: scripts/preflight/ci-evidence.mjs]
-4. Complete genuinely distinct gates: deployment parameters and both emulator
+3. Complete genuinely distinct gates: deployment parameters and both emulator
    polarities when changed; all three transaction-preparation lanes for L1
    builder changes; applicable installed/runtime, retained-data and live
    devnet/Preprod acceptance. Unproven suite overlaps leave these lanes intact.
    Preserve failures; distinguish confirmed environment refusals from source
    defects. An unexplained failure is not a waiver. [review]
-5. Obtain required reviews and branch checks, then merge the authorized target
+4. Obtain required reviews and branch checks, then merge the authorized target
    using the reviewed head. Record PR/head/remote merge SHA. Reverify only when
    inputs, target, environment or uncovered behavior materially change; a target
    advance needs composition/overlap assessment, not an automatic whole-suite

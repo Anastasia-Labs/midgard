@@ -9,9 +9,7 @@
  * exact canonical terminal).
  *
  * Violation: `native-script-decoding`.
- * Production catalogue category: `nativeScriptDecoding` (`0000000d`). The
- * asset-name helper still accepts the deployed category id so callers remain
- * explicitly bound to the manifest they are submitting against.
+ * Production catalogue category: `nativeScriptDecoding` (`0000000d`).
  *
  * Every schema below mirrors an Aiken type in
  * `onchain/aiken/lib/midgard/fraud-proofs/native-script-decoding/
@@ -21,19 +19,7 @@
  * those Aiken modules over their own `thread_fixture_v1` fixtures.
  */
 
-import "@al-ft/midgard-core/lucid-data";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../common.js";
-import "../ledger-state.js";
-import "../transition-trace.js";
-import "./field-opening.js";
-import "./native.js";
-import "./validation-auxiliary-witness.js";
-import "./native-script-decoding.native-script-decoding-scan-thread-state-schema.js";
-import "./native-script-decoding.native-script-decoding-pre-bind-scan-state.js";
 export {
-  NATIVE_SCRIPT_DECODING_STEP_NAMES,
   nativeScriptDecodingBoundDescriptorState,
   nativeScriptDecodingOpenedSubjectState,
   nativeScriptDecodingPreBindScanState,
@@ -44,8 +30,6 @@ export {
   NativeScriptDecodingStep04DatumSchema,
   NativeScriptDecodingStep04SpendRedeemer,
   NativeScriptDecodingStep04SpendRedeemerSchema,
-  nativeScriptDecodingStepDatumSchema,
-  type NativeScriptDecodingStepName,
 } from "./native-script-decoding.native-script-decoding-pre-bind-scan-state.js";
 export {
   NATIVE_SCRIPT_DECODING_CLASS_PENDING,
@@ -68,8 +52,6 @@ export {
   NativeScriptDecodingScanThreadStateSchema,
   NativeScriptDecodingStep01Args,
   NativeScriptDecodingStep01ArgsSchema,
-  NativeScriptDecodingStep01Datum,
-  NativeScriptDecodingStep01DatumSchema,
   NativeScriptDecodingStep01SpendRedeemer,
   NativeScriptDecodingStep01SpendRedeemerSchema,
   NativeScriptDecodingStep02Args,
@@ -95,6 +77,5 @@ export {
   NativeScriptDecodingStep03OpenSubjectDatumSchema,
   NativeScriptDecodingStep03OpenSubjectSpendRedeemer,
   NativeScriptDecodingStep03OpenSubjectSpendRedeemerSchema,
-  nativeScriptDecodingThreadTokenAssetName,
   NativeScriptDecodingTransitionStepMembershipSchema,
 } from "./native-script-decoding.native-script-decoding-scan-thread-state-schema.js";

@@ -131,8 +131,8 @@
   },
   {
     "file": "midgard-core/tests/cek-proof.test.ts",
-    "max": 1854,
-    "reason": "Test registration “V1 CEK commitments” (1778 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
+    "max": 775,
+    "reason": "Test registration “V1 CEK commitments” (718 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-core/tests/consensus-validation.test.ts",
@@ -275,11 +275,6 @@
     "reason": "Test registration “observerOrderInvalid registered-chain lifecycle” (671 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-fault-proofs/tests/observers-forbidden-on-untagged-network-lifecycle.test.ts",
-    "max": 562,
-    "reason": "Test registration “observersForbiddenOnUntaggedNetwork registered-chain lifecycle” (469 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "midgard-fault-proofs/tests/output-reference-script-decoding-lifecycle.test.ts",
     "max": 1045,
     "reason": "Test registration “outputReferenceScriptDecoding registered-chain lifecycle” (918 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
@@ -341,8 +336,8 @@
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-ledger-rules.test.ts",
-    "max": 1061,
-    "reason": "Test registration “fault-proof emulator integration” (1046 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
+    "max": 664,
+    "reason": "Two end-to-end emulator journeys, invalid range and non-existent input, each one test whose stages build on the chain state the previous stage left, so neither test body divides. Independent fixture helpers already live in tests/support."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-adversarial.test.ts",
@@ -815,11 +810,6 @@
     "reason": "Test registration “SDK canonical ABI fixtures” (1000 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
-    "file": "midgard-node/tests/signed-intent-continuation-emulator.test.ts",
-    "max": 579,
-    "reason": "Test registration “retains the original signed intent through an accepted queue pointer continuation before local confirmation” (545 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "midgard-node/tests/state-reconciliation.test.ts",
     "max": 804,
     "reason": "Test registration “state reconciliation evaluator” (874 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
@@ -873,11 +863,6 @@
     "file": "midgard-sdk/tests/fault-proof.fault-proof-contract-builder.ts",
     "max": 1290,
     "reason": "Test registration “fault-proof contract builder” (1186 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. Its expectations recompute bindings with the pinned WASM API in the shared independent test oracle and name every shared source-authentication and map owner."
-  },
-  {
-    "file": "midgard-test-support/scripts/capture-l1-recordings.mjs",
-    "max": 502,
-    "reason": "recordTransaction is the dominant indivisible declaration (66 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-validation/scripts/generate-validation-one-step-aiken-fixture.mjs",
@@ -986,12 +971,12 @@
   },
   {
     "file": "midgard-watcher/tests/fault-proofs/watcher-installed-journey.test.ts",
-    "max": 927,
-    "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
+    "max": 786,
+    "reason": "Test registration “detects an invalid commitment, confirms correction, and classifies the honest successor as healthy” (729 lines): one journey whose stages share suite-local fixtures, spies and cleanup. Dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-watcher/tests/runtime/config.strict-watcher-configuration.ts",
-    "max": 570,
+    "max": 523,
     "reason": "Test registration “strict watcher configuration” (729 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -1016,8 +1001,8 @@
   },
   {
     "file": "midgard-watcher/tests/support/user-event-origin-fixture.create-synthetic-user-event-origin-fixture.ts",
-    "max": 993,
-    "reason": "createSyntheticUserEventOriginFixture is the dominant indivisible declaration (996 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
+    "max": 586,
+    "reason": "createSyntheticUserEventOriginFixture is the dominant indivisible declaration (539 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "scripts/deployment-profiles.mjs",

@@ -23,30 +23,23 @@ import {
   faultProofFieldCarriage,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
-import { computationThreadOutputPredicate } from "../tx-layout.js";
+import { computationThreadOutputPredicate, uniqueUtxos } from "../tx-layout.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import type { InputSetUniquenessContracts } from "./contracts.js";
 import {
-  requireInputSetUniquenessReferenceScript,
-  requireInputSetUniquenessStepState,
-  requireInputSetUniquenessThreadUtxo,
-} from "./submit-common.js";
+  INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+  type InputSetUniquenessContracts,
+} from "./contracts.js";
 import {
   inputSetUniquenessCheckpoint,
   type InputSetUniqueScanState,
 } from "./wrongful-rejection.js";
-
-const uniqueUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  return utxos.filter((utxo) => {
-    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-};
 
 export const buildInputSetUniquenessStep03 = async ({
   lucid,
@@ -81,22 +74,21 @@ export const buildInputSetUniquenessStep03 = async ({
   readonly materials?: ProofMaterialsAccess;
 }) => {
   const stepIndex = 2 as const;
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex,
-      threadOutRef,
-    },
-  );
-  const { bound } =
-    requireInputSetUniquenessStepState<InputSetUniquenessStep03State>({
-      threadUtxo,
-      signer,
-      schema: InputSetUniquenessStep03DatumSchema as never,
-      stepIndex,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex,
+    threadOutRef,
+  });
+  const { bound } = requireLinearFaultStepState<InputSetUniquenessStep03State>({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: InputSetUniquenessStep03DatumSchema as never,
+    stepIndex,
+  });
   const plan = (fieldIndex: number, items: readonly string[]) =>
     planFaultProofFieldOpening({
       anchorSourceKind: bound.subject.source_kind === 1n ? 1n : 0n,
@@ -178,7 +170,8 @@ export const buildInputSetUniquenessStep03 = async ({
     datum: nextDatum,
     unit: threadToken.unit,
   });
-  const stepReference = requireInputSetUniquenessReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
     stepIndex,

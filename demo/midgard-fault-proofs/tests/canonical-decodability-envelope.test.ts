@@ -12,13 +12,12 @@ import {
   CanonicalDecodabilityStep01SpendRedeemer,
   type CanonicalDecodabilityStep01SpendRedeemer as Step01Redeemer,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { CANONICAL_DECODABILITY_BLUEPRINT_TITLES } from "../src/canonical-decodability/contracts.js";
 import { prepareCanonicalDecodability } from "../src/canonical-decodability/prepare-canonical-decodability.js";
-import { requireCanonicalDecodabilityReferenceScript } from "../src/canonical-decodability/submit-common.js";
 import { measureBlueprintValidatorBytes } from "../src/runtime.js";
 import {
   buildCanonicalDecodabilityBodyFixture,
@@ -168,18 +167,5 @@ describe("canonical-decodability envelope and deployment frontiers", () => {
         committedPreimage: tooLarge,
       }).claimWith(),
     ).toThrow(/above the .* inline frontier/u);
-  });
-
-  it("rejects a missing reference script before transaction construction", () => {
-    expect(() =>
-      requireCanonicalDecodabilityReferenceScript({
-        utxo: {
-          txHash: "aa".repeat(32),
-          outputIndex: 0,
-        } as UTxO,
-        expectedScriptHash: "bb".repeat(28),
-        stepIndex: 0,
-      }),
-    ).toThrow(/carries no reference script/u);
   });
 });

@@ -20,19 +20,12 @@ import {
   outRefToCbor,
   walletFromExternalSigner,
 } from "../src/index.js";
-
-const address =
-  "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
+import { address, makeOutRef } from "./finalization.fake-provider.js";
 
 const addressFromKeyHash = (keyHash: CML.Ed25519KeyHash): string =>
   CML.EnterpriseAddress.new(0, CML.Credential.new_pub_key(keyHash))
     .to_address()
     .to_bech32();
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
 
 const makeUtxo = (
   ref: OutRef,

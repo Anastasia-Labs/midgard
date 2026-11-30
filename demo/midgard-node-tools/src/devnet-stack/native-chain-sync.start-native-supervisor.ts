@@ -18,9 +18,7 @@ import {
   authorityLiveness,
   eventReceiptBrand,
   eventReceipts,
-  MAX_INTERSECTIONS,
   NativeChainSyncStartupFailure,
-  type NativeOperation,
   type NativeStreamInput,
   parsePoint,
   receiptsByEvent,
@@ -28,7 +26,6 @@ import {
   type WatcherNativeChainSyncAuthority,
   watcherNativeChainSyncAuthorityDetails,
   type WatcherNativeChainSyncEvent,
-  type WatcherNativeChainSyncPoint,
   type WatcherNativeChainSyncRuntime,
 } from "./native-chain-sync.exact-record.js";
 import {
@@ -54,45 +51,14 @@ const STREAM_CREDIT = Object.freeze({
 });
 
 /**
- * Intersection candidates in preference order: at most MAX_INTERSECTIONS,
- * no duplicates, and the Origin only as the final fallback.
- */
-export const parseIntersectionCandidates = (
-  candidates: readonly WatcherNativeChainSyncPoint[],
-): readonly WatcherNativeChainSyncPoint[] => {
-  if (candidates.length === 0 || candidates.length > MAX_INTERSECTIONS) {
-    throw new Error(
-      "native chain-sync intersection candidate bounds are invalid",
-    );
-  }
-  const seen = new Set<string>();
-  return Object.freeze(
-    candidates.map((candidate, index) => {
-      const parsed = parsePoint(candidate, "native intersection candidate");
-      const key = watcherCanonicalJson(parsed);
-      if (seen.has(key))
-        throw new Error("native intersection candidate is duplicated");
-      if (parsed.kind === "origin" && index !== candidates.length - 1) {
-        throw new Error("native Origin candidate must be the final fallback");
-      }
-      seen.add(key);
-      return parsed;
-    }),
-  );
-};
-
-/**
  * One native chain-sync read over the process's shared node transport: a
- * following stream, or one exact-point query. The node and the intersection
+ * following stream. The node and the intersection
  * are admitted before the returned authority exists. Every delivered event is
  * checked for order and carries a receipt that a rollback, a stream failure
  * or close revokes.
  */
 export const startNativeSupervisor = async (
-  input: Omit<NativeStreamInput, "intersection"> & {
-    readonly intersections: readonly WatcherNativeChainSyncPoint[];
-    readonly operation: NativeOperation;
-  },
+  input: NativeStreamInput,
 ): Promise<WatcherNativeChainSyncRuntime> => {
   input.signal?.throwIfAborted();
   if (input.watcherConfig.l1.source.sourceMode !== "local_node") {
@@ -107,7 +73,10 @@ export const startNativeSupervisor = async (
   ) {
     throw new Error("native chain-sync startup bounds are invalid");
   }
-  const intersections = parseIntersectionCandidates(input.intersections);
+  const intersection = parsePoint(
+    input.intersection,
+    "native intersection candidate",
+  );
   const binaryPath = input.binaryPath;
   if (!isAbsolute(binaryPath) || normalize(binaryPath) !== binaryPath) {
     throw new Error("native chain-sync binary path is not canonical");
@@ -132,15 +101,13 @@ export const startNativeSupervisor = async (
   const startup = Object.freeze({
     authorityNodeId: source.authorityNodeId,
     genesisIdentitySha256,
-    intersections,
+    intersection,
     network: input.watcherConfig.targetNetwork,
     networkMagic,
-    operation: input.operation,
     schemaVersion: WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION,
     socketPath: source.chainSync.socketPath,
   });
   const startupDigest = sha256(watcherCanonicalJson(startup));
-  const exact = input.operation.kind === "exact_point";
 
   const eventProvenance = { active: true, generation: 0n };
   let revocationFailure: Error | undefined;
@@ -187,8 +154,8 @@ export const startNativeSupervisor = async (
     await transport.whenReady(startupBoundMs);
     if (closing) throw new Error("native chain-sync read was closed");
     const owned = transport.openChainSync({
-      points: intersections.map(toChainPoint),
-      credit: exact ? 1 : STREAM_CREDIT,
+      points: [toChainPoint(intersection)],
+      credit: STREAM_CREDIT,
       resume: false,
     });
     stream = owned;
@@ -232,7 +199,6 @@ export const startNativeSupervisor = async (
     genesisIdentitySha256: startup.genesisIdentitySha256,
     socketPath: startup.socketPath,
     startupDigest,
-    operation: startup.operation,
     selectedIntersection,
     currentTip,
   });
@@ -266,38 +232,6 @@ export const startNativeSupervisor = async (
           blockNo: -1n,
         })
       : null;
-  let queryAcknowledged = false;
-  let queryCaptured = false;
-
-  const checkExact = (event: WatcherNativeChainSyncEvent): void => {
-    if (input.operation.kind !== "exact_point") return;
-    if (queryCaptured) {
-      throw new Error("native exact-point query emitted an extra event");
-    }
-    if (event.kind === "roll_backward") {
-      if (
-        queryAcknowledged ||
-        watcherCanonicalJson(event.point) !==
-          watcherCanonicalJson(selectedIntersection)
-      ) {
-        throw new Error("native exact-point query rolled back");
-      }
-      queryAcknowledged = true;
-      return;
-    }
-    const target = input.operation.target;
-    if (
-      selectedIntersection.kind !== "point" ||
-      event.blockHash !== target.blockHash ||
-      event.slot !== target.slot ||
-      event.blockNo !== target.blockNo ||
-      event.prevHash !== selectedIntersection.blockHash
-    ) {
-      throw new Error("native exact-point query returned a different target");
-    }
-    queryCaptured = true;
-  };
-
   const checkOrder = (event: WatcherNativeChainSyncEvent): void => {
     if (event.kind === "roll_forward") {
       const slot = BigInt(event.slot);
@@ -351,7 +285,6 @@ export const startNativeSupervisor = async (
   };
 
   const deliver = async (event: WatcherNativeChainSyncEvent): Promise<void> => {
-    checkExact(event);
     checkOrder(event);
     if (eventProvenance.active) {
       const generation = eventProvenance.generation;
@@ -418,8 +351,7 @@ export const startNativeSupervisor = async (
           continue;
         }
         await deliver(watcherEvent(next));
-        // An exact-point query holds its single credit: no block follows.
-        if (!exact && !closing) owned.ack(next.seq);
+        if (!closing) owned.ack(next.seq);
       }
       if (!closing)
         throw new Error("native chain-sync stream ended unexpectedly");

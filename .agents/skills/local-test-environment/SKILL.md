@@ -60,9 +60,8 @@ runs `initdb` once into `~/.midgard-pg/5433` and starts the server with
 ## One database family per checkout
 
 Raw suites shard databases as `<prefix>_w<N>`. The prefix comes from
-`scripts/lib/worktree-identity.mjs` (TypeScript twin
-`demo/midgard-node/tests/worktree-identity.ts`): `midgard_test` and
-`midgard_tools_test` in the main checkout, `<family>_<path hash>` in a linked
+`scripts/lib/worktree-identity.mjs`: `midgard_test` and `midgard_tools_test`
+in the main checkout, `<family>_<path hash>` in a linked
 worktree (first 8 hex digits of the sha256 of its real path). `contrib test`
 uses `midgard_contrib_<path hash>_<random>` per run and drops it afterwards.
 An explicit `MIDGARD_TEST_DATABASE_PREFIX` wins over both.

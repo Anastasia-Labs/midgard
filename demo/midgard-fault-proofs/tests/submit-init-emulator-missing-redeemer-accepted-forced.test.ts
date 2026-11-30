@@ -22,7 +22,7 @@ import { admitCompleteCanonicalReplayPredecessor } from "../src/workflow/complet
 import { MISSING_REDEEMER_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { authenticatedHeaderObservation } from "./helpers/canonical-block-evidence-fixture.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
@@ -143,19 +143,7 @@ describe("missing-redeemer accepted forced transaction", () => {
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
     const outcome = await run.terminal();
     console.log("MR A-F steps", JSON.stringify(stepTable(run.steps)));
-    for (const { label, measurement } of run.steps) {
-      expect(
-        measurement.executionMemory,
-        `${label} memory`,
-      ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.memory);
-      expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-        DIRECT_WALK_STEP_BOUNDS.steps,
-      );
-      expect(
-        measurement.completeSignedBytes,
-        `${label} bytes`,
-      ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-    }
+    expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
       harness.proverLucid,

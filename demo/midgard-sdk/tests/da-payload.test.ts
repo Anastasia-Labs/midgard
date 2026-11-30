@@ -8,12 +8,7 @@ import {
   type DaPayload as DaPayloadType,
   DaPayloadCounts,
   daPayloadEncodedSize,
-  daPayloadEncodedSizeFromEntryAggregates,
-  daPayloadEntriesEncodedSizeFromAggregate,
   type DaPayloadEntry,
-  daPayloadEntryEncodedSize,
-  type DaPayloadEntryField,
-  type DaPayloadEntrySizeAggregate,
   decodeDaPayload,
   EMPTY_MERKLE_TREE_ROOT,
   encodeDaPayload,
@@ -215,15 +210,6 @@ describe("DaPayloadV1 canonical codec", () => {
     }
   });
 
-  it("rejects entry aggregate drift", () => {
-    expect(() =>
-      daPayloadEntriesEncodedSizeFromAggregate({
-        entryCount: 0,
-        encodedTupleBytes: 1,
-      }),
-    ).toThrow("must have zero tuple bytes");
-  });
-
   it("refuses a payload that carries a UTxO section", () => {
     for (const utxoSection of [
       Buffer.from([0x80]),
@@ -247,45 +233,6 @@ describe("DaPayloadV1 canonical codec", () => {
           /unexpected CBOR framing/u,
         );
       }
-    }
-  });
-
-  it("sizes every entry list from its aggregate exactly", () => {
-    const fields: readonly DaPayloadEntryField[] = [
-      "withdrawals",
-      "forced_transactions",
-      "transactions",
-      "transaction_preimages",
-      "forced_transaction_preimages",
-      "deposits",
-      "transition_trace",
-      "event_to_step",
-      "validation_traces",
-    ];
-    for (let seed = 0; seed < 20; seed += 1) {
-      const value = payload(seed);
-      const aggregates = Object.fromEntries(
-        fields.map((field) => [
-          field,
-          {
-            entryCount: value.block_body[field].length,
-            encodedTupleBytes: value.block_body[field].reduce(
-              (sum, entry) => sum + daPayloadEntryEncodedSize(entry),
-              0,
-            ),
-          },
-        ]),
-      ) as Record<DaPayloadEntryField, DaPayloadEntrySizeAggregate>;
-      const emptied = {
-        ...value,
-        block_body: {
-          ...value.block_body,
-          ...Object.fromEntries(fields.map((field) => [field, []])),
-        },
-      } as DaPayloadType;
-      expect(daPayloadEncodedSizeFromEntryAggregates(emptied, aggregates)).toBe(
-        encodeDaPayload(value).length,
-      );
     }
   });
 

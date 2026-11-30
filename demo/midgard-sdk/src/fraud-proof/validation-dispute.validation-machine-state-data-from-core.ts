@@ -43,15 +43,6 @@ const ValidationPrepareSelectedFieldsSchema = Data.Object({
 export const ValidationPrepareSelectedActionSchema =
   ValidationPrepareSelectedFieldsSchema;
 
-export type ValidationPrepareSelectedAction = Data.Static<
-  typeof ValidationPrepareSelectedActionSchema
->;
-
-export const ValidationPrepareSelectedAction =
-  asDataType<ValidationPrepareSelectedAction>(
-    ValidationPrepareSelectedActionSchema,
-  );
-
 export const ValidationPrepareSelectedSpendRedeemerSchema = Data.Enum([
   cancelActionSchema,
   Data.Object({
@@ -82,15 +73,6 @@ export const ValidationCanonicalDecodePrepareSelectedActionSchema = Data.Object(
     transition: ValidationOneStepWitnessSchema,
   },
 );
-
-export type ValidationCanonicalDecodePrepareSelectedAction = Data.Static<
-  typeof ValidationCanonicalDecodePrepareSelectedActionSchema
->;
-
-export const ValidationCanonicalDecodePrepareSelectedAction =
-  asDataType<ValidationCanonicalDecodePrepareSelectedAction>(
-    ValidationCanonicalDecodePrepareSelectedActionSchema,
-  );
 
 export const ValidationCanonicalDecodePrepareSelectedSpendRedeemerSchema =
   Data.Enum([
@@ -261,14 +243,6 @@ export const validationTraceProofDataFromCore = (
   state_index: BigInt(proof.stateIndex),
   state_hash: bytesHex(proof.stateHash),
   siblings: proof.siblings.map(bytesHex),
-});
-
-export const validationTraceProofCoreFromData = (
-  proof: ValidationTraceProof,
-): MidgardValidationTraceProof => ({
-  stateIndex: safeNumber(proof.state_index, "proof.state_index"),
-  stateHash: Buffer.from(proof.state_hash, "hex"),
-  siblings: proof.siblings.map((sibling) => Buffer.from(sibling, "hex")),
 });
 
 export const validationMachineStateDataFromCore = (

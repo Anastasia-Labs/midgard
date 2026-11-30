@@ -1,13 +1,3 @@
-import "./blueprints.js";
-import "./catalogue.js";
-import "./emulator-context.js";
-import "./header-fixtures.js";
-import "./reference-scripts.js";
-import "./setup-tx.setup-units.js";
-import "./setup-tx.submit-initial-mint-tx.js";
-import "./setup-tx.onboard-emulator-operator.js";
-import "./setup-tx.submit-header-commit-tx.js";
-import "./setup-tx.submit-setup-tx.js";
 export { onboardEmulatorOperator } from "./setup-tx.onboard-emulator-operator.js";
 export { headerCommitValidFrom } from "./setup-tx.submit-header-commit-tx.js";
 export {

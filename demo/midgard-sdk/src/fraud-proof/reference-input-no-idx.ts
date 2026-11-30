@@ -53,11 +53,9 @@ import {
   type MidgardTxOutput,
 } from "./input-no-idx.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   type MidgardTxInput as MidgardTxInputData,
-  NativeTxInclusionCarriage,
   NativeTxInclusionCarriageSchema,
 } from "./native.js";
 
@@ -113,30 +111,12 @@ export const referenceInputNoIdxOutputsCommitment = (
 
 export const ReferenceInputNoIdxTxInclusionArgsSchema =
   NativeTxInclusionCarriageSchema;
-export type ReferenceInputNoIdxTxInclusionArgs = NativeTxInclusionCarriage;
-export const ReferenceInputNoIdxTxInclusionArgs =
-  NativeTxInclusionCarriage as unknown as ReferenceInputNoIdxTxInclusionArgs;
-
-export type ReferenceInputNoIdxStepCancel = FaultProofStepCancel;
-export const ReferenceInputNoIdxStepCancel =
-  FaultProofStepCancel as unknown as ReferenceInputNoIdxStepCancel;
 
 // ## Step 01 — verify inclusion of the bad transaction
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so it
 // is read with the generic computation-thread step datum. Spending it requires
 // only the native-tx inclusion redeemer; the produced UTxO carries step-02.
-
-export const ReferenceInputNoIdxStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-export type ReferenceInputNoIdxStep01Datum = Data.Static<
-  typeof ReferenceInputNoIdxStep01DatumSchema
->;
-export const ReferenceInputNoIdxStep01Datum =
-  asDataType<ReferenceInputNoIdxStep01Datum>(
-    ReferenceInputNoIdxStep01DatumSchema,
-  );
 
 export const ReferenceInputNoIdxStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(ReferenceInputNoIdxTxInclusionArgsSchema);
@@ -186,13 +166,6 @@ export const ReferenceInputNoIdxStep02ArgsSchema = Data.Object({
   reference_inputs_opening: FieldOpeningSchema,
   bad_reference_input_index: Data.Integer(),
 });
-export type ReferenceInputNoIdxStep02Args = Data.Static<
-  typeof ReferenceInputNoIdxStep02ArgsSchema
->;
-export const ReferenceInputNoIdxStep02Args =
-  asDataType<ReferenceInputNoIdxStep02Args>(
-    ReferenceInputNoIdxStep02ArgsSchema,
-  );
 
 export const ReferenceInputNoIdxStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(ReferenceInputNoIdxStep02ArgsSchema);
@@ -283,13 +256,6 @@ export const ReferenceInputNoIdxStep04ArgsSchema = Data.Object({
   outputs_opening: FieldOpeningSchema,
   grammar_ref_input_index: Data.Nullable(Data.Integer()),
 });
-export type ReferenceInputNoIdxStep04Args = Data.Static<
-  typeof ReferenceInputNoIdxStep04ArgsSchema
->;
-export const ReferenceInputNoIdxStep04Args =
-  asDataType<ReferenceInputNoIdxStep04Args>(
-    ReferenceInputNoIdxStep04ArgsSchema,
-  );
 
 export const ReferenceInputNoIdxStep04SpendRedeemerSchema =
   faultProofStepRedeemerSchema(ReferenceInputNoIdxStep04ArgsSchema);

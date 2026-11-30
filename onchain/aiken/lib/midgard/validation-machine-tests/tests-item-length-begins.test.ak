@@ -18,9 +18,7 @@ use midgard/validation_machine/cek
 use midgard/validation_machine/machine_types as m
 use midgard/validation_machine/script_sources as sources
 use midgard/validation_machine/witness as work
-use midgard/validation_machine_tests/constants.{
-  h_28_a, h_a, test_l1_slot_config,
-}
+use midgard/validation_machine_tests/constants.{test_l1_slot_config}
 use midgard/validation_machine_tests/fixtures_phase_a.{
   cek_context_native_control_fixture, cek_state_fixture,
   empty_cek_context_control_fixture, empty_v1_transaction, inline_field_door,

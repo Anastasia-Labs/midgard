@@ -114,8 +114,8 @@ export const insertTxs = (
 
 /**
  * Strict insertion path for commit finalization.
- * Ensures each immutable row carries a decodable Midgard-native tx payload and
- * that its computed tx_id matches the primary key.
+ * Ensures each immutable row carries a canonical Midgard-native tx envelope
+ * whose computed tx_id matches the primary key.
  */
 export const insertTxsValidatedNative = (
   txs: Tx.Entry[],

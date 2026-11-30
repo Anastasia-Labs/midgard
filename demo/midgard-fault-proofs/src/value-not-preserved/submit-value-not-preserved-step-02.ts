@@ -30,6 +30,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { finishStep } from "../step-completion.js";
 import { selectFeeInput } from "../step-support.js";
@@ -37,7 +42,10 @@ import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
 import { workflowReferenceScriptsUsedByTransaction } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { ValueNotPreservedContracts } from "./contracts.js";
+import {
+  VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+  type ValueNotPreservedContracts,
+} from "./contracts.js";
 import { witnessClaimedQuantity } from "./evidence.js";
 import {
   type SpentInputValueWitness,
@@ -48,9 +56,6 @@ import {
   type ValueNotPreservedStep03State,
 } from "./schemas.js";
 import {
-  requireValueNotPreservedReferenceScript,
-  requireValueNotPreservedStepState,
-  requireValueNotPreservedThreadUtxo,
   valueNotPreservedStepLabel,
   valueNotPreservedSubmitError,
 } from "./submit-common.js";
@@ -96,21 +101,21 @@ export const buildValueNotPreservedStep02Fold = async ({
   /** The mandatory published step-02 reference script. */
   readonly referenceScriptUtxo?: UTxO;
 }): Promise<ValueNotPreservedStep02FoldBuild> => {
-  const { threadUtxo, threadToken } = await requireValueNotPreservedThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state: ValueNotPreservedStep02State = requireValueNotPreservedStepState(
-    {
-      threadUtxo,
-      signer,
-      schema: ValueNotPreservedStep02Datum,
-      stepIndex: 1,
-    },
-  );
+  const state: ValueNotPreservedStep02State = requireLinearFaultStepState({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: ValueNotPreservedStep02Datum,
+    stepIndex: 1,
+  });
 
   // The validator's own fold, run locally: the descriptor's claimed-asset
   // quantity, ADA from the descriptor scalar or tokens from the full
@@ -176,7 +181,8 @@ export const buildValueNotPreservedStep02Fold = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireValueNotPreservedReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[1].spendingScriptHash,
           stepIndex: 1,
@@ -275,21 +281,21 @@ export const buildValueNotPreservedStep02Finish = async ({
   /** The mandatory published step-02 reference script. */
   readonly referenceScriptUtxo?: UTxO;
 }): Promise<ValueNotPreservedStep02FinishBuild> => {
-  const { threadUtxo, threadToken } = await requireValueNotPreservedThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state: ValueNotPreservedStep02State = requireValueNotPreservedStepState(
-    {
-      threadUtxo,
-      signer,
-      schema: ValueNotPreservedStep02Datum,
-      stepIndex: 1,
-    },
-  );
+  const state: ValueNotPreservedStep02State = requireLinearFaultStepState({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: ValueNotPreservedStep02Datum,
+    stepIndex: 1,
+  });
   // A premature finish would hide inflow; the validator compares against the
   // authenticated item count, so refuse the doomed transaction here.
   if (state.input_cursor !== spendInputCount) {
@@ -353,7 +359,8 @@ export const buildValueNotPreservedStep02Finish = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireValueNotPreservedReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[1].spendingScriptHash,
           stepIndex: 1,

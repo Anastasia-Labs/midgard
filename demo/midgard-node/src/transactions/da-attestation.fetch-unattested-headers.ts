@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -11,7 +12,6 @@ import { Effect } from "effect";
 
 import { committeeSignerIndex, daLocalSigners } from "../da/local-signers.js";
 import { landedStateQueueUTxOs } from "../services/landed-state-queue.js";
-import { outRefLabel } from "../tx-context.js";
 import { type OperatorDaConfig } from "./da-attestation.fetch-da-attestation-reference-scripts.js";
 
 /** The landed queue's blocks without a DA attestation (never L1). */

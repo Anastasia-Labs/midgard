@@ -13,7 +13,7 @@ const usage =
 
 // A module selector is an Aiken module's source path relative to its source
 // root, without the `.ak` suffix. Aiken accepts hyphens and dots inside those
-// path segments (`midgard/bounded-blob-v1.test.ak`), so the allowlist is a
+// path segments (`midgard/bounded-item-v1.test.ak`), so the allowlist is a
 // `/`-separated path of dot-separated words drawn from lowercase letters,
 // digits, underscores and hyphens: exactly the characters this tree's module
 // paths use, and nothing more.
@@ -48,8 +48,8 @@ const collectModules = (directory, prefix, found) => {
 };
 
 // Aiken derives a module's name from its source path with hyphens folded to
-// underscores, so `midgard/bounded-blob-v1.test.ak` reports as
-// `midgard/bounded_blob_v1.test`. Accept either spelling.
+// underscores, so `midgard/bounded-item-v1.test.ak` reports as
+// `midgard/bounded_item_v1.test`. Accept either spelling.
 const toAikenModule = (candidate) => candidate.replaceAll("-", "_");
 
 // Runs the named tests of one module and returns the exit status the CLI

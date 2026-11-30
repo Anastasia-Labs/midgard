@@ -176,7 +176,6 @@ describe("PeerSignatureCoordinator", () => {
       signer: senderSigner,
       signerIndex: 1,
       signerValidation: senderValidation,
-      availabilityCommitmentAuthority,
       store: senderStore,
       requestTimeoutMs: 1000,
       retryInitialDelayMs: 10,
@@ -264,7 +263,6 @@ describe("PeerSignatureCoordinator", () => {
       signer: senderSigner,
       signerIndex: 1,
       signerValidation: senderValidation,
-      availabilityCommitmentAuthority,
       store: senderStore,
       requestTimeoutMs: 1000,
       retryInitialDelayMs: 10,
@@ -390,7 +388,6 @@ describe("PeerSignatureCoordinator", () => {
       peers: [{ peerId: "committee-peer" }],
       attestationExchange: exchange,
       signerValidation: committeeValidation,
-      availabilityCommitmentAuthority,
       store: localStore,
       requestTimeoutMs: 1000,
     });

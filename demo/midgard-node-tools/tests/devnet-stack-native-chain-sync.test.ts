@@ -12,10 +12,7 @@ import {
   type WatcherNativeChainSyncEventReceipt,
   watcherNativeChainSyncEventReceipt,
 } from "../src/devnet-stack/native-chain-sync.exact-record.js";
-import {
-  startWatcherNativeChainSync,
-  startWatcherNativeChainSyncWithRetry,
-} from "../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.js";
 import {
   config,
   GENESIS,
@@ -24,7 +21,6 @@ import {
   INTERSECTION,
   NODE_CONFIG_BYTES,
   NODE_CONFIG_PATH,
-  readIdentityFixture,
   waitFor,
 } from "./helpers/native-chain-sync.config.js";
 import {
@@ -176,7 +172,6 @@ describe("native Cardano node-to-client chain-sync supervisor", () => {
         {
           network: "Preprod",
           authorityNodeId: "watcher-node",
-          operation: { kind: "stream" },
           genesisIdentitySha256: GENESIS,
           socketPath: "/run/cardano/node.socket",
           startupDigest: expect.stringMatching(/^[0-9a-f]{64}$/u),
@@ -384,37 +379,6 @@ describe("native Cardano node-to-client chain-sync supervisor", () => {
       "transport sidecar ended (code 23",
     );
     await runtime.close();
-  });
-
-  it("offers every durable ancestor in one intersection and binds explicit Origin", async () => {
-    const transport = await fakeNodeTransport("retry_intersection");
-    const events: WatcherNativeChainSyncEvent[] = [];
-    const runtime = await startWatcherNativeChainSyncWithRetry({
-      binaryPath: transport.binaryPath,
-      watcherConfig: config(),
-      intersectionCandidates: [INTERSECTION, { kind: "origin" }],
-      startupTimeoutMs: 2_000,
-      onEvent: async (event) => {
-        events.push(event);
-      },
-      unsafeReadIdentityFileForTest: readIdentityFixture,
-    });
-    try {
-      expect(transport.journal()).toEqual(["step retry_intersection"]);
-      expect(
-        watcherNativeChainSyncAuthorityDetails(runtime.authority)
-          ?.selectedIntersection,
-      ).toEqual({ kind: "origin" });
-      // The node intersected below the first candidate, so the transport
-      // restates the intersection as a rollback; the read delivers it once.
-      await expect.poll(() => events.length).toBe(1);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      expect(events).toMatchObject([
-        { kind: "roll_backward", point: { kind: "origin" } },
-      ]);
-    } finally {
-      await runtime.close();
-    }
   });
 
   it("strictly parses canonical bounded event shapes", () => {

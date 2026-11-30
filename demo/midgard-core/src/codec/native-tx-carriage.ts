@@ -55,12 +55,6 @@
  * the certificate exist otherwise.
  */
 
-import "../consensus-profile.js";
-import "./errors.js";
-import "./native-tx-field-access.js";
-import "./native-tx-carriage.plan-midgard-field-carriage.js";
-import "./native-tx-carriage.lay-out-midgard-field-carriage.js";
-import "./native-tx-carriage.midgard-field-carriage-publishability.js";
 export {
   layOutMidgardFieldCarriage,
   MIDGARD_CARRIAGE_PUBLICATION_FIXED_FRAMING_BYTES,

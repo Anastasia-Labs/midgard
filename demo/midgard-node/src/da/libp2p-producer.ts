@@ -1,24 +1,3 @@
-import "node:crypto";
-import "node:fs/promises";
-import "@al-ft/midgard-core/da-libp2p-identity";
-import "@al-ft/midgard-core/da-request-deadline";
-import "@al-ft/midgard-core/da-stream-codec";
-import "@al-ft/midgard-core/da-transport";
-import "@al-ft/midgard-core/error-format";
-import "@effect/sql";
-import "effect";
-import "../database/index.js";
-import "../database/utils/common.js";
-import "./hardening-config.js";
-import "./libp2p-producer.parse-committee-peers.js";
-import "./libp2p-producer.parse-da-producer-publication-manifest.js";
-import "./libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
-import "./libp2p-producer.create-da-libp2p-producer-transport.js";
-import "./libp2p-producer.publish-da-payload-insert.js";
-import "./libp2p-producer.publication-transport.js";
-import "./libp2p-producer.reconcile-da-payload-peer-from-env.js";
-import "./libp2p-producer.run-da-libp2p-preflight.js";
-import "./libp2p-producer.probe-da-envelope-capabilities.js";
 export {
   createDaLibp2pProducerTransport,
   publishDaPayloadAnnouncement,
@@ -55,7 +34,6 @@ export {
   parseDaProducerPublicationManifest,
 } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 export {
-  assertDaEnvelopeCapabilityQuorum,
   probeDaEnvelopeCapabilities,
   runDaLibp2pPreflightFromEnv,
   writeSharedDaFrameChunksForTest,

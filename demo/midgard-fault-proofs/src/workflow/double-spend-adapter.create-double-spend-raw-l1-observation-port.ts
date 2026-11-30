@@ -31,9 +31,6 @@ import {
 import type { VerifiedFraudProofReleaseEconomicsPolicy } from "./release-economics-policy.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 
-export const DOUBLE_SPEND_WORKFLOW_ADAPTER =
-  "midgard-double-spend-production-workflow-adapter-v1" as const;
-
 export type DoubleSpendWorkflowStage =
   | { readonly kind: "not_started"; readonly stateQueueBlockOutRef: string }
   | {

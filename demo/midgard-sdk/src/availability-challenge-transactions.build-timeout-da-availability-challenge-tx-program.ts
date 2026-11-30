@@ -19,7 +19,6 @@ import { daAvailabilityLedgerMinFee } from "./availability-challenge-transaction
 import {
   daAvailabilityTimeoutChallengerFee,
   protocolParameters,
-  role,
 } from "./availability-challenge-transactions.plan-da-availability-timeout.js";
 import { removal } from "./availability-challenge-transactions.removal.js";
 import { planDaBondPoolSlash } from "./da-bond-pool.js";
@@ -152,8 +151,6 @@ export const buildRemoveDaUnavailableHeadTxProgram = (
     if (p.descendant) fail("Head removal cannot include a descendant");
     return removal(lucid, d, p);
   });
-
-export const assertDaAvailabilityReferenceScript = role;
 
 export type RecoverDaAvailabilityCommitmentParams = {
   readonly applyTxHash: string;

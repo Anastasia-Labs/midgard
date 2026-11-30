@@ -56,7 +56,6 @@ export {
   scenarioSeedLovelace,
   type ScenarioSigners,
   scenarioTransaction,
-  type ScenarioTransactionOptions,
   scriptCredential,
 } from "./plutus-execution-scenario-transaction.js";
 export {

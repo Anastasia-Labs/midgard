@@ -16,8 +16,7 @@ import type {
 import { completeCanonicalReplayPredecessorStoreLedger } from "../workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { VALIDATION_TRACE_VIOLATION_ID } from "../workflow/complete-replay.detect-accepted-transaction-faults.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.replay-context-identity.js";
-import { sameJson } from "../workflow/field-carriage-prerequisite.field-carriage-prerequisite-port.js";
-import type { WorkflowJsonObject } from "../workflow/identity.js";
+import { sameJson, type WorkflowJsonObject } from "../workflow/identity.js";
 import {
   encodeValidationTraceDisputeArtifact,
   parseValidationTraceDisputeArtifact,

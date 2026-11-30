@@ -1,5 +1,3 @@
-/** Exact twin of one counted direct/published opening. */
-import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
 import { H32Schema } from "../common.js";
@@ -32,18 +30,8 @@ export const carriedCountedMembershipSchema = <
 
 export const EventToStepCarriedMembershipSchema =
   carriedCountedMembershipSchema(EventKeySchema, EventToStepValueSchema);
-export type EventToStepCarriedMembership = Data.Static<
-  typeof EventToStepCarriedMembershipSchema
->;
-export const EventToStepCarriedMembership =
-  asDataType<EventToStepCarriedMembership>(EventToStepCarriedMembershipSchema);
 
 export const TransitionCarriedMembershipSchema = carriedCountedMembershipSchema(
   Data.Integer(),
   TransitionStepSchema,
 );
-export type TransitionCarriedMembership = Data.Static<
-  typeof TransitionCarriedMembershipSchema
->;
-export const TransitionCarriedMembership =
-  asDataType<TransitionCarriedMembership>(TransitionCarriedMembershipSchema);

@@ -11,7 +11,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { CML } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -22,10 +22,7 @@ import { VALIDATION_TRACE_THREAD_AWAITING } from "../src/validation-trace-disput
 import { recordCrossBlockRawEmulator } from "./support/cross-block-raw-emulator.js";
 import { drainProver } from "./support/installed-prover-wallet.js";
 import { sceneOperator } from "./support/validation-trace-dispute-defend.js";
-import {
-  outRefOf,
-  verifiedByAnotherParty,
-} from "./support/validation-trace-dispute-foreign-verify.js";
+import { verifiedByAnotherParty } from "./support/validation-trace-dispute-foreign-verify.js";
 import {
   confirmedMoves,
   moveSends,
@@ -156,12 +153,14 @@ describe("validation-trace dispute case of ours verified by another party", () =
             caseUnit,
           }),
         ).toStrictEqual({
-          caseOutRef: outRefOf(caseOutput),
-          bondOutRef: outRefOf(bond),
+          caseOutRef: outRefLabel(caseOutput),
+          bondOutRef: outRefLabel(bond),
         });
         // The case's close spent that bond.
         expect(
-          await h.emulator.getUtxosByOutRef([parseOutRefLabel(outRefOf(bond))]),
+          await h.emulator.getUtxosByOutRef([
+            parseOutRefLabel(outRefLabel(bond)),
+          ]),
         ).toStrictEqual([]);
         for (const stage of ["reveal", "timeout", "close-thread"] as const) {
           const landed = moveSends(dispute, stage).filter(({ txHash }) =>

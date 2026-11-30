@@ -5,10 +5,7 @@ import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-co
 import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import { fetchUtxoByOutRef, outRefLabel, parseOutRef } from "../runtime.js";
 import { requireComputationThreadToken } from "../step-support.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { ManifestBoundFieldPreimageLengthConfig } from "./config.js";
 
 export const LABEL = "field-preimage-length-mismatch";
@@ -139,9 +136,6 @@ export type FieldPreimageLengthForcedDispatchBuild = Readonly<{
   inputIndex: number;
   outputIndex: number;
 }>;
-
-export type SubmitFieldPreimageLengthForcedDispatchResult =
-  OutsideWorkflowSubmission<FieldPreimageLengthForcedDispatchBuild>;
 
 export type FieldPreimageLengthClaimResolver = (
   completeReferenceInputs: readonly UTxO[],

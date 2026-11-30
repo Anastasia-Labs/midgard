@@ -25,9 +25,7 @@
  * body that would not survive that round trip (a number beyond double
  * precision, say) is kept as its raw text instead. Response headers are kept
  * only where a reader depends on them (`content-type`, Kupo's `etag` and
- * `x-most-recent-checkpoint`). `elapsedMs` is how long the answer took, which is
- * itself a recorded fact: chain-sync's `nextBlock` at the tip does not answer
- * until the node adopts another block.
+ * `x-most-recent-checkpoint`). `elapsedMs` is how long the answer took.
  *
  * Usage (from `demo/midgard-test-support`):
  *
@@ -54,10 +52,6 @@ const TOOL = relative(
 /** The only network these fixtures are named for. */
 const PREPROD_NETWORK_MAGIC = 1;
 
-/** How long chain-sync may wait at the tip for the node's next block. */
-const NEXT_BLOCK_AT_TIP_TIMEOUT_MS = 300_000;
-/** How often a follow recording re-reads the tip while it waits for a block. */
-const TIP_POLL_INTERVAL_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 const BLOCK_SCAN_LIMIT = 100;
 
@@ -65,8 +59,8 @@ const STATE_QUEUE_ADDRESS =
   "addr_test1wr405mwutmgnt0mntdl5jumg4rdkx6qglmjvarranq85hgcts4ka2";
 
 /**
- * The committed recordings. A `transaction` recording holds everything a
- * reader fetches to take that transaction off L1: the Kupo matches that locate
+ * The committed recordings. Each holds everything a reader fetches to take
+ * its transaction off L1: the Kupo matches that locate
  * it, the chain-sync walk from Kupo's checkpoint ancestor to its block, the
  * Kupo match of every input and reference input it names (each carrying
  * Kupo's `spent_at` for it), and an Ogmios tip read after all of that.
@@ -74,7 +68,6 @@ const STATE_QUEUE_ADDRESS =
 const RECORDINGS = [
   {
     name: "preprod-state-queue-removal-a2a47d2e",
-    kind: "transaction",
     transactionId:
       "a2a47d2eb2c5cb8679efb68f35e142bbb626d534f84a0b226290512b69e17190",
     description:
@@ -86,35 +79,12 @@ const RECORDINGS = [
   },
   {
     name: "preprod-reference-sweep-e1e70271",
-    kind: "transaction",
     transactionId:
       "e1e7027199eaf1706db87dff2bc25cfbb18450bf3d10df5bf75eb5b1c9a926e7",
     description:
       "A reference-script wallet sweep: five key inputs, no redeemers, so " +
       "Kupo's input numbering is visible without any redeemer in the way.",
     kupoPaths: [],
-  },
-  {
-    name: "preprod-ogmios-network",
-    kind: "network",
-    description:
-      "Ogmios network queries and a chain-sync session opened at the tip, in " +
-      "the order a DA committee member bootstraps and then idles there: " +
-      "genesis, tip, findIntersection at the tip, a tip re-read, the " +
-      "handshake nextBlock, the nextBlock that waits for the next block, and " +
-      "the tip after it. Also Ogmios's HTTP JSON-RPC tip and height, and " +
-      "Kupo's text/plain health with its ETag.",
-  },
-  {
-    name: "preprod-ogmios-follow-tip",
-    kind: "follow",
-    description:
-      "A chain-sync session that bootstraps at the tip and then follows it " +
-      "the way a DA committee member does: genesis, tip, findIntersection at " +
-      "the tip, then the tip re-read every " +
-      `${(TIP_POLL_INTERVAL_MS / 1_000).toString()} s until the node adopts a ` +
-      "block, and only then the handshake nextBlock and the nextBlock that " +
-      "delivers the new block.",
   },
 ];
 
@@ -146,7 +116,6 @@ const adHoc = option("transaction").map((value) => {
   }
   return {
     name,
-    kind: "transaction",
     transactionId,
     description: "Recorded ad hoc with --transaction.",
     kupoPaths: [],
@@ -408,80 +377,12 @@ const recordTransaction = async ({ transactionId, kupoPaths }) => {
   };
 };
 
-const sameTip = (left, right) =>
-  left.slot === right.slot && left.id === right.id;
-
-const recordNetwork = async () => {
-  const session = await openOgmiosSession();
-  try {
-    await session.request("queryNetwork/genesisConfiguration", {
-      era: "shelley",
-    });
-    const tip = await session.request("queryNetwork/tip", {});
-    await session.request("queryNetwork/blockHeight", {});
-    await session.request("findIntersection", {
-      points: [{ slot: tip.slot, id: tip.id }, "origin"],
-    });
-    const reread = await session.request("queryNetwork/tip", {});
-    if (!sameTip(tip, reread)) {
-      throw new Error("a block landed during the capture; run it again");
-    }
-    await session.request("nextBlock", {});
-    await session.request("nextBlock", {}, NEXT_BLOCK_AT_TIP_TIMEOUT_MS);
-    await session.request("queryNetwork/tip", {});
-  } finally {
-    session.close();
-  }
-  return {
-    exchanges: [
-      ...session.exchanges,
-      await ogmiosHttp("queryNetwork/tip"),
-      await ogmiosHttp("queryNetwork/blockHeight"),
-      await kupoGet("/health", "text/plain"),
-    ],
-  };
-};
-
-const recordFollow = async () => {
-  const session = await openOgmiosSession();
-  try {
-    await session.request("queryNetwork/genesisConfiguration", {
-      era: "shelley",
-    });
-    const tip = await session.request("queryNetwork/tip", {});
-    await session.request("findIntersection", {
-      points: [{ slot: tip.slot, id: tip.id }, "origin"],
-    });
-    const deadline = Date.now() + NEXT_BLOCK_AT_TIP_TIMEOUT_MS;
-    for (;;) {
-      await new Promise((resolveWait) =>
-        setTimeout(resolveWait, TIP_POLL_INTERVAL_MS),
-      );
-      const current = await session.request("queryNetwork/tip", {});
-      if (!sameTip(tip, current)) break;
-      if (Date.now() > deadline) {
-        throw new Error("the node adopted no block while the tip was followed");
-      }
-    }
-    await session.request("nextBlock", {});
-    await session.request("nextBlock", {});
-  } finally {
-    session.close();
-  }
-  return { exchanges: session.exchanges };
-};
-
 const versions = await serviceVersions();
 const network = await networkOf();
 mkdirSync(outDir, { recursive: true });
 for (const recording of selected) {
   const capturedAt = new Date().toISOString();
-  const captured =
-    recording.kind === "network"
-      ? await recordNetwork()
-      : recording.kind === "follow"
-        ? await recordFollow()
-        : await recordTransaction(recording);
+  const captured = await recordTransaction(recording);
   const document = {
     name: recording.name,
     description: recording.description,

@@ -17,6 +17,7 @@ import {
 import { proofThreadDirectionOfForcedLeaf } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import { proofSteps } from "../mpf-proof-steps.js";
 import { commitCountedRoot } from "../transition-trace/phas.js";
 import type { WorkflowJsonObject } from "../workflow/identity.js";
 import {
@@ -108,29 +109,7 @@ export const admitMissingSignatureForcedArtifact = async (
     throw new Error(
       "missingSignature: forced artifact header/root identity differs",
     );
-  const steps = membership.proof.map((step) =>
-    "Branch" in step
-      ? {
-          type: "branch" as const,
-          skip: Number(step.Branch.skip),
-          neighbors: step.Branch.neighbors,
-        }
-      : "Fork" in step
-        ? {
-            type: "fork" as const,
-            skip: Number(step.Fork.skip),
-            neighbor: {
-              nibble: Number(step.Fork.neighbor.nibble),
-              prefix: step.Fork.neighbor.prefix,
-              root: step.Fork.neighbor.root,
-            },
-          }
-        : {
-            type: "leaf" as const,
-            skip: Number(step.Leaf.skip),
-            neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-          },
-  );
+  const steps = proofSteps(membership.proof);
   const root = MpfProof.fromJSON(
     Buffer.from(Data.to(membership.key, OutputReference), "hex"),
     Buffer.from(Data.to(membership.value, ForcedInclusionTxV1), "hex"),

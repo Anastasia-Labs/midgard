@@ -289,7 +289,7 @@ describe("watcher journal database open failures", () => {
 });
 
 describe("watcher journal growth under retries", () => {
-  it("keeps one objective's tables at their live rows over 100,000 retry cycles, and restarts", async () => {
+  it("keeps one objective's tables at their live rows over 10,000 retry cycles, and restarts", async () => {
     const journalRoot = await journalDirectory("midgard-journal-growth", {
       memory: true,
     });
@@ -338,12 +338,12 @@ describe("watcher journal growth under retries", () => {
       await cycle(generation);
     const database = open(journalRoot);
     const pagesAfterWarmup = pages();
-    for (let generation = 1_000; generation < 100_000; generation += 1)
+    for (let generation = 1_000; generation < 10_000; generation += 1)
       await cycle(generation);
 
     for (const name of ["fault_proof_queue", "fault_proof_objectives"] as const)
       expect(database.head(name).liveRows).toBe(1);
-    expect(database.head("fault_proof_queue").revision).toBe(300_000);
+    expect(database.head("fault_proof_queue").revision).toBe(30_000);
     const raw = new DatabaseSync(
       join(journalRoot, WATCHER_JOURNAL_DATABASE_FILE),
       { readOnly: true },

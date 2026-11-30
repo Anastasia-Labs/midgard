@@ -11,6 +11,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   makeSeededScriptAccount,
   registerZeroRewardScript,
@@ -19,7 +20,6 @@ import {
   EMULATOR_PROTOCOL_PARAMETERS,
   findReferenceScriptUtxoBefore,
   findUtxoWithUnit,
-  loadRealContracts,
 } from "./reserve-payout-builders.submit-with-wallet.js";
 
 export const makeUserEventBuilderFixture = async () => {
@@ -34,7 +34,7 @@ export const makeUserEventBuilderFixture = async () => {
   const beneficiary = generateEmulatorAccount({
     lovelace: 2_000_000n,
   });
-  const contracts = await loadRealContracts({
+  const contracts = await loadRealMidgardContractsForTest({
     txHash: "00".repeat(32),
     outputIndex: 0,
   });

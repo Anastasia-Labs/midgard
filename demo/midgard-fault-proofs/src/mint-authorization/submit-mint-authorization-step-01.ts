@@ -42,6 +42,10 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   builtChunkReferenceIndices,
   chunkedMembershipClaimRedeemer,
   chunkedVerifyWithdrawalScript,
@@ -72,12 +76,13 @@ import {
   witnessWithdrawalValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import {
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import {
   mintAuthorizationStepLabel,
   mintAuthorizationSubmitError,
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = mintAuthorizationStepLabel(0);
@@ -128,7 +133,8 @@ export const buildMintAuthorizationStep01 = async ({
   /** Published witness reference scripts required by this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<MintAuthorizationStep01Build> => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -208,7 +214,8 @@ export const buildMintAuthorizationStep01 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[0].spendingScriptHash,
           stepIndex: 0,

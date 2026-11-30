@@ -21,6 +21,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -30,13 +35,13 @@ import {
   witnessMintingPolicyCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { CommittedFieldShapeContracts } from "./contracts.js";
+import {
+  COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+  type CommittedFieldShapeContracts,
+} from "./contracts.js";
 import {
   committedFieldShapeStepLabel,
   committedFieldShapeSubmitError,
-  requireCommittedFieldShapeReferenceScript,
-  requireCommittedFieldShapeStepState,
-  requireCommittedFieldShapeThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = committedFieldShapeStepLabel(1);
@@ -82,15 +87,16 @@ export const buildCommittedFieldShapeStep02 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<CommittedFieldShapeStep02Build> => {
-  const { threadUtxo, threadToken } =
-    await requireCommittedFieldShapeThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    });
-  const state = requireCommittedFieldShapeStepState({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
+  const state = requireLinearFaultStepState({
+    family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: CommittedFieldShapeStep02Datum,
@@ -200,7 +206,8 @@ export const buildCommittedFieldShapeStep02 = async ({
     label: `${STEP_LABEL} fraud-proof mint`,
   });
   const referenceInputs = [
-    requireCommittedFieldShapeReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
       expectedScriptHash: contracts.steps[1].spendingScriptHash,
       stepIndex: 1,

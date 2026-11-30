@@ -26,7 +26,7 @@ use midgard/fraud_proofs/value_not_preserved/step_01.{
   AdaAsset, ClaimedAssetInflated, ClaimedAssetV1,
 }
 use midgard/fraud_proofs/value_not_preserved/step_02.{
-  Args, Datum, FinishInputs, FoldArgs, FoldInput, SpendRedeemer,
+  Datum, FinishInputs, FoldArgs, FoldInput, SpendRedeemer,
   SpentInputValueWitnessV1, State, spent_input_claimed_quantity_v1,
 }
 use midgard/fraud_proofs/value_not_preserved/step_03

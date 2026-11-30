@@ -8,7 +8,7 @@ import type { Lucid } from "../services/index.js";
 import { assertExactCommitRescueDaFrame } from "./commit-block-header.assert-rescue-frame.js";
 import type { NotifyCommitWorkerParent } from "./commit-block-header.commit-explicit-block-header-program.js";
 import { CommitWorkerInvariantError } from "./commit-block-header.pending-user-event-counts-up-to.js";
-import { measureBuiltCommitDaPrefixes } from "./commit-block-header/commit-da-prefix-search.js";
+import { measureCommitDaPayloadUpperBound } from "./commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import type { AdditiveCommitFramePlan } from "./utils/commit-block-planner.additive-frame.js";
 import { commitDaFrameNoticeForOutcome } from "./utils/commit-block-planner.commit-da-frame-notice.js";
 
@@ -16,7 +16,6 @@ import { commitDaFrameNoticeForOutcome } from "./utils/commit-block-planner.comm
  * additionally construct the actual header and run its hard frame/count guard. */
 export const verifyAdditiveCommitDaFrame = (input: {
   readonly processed: Effect.Effect.Success<ReturnType<typeof processMpfs>>;
-  readonly baseRoot: string;
   readonly profile: MidgardConsensusProfile;
   readonly nodeConfig: {
     readonly NETWORK: string;
@@ -35,7 +34,6 @@ export const verifyAdditiveCommitDaFrame = (input: {
   Effect.gen(function* () {
     const {
       processed,
-      baseRoot,
       profile,
       nodeConfig,
       additivePlan,
@@ -47,12 +45,7 @@ export const verifyAdditiveCommitDaFrame = (input: {
       daFrameInnerLimit,
       notifyParent,
     } = input;
-    const measurement = yield* measureBuiltCommitDaPrefixes(
-      processed,
-      baseRoot,
-      profile,
-      nodeConfig,
-    );
+    const measurement = yield* measureCommitDaPayloadUpperBound(processed);
     const actualUpperBound = measurement?.innerBytesUpperBound;
     const hasCompleteBound =
       actualUpperBound !== undefined &&
@@ -64,12 +57,10 @@ export const verifyAdditiveCommitDaFrame = (input: {
     ) {
       const notice = commitDaFrameNoticeForOutcome({
         outcome: "incomplete",
-        passes: 1,
         measurement,
         maxInnerBytes: daFrameInnerLimit,
       });
-      if (notice !== undefined && notifyParent !== undefined)
-        yield* notifyParent(notice);
+      if (notifyParent !== undefined) yield* notifyParent(notice);
       yield* Effect.logError(
         "Conservative additive DA bound failed its material check",
       ).pipe(
@@ -127,10 +118,8 @@ export const verifyAdditiveCommitDaFrame = (input: {
     }
     const notice = commitDaFrameNoticeForOutcome({
       outcome: "fits",
-      passes: 1,
       measurement,
       maxInnerBytes: daFrameInnerLimit,
     });
-    if (notice !== undefined && notifyParent !== undefined)
-      yield* notifyParent(notice);
+    if (notifyParent !== undefined) yield* notifyParent(notice);
   });

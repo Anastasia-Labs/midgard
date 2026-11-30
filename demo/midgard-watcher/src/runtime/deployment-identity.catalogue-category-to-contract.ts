@@ -12,9 +12,6 @@ export {
 export const WATCHER_DEPLOYMENT_PROTOCOL_SCRIPT_AUTHORITY_SCHEMA_VERSION =
   "midgard-watcher-deployment-protocol-script-authority-v1" as const;
 
-export const WATCHER_DEPLOYMENT_PROTOCOL_PARAMETER_AUTHORITY_SCHEMA_VERSION =
-  "midgard-watcher-deployment-protocol-parameter-authority-v1" as const;
-
 export const WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION =
   "midgard-watcher-deployment-availability-challenge-authority-v1" as const;
 
@@ -46,12 +43,6 @@ export type WatcherDeploymentIdentityErrorCode =
   | "unknown_field"
   | "untrusted_signer";
 
-export type WatcherDeploymentIdentityDiagnostic = Readonly<{
-  code: WatcherDeploymentIdentityErrorCode;
-  path: string;
-  message: string;
-}>;
-
 export class WatcherDeploymentIdentityError extends Error {
   readonly code: WatcherDeploymentIdentityErrorCode;
   readonly path: string;
@@ -69,24 +60,6 @@ export const fail = (
   path: string,
 ): never => {
   throw new WatcherDeploymentIdentityError(code, path);
-};
-
-export const watcherDeploymentIdentityDiagnostic = (
-  error: unknown,
-): WatcherDeploymentIdentityDiagnostic => {
-  if (error instanceof WatcherDeploymentIdentityError) {
-    return {
-      code: error.code,
-      path: error.path,
-      message: error.message,
-    };
-  }
-  return {
-    code: "canonical_manifest_invalid",
-    path: "$.manifest",
-    message:
-      "Watcher deployment identity rejected: canonical_manifest_invalid at $.manifest",
-  };
 };
 
 type JsonRecord = Record<string, unknown>;

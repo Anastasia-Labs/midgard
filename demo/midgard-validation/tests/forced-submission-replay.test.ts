@@ -15,7 +15,6 @@ import { describe, expect, it } from "vitest";
 import { RejectCodes, runPhaseAValidation } from "../src/index.js";
 import {
   decodeMidgardLedgerTxFromCanonicalCbor,
-  encodeMidgardLedgerTxToCanonicalCbor,
   projectMidgardRawEnvelopeForPhaseAV1,
 } from "../src/ledger-tx.js";
 import {
@@ -37,7 +36,6 @@ const config = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "forced-submission-test",
 };
 const fixture = (options: Parameters<typeof makeNativeTx>[0] = {}) =>
   makeNativeTx({
@@ -74,14 +72,6 @@ describe("forced submission validation boundary", () => {
     expect(submitted.spendInputs).toEqual(
       decodeMidgardLedgerTxFromCanonicalCbor(native.txCbor).spendInputs,
     );
-  });
-
-  it("prevents a temporary forced ledger view from becoming a normal committed transaction", () => {
-    const submitted = decodeMidgardLedgerTxFromCanonicalCbor(
-      submittedBytes(fixture()),
-      "forced",
-    );
-    expect(() => encodeMidgardLedgerTxToCanonicalCbor(submitted)).toThrow();
   });
 
   it("independently accepts a valid forced submission", async () => {

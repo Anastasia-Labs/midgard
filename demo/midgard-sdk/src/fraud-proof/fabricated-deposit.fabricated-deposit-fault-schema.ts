@@ -3,16 +3,11 @@ import { Data } from "@lucid-evolution/lucid";
 
 import {
   H32Schema,
-  OutputReference,
   OutputReferenceSchema,
   POSIXTimeSchema,
   ValueSchema,
 } from "../common.js";
-import { DepositInfo } from "../ledger-state.js";
-import {
-  DepositSourceMembershipProofSchema,
-  type RootMembershipProof,
-} from "../transition-trace.js";
+import { DepositSourceMembershipProofSchema } from "../transition-trace.js";
 import {
   EventHistoryCommitmentSchema,
   EventHistoryPayloadSchema,
@@ -61,11 +56,6 @@ export const fabricatedDepositThreadTokenAssetName = (
 export const CommittedDepositSourceProofSchema =
   DepositSourceMembershipProofSchema;
 
-export type CommittedDepositSourceProof = RootMembershipProof<
-  OutputReference,
-  DepositInfo
->;
-
 export const FabricatedDepositStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),
 );
@@ -89,13 +79,6 @@ export const FabricatedDepositStep01ArgsSchema = Data.Object({
   /** The committed deposit leaf this thread challenges. */
   committed_deposit: CommittedDepositSourceProofSchema,
 });
-
-export type FabricatedDepositStep01Args = Data.Static<
-  typeof FabricatedDepositStep01ArgsSchema
->;
-
-export const FabricatedDepositStep01Args =
-  asDataType<FabricatedDepositStep01Args>(FabricatedDepositStep01ArgsSchema);
 
 export const FabricatedDepositStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep01ArgsSchema);
@@ -198,13 +181,6 @@ export const FabricatedDepositStep02ArgsSchema = Data.Object({
   evidence: FabricatedDepositEvidenceSchema,
 });
 
-export type FabricatedDepositStep02Args = Data.Static<
-  typeof FabricatedDepositStep02ArgsSchema
->;
-
-export const FabricatedDepositStep02Args =
-  asDataType<FabricatedDepositStep02Args>(FabricatedDepositStep02ArgsSchema);
-
 export const FabricatedDepositStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep02ArgsSchema);
 
@@ -283,13 +259,6 @@ export const FabricatedDepositStep03ArgsSchema = Data.Object({
   /** The prover's opening of step-02's retained commitment. */
   authentic_content: FabricatedDepositAuthenticContentOpeningSchema,
 });
-
-export type FabricatedDepositStep03Args = Data.Static<
-  typeof FabricatedDepositStep03ArgsSchema
->;
-
-export const FabricatedDepositStep03Args =
-  asDataType<FabricatedDepositStep03Args>(FabricatedDepositStep03ArgsSchema);
 
 export const FabricatedDepositStep03SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedDepositStep03ArgsSchema);

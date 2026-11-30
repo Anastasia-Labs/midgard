@@ -34,10 +34,7 @@ import {
   structuredDataPublicationPlan,
   structuredDataTreeData,
 } from "../workflow/structured-data-preimage.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   withdrawalMistagError,
   withdrawalMistagStepLabel,
@@ -380,6 +377,3 @@ export type WithdrawalMistagStepBuild = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitWithdrawalMistagStepResult =
-  OutsideWorkflowSubmission<WithdrawalMistagStepBuild>;

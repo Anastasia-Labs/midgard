@@ -77,11 +77,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Let the wall clock advance so a later event authenticates a later second. */
-const separateEventSeconds = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
-};
-
 /** A block interval ends at the last inclusion time it must absorb. */
 const latestInclusion = (events: readonly StagedLocalHistoryEvent[]) =>
   events.reduce(
@@ -154,7 +149,6 @@ const openFamilyWindow = async (deposits: number) => {
       };
     }),
   });
-  await separateEventSeconds();
   return { predecessor, history: [genesis] };
 };
 

@@ -3,6 +3,7 @@ import {
   alignedUnixTimeStrictlyAfter,
   SUBMIT_SLOT_LENGTH_MS,
 } from "@al-ft/midgard-core/ogmios-slot";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -28,7 +29,6 @@ import {
   submitAbsorbConfirmedDepositToReserveProgram,
   submitInitializePayoutProgram,
 } from "../transactions/reserve-payout.js";
-import { outRefLabel } from "../tx-context.js";
 import { parseEventId } from "./command-utils.js";
 import {
   type EventSettlementProofResolution,

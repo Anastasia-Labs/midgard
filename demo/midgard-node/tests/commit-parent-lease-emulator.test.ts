@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { inspect } from "node:util";
 
 import { SqlClient } from "@effect/sql";
@@ -58,7 +56,6 @@ it("fails the parent operation lease after accepted response loss while a later 
   const lucid = fixture.operatorLucid;
   const wallet = fixture.depositorLucid;
   const address = await wallet.wallet().address();
-  const diagnostic: Record<string, unknown> = { stage: "deposit-admission" };
   const observingSubmit = fixture.emulator.submitTx;
   const responseLoss =
     "fixture response lost after emulator accepted signed commitment";
@@ -224,8 +221,6 @@ it("fails the parent operation lease after accepted response loss while a later 
       fixture.contracts,
     );
     const receiptsBefore = h.receipts.length;
-    diagnostic.deposit = { depositHash, deposit, latestBefore };
-    diagnostic.stage = "accepted-response-loss";
 
     fixture.emulator.submitTx = async (signedCbor) => {
       const transaction = CML.Transaction.from_cbor_hex(signedCbor);
@@ -267,22 +262,12 @@ it("fails the parent operation lease after accepted response loss while a later 
       expect(
         Data.from(row[Pending.Columns.HEADER_CBOR].toString("hex"), SDK.Header),
       ).toEqual(header);
-      diagnostic.beforeProvider = {
-        row,
-        txHash,
-        signedCbor,
-        header,
-        observedSlot: fixture.emulator.slot,
-      };
       const returnedHash = await observingSubmit.call(
         fixture.emulator,
         signedCbor,
       );
       expect(returnedHash).toBe(txHash);
       accepted = { txHash, signedCbor, header, headerHash };
-      diagnostic.accepted = accepted;
-      diagnostic.providerStatusAfterAcceptance =
-        await lucid.transactionStatus(txHash);
       throw new Error(responseLoss);
     };
 
@@ -305,8 +290,6 @@ it("fails the parent operation lease after accepted response loss while a later 
     const output = attempts[0]!.output;
     if (output === undefined)
       throw new Error("Worker did not return typed failure");
-    diagnostic.parentFailure = { firstAttempt, firstLease };
-    diagnostic.workerOutput = output;
     expect(providerCalls).toBe(1);
     expect(accepted).toBeDefined();
     if (accepted === undefined)
@@ -326,23 +309,12 @@ it("fails the parent operation lease after accepted response loss while a later 
     expect((await lucid.transactionStatus(accepted.txHash)).status).toBe(
       "pending",
     );
-    diagnostic.afterResponseLoss = pending;
 
     expect(pending.row[Pending.Columns.STATE_QUEUE_LEASE_TOKEN]).toBe(
       attempts[0]!.token,
     );
     const retainedJournal = await readJournalSnapshot();
-    const providerCallsBeforeSecondAttempt = providerCalls;
-    diagnostic.stage = "second-operation-before-confirmation";
     const secondAttempt = await runParentComposedAttempt(latestBefore);
-    diagnostic.secondAttemptOutcome = {
-      result: secondAttempt,
-      failure:
-        secondAttempt._tag === "Left"
-          ? inspect(secondAttempt.left, { depth: 20, colors: false })
-          : undefined,
-      providerCalls,
-    };
     expect(attempts).toHaveLength(2);
     expect(attempts[1]!.token).not.toBe(attempts[0]!.token);
     expect(secondAttempt._tag).toBe("Right");
@@ -370,17 +342,8 @@ it("fails the parent operation lease after accepted response loss while a later 
       "pending",
     );
     expect(h.receipts).toHaveLength(receiptsBefore);
-    diagnostic.secondOperation = {
-      secondAttempt,
-      secondLease,
-      journalBefore: retainedJournal,
-      journalAfter: afterSecondJournal,
-      providerCallsBefore: providerCallsBeforeSecondAttempt,
-      providerCallsAfter: providerCalls,
-    };
     fixture.emulator.submitTx = observingSubmit;
 
-    diagnostic.stage = "landing";
     expect(await lucid.awaitTx(accepted.txHash)).toBe(true);
     await h.applyLanded(accepted.headerHash);
     const confirmedReceipts = h.receipts.filter(
@@ -412,13 +375,7 @@ it("fails the parent operation lease after accepted response loss while a later 
     const l2 = await h.command(utxosProgram(address));
     expect(l2.utxoCount).toBe(1);
     expect(l2.totals.lovelace).toBe(12_000_000n);
-    diagnostic.landing = {
-      journal: applied,
-      native: await native!.diagnostics(),
-      l2,
-    };
 
-    diagnostic.stage = "mature-merge";
     await attestQueuedStateQueueHeader({
       fixture,
       lucidService,
@@ -453,45 +410,12 @@ it("fails the parent operation lease after accepted response loss while a later 
     ).toHaveLength(1);
     expect(providerCalls).toBe(1);
     expect(h.observer.pendingCount()).toBe(0);
-    diagnostic.final = { journal: finalRow, settlement: settled[0], merged };
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
     fixture.emulator.submitTx = observingSubmit;
     try {
-      const path = process.env.MIDGARD_PARENT_LEASE_EVIDENCE_PATH;
-      if (path !== undefined) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(
-          path,
-          JSON.stringify(
-            {
-              scope:
-                "Actual emulator acceptance and lost response; real in-process parent classifier/lease/SQL composition under the follower-change driver; later operation, landed-block application and mature merge. Synthetic ancestry. No actual Worker IPC, full listen scheduling, native parent failure catcher, merge contention or restart acceptance.",
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              deploymentInfoSha256: h.deploymentInfoSha256,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              diagnostic,
-              providerCalls,
-              attempts,
-              receipts: h.receipts,
-              production: await h.evidence(),
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
+      await h.close();
     } finally {
-      try {
-        await h.close();
-      } finally {
-        vi.useRealTimers();
-      }
+      vi.useRealTimers();
     }
   }
 });

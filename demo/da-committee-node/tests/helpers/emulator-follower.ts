@@ -42,31 +42,11 @@ import {
   writeConfigFiles,
 } from "./committee-config-files.js";
 
-const CHAIN_INDEX = /kupo|ogmios|kupmios/iu;
-
-/** Every key or string under `value` that names a chain index. */
-const chainIndexMentions = (value: unknown, path: string): string[] => {
-  if (typeof value === "string")
-    return CHAIN_INDEX.test(value) ? [`${path}=${value}`] : [];
-  if (Array.isArray(value))
-    return value.flatMap((item, index) =>
-      chainIndexMentions(item, `${path}[${index.toString()}]`),
-    );
-  if (typeof value === "object" && value !== null)
-    return Object.entries(value).flatMap(([key, child]) => [
-      ...(CHAIN_INDEX.test(key) ? [`${path}.${key}`] : []),
-      ...chainIndexMentions(child, `${path}.${key}`),
-    ]);
-  return [];
-};
-
 /**
- * A committee config loaded from an environment and manifest in which no key
- * or value names Kupo or Ogmios, with the emulator account's mnemonic as the
- * availability submitter. Throws if a chain-index key appears anywhere in
- * the environment or the loaded config.
+ * A committee config loaded from the libp2p test environment and manifest,
+ * with the emulator account's mnemonic as the availability submitter.
  */
-export const noChainIndexCommitteeConfig = async (
+export const emulatorCommitteeConfig = async (
   seedPhrase: string,
 ): Promise<LoadedCommitteeConfig> => {
   const dir = await tempDir();
@@ -76,14 +56,7 @@ export const noChainIndexCommitteeConfig = async (
     DA_AVAILABILITY_SUBMITTER_KEY_SOURCE: `mnemonic:${seedPhrase}`,
     DA_AVAILABILITY_JOURNAL_PATH: join(dir, "availability-journal.sqlite"),
   };
-  const config = await loadCommitteeConfig(env);
-  const mentions = [
-    ...chainIndexMentions(env, "env"),
-    ...chainIndexMentions(config, "config"),
-  ];
-  if (mentions.length > 0)
-    throw new Error(`a chain index is configured: ${mentions.join(", ")}`);
-  return config;
+  return loadCommitteeConfig(env);
 };
 
 /**

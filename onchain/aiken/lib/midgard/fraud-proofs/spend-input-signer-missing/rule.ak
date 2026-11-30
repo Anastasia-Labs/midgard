@@ -1,6 +1,5 @@
 //// Narrow semantic and state wire for `spendInputSignerMissing`.
 
-use aiken/cbor
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/fraud_proofs/signer_witness_scan_v1/state.{
@@ -48,8 +47,4 @@ pub fn bind_spend_input_v1(
 pub fn direct_verdict_v1(bound: BoundSpendInputV1) -> VerdictV1 {
   expect bound.subject.direction == substrate.direction_wrongful_rejection
   direct_verdict(bound.subject, False, False)
-}
-
-pub fn encode_bound_v1(value: BoundSpendInputV1) -> ByteArray {
-  cbor.serialise(value)
 }

@@ -17,7 +17,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { CML, coreToTxOutput } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -38,7 +38,6 @@ import {
 import {
   confirmsSpendOf,
   fundedOneStepTurns,
-  outRefOf,
 } from "./support/validation-trace-dispute-funded-one-step-turns.js";
 import {
   type FundedDispute,
@@ -231,7 +230,7 @@ describe("validation-trace dispute one-step resolution through the redeemer item
         misstate = undefined;
       }
       expect(moves).toHaveLength(built);
-      expect(outRefOf((await place())!.utxo)).toBe(outRefOf(before));
+      expect(outRefLabel((await place())!.utxo)).toBe(outRefLabel(before));
     },
     TIMEOUT,
   );

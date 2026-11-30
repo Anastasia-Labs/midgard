@@ -16,8 +16,6 @@ import {
   type FieldPreimageCertificateBinding,
   type LinearFamilyAssemblyContext,
   type LinearFamilyReferenceScripts,
-  type ManifestBoundLinearFamilyWorkflow,
-  type ManifestBoundLinearFamilyWorkflowConfig,
 } from "./family-definition.js";
 import {
   LINEAR_FAMILY_TRANSACTION_PORT,
@@ -292,16 +290,6 @@ export const createTransactionPort = (
     );
   },
 });
-
-export type ManifestBoundWithdrawnReferenceInputWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "withdrawnReferenceInput",
-    (typeof WITNESS_ROLES)[number],
-    true
-  >;
-
-export type ManifestBoundWithdrawnReferenceInputWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"withdrawnReferenceInput", true>;
 
 export const contracts = (
   context: AssemblyContext,

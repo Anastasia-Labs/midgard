@@ -7,13 +7,16 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
 import type { ResolvedProverSigner } from "../../src/runtime.js";
 import { selectFeeInput } from "../../src/step-support.js";
-import type { WithdrawnReferenceInputContracts } from "../../src/withdrawn-reference-input/contracts.js";
 import {
-  requireWithdrawnReferenceInputReferenceScript,
-  requireWithdrawnReferenceInputThreadUtxo,
-} from "../../src/withdrawn-reference-input/submit-common.js";
+  WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+  type WithdrawnReferenceInputContracts,
+} from "../../src/withdrawn-reference-input/contracts.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -40,14 +43,14 @@ export const submitRawWithdrawnReferenceInputCancel = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } =
-    await requireWithdrawnReferenceInputThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex,
+    threadOutRef,
+  });
   signer.selectWallet(lucid);
   const feeInput = selectFeeInput(await lucid.wallet().getUtxos());
   const spendRedeemer = ((ctx) => {
@@ -85,7 +88,8 @@ export const submitRawWithdrawnReferenceInputCancel = async ({
       SDKFraudProof.FraudProofComputationThreadRedeemer,
     );
   }) satisfies BuildTxWithRedeemer;
-  const reference = requireWithdrawnReferenceInputReferenceScript({
+  const reference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
     stepIndex,

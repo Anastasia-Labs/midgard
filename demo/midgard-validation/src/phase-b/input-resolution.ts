@@ -2,7 +2,6 @@ import {
   decodeMidgardAddressBytes,
   decodeMidgardTxOutput,
   type MidgardTxOutput,
-  type MidgardValue,
 } from "@al-ft/midgard-core/codec";
 
 import {
@@ -25,8 +24,10 @@ import {
 } from "./script-sources.js";
 
 export type ResolvedCandidateInputs = ResolvedReferenceInputs & {
-  /** The value of every spent output, keyed by out-ref. */
-  readonly spentValues: ReadonlyMap<string, MidgardValue>;
+  /** The ResolveInputs schedule the inputs were resolved in. */
+  readonly schedule: ReturnType<
+    typeof orderMidgardInputResolutionSchedule<string>
+  >;
   /** Key hashes of key-owned spent inputs (used by draft `/tx/evaluate`). */
   readonly spentSignerHashes: ReadonlySet<string>;
   /** Whether some spent output is locked by a script. */
@@ -55,10 +56,9 @@ export const resolveCandidateInputs = (
   } = {},
 ): ResolvedCandidateInputs | RejectedTx => {
   const { ledgerTx } = node.candidate;
+  const spent: ResolvedReferenceInput[] = [];
   const inputs: ResolvedReferenceInput[] = [];
   const scriptSources: ScriptSource[] = [];
-  const scriptHashes = new Set<string>();
-  const spentValues = new Map<string, MidgardValue>();
   const spentSignerHashes = new Set<string>();
   let spendsScriptOutput = false;
   const fail = (
@@ -127,26 +127,26 @@ export const resolveCandidateInputs = (
         );
       }
       if (signer !== undefined) spentSignerHashes.add(signer);
-      spentValues.set(outRefHex, output.value);
+      spent.push({ outRefHex, output });
       continue;
     }
     inputs.push({ outRefHex, output });
     if (output.script_ref !== undefined) {
-      const source = scriptSourceFromVersionedScript(
-        output.script_ref,
-        "reference",
-        outRefHex,
+      scriptSources.push(
+        scriptSourceFromVersionedScript(
+          output.script_ref,
+          "reference",
+          outRefHex,
+        ),
       );
-      scriptSources.push(source);
-      scriptHashes.add(source.scriptHash);
     }
   }
 
   return {
+    spent,
     inputs,
     scriptSources,
-    scriptHashes,
-    spentValues,
+    schedule,
     spentSignerHashes,
     spendsScriptOutput,
   };

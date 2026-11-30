@@ -13,6 +13,11 @@ import { describe, expect, it } from "vitest";
 import { buildTransactionOutputNonCanonicalStep01Accepted } from "../src/transaction-output-non-canonical/submit-step-01-accepted.js";
 import { buildTransactionOutputNonCanonicalStep02 } from "../src/transaction-output-non-canonical/submit-step-02.js";
 import { buildTransactionOutputNonCanonicalStep04 } from "../src/transaction-output-non-canonical/submit-step-04.js";
+import {
+  committedInclusions,
+  type Inclusion,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
@@ -27,14 +32,11 @@ import {
 } from "./support/transaction-output-non-canonical-emulator.publish-output-field-carriage.js";
 import { record } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
-  committedInclusions,
   type Evidence,
   evidenceOf,
-  type Inclusion,
   type NativeTx,
   network,
   registeredContracts,
-  witnessSetCborOf,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 import { scanToTerminal } from "./transaction-output-non-canonical-lifecycle.scan-to-terminal.js";
 

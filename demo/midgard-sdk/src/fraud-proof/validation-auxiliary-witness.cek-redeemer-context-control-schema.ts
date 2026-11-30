@@ -1,5 +1,3 @@
-import "./validation-auxiliary-witness.ledger-output-proof-witness-schema.js";
-
 import { Data } from "@lucid-evolution/lucid";
 
 import { ProofSchema } from "../common.js";

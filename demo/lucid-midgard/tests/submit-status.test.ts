@@ -29,11 +29,7 @@ import {
   type TxStatus,
   walletFromExternalSigner,
 } from "../src/index.js";
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
+import { makeOutRef } from "./finalization.fake-provider.js";
 
 const addressFromKeyHash = (keyHash: CML.Ed25519KeyHash): string =>
   CML.EnterpriseAddress.new(0, CML.Credential.new_pub_key(keyHash))

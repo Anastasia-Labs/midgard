@@ -20,15 +20,13 @@
 use aiken/collection/list
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/canonical_decodability/rule.{
-  BodyFieldClaim, EnvelopeItems, EnvelopeVerdict,
-  authenticated_claim_preimage_v1, envelope_batch_items, envelope_first_batch_v1,
-  envelope_items_batch_v1, envelope_verdict_v1, miscounted_field_preimage_v1,
-  verdict_code_count, verdict_grammatical, verdict_missing_array_header,
-  verdict_missing_item_header, verdict_non_minimal_array_header,
-  verdict_non_minimal_item_header, verdict_not_an_array_header,
-  verdict_not_an_item_header, verdict_trailing_bytes,
-  verdict_truncated_array_header, verdict_truncated_item_header,
-  verdict_truncated_item_payload,
+  BodyFieldClaim, authenticated_claim_preimage_v1, envelope_verdict_v1,
+  miscounted_field_preimage_v1, verdict_code_count, verdict_grammatical,
+  verdict_missing_array_header, verdict_missing_item_header,
+  verdict_non_minimal_array_header, verdict_non_minimal_item_header,
+  verdict_not_an_array_header, verdict_not_an_item_header,
+  verdict_trailing_bytes, verdict_truncated_array_header,
+  verdict_truncated_item_header, verdict_truncated_item_payload,
 }
 use midgard/fraud_proofs/committed_field_shape/rule.{
   committed_field_shape_verdict_v1, shape_verdict_field_byte_bound,

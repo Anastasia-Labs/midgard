@@ -11,7 +11,6 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import {
   requireLinearFaultInitialDatum,
   requireLinearFaultReferenceScript,
@@ -244,30 +243,3 @@ export const buildScriptIntegrityHashMissingStep04 = async ({
     witnessReferenceScripts,
   });
 };
-
-/** The generic cancel resolves the current one of all seven reachable addresses. */
-export const buildScriptIntegrityHashMissingCancel = async ({
-  lucid,
-  contracts,
-  categoryId,
-  signer,
-  threadOutRef,
-  referenceScriptUtxo,
-  witnessReferenceScripts,
-}: Omit<
-  ScriptIntegrityHashMissingContinueArgs,
-  "nextDatum" | "buildArgs" | "authenticatedCarriageUtxos"
-> & {
-  readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
-}) =>
-  await buildLinearFaultCancel({
-    lucid,
-    family: FAMILY,
-    steps: contracts.steps,
-    computationThread: contracts.computationThread,
-    categoryId,
-    signer,
-    threadOutRef,
-    referenceScriptUtxo,
-    witnessReferenceScripts,
-  });

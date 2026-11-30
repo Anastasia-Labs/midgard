@@ -37,8 +37,8 @@ export type RawDecodingStepLayout = {
 /**
  * A test-only raw thread advancement — the same transaction shape the
  * step-02/step-03 submitters build (fee input, thread spend, advanced state
- * paid to `destinationAddress`, carriage read as reference inputs,
- * step-script sourcing), with NONE of their fail-closed pre-checks.
+ * paid to `destinationAddress`, step-script sourcing) without carriage,
+ * and with NONE of their fail-closed pre-checks.
  *
  * The adversarial suite needs this because every attack it exercises is one
  * the honest submitters refuse locally, before anything is paid for. To
@@ -56,7 +56,6 @@ export const submitRawDecodingStep = async ({
   destinationAddress,
   nextDatumCbor,
   buildRedeemer,
-  carriageUtxos = [],
   referenceScriptUtxo,
 }: {
   readonly lucid: LucidEvolution;
@@ -68,13 +67,10 @@ export const submitRawDecodingStep = async ({
   readonly destinationAddress: string;
   readonly nextDatumCbor: string;
   readonly buildRedeemer: (layout: RawDecodingStepLayout) => string;
-  readonly carriageUtxos?: readonly UTxO[];
   readonly referenceScriptUtxo: UTxO;
 }): Promise<string> => {
   signer.selectWallet(lucid);
-  const { feeInput, walletInputs } = await stepWalletFunding(lucid, {
-    excluding: carriageUtxos,
-  });
+  const { feeInput, walletInputs } = await stepWalletFunding(lucid);
   const outputMatches = computationThreadOutputPredicate({
     address: destinationAddress,
     datum: nextDatumCbor,
@@ -103,14 +99,11 @@ export const submitRawDecodingStep = async ({
     stepIndex: stepIndex as NativeScriptDecodingStepIndex,
   });
 
-  const withReferences = (() => {
-    const base = lucid
-      .newTx()
-      .collectFrom([feeInput])
-      .collectFrom([threadUtxo], redeemer);
-    const referenceInputs = [...carriageUtxos, stepReference];
-    return referenceInputs.length === 0 ? base : base.readFrom(referenceInputs);
-  })();
+  const withReferences = lucid
+    .newTx()
+    .collectFrom([feeInput])
+    .collectFrom([threadUtxo], redeemer)
+    .readFrom([stepReference]);
   const paid = withReferences.pay
     .ToContract(
       destinationAddress,

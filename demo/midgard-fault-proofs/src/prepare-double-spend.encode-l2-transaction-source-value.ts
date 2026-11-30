@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  deriveMidgardNativeTxProofSourceFromCanonicalCbor,
+  deriveMidgardNativeTxProofSource,
   encodeMidgardSpendInputItem,
   formatUnknownError,
   type MidgardNativeTxFull,
@@ -25,15 +25,6 @@ export type FetchLike = (
   init?: RequestInit,
 ) => Promise<Response>;
 
-export type PrepareDoubleSpendCliConfig = {
-  readonly midgardNodeUrl: string;
-  readonly headerHash: string;
-  readonly expectedTransactionsRoot?: string;
-  readonly tx1Id?: string;
-  readonly tx2Id?: string;
-  readonly outputDir?: string;
-};
-
 export type NodeTransactionPayload = {
   readonly nodeTxId: string;
   readonly txCbor: string;
@@ -44,12 +35,11 @@ export type NodeTransactionPayload = {
 export const deriveL2TransactionSourceCbor = (
   canonicalTxCbor: Uint8Array,
 ): string => {
-  const proofSource =
-    deriveMidgardNativeTxProofSourceFromCanonicalCbor(canonicalTxCbor);
-  const txId = computeMidgardNativeTxId(
-    decodeMidgardNativeTxFullFromCanonicalCbor(canonicalTxCbor),
-  ).toString("hex");
-  return encodeL2TransactionSourceValue({ txId, proofSource });
+  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(canonicalTxCbor);
+  return encodeL2TransactionSourceValue({
+    txId: computeMidgardNativeTxId(tx).toString("hex"),
+    proofSource: deriveMidgardNativeTxProofSource(tx),
+  });
 };
 
 export const encodeL2TransactionSourceValue = ({

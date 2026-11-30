@@ -3,7 +3,6 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import { aikenSerialisedPlutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
-  Address,
   applyDoubleCborEncoding,
   CertificateValidator,
   Data,
@@ -19,7 +18,6 @@ import {
   LucidError,
   MidgardValidators,
   OutputReference,
-  POSIXTime,
 } from "../common.js";
 import { HubOracleDatum } from "../hub-oracle.js";
 
@@ -33,51 +31,6 @@ export class UserEventBuildError extends EffectData.TaggedError(
  * a slot past this.
  */
 export const USER_EVENT_TX_TTL_MS = 60_000;
-
-const eventInclusionTimeInBounds = (
-  inclusionTime: bigint,
-  inclusionTimeLowerBound?: POSIXTime,
-  inclusionTimeUpperBound?: POSIXTime,
-): boolean =>
-  (inclusionTimeLowerBound === undefined ||
-    inclusionTimeLowerBound <= inclusionTime) &&
-  (inclusionTimeUpperBound === undefined ||
-    inclusionTime < inclusionTimeUpperBound);
-
-export type UserEventFetchConfig = {
-  eventAddress: Address;
-  eventPolicyId: PolicyId;
-  inclusionTimeUpperBound?: POSIXTime;
-  inclusionTimeLowerBound?: POSIXTime;
-};
-
-export const fetchUserEventUTxOsProgram = <
-  TEventUTxO extends { datum: { inclusion_time: bigint } },
->(
-  lucid: LucidEvolution,
-  config: UserEventFetchConfig,
-  conversionFunction: (utxo: UTxO[]) => Effect.Effect<TEventUTxO[]>,
-): Effect.Effect<TEventUTxO[], LucidError> =>
-  Effect.gen(function* () {
-    const allUTxOs = yield* Effect.tryPromise({
-      try: () => lucid.utxosAt(config.eventAddress),
-      catch: (e) => {
-        return new LucidError({
-          message: `Failed to fetch user event UTxOs at: ${config.eventAddress}`,
-          cause: e,
-        });
-      },
-    });
-    const eventUTxOs = yield* conversionFunction(allUTxOs);
-
-    return eventUTxOs.filter((utxo) =>
-      eventInclusionTimeInBounds(
-        utxo.datum.inclusion_time,
-        config.inclusionTimeLowerBound,
-        config.inclusionTimeUpperBound,
-      ),
-    );
-  });
 
 export const UserEventMintRedeemerSchema = Data.Enum([
   Data.Object({

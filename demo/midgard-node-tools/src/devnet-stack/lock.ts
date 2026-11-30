@@ -14,7 +14,7 @@ import {
 
 export class ControllerLockBusy extends Error {}
 
-const alive = (pid: number) => {
+export const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;

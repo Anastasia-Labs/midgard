@@ -9,14 +9,9 @@
  * runner resolves and closes its thread, closes the case Convicted with our
  * bond back, and, once the L1 view has seen the record, removes the block;
  * only then does it slash the successor by its lost-defense receipt. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
-import {
-  CML,
-  credentialToAddress,
-  Data,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, credentialToAddress, Data } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { VALIDATION_TRACE_CASE_CONVICTED } from "../src/validation-trace-dispute/adapter.js";
@@ -63,9 +58,6 @@ let dispute: TwoThreadCase;
 let waited: FraudProofWorkflowRunResult[] = [];
 /** The stages confirmed when the case closed. */
 let convicted: readonly ConfirmedValidationTraceStage[];
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const signedCbor = (txHash: string) =>
   dispute.scene.l1.signedCbors.get(txHash)!;
@@ -147,8 +139,8 @@ describe("validation-trace dispute runner: conviction after both defenders lose 
       expect(isPendingFor(result, VALIDATION_TRACE_THREAD_AWAITING)).toBe(true);
     // Nothing was signed: no close of a case with an open thread.
     expect(dispute.prepared.slice(before)).toStrictEqual([]);
-    expect(outRefOf(await liveCase({ scene, caseUnit }))).toBe(
-      outRefOf(caseUtxo),
+    expect(outRefLabel(await liveCase({ scene, caseUnit }))).toBe(
+      outRefLabel(caseUtxo),
     );
     expect(Data.from(caseUtxo.datum!, SDK.Case).open_threads).toBe(1n);
   }, 900_000);
@@ -201,7 +193,7 @@ describe("validation-trace dispute runner: conviction after both defenders lose 
     expect(
       dispute.prepared.filter(({ stage }) => stage === "close"),
     ).toHaveLength(1);
-    expect(outRefOf(caseUtxo)).not.toBe(close.action.consumes);
+    expect(outRefLabel(caseUtxo)).not.toBe(close.action.consumes);
     const lucid = scene.h.proverLucid;
     expect(
       await lucid.utxosByOutRef([parseOutRefLabel(dispute.bondOutRef)]),

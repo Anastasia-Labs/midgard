@@ -21,10 +21,8 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { L2TransactionSource } from "../ledger-state.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
-  NativeTxInclusionArgs,
   NativeTxInclusionArgsSchema,
 } from "./native.js";
 
@@ -186,16 +184,6 @@ export const daHashPreimageEvidenceFromCommittedLeaf = ({
 
 // ## On-chain schemas (positional agreement with the Aiken step modules)
 
-export const DaHashPreimageStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-export type DaHashPreimageStep01Datum = Data.Static<
-  typeof DaHashPreimageStep01DatumSchema
->;
-export const DaHashPreimageStep01Datum = asDataType<DaHashPreimageStep01Datum>(
-  DaHashPreimageStep01DatumSchema,
-);
-
 export const DaHashPreimageStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(NativeTxInclusionArgsSchema);
 export type DaHashPreimageStep01SpendRedeemer = Data.Static<
@@ -232,12 +220,6 @@ export const DaHashPreimageStep02ArgsSchema = Data.Object({
   output_index: Data.Integer(),
   fraud_proof_mint_redeemer_index: Data.Integer(),
 });
-export type DaHashPreimageStep02Args = Data.Static<
-  typeof DaHashPreimageStep02ArgsSchema
->;
-export const DaHashPreimageStep02Args = asDataType<DaHashPreimageStep02Args>(
-  DaHashPreimageStep02ArgsSchema,
-);
 
 export const DaHashPreimageStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(DaHashPreimageStep02ArgsSchema);
@@ -248,12 +230,6 @@ export const DaHashPreimageStep02SpendRedeemer =
   asDataType<DaHashPreimageStep02SpendRedeemer>(
     DaHashPreimageStep02SpendRedeemerSchema,
   );
-
-export type DaHashPreimageTxInclusionArgs = NativeTxInclusionArgs;
-export const DaHashPreimageTxInclusionArgs = NativeTxInclusionArgs;
-
-export type DaHashPreimageStepCancel = FaultProofStepCancel;
-export const DaHashPreimageStepCancel = FaultProofStepCancel;
 
 export const daHashPreimageStep02StateFromEvidence = (
   evidence: DaHashPreimageEvidence,

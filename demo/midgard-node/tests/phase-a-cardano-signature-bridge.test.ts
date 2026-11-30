@@ -26,7 +26,6 @@ const phaseAConfig = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "phase1_midgard",
 } as const;
 
 const makePubKeyOutput = (

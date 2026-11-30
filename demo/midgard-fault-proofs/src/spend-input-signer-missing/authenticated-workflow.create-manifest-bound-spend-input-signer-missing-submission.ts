@@ -5,6 +5,7 @@ import {
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
+import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { buildSignerWitnessScan } from "../signer-witness-scan/submit-scan.js";
@@ -16,7 +17,6 @@ import {
   type SpendInputSignerMissingRuntimeLoader,
 } from "./authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
 import { type SpendInputSignerMissingEvidence } from "./spend-input-signer-missing.js";
-import { buildSpendInputSignerMissingCancel } from "./submit-cancel.js";
 import { buildSpendInputSignerMissingStep01Accepted } from "./submit-step-01-accepted.js";
 import { buildSpendInputSignerMissingStep01Forced } from "./submit-step-01-forced.js";
 import { buildSpendInputSignerMissingStep02 } from "./submit-step-02.js";
@@ -240,9 +240,11 @@ export const createManifestBoundSpendInputSignerMissingSubmission = ({
   ) => {
     const stage = await resolveStage({ action: "cancel", evidence });
     const index = { step01: 0, step02: 1, scanning: 2, terminal: 3 }[current];
-    const result = await buildSpendInputSignerMissingCancel({
+    const result = await buildLinearFaultCancel({
       lucid: config.lucid,
-      contracts: config.contracts,
+      family: "spend-input-signer-missing",
+      steps: config.contracts.steps,
+      computationThread: config.contracts.computationThread,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
       threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),

@@ -4,7 +4,6 @@ import { Data } from "@lucid-evolution/lucid";
 import {
   MissingSignatureForcedSignerDatumSchema,
   MissingSignatureForcedSignerSpendRedeemerSchema,
-  MissingSignatureForcedSignerStateSchema,
   MissingSignatureForcedWitnessArgsSchema,
   MissingSignatureForcedWitnessStateSchema,
 } from "./missing-signature.missing-signature-field-walk-checkpoint.js";
@@ -31,29 +30,11 @@ export const MissingSignatureForcedSignerSpendRedeemer =
     MissingSignatureForcedSignerSpendRedeemerSchema,
   );
 
-export type MissingSignatureForcedSignerState = Data.Static<
-  typeof MissingSignatureForcedSignerStateSchema
->;
-
-export const MissingSignatureForcedSignerState =
-  asDataType<MissingSignatureForcedSignerState>(
-    MissingSignatureForcedSignerStateSchema,
-  );
-
 export const MissingSignatureForcedWitnessDatumSchema =
   faultProofStepDatumSchema(MissingSignatureForcedWitnessStateSchema);
 
 export const MissingSignatureForcedWitnessSpendRedeemerSchema =
   faultProofStepRedeemerSchema(MissingSignatureForcedWitnessArgsSchema);
-
-export type MissingSignatureForcedWitnessArgs = Data.Static<
-  typeof MissingSignatureForcedWitnessArgsSchema
->;
-
-export const MissingSignatureForcedWitnessArgs =
-  asDataType<MissingSignatureForcedWitnessArgs>(
-    MissingSignatureForcedWitnessArgsSchema,
-  );
 
 export type MissingSignatureForcedWitnessDatum = Data.Static<
   typeof MissingSignatureForcedWitnessDatumSchema
@@ -71,13 +52,4 @@ export type MissingSignatureForcedWitnessSpendRedeemer = Data.Static<
 export const MissingSignatureForcedWitnessSpendRedeemer =
   asDataType<MissingSignatureForcedWitnessSpendRedeemer>(
     MissingSignatureForcedWitnessSpendRedeemerSchema,
-  );
-
-export type MissingSignatureForcedWitnessState = Data.Static<
-  typeof MissingSignatureForcedWitnessStateSchema
->;
-
-export const MissingSignatureForcedWitnessState =
-  asDataType<MissingSignatureForcedWitnessState>(
-    MissingSignatureForcedWitnessStateSchema,
   );

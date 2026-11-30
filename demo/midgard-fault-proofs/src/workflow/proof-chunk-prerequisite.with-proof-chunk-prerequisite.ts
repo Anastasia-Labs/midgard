@@ -1,6 +1,7 @@
 import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import { WorkflowActionChangedError } from "./action-changed.js";
+import { sameJson } from "./identity.js";
 import {
   FRAUD_PROOF_WORKFLOW_ADAPTER,
   FRAUD_PROOF_WORKFLOW_SAFETY,
@@ -16,7 +17,6 @@ import {
   PROOF_CHUNK_PREREQUISITE,
   type ProofChunkPrerequisitePort,
   routeActionIdentity,
-  sameJson,
   TX_HASH,
   withDirectFirstProofCarriageRoute,
 } from "./proof-chunk-prerequisite.route-action-identity.js";

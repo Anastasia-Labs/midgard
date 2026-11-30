@@ -100,7 +100,7 @@ export const submitChronologyWithdrawal = async ({
       },
     ),
   );
-  const txHash = await family.submit("admit-chronology-withdrawal", built.tx);
+  const txHash = await family.submit(built.tx);
   const orders = await Effect.runPromise(
     SDKUsers.fetchWithdrawalUTxOsProgram(
       h.proverLucid,

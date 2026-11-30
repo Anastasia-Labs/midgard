@@ -7,7 +7,6 @@ use aiken/interval
 use cardano/address
 use cardano/assets
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
-use midgard/common/utils
 use midgard/event_history/node_role
 use midgard/event_history/order_facts
 use midgard/event_history/ordering
@@ -21,7 +20,6 @@ use midgard/fraud_proofs/fabricated_withdrawal/step_01 as w1
 use midgard/fraud_proofs/fabricated_withdrawal/step_02 as w2
 use midgard/fraud_proofs/fabricated_withdrawal/step_03 as w3
 use midgard/fraud_proofs/fabricated_withdrawal/step_04 as w4
-use midgard/fraud_proofs/native_binding_fixture_v1 as native
 use midgard/ledger_state
 use midgard/user_events
 use midgard/user_events/deposit

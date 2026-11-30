@@ -17,10 +17,10 @@ import {
   testStoreDatabase,
 } from "./helpers/committee-store.js";
 import {
+  emulatorCommitteeConfig,
   type EmulatorFollower,
   emulatorFollower,
   emulatorWallet,
-  noChainIndexCommitteeConfig,
   transactionId,
 } from "./helpers/emulator-follower.js";
 
@@ -46,7 +46,7 @@ const SLOT_MS = 1_000;
 
 const fixture = async () => {
   const wallet = await emulatorWallet();
-  const config = await noChainIndexCommitteeConfig(wallet.account.seedPhrase);
+  const config = await emulatorCommitteeConfig(wallet.account.seedPhrase);
   const follower = await emulatorFollower(config);
   closers.push(follower.close);
   const database = await testStoreDatabase();

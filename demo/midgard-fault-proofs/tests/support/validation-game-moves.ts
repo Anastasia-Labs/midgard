@@ -1,5 +1,4 @@
 import {
-  hashMidgardValidationMachineState,
   type MidgardValidationDispute,
   type MidgardValidationMachineState,
   type MidgardValidationTraceProof,
@@ -198,6 +197,3 @@ export const prepareResolutionMove = (
     ...options,
   });
 };
-
-export const stateHashHex = (state: MidgardValidationMachineState) =>
-  hashMidgardValidationMachineState(state).toString("hex");

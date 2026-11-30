@@ -16,6 +16,7 @@ import {
   admitInvalidSignatureForcedArtifact,
   INVALID_SIGNATURE_FORCED_ARTIFACT,
 } from "../invalid-signature/artifact.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import {
@@ -31,20 +32,21 @@ import {
 import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
 import {
   type AdmittedArtifact,
-  EVEN_HEX,
-  exact,
-  hex,
-  HEX_28,
-  HEX_32,
   INVALID_SIGNATURE_ARTIFACT,
   type InvalidSignatureArtifact,
-  NATURAL,
   parseAddressWitnesses,
   parseWitnessSet,
-  proofSteps,
   record,
-  safeNatural,
 } from "./invalid-signature.parse-address-witnesses.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+  NATURAL_DECIMAL,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 
 export const admitInvalidSignatureArtifact = (
@@ -54,7 +56,7 @@ export const admitInvalidSignatureArtifact = (
   if (!HEX_28.test(carriageOwner)) {
     throw new Error("invalid-signature carriage owner is malformed");
   }
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -83,33 +85,37 @@ export const admitInvalidSignatureArtifact = (
   const addressWitnesses = parseAddressWitnesses(parsed.addressWitnesses);
   const artifact = Object.freeze({
     schemaVersion: INVALID_SIGNATURE_ARTIFACT,
-    headerHash: hex(parsed.headerHash, HEX_28, "artifact header hash"),
+    headerHash: canonicalHex(parsed.headerHash, HEX_28, "artifact header hash"),
     detectionId: parsed.detectionId,
-    position: safeNatural(parsed.position, "artifact position"),
-    nativeTxId: hex(parsed.nativeTxId, HEX_32, "artifact transaction id"),
-    nativeTxCompactCbor: hex(
+    position: safeNaturalNumber(parsed.position, "artifact position"),
+    nativeTxId: canonicalHex(
+      parsed.nativeTxId,
+      HEX_32,
+      "artifact transaction id",
+    ),
+    nativeTxCompactCbor: canonicalHex(
       parsed.nativeTxCompactCbor,
       EVEN_HEX,
       "artifact compact transaction",
     ),
-    l2TransactionSourceCbor: hex(
+    l2TransactionSourceCbor: canonicalHex(
       parsed.l2TransactionSourceCbor,
       EVEN_HEX,
       "artifact transaction source",
     ),
-    transactionsPhasRoot: hex(
+    transactionsPhasRoot: canonicalHex(
       parsed.transactionsPhasRoot,
       HEX_32,
       "artifact transactions PHAS root",
     ),
-    txMembershipProofCbor: hex(
+    txMembershipProofCbor: canonicalHex(
       parsed.txMembershipProofCbor,
       EVEN_HEX,
       "artifact membership proof",
     ),
     witnessSet,
     addressWitnesses,
-    badWitnessIndex: safeNatural(
+    badWitnessIndex: safeNaturalNumber(
       parsed.badWitnessIndex,
       "artifact bad witness index",
     ),
@@ -233,8 +239,8 @@ const selectedIdentity = (
     classification.selected.violationId !== INVALID_SIGNATURE_VIOLATION_ID ||
     fields.length !== 5 ||
     fields[0] !== INVALID_SIGNATURE_VIOLATION_ID ||
-    !NATURAL.test(fields[1] ?? "") ||
-    !NATURAL.test(fields[2] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[1] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[2] ?? "") ||
     !HEX_32.test(fields[3] ?? "") ||
     !HEX_32.test(fields[4] ?? "") ||
     classification.selected.position !== BigInt(fields[1]!)

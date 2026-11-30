@@ -39,7 +39,6 @@ export const captureRetainedPlutusIdentityOrigins = async (
   >,
   options: Readonly<{
     omitEvent?: boolean;
-    advanceCapture?: boolean;
     inclusionTime?: bigint;
   }> = {},
 ) => {
@@ -157,12 +156,8 @@ export const captureRetainedPlutusIdentityOrigins = async (
     return { ...value, pointId: computeFraudProofRawL1PointId(value) };
   };
   const included = point("1070", "70", "41");
-  const cursor = options.advanceCapture
-    ? point("1072", "72", "44")
-    : point("1071", "71", "42");
-  const tip = options.advanceCapture
-    ? point("1101", "101", "45")
-    : point("1100", "100", "43");
+  const cursor = point("1071", "71", "42");
+  const tip = point("1100", "100", "43");
   const policy = { ...RELEASE_L1_FINALITY_POLICY };
   const finality = {
     schemaVersion: FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
@@ -231,7 +226,7 @@ export const captureRetainedPlutusIdentityOrigins = async (
             redeemersCbor: null,
             isValid: true,
             inclusionPoint: included,
-            confirmationDepth: options.advanceCapture ? 32 : 31,
+            confirmationDepth: 31,
             resolvedInputs: [
               {
                 outRef: "31".repeat(32) + "#0",

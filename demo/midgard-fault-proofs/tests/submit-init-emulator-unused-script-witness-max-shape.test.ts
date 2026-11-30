@@ -27,13 +27,14 @@ import {
   UnusedScriptWitnessHonestLeaf,
 } from "../src/unused-script-witness/prover.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
+import { KEY_LOCKED, pathStarts } from "./support/deep-ledger-trie.js";
 import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
-  stepTable,
+  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -50,11 +51,9 @@ import {
   CLUSTER_DIGITS,
   groundNatives,
   groundOutRef,
-  KEY_LOCKED,
   largest,
   leavesAt,
   LEDGER_CLUSTER,
-  pathStarts,
 } from "./support/unused-script-witness-emulator.deep.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
@@ -268,21 +267,6 @@ const deepShapeOf = (dimensions: Dimensions) => {
   return { shape, audited, received };
 };
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
-};
-
 /** The family's own field-6 audit transactions. */
 const auditSteps = (steps: readonly StepMeasurement[]) =>
   steps.filter(({ label }) => label.startsWith("audit "));
@@ -396,9 +380,9 @@ describe("unused-script-witness consensus-maximum shape", () => {
         field6Bytes: fieldBytes(shape).witnesses,
         ledgerDepth: [Math.min(...ledgerDepths), Math.max(...ledgerDepths)],
         sourceDepth: [Math.min(...sourceDepths), Math.max(...sourceDepths)],
-        audit: summary(auditSteps(run.steps)),
+        audit: stepSummary(auditSteps(run.steps)),
         kinds: kinds(run.steps),
-        ...summary(run.steps),
+        ...stepSummary(run.steps),
       }),
     );
     expectWithinBounds(run.steps);
@@ -422,8 +406,8 @@ describe("unused-script-witness consensus-maximum shape", () => {
     expect(run.prepared).toMatchObject({ scriptIndex, unused: true });
     expect(run.prepared.convicts).toBe(true);
     const outcome = await run.terminal();
-    const audit = summary(auditSteps(run.steps));
-    const peak = { size, field6Bytes, audit, ...summary(run.steps) };
+    const audit = stepSummary(auditSteps(run.steps));
+    const peak = { size, field6Bytes, audit, ...stepSummary(run.steps) };
     console.log("USW maximal audited witness", JSON.stringify(peak));
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
@@ -455,9 +439,9 @@ describe("unused-script-witness consensus-maximum shape", () => {
         dimensions,
         witnesses: witnessCount(shape),
         field6Bytes: fieldBytes(shape).witnesses,
-        audit: summary(auditSteps(run.steps)),
+        audit: stepSummary(auditSteps(run.steps)),
         kinds: kinds(run.steps),
-        ...summary(run.steps),
+        ...stepSummary(run.steps),
       }),
     );
     expectWithinBounds(run.steps);

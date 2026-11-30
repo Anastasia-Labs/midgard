@@ -1,4 +1,3 @@
-import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
@@ -10,7 +9,6 @@ import { resolveTransitionTraceDeploymentContracts } from "../src/runtime.resolv
 import { detectTransitionTraceFaults } from "../src/transition-trace/detect.detect-single-ledger-transitions.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
-import { buildTransitionTraceProof } from "../src/transition-trace/submit.submit-transition-trace-proof.js";
 import { buildTransitionFaultProof } from "../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
 import { rootCountProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import {
@@ -18,10 +16,10 @@ import {
   removeAndAssertPermanentProof,
 } from "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 import {
-  firstThreadUtxo,
   makeHarness,
   reconstruct,
   setupChallenge,
+  submitChallengeProof,
   withdrawalInfo,
 } from "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
 import { network } from "./support/emulator/blueprints.js";
@@ -31,7 +29,6 @@ import {
   transitionTraceDaEntry,
   transitionTraceOutRef,
 } from "./support/emulator/header-fixtures.js";
-import { submitTurns } from "./support/submit-steps.js";
 
 type ShortRoot = "withdrawals" | "transitionTrace" | "eventToStep";
 
@@ -169,34 +166,13 @@ const landCountBlock = async ({
 
 type Landed = Awaited<ReturnType<typeof landCountBlock>>;
 
-const submit = async (
-  landed: Landed,
-  proof: SDKFraudProof.TransitionFaultProof,
-) =>
-  await submitTurns(buildTransitionTraceProof, {
-    lucid: landed.harness.proverLucid,
-    blueprint: landed.harness.realBlueprint,
-    deploymentInfo: landed.lifecycle.deploymentInfo,
-    network,
-    signer: landed.harness.proverSigner,
-    threadOutRef: outRefLabel(
-      await firstThreadUtxo({
-        harness: landed.harness,
-        init: landed.lifecycle.init,
-      }),
-    ),
-    proof,
-    witnessReferenceScripts: landed.harness.witnessReferenceScripts,
-    awaitConfirmation: true,
-  });
-
 /** The final-0 count check refused: no fraud-proof token, block retained. */
 const expectRefusedAtFinalZero = async (
   landed: Landed,
   proof: SDKFraudProof.TransitionFaultProof,
 ) => {
   expect(transitionTraceFinalIndex(proof)).toBe(0);
-  const refusal = await submit(landed, proof).then(
+  const refusal = await submitChallengeProof(landed, proof).then(
     () => undefined,
     (error: unknown) => String(error),
   );
@@ -261,7 +237,7 @@ describe("transition-trace root-count route lifecycle", () => {
         throw new Error(`count detection is not ${arm}`);
       expect(transitionTraceFinalIndex(detection.proof)).toBe(0);
 
-      const proofResult = await submit(landed, detection.proof);
+      const proofResult = await submitChallengeProof(landed, detection.proof);
       await removeAndAssertPermanentProof({
         harness: landed.harness,
         setup: landed.lifecycle.setup,

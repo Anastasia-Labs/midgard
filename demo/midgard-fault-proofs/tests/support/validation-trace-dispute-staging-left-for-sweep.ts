@@ -4,7 +4,7 @@
  * ledger, and the next runs spend them back again from what the ledger
  * shows: the same signed bytes when the build comes out the same, or one
  * new spend back. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
@@ -15,11 +15,8 @@ import {
 } from "./validation-trace-dispute-one-step-staging-ledger.js";
 import type { Scene } from "./validation-trace-dispute-open-scene.js";
 
-const outRefOf = ({ txHash, outputIndex }: UTxO) =>
-  `${txHash}#${outputIndex.toString()}`;
-
 /** The out-refs the signed transaction `cbor` spends. */
-const inputsOf = (cbor: string): readonly string[] => {
+export const inputsOf = (cbor: string): readonly string[] => {
   const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();
   return Array.from({ length: inputs.len() }, (_, index) => {
     const input = inputs.get(index);
@@ -92,7 +89,7 @@ export const expectSpentBackAgainAfterRollback = async <Result>({
   readonly ended: (result: Result) => boolean;
   readonly runs?: number;
 }): Promise<void> => {
-  const staged = outputs.map(outRefOf);
+  const staged = outputs.map(outRefLabel);
   const original = new Map<string, string>();
   for (const spender of await expectBackInOurWallet(scene, staged)) {
     const cbor = scene.l1.signedCbors.get(spender)!;
@@ -101,7 +98,7 @@ export const expectSpentBackAgainAfterRollback = async <Result>({
     rollBackSpend(
       scene.h.emulator,
       spender,
-      outputs.filter((utxo) => spent.includes(outRefOf(utxo))),
+      outputs.filter((utxo) => spent.includes(outRefLabel(utxo))),
       CML.Transaction.from_cbor_hex(cbor).body().outputs().len(),
     );
   }

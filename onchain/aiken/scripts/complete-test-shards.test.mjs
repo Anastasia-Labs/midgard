@@ -381,7 +381,7 @@ test("rejects stale source/seed/environment/shard identities and null or nonzero
   }
 });
 
-test("collector requires every exact shard file and baseline full-record equality", () => {
+test("collector requires every exact shard file", () => {
   const f = fixture();
   try {
     const reports = join(f.root, "reports");
@@ -406,54 +406,6 @@ test("collector requires every exact shard file and baseline full-record equalit
       reportsDirectory: reports,
     });
     assert.equal(collected.total, 2);
-    const baseline = join(f.root, "baseline.json");
-    const modules = artifacts.flatMap((a) => JSON.parse(a.rawStdout).modules);
-    writeFileSync(
-      baseline,
-      JSON.stringify({
-        seed: 42,
-        summary: {
-          total: 2,
-          passed: 2,
-          failed: 0,
-          kind: { unit: 2, property: 0 },
-        },
-        modules,
-      }),
-    );
-    assert.equal(
-      collectShardReports({
-        plan: f.plan,
-        projectDirectory: f.project,
-        reportsDirectory: reports,
-        baseline,
-      }).total,
-      2,
-    );
-    modules[0].tests[0].execution_units.mem += 1;
-    writeFileSync(
-      baseline,
-      JSON.stringify({
-        seed: 42,
-        summary: {
-          total: 2,
-          passed: 2,
-          failed: 0,
-          kind: { unit: 2, property: 0 },
-        },
-        modules,
-      }),
-    );
-    assert.throws(
-      () =>
-        collectShardReports({
-          plan: f.plan,
-          projectDirectory: f.project,
-          reportsDirectory: reports,
-          baseline,
-        }),
-      /complete baseline records/u,
-    );
     writeFileSync(join(reports, "unexpected.json"), "{}");
     assert.throws(
       () =>

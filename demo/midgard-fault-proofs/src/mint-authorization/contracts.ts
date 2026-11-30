@@ -25,16 +25,12 @@
  */
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in every local failure message. */
 export const MINT_AUTHORIZATION_CATEGORY_LABEL = "mint-authorization";
 
 /** One deployed step of the `mint-authorization` chain. */
-export type MintAuthorizationStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /**
  * The already-resolved contracts a `mint-authorization` submission needs.
  *
@@ -46,13 +42,13 @@ export type MintAuthorizationStepContract = {
 export type MintAuthorizationContracts = {
   /** Steps 01..05, in order. */
   readonly steps: readonly [
-    MintAuthorizationStepContract,
-    MintAuthorizationStepContract,
-    MintAuthorizationStepContract,
-    MintAuthorizationStepContract,
-    MintAuthorizationStepContract,
-    MintAuthorizationStepContract,
-    MintAuthorizationStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

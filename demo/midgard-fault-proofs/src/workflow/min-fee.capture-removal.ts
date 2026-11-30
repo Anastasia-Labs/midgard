@@ -31,16 +31,14 @@ import {
 import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
 import {
   type AdmittedMinFeeArtifact,
-  HEX_28,
-  HEX_32,
   MIN_FEE_ARTIFACT,
   type MinFeeArtifact,
-  NATURAL,
   parseArtifact,
   parseFieldItems,
   record,
   witnessSetCore,
 } from "./min-fee.parse-artifact.js";
+import { HEX_28, HEX_32, NATURAL_DECIMAL } from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import {
@@ -160,10 +158,10 @@ const selectedTxId = (
   if (
     fields.length !== 5 ||
     fields[0] !== MIN_FEE_VIOLATION_ID ||
-    !NATURAL.test(fields[1] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[1] ?? "") ||
     !HEX_32.test(fields[2] ?? "") ||
-    !NATURAL.test(fields[3] ?? "") ||
-    !NATURAL.test(fields[4] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[3] ?? "") ||
+    !NATURAL_DECIMAL.test(fields[4] ?? "") ||
     classification.selected.position !== BigInt(fields[1]!)
   ) {
     throw new Error("min-fee classification identity is malformed");

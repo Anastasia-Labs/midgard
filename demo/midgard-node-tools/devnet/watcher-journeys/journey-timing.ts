@@ -1,5 +1,3 @@
-import "node:fs/promises";
-import "node:path";
 import "@al-ft/midgard-core/deployment-manifest-identity";
 import "@al-ft/midgard-sdk/core";
 import "@al-ft/midgard-sdk/users";

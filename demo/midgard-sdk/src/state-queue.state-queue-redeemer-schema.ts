@@ -136,15 +136,6 @@ export const AttestationTimeoutRemovalApproachSchema = Data.Enum([
   }),
 ]);
 
-export type AttestationTimeoutRemovalApproach = Data.Static<
-  typeof AttestationTimeoutRemovalApproachSchema
->;
-
-export const AttestationTimeoutRemovalApproach =
-  asDataType<AttestationTimeoutRemovalApproach>(
-    AttestationTimeoutRemovalApproachSchema,
-  );
-
 export const UnattestedTimeoutRemovalApproachSchema = Data.Enum([
   Data.Object({
     PruneUnattestedBlockDescendant: Data.Object({
@@ -160,15 +151,6 @@ export const UnattestedTimeoutRemovalApproachSchema = Data.Enum([
     }),
   }),
 ]);
-
-export type UnattestedTimeoutRemovalApproach = Data.Static<
-  typeof UnattestedTimeoutRemovalApproachSchema
->;
-
-export const UnattestedTimeoutRemovalApproach =
-  asDataType<UnattestedTimeoutRemovalApproach>(
-    UnattestedTimeoutRemovalApproachSchema,
-  );
 
 export const StateQueueRedeemerSchema = Data.Enum([
   Data.Object({
@@ -244,18 +226,6 @@ export type StateQueueRedeemer = Data.Static<typeof StateQueueRedeemerSchema>;
 
 export const StateQueueRedeemer = asDataType<StateQueueRedeemer>(
   StateQueueRedeemerSchema,
-);
-
-export const StateQueueYieldRedeemerSchema = Data.Enum([
-  Data.Literal("YieldStateQueueV1"),
-]);
-
-export type StateQueueYieldRedeemer = Data.Static<
-  typeof StateQueueYieldRedeemerSchema
->;
-
-export const StateQueueYieldRedeemer = asDataType<StateQueueYieldRedeemer>(
-  StateQueueYieldRedeemerSchema,
 );
 
 /** Encode Aiken's sole fieldless `YieldStateQueueV1` constructor. */

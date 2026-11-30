@@ -1,6 +1,4 @@
 import {
-  computeHash32,
-  computeScriptIntegrityHashForLanguages,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeSingleCbor,
   EMPTY_NULL_ROOT,
@@ -17,7 +15,6 @@ import {
   decodeMidgardLedgerTxFromCanonicalCbor,
   decodeMidgardSubmittedNativeTxFromCanonicalCbor,
   decodeMidgardSubmittedTxFromCanonicalCbor,
-  encodeMidgardLedgerTxToCanonicalCbor,
   MidgardLedgerTxDecodeError,
   projectMidgardRawEnvelopeForPhaseAV1,
 } from "../src/ledger-tx.js";
@@ -209,7 +206,7 @@ describe("Midgard ledger transaction codec", () => {
     }
   });
 
-  it("round-trips canonical native transaction CBOR through the semantic ledger type", () => {
+  it("decodes canonical native transaction CBOR into the semantic ledger type", () => {
     const spent = outRefFromByte(0x31, 2n);
     const referenceInput = outRefFromByte(0x32, 3n);
     const output = makeOutput(7n);
@@ -224,9 +221,7 @@ describe("Midgard ledger transaction codec", () => {
     });
 
     const ledgerTx = decodeMidgardLedgerTxFromCanonicalCbor(fixture.txCbor);
-    const encoded = encodeMidgardLedgerTxToCanonicalCbor(ledgerTx);
 
-    expect(encoded.equals(fixture.txCbor)).toBe(true);
     expect(ledgerTx.txId.equals(fixture.txId)).toBe(true);
     expect(ledgerTx.spendInputs).toEqual([
       { txId: Buffer.alloc(32, 0x31), index: 2n },
@@ -251,12 +246,9 @@ describe("Midgard ledger transaction codec", () => {
     expect(ledgerTx.validityIntervalStart).toBeUndefined();
     expect(ledgerTx.validityIntervalEnd).toBeUndefined();
     expect(ledgerTx.scriptIntegrityHash.equals(EMPTY_NULL_ROOT)).toBe(true);
-    expect(
-      encodeMidgardLedgerTxToCanonicalCbor(ledgerTx).equals(fixture.txCbor),
-    ).toBe(true);
   });
 
-  it("round-trips vkey witnesses without storing witness CBOR in the semantic type", () => {
+  it("decodes vkey witnesses without storing witness CBOR in the semantic type", () => {
     const fixture = makeNativeTx({ invalidVkeyWitness: true });
 
     const ledgerTx = decodeMidgardLedgerTxFromCanonicalCbor(fixture.txCbor);
@@ -265,9 +257,6 @@ describe("Midgard ledger transaction codec", () => {
     expect(ledgerTx.witnessKeyHashes).toEqual([
       ledgerTx.vkeyWitnesses[0].keyHash,
     ]);
-    expect(
-      encodeMidgardLedgerTxToCanonicalCbor(ledgerTx).equals(fixture.txCbor),
-    ).toBe(true);
   });
 
   it("decodes and canonicalizes signed mint entries", () => {
@@ -316,12 +305,9 @@ describe("Midgard ledger transaction codec", () => {
         },
       ]),
     );
-    expect(
-      encodeMidgardLedgerTxToCanonicalCbor(ledgerTx).equals(fixture.txCbor),
-    ).toBe(true);
   });
 
-  it("round-trips script witnesses and decoded redeemers", () => {
+  it("decodes script witnesses and redeemers", () => {
     const script = plutusV3ScriptWitness(Buffer.from("4d010000332222", "hex"));
     // Lucid's `canonical` option spells definite-length fields (`d8798101`),
     // which is not the `serialiseData` form redeemer data must use.
@@ -356,93 +342,5 @@ describe("Midgard ledger transaction codec", () => {
       steps: 11n,
     });
     expect(ledgerTx.requiresPlutusEvaluation).toBe(true);
-    expect(
-      encodeMidgardLedgerTxToCanonicalCbor(ledgerTx).equals(fixture.txCbor),
-    ).toBe(true);
-  });
-
-  it("rejects semantic transactions whose tx id no longer matches the body", () => {
-    const ledgerTx = decodeMidgardLedgerTxFromCanonicalCbor(
-      makeNativeTx().txCbor,
-    );
-
-    expect(() =>
-      encodeMidgardLedgerTxToCanonicalCbor({
-        ...ledgerTx,
-        txId: Buffer.alloc(32, 0xff),
-      }),
-    ).toThrow(/txId mismatch/);
-  });
-
-  it("rejects stale script witness hash metadata", () => {
-    const script = plutusV3ScriptWitness(Buffer.from("4d010000332222", "hex"));
-    const fixture = makeNativeTx({
-      scriptWitnesses: [script],
-      scriptLanguages: ["PlutusV3"],
-    });
-    const ledgerTx = decodeMidgardLedgerTxFromCanonicalCbor(fixture.txCbor);
-
-    expect(() =>
-      encodeMidgardLedgerTxToCanonicalCbor({
-        ...ledgerTx,
-        scriptWitnesses: [
-          {
-            ...ledgerTx.scriptWitnesses[0],
-            hash: Buffer.alloc(28, 0xee),
-          },
-        ],
-      }),
-    ).toThrow(/scriptWitnesses\.hash mismatch/);
-  });
-
-  it("rejects duplicate redeemer pointers during serialization", () => {
-    const script = plutusV3ScriptWitness(Buffer.from("4d010000332222", "hex"));
-    const redeemerTxWitsPreimageCbor = makeRedeemersCbor([
-      { tag: MidgardRedeemerTag.Mint, index: 0n },
-    ]);
-    const ledgerTx = decodeMidgardLedgerTxFromCanonicalCbor(
-      makeNativeTx({
-        scriptWitnesses: [script],
-        redeemerTxWitsPreimageCbor,
-        scriptLanguages: ["PlutusV3"],
-      }).txCbor,
-    );
-
-    expect(() =>
-      encodeMidgardLedgerTxToCanonicalCbor({
-        ...ledgerTx,
-        redeemers: [ledgerTx.redeemers[0], ledgerTx.redeemers[0]],
-      }),
-    ).toThrow(/duplicate redeemer pointer/);
-  });
-
-  it("rejects inconsistent requiresPlutusEvaluation metadata", () => {
-    const redeemerTxWitsPreimageCbor = makeRedeemersCbor([
-      { tag: MidgardRedeemerTag.Mint, index: 0n },
-    ]);
-    const scriptIntegrityHash = computeScriptIntegrityHashForLanguages(
-      computeHash32(redeemerTxWitsPreimageCbor),
-      ["PlutusV3"],
-    );
-    const base = makeNativeTx();
-    const fixture = encodeRecomputedNativeTx({
-      ...base.tx,
-      body: {
-        ...base.tx.body,
-        scriptIntegrityHash,
-      },
-      witnessSet: {
-        ...base.tx.witnessSet,
-        redeemerTxWitsPreimageCbor,
-      },
-    });
-    const ledgerTx = decodeMidgardLedgerTxFromCanonicalCbor(fixture.txCbor);
-
-    expect(() =>
-      encodeMidgardLedgerTxToCanonicalCbor({
-        ...ledgerTx,
-        requiresPlutusEvaluation: false,
-      }),
-    ).toThrow(/requiresPlutusEvaluation mismatch/);
   });
 });

@@ -12,14 +12,9 @@ import { RELEASE_L1_FINALITY_POLICY } from "@al-ft/midgard-fault-proofs/workflow
 import { describe, expect, it } from "vitest";
 
 import {
-  assertWatcherDeploymentAvailabilityChallengeAuthority,
-  assertWatcherDeploymentProtocolParameterAuthority,
-  assertWatcherDeploymentProtocolScriptAuthority,
   verifyWatcherDeploymentIdentity,
   watcherDeploymentAvailabilityChallengeAuthority,
-  watcherDeploymentIdentityDiagnostic,
   WatcherDeploymentIdentityError,
-  watcherDeploymentProtocolParameterAuthority,
   watcherDeploymentProtocolScriptAuthority,
   watcherDeploymentReleaseEconomicsAuthority,
   watcherDeploymentReleaseFinalityAuthority,
@@ -164,54 +159,7 @@ describe("watcher deployment identity", () => {
     expect(Object.isFrozen(authority.protocolScriptHashes)).toBe(true);
     expect(Object.isFrozen(authority.referenceScripts)).toBe(true);
     expect(() =>
-      assertWatcherDeploymentProtocolScriptAuthority(authority),
-    ).not.toThrow();
-    expect(() =>
-      assertWatcherDeploymentProtocolScriptAuthority({
-        ...authority,
-      }),
-    ).toThrow("invalid_field");
-    expect(() =>
       watcherDeploymentProtocolScriptAuthority({ ...identity }),
-    ).toThrow("invalid_field");
-  });
-
-  it("mints exact protocol parameters only from the signed deployment identity", () => {
-    const fixture = makeFixture();
-    const identity = verifyWatcherDeploymentIdentity({
-      signedIdentity: fixture.signedIdentity,
-      policy: fixture.policy,
-      trustRoots: [fixture.trustRoot],
-    });
-    const authority = watcherDeploymentProtocolParameterAuthority(identity);
-
-    expect(authority).toEqual({
-      schemaVersion:
-        "midgard-watcher-deployment-protocol-parameter-authority-v1",
-      hubOraclePolicyId: identity.hubOraclePolicyId,
-      snapshot:
-        fixture.signedIdentity.manifest.cardanoProtocolParameters.snapshot,
-      snapshotDigest:
-        fixture.signedIdentity.manifest.cardanoProtocolParameters.digest,
-      authorityDigest: expect.stringMatching(/^[0-9a-f]{64}$/u),
-    });
-    expect(Object.isFrozen(authority)).toBe(true);
-    expect(Object.isFrozen(authority.snapshot)).toBe(true);
-    expect(authority.snapshot).not.toBe(
-      fixture.signedIdentity.manifest.cardanoProtocolParameters.snapshot,
-    );
-    const maxTxSize = authority.snapshot.maxTxSize;
-    fixture.signedIdentity.manifest.cardanoProtocolParameters.snapshot.maxTxSize =
-      "1";
-    expect(authority.snapshot.maxTxSize).toBe(maxTxSize);
-    expect(() =>
-      assertWatcherDeploymentProtocolParameterAuthority(authority),
-    ).not.toThrow();
-    expect(() =>
-      assertWatcherDeploymentProtocolParameterAuthority({ ...authority }),
-    ).toThrow("invalid_field");
-    expect(() =>
-      watcherDeploymentProtocolParameterAuthority({ ...identity }),
     ).toThrow("invalid_field");
   });
 
@@ -253,14 +201,6 @@ describe("watcher deployment identity", () => {
     );
     fixture.signedIdentity.manifest.availabilityChallenge.responseGeometry.chunkByteLength = 1;
     expect(authority.parameters.responseGeometry.chunkByteLength).toBe(14_020);
-    expect(() =>
-      assertWatcherDeploymentAvailabilityChallengeAuthority(authority),
-    ).not.toThrow();
-    expect(() =>
-      assertWatcherDeploymentAvailabilityChallengeAuthority({
-        ...authority,
-      }),
-    ).toThrow("invalid_field");
     expect(() =>
       watcherDeploymentAvailabilityChallengeAuthority({ ...identity }),
     ).toThrow("invalid_field");
@@ -733,29 +673,6 @@ describe("watcher deployment identity", () => {
       _label === "network"
         ? "canonical_manifest_invalid"
         : "mismatched_identity",
-    );
-  });
-
-  it("keeps signature and trust-root bytes out of diagnostics", () => {
-    const fixture = makeFixture();
-    fixture.signedIdentity.attestation.signature = "00".repeat(64);
-    const error = rejection(
-      () =>
-        verifyWatcherDeploymentIdentity({
-          signedIdentity: fixture.signedIdentity,
-          policy: fixture.policy,
-          trustRoots: [fixture.trustRoot],
-        }),
-      "invalid_signature",
-      "$.attestation.signature",
-    );
-    const diagnostic = watcherDeploymentIdentityDiagnostic(error);
-
-    expect(JSON.stringify(diagnostic)).not.toContain(
-      fixture.signedIdentity.attestation.signature,
-    );
-    expect(JSON.stringify(diagnostic)).not.toContain(
-      fixture.trustRoot.publicKeySpkiDerHex,
     );
   });
 });

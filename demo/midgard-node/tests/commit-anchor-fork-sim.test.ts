@@ -165,22 +165,33 @@ const zeroStats = (): Stats => ({
   prunedAnchors: 0,
 });
 
-const run = async (scenario: ForkScenario, depth: number, stats: Stats) => {
+const run = async (
+  scenario: ForkScenario,
+  projections: readonly FollowerProjection[],
+) => {
   const outcome = await runForkScenario(scenario, {
     open: openPostgres,
     k: SIM_K,
-    projections: [anchorProjection(depth, stats)],
+    projections,
   });
   if (!outcome.ok) throw new Error(`step ${outcome.step}: ${outcome.reason}`);
 };
 
+const CORPUS_DEPTHS = [0, 2, SIM_K];
+
 describe("commit anchor under the fork simulator", () => {
-  it.each([0, 2, SIM_K])(
-    "admits only events strictly below the anchor, and keeps them while it is canonical (d = %i, corpus)",
-    async (depth) => {
-      const stats = zeroStats();
-      for (const { scenario } of forkCorpus(SIM_K))
-        await run(scenario, depth, stats);
+  it("admits only events strictly below the anchor, and keeps them while it is canonical (d = 0, 2, k; corpus)", async () => {
+    // One replay per scenario serves every depth: the projections only read.
+    const statsByDepth = CORPUS_DEPTHS.map(zeroStats);
+    for (const { scenario } of forkCorpus(SIM_K))
+      await run(
+        scenario,
+        CORPUS_DEPTHS.map((depth, i) =>
+          anchorProjection(depth, statsByDepth[i]!),
+        ),
+      );
+    CORPUS_DEPTHS.forEach((depth, i) => {
+      const stats = statsByDepth[i]!;
       console.info("commit anchor fork-sim", depth, JSON.stringify(stats));
       expect(stats.planned).toBeGreaterThan(0);
       expect(stats.included).toBeGreaterThan(0);
@@ -190,9 +201,8 @@ describe("commit anchor under the fork simulator", () => {
       if (depth === SIM_K) expect(stats.anchorsGone).toBe(0);
       else expect(stats.anchorsGone).toBeGreaterThan(0);
       expect(stats.prunedAnchors).toBeGreaterThan(0);
-    },
-    300_000,
-  );
+    });
+  }, 300_000);
 
   it(`holds for ${RUNS.toString()} random scenarios and depths (fast-check)`, async () => {
     const stats = zeroStats();
@@ -200,7 +210,7 @@ describe("commit anchor under the fork simulator", () => {
       fc.asyncProperty(
         forkScenarioArbitrary(SIM_K),
         fc.integer({ min: 0, max: SIM_K }),
-        (scenario, depth) => run(scenario, depth, stats),
+        (scenario, depth) => run(scenario, [anchorProjection(depth, stats)]),
       ),
       { numRuns: RUNS, seed: 0x0a_0c40 },
     );

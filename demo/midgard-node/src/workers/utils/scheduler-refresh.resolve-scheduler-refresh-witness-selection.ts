@@ -1,12 +1,12 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { alignUnixTimeToSlotBoundary } from "@al-ft/midgard-core/ogmios-slot";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { awaitExactTransactionConfirmation } from "../../transactions/utils.await-required-output-visibility.js";
-import { outRefLabel } from "../../tx-context.js";
 import {
   type ActiveSchedulerState,
   activeSchedulerState,
@@ -20,7 +20,6 @@ import {
   SCHEDULER_SUBMISSION_CONFIRMATION_POLL_INTERVAL_MS,
   SCHEDULER_SUBMISSION_CONFIRMATION_TIMEOUT_MS,
   SCHEDULER_TRANSITION_VALIDITY_WINDOW_MS,
-  type SchedulerRefreshStartTimeMode,
   type SchedulerRefreshWitnessSelection,
   type SchedulerSlotSnapshot,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
@@ -304,13 +303,11 @@ export const resolveRefreshedSchedulerStartTime = ({
   currentSchedulerState,
   validFrom,
   validTo,
-  startTimeMode = "validity-lower-bound",
 }: {
   readonly selection: SchedulerRefreshWitnessSelection;
   readonly currentSchedulerState: ActiveSchedulerState | undefined;
   readonly validFrom: bigint;
   readonly validTo: bigint;
-  readonly startTimeMode?: SchedulerRefreshStartTimeMode;
 }): bigint => {
   if (selection.kind === "AppointFirst") {
     // Lucid's validTo is exclusive; Aiken sees the inclusive upper bound. This
@@ -329,9 +326,6 @@ export const resolveRefreshedSchedulerStartTime = ({
     throw new Error(
       `Cannot refresh scheduler before previous shift end: valid_from=${validFrom.toString()},previous_shift_end=${previousShiftEnd.toString()}`,
     );
-  }
-  if (startTimeMode === "previous-shift-end") {
-    return previousShiftEnd;
   }
   return validFrom;
 };

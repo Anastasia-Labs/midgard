@@ -39,69 +39,19 @@ export const daPayloadEntryEncodedSize = ([
   value,
 ]: DaPayloadEntry): number => 2 + bytesSize(key) + bytesSize(value);
 
-export type DaPayloadEntrySizeAggregate = {
-  readonly entryCount: number;
-  /** Sum of `daPayloadEntryEncodedSize` for every entry. */
-  readonly encodedTupleBytes: number;
-};
-
-/** Exact outer-list size from a maintained tuple-byte aggregate. */
-export const daPayloadEntriesEncodedSizeFromAggregate = ({
-  entryCount,
-  encodedTupleBytes,
-}: DaPayloadEntrySizeAggregate): number => {
-  if (!Number.isSafeInteger(entryCount) || entryCount < 0) {
-    throw new Error(
-      "DA payload entry count must be a non-negative safe integer",
-    );
-  }
-  if (!Number.isSafeInteger(encodedTupleBytes) || encodedTupleBytes < 0) {
-    throw new Error(
-      "DA payload encoded tuple bytes must be a non-negative safe integer",
-    );
-  }
-  if (entryCount === 0 && encodedTupleBytes !== 0) {
-    throw new Error(
-      "Empty DA payload entry aggregate must have zero tuple bytes",
-    );
-  }
-  if (entryCount > 0 && encodedTupleBytes < entryCount * 4) {
-    throw new Error("DA payload entry aggregate is smaller than tuple framing");
-  }
-  return entryCount === 0 ? 1 : 2 + encodedTupleBytes;
-};
-
 const listSize = (entries: readonly DaPayloadEntry[]): number =>
   entries.length === 0
     ? 1
-    : daPayloadEntriesEncodedSizeFromAggregate({
-        entryCount: entries.length,
-        encodedTupleBytes: entries.reduce(
-          (size, entry) => size + daPayloadEntryEncodedSize(entry),
-          0,
-        ),
-      });
+    : entries.reduce(
+        (size, entry) => size + daPayloadEntryEncodedSize(entry),
+        2,
+      );
 
 const constructorSize = (fieldSizes: readonly number[]): number =>
   4 + fieldSizes.reduce((total, size) => total + size, 0);
 
-/** The DaPayloadV1 block-body fields that are `[key, value]` entry lists. */
-export type DaPayloadEntryField =
-  | "withdrawals"
-  | "forced_transactions"
-  | "transactions"
-  | "transaction_preimages"
-  | "forced_transaction_preimages"
-  | "deposits"
-  | "transition_trace"
-  | "event_to_step"
-  | "validation_traces";
-
-const encodedPayloadSize = (
-  payload: DaPayload,
-  entryListSize: (field: DaPayloadEntryField) => number = (field) =>
-    listSize(payload.block_body[field]),
-): number => {
+/** Exact encoded inner DaPayload size without allocating its CBOR bytes. */
+export const daPayloadEncodedSize = (payload: DaPayload): number => {
   const body = payload.block_body;
   const header = body.header;
   const headerSize = constructorSize([
@@ -144,40 +94,21 @@ const encodedPayloadSize = (
   const bodySize = constructorSize([
     bytesSize(body.header_hash),
     headerSize,
-    entryListSize("withdrawals"),
-    entryListSize("forced_transactions"),
-    entryListSize("transactions"),
-    entryListSize("transaction_preimages"),
-    entryListSize("forced_transaction_preimages"),
-    entryListSize("deposits"),
-    entryListSize("transition_trace"),
-    entryListSize("event_to_step"),
-    entryListSize("validation_traces"),
+    listSize(body.withdrawals),
+    listSize(body.forced_transactions),
+    listSize(body.transactions),
+    listSize(body.transaction_preimages),
+    listSize(body.forced_transaction_preimages),
+    listSize(body.deposits),
+    listSize(body.transition_trace),
+    listSize(body.event_to_step),
+    listSize(body.validation_traces),
     // validation_trace_witnesses: always the empty list.
     1,
     countsSize,
   ]);
   return constructorSize([integerSize(payload.version), bodySize]);
 };
-
-/** Exact encoded inner DaPayload size without allocating its CBOR bytes. */
-export const daPayloadEncodedSize = (payload: DaPayload): number =>
-  encodedPayloadSize(payload);
-
-/**
- * Exact encoded inner size when every entry list is represented by its
- * entry-count/tuple-byte aggregate. Every `payload.block_body` entry list is
- * ignored; the header, counts and header hash are read from `payload`.
- */
-export const daPayloadEncodedSizeFromEntryAggregates = (
-  payload: DaPayload,
-  aggregates: Readonly<
-    Record<DaPayloadEntryField, DaPayloadEntrySizeAggregate>
-  >,
-): number =>
-  encodedPayloadSize(payload, (field) =>
-    daPayloadEntriesEncodedSizeFromAggregate(aggregates[field]),
-  );
 
 /**
  * Encodes the canonical V1 Plutus-Data wire format directly into byte chunks.
@@ -200,7 +131,7 @@ export const encodeDaPayload = (payload: DaPayload): Buffer => {
     );
   }
 
-  const writer = new ExactBufferWriter(encodedPayloadSize(payload));
+  const writer = new ExactBufferWriter(daPayloadEncodedSize(payload));
   const body = payload.block_body;
   writeConstructorStart(writer);
   writeInteger(writer, payload.version);

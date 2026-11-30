@@ -11,7 +11,6 @@ export {
   type OpenLoopCorpusRow,
   type OpenLoopCorpusShape,
   parseOpenLoopCorpusLine,
-  parseOpenLoopCorpusNdjson,
 } from "midgard-node/open-loop-corpus-format";
 
 export type OpenLoopWorkloadProfile =
@@ -76,62 +75,6 @@ export type NoOpCalibrationSummary = OpenLoopSubmitSummary & {
   readonly cpuUserMicros: number;
   readonly cpuSystemMicros: number;
   readonly notes: readonly string[];
-};
-
-export const planOpenLoopCorpus = ({
-  rows,
-  targetRateTps,
-  durationMs,
-  warmupCount,
-  cooldownCount,
-  corpusShape,
-  corpusSliceId,
-}: {
-  readonly rows: readonly OpenLoopCorpusRow[];
-  readonly targetRateTps: number;
-  readonly durationMs: number;
-  readonly warmupCount: number;
-  readonly cooldownCount: number;
-  readonly corpusShape: OpenLoopCorpusShape;
-  readonly corpusSliceId: string;
-}): OpenLoopCorpusPlan => {
-  if (!Number.isFinite(targetRateTps) || targetRateTps <= 0) {
-    throw new Error("open-loop targetRateTps must be positive");
-  }
-  if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
-    throw new Error("open-loop durationMs must be a positive safe integer");
-  }
-  const requiredTransactionCount =
-    Math.ceil((targetRateTps * durationMs) / 1000) +
-    Math.max(0, warmupCount) +
-    Math.max(0, cooldownCount);
-  const matchingRows = rows.filter(
-    (row) =>
-      row.planShape === corpusShape && row.corpusSliceId === corpusSliceId,
-  );
-  if (matchingRows.length < requiredTransactionCount) {
-    throw new Error(
-      `corpus slice ${corpusSliceId} has ${matchingRows.length.toString()} ${corpusShape} txs, need ${requiredTransactionCount.toString()}`,
-    );
-  }
-  const selectedRows = matchingRows.slice(0, requiredTransactionCount);
-  const seenInputs = new Map<string, string>();
-  for (const row of selectedRows) {
-    const existing = seenInputs.get(row.selectedInputOutref);
-    if (existing !== undefined) {
-      throw new Error(
-        `duplicate selected input ${row.selectedInputOutref} in corpus slice ${corpusSliceId} (${existing}, ${row.txHash})`,
-      );
-    }
-    seenInputs.set(row.selectedInputOutref, row.txHash);
-  }
-  return {
-    rows: selectedRows,
-    requiredTransactionCount,
-    selectedTransactionCount: selectedRows.length,
-    corpusShape,
-    corpusSliceId,
-  };
 };
 
 // The operator binary, as it appears in a process argv on either path

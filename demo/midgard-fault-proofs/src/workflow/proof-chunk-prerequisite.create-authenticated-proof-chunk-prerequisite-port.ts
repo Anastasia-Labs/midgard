@@ -6,7 +6,7 @@ import {
   resolvePublishedProofChunks,
 } from "../publish-proof-chunks.js";
 import type { ResolvedProverSigner } from "../runtime.js";
-import { type WorkflowJsonObject } from "./identity.js";
+import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import {
   exact,
@@ -16,7 +16,6 @@ import {
   publicationAction,
   record,
   requirementFor,
-  sameJson,
   sha256,
 } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsViewFor } from "./proof-materials-view.js";

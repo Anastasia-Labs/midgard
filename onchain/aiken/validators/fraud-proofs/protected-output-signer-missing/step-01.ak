@@ -4,7 +4,6 @@ use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/common/utils
 use midgard/computation_thread as ct
-use midgard/forced_submission_fixture as forced_fixture
 use midgard/fraud_proofs/common.{
   cancel, continue, pass_native_tx_to_next_step_carried,
 }
@@ -12,7 +11,6 @@ use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
 use midgard/fraud_proofs/native_script_decoding/thread_fixture_v1 as tf
 use midgard/fraud_proofs/native_tx/compact.{
   verify_forced_tx_proof_source_v1, verify_native_tx_compact_cbor_v1,
-  verify_native_tx_proof_source_v1,
 }
 use midgard/fraud_proofs/native_tx/types.{
   MidgardAddress, MidgardTransaction, MidgardTransactionBody, MidgardTxOutput,

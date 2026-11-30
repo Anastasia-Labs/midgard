@@ -3,7 +3,7 @@
  * found wherever it stands, played to a holder, and the watcher process
  * stopped at the submit of the move it signs at a holder, before its bytes
  * reach the ledger. */
-import type { UTxO } from "@lucid-evolution/lucid";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 
 import { parseValidationTraceAction } from "../../src/validation-trace-dispute/actions.js";
 import {
@@ -26,9 +26,6 @@ import {
   threadPlace,
 } from "./validation-trace-dispute-one-step-play.js";
 import type { Scene } from "./validation-trace-dispute-open-scene.js";
-
-export const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** Whether the ledger confirms a move of `dispute`'s spending `consumes`. */
 export const confirmsSpendOf = async (
@@ -97,7 +94,7 @@ export const fundedOneStepTurns = ({
     const at = await place();
     if (at?.holder !== holder)
       throw new Error(`the thread is not at ${holder}`);
-    const consumes = outRefOf(at.utxo);
+    const consumes = outRefLabel(at.utxo);
     let signed: { readonly hash: string; readonly hex: string } | undefined;
     let stopped!: () => void;
     const stop = new Promise<void>((resolve) => {

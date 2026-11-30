@@ -6,6 +6,7 @@ import {
   type MidgardTxOutput,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
+import { proofSteps } from "../mpf-proof-steps.js";
 import { midgardTxOutputFromCanonicalCbor } from "../prepare-input-no-idx.midgard-tx-output-from-canonical-cbor.js";
 import {
   nativeTxFromCoreCompact,
@@ -78,35 +79,6 @@ export const safeNaturalNumber = (value: unknown, label: string): number => {
   }
   return value as number;
 };
-
-const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
 
 export const admitNativeInclusionArtifact = (
   value: unknown,

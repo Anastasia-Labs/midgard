@@ -5,7 +5,6 @@ use midgard/computation_thread as ct
 use midgard/fraud_proofs/common.{
   cancel, continue, pass_native_tx_to_next_step_carried,
 }
-use midgard/fraud_proofs/native_tx/compact.{decode_native_tx_compact_v1}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/fraud_proofs/spend_input_signer_missing/rule.{bind_spend_input_v1}
 use midgard/fraud_proofs/spend_input_signer_missing/step_01.{

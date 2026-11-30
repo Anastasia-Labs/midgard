@@ -1,5 +1,3 @@
-import "./listen-startup.ensure-protocol-initialized-on-startup.js";
-
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option, Ref } from "effect";

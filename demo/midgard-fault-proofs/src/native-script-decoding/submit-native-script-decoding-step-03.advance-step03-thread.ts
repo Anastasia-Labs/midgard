@@ -23,10 +23,7 @@ import {
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { NativeScriptDecodingContracts } from "./contracts.js";
 import {
   nativeScriptDecodingStepLabel,
@@ -62,9 +59,6 @@ export type NativeScriptDecodingStep03Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitNativeScriptDecodingStep03Result =
-  OutsideWorkflowSubmission<NativeScriptDecodingStep03Build>;
 
 // ## Shared plumbing
 

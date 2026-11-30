@@ -27,7 +27,7 @@ import {
 } from "./emulator/emulator-context.js";
 import { makeHeader } from "./emulator/header-fixtures.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
-import { type makeWithdrawalMistagEmulatorHarness } from "./withdrawal-mistag-emulator.js";
+import { type makeWithdrawalMistagEmulatorHarness } from "./withdrawal-mistag-emulator.build-withdrawal-mistag-evidence-material.js";
 
 type Harness = Awaited<ReturnType<typeof makeWithdrawalMistagEmulatorHarness>>;
 

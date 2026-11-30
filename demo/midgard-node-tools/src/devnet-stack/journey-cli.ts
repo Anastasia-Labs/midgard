@@ -1,14 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { sleep } from "midgard-node/sleep";
+
 import type { DeployContext } from "./deploy.js";
 import type { ExecResult } from "./exec.js";
 import type { UserRole } from "./identities.js";
 import { type HubOracleOneShot, nodeEnvironment } from "./node-env.js";
 import { userEnvironment } from "./user-env.js";
-
-export const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** A failure no retry can repair: the journey found wrong behaviour. */
 export class FatalJourneyError extends Error {}

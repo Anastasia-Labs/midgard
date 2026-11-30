@@ -295,7 +295,6 @@ export const getReadinessHandler = Effect.gen(function* () {
   if (daFramePressure !== null) {
     for (const [kind, stage] of [
       ["candidate", daFramePressure.candidateStagePercent],
-      ["initial_candidate", daFramePressure.initialCandidateStagePercent],
       ["required_work", daFramePressure.requiredWorkStagePercent],
     ] as const) {
       if (stage !== null && stage > 0)

@@ -1,10 +1,9 @@
-use aiken/builtin
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/math
 use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
-use cardano/address.{Address, Script, from_script, from_verification_key}
+use cardano/address.{Address, from_script, from_verification_key}
 use cardano/assets.{AssetName, PolicyId, Value, quantity_of}
 use cardano/transaction.{
   InlineDatum, Input, Mint, NoDatum, Output, OutputReference, Spend, Transaction,
@@ -22,11 +21,6 @@ fn output_at(outputs: List<Output>, index: Int) -> Output {
 fn input_at(inputs: List<Input>, index: Int) -> Input {
   expect Some(input) = inputs |> list.at(index)
   input
-}
-
-fn script_hash(address: Address) -> PolicyId {
-  expect Script(hash) = address.payment_credential
-  hash
 }
 
 fn inline_datum(output: Output) -> Data {

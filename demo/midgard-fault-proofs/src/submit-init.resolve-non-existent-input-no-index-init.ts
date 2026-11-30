@@ -241,9 +241,6 @@ export type ResolvedInitBuild = {
   readonly fraudProofCatalogueRoot: string;
 };
 
-export type SubmitResolvedInitResult =
-  OutsideWorkflowSubmission<ResolvedInitBuild>;
-
 export const STANDARD_INIT_REFERENCE_SCRIPT_ROLES = {
   computationThreadMint: "V1 fraud-proof computation-thread minting",
   phasMembershipWithdraw: "membership proof withdrawal",

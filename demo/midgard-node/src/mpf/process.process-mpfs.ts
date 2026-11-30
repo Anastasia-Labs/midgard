@@ -666,6 +666,12 @@ export const processMpfs = (
         ]),
       });
     let commitStageRejectionsSettled = false;
+    const decodedByTxHash = new Map(
+      decodedMempoolTxs.map((decoded) => [
+        decoded.txHash.toString("hex"),
+        decoded,
+      ]),
+    );
     if (processedMempoolTxs.length > 0) {
       const validation = config!.forcedValidation!;
       const phaseAInputs = processedMempoolTxs;
@@ -708,7 +714,6 @@ export const processMpfs = (
               minFeeA: validation.minFeeA,
               minFeeB: validation.minFeeB,
               concurrency: 1,
-              strictnessProfile: "phase1_midgard",
               consensusProfile,
             },
           );
@@ -785,12 +790,6 @@ export const processMpfs = (
         rejectionEntries.push(entry);
       }
 
-      const decodedByTxHashForCommit = new Map(
-        decodedMempoolTxs.map((decoded) => [
-          decoded.txHash.toString("hex"),
-          decoded,
-        ]),
-      );
       processedMempoolTxs.length = 0;
       mempoolTxHashes.length = 0;
       transactionOps.length = 0;
@@ -801,7 +800,7 @@ export const processMpfs = (
       // transaction, as on Cardano.
       for (const accepted of proofPhaseB.accepted) {
         const txIdHex = accepted.ledgerTx.txId.toString("hex");
-        const decoded = decodedByTxHashForCommit.get(txIdHex);
+        const decoded = decodedByTxHash.get(txIdHex);
         if (decoded === undefined) {
           return yield* Effect.fail(
             new DatabaseError({
@@ -917,12 +916,6 @@ export const processMpfs = (
           } satisfies TransitionTraceSourceEvent;
         }),
     );
-    const decodedByTxHash = new Map(
-      decodedMempoolTxs.map((decoded) => [
-        decoded.txHash.toString("hex"),
-        decoded,
-      ]),
-    );
     const l2TransactionSourceEvents = yield* Effect.forEach(
       processedMempoolTxs,
       (entry, index) =>
@@ -972,8 +965,8 @@ export const processMpfs = (
       ...l2TransactionSourceEvents,
       ...depositSourceEvents,
     ];
-    const transitionLedgerOps = sourceEvents.flatMap((event) =>
-      event.ledgerOps.map((op) => ({ ...op })),
+    const transitionLedgerOps = sourceEvents.flatMap(
+      (event) => event.ledgerOps,
     );
     const txRootFiber = yield* buildTransactionsSourceRoot(
       transactionSourceOps,

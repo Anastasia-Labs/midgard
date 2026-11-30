@@ -1,4 +1,5 @@
 import {
+  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
@@ -11,15 +12,20 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { structuredDataPublicationPlan } from "../workflow/structured-data-preimage.js";
-import type { WithdrawalMistagContracts } from "./contracts.js";
 import {
-  requireWithdrawalMistagReferenceScript,
-  requireWithdrawalMistagThreadUtxo,
+  WITHDRAWAL_MISTAG_CATEGORY_LABEL,
+  type WithdrawalMistagContracts,
+} from "./contracts.js";
+import {
   withdrawalMistagError,
   withdrawalMistagStepLabel,
 } from "./submit-common.js";
@@ -58,7 +64,9 @@ export const buildWithdrawalMistagIntermediateStep = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly evidenceReferences?: readonly UTxO[];
 }): Promise<WithdrawalMistagStepBuild> => {
-  const { threadUtxo, threadToken } = await requireWithdrawalMistagThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWAL_MISTAG_CATEGORY_LABEL,
+    categoryId: FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.withdrawalMistag,
     lucid,
     contracts,
     stepIndex,
@@ -99,9 +107,10 @@ export const buildWithdrawalMistagIntermediateStep = async ({
     ...(evidenceReferences ?? []),
     ...(hubOracleUtxo === undefined ? [] : [hubOracleUtxo]),
     ...(stateQueueBlockUtxo === undefined ? [] : [stateQueueBlockUtxo]),
-    requireWithdrawalMistagReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: WITHDRAWAL_MISTAG_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
-      contracts,
+      expectedScriptHash: contracts.steps[stepIndex].spendingScriptHash,
       stepIndex,
     }),
   ];

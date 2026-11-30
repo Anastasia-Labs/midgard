@@ -1,5 +1,3 @@
-import "./txAdmissions.admit-reserved-batch.js";
-
 import { SqlClient } from "@effect/sql";
 import { Duration, Effect } from "effect";
 

@@ -1,27 +1,15 @@
 import {
   forcedLeafMembershipV1,
   type ForcedTransactionSourceMembershipProof,
-  requireInputIndex,
-  requireOwnSpendPurpose,
-  requireUniqueOutputIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   type FieldOpening,
   type VerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import {
-  type BuildTxWithRedeemer,
-  Data,
-  type LucidEvolution,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
-import {
-  requireLinearFaultReferenceScript,
-  requireLinearFaultThreadUtxo,
-} from "../../src/linear-fault-family.js";
+import { requireLinearFaultThreadUtxo } from "../../src/linear-fault-family.js";
 import { buildLinearFaultFinalize } from "../../src/linear-fault-finalize.js";
-import { buildLinearFaultContinue } from "../../src/linear-fault-submit.js";
 import type { MintItemNonCanonicalContracts } from "../../src/mint-item-non-canonical/contracts.js";
 import {
   type MintItemEvidence,
@@ -38,9 +26,9 @@ import {
   MintItemStep04RedeemerSchema,
 } from "../../src/mint-item-non-canonical/schemas.js";
 import type { ResolvedProverSigner } from "../../src/runtime.js";
-import { computationThreadOutputPredicate } from "../../src/tx-layout.js";
 import type { FaultProofWitnessReferenceScripts } from "../../src/witness-reference-scripts.js";
-import { buildAndSubmit, buildAndSubmitTransaction } from "./submit-steps.js";
+import { continueRaw, datumOf } from "./emulator/raw-forced-step-01.js";
+import { buildAndSubmit } from "./submit-steps.js";
 
 const FAMILY = "mint-item-non-canonical";
 export type Common = Readonly<{
@@ -51,89 +39,6 @@ export type Common = Readonly<{
   threadOutRef: string;
   referenceScriptUtxo: UTxO;
 }>;
-
-/**
- * A raw continuation: the exact datum, redeemer and successor the test asks
- * for reach the validator, so every substitution is refused on chain rather
- * than by an off-chain builder guard.
- */
-const continueRaw = async ({
-  common,
-  stepIndex,
-  nextAddress,
-  nextDatum,
-  redeemerSchema,
-  args,
-  carriageUtxos = [],
-  extraReferenceInputs = [],
-}: {
-  readonly common: Common;
-  readonly stepIndex: number;
-  readonly nextAddress: string;
-  readonly nextDatum: string;
-  readonly redeemerSchema: unknown;
-  readonly args: (
-    inputIndex: bigint,
-    outputIndex: bigint,
-  ) => Record<string, unknown>;
-  readonly carriageUtxos?: readonly UTxO[];
-  readonly extraReferenceInputs?: readonly UTxO[];
-}) => {
-  const { lucid, contracts, categoryId, signer, threadOutRef } = common;
-  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
-    lucid,
-    contracts,
-    categoryId,
-    family: FAMILY,
-    stepIndex,
-    threadOutRef,
-  });
-  const role = `raw step ${(stepIndex + 1).toString().padStart(2, "0")}`;
-  const stepReference = requireLinearFaultReferenceScript({
-    utxo: common.referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[stepIndex]!.spendingScriptHash,
-    family: FAMILY,
-    stepIndex,
-  });
-  const outputMatches = computationThreadOutputPredicate({
-    address: nextAddress,
-    datum: nextDatum,
-    unit: threadToken.unit,
-  });
-  let outputIndex: bigint | undefined;
-  const redeemer = ((ctx) => {
-    requireOwnSpendPurpose(ctx, threadUtxo, role);
-    const inputIndex = requireInputIndex(ctx, threadUtxo, role);
-    outputIndex = requireUniqueOutputIndex(ctx.outputs, outputMatches, role);
-    return Data.to(
-      { Continue: [args(inputIndex, outputIndex)] } as never,
-      redeemerSchema as never,
-    );
-  }) satisfies BuildTxWithRedeemer;
-  const txHash = await buildAndSubmitTransaction(buildLinearFaultContinue, {
-    lucid,
-    signer,
-    threadUtxo,
-    threadUnit: threadToken.unit,
-    stepReference,
-    stepScript: contracts.steps[stepIndex]!.spendingScript,
-    stepRole: role,
-    nextAddress,
-    nextDatum,
-    redeemer,
-    carriageUtxos,
-    extraReferenceInputs,
-    awaitConfirmation: true,
-  });
-  if (outputIndex === undefined) throw new Error(`${role}: no layout`);
-  return { txHash, nextThreadOutRef: `${txHash}#${outputIndex.toString()}` };
-};
-
-const datumOf = (common: Common, data: unknown, schema: unknown) =>
-  Data.to(
-    { fraud_prover: common.signer.paymentKeyHash, data } as never,
-    schema as never,
-  );
 
 /** Pass the claimed successor subject verbatim to the authenticated forced door. */
 export const submitMintStep01ForcedRaw = async ({
@@ -147,6 +52,7 @@ export const submitMintStep01ForcedRaw = async ({
   readonly forcedSource: Readonly<Record<string, unknown>>;
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 0,
     nextAddress: common.contracts.steps[1].spendingScriptAddress,
@@ -185,6 +91,7 @@ export const submitMintStep01ForcedUnreachableRaw = async ({
   readonly forcedSource: Readonly<Record<string, unknown>>;
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 0,
     nextAddress: common.contracts.steps[3].spendingScriptAddress,
@@ -241,6 +148,7 @@ export const submitMintStep02Raw = async ({
   readonly extraReferenceInputs?: readonly UTxO[];
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 1,
     nextAddress: common.contracts.steps[nextStepIndex].spendingScriptAddress,
@@ -274,6 +182,7 @@ export const submitMintStep03Raw = async ({
   readonly nextStepIndex: 2 | 3;
 }) =>
   await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 2,
     nextAddress: common.contracts.steps[nextStepIndex].spendingScriptAddress,

@@ -1,5 +1,6 @@
 /** Terminal handoff: burn the thread NFT and mint the permanent fraud token. */
 import {
+  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   requireInputIndex,
   requireMintRedeemerIndex,
   requireOwnMintPurpose,
@@ -22,6 +23,10 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
@@ -29,10 +34,11 @@ import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
 } from "../witness-reference-scripts.js";
-import type { WithdrawalMistagContracts } from "./contracts.js";
 import {
-  requireWithdrawalMistagReferenceScript,
-  requireWithdrawalMistagThreadUtxo,
+  WITHDRAWAL_MISTAG_CATEGORY_LABEL,
+  type WithdrawalMistagContracts,
+} from "./contracts.js";
+import {
   withdrawalMistagError,
   withdrawalMistagStepLabel,
 } from "./submit-common.js";
@@ -56,7 +62,9 @@ export const buildWithdrawalMistagStep05 = async ({
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }) => {
-  const { threadUtxo, threadToken } = await requireWithdrawalMistagThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWAL_MISTAG_CATEGORY_LABEL,
+    categoryId: FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.withdrawalMistag,
     lucid,
     contracts,
     stepIndex: 4,
@@ -174,9 +182,10 @@ export const buildWithdrawalMistagStep05 = async ({
     label: "withdrawal-mistag step 05 fraud-proof mint",
   });
   const referenceInputs = [
-    requireWithdrawalMistagReferenceScript({
+    requireLinearFaultReferenceScript({
+      family: WITHDRAWAL_MISTAG_CATEGORY_LABEL,
       utxo: referenceScriptUtxo,
-      contracts,
+      expectedScriptHash: contracts.steps[4].spendingScriptHash,
       stepIndex: 4,
     }),
     ...computationThreadMintCarriage.referenceInputs,

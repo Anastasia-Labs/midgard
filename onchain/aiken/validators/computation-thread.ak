@@ -6,8 +6,7 @@ use aiken/primitive/bytearray
 use cardano/address.{Address, Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{
-  InlineDatum, Input, Output, Redeemer, ScriptPurpose, Spend, Transaction,
-  placeholder,
+  InlineDatum, Input, Output, Redeemer, ScriptPurpose, Transaction, placeholder,
 }
 use midgard/common/utils
 use midgard/computation_thread.{

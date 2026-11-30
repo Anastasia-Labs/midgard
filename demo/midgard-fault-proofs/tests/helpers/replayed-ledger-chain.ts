@@ -16,7 +16,6 @@ import { reencodeFixturePayload } from "./canonical-block-evidence-fixture.js";
 import {
   depositSeed,
   plutusExecutionBlockFixture,
-  scenarioSeedLovelace,
   scriptCredential,
 } from "./plutus-execution-block-fixture.js";
 
@@ -35,12 +34,7 @@ export const REPLAYED_LEDGER_CHAIN_PARENT = "11".repeat(28);
 
 const FIRST_SEED_BYTE = 0x30;
 
-const seedOf = (byte: number) =>
-  depositSeed(
-    byte,
-    scriptCredential("passing"),
-    scenarioSeedLovelace(false, undefined, undefined),
-  );
+const seedOf = (byte: number) => depositSeed(byte, scriptCredential("passing"));
 
 /**
  * `length` blocks in order, each above the one before it, and `forks`: for

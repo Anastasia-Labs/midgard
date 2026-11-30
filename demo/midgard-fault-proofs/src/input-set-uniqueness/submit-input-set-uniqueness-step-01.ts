@@ -39,6 +39,10 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   builtChunkReferenceIndices,
   chunkedMembershipClaimRedeemer,
   chunkedVerifyWithdrawalScript,
@@ -69,12 +73,13 @@ import {
   witnessWithdrawalValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { InputSetUniquenessContracts } from "./contracts.js";
+import {
+  INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+  type InputSetUniquenessContracts,
+} from "./contracts.js";
 import {
   inputSetUniquenessStepLabel,
   inputSetUniquenessSubmitError,
-  requireInputSetUniquenessReferenceScript,
-  requireInputSetUniquenessThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = inputSetUniquenessStepLabel(0);
@@ -125,15 +130,14 @@ export const buildInputSetUniquenessStep01 = async ({
   /** Published witness reference scripts required by this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<InputSetUniquenessStep01Build> => {
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    },
-  );
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   requireInitialStepDatum({ threadUtxo, signer });
   const stateQueueBlockUtxo = await fetchUtxoByOutRef({
     lucid,
@@ -205,7 +209,8 @@ export const buildInputSetUniquenessStep01 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireInputSetUniquenessReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[0].spendingScriptHash,
           stepIndex: 0,

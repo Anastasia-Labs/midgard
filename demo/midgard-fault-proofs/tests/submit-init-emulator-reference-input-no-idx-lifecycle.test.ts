@@ -11,7 +11,7 @@
  *   fraudulent-block removal;
  * - an adversary attacking an HONEST commitment is refused at the exact
  *   on-chain check, with the submitters' local guards bypassed by the raw
- *   drivers in `tests/support/reference-input-no-idx-emulator.ts`.
+ *   `submitRawReferenceInputNoIdxStep02` and `...Step04` drivers.
  *
  * The committed evidence is always a **two-transaction block**: step-01 proves
  * the bad transaction's membership and step-03 proves the *producing*

@@ -26,12 +26,6 @@ import {
 export const DoubleSpendStep01StateSchema = Data.Object({
   verified_tx1_id: H32Schema,
 });
-export type DoubleSpendStep01State = Data.Static<
-  typeof DoubleSpendStep01StateSchema
->;
-export const DoubleSpendStep01State = asDataType<DoubleSpendStep01State>(
-  DoubleSpendStep01StateSchema,
-);
 
 export const DoubleSpendStep01DatumSchema = faultProofStepDatumSchema(
   DoubleSpendStep01StateSchema,
@@ -57,12 +51,6 @@ export const DoubleSpendStep01SpendRedeemer =
 export const DoubleSpendStep02StateSchema = Data.Object({
   verified_tx1_id: H32Schema,
 });
-export type DoubleSpendStep02State = Data.Static<
-  typeof DoubleSpendStep02StateSchema
->;
-export const DoubleSpendStep02State = asDataType<DoubleSpendStep02State>(
-  DoubleSpendStep02StateSchema,
-);
 
 export const DoubleSpendStep02DatumSchema = faultProofStepDatumSchema(
   DoubleSpendStep02StateSchema,
@@ -92,12 +80,6 @@ export const DoubleSpendStep03StateSchema = Data.Object({
   verified_tx1_id: H32Schema,
   verified_tx2_id: H32Schema,
 });
-export type DoubleSpendStep03State = Data.Static<
-  typeof DoubleSpendStep03StateSchema
->;
-export const DoubleSpendStep03State = asDataType<DoubleSpendStep03State>(
-  DoubleSpendStep03StateSchema,
-);
 
 export const DoubleSpendStep03DatumSchema = faultProofStepDatumSchema(
   DoubleSpendStep03StateSchema,
@@ -119,12 +101,6 @@ export const DoubleSpendStep03ArgsSchema = Data.Object({
   tx1_spend_inputs_opening: FieldOpeningSchema,
   double_spent_input_index: Data.Integer(),
 });
-export type DoubleSpendStep03Args = Data.Static<
-  typeof DoubleSpendStep03ArgsSchema
->;
-export const DoubleSpendStep03Args = asDataType<DoubleSpendStep03Args>(
-  DoubleSpendStep03ArgsSchema,
-);
 
 export const DoubleSpendStep03SpendRedeemerSchema =
   faultProofStepRedeemerSchema(DoubleSpendStep03ArgsSchema);
@@ -141,12 +117,6 @@ export const DoubleSpendStep04StateSchema = Data.Object({
   verified_tx2_id: H32Schema,
   double_spent_input: MidgardTxInputSchema,
 });
-export type DoubleSpendStep04State = Data.Static<
-  typeof DoubleSpendStep04StateSchema
->;
-export const DoubleSpendStep04State = asDataType<DoubleSpendStep04State>(
-  DoubleSpendStep04StateSchema,
-);
 
 export const DoubleSpendStep04DatumSchema = faultProofStepDatumSchema(
   DoubleSpendStep04StateSchema,
@@ -166,12 +136,6 @@ export const DoubleSpendStep04ArgsSchema = Data.Object({
   tx2_spend_inputs_opening: FieldOpeningSchema,
   double_spent_input_index: Data.Integer(),
 });
-export type DoubleSpendStep04Args = Data.Static<
-  typeof DoubleSpendStep04ArgsSchema
->;
-export const DoubleSpendStep04Args = asDataType<DoubleSpendStep04Args>(
-  DoubleSpendStep04ArgsSchema,
-);
 
 export const DoubleSpendStep04SpendRedeemerSchema =
   faultProofStepRedeemerSchema(DoubleSpendStep04ArgsSchema);

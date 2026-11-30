@@ -4,14 +4,14 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, toUnit, type UTxO } from "@lucid-evolution/lucid";
 
+import { makeStep04SpendRedeemer } from "../../src/double-spend/submit-step-04.make-step04-spend-redeemer.js";
+import { planFaultProofFieldOpening } from "../../src/field-opening.plan-fault-proof-field-opening.js";
+import { faultProofFieldOpening } from "../../src/field-opening.publish-fault-proof-field-carriage.js";
 import {
   makeComputationThreadSuccessRedeemer,
   makeFraudProofMintRedeemer,
-  makeStep04SpendRedeemer,
-} from "../../src/double-spend/submit-step-04.make-step04-spend-redeemer.js";
-import { planFaultProofFieldOpening } from "../../src/field-opening.plan-fault-proof-field-opening.js";
-import { faultProofFieldOpening } from "../../src/field-opening.publish-fault-proof-field-carriage.js";
-import { parseSubmitStep01TxInclusion } from "../../src/step-support.js";
+  parseSubmitStep01TxInclusion,
+} from "../../src/step-support.js";
 import { type stageDoubleSpendStep04 } from "./submit-init/double-spend-staging.js";
 
 type StagedDoubleSpend = Awaited<ReturnType<typeof stageDoubleSpendStep04>>;
@@ -94,6 +94,7 @@ export const submitRawDoubleSpendStep04 = async ({
     .mintAssets(
       { [submitInitResult.computationThreadUnit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "step 04",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: submitInitResult.computationThreadAssetName,
       }),
@@ -101,6 +102,7 @@ export const submitRawDoubleSpendStep04 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "step 04",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: submitInitResult.computationThreadAssetName,

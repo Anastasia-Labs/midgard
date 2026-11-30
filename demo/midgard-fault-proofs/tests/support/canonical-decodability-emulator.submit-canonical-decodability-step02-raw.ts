@@ -19,11 +19,14 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import type { CanonicalDecodabilityContracts } from "../../src/canonical-decodability/contracts.js";
 import {
-  requireCanonicalDecodabilityReferenceScript,
-  requireCanonicalDecodabilityThreadUtxo,
-} from "../../src/canonical-decodability/submit-common.js";
+  CANONICAL_DECODABILITY_CATEGORY_LABEL,
+  type CanonicalDecodabilityContracts,
+} from "../../src/canonical-decodability/contracts.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
 import {
   DEFAULT_CONFIRMATION_POLL_MS,
   type ResolvedProverSigner,
@@ -53,15 +56,16 @@ export const submitCanonicalDecodabilityStep02Raw = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } =
-    await requireCanonicalDecodabilityThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    });
-  const stepReference = requireCanonicalDecodabilityReferenceScript({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
+  const stepReference = requireLinearFaultReferenceScript({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,

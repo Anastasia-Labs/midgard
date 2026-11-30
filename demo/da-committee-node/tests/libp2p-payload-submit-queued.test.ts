@@ -3,6 +3,7 @@ import {
   DA_TRANSPORT_LIMITS,
   decodeDaPayloadSubmitResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Libp2pDaTransportConfig } from "../src/config.js";
@@ -14,7 +15,6 @@ import {
 } from "../src/da/libp2p/payload-source.js";
 import { makePayloadFixture } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
-import { reserveLoopbackPort } from "./libp2p-attestation-exchange.state-queue-record.js";
 import {
   deploymentFingerprint,
   encodeSubmit,
@@ -36,7 +36,7 @@ const startPair = async (
     (seed) => `seed:${"00".repeat(31)}${seed.toString(16)}`,
   );
   const identities = await Promise.all(keySources.map(loadDaLibp2pIdentity));
-  const ports = await Promise.all(keySources.map(() => reserveLoopbackPort()));
+  const ports = await Promise.all(keySources.map(() => freeLoopbackPort()));
   const multiaddrs = identities.map(
     (identity, index) =>
       `/ip4/127.0.0.1/tcp/${ports[index]!.toString()}/p2p/${identity.peerId}`,
@@ -45,15 +45,11 @@ const startPair = async (
     (_, index): Libp2pDaTransportConfig => ({
       kind: "libp2p",
       deploymentFingerprint,
-      noHttpDaTransport: true,
       threshold: 1,
       listenMultiaddrs: [`/ip4/127.0.0.1/tcp/${ports[index]!.toString()}`],
       announceMultiaddrs: [multiaddrs[index]!],
       bootstrapMultiaddrs: [multiaddrs[1 - index]!],
       gossip: {
-        strictSign: true,
-        emitSelf: false,
-        allowedTopicsOnly: true,
         maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
       },
       limits: {

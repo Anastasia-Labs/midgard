@@ -45,23 +45,7 @@
  * both forms so the difference cannot regress unnoticed.
  */
 
-import "@al-ft/midgard-core/lucid-data";
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../common.js";
-import "../ledger-state.js";
-import "../state-queue.js";
-import "../transition-trace.js";
-import "../user-events/history.js";
-import "../user-events/withdrawal.js";
-import "./catalogue.js";
-import "./native.js";
-import "./fabricated-withdrawal.fabricated-withdrawal-fault-schema.js";
-import "./fabricated-withdrawal.fabricated-withdrawal-step02-state.js";
-import "./fabricated-withdrawal.types.js";
 export {
-  type CommittedWithdrawalSourceProof,
   CommittedWithdrawalSourceProofSchema,
   FABRICATED_WITHDRAWAL_FRAUD_CATEGORY_ID,
   FABRICATED_WITHDRAWAL_VIOLATION_ID,
@@ -75,13 +59,11 @@ export {
   FabricatedWithdrawalEvidenceVerdictSchema,
   FabricatedWithdrawalFault,
   FabricatedWithdrawalFaultSchema,
-  FabricatedWithdrawalStep01Args,
   FabricatedWithdrawalStep01ArgsSchema,
   FabricatedWithdrawalStep01Datum,
   FabricatedWithdrawalStep01DatumSchema,
   FabricatedWithdrawalStep01SpendRedeemer,
   FabricatedWithdrawalStep01SpendRedeemerSchema,
-  FabricatedWithdrawalStep02Args,
   FabricatedWithdrawalStep02ArgsSchema,
   FabricatedWithdrawalStep02Datum,
   FabricatedWithdrawalStep02DatumSchema,
@@ -89,7 +71,6 @@ export {
   FabricatedWithdrawalStep02SpendRedeemerSchema,
   FabricatedWithdrawalStep02State,
   FabricatedWithdrawalStep02StateSchema,
-  FabricatedWithdrawalStep03Args,
   FabricatedWithdrawalStep03ArgsSchema,
   FabricatedWithdrawalStep03Datum,
   FabricatedWithdrawalStep03DatumSchema,
@@ -102,10 +83,7 @@ export {
 export {
   committedWithdrawalKeyBytes,
   committedWithdrawalValueBytes,
-  FABRICATED_WITHDRAWAL_STEP_NAMES,
-  fabricatedWithdrawalStep02State,
   fabricatedWithdrawalStep03State,
-  FabricatedWithdrawalStep04Args,
   FabricatedWithdrawalStep04ArgsSchema,
   FabricatedWithdrawalStep04Datum,
   FabricatedWithdrawalStep04DatumSchema,
@@ -114,8 +92,6 @@ export {
   FabricatedWithdrawalStep04State,
   fabricatedWithdrawalStep04State,
   FabricatedWithdrawalStep04StateSchema,
-  fabricatedWithdrawalStepDatumSchema,
-  type FabricatedWithdrawalStepName,
   isFabricatedWithdrawalFault,
   WithdrawalContent,
   withdrawalContentBytes,
@@ -128,4 +104,3 @@ export {
   withdrawalEventDatumCommitment,
   withdrawalEventNonce,
 } from "./fabricated-withdrawal.fabricated-withdrawal-step02-state.js";
-export { type FabricatedWithdrawalCountedRootInput } from "./fabricated-withdrawal.types.js";

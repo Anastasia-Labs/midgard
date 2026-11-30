@@ -505,15 +505,6 @@ fn claimed_scalar_fields(claimed: Data) -> (Int, Int, Int, ByteArray, Data) {
   )
 }
 
-/// The scalar payload of the claim alone, for the advance steps that leave
-/// the traverse prefix untouched; the scalar attestation yield verifies the
-/// whole claim, prefix included.
-fn claimed_scalar_payload(claimed: Data) -> Data {
-  expect Pair(0, [_start,
-        _length, _offset, _root, scalar_data]) = builtin.un_constr_data(claimed)
-  scalar_data
-}
-
 fn scalar_claim_data(
   current: traverse.DataTraverseControlV1,
   scalar_data: Data,

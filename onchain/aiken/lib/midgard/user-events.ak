@@ -12,7 +12,6 @@ use cardano/transaction.{
 }
 use env
 use midgard/common/types.{PosixTime}
-use midgard/common/utils
 use midgard/hub_oracle as hub
 use midgard/ledger_state
 use midgard/user_events/witness.{validate_witness_redeemer}

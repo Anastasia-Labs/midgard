@@ -885,7 +885,6 @@ export const runSharedLocalPreflight = async ({
     minFeeA: params.minFeeA,
     minFeeB: params.minFeeB,
     concurrency,
-    strictnessProfile: params.strictnessProfile ?? "production",
     consensusProfile: protocolInfo.consensusProfile,
   };
   const phaseA = await Effect.runPromise(

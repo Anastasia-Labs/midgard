@@ -6,6 +6,7 @@
  * over the cap by our wallet. Each resolution's drive
  * (validation-trace-dispute-one-step-*-drive.ts) names the step, its path
  * and how our plan of it is read from the thread. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   plutusConstrFieldCbor,
   replacePlutusConstrFieldCbor,
@@ -55,9 +56,6 @@ import {
 } from "./validation-trace-dispute-one-step-play.js";
 import { makeRunner, type Runner } from "./validation-trace-dispute-runner.js";
 import { reportFit } from "./validation-trace-dispute-scripted-defender.js";
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /**
  * The drive of the successor's thread through the step after our trace's
@@ -233,7 +231,9 @@ export const resolutionDrive = <
         });
       },
       unmoved: async () =>
-        expect(outRefOf((await placeOfB()).utxo)).toBe(outRefOf(before.utxo)),
+        expect(outRefLabel((await placeOfB()).utxo)).toBe(
+          outRefLabel(before.utxo),
+        ),
     };
   };
 
@@ -357,7 +357,9 @@ export const resolutionDrive = <
             limit: 4,
           }),
       );
-      expect(outRefOf((await placeOfB()).utxo)).toBe(outRefOf(before.utxo));
+      expect(outRefLabel((await placeOfB()).utxo)).toBe(
+        outRefLabel(before.utxo),
+      );
       if (result.kind !== "pending") throw new Error("the run is not pending");
       return result.reason;
     },

@@ -38,11 +38,6 @@ export type SubmitSlotSnapshot = {
 export type ShelleyGenesisSlotConfig = {
   readonly startTimeMs: number;
   readonly slotLengthMs: number;
-  /**
-   * The Praos active-slot coefficient `f`: the expected share of slots that
-   * carry a block. Absent only when the genesis document omits it.
-   */
-  readonly activeSlotsCoefficient?: number;
 };
 
 export type ShelleyGenesisSlotEvidence = ShelleyGenesisSlotConfig & {
@@ -274,30 +269,6 @@ export const assertNoOgmiosJsonRpcError = (
   );
 };
 
-const activeSlotsCoefficientFromUnknown = (
-  value: unknown,
-): number | undefined => {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  const ratio =
-    typeof value === "string" ? /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(value) : null;
-  const coefficient =
-    ratio === null
-      ? typeof value === "number"
-        ? value
-        : typeof value === "string"
-          ? Number(value)
-          : Number.NaN
-      : Number(ratio[1]) / Number(ratio[2]);
-  if (!Number.isFinite(coefficient) || coefficient <= 0 || coefficient > 1) {
-    throw new Error(
-      `Ogmios Shelley genesis activeSlotsCoefficient is invalid: ${JSON.stringify(value) ?? typeof value}`,
-    );
-  }
-  return coefficient;
-};
-
 const firstSlot = (...values: readonly unknown[]): number | null => {
   for (const value of values) {
     const slot = numberFromUnknown(value);
@@ -349,13 +320,9 @@ export const parseOgmiosShelleyGenesisSlotConfig = (
       "Ogmios Shelley genesis response did not include a positive integer slotLength.milliseconds",
     );
   }
-  const activeSlotsCoefficient = activeSlotsCoefficientFromUnknown(
-    result?.activeSlotsCoefficient,
-  );
   return {
     startTimeMs,
     slotLengthMs,
-    ...(activeSlotsCoefficient === undefined ? {} : { activeSlotsCoefficient }),
     configurationSha256: createHash("sha256")
       .update(JSON.stringify(canonicalJsonValue(result)))
       .digest("hex"),

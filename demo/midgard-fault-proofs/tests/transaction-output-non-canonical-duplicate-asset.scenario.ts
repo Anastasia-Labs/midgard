@@ -20,6 +20,10 @@ import { buildTransactionOutputNonCanonicalStep02 } from "../src/transaction-out
 import { buildTransactionOutputNonCanonicalStep03 } from "../src/transaction-output-non-canonical/submit-step-03.js";
 import { buildTransactionOutputNonCanonicalStep04 } from "../src/transaction-output-non-canonical/submit-step-04.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
+import {
+  committedInclusions,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
@@ -38,13 +42,11 @@ import { buildForcedOutputFixture } from "./support/transaction-output-non-canon
 import { submitOutputStep04Raw } from "./support/transaction-output-non-canonical-emulator.publish-output-field-carriage.js";
 import { nodeTransactionSpendingHeldInput } from "./transaction-output-non-canonical-datum-lifecycle.scenario.js";
 import {
-  committedInclusions,
   type Evidence,
   evidenceOf,
   network,
   type Registered,
   registeredContracts,
-  witnessSetCborOf,
 } from "./transaction-output-non-canonical-lifecycle.registered-contracts.js";
 
 const harnessOptions = {

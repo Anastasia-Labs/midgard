@@ -237,8 +237,6 @@ describe("committee node API while starting", () => {
     const listening = port(starting.address());
     await starting.close();
     const api = createCommitteeApiServer({
-      deploymentFingerprint: "dep",
-      store: undefined,
       readiness: () => ({ ready: true }) as CommitteeReadinessSnapshot,
     });
     await api.listen(listening, "127.0.0.1");
@@ -254,8 +252,6 @@ describe("committee node process health", () => {
   it("fails /healthz only while the health callback reports the process wedged", async () => {
     let hung: number | undefined;
     const api = createCommitteeApiServer({
-      deploymentFingerprint: "dep",
-      store: undefined,
       readiness: () => ({ ready: false }) as CommitteeReadinessSnapshot,
       health: () =>
         hung === undefined

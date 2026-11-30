@@ -136,19 +136,6 @@ export const DirectScriptSource = asDataType<DirectScriptSource>(
   DirectScriptSourceSchema,
 );
 
-export const DirectScriptSourceStateSchema = Data.Object({
-  cursor: DirectFieldCursorSchema,
-  purpose: DirectPurposeSchema,
-  selected: Data.Nullable(DirectScriptSourceSchema),
-  complete: Data.Boolean(),
-});
-export type DirectScriptSourceState = Data.Static<
-  typeof DirectScriptSourceStateSchema
->;
-export const DirectScriptSourceState = asDataType<DirectScriptSourceState>(
-  DirectScriptSourceStateSchema,
-);
-
 export const DirectResolvedSourceWitnessSchema = Data.Object({
   descriptor_cbor: Data.Bytes(),
   proof: ProofSchema,
@@ -171,17 +158,6 @@ export const DirectRedeemerSchema = Data.Object({
 export type DirectRedeemer = Data.Static<typeof DirectRedeemerSchema>;
 export const DirectRedeemer = asDataType<DirectRedeemer>(DirectRedeemerSchema);
 
-export const DirectRedeemerStateSchema = Data.Object({
-  cursor: DirectFieldCursorSchema,
-  coordinate: DirectPurposeCoordinateSchema,
-  selected: Data.Nullable(DirectRedeemerSchema),
-  complete: Data.Boolean(),
-});
-export type DirectRedeemerState = Data.Static<typeof DirectRedeemerStateSchema>;
-export const DirectRedeemerState = asDataType<DirectRedeemerState>(
-  DirectRedeemerStateSchema,
-);
-
 export const DirectReceiveOutputActionSchema = Data.Enum([
   Data.Object({
     Scan: Data.Object({
@@ -199,12 +175,6 @@ export const DirectReceiveOutputActionSchema = Data.Enum([
     }),
   }),
 ]);
-export type DirectReceiveOutputAction = Data.Static<
-  typeof DirectReceiveOutputActionSchema
->;
-export const DirectReceiveOutputAction = asDataType<DirectReceiveOutputAction>(
-  DirectReceiveOutputActionSchema,
-);
 
 export const DirectReceiveOutputDatumSchema = faultProofStepDatumSchema(
   DirectReceiveOutputStateSchema,
@@ -232,12 +202,6 @@ export const DirectReceiveGrammarArgsSchema = Data.Object({
   checkpoint_bytes: Data.Bytes(),
   budget: Data.Integer(),
 });
-export type DirectReceiveGrammarArgs = Data.Static<
-  typeof DirectReceiveGrammarArgsSchema
->;
-export const DirectReceiveGrammarArgs = asDataType<DirectReceiveGrammarArgs>(
-  DirectReceiveGrammarArgsSchema,
-);
 export const DirectReceiveGrammarRedeemerSchema = faultProofStepRedeemerSchema(
   DirectReceiveGrammarArgsSchema,
 );
@@ -298,13 +262,6 @@ export const DirectReceiveDeclarationActionSchema = Data.Enum([
     }),
   }),
 ]);
-export type DirectReceiveDeclarationAction = Data.Static<
-  typeof DirectReceiveDeclarationActionSchema
->;
-export const DirectReceiveDeclarationAction =
-  asDataType<DirectReceiveDeclarationAction>(
-    DirectReceiveDeclarationActionSchema,
-  );
 export const DirectReceiveDeclarationDatumSchema = faultProofStepDatumSchema(
   DirectReceiveDeclarationStateSchema,
 );

@@ -31,7 +31,6 @@ type WireLedgerEntry = {
   readonly outref: Bytes;
   readonly output: Bytes;
   readonly address: Address;
-  readonly timeStampTz?: Date;
 };
 
 type WireLedgerTx = {
@@ -235,9 +234,6 @@ const serializeLedgerEntry = (entry: LedgerEntry): WireLedgerEntry => ({
   outref: bytesView(entry[LedgerColumns.OUTREF]),
   output: bytesView(entry[LedgerColumns.OUTPUT]),
   address: entry[LedgerColumns.ADDRESS],
-  ...(LedgerColumns.TIMESTAMPTZ in entry
-    ? { timeStampTz: entry[LedgerColumns.TIMESTAMPTZ] }
-    : {}),
 });
 
 const deserializeLedgerEntry = (entry: WireLedgerEntry): LedgerEntry => ({
@@ -245,9 +241,6 @@ const deserializeLedgerEntry = (entry: WireLedgerEntry): LedgerEntry => ({
   [LedgerColumns.OUTREF]: bufferView(entry.outref),
   [LedgerColumns.OUTPUT]: bufferView(entry.output),
   [LedgerColumns.ADDRESS]: entry.address,
-  ...(entry.timeStampTz === undefined
-    ? {}
-    : { [LedgerColumns.TIMESTAMPTZ]: entry.timeStampTz }),
 });
 
 export const serializePhaseACandidate = (

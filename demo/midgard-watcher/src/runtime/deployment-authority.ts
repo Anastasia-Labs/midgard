@@ -1,9 +1,5 @@
 import { readFile, realpath } from "node:fs/promises";
 
-import {
-  resolveWatcherCanonicalRetentionWindow,
-  type WatcherCanonicalRetentionWindow,
-} from "../storage/retention-window.js";
 import type { LoadedWatcherRuleBundle } from "../verification/rule-bundle.canonical-json-value.js";
 import { loadWatcherRuleBundle } from "../verification/rule-bundle.parse-watcher-rule-bundle.js";
 import { parseWatcherStrictJsonValue } from "./config.strict-json-reader.js";
@@ -15,7 +11,6 @@ type ReadDeploymentAuthorityFile = (path: string) => Promise<Uint8Array>;
 export type VerifiedWatcherDeploymentAuthority = Readonly<{
   deploymentIdentity: VerifiedWatcherDeploymentIdentity;
   ruleBundle: LoadedWatcherRuleBundle;
-  retentionWindow: WatcherCanonicalRetentionWindow;
 }>;
 
 const admittedDeploymentAuthorities = new WeakSet<object>();
@@ -120,8 +115,6 @@ export const loadWatcherVerifiedDeploymentAuthority = async (input: {
   const admitted = Object.freeze({
     deploymentIdentity,
     ruleBundle: loadedRuleBundle,
-    retentionWindow:
-      resolveWatcherCanonicalRetentionWindow(verificationInput).window,
   });
   admittedDeploymentAuthorities.add(admitted);
   return admitted;

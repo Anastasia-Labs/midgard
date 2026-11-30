@@ -7,9 +7,10 @@
  * to the settle reading the staging outputs, and spends them back once no
  * thread needs them. */
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { CML, coreToTxOutput, Data, type UTxO } from "@lucid-evolution/lucid";
+import { CML, coreToTxOutput, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -43,9 +44,6 @@ const DEPTH = DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth;
 const NO_PREPARE_SELECTED = 2_000;
 
 const drive = stagedDrive();
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The moves the runner landed whose thread output pays to `holder`. */
 const movesTo = (holder: ValidationTraceOneStepHolder) => {
@@ -169,13 +167,13 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
         signer: scene.h.proverSigner,
         deployment,
         artifact,
-        threadOutRef: outRefOf(place!.utxo),
+        threadOutRef: outRefLabel(place!.utxo),
         caseUnit,
         material,
         // One run too few for the step's staged operands.
         staging: async () => [[]],
       },
-      caseOutRef: outRefOf(caseUtxo),
+      caseOutRef: outRefLabel(caseUtxo),
       history: {
         caseHistory: sceneCaseHistory(scene),
         headerHash: scene.failing.evidence.headerHash,
@@ -186,8 +184,8 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
     expect((refused as Error).message).toContain(
       VALIDATION_TRACE_ONE_STEP_REQUIRED,
     );
-    expect(outRefOf((await drive.placeOfB())!.utxo)).toBe(
-      outRefOf(place!.utxo),
+    expect(outRefLabel((await drive.placeOfB())!.utxo)).toBe(
+      outRefLabel(place!.utxo),
     );
   }, 300_000);
 
@@ -232,8 +230,8 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
     );
     await expect(run).rejects.toBeInstanceOf(FraudProofL1UnavailableError);
     expect(await drive.stagedOnL1()).toEqual(staged);
-    expect(outRefOf((await drive.placeOfB())!.utxo)).toBe(
-      outRefOf(place!.utxo),
+    expect(outRefLabel((await drive.placeOfB())!.utxo)).toBe(
+      outRefLabel(place!.utxo),
     );
   }, 300_000);
 
@@ -297,8 +295,8 @@ describe("validation-trace dispute runner: staging the operands of a staged buil
     await expect(run).rejects.toBeInstanceOf(FraudProofL1UnavailableError);
     expect(lost).toBe(true);
     expect(await drive.stagedOnL1()).toEqual(staged);
-    expect(outRefOf((await drive.placeOfB())!.utxo)).toBe(
-      outRefOf(place!.utxo),
+    expect(outRefLabel((await drive.placeOfB())!.utxo)).toBe(
+      outRefLabel(place!.utxo),
     );
   }, 300_000);
 

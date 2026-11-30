@@ -16,23 +16,13 @@ import {
   InputExistenceTerminalArgsSchema,
 } from "./input-existence.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
-  NativeTxInclusionArgs,
 } from "./native.js";
 import {
   ProofThreadForcedSourcePayloadSchema,
   ProofThreadSubjectSourceSchema,
 } from "./proof-thread-source.js";
-
-export type NonExistentInputTxInclusionArgs = NativeTxInclusionArgs;
-export const NonExistentInputTxInclusionArgs =
-  NativeTxInclusionArgs as unknown as NonExistentInputTxInclusionArgs;
-
-export type NonExistentInputStepCancel = FaultProofStepCancel;
-export const NonExistentInputStepCancel =
-  FaultProofStepCancel as unknown as NonExistentInputStepCancel;
 
 // ## Step 01 — verify inclusion of the bad transaction
 //
@@ -59,39 +49,8 @@ export const NonExistentInputStep01SpendRedeemer =
     NonExistentInputStep01SpendRedeemerSchema,
   );
 
-// ## Step 02 — provide the spend-inputs preimage and select the bad input
-
-/**
- * Mirrors `midgard/fraud_proofs/no_input/step_02.State`: the §2.5 anchor
- * `bad_tx_id` and the two ledger roots.
- */
-export const NonExistentInputStep02StateSchema =
-  InputExistenceSourceStateSchema;
-export type NonExistentInputStep02State = Data.Static<
-  typeof NonExistentInputStep02StateSchema
->;
-export const NonExistentInputStep02State =
-  asDataType<NonExistentInputStep02State>(NonExistentInputStep02StateSchema);
-
-/** Mirrors `midgard/fraud_proofs/no_input/step_02.Args`. */
-export const NonExistentInputStep02ArgsSchema = InputExistenceSelectArgsSchema;
-export type NonExistentInputStep02Args = Data.Static<
-  typeof NonExistentInputStep02ArgsSchema
->;
-export const NonExistentInputStep02Args =
-  asDataType<NonExistentInputStep02Args>(NonExistentInputStep02ArgsSchema);
-
-export const NonExistentInputStep02SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(NonExistentInputStep02ArgsSchema);
-export type NonExistentInputStep02SpendRedeemer = Data.Static<
-  typeof NonExistentInputStep02SpendRedeemerSchema
->;
-export const NonExistentInputStep02SpendRedeemer =
-  asDataType<NonExistentInputStep02SpendRedeemer>(
-    NonExistentInputStep02SpendRedeemerSchema,
-  );
-
-// ## Step 03 — prove the missing input is absent from the block's prev ledger
+// ## Steps 02-04 — select the bad input, then prove it is absent from the
+// block's prev ledger and was not produced within the block
 //
 // `missing_input` is committed as a `MidgardTxInput` (Constr 0 [tx_id, index]),
 // which is byte-identical to the aiken `OutputReference` the validator threads
@@ -99,107 +58,8 @@ export const NonExistentInputStep02SpendRedeemer =
 // `CML.TransactionInput` CBOR, produced by `encode_midgard_tx_input` — not this
 // datum encoding.
 
-export const NonExistentInputStep03StateSchema =
-  InputExistenceSelectedStateSchema;
-export type NonExistentInputStep03State = Data.Static<
-  typeof NonExistentInputStep03StateSchema
->;
-export const NonExistentInputStep03State =
-  asDataType<NonExistentInputStep03State>(NonExistentInputStep03StateSchema);
-
-export const NonExistentInputStep03DatumSchema = faultProofStepDatumSchema(
-  NonExistentInputStep03StateSchema,
-);
-export type NonExistentInputStep03Datum = Data.Static<
-  typeof NonExistentInputStep03DatumSchema
->;
-export const NonExistentInputStep03Datum =
-  asDataType<NonExistentInputStep03Datum>(NonExistentInputStep03DatumSchema);
-
-export const NonExistentInputStep03ArgsSchema =
-  InputExistencePreStateArgsSchema;
-export type NonExistentInputStep03Args = Data.Static<
-  typeof NonExistentInputStep03ArgsSchema
->;
-export const NonExistentInputStep03Args =
-  asDataType<NonExistentInputStep03Args>(NonExistentInputStep03ArgsSchema);
-
-export const NonExistentInputStep03SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(NonExistentInputStep03ArgsSchema);
-export type NonExistentInputStep03SpendRedeemer = Data.Static<
-  typeof NonExistentInputStep03SpendRedeemerSchema
->;
-export const NonExistentInputStep03SpendRedeemer =
-  asDataType<NonExistentInputStep03SpendRedeemer>(
-    NonExistentInputStep03SpendRedeemerSchema,
-  );
-
-// ## Step 04 — prove the missing input was not produced within the block
-
-export const NonExistentInputStep04StateSchema =
-  InputExistenceLedgerStateSchema;
-export type NonExistentInputStep04State = Data.Static<
-  typeof NonExistentInputStep04StateSchema
->;
-export const NonExistentInputStep04State =
-  asDataType<NonExistentInputStep04State>(NonExistentInputStep04StateSchema);
-
-export const NonExistentInputStep04DatumSchema = faultProofStepDatumSchema(
-  NonExistentInputStep04StateSchema,
-);
-export type NonExistentInputStep04Datum = Data.Static<
-  typeof NonExistentInputStep04DatumSchema
->;
-export const NonExistentInputStep04Datum =
-  asDataType<NonExistentInputStep04Datum>(NonExistentInputStep04DatumSchema);
-
-export const NonExistentInputStep04ArgsSchema =
-  InputExistenceTerminalArgsSchema;
-export type NonExistentInputStep04Args = Data.Static<
-  typeof NonExistentInputStep04ArgsSchema
->;
-export const NonExistentInputStep04Args =
-  asDataType<NonExistentInputStep04Args>(NonExistentInputStep04ArgsSchema);
-
-export const NonExistentInputStep04SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(NonExistentInputStep04ArgsSchema);
-export type NonExistentInputStep04SpendRedeemer = Data.Static<
-  typeof NonExistentInputStep04SpendRedeemerSchema
->;
-export const NonExistentInputStep04SpendRedeemer =
-  asDataType<NonExistentInputStep04SpendRedeemer>(
-    NonExistentInputStep04SpendRedeemerSchema,
-  );
-
-export const NonExistentInputStep02ForcedStateSchema =
-  InputExistenceSourceStateSchema;
-export type NonExistentInputStep02ForcedState = Data.Static<
-  typeof NonExistentInputStep02ForcedStateSchema
->;
-export const NonExistentInputStep02ForcedState =
-  asDataType<NonExistentInputStep02ForcedState>(
-    NonExistentInputStep02ForcedStateSchema,
-  );
-
-export const NonExistentInputStep02ForcedArgsSchema =
-  InputExistenceSelectArgsSchema;
-export type NonExistentInputStep02ForcedArgs = Data.Static<
-  typeof NonExistentInputStep02ForcedArgsSchema
->;
-export const NonExistentInputStep02ForcedArgs =
-  asDataType<NonExistentInputStep02ForcedArgs>(
-    NonExistentInputStep02ForcedArgsSchema,
-  );
-
 export const NonExistentInputStep02ThreadStateSchema =
   InputExistenceSourceStateSchema;
-export type NonExistentInputStep02ThreadState = Data.Static<
-  typeof NonExistentInputStep02ThreadStateSchema
->;
-export const NonExistentInputStep02ThreadState =
-  asDataType<NonExistentInputStep02ThreadState>(
-    NonExistentInputStep02ThreadStateSchema,
-  );
 
 export const NonExistentInputStep02ThreadDatumSchema =
   faultProofStepDatumSchema(NonExistentInputStep02ThreadStateSchema);
@@ -213,13 +73,6 @@ export const NonExistentInputStep02ThreadDatum =
 
 export const NonExistentInputStep02ThreadArgsSchema =
   InputExistenceSelectArgsSchema;
-export type NonExistentInputStep02ThreadArgs = Data.Static<
-  typeof NonExistentInputStep02ThreadArgsSchema
->;
-export const NonExistentInputStep02ThreadArgs =
-  asDataType<NonExistentInputStep02ThreadArgs>(
-    NonExistentInputStep02ThreadArgsSchema,
-  );
 
 export const NonExistentInputStep02ThreadSpendRedeemerSchema =
   faultProofStepRedeemerSchema(NonExistentInputStep02ThreadArgsSchema);
@@ -231,35 +84,8 @@ export const NonExistentInputStep02ThreadSpendRedeemer =
     NonExistentInputStep02ThreadSpendRedeemerSchema,
   );
 
-export const NonExistentInputStep03ForcedStateSchema =
-  InputExistenceSelectedStateSchema;
-export type NonExistentInputStep03ForcedState = Data.Static<
-  typeof NonExistentInputStep03ForcedStateSchema
->;
-export const NonExistentInputStep03ForcedState =
-  asDataType<NonExistentInputStep03ForcedState>(
-    NonExistentInputStep03ForcedStateSchema,
-  );
-
-export const NonExistentInputStep03ForcedArgsSchema =
-  InputExistencePreStateArgsSchema;
-export type NonExistentInputStep03ForcedArgs = Data.Static<
-  typeof NonExistentInputStep03ForcedArgsSchema
->;
-export const NonExistentInputStep03ForcedArgs =
-  asDataType<NonExistentInputStep03ForcedArgs>(
-    NonExistentInputStep03ForcedArgsSchema,
-  );
-
 export const NonExistentInputStep03ThreadStateSchema =
   InputExistenceSelectedStateSchema;
-export type NonExistentInputStep03ThreadState = Data.Static<
-  typeof NonExistentInputStep03ThreadStateSchema
->;
-export const NonExistentInputStep03ThreadState =
-  asDataType<NonExistentInputStep03ThreadState>(
-    NonExistentInputStep03ThreadStateSchema,
-  );
 
 export const NonExistentInputStep03ThreadDatumSchema =
   faultProofStepDatumSchema(NonExistentInputStep03ThreadStateSchema);
@@ -273,13 +99,6 @@ export const NonExistentInputStep03ThreadDatum =
 
 export const NonExistentInputStep03ThreadArgsSchema =
   InputExistencePreStateArgsSchema;
-export type NonExistentInputStep03ThreadArgs = Data.Static<
-  typeof NonExistentInputStep03ThreadArgsSchema
->;
-export const NonExistentInputStep03ThreadArgs =
-  asDataType<NonExistentInputStep03ThreadArgs>(
-    NonExistentInputStep03ThreadArgsSchema,
-  );
 
 export const NonExistentInputStep03ThreadSpendRedeemerSchema =
   faultProofStepRedeemerSchema(NonExistentInputStep03ThreadArgsSchema);
@@ -291,35 +110,8 @@ export const NonExistentInputStep03ThreadSpendRedeemer =
     NonExistentInputStep03ThreadSpendRedeemerSchema,
   );
 
-export const NonExistentInputStep04ForcedStateSchema =
-  InputExistenceLedgerStateSchema;
-export type NonExistentInputStep04ForcedState = Data.Static<
-  typeof NonExistentInputStep04ForcedStateSchema
->;
-export const NonExistentInputStep04ForcedState =
-  asDataType<NonExistentInputStep04ForcedState>(
-    NonExistentInputStep04ForcedStateSchema,
-  );
-
-export const NonExistentInputStep04ForcedArgsSchema =
-  InputExistenceTerminalArgsSchema;
-export type NonExistentInputStep04ForcedArgs = Data.Static<
-  typeof NonExistentInputStep04ForcedArgsSchema
->;
-export const NonExistentInputStep04ForcedArgs =
-  asDataType<NonExistentInputStep04ForcedArgs>(
-    NonExistentInputStep04ForcedArgsSchema,
-  );
-
 export const NonExistentInputStep04ThreadStateSchema =
   InputExistenceLedgerStateSchema;
-export type NonExistentInputStep04ThreadState = Data.Static<
-  typeof NonExistentInputStep04ThreadStateSchema
->;
-export const NonExistentInputStep04ThreadState =
-  asDataType<NonExistentInputStep04ThreadState>(
-    NonExistentInputStep04ThreadStateSchema,
-  );
 
 export const NonExistentInputStep04ThreadDatumSchema =
   faultProofStepDatumSchema(NonExistentInputStep04ThreadStateSchema);
@@ -333,13 +125,6 @@ export const NonExistentInputStep04ThreadDatum =
 
 export const NonExistentInputStep04ThreadArgsSchema =
   InputExistenceTerminalArgsSchema;
-export type NonExistentInputStep04ThreadArgs = Data.Static<
-  typeof NonExistentInputStep04ThreadArgsSchema
->;
-export const NonExistentInputStep04ThreadArgs =
-  asDataType<NonExistentInputStep04ThreadArgs>(
-    NonExistentInputStep04ThreadArgsSchema,
-  );
 
 export const NonExistentInputStep04ThreadSpendRedeemerSchema =
   faultProofStepRedeemerSchema(NonExistentInputStep04ThreadArgsSchema);

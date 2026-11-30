@@ -47,6 +47,7 @@ import {
   liveCase,
   threadClosed,
 } from "./validation-trace-dispute-one-step-case.js";
+import { describeRun } from "./validation-trace-dispute-one-step-play.js";
 import { stagedDrive } from "./validation-trace-dispute-one-step-staged-drive.js";
 import { onLedger } from "./validation-trace-dispute-one-step-staging-ledger.js";
 import { recordedRemoval } from "./validation-trace-dispute-removal-l1.js";
@@ -55,7 +56,10 @@ import {
   type Runner,
   runUntil,
 } from "./validation-trace-dispute-runner.js";
-import { expectSpentBackAgainAfterRollback } from "./validation-trace-dispute-staging-left-for-sweep.js";
+import {
+  expectSpentBackAgainAfterRollback,
+  inputsOf,
+} from "./validation-trace-dispute-staging-left-for-sweep.js";
 import { RELEASE_FINALITY_POLICY } from "./workflow-authorities.js";
 
 /** How many blocks under the tip a transaction of ours is final. */
@@ -71,9 +75,6 @@ const SPEND_BACKS_HELD = "spend backs held by the test";
 const AFTER_CANCEL = 3 * RELEASE_DEPTH;
 const RECLAIM_PREFIX = "validation-trace-reclaim-staging:";
 
-const describeRun = (result: FraudProofWorkflowRunResult) =>
-  "reason" in result ? `${result.kind}: ${result.reason}` : result.kind;
-
 /** The first output of the confirmed `stage` among `runner`'s sends. */
 const stageOutRef = async (
   runner: Runner,
@@ -84,15 +85,6 @@ const stageOutRef = async (
   );
   if (found === undefined) throw new Error(`no ${stage} is confirmed`);
   return found.outputs[0]!.outRef;
-};
-
-/** The out-refs the signed transaction `cbor` spends. */
-const inputsOf = (cbor: string): readonly string[] => {
-  const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();
-  return Array.from({ length: inputs.len() }, (_, index) => {
-    const input = inputs.get(index);
-    return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-  });
 };
 
 /** A run of ours from the block's removal on, and the tip it observed. */

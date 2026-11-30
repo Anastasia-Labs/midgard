@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { createHash } from "node:crypto";
 
 import {
   asArray,
@@ -101,7 +101,8 @@ const exactSafePositiveNumber = (value: unknown, fieldName: string): number => {
   return Number(parsed);
 };
 
-const hash = (bytes: Uint8Array): Buffer => Buffer.from(sha256(bytes));
+const hash = (bytes: Uint8Array): Buffer =>
+  createHash("sha256").update(bytes).digest();
 
 const asBufferView = (bytes: Uint8Array): Buffer =>
   Buffer.isBuffer(bytes)
@@ -285,7 +286,7 @@ export const wrapDaPayload = async (
     readonly zstdLevel?: number;
   },
 ): Promise<Buffer> => {
-  const inner = Buffer.from(innerBytes);
+  const inner = asBufferView(innerBytes);
   if (inner.length === 0) {
     return fail("empty_payload", "cannot wrap an empty DA payload");
   }

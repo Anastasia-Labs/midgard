@@ -57,7 +57,7 @@ export const SCRIPT_INTEGRITY_HASH_MISSING_CURSOR_SPEC: CursorFamilySpec<"script
   }),
 });
 
-export type { ScriptIntegrityHashMissingWorkflowReferenceScripts } from "./actuator.js";
+export type { ScriptIntegrityHashMissingWorkflowReferenceScripts };
 import {
   createFraudProofWorkflowRegistry,
   runFraudProofWorkflowFromRetainedDa,

@@ -350,7 +350,6 @@ describe("direct source order is the shared source lookup order", () => {
         minFeeA: 0n,
         minFeeB: 0n,
         concurrency: 1,
-        strictnessProfile: "phase-a-unit",
       },
     );
     if (!("ledgerTx" in phaseA)) throw new Error("Phase A refused the row");

@@ -5,23 +5,15 @@
  *
  * Error-message text is part of this module's interface: gates and tests
  * assert on exact strings, so combinators that differ only in wording are
- * deliberately distinct exports rather than unified. Two dialects live here:
- *
- * - The canonical dialect (`exactRecord`, `nonEmptyString`, …): open to
- *   optional keys, trims strings, messages like "<label> must be a
- *   non-empty string".
- * - The strict dialect (`exactKeysRecord`, `boundedNonEmptyString`, …),
- *   used by the MPF commit-candidate artifacts: exact key-set
- *   equality, bounded NUL-free strings, messages like "<label> must be a
- *   bounded nonempty string". Stricter semantics, not just different words.
+ * deliberately distinct exports rather than unified. The combinators
+ * (`exactRecord`, `nonEmptyString`, …) are open to optional keys, trim
+ * strings, and report messages like "<label> must be a non-empty string".
  *
  * Module-local dialects that intentionally stay outside this file:
  * `deployment-manifest.ts` ("Deployment manifest <field> …", accepts
  * whitespace-only strings) and `database/utils/exact-record.ts` (the
  * DB-adapter record contract).
  */
-
-import { isAbsolute, resolve } from "node:path";
 
 export type ExactArtifactRecord = Readonly<Record<string, unknown>>;
 
@@ -192,14 +184,6 @@ export const nullable = <Value>(
   parse: (input: unknown, label: string) => Value,
 ): Value | null => (value === null ? null : parse(value, label));
 
-export const optional = <Value>(
-  record: Record<string, unknown>,
-  key: string,
-  label: string,
-  parse: (input: unknown, label: string) => Value,
-): Value | undefined =>
-  record[key] === undefined ? undefined : parse(record[key], `${label}.${key}`);
-
 export const assertJsonValue = (value: unknown, label: string): void => {
   if (
     value === null ||
@@ -283,57 +267,6 @@ export const NODE_SIGNAL_NAMES = [
 
 export const nodeSignal = (value: unknown, label: string): NodeJS.Signals =>
   oneOf(value, label, NODE_SIGNAL_NAMES);
-
-// ---------------------------------------------------------------------------
-// Strict dialect (the MPF commit-candidate artifact primitives).
-// Exact key-set equality, bounded strings, canonical paths/digests. Messages
-// and acceptance are pinned by artifact tests; do not fold into the canonical
-// combinators above.
-// ---------------------------------------------------------------------------
-
-export const exactKeysRecord = (
-  value: unknown,
-  label: string,
-  keys: readonly string[],
-): Record<string, unknown> => {
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    JSON.stringify(Object.keys(value).sort()) !==
-      JSON.stringify([...keys].sort())
-  ) {
-    throw new Error(`${label} must contain exactly: ${keys.join(", ")}`);
-  }
-  return value as Record<string, unknown>;
-};
-
-export const boundedNonEmptyString = (
-  value: unknown,
-  label: string,
-  maxLength = 4096,
-): string => {
-  if (
-    typeof value !== "string" ||
-    value.trim().length === 0 ||
-    value.length > maxLength ||
-    value.includes("\0")
-  ) {
-    throw new Error(`${label} must be a bounded nonempty string`);
-  }
-  return value;
-};
-
-export const canonicalAbsolutePath = (
-  value: unknown,
-  label: string,
-): string => {
-  const path = boundedNonEmptyString(value, label);
-  if (!isAbsolute(path) || resolve(path) !== path) {
-    throw new Error(`${label} must be a canonical absolute path`);
-  }
-  return path;
-};
 
 export const positiveSafeInteger = (value: unknown, label: string): number => {
   if (!Number.isSafeInteger(value) || (value as number) <= 0) {

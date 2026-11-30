@@ -6,7 +6,6 @@ import { inspect } from "node:util";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
-  CML,
   Data,
   Emulator,
   fromText,
@@ -34,10 +33,8 @@ const blueprint = SDK.parseFaultProofBlueprint(
 
 export const setupCompletedFraudQueue = async ({
   previouslyMarked = false,
-  records,
 }: {
   readonly previouslyMarked?: boolean;
-  readonly records: unknown[];
 }) => {
   const wallet = generateEmulatorAccount({ lovelace: 1_000_000_000n });
   const owner = getAddressDetails(wallet.address).paymentCredential!.hash;
@@ -96,18 +93,6 @@ export const setupCompletedFraudQueue = async ({
       throw new Error(`${label}: ${inspect(cause, { depth: 12 })}`);
     });
     await lucid.awaitTx(txHash);
-    records.push({
-      label,
-      queuePolicy,
-      proofPolicy,
-      address,
-      headerHash,
-      previouslyMarked,
-      measurement,
-      fee: CML.Transaction.from_cbor_hex(cbor).body().fee(),
-      txHash,
-      transactionCbor: cbor,
-    });
     return txHash;
   };
   await submit(

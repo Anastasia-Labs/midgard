@@ -41,10 +41,6 @@
  * beyond the fixture share is a finding, never a reason to raise a budget.
  */
 
-import "@al-ft/midgard-core";
-import "./contracts.js";
-import "./scan-plan.native-script-decoding-plan-costs.js";
-import "./scan-plan.build-native-script-decoding-scan-plan.js";
 export { buildNativeScriptDecodingScanPlan } from "./scan-plan.build-native-script-decoding-scan-plan.js";
 export {
   NATIVE_SCRIPT_DECODING_DEFAULT_MAX_STEPS_PER_TX,

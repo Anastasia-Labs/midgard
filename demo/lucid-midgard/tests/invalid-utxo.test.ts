@@ -21,14 +21,7 @@ import {
   type OutRef,
   outRefToCbor,
 } from "../src/index.js";
-
-const address =
-  "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
+import { address, makeOutRef } from "./finalization.fake-provider.js";
 
 const makeUtxo = (
   ref: OutRef,

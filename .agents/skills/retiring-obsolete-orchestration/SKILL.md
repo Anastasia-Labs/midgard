@@ -14,8 +14,7 @@ validators and payout identities with their existing owners.
 
 Run the shared `recovery-scenarios` gate and the removed path's nearest caller
 tests. Check both proof directions, zero/one/multiple descendants, distinct
-operators, already-slashed cleanup, restart stages and rollback after completion.
-The shared reference fixture does not prove production-engine coverage. [review]
+operators, already-slashed cleanup, restart stages and rollback after completion. [review]
 
 Delete the unused orchestration only once those responsibilities have actual
 replacement coverage. Avoid undeployed compatibility adapters that preserve the

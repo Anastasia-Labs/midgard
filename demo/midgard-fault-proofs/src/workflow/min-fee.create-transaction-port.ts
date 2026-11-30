@@ -10,11 +10,7 @@ import { buildMinFeeStep01Forced } from "../submit-min-fee-forced-step-01.js";
 import { buildMinFeeInit } from "../submit-min-fee-init.js";
 import { buildMinFeeStep01 } from "../submit-min-fee-step-01.js";
 import { buildMinFeeStep02 } from "../submit-min-fee-step-02.js";
-import type {
-  LinearFamilyFieldCarriageRequirement,
-  ManifestBoundLinearFamilyWorkflow,
-  ManifestBoundLinearFamilyWorkflowConfig,
-} from "./family-definition.js";
+import type { LinearFamilyFieldCarriageRequirement } from "./family-definition.js";
 import type { FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
 import {
   LINEAR_FAMILY_TRANSACTION_PORT,
@@ -237,18 +233,6 @@ export const createTransactionPort = (
     );
   },
 });
-
-export type ManifestBoundMinFeeWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "minFee",
-    (typeof WITNESS_ROLES)[number],
-    true
-  >;
-
-export type ManifestBoundMinFeeWorkflow = ManifestBoundLinearFamilyWorkflow<
-  "minFee",
-  true
->;
 
 export const contracts = (context: AssemblyContext): MinFeeContracts => {
   const resolved = context.binding.resolvedContracts;

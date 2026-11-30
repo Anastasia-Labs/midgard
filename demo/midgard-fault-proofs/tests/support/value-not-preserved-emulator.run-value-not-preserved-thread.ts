@@ -1,4 +1,5 @@
-import { type Script, type UTxO } from "@lucid-evolution/lucid";
+import { STATE_QUEUE_NODE_ASSET_NAME_PREFIX } from "@al-ft/midgard-sdk/core";
+import { type Script, toUnit, type UTxO } from "@lucid-evolution/lucid";
 
 import { buildResolvedInit } from "../../src/submit-init.submit-resolved-init.js";
 import {
@@ -36,7 +37,10 @@ import {
 } from "./emulator/measurement.js";
 import { publishFaultProofWitnessReferenceScripts } from "./emulator/reference-scripts.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
+import {
+  submitSecondHeaderTx,
+  submitSetupTx,
+} from "./emulator/setup-tx.submit-setup-tx.js";
 import {
   EMULATOR_HEADER_CLOCK_HEADROOM_MS,
   emulatorSuccessorHeaderStart,
@@ -44,10 +48,7 @@ import {
 import { countedTransactionsRoot } from "./submit-init/transaction-material.js";
 import { buildAndSubmit, submitTurns } from "./submit-steps.js";
 import { type ValueNotPreservedFixture } from "./value-not-preserved-emulator.build-value-not-preserved-fixture.js";
-import {
-  commitHeaderAfterAnchorBlock,
-  type ValueNotPreservedHarness,
-} from "./value-not-preserved-emulator.commit-header-after-anchor-block.js";
+import { type ValueNotPreservedHarness } from "./value-not-preserved-emulator.commit-header-after-anchor-block.js";
 
 /**
  * Commits the fraudulent header as the SECOND block after an anchor block
@@ -128,16 +129,19 @@ export const setupValueNotPreservedScenario = async ({
     prevHeaderHash: anchorSetup.headerHash,
     prevUtxosRoot: fixture.ledger.rootHex,
   };
-  const commit = await commitHeaderAfterAnchorBlock({
-    harness,
-    anchorBlockOutRef: anchorSetup.fraudulentBlockOutRef,
+  const commit = await submitSecondHeaderTx({
+    lucid: funderLucid,
+    contracts,
     header,
   });
   const setup = {
     ...anchorSetup,
     fraudulentBlockOutRef: commit.blockOutRef,
     headerHash: commit.headerHash,
-    stateQueueBlockUnit: commit.stateQueueBlockUnit,
+    stateQueueBlockUnit: toUnit(
+      contracts.stateQueue.policyId,
+      STATE_QUEUE_NODE_ASSET_NAME_PREFIX + commit.headerHash,
+    ),
     anchorHeaderHash: anchorSetup.headerHash,
     anchorBlockOutRef: anchorSetup.fraudulentBlockOutRef,
     anchorBlockUnit: anchorSetup.stateQueueBlockUnit,

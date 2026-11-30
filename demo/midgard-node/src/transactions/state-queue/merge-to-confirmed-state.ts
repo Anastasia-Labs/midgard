@@ -18,31 +18,6 @@
  * (`landed-blocks/fold.ts`).
  */
 
-import "@al-ft/midgard-core/error-format";
-import "@al-ft/midgard-sdk";
-import "@effect/sql";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../../commands/command-utils.js";
-import "../../database/index.js";
-import "../../database/utils/common.js";
-import "../../fibers/queue-metrics.js";
-import "../../fibers/slot-aware-due-work.js";
-import "@al-ft/midgard-core/ogmios-slot";
-import "../../services/follower-write-gate.js";
-import "../../services/index.js";
-import "../../services/mpf-native-owner/index.js";
-import "../../utils.js";
-import "../reference-scripts.js";
-import "../submit-timing-due-work.js";
-import "../utils.js";
-import "../utils.wallet-view.js";
-import "./confirmed-ledger-snapshot.js";
-import "./merge-readiness.js";
-import "./merge-to-confirmed-state.merge-options.js";
-import "./merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
-import "./merge-to-confirmed-state.capture-merge-local-ledger-gate.js";
-import "./merge-to-confirmed-state.build-and-submit-merge-tx.js";
 export { buildAndSubmitMergeTx } from "./merge-to-confirmed-state.build-and-submit-merge-tx.js";
 export {
   captureMergeLocalLedgerGate,

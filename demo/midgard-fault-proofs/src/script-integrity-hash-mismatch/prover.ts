@@ -8,13 +8,7 @@
  * reason convicts when there is no mismatch; a rejection recording another
  * reason convicts when there is a mismatch and that reason ranks after the
  * script-integrity phase. */
-import {
-  decodeMidgardAddressBytes,
-  decodeMidgardLedgerOutputCommitment,
-  decodeMidgardMintPolicyItem,
-  decodeMidgardNativeTxWitnessSetCompact,
-  decodeMidgardVersionedScriptEnvelope,
-} from "@al-ft/midgard-core";
+import { decodeMidgardNativeTxWitnessSetCompact } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
@@ -28,14 +22,17 @@ import {
   type DirectPurposePaging,
   withDirectPurposeWalkPages,
 } from "../direct-purpose-family/paging.js";
-import { directPurposeInputDescriptorsPresent } from "../direct-purpose-family/script-purposes.js";
+import {
+  directPurposeInputDescriptorsPresent,
+  purposeScriptHashes,
+  witnessesDecode,
+} from "../direct-purpose-family/script-purposes.js";
 import {
   directPurposeBindTransitions,
   type DirectPurposeSourceEvidence,
   directPurposeSourceTransitions,
 } from "../direct-purpose-family/source-walk.js";
 import type { DirectScriptMaterial } from "../direct-script-derivation/material.js";
-import { directOutputAddress } from "../direct-script-derivation/purposes.js";
 import { buildDirectSourceIndexEvidence } from "../direct-script-derivation/source-index.js";
 import {
   SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL,
@@ -115,80 +112,6 @@ export const scriptIntegrityHashMismatchTerminalFamily = (
       ),
   },
 });
-
-/** A spent ledger value, mint item or output not in the shape the walk
- * reads; a decoding or canonicality phase refuses it first. */
-class UnreadableItem extends Error {}
-
-/** `decode` over one committed item, refused as unreadable when it does not
- * decode. */
-const readItem = <T>(decode: () => T): T => {
-  try {
-    return decode();
-  } catch (error) {
-    throw new UnreadableItem(
-      `${SCRIPT_INTEGRITY_HASH_MISMATCH_CATEGORY_LABEL}: ${String(error)}`,
-    );
-  }
-};
-
-/** The script hash of every purpose the walk resolves, in walk order: spends
- * with a script credential, mint policies, required observers, then
- * protected-script receive outputs. `null` when a spent input has no
- * predecessor descriptor, which the walk cannot show, or when a spent ledger
- * value, mint item or output does not decode, which makes an earlier phase
- * the first fault. */
-const purposeScriptHashes = (
-  material: DirectScriptMaterial,
-): readonly string[] | null => {
-  const spends: string[] = [];
-  try {
-    for (const item of material.fields[0]!) {
-      const leaf = material.resolvedInputs.byKey.get(
-        item.toString("hex"),
-      )?.leaf;
-      if (leaf === undefined) return null;
-      const credential = readItem(
-        () =>
-          decodeMidgardAddressBytes(
-            decodeMidgardLedgerOutputCommitment(leaf).address,
-          ).paymentCredential,
-      );
-      if (credential.kind === "Script")
-        spends.push(credential.hash.toString("hex"));
-    }
-    return [
-      ...spends,
-      ...material.fields[5]!.map((item) =>
-        Buffer.from(
-          readItem(() => decodeMidgardMintPolicyItem(item)).policyId,
-        ).toString("hex"),
-      ),
-      ...material.fields[3]!.map((item) => item.toString("hex")),
-      ...material.fields[2]!.flatMap((item) => {
-        const address = readItem(() => directOutputAddress(item));
-        return address.protected && address.paymentCredential.kind === "Script"
-          ? [address.paymentCredential.hash.toString("hex")]
-          : [];
-      }),
-    ];
-  } catch (error) {
-    if (error instanceof UnreadableItem) return null;
-    throw error;
-  }
-};
-
-/** Whether every field-6 item carries a versioned script envelope; the
- * source walk refuses a binding whose witness field does not. */
-const witnessesDecode = (material: DirectScriptMaterial): boolean =>
-  material.fields[6]!.every((item) => {
-    try {
-      decodeMidgardVersionedScriptEnvelope(item);
-      return true;
-    } catch {
-      return false;
-    }
-  });
 
 /** The walk's language bitmap from the selected sources; `null` when a
  * purpose's script has no source, so no walk completes. */

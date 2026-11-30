@@ -25,8 +25,6 @@
 //   --plan-shards <count> [--seed <uint32>] --output <plan.json>
 //   --shard <index> --plan <plan.json> --output <artifact.json>
 //   --collect-shards --plan <plan.json> --reports <directory>
-// Optional collector --baseline <report.json> proves exact full-record equality
-// in a controlled measurement. CI derives coverage from current source modules.
 
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";

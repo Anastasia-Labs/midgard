@@ -5,13 +5,8 @@
  * another party, holding a bond's worth and fees, then runs VerifySource
  * over our pending claim, so the case our Open opened is its.
  */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
-import {
-  CML,
-  generateEmulatorAccount,
-  Lucid,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { CML, generateEmulatorAccount, Lucid } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { VALIDATION_TRACE_CASE_OPEN } from "../../src/validation-trace-dispute/adapter.js";
@@ -32,9 +27,6 @@ import {
 } from "./validation-trace-dispute-open-scene.js";
 
 const ADA = 1_000_000n;
-
-export const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The out-refs `signedHex` spends. */
 export const spentBy = (signedHex: string): readonly string[] => {
@@ -113,7 +105,7 @@ export const verifiedByAnotherParty = async (
   const stoppedHex = await stopBeforeVerifySourceBroadcast(dispute);
   const spent = spentBy(stoppedHex);
   const wallet = new Set(
-    (await h.emulator.getUtxos(h.proverSigner.address)).map(outRefOf),
+    (await h.emulator.getUtxos(h.proverSigner.address)).map(outRefLabel),
   );
   // Our stopped VerifySource holds wallet inputs besides our claim.
   const held = spent.filter((outRef) => wallet.has(outRef));

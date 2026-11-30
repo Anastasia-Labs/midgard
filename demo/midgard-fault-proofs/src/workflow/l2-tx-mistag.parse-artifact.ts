@@ -14,6 +14,7 @@ import {
   type L2TxMistagCommittedLeafInclusion,
   l2TxMistagInclusionFromCommittedLeaves,
 } from "../l2-tx-mistag/committed-leaf-inclusion.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import {
   nativeTxFromCoreCompact,
   parseSubmitStep01TxInclusion,
@@ -29,6 +30,14 @@ import {
   workflowJsonDigest,
   type WorkflowJsonObject,
 } from "./identity.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 import type { WorkflowRawFamilyEvidence } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 
 export const L2_TX_MISTAG_ARTIFACT =
@@ -49,12 +58,6 @@ export type L2TxMistagArtifact = WorkflowJsonObject &
     txMembershipProofCbor: string;
   }>;
 
-const HEX_28 = /^[0-9a-f]{56}$/u;
-
-const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
 export const record = (
   value: unknown,
   label: string,
@@ -71,72 +74,8 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
-const natural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a non-negative safe integer`);
-  }
-  return value as number;
-};
-
-const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
 export const parseArtifact = (value: unknown): L2TxMistagArtifact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -164,8 +103,14 @@ export const parseArtifact = (value: unknown): L2TxMistagArtifact => {
     schemaVersion: L2_TX_MISTAG_ARTIFACT,
     headerHash: canonicalHex(parsed.headerHash, HEX_28, "artifact header"),
     detectionId: parsed.detectionId,
-    transactionIndex: natural(parsed.transactionIndex, "transaction index"),
-    transactionCount: natural(parsed.transactionCount, "transaction count"),
+    transactionIndex: safeNaturalNumber(
+      parsed.transactionIndex,
+      "transaction index",
+    ),
+    transactionCount: safeNaturalNumber(
+      parsed.transactionCount,
+      "transaction count",
+    ),
     committedTransactionsRoot: canonicalHex(
       parsed.committedTransactionsRoot,
       HEX_32,

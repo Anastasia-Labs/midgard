@@ -1,3 +1,4 @@
+import { midgardBlake2b256 } from "./blake2b.js";
 import { decodeSingleCbor, encodeCbor } from "./cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { computeHash32 } from "./hash.js";
@@ -75,8 +76,7 @@ const encodeMidgardNativeTxCanonicalEnvelope = (
 export const decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence = (
   bytes: Uint8Array,
 ): MidgardNativeTxCanonical => {
-  const source = Buffer.from(bytes);
-  const decoded = decodeSingleCbor(source);
+  const decoded = decodeSingleCbor(bytes);
   const value = asFixedArray(decoded, 4, "transaction");
   const version = requireNativeTxVersion(value[0], "transaction[0]");
   const tx: MidgardNativeTxCanonical = {
@@ -89,7 +89,7 @@ export const decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence = (
     ),
     validity: decodeValidityCode(value[3], "transaction[3]"),
   };
-  if (!encodeMidgardNativeTxCanonicalEnvelope(tx).equals(source)) {
+  if (!encodeMidgardNativeTxCanonicalEnvelope(tx).equals(bytes)) {
     throw new MidgardTxCodecError(
       MidgardTxCodecErrorCodes.CborDecode,
       "fault-evidence transaction envelope is not canonical CBOR",
@@ -134,13 +134,11 @@ export const computeMidgardNativeTxId = (
     "transaction_compact.version",
   );
   const bodyCbor = encodeMidgardNativeTxBodyCompact(compact.transactionBody);
-  return computeHash32(
-    Buffer.concat([
-      Buffer.from("MidgardNativeTxBodyV1", "ascii"),
-      encodeCbor(version),
-      bodyCbor,
-    ]),
-  );
+  return midgardBlake2b256([
+    Buffer.from("MidgardNativeTxBodyV1", "ascii"),
+    encodeCbor(version),
+    bodyCbor,
+  ]);
 };
 
 const MIDGARD_NATIVE_TX_FULL_HASH_DOMAIN = Buffer.from(
@@ -156,13 +154,11 @@ const MIDGARD_NATIVE_TX_FULL_HASH_DOMAIN = Buffer.from(
 export const computeMidgardNativeTxFullHashFromCanonicalCbor = (
   canonicalTransactionCbor: Uint8Array,
 ): Buffer =>
-  computeHash32(
-    Buffer.concat([
-      MIDGARD_NATIVE_TX_FULL_HASH_DOMAIN,
-      encodeCbor(MIDGARD_NATIVE_TX_VERSION),
-      canonicalTransactionCbor,
-    ]),
-  );
+  midgardBlake2b256([
+    MIDGARD_NATIVE_TX_FULL_HASH_DOMAIN,
+    encodeCbor(MIDGARD_NATIVE_TX_VERSION),
+    canonicalTransactionCbor,
+  ]);
 
 /**
  * Commits the exact canonical V1 full transaction, including all witness
@@ -300,14 +296,6 @@ export const midgardNativeTxProofFieldPreimageLengths = ({
   witnessSet.addrTxWitsPreimageCbor.length,
   witnessSet.redeemerTxWitsPreimageCbor.length,
 ];
-
-export const proofFieldPreimageLengths = (
-  tx: MidgardNativeTxFull,
-): readonly number[] =>
-  midgardNativeTxProofFieldPreimageLengths({
-    body: tx.body,
-    witnessSet: tx.witnessSet,
-  });
 
 export const encodeMidgardNativeTxProofFieldLengths = (
   lengths: readonly number[],

@@ -40,6 +40,11 @@ import {
   planFaultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import type { TransitionTraceReconstruction } from "../transition-trace/reconstruct.js";
@@ -51,19 +56,17 @@ import {
   structuredDataPublicationPlan,
   structuredDataTreeData,
 } from "../workflow/structured-data-preimage.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import {
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import { buildMintAuthorizationStep02Evidence } from "./evidence.js";
 import {
   advanceMintScan,
   initialMintScan,
   mintScanComplete,
 } from "./mint-scan.js";
-import {
-  mintAuthorizationSubmitError,
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
-} from "./submit-common.js";
+import { mintAuthorizationSubmitError } from "./submit-common.js";
 import {
   type MintAuthorizationStep02Build,
   STEP_LABEL,
@@ -139,14 +142,16 @@ export const buildMintAuthorizationStep02 = async ({
     | MintAuthorizationStep02Build
   >
 > => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const threadState = requireMintAuthorizationStepState({
+  const threadState = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: MintAuthorizationStep02ThreadDatum,
@@ -293,7 +298,8 @@ export const buildMintAuthorizationStep02 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[1].spendingScriptHash,
           stepIndex: 1,

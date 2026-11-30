@@ -20,13 +20,9 @@ import { Data } from "@lucid-evolution/lucid";
 import { H32Schema } from "../common.js";
 import { FieldCarriageSchema } from "../native-tx-field-access.js";
 import {
-  FaultProofStepCancel,
-  FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   NativeTxBodyCompactSchema,
-  NativeTxInclusionCarriage,
-  NativeTxInclusionCarriageSchema,
   NativeTxWitnessSetCompactSchema,
 } from "./native.js";
 import {
@@ -60,12 +56,6 @@ export const minFeeThreadTokenAssetName = (
 };
 
 // ## Step 01 — authenticate the compact transaction and header schedule
-
-export const MinFeeStep01DatumSchema = faultProofStepDatumSchema(Data.Any());
-export type MinFeeStep01Datum = Data.Static<typeof MinFeeStep01DatumSchema>;
-export const MinFeeStep01Datum = asDataType<MinFeeStep01Datum>(
-  MinFeeStep01DatumSchema,
-);
 
 export const MinFeeVerdictSubjectSchema = VerdictSubjectSchema;
 export const MinFeeStep01SourceSchema = ProofThreadSubjectSourceSchema;
@@ -140,13 +130,6 @@ export type MinFeeStep02SpendRedeemer = Data.Static<
 export const MinFeeStep02SpendRedeemer = asDataType<MinFeeStep02SpendRedeemer>(
   MinFeeStep02SpendRedeemerSchema,
 );
-
-export {
-  FaultProofStepCancel as MinFeeStepCancel,
-  FaultProofStepCancelSchema as MinFeeStepCancelSchema,
-  NativeTxInclusionCarriage as MinFeeTxInclusionArgs,
-  NativeTxInclusionCarriageSchema as MinFeeTxInclusionArgsSchema,
-};
 
 const requireNonNegative = (value: bigint, label: string): bigint => {
   if (value < 0n) {

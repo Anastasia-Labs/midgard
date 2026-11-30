@@ -19,6 +19,7 @@ import {
   invalidRangeEvidenceCloses,
   prepareInvalidRangeEvidence,
 } from "../invalid-range/family.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import {
   forcedTxFromCoreCompact,
   nativeTxFromCoreCompact,
@@ -33,7 +34,6 @@ import { ZeroInputForcedSourcePayloadSchema } from "../zero-input/schemas.js";
 import {
   type NativeInclusionTwoStepArtifact,
   parseArtifact,
-  proofSteps,
 } from "./native-inclusion-two-step.parse-artifact.js";
 
 export const admitNativeInclusionTwoStepArtifact = (

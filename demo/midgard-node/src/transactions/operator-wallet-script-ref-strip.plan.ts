@@ -7,9 +7,9 @@
  * as the value-size budget allows, each with its minimum ADA, and the rest of
  * the lovelace in the change output.
  */
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets, type UTxO } from "@lucid-evolution/lucid";
 
-import { compareOutRefs, outRefLabel } from "../tx-context.js";
 import {
   ledgerMinimumFee,
   REFERENCE_SCRIPT_SWEEP_MAX_INPUTS_PER_BATCH,

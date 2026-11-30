@@ -16,7 +16,10 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DirectPurposeRole } from "../src/direct-purpose-family/index.js";
 import { prepareMissingScriptSourceProof } from "../src/missing-script-source/prover.js";
 import { MISSING_SCRIPT_SOURCE_DIRECT_WALK } from "../src/missing-script-source/workflow.js";
-import { forgeEveryDirectPurposeRole } from "./support/direct-purpose-forged-successor.js";
+import {
+  DIRECT_PURPOSE_SOURCE_ROLES as SOURCE,
+  forgeEveryDirectPurposeRole,
+} from "./support/direct-purpose-forged-successor.js";
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
@@ -64,20 +67,6 @@ const forgeEveryRole = async (
   for (const role of refused) covered.add(role);
   return new Set(refused);
 };
-
-/** The binding and source prefix of a subject with inputs and witnesses. */
-const SOURCE = [
-  "bindEvent",
-  "bindPreState",
-  "sourceStart",
-  "sourceResolved",
-  "sourceAuthenticate",
-  "sourceMap",
-  "sourceInputFinish",
-  "sourceGrammar",
-  "sourceWitnesses",
-  "sourceFinish",
-] as const satisfies readonly DirectPurposeRole[];
 
 /** The prefix of a subject with no input and no witness: nothing to
  * authenticate or map. */

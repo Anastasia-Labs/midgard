@@ -9,11 +9,7 @@ import {
   FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
   type FraudProofFamilyL1ObservationPort,
 } from "./family-l1-observation.js";
-import {
-  normalizeWorkflowJson,
-  workflowJsonDigest,
-  type WorkflowJsonObject,
-} from "./identity.js";
+import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { LinearFamilyCategory } from "./linear-family-spec.js";
 import { linearFamilyObservation } from "./linear-family-state.js";
 import {
@@ -78,12 +74,6 @@ export interface LinearFamilyTransactionPort<
 const TX_HASH = /^[0-9a-f]{64}$/u;
 const SCRIPT_HASH = /^[0-9a-f]{56}$/u;
 const OUT_REF = /^[0-9a-f]{64}#(?:0|[1-9][0-9]*)$/u;
-
-// The orchestrator hands back the journal-normalized (key-sorted) action, so
-// equality must be structural, not byte order.
-const sameJson = (left: unknown, right: unknown): boolean =>
-  workflowJsonDigest(normalizeWorkflowJson(left)) ===
-  workflowJsonDigest(normalizeWorkflowJson(right));
 
 const assertExactCurrentAction = ({
   expected,

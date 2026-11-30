@@ -85,44 +85,6 @@ export const decodeRequest = <T>(decode: () => T, label: string): T => {
   }
 };
 
-export const validateLimits = (limits: DaLibp2pPayloadProtocolLimits): void => {
-  if (
-    !Number.isSafeInteger(limits.maxPayloadBytes) ||
-    limits.maxPayloadBytes <= 0
-  ) {
-    throw new Error("maxPayloadBytes must be a positive safe integer");
-  }
-  if (
-    !Number.isSafeInteger(limits.maxInlineResponseBytes) ||
-    limits.maxInlineResponseBytes < 0
-  ) {
-    throw new Error(
-      "maxInlineResponseBytes must be a non-negative safe integer",
-    );
-  }
-  if (
-    !Number.isSafeInteger(limits.maxChunkBytes) ||
-    limits.maxChunkBytes <= 0
-  ) {
-    throw new Error("maxChunkBytes must be a positive safe integer");
-  }
-  if (limits.maxChunkBytes > limits.maxPayloadBytes) {
-    throw new Error("maxChunkBytes must not exceed maxPayloadBytes");
-  }
-  if (
-    !Number.isSafeInteger(limits.maxStreamsPerPeer) ||
-    limits.maxStreamsPerPeer <= 0
-  ) {
-    throw new Error("maxStreamsPerPeer must be a positive safe integer");
-  }
-  if (
-    !Number.isSafeInteger(limits.requestTimeoutMs) ||
-    limits.requestTimeoutMs <= 0
-  ) {
-    throw new Error("requestTimeoutMs must be a positive safe integer");
-  }
-};
-
 export const validateChunkManifest = (
   manifest: DaPayloadChunkManifest,
   limits: DaLibp2pPayloadProtocolLimits,

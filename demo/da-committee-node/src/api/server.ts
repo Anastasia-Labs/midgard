@@ -28,19 +28,11 @@ export const createCommitteeApiServer = ({
   health = () => ({ ok: true }),
   manifest = {},
 }: {
-  readonly deploymentFingerprint: string;
-  readonly signerIndex?: number;
-  readonly signerValidation?: unknown;
-  readonly store: unknown;
   readonly readiness: () =>
     | CommitteeReadinessSnapshot
     | Promise<CommitteeReadinessSnapshot>;
   readonly health?: () => CommitteeHealth;
   readonly manifest?: Record<string, unknown>;
-  readonly peerReplayWindowMs?: number;
-  readonly peerMaxBodyBytes?: number;
-  readonly peerRateLimitWindowMs?: number;
-  readonly peerRateLimitMaxRequests?: number;
 }): CommitteeApiServer => {
   const server = createServer((request, response) => {
     try {

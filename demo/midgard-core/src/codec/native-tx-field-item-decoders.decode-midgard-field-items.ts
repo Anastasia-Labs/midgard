@@ -102,11 +102,6 @@ export const decodeMidgardOutputFieldPreimage = (
 ): readonly MidgardTxOutput[] =>
   decodeMidgardFieldPreimage(preimage).map(decodeMidgardTxOutput);
 
-export const decodeMidgardHash28FieldPreimage = (
-  preimage: Uint8Array,
-): readonly Buffer[] =>
-  decodeMidgardFieldPreimage(preimage).map(decodeMidgardHash28Item);
-
 export const decodeMidgardMintFieldPreimage = (
   preimage: Uint8Array,
 ): readonly MidgardMintPolicyItem[] =>
@@ -231,13 +226,3 @@ export function decodeMidgardFieldItems(
       };
   }
 }
-
-/**
- * §5.1's array header is the **only** place a field's item count exists (§5.2),
- * so a count-consuming rule reads it back from the preimage rather than from a
- * mirrored field. This is the cheap form of {@link decodeMidgardFieldItems}
- * for callers that need the count and the raw item spans but not typed items.
- */
-export const decodeMidgardFieldItemBytes = (
-  preimage: Uint8Array,
-): readonly Buffer[] => decodeMidgardFieldPreimage(preimage);

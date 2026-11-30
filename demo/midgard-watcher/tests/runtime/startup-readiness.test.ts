@@ -4,7 +4,6 @@
  * waiting stage named, never exited.
  */
 import { mkdtemp, rm } from "node:fs/promises";
-import { createServer } from "node:net";
 
 import { L1ProviderTransientError } from "@al-ft/midgard-l1-follower/provider";
 import { generatePrivateKey } from "@lucid-evolution/lucid";
@@ -13,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WatcherProcessConfig } from "../../src/runtime/process-config.js";
 import { WatcherStartupHeldError } from "../../src/runtime/startup-operations.js";
 import { createWatcherRuntime } from "../../src/runtime/watcher-runtime.startup-hold.js";
+import { freeOperationsEndpoint } from "../support/free-port.js";
 import { writeWatcherRuntimeProcessConfig } from "../support/watcher-runtime-process-config.js";
 
 /** The node: down for every read until the test brings it up. */
@@ -108,20 +108,6 @@ afterEach(async () => {
   );
 });
 
-const freePort = async (): Promise<number> =>
-  await new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address !== null
-          ? resolve(address.port)
-          : reject(new Error("no port")),
-      );
-    });
-  });
-
 const processConfig = async (): Promise<WatcherProcessConfig> => {
   const directory = await mkdtemp("/var/tmp/midgard-watcher-startup-ready-");
   directories.push(directory);
@@ -130,7 +116,7 @@ const processConfig = async (): Promise<WatcherProcessConfig> => {
   vi.stubEnv("WATCHER_AVAILABILITY_KEY", generatePrivateKey());
   return {
     ...(await writeWatcherRuntimeProcessConfig(directory)),
-    operationsEndpoint: `http://127.0.0.1:${(await freePort()).toString()}`,
+    operationsEndpoint: await freeOperationsEndpoint(),
   };
 };
 

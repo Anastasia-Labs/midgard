@@ -28,7 +28,6 @@ import {
 } from "./deployment-identity.catalogue-category-to-contract.js";
 import {
   authenticatedWatcherDeploymentIdentities,
-  authenticatedWatcherProtocolScriptAuthorities,
   protocolScriptAuthorityByDeploymentIdentity,
   type SignedUserEventScript,
   USER_EVENT_SIGNED_CONTRACT_NAMES,
@@ -332,18 +331,6 @@ export const assertVerifiedWatcherDeploymentIdentity = (
 ): void => {
   if (!authenticatedWatcherDeploymentIdentities.has(identity)) {
     fail("invalid_field", "$.verifiedDeploymentIdentity");
-  }
-};
-
-/**
- * Refuses a structural policy/hash bundle. Only the signed deployment verifier
- * can mint the script authority consumed by production state-queue sources.
- */
-export const assertWatcherDeploymentProtocolScriptAuthority = (
-  authority: WatcherDeploymentProtocolScriptAuthority,
-): void => {
-  if (!authenticatedWatcherProtocolScriptAuthorities.has(authority)) {
-    fail("invalid_field", "$.protocolScriptAuthority");
   }
 };
 

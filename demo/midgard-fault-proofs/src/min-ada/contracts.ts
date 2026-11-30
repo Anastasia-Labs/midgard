@@ -1,19 +1,15 @@
 import type { Script } from "@lucid-evolution/lucid";
 
-export const MIN_ADA_CATEGORY_LABEL = "min-ada";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 
-export type MinAdaStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
+export const MIN_ADA_CATEGORY_LABEL = "min-ada";
 
 export type MinAdaContracts = {
   readonly steps: readonly [
-    MinAdaStepContract,
-    MinAdaStepContract,
-    MinAdaStepContract,
-    MinAdaStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly yields: {
     readonly tx: {

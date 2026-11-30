@@ -55,7 +55,7 @@ const countByKind = (
 
 /**
  * Audits BlocksDB -> ImmutableDB linkage and validates that immutable payloads
- * decode as Midgard-native txs with matching tx_id hashes.
+ * are canonical Midgard-native tx envelopes with matching tx_id hashes.
  *
  * Optional repair mode removes:
  * 1) all block links for affected headers, and

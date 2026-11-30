@@ -249,6 +249,3 @@ export const resolveL1ProviderReadinessSnapshot = ({
     ledgerSlot: healthy ? evidence.lastLedgerSlot : null,
   };
 };
-
-export const errorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);

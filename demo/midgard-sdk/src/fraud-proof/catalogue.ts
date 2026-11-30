@@ -66,14 +66,3 @@ export const FraudProofCatalogueMintRedeemer =
   asDataType<FraudProofCatalogueMintRedeemer>(
     FraudProofCatalogueMintRedeemerSchema,
   );
-
-export const FraudProofCatalogueSpendRedeemerSchema = Data.Object({
-  fraudProofCatalogueAssetName: Data.Bytes(),
-});
-export type FraudProofCatalogueSpendRedeemer = Data.Static<
-  typeof FraudProofCatalogueSpendRedeemerSchema
->;
-export const FraudProofCatalogueSpendRedeemer =
-  asDataType<FraudProofCatalogueSpendRedeemer>(
-    FraudProofCatalogueSpendRedeemerSchema,
-  );

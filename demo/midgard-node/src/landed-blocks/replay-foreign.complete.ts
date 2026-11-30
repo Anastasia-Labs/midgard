@@ -316,7 +316,8 @@ export const exact = (
   undecodable: ReadonlyMap<string, string> = new Map(),
 ) => {
   const ids = named.map(([key]) => key);
-  if (new Set(ids).size !== ids.length)
+  const namedIds = new Set(ids);
+  if (namedIds.size !== ids.length)
     return invalid(`the block names a ${kind} twice`);
   const unread = ids.find((id) => undecodable.has(id));
   if (unread !== undefined)
@@ -328,8 +329,8 @@ export const exact = (
     return invalid(`${kind} ${outside} is outside the block's window`);
   const unknown = ids.find((id) => !known.has(id));
   if (unknown !== undefined) return absent(kind, unknown);
-  const left = [...known].find((id) => !ids.includes(id));
-  if (left !== undefined)
-    return invalid(`the block leaves out in-window ${kind} ${left}`);
+  for (const id of known)
+    if (!namedIds.has(id))
+      return invalid(`the block leaves out in-window ${kind} ${id}`);
   return undefined;
 };

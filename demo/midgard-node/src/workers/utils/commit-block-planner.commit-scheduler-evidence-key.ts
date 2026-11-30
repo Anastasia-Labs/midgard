@@ -4,12 +4,6 @@ import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { EntryWithTimeStamp } from "../../database/utils/tx.js";
 import { slotAwareDueWorkFromSubmitTiming } from "../../transactions/submit-timing-due-work.js";
 
-export type SuccessfulCommitBatch = {
-  readonly txsToInsertImmutable: readonly EntryWithTimeStamp[];
-  readonly blockTxHashes: readonly Buffer[];
-  readonly clearMempoolTxHashes: readonly Buffer[];
-};
-
 export type CommitTxSourceTable = "mempool" | "processed_mempool" | "none";
 
 export type CommitTxCandidateSelection = {
@@ -74,24 +68,11 @@ export type PlannedCommitBatchSelection = {
   readonly prunedTxCount: number;
 };
 
-/** Complete accepted-prefix accounting; maximum-header bytes are provisional. */
+/** The built block's DA size under the longest-encoding header. */
 export type CommitDaFrameMeasurement = {
   readonly innerBytesUpperBound: number;
   readonly acceptedTxCount: number;
-  readonly acceptedTxIds: readonly Buffer[];
-  readonly rejectedTxIds: readonly Buffer[];
-  readonly hasMandatoryWork: boolean;
-  readonly prefixes: readonly {
-    readonly innerBytesUpperBound: number;
-    readonly materialDigest: string;
-  }[];
 };
-
-export type CommitDaFrameStepDown =
-  | { readonly status: "fits" }
-  | { readonly status: "exact_check_required" }
-  | { readonly status: "incomplete" }
-  | { readonly status: "step_down"; readonly nextTxCount: number };
 
 /**
  * Twenty times the per-transaction execution cap of the consensus profile

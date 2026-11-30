@@ -32,7 +32,6 @@ import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
 } from "../utils/commit-block-planner.select-commit-tx-candidates.js";
-import { measureDaPayloadPrefixes } from "./submission.measure-da-prefixes.js";
 
 const daEntry = (key: Buffer, value: Buffer): SDK.DaPayloadEntry => [
   key.toString("hex"),
@@ -221,28 +220,32 @@ export const assertPreSubmitDaPayloadSize = ({
  * admits is admitted there. Content the submit path would refuse for another
  * reason is left unmeasured, to be refused by that path as before.
  */
-export const measureCommitDaPayloadUpperBound = ({
-  rejectedTxIds,
-  identityContext = Buffer.alloc(0),
-  ...content
-}: DaPayloadBlockContent & {
-  readonly rejectedTxIds: readonly Buffer[];
-  readonly identityContext?: Buffer;
-}): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
+export const measureCommitDaPayloadUpperBound = (
+  content: DaPayloadBlockContent,
+): Effect.Effect<CommitDaFrameMeasurement | undefined, never, Database> =>
   Effect.gen(function* () {
-    const payload = yield* commitDaPayloadForSizing({
-      ...content,
-      headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
-      header: DA_PAYLOAD_UPPER_BOUND_HEADER,
-    });
-    return yield* Effect.try(() =>
-      measureDaPayloadPrefixes({
-        payload,
-        content,
-        identityContext,
-        rejectedTxIds,
+    const w = content.includedWithdrawalEntries.length;
+    const f = content.includedForcedTransactionEntries.length;
+    const n = content.processedMempoolTxs.length;
+    const d = content.includedDepositEntries.length;
+    const events = w + f + n + d;
+    return {
+      innerBytesUpperBound: yield* daPayloadInnerBytes({
+        ...content,
+        headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
+        header: {
+          ...DA_PAYLOAD_UPPER_BOUND_HEADER,
+          withdrawalCount: BigInt(w),
+          forcedTransactionCount: BigInt(f),
+          l2TransactionCount: BigInt(n),
+          depositCount: BigInt(d),
+          totalEventCount: BigInt(events),
+          transitionStepCount: BigInt(events),
+          validationTraceCount: BigInt(f + n),
+        },
       }),
-    );
+      acceptedTxCount: n,
+    };
   }).pipe(
     Effect.catchAll((cause) =>
       Effect.as(

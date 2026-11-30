@@ -1,9 +1,6 @@
 import {
   computeHash32,
-  computeMidgardNativeTxId,
   encodeCbor,
-  encodeMidgardNativeTxCanonical,
-  encodeMidgardSpendInputItem,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -28,13 +25,16 @@ import {
   createMemoryLedgerStorage,
   LedgerNodeMissing,
 } from "../src/ledger-store/index.js";
-import type { NodeTransactionPayload } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
 import { prepareNoReferenceInputFromTransactions } from "../src/prepare-no-reference-input.js";
 import {
   keyValuePhasNonMembershipProof,
   type KeyValuePhasRoot,
   keyValuePhasRootWithCount,
 } from "../src/transition-trace/phas.js";
+import {
+  inputCbor,
+  payloadFromTx,
+} from "./prepare-input-no-idx.make-native-tx.js";
 import { singleLedgerAt } from "./support/predecessor-ledger.js";
 
 const EMPTY_CBOR_LIST = encodeCbor([]);
@@ -42,12 +42,6 @@ const EMPTY_CBOR_NULL = encodeCbor(null);
 const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
 const LEDGER_OUTPUT_CBOR =
   "a200581d70aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa018200a0";
-
-const inputCbor = (txHash: string, outputIndex: bigint): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHash, "hex"),
-    outputIndex: Number(outputIndex),
-  });
 
 const makeNativeTx = ({
   spendInputs,
@@ -81,11 +75,6 @@ const makeNativeTx = ({
       redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
     },
   });
-
-const payloadFromTx = (tx: MidgardNativeTxFull): NodeTransactionPayload => ({
-  nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
-  txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
-});
 
 // Phantom reference input the bad tx reads (absent from an empty-genesis ledger
 // and never produced by any block tx).

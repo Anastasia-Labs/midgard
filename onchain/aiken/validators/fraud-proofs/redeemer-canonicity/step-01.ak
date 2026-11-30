@@ -5,7 +5,6 @@ use midgard/computation_thread as ct
 use midgard/fraud_proofs/common.{
   cancel, continue, pass_native_tx_to_next_step_carried,
 }
-use midgard/fraud_proofs/native_tx/compact.{verify_native_tx_proof_source_v1}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/fraud_proofs/redeemer_canonicity/rule.{bind_redeemer_v1}
 use midgard/fraud_proofs/redeemer_canonicity/step_01.{

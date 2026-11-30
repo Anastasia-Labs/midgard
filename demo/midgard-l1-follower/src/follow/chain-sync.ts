@@ -5,11 +5,13 @@ import {
 } from "@al-ft/l1-node-transport";
 
 import { BlockDecodeError, decodeBlock } from "../decode/block.js";
+import type { BlockApplied } from "../store/apply.js";
 import type {
   ApplyResult,
   FactStore,
   RewindResult,
 } from "../store/fact-store.js";
+import type { RewindNoop, Rewound } from "../store/rewind.js";
 import type { Point } from "../types.js";
 
 /** A transport block point as a store point. */
@@ -88,7 +90,10 @@ export const applyChainSyncEvent = async (
  * Never true for `store_locked`, `error`, an intervention or an undecodable
  * block.
  */
-export const stepSettled = (step: FollowStep): boolean =>
+export const stepSettled = (
+  step: FollowStep,
+): step is FollowStep &
+  Readonly<{ result: BlockApplied | Rewound | RewindNoop }> =>
   step.result.kind === "applied" ||
   step.result.kind === "rewound" ||
   step.result.kind === "noop";

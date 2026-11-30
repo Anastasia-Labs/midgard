@@ -9,6 +9,7 @@
  * mempool is the result for its chunk once it lands, and is never published
  * again.
  */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { describe, expect, it, vi } from "vitest";
 
 const hooks = vi.hoisted(() => ({
@@ -41,7 +42,7 @@ vi.mock("../src/workflow/family-l1-observation.js", async (load) => {
 });
 
 import { layerMethod } from "@al-ft/midgard-test-support/method-layer";
-import type { Emulator, UTxO } from "@lucid-evolution/lucid";
+import type { Emulator } from "@lucid-evolution/lucid";
 
 import { publicationsOf } from "./support/own-field-carriage-installed.js";
 import {
@@ -59,9 +60,6 @@ import {
 /** The hashes of the transactions in `harness`'s mempool. */
 const mempoolHashes = (harness: Harness): ReadonlySet<string> =>
   new Set(Object.keys(harness.emulator.mempool).map((key) => key.slice(0, 64)));
-
-const outRefOf = ({ txHash, outputIndex }: UTxO) =>
-  `${txHash}#${outputIndex.toString()}`;
 
 /** A decodable witness wide enough that the field takes three
  * publications. */
@@ -104,8 +102,8 @@ describe("witness field publication through the mempool, in the installed watche
               const utxos = await next.call(this, addressOrCredential);
               const spent = spentInMempool(watch);
               for (const utxo of utxos)
-                if (spent.has(outRefOf(utxo)))
-                  offeredSpent.push(outRefOf(utxo));
+                if (spent.has(outRefLabel(utxo)))
+                  offeredSpent.push(outRefLabel(utxo));
               return utxos;
             },
         );

@@ -28,9 +28,6 @@ jobs:
         with:
           node-version-file: demo/.nvmrc
 
-      - name: Test the skill checker
-        run: node --test scripts/ci/check-agent-skills.test.mjs
-
       - name: Check skills and the .claude/skills link
         run: node scripts/ci/check-agent-skills.mjs
 

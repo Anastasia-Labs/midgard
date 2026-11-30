@@ -14,12 +14,8 @@ import { CML, Data } from "@lucid-evolution/lucid";
 
 import type { WatcherStateQueueHeaderObservation } from "../indexers/authenticated-state-queue-observation.js";
 import {
-  admitWatcherUserEventAuthority,
   type WatcherUserEvent,
   type WatcherUserEventAdmission,
-  type WatcherUserEventAuthority,
-  type WatcherUserEventAuthorityRead,
-  type WatcherUserEventHeaderCutoff,
   type WatcherUserEventKind,
   type WatcherUserEventNetwork,
 } from "../verification/user-event.js";
@@ -79,10 +75,8 @@ export type WatcherUserEventHeaderFence = Readonly<{
 export type WatcherUserEvents = Readonly<{
   hubOraclePolicyId: string;
   blueprintHash: string;
-  /** The event `eventId` as of `throughHeader`'s cutoff, as a fenced capability. */
-  eventAuthority(
-    request: WatcherUserEventRequest,
-  ): Promise<WatcherUserEventAuthority>;
+  /** The event `eventId` as of `throughHeader`'s cutoff; refused when a rewind removed the cutoff during the read. */
+  event(request: WatcherUserEventRequest): Promise<WatcherUserEvent>;
   /** The fence over `header`'s cutoff, taken before the reads it covers. */
   headerFence(
     header: WatcherStateQueueHeaderObservation,
@@ -106,21 +100,6 @@ const unavailable = (message: string): never => {
 const REWIND_WINDOW = 1024;
 
 type HeardRewind = Readonly<{ seq: number; toSlot: number; reset: boolean }>;
-
-const cutoffOf = (
-  header: WatcherStateQueueHeaderObservation,
-  transactionIndex: number,
-): WatcherUserEventHeaderCutoff =>
-  Object.freeze({
-    headerHash: header.headerHash,
-    headerCborHex: header.headerCborHex,
-    queueOutRef: header.queueOutRef,
-    observedTransactionHash: header.observedTransactionHash,
-    observedBlockHash: header.observedBlockHash,
-    observedSlot: header.observedSlot,
-    observedBlockNo: header.observedBlockNo,
-    transactionIndex: transactionIndex.toString(),
-  });
 
 const nonceOutRefOf = (eventId: string): string => {
   const id = Data.from(eventId, OutputReference);
@@ -358,52 +337,24 @@ export const createWatcherFollowerUserEvents = (
     return minted[0]!;
   };
 
-  const readEvent = async (
-    request: WatcherUserEventRequest,
-  ): Promise<WatcherUserEventAuthorityRead> => {
-    const cutoff = await cutoffAt(request.throughHeader);
-    const event =
-      request.kind === "forced_order"
-        ? await forcedOrder(request.eventId, request.throughHeader, cutoff)
-        : await listEvent(
-            request.kind,
-            request.eventId,
-            request.throughHeader,
-            cutoff,
-          );
-    return Object.freeze({
-      hubOraclePolicyId: identity.hubOraclePolicyId,
-      blueprintHash: identity.blueprintHash,
-      network: identity.network,
-      event,
-      throughHeader: cutoffOf(request.throughHeader, cutoff.txIndex),
-    });
-  };
-
   return Object.freeze({
     hubOraclePolicyId: identity.hubOraclePolicyId,
     blueprintHash: identity.blueprintHash,
-    eventAuthority: async (request) => {
+    event: async (request) => {
       const since = seq;
-      const first = await readEvent(request);
-      const cutoffSlot = Number(first.throughHeader.observedSlot);
-      if (!standing(since, cutoffSlot))
+      const cutoff = await cutoffAt(request.throughHeader);
+      const event =
+        request.kind === "forced_order"
+          ? await forcedOrder(request.eventId, request.throughHeader, cutoff)
+          : await listEvent(
+              request.kind,
+              request.eventId,
+              request.throughHeader,
+              cutoff,
+            );
+      if (!standing(since, cutoff.point.slot))
         return unavailable("an L1 rewind removed the cutoff during the read");
-      return admitWatcherUserEventAuthority({
-        current: () => standing(since, cutoffSlot),
-        read: async () => {
-          const again = await readEvent(request);
-          if (
-            again.event.eventCborHex !== first.event.eventCborHex ||
-            again.event.originalAssetsCborHex !==
-              first.event.originalAssetsCborHex ||
-            again.throughHeader.transactionIndex !==
-              first.throughHeader.transactionIndex
-          )
-            throw new Error("the event read differs from its first read");
-          return first;
-        },
-      });
+      return event;
     },
     headerFence: async (header) => {
       const since = seq;

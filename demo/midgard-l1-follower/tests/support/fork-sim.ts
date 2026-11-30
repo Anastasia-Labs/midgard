@@ -1,8 +1,4 @@
-import {
-  type FollowerProjection,
-  openSqliteFactStore,
-} from "../../src/index.js";
-import type { ForkRunOptions } from "../../src/testing/index.js";
+import type { FollowerProjection } from "../../src/index.js";
 import {
   FIXTURE_DERIVATION,
   FIXTURE_TABLES,
@@ -16,12 +12,6 @@ export const FIXTURE_PROJECTION: FollowerProjection = {
   schema: fixtureSchema,
   derivations: [FIXTURE_DERIVATION],
 };
-
-/** A fresh in-memory SQLite store under test. */
-export const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 /** The rollback depth bound the simulator suites run with. */
 export const SIM_K = 6;

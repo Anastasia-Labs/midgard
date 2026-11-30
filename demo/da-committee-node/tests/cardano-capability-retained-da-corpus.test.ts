@@ -90,7 +90,6 @@ describe("Cardano capability corpus production DA admission", () => {
               minFeeA: 0n,
               minFeeB: 0n,
               concurrency: 1,
-              strictnessProfile: "phase1_midgard",
             },
           ),
         );

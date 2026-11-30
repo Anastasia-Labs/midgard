@@ -73,11 +73,6 @@ export const PublishedChunkInclusionArgsSchema = Data.Object({
   transactions_phas_root: H32Schema,
   ordered_chunk_reference_input_indices: Data.Array(Data.Integer()),
 });
-export type PublishedChunkInclusionArgs = Data.Static<
-  typeof PublishedChunkInclusionArgsSchema
->;
-export const PublishedChunkInclusionArgs =
-  asDataType<PublishedChunkInclusionArgs>(PublishedChunkInclusionArgsSchema);
 
 /**
  * How a step's membership opening reaches L1. Constructor order mirrors the
@@ -104,12 +99,6 @@ export const NativeTxInclusionCarriage = asDataType<NativeTxInclusionCarriage>(
 export const PublishedProofCarriageSchema = Data.Object({
   ordered_chunk_reference_input_indices: Data.Array(Data.Integer()),
 });
-export type PublishedProofCarriage = Data.Static<
-  typeof PublishedProofCarriageSchema
->;
-export const PublishedProofCarriage = asDataType<PublishedProofCarriage>(
-  PublishedProofCarriageSchema,
-);
 
 /**
  * How a step's non-membership opening reaches L1. Constructor order mirrors
@@ -126,12 +115,6 @@ export const NonMembershipCarriageSchema = Data.Enum([
     PublishedChunkNonMembership: Data.Tuple([PublishedProofCarriageSchema]),
   }),
 ]);
-export type NonMembershipCarriage = Data.Static<
-  typeof NonMembershipCarriageSchema
->;
-export const NonMembershipCarriage = asDataType<NonMembershipCarriage>(
-  NonMembershipCarriageSchema,
-);
 
 /** Membership twin of `NonMembershipCarriageSchema`. */
 export const MembershipCarriageSchema = Data.Enum([
@@ -170,8 +153,6 @@ export const ProofTerminalSchema = Data.Enum([
   Data.Literal("Membership"),
   Data.Literal("NonMembership"),
 ]);
-export type ProofTerminal = Data.Static<typeof ProofTerminalSchema>;
-export const ProofTerminal = asDataType<ProofTerminal>(ProofTerminalSchema);
 
 /**
  * Redeemer of the merkelized `mpf_chunked_verify` withdraw validator, and the
@@ -238,16 +219,6 @@ export type MidgardAddressWitness = Data.Static<
 >;
 export const MidgardAddressWitness = asDataType<MidgardAddressWitness>(
   MidgardAddressWitnessSchema,
-);
-
-export const MidgardAddressWitnessListSchema = Data.Array(
-  MidgardAddressWitnessSchema,
-);
-export type MidgardAddressWitnessList = Data.Static<
-  typeof MidgardAddressWitnessListSchema
->;
-export const MidgardAddressWitnessList = asDataType<MidgardAddressWitnessList>(
-  MidgardAddressWitnessListSchema,
 );
 
 export const MidgardTxInputSchema = Data.Object({

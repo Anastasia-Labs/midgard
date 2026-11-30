@@ -12,7 +12,6 @@ import {
 import { encodeMidgardForcedTxCanonical } from "@al-ft/midgard-core/codec/forced";
 import {
   acceptedVerdictSubject,
-  buildSpendInputSignerMissingFaultProofContracts,
   forcedVerdictSubject,
   missingSignatureVkeyHash,
 } from "@al-ft/midgard-sdk/fraud-proof";
@@ -20,15 +19,10 @@ import { buildCanonicalMidgardLedgerOutputMaterial } from "@al-ft/midgard-valida
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  applySpendInputSignerMissingScripts,
-  SPEND_INPUT_SIGNER_MISSING_BLUEPRINT_TITLES,
-} from "../src/spend-input-signer-missing/contracts.js";
-import {
   classifySpendInputSignerMissingFinding,
   prepareSpendInputSignerMissingEvidence,
 } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
-import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
 // asynchronously; production entry points await it, and so does this file.
@@ -341,24 +335,5 @@ describe("spendInputSignerMissing V1", () => {
     expect(scan.route).toBe("witness_scan");
     expect(scan.signerRequired).toBe(true);
     expect(scan.signerPresent).toBe(false);
-  });
-});
-
-describe("spendInputSignerMissing registered-chain parity", () => {
-  it("applies the same chain the SDK registers for the same shared policies", async () => {
-    const fixture = await buildRegisteredChainFixture(
-      buildSpendInputSignerMissingFaultProofContracts,
-    );
-    const registered = fixture.contracts.spendInputSignerMissing;
-    const applied = applySpendInputSignerMissingScripts(fixture.applyParams);
-    expect(applied.map((step) => step.spendingScriptHash)).toStrictEqual(
-      registered.steps.map((step) => step.spendingScriptHash),
-    );
-    expect(registered.firstStep.spendingScriptHash).toBe(
-      applied[0].spendingScriptHash,
-    );
-    expect(applied.map((step) => step.blueprintTitle)).toStrictEqual([
-      ...SPEND_INPUT_SIGNER_MISSING_BLUEPRINT_TITLES,
-    ]);
   });
 });

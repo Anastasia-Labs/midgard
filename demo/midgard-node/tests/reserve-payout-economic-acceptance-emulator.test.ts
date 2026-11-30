@@ -4,10 +4,6 @@ import "./helpers/production-lifecycle.js";
 import "./helpers/redeemer-inspection.js";
 import "./reserve-payout-economic-acceptance-emulator.evaluation-context.js";
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { inspect } from "node:util";
-
 import {
   aikenSerialisedPlutusDataCborPreservingMapOrder as ordered,
   replacePlutusConstrFieldCbor,
@@ -56,7 +52,6 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
   const lucid = fixture.operatorLucid;
   const owner = fixture.depositorLucid;
   const pair = SDK.requireEventHistoryContracts(fixture.contracts);
-  const diagnostic: Record<string, unknown> = { stage: "deposit" };
   const failures: Record<string, unknown>[] = [];
   const rawDestinationDatum = "a3020a010b020c";
   const align = async () => {
@@ -197,7 +192,6 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
         network: "Preprod",
       }).paymentKey,
     );
-    diagnostic.stage = "withdrawal";
     await ensureSeparateCollateralUtxo(owner);
     await advanceHistoryAdmissionClock(fixture, "withdrawal");
     await align();
@@ -274,17 +268,7 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
       ...withdrawal.originalAssets,
       [payoutUnit]: 1n,
     });
-    diagnostic.authority = {
-      deposit,
-      depositBlock,
-      reserve,
-      withdrawal,
-      withdrawalBlock,
-      resolution,
-      payout,
-    };
 
-    diagnostic.stage = "reserve-funding";
     await ensureSeparateCollateralUtxo(lucid);
     const references = {
       referenceScriptsAddress: fixture.referenceScriptsAccount.address,
@@ -299,7 +283,6 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
     const fundingSigned = await funding.tx.sign.withWallet().complete();
     const fundingCbor = fundingSigned.toCBOR();
     const fundingReplay = await evaluationContext(lucid, fundingCbor);
-    diagnostic.fundingEvaluation = fundingReplay.evidence;
     const addFundsCbor = findRedeemerDataCbor(
       CML.Transaction.from_cbor_hex(fundingCbor),
       { tag: CML.RedeemerTag.Spend, index: funding.layout.payoutInputIndex },
@@ -433,14 +416,7 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
     expect((await h.command(payoutStatusProgram(eventId))).phase).toBe(
       "funded",
     );
-    diagnostic.funded = {
-      fundingHash,
-      layout: funding.layout,
-      funded,
-      reserveChange,
-    };
 
-    diagnostic.stage = "terminal-payout";
     const conclusion = await Effect.runPromise(
       SDK.buildConcludePayoutTxProgram(lucid, fixture.contracts, {
         ...references,
@@ -450,7 +426,6 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
     const conclusionSigned = await conclusion.tx.sign.withWallet().complete();
     const conclusionCbor = conclusionSigned.toCBOR();
     const conclusionReplay = await evaluationContext(lucid, conclusionCbor);
-    diagnostic.conclusionEvaluation = conclusionReplay.evidence;
     const conclusionBody = CML.Transaction.from_cbor_hex(conclusionCbor).body();
     const paymentIndex = Number(conclusion.layout.l1OutputIndex);
     const payment = conclusionBody.outputs().get(paymentIndex);
@@ -539,47 +514,11 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
       expect(receipts[0]!.signedCbor).toBe(signedCbor);
     }
     expect(failures).toHaveLength(5);
-    diagnostic.terminal = {
-      conclusionHash,
-      layout: conclusion.layout,
-      output: terminalOutputs[0],
-    };
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
     try {
-      const path = process.env.MIDGARD_RESERVE_PAYOUT_ECONOMICS_EVIDENCE_PATH;
-      if (path !== undefined) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(
-          path,
-          JSON.stringify(
-            {
-              scope:
-                "Real owner-backed Deposit/Withdrawal settlement and honest signed reserve funding/terminal payout. Mutated contexts are phase-two evaluator probes, not submitted or ledger-valid transactions. Synthetic observation ancestry; no global watcher authority.",
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              deploymentInfoSha256: h.deploymentInfoSha256,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              diagnostic,
-              failures,
-              receipts: h.receipts,
-              production: await h.evidence(),
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
+      await h.close();
     } finally {
-      try {
-        await h.close();
-      } finally {
-        vi.useRealTimers();
-      }
+      vi.useRealTimers();
     }
   }
 });

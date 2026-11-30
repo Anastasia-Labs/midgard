@@ -40,7 +40,7 @@ import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import { assembleManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import { runOrResumeManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import type { FraudProofWorkflowAction } from "../workflow/orchestrator.js";
-import { createStructuredDataPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
+import { createStructuredDataPreimageRequirement } from "../workflow/raw-datum-preimage.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import type { WorkflowRun } from "../workflow/workflow-run.js";
 import {

@@ -3,7 +3,6 @@ use aiken/primitive/bytearray
 use env
 use midgard/fraud_proofs/direct_script_derivation/cursor
 use midgard/fraud_proofs/direct_script_derivation/receive
-use midgard/fraud_proofs/direct_script_derivation/receive_prefix as prefix
 use midgard/fraud_proofs/direct_script_derivation/source_index
 use midgard/fraud_proofs/direct_script_derivation/source_scan.{BoundIndexV1}
 use midgard/fraud_proofs/direct_script_derivation/types.{BoundV1}
@@ -97,90 +96,28 @@ fn semantic_of(
   (ready, checkpoint, opening)
 }
 
-test receive_location_prefix_resumes_and_proves_first_occurrence() {
-  let (ready, checkpoint, opening) = semantic(
-    [
-      script_output(b),
-      fixture.sample_native_output(),
-      script_output(a),
-      script_output(a),
-    ],
-  )
-  let initial = prefix.initial_v1(ready, 2, a)
-  let Pair(partial, next) = prefix.advance_v1(
-    initial,
-    opening,
-    checkpoint,
-    2,
-    [],
-    fixture.test_certificate_policy_id,
-  )
-  let Pair(finished, _) = prefix.advance_v1(
-    partial,
-    opening,
-    next,
-    2,
-    [],
-    fixture.test_certificate_policy_id,
-  )
-  let purpose = prefix.location_v1(finished)
-  and {
-    !partial.complete,
-    purpose.first_output_index == 2,
-    purpose.script_hash == a,
-  }
-}
-
-test named_receive_later_duplicate_is_refused() fail {
-  let (ready, checkpoint, opening) = semantic(
-    [script_output(a), script_output(b), script_output(a)],
-  )
-  prefix.advance_v1(
-    prefix.initial_v1(ready, 2, a),
-    opening,
-    checkpoint,
-    3,
-    [],
-    fixture.test_certificate_policy_id,
-  ).1st.complete
-}
-
-test named_receive_wrong_credential_is_refused() fail {
-  let (ready, checkpoint, opening) = semantic([script_output(b)])
-  prefix.advance_v1(
-    prefix.initial_v1(ready, 0, a),
-    opening,
-    checkpoint,
-    1,
-    [],
-    fixture.test_certificate_policy_id,
-  ).1st.complete
-}
-
 test modified_cursor_checkpoint_is_refused() fail {
   let (ready, checkpoint, opening) = semantic([script_output(a)])
   let changed = bytearray.concat(bytearray.take(checkpoint, 52), #"00")
-  prefix.advance_v1(
-    prefix.initial_v1(ready, 0, a),
+  expect _resumed = cursor.resume_v1(
+    ready,
     opening,
     changed,
-    1,
     [],
     fixture.test_certificate_policy_id,
-  ).1st.complete
+  )
 }
 
 test different_transaction_opening_is_refused() fail {
   let (ready, checkpoint, _) = semantic([script_output(a)])
   let Pair(_, changed) = opened([script_output(b)])
-  prefix.advance_v1(
-    prefix.initial_v1(ready, 0, a),
+  expect _resumed = cursor.resume_v1(
+    ready,
     changed,
     checkpoint,
-    1,
     [],
     fixture.test_certificate_policy_id,
-  ).1st.complete
+  )
 }
 
 fn ready_outputs(

@@ -1,5 +1,3 @@
-import "./finalized.validate-finalized-contracts.js";
-
 import { getAddressDetails } from "@lucid-evolution/lucid";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 

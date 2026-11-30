@@ -3,11 +3,11 @@ import { createHash } from "node:crypto";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
 import { SqlClient } from "@effect/sql";
-import { Deferred, Effect, Exit, Fiber, MutableRef, Scope } from "effect";
+import { Deferred, Effect, Exit, MutableRef, Scope } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { getTxStatusHandler } from "../src/commands/http/transaction-status.js";
-import { NodeSchema, TxAdmissionsDB } from "../src/database/index.js";
+import { TxAdmissionsDB } from "../src/database/index.js";
 import { makeAdmissionWriterWithOptions } from "../src/services/admission-writer.make-admission-writer-with-options.js";
 import {
   AdmissionWriter,
@@ -23,7 +23,11 @@ import {
   submitThroughRouter,
   wrapNativeSubmitTx,
 } from "./database.test/fixtures.submission.js";
-import { provideDatabaseLayers, resetApplicationTables } from "./utils.js";
+import {
+  lockAdmissionsTable,
+  withCleanAdmissions,
+  withinLock,
+} from "./helpers/admission-writer-real.js";
 
 type Settlement = readonly [label: string, written: boolean];
 
@@ -53,15 +57,6 @@ const writeRequest = (
   };
 };
 
-const withCleanAdmissions = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  provideDatabaseLayers(
-    Effect.gen(function* () {
-      yield* NodeSchema.ensure;
-      yield* resetApplicationTables;
-      return yield* effect;
-    }),
-  );
-
 /** A writer over the real admission statement, with test options. */
 const makeRealWriter = (
   options: Partial<Parameters<typeof makeAdmissionWriterWithOptions>[1]> = {},
@@ -86,39 +81,6 @@ const makeRealWriter = (
       hooks,
     );
   });
-
-/**
- * Holds ACCESS EXCLUSIVE on `tx_admissions` from another connection until
- * the returned effect runs: every read or write of the table waits.
- */
-const lockAdmissionsTable = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const locked = yield* Deferred.make<void>();
-  const unlock = yield* Deferred.make<void>();
-  const holder = yield* Effect.fork(
-    sql.withTransaction(
-      Effect.gen(function* () {
-        yield* sql`LOCK TABLE tx_admissions IN ACCESS EXCLUSIVE MODE`;
-        yield* Deferred.succeed(locked, undefined);
-        yield* Deferred.await(unlock);
-      }),
-    ),
-  );
-  yield* Deferred.await(locked);
-  return Deferred.succeed(unlock, undefined).pipe(
-    Effect.zipRight(Fiber.join(holder)),
-    Effect.orDie,
-  );
-});
-
-/** Must answer while the table is locked: a database read would wait. */
-const withinLock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.timeoutFail({
-      duration: "5 seconds",
-      onTimeout: () => new Error("waited on the locked admissions table"),
-    }),
-  );
 
 const submit = (
   txCanonicalCbor: Buffer,

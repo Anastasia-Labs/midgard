@@ -12,15 +12,9 @@ import {
 import type { LinearFamilyPrerequisiteInput } from "./family-definition.family-adapter-arm.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import { admitNativeInclusionTwoStepArtifact } from "./native-inclusion-two-step.admit-native-inclusion-two-step-artifact.js";
 import {
   createTransactionPort,
-  type ManifestBoundInvalidRangeWorkflow,
-  type ManifestBoundInvalidRangeWorkflowConfig,
-  type ManifestBoundZeroInputWorkflow,
-  type ManifestBoundZeroInputWorkflowConfig,
   stepReferenceOutRef,
   zeroInputContracts,
 } from "./native-inclusion-two-step.create-transaction-port.js";
@@ -136,19 +130,3 @@ export const ZERO_INPUT_FAMILY_DEFINITION = defineLinearFamily({
   },
   proofChunk: (_context, input) => acceptedStep01ProofCbor(input),
 });
-
-export const createManifestBoundInvalidRangeWorkflow = (
-  config: ManifestBoundInvalidRangeWorkflowConfig,
-): Promise<ManifestBoundInvalidRangeWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(INVALID_RANGE_FAMILY_DEFINITION, config);
-
-export const createManifestBoundZeroInputWorkflow = (
-  config: ManifestBoundZeroInputWorkflowConfig,
-): Promise<ManifestBoundZeroInputWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(ZERO_INPUT_FAMILY_DEFINITION, config);
-
-export const runOrResumeManifestBoundInvalidRangeWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;
-
-export const runOrResumeManifestBoundZeroInputWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

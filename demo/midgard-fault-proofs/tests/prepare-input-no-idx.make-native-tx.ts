@@ -83,7 +83,9 @@ const makeNativeTx = ({
     },
   });
 
-const payloadFromTx = (tx: MidgardNativeTxFull): NodeTransactionPayload => ({
+export const payloadFromTx = (
+  tx: MidgardNativeTxFull,
+): NodeTransactionPayload => ({
   nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
   txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
 });

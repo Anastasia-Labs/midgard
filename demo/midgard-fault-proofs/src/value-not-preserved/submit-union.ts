@@ -31,7 +31,10 @@ import { requireComputationThreadToken } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { ValueNotPreservedContracts } from "./contracts.js";
-import type { ConservationAction, ConservationPosition } from "./union-plan.js";
+import type {
+  ConservationAction,
+  ConservationPosition,
+} from "./union-plan.conservation-position.js";
 import {
   ConservationAcceptedSourceRedeemer,
   ConservationClaim,

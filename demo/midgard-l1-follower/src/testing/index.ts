@@ -53,6 +53,7 @@ export {
   type ForkRunOptions,
   type ForkRunOutcome,
   type ForkRunStats,
+  openSqlite,
   runForkScenario,
   SIM_ORIGIN,
   simStoreOptions,

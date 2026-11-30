@@ -1,6 +1,5 @@
 //// Narrow rule for `ProtectedOutputSignerMissing`.
 
-use aiken/cbor
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/fraud_proofs/signer_witness_scan_v1/state.{
   VerdictV1, direct_verdict,
@@ -42,8 +41,4 @@ pub fn bind_output_v1(
 pub fn direct_verdict_v1(bound: BoundOutputV1) -> VerdictV1 {
   expect bound.subject.direction == substrate.direction_wrongful_rejection
   direct_verdict(bound.subject, False, False)
-}
-
-pub fn encode_bound_v1(value: BoundOutputV1) -> ByteArray {
-  cbor.serialise(value)
 }

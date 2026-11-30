@@ -7,14 +7,9 @@ import type {
 import { buildInputExistenceStep } from "../input-existence/submit.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import {
-  type ManifestBoundLinearFamilyWorkflow,
-  type ManifestBoundLinearFamilyWorkflowConfig,
-} from "./family-definition.js";
-import {
   type BoundConfig,
   inputExistenceRemoval,
   resolveChunks,
-  WITNESS_ROLES,
 } from "./input-existence.capture-removal.js";
 import {
   admitLedgerAbsenceArtifact,
@@ -160,14 +155,3 @@ export const inputExistenceTransactionPort = <
     },
   });
 };
-
-export type ManifestBoundInputExistenceWorkflowConfig<
-  Category extends InputExistenceCategory,
-> = ManifestBoundLinearFamilyWorkflowConfig<
-  Category,
-  (typeof WITNESS_ROLES)[number],
-  true
->;
-export type ManifestBoundInputExistenceWorkflow<
-  Category extends InputExistenceCategory,
-> = ManifestBoundLinearFamilyWorkflow<Category, true>;

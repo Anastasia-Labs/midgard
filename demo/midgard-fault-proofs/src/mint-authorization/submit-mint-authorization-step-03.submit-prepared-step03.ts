@@ -21,22 +21,24 @@ import {
   faultProofFieldOpening,
   planFaultProofFieldOpening,
 } from "../field-opening.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import {
   mintAuthorizationStepLabel,
   mintAuthorizationSubmitError,
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
 } from "./submit-common.js";
 
 export const STEP_LABEL = mintAuthorizationStepLabel(2);
@@ -54,9 +56,6 @@ export type MintAuthorizationStep03Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitMintAuthorizationStep03Result =
-  OutsideWorkflowSubmission<MintAuthorizationStep03Build>;
 
 export type Step03Shared = {
   readonly lucid: LucidEvolution;
@@ -85,21 +84,21 @@ export const prepareThread = async ({
   signer,
   threadOutRef,
 }: Step03Shared) => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 2,
     threadOutRef,
   });
-  const state: MintAuthorizationStep03State = requireMintAuthorizationStepState(
-    {
-      threadUtxo,
-      signer,
-      schema: MintAuthorizationStep03Datum,
-      stepIndex: 2,
-    },
-  );
+  const state: MintAuthorizationStep03State = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: MintAuthorizationStep03Datum,
+    stepIndex: 2,
+  });
   return { threadUtxo, threadToken, state };
 };
 
@@ -140,7 +139,8 @@ export const buildPreparedStep03 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[2].spendingScriptHash,
           stepIndex: 2,

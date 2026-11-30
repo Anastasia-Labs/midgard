@@ -1,10 +1,5 @@
-import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { describe, expect, it } from "vitest";
 
-import {
-  checkUnusedScriptWitnessRoleOrder,
-  UNUSED_SCRIPT_WITNESS_ROLE_ORDER,
-} from "../src/fraud-proof/contracts/families/unused-script-witness.js";
 import {
   acceptedVerdictSubject,
   forcedVerdictSubject,
@@ -16,43 +11,6 @@ import {
   unusedScriptWitnessIsUnused,
 } from "../src/fraud-proof/unused-script-witness.js";
 import type { RejectionReason } from "../src/rejection-reason.js";
-
-const manifestSteps = () => [
-  ...deploymentFamilyStepNames("unusedScriptWitness"),
-];
-
-const swapped = (first: number, second: number) => {
-  const steps = manifestSteps();
-  [steps[first], steps[second]] = [steps[second]!, steps[first]!];
-  return steps;
-};
-
-describe("unused-script-witness role order", () => {
-  it("names every manifest step in the manifest's order", () => {
-    expect(() =>
-      checkUnusedScriptWitnessRoleOrder(manifestSteps()),
-    ).not.toThrow();
-  });
-
-  it("refuses a manifest that swaps the witness grammar and witness walk steps", () => {
-    const grammar = UNUSED_SCRIPT_WITNESS_ROLE_ORDER.indexOf("witnessGrammar");
-    const scan = UNUSED_SCRIPT_WITNESS_ROLE_ORDER.indexOf("witnessScan");
-    expect(scan).toBe(grammar + 1);
-    expect(() =>
-      checkUnusedScriptWitnessRoleOrder(swapped(grammar, scan)),
-    ).toThrow(
-      `unused-script-witness role witnessGrammar is fraudProofUnusedScriptWitnessWitnessGrammar, but manifest step ${grammar} is fraudProofUnusedScriptWitnessWitnessScan`,
-    );
-  });
-
-  it("refuses a manifest with a step more or less than the roles", () => {
-    const steps = manifestSteps();
-    for (const changed of [steps.slice(1), [...steps, steps[0]!]])
-      expect(() => checkUnusedScriptWitnessRoleOrder(changed)).toThrow(
-        `unused-script-witness has ${UNUSED_SCRIPT_WITNESS_ROLE_ORDER.length} roles; the manifest has ${changed.length} steps`,
-      );
-  });
-});
 
 const TX = "ab".repeat(32);
 

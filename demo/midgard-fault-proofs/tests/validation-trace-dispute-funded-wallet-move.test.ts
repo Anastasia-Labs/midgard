@@ -16,6 +16,7 @@
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { credentialToAddress, Data, type UTxO } from "@lucid-evolution/lucid";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -86,9 +87,6 @@ const inputsOf = (txHash: string) => {
   });
 };
 
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 describe("validation-trace dispute wallet-paid thread moves under the prover funding", () => {
   beforeAll(async () => {
     journey = await openDefendedFundedCase();
@@ -125,7 +123,7 @@ describe("validation-trace dispute wallet-paid thread moves under the prover fun
         VALIDATION_TRACE_MOVE_FEE_CAP_LOVELACE,
       );
       // The thread pays the fee: it is the move's only spent input.
-      expect(inputsOf(reveal!)).toStrictEqual([outRefOf(thread)]);
+      expect(inputsOf(reveal!)).toStrictEqual([outRefLabel(thread)]);
       silent = await liveFundedThread(journey);
       await passDefenderDeadline(journey);
     },
@@ -164,7 +162,7 @@ describe("validation-trace dispute wallet-paid thread moves under the prover fun
             "cannot fund validation-trace-timeout:",
           );
           expect(result.reason).toContain(
-            `on thread ${outRefOf(silent)} of case ${caseUnit},`,
+            `on thread ${outRefLabel(silent)} of case ${caseUnit},`,
           );
           // A timeout is not on our clock: it must land before the case
           // expires.
@@ -186,7 +184,9 @@ describe("validation-trace dispute wallet-paid thread moves under the prover fun
         watch.restore();
       }
       expect(hashesOf("timeout")).toStrictEqual([]);
-      expect(outRefOf(await liveFundedThread(journey))).toBe(outRefOf(silent));
+      expect(outRefLabel(await liveFundedThread(journey))).toBe(
+        outRefLabel(silent),
+      );
     },
     TIMEOUT,
   );
@@ -222,7 +222,7 @@ describe("validation-trace dispute wallet-paid thread moves under the prover fun
         silent.assets.lovelace,
       );
       // The thread and our wallet's coins pay it; nothing else is spent.
-      expect(inputsOf(timeout!)).toContain(outRefOf(silent));
+      expect(inputsOf(timeout!)).toContain(outRefLabel(silent));
       expect(inputsOf(timeout!).length).toBeGreaterThan(1);
     },
     TIMEOUT,

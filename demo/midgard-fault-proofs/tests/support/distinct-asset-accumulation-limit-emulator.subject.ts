@@ -26,7 +26,7 @@ import {
 import { encodeCbor } from "@al-ft/midgard-core/codec/cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
-import { CML, type UTxO } from "@lucid-evolution/lucid";
+import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { prepareDirectScriptMaterial } from "../../src/direct-script-derivation/material.js";
@@ -35,12 +35,10 @@ import { nodeForcedVerdict } from "./emulator/node-forced-verdict.js";
 import { memoryLedger } from "./fixture-ledger.js";
 import { oracleLedgerRoot } from "./ledger-root-oracle.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
-import { setupFraudulentBlock } from "./submit-init/removal.js";
 import {
-  EMULATOR_HEADER_CLOCK_HEADROOM_MS,
-  emulatorSuccessorHeaderStart,
-  submitSuccessorBlockTx,
-} from "./submit-init/successor.js";
+  commitSubjectBlockAfterAnchor,
+  type SubjectBlockHarness,
+} from "./submit-init/removal.js";
 
 /** The producer refuses an asset entry once this many precede it. */
 export const ENTRY_BOUND = Number(
@@ -309,8 +307,6 @@ export const buildDistinctAssetBlock = async ({
   };
 };
 
-type SetupFraudulentBlockArgs = Parameters<typeof setupFraudulentBlock>[0];
-
 /** Commits a queued anchor block whose UTxO root is the subject's
  * predecessor root, then the subject's block after it, and derives its
  * material. */
@@ -319,64 +315,16 @@ export const setupDistinctAssetScenario = async ({
   shape,
   source,
 }: {
-  readonly harness: {
-    readonly funderLucid: SetupFraudulentBlockArgs["funderLucid"];
-    readonly emulator: SetupFraudulentBlockArgs["emulator"];
-    readonly contracts: SetupFraudulentBlockArgs["contracts"];
-    readonly nonceUtxo: UTxO;
-    readonly catalogue: SetupFraudulentBlockArgs["catalogue"];
-  };
+  readonly harness: SubjectBlockHarness;
   readonly shape: DistinctAssetSubjectShape;
   readonly source: DistinctAssetSource;
-}) => {
-  const root = await oracleLedgerRoot(predecessorEntries(shape));
-  const anchor = await setupFraudulentBlock({
-    funderLucid: harness.funderLucid,
-    emulator: harness.emulator,
-    contracts: harness.contracts,
-    catalogue: harness.catalogue,
-    fixture: {
-      transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      l2TransactionCount: 0n,
-      utxosRoot: root,
-      headerDurationMs: EMULATOR_HEADER_CLOCK_HEADROOM_MS,
-    },
+}) =>
+  await commitSubjectBlockAfterAnchor({
+    harness,
+    root: await oracleLedgerRoot(predecessorEntries(shape)),
+    build: async (frame) =>
+      await buildDistinctAssetBlock({ shape, source, ...frame }),
   });
-  const built = await buildDistinctAssetBlock({
-    shape,
-    source,
-    operatorVkey: anchor.header.operatorVkey,
-    startTime: BigInt(
-      emulatorSuccessorHeaderStart({
-        predecessorEndTime: anchor.header.endTime,
-        emulator: harness.emulator,
-      }),
-    ),
-    prevHeaderHash: anchor.headerHash,
-  });
-  const target = await submitSuccessorBlockTx({
-    lucid: harness.funderLucid,
-    emulator: harness.emulator,
-    contracts: harness.contracts,
-    anchorBlockUnit: anchor.stateQueueBlockUnit,
-    header: built.block.header,
-    hubOracle: anchor.hubOracle,
-    scheduler: anchor.scheduler,
-    activeOperatorNode: anchor.activeOperatorNode,
-    activeOperatorNodeUnit: anchor.activeOperatorNodeUnit,
-  });
-  return {
-    ...built,
-    setup: {
-      ...anchor,
-      header: target.header,
-      headerHash: target.successorHeaderHash,
-      fraudulentBlockOutRef: target.successorOutRef,
-      stateQueueBlockUnit: target.successorBlockUnit,
-      activeOperatorNode: target.activeOperatorNode,
-    },
-  };
-};
 
 export type DistinctAssetScenario = Awaited<
   ReturnType<typeof setupDistinctAssetScenario>

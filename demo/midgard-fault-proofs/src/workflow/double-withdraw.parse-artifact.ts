@@ -5,6 +5,12 @@ import { prepareDoubleWithdrawFromCommittedLeaves } from "../prepare-double-with
 import type { PreparedDoubleWithdrawOutput } from "../prepare-double-withdraw.require-selected-pair.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  HEX_28,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const DOUBLE_WITHDRAW_ARTIFACT =
   "midgard-production-double-withdraw-artifact-v1" as const;
@@ -23,12 +29,6 @@ export type DoubleWithdrawArtifact = WorkflowJsonObject & {
   readonly secondLeafIndex: number;
   readonly entries: readonly DoubleWithdrawArtifactEntry[];
 };
-
-const HEX_28 = /^[0-9a-f]{56}$/u;
-
-const HEX_32 = /^[0-9a-f]{64}$/u;
-
-export const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
 
 export const record = (
   value: unknown,
@@ -58,17 +58,6 @@ const exactKeys = (
   ) {
     throw new Error(`${label} has unknown or missing fields`);
   }
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
 };
 
 const natural = (value: unknown, label: string): number => {

@@ -99,7 +99,6 @@ export const validateCandidateAgainstState = (
     // Discovery also checks their output networks and script integrity hash.
     const localScriptEvaluation = yield* runLocalScriptEvaluation(
       node,
-      stateValue,
       resolvedInputs,
       witnessKeyHashes,
       config,
@@ -115,9 +114,8 @@ export const validateCandidateAgainstState = (
 
     const valueAndMint = checkValueAndMint({
       candidate,
-      spentOutRefs: node.spentOutRefs,
-      referenceOutRefs: node.referenceOutRefs,
-      spentValues: resolvedInputs.spentValues,
+      schedule: resolvedInputs.schedule,
+      spent: resolvedInputs.spent,
     });
     if (valueAndMint !== null) {
       return fail(

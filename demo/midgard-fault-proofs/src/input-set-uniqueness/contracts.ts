@@ -26,16 +26,12 @@
  */
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in every local failure message. */
 export const INPUT_SET_UNIQUENESS_CATEGORY_LABEL = "input-set-uniqueness";
 
 /** One deployed step of the `input-set-uniqueness` chain. */
-export type InputSetUniquenessStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /**
  * The already-resolved contracts an `input-set-uniqueness` submission needs.
  *
@@ -47,10 +43,10 @@ export type InputSetUniquenessStepContract = {
 export type InputSetUniquenessContracts = {
   /** Steps 01..04, in order. Accepted proofs use 01→02; forced use 01→03→04*. */
   readonly steps: readonly [
-    InputSetUniquenessStepContract,
-    InputSetUniquenessStepContract,
-    InputSetUniquenessStepContract,
-    InputSetUniquenessStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

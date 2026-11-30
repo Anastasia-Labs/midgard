@@ -30,13 +30,6 @@
 //
 // Usage: node family-checklist.mjs <category> [--root <repository-root>]
 
-import "node:fs";
-import "node:path";
-import "node:url";
-import "./family-checklist.top-level-elements.mjs";
-import "./family-checklist.check-family.mjs";
-import "./family-checklist.exit-code-for.mjs";
-
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 

@@ -2,6 +2,7 @@ import { createServer } from "node:net";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { createLibp2p } from "libp2p";
 import { version as libp2pVersion } from "libp2p/version";
 import { describe, expect, it } from "vitest";
@@ -16,7 +17,6 @@ import {
   retryStartup,
   startupFailureOutcome,
 } from "../src/startup.js";
-import { reserveLoopbackPort } from "./libp2p-attestation-exchange.state-queue-record.js";
 
 const DEPLOYMENT_FINGERPRINT = "ab".repeat(28);
 const KEY_SOURCE = `seed:${"00".repeat(31)}b1`;
@@ -40,12 +40,11 @@ const loopbackConfig = async (
 ): Promise<Libp2pDaTransportConfig> => {
   const { peerId } = await loadDaLibp2pIdentity(KEY_SOURCE);
   const bootstrap = await loadDaLibp2pIdentity(BOOTSTRAP_KEY_SOURCE);
-  const bootstrapPort = await reserveLoopbackPort();
+  const bootstrapPort = await freeLoopbackPort();
   const multiaddr = `/ip4/127.0.0.1/tcp/${port.toString()}/p2p/${peerId}`;
   return {
     kind: "libp2p",
     deploymentFingerprint: DEPLOYMENT_FINGERPRINT,
-    noHttpDaTransport: true,
     threshold: 1,
     listenMultiaddrs: [`/ip4/127.0.0.1/tcp/${port.toString()}`],
     announceMultiaddrs: [multiaddr],
@@ -53,9 +52,6 @@ const loopbackConfig = async (
       `/ip4/127.0.0.1/tcp/${bootstrapPort.toString()}/p2p/${bootstrap.peerId}`,
     ],
     gossip: {
-      strictSign: true,
-      emitSelf: false,
-      allowedTopicsOnly: true,
       maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
     },
     limits: {
@@ -80,7 +76,7 @@ const loopbackConfig = async (
 
 describe("DA libp2p committee node partial start", () => {
   it("releases the bound listen socket when start fails after the bind, so a retry binds the same port", async () => {
-    const port = await reserveLoopbackPort();
+    const port = await freeLoopbackPort();
     const config = await loopbackConfig(port);
     const failing = new DaLibp2pNode({
       config,
@@ -125,7 +121,7 @@ describe("DA libp2p committee node partial start", () => {
     // The shape the shared table matches by name and message: a change of
     // libp2p must re-pin it here.
     expect(libp2pVersion).toBe("3.3.4");
-    const port = await reserveLoopbackPort();
+    const port = await freeLoopbackPort();
     const occupant = createServer();
     await new Promise<void>((resolve) =>
       occupant.listen(port, "127.0.0.1", resolve),

@@ -51,28 +51,6 @@ export const daPublishConflictCounter = Metric.counter(
   },
 );
 
-export const FORBIDDEN_LIBP2P_DA_CONFIG_KEYS = new Set([
-  "baseUrl",
-  "base_url",
-  "baseUrls",
-  "base_urls",
-  "endpoint",
-  "endpoints",
-  "url",
-  "urls",
-  "httpEndpoint",
-  "http_endpoint",
-  "committeeEndpoint",
-  "committee_endpoint",
-  "daEndpoint",
-  "da_endpoint",
-  "gateway",
-  "objectStore",
-  "object_store",
-  "bucket",
-  "s3",
-]);
-
 export type DaProducerCommitteePeer = {
   readonly signerIndex: number;
   readonly daVkey: string;

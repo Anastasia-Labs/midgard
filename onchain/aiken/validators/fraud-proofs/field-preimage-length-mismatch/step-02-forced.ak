@@ -11,7 +11,6 @@ use midgard/fraud_proofs/field_preimage_length_mismatch/step_02.{
   SpendRedeemer,
 }
 use midgard/fraud_proofs/field_preimage_length_mismatch/step_03
-use midgard/fraud_proofs/native_tx/compact.{verify_native_tx_proof_source_v1}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/rejection_reason_v1.{FieldPreimageLengthMismatch}
 

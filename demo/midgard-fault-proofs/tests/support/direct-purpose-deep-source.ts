@@ -5,14 +5,9 @@
  * least five branches deep. With the page measurements every deep-source
  * row reports. */
 import type { MidgardVersionedScript } from "@al-ft/midgard-core";
-import { expect } from "vitest";
 
 import { clusterPadding, intoCluster } from "./deep-ledger-trie.js";
-import {
-  DIRECT_WALK_STEP_BOUNDS,
-  type StepMeasurement,
-  stepTable,
-} from "./direct-walk-emulator.js";
+import { type StepMeasurement, stepTable } from "./direct-walk-emulator.js";
 import {
   missingRedeemerLedgerEntries,
   type MissingRedeemerScenario,
@@ -24,12 +19,12 @@ export const DEEP_SOURCE_SPENDS = 16;
 export const DEEP_SOURCE_REFERENCES = 8;
 /** The reference inputs' path cluster; the spend inputs share its first
  * five digits. */
-const REFERENCE_CLUSTER = "a5c3e9b7";
-const SPEND_CLUSTER = REFERENCE_CLUSTER.slice(0, 5);
+export const REFERENCE_CLUSTER = "a5c3e9b7";
+export const SPEND_CLUSTER = REFERENCE_CLUSTER.slice(0, 5);
 
 /** Each ground out-ref's first accepted nonce, recorded so the searches
  * start where they end (each is re-checked against its cluster). */
-const FIRST_NONCES = {
+export const FIRST_NONCES = {
   spend: [
     80679n,
     449231n,
@@ -240,23 +235,6 @@ export const deepSourcePageSizes = (
     label.startsWith(prefix) ? [Number(label.slice(prefix.length))] : [],
   );
   return starts.map((start, index) => (starts[index + 1] ?? count) - start);
-};
-
-export const expectDeepSourceWithinBounds = (
-  steps: readonly StepMeasurement[],
-): void => {
-  for (const { label, measurement } of steps) {
-    expect(measurement.executionMemory, `${label} memory`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.memory,
-    );
-    expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-      DIRECT_WALK_STEP_BOUNDS.steps,
-    );
-    expect(
-      measurement.completeSignedBytes,
-      `${label} bytes`,
-    ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-  }
 };
 
 /** The measured row with the highest memory. */
