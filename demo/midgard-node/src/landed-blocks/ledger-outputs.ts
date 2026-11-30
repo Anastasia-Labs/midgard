@@ -74,10 +74,13 @@ const outRefKeys = (outRefs: readonly OutRefHex[]) =>
 /**
  * The outputs of out-refs a read of `confirmed_ledger` missed, from one
  * snapshot of all three tables: the `confirmed_ledger` out-ref index again
- * (a fold may have moved the output there since), one GIN probe of
- * `node_landed_blocks.produced_outrefs` per out-ref, and the
- * `node_confirmed_ledger_spent` out-ref index. An out-ref two of them hold
- * has the same bytes in both.
+ * (a fold may have moved the output there since), the landed blocks the
+ * `node_landed_blocks.produced_outrefs` GIN index says produced any of them,
+ * and the `node_confirmed_ledger_spent` out-ref index. Each such block's
+ * outputs are unnested once and joined to the out-refs, so the cost grows
+ * with the out-refs asked for plus the outputs of those blocks, not with
+ * their product. An out-ref two of the tables hold has the same bytes in
+ * both.
  */
 const unconfirmedOutputs = (outRefs: readonly OutRefHex[]) =>
   Effect.gen(function* () {
@@ -88,11 +91,14 @@ const unconfirmedOutputs = (outRefs: readonly OutRefHex[]) =>
       FROM ${sql(ConfirmedLedger.tableName)}
       WHERE outref = ANY(${keys()}::bytea[])
       UNION ALL
-      SELECT
-        k.outref,
-        b.produced_outputs[array_position(b.produced_outrefs, k.outref)] AS output
+      SELECT u.outref, u.output
       FROM unnest(${keys()}::bytea[]) AS k(outref)
-      JOIN ${sql(tableName)} b ON b.produced_outrefs @> ARRAY[k.outref]
+      JOIN (
+        SELECT p.outref, p.output
+        FROM ${sql(tableName)} b,
+          unnest(b.produced_outrefs, b.produced_outputs) AS p(outref, output)
+        WHERE b.produced_outrefs && ${keys()}::bytea[]
+      ) u ON u.outref = k.outref
       UNION ALL
       SELECT outref, output
       FROM ${sql(spentTableName)}
