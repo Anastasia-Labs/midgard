@@ -186,18 +186,13 @@ export const replayTypeScriptReference = (
       depositCount: count("Deposit"),
     });
 
-    const transactionOps = block.transactionOps.map(decodeEntry);
-    const transactions = yield* MidgardMpf.createScratch(
-      `${block.label}-reference-${scratchBuild}-transactions`,
-    );
-    const transactionBatch = transactionOps.map((entry) => ({
-      type: "insert" as const,
-      ...entry,
-    }));
-    yield* transactions.applyBatch(transactionBatch);
-    const rawTxRoot = yield* transactions.rootHex();
-    const { root: txRoot } =
-      yield* buildTransactionsSourceRoot(transactionBatch);
+    const transactionBatch = block.transactionOps
+      .map(decodeEntry)
+      .map((entry) => ({
+        type: "insert" as const,
+        ...entry,
+      }));
+    const txRoot = yield* buildTransactionsSourceRoot(transactionBatch);
     const counted = (
       domain: SDK.RootDomain,
       entries: readonly { readonly key: string; readonly value: string }[],
@@ -261,11 +256,9 @@ export const replayTypeScriptReference = (
     }
 
     yield* ledger.close();
-    yield* transactions.close();
     return {
       roots: {
         utxoRoot,
-        rawTxRoot,
         txRoot,
         transitionTraceRoot: trace.transitionTraceRoot,
         eventToStepRoot: trace.eventToStepRoot,

@@ -146,7 +146,6 @@ export const replayArchitectureGOne = (
         );
         const roots: ReplayRoots = {
           utxoRoot: productionRoots.utxoRoot,
-          rawTxRoot: productionRoots.rawTxRoot,
           txRoot: productionRoots.txRoot,
           transitionTraceRoot: productionRoots.transitionTraceRoot,
           eventToStepRoot: productionRoots.eventToStepRoot,
@@ -264,7 +263,6 @@ export const assertSeededAdversarialCoverage = (
   const completeRoot = (value: string): boolean => /^[0-9a-f]{64}$/.test(value);
   const completeRoots = [
     block.expected.utxoRoot,
-    block.expected.rawTxRoot,
     block.expected.txRoot,
     block.expected.transitionTraceRoot,
     block.expected.eventToStepRoot,

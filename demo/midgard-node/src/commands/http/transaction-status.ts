@@ -1,12 +1,13 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
-import { SqlClient } from "@effect/sql/SqlClient";
 import { Effect } from "effect";
 
 import { publicTxCborByHash } from "../../database/http-read-lookups.js";
-import { readHttpTxStatusFacts } from "../../database/http-tx-status-facts.js";
-import { byteaArray } from "../../database/utils/statement-size.js";
+import {
+  type HttpTxStatusFacts,
+  readHttpTxStatusFactsBatch,
+} from "../../database/http-tx-status-facts.js";
 import {
   type AdmissionStatus,
   PendingPool,
@@ -17,10 +18,42 @@ import {
   publicTxStatusPresentation,
 } from "../listen-public-error-presentation.js";
 import { failWith500 } from "../listen-response.js";
-import { resolveTxStatus, resolveTxStatusBatch } from "../tx-status.js";
-import { readTxStatusMergeEvidence } from "../tx-status-merge-evidence.js";
+import { resolveTxStatus } from "../tx-status.js";
+import {
+  readTxStatusMergeEvidence,
+  type TxStatusMergeEvidence,
+} from "../tx-status-merge-evidence.js";
 import { parseFixedHexParam } from "./parameters.js";
 import { TX_ENDPOINT, TX_STATUS_ENDPOINT } from "./routes.js";
+
+const needsMergeEvidence = (facts: HttpTxStatusFacts): boolean =>
+  facts.in_immutable ||
+  facts.mempool_included_by_not_null ||
+  facts.processed_mempool_included_by_not_null ||
+  facts.in_foreign_inclusions;
+
+const resolveFromFacts = (
+  txIdHex: string,
+  facts: HttpTxStatusFacts,
+  admissionStatus: AdmissionStatus | null,
+  headerEvidence?: TxStatusMergeEvidence,
+) =>
+  resolveTxStatus({
+    txIdHex,
+    ...(headerEvidence === undefined ? {} : headerEvidence),
+    rejection:
+      facts.reject_code !== null && facts.created_at !== null
+        ? {
+            rejectCode: facts.reject_code,
+            rejectDetail: facts.reject_detail,
+            createdAtIso: facts.created_at.toISOString(),
+          }
+        : null,
+    admissionStatus,
+    inImmutable: facts.in_immutable,
+    inMempool: facts.in_mempool,
+    inProcessedMempool: facts.in_processed_mempool,
+  });
 
 /**
  * `GET /tx`: returns the CBOR for a known tx hash from mempool or immutable
@@ -73,28 +106,21 @@ export const getTxStatusHandler = Effect.gen(function* () {
   // database, so a tx judged in between reads as its stored verdict and an
   // acknowledged tx never reads as not_found.
   const pending = (yield* PendingPool).statusOf(txHashBytes);
-  const facts = yield* readHttpTxStatusFacts(
-    txHashBytes,
+  const [facts] = yield* readHttpTxStatusFactsBatch(
+    [txHashBytes],
     includePrivateHttpDiagnosticDetails(),
   );
-
-  const headerEvidence = yield* readTxStatusMergeEvidence([txHashBytes]);
-  const resolved = resolveTxStatus({
-    txIdHex: txHashParam as string,
-    ...headerEvidence.get(txHashBytes.toString("hex")),
-    rejection:
-      facts.reject_code !== null && facts.created_at !== null
-        ? {
-            rejectCode: facts.reject_code,
-            rejectDetail: facts.reject_detail,
-            createdAtIso: facts.created_at.toISOString(),
-          }
-        : null,
-    admissionStatus: pending?.status ?? null,
-    inImmutable: facts.in_immutable,
-    inMempool: facts.in_mempool,
-    inProcessedMempool: facts.in_processed_mempool,
-  });
+  const headerEvidence = needsMergeEvidence(facts!)
+    ? (yield* readTxStatusMergeEvidence([txHashBytes])).get(
+        txHashBytes.toString("hex"),
+      )
+    : undefined;
+  const resolved = resolveFromFacts(
+    txHashParam as string,
+    facts!,
+    pending?.status ?? null,
+    headerEvidence,
+  );
 
   if (resolved.status === "not_found") {
     return yield* HttpServerResponse.json(
@@ -117,17 +143,6 @@ export const getTxStatusHandler = Effect.gen(function* () {
     ),
   ),
 );
-
-export type TxStatusBatchRejectionRow = {
-  readonly tx_hash: string;
-  readonly reject_code: string;
-  readonly reject_detail: string | null;
-  readonly created_at: Date;
-};
-
-export type TxStatusBatchMembershipRow = {
-  readonly tx_hash: string;
-};
 
 export const postTxStatusBatchHandler = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -165,71 +180,37 @@ export const postTxStatusBatchHandler = Effect.gen(function* () {
     );
   }
   const txIds = txIdBytes as Buffer[];
-  const sql = yield* SqlClient;
   // Read before the database, as in `getTxStatusHandler`.
   const pool = yield* PendingPool;
+  const txIdByHex = new Map<string, Buffer>();
   const admissionStatusByTxId = new Map<string, AdmissionStatus>();
   for (const [index, txHash] of normalized.entries()) {
+    if (txIdByHex.has(txHash)) continue;
+    txIdByHex.set(txHash, txIds[index]!);
     const pending = pool.statusOf(txIds[index]!);
     if (pending !== undefined)
       admissionStatusByTxId.set(txHash, pending.status);
   }
-  const [
-    rejectionRows,
-    immutableRows,
-    mempoolRows,
-    processedMempoolRows,
-    headerEvidenceByTxId,
-  ] = yield* Effect.all(
-    [
-      sql<TxStatusBatchRejectionRow>`SELECT DISTINCT ON (tx_id)
-          encode(tx_id, 'hex') AS tx_hash,
-          reject_code,
-          CASE WHEN ${includePrivateHttpDiagnosticDetails()} THEN reject_detail END AS reject_detail,
-          created_at
-        FROM tx_rejections
-        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[])
-        ORDER BY tx_id, created_at DESC`,
-      sql<TxStatusBatchMembershipRow>`SELECT
-          encode(tx_id, 'hex') AS tx_hash
-        FROM immutable
-        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[])`,
-      sql<TxStatusBatchMembershipRow>`SELECT
-          encode(tx_id, 'hex') AS tx_hash
-        FROM mempool
-        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[]) AND included_by IS NULL`,
-      sql<TxStatusBatchMembershipRow>`SELECT
-          encode(tx_id, 'hex') AS tx_hash
-        FROM processed_mempool
-        WHERE ${sql("tx_id")} = ANY(${byteaArray(sql, txIds)}::bytea[]) AND included_by IS NULL`,
-      readTxStatusMergeEvidence(txIds),
-    ],
-    { concurrency: 2 },
+  const factsRows = yield* readHttpTxStatusFactsBatch(
+    [...txIdByHex.values()],
+    includePrivateHttpDiagnosticDetails(),
   );
-  const rejectionsByTxId = new Map(
-    rejectionRows.map((row) => [
-      row.tx_hash,
-      {
-        rejectCode: row.reject_code,
-        rejectDetail: row.reject_detail,
-        createdAtIso: row.created_at.toISOString(),
-      },
-    ]),
+  const evidenceIds = factsRows
+    .filter(needsMergeEvidence)
+    .map((row) => txIdByHex.get(row.tx_hash)!);
+  const headerEvidenceByTxId =
+    evidenceIds.length > 0
+      ? yield* readTxStatusMergeEvidence(evidenceIds)
+      : undefined;
+  const factsByTxId = new Map(factsRows.map((row) => [row.tx_hash, row]));
+  const results = normalized.map((txHash) =>
+    resolveFromFacts(
+      txHash,
+      factsByTxId.get(txHash)!,
+      admissionStatusByTxId.get(txHash) ?? null,
+      headerEvidenceByTxId?.get(txHash),
+    ),
   );
-  const immutableTxIds = new Set(immutableRows.map((row) => row.tx_hash));
-  const mempoolTxIds = new Set(mempoolRows.map((row) => row.tx_hash));
-  const processedMempoolTxIds = new Set(
-    processedMempoolRows.map((row) => row.tx_hash),
-  );
-  const results = resolveTxStatusBatch({
-    txIdsHex: normalized,
-    rejectionsByTxId,
-    admissionStatusByTxId,
-    immutableTxIds,
-    mempoolTxIds,
-    processedMempoolTxIds,
-    headerEvidenceByTxId,
-  });
   return yield* HttpServerResponse.json({
     results: results.map((status) => publicTxStatusPresentation(status)),
   });

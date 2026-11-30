@@ -23,6 +23,9 @@
  * and warned about once. With nothing pending a wake reads only the pending
  * tables and sends nothing.
  */
+import { promisify } from "node:util";
+import { zstdCompress } from "node:zlib";
+
 import {
   Cause,
   Duration,
@@ -60,6 +63,8 @@ import { MidgardContracts } from "../services/midgard-contracts.make-midgard-con
  * (`listen-public-http`).
  */
 const PEER_REQUEST_TIMEOUT_MS = 10_000;
+const PEER_ZSTD_MIN_BYTES = 1_024;
+const zstdCompressAsync = promisify(zstdCompress);
 
 const forwardFailures = Metric.counter("l2_peer_forward_failures_total", {
   description: "Failed requests sharing pending L2 transactions with a peer",
@@ -137,11 +142,21 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
   const post = (lane: PeerLane, path: string, items: readonly Buffer[]) =>
     Effect.tryPromise({
       try: async (signal) => {
-        const body = encodePeerList(items);
+        const rawBody = encodePeerList(items);
+        let body: Buffer = rawBody;
+        let encodingHeader: Record<string, string> | undefined;
+        if (rawBody.length >= PEER_ZSTD_MIN_BYTES) {
+          const compressed = await zstdCompressAsync(rawBody);
+          if (compressed.length < rawBody.length) {
+            body = compressed;
+            encodingHeader = { "content-encoding": "zstd" };
+          }
+        }
         const response = await fetch(`${lane.url}${path}`, {
           method: "POST",
           headers: {
             "content-type": PEER_MEDIA_TYPE,
+            ...encodingHeader,
             ...peerAuthHeaders(signer, path, deployment, body),
           },
           body,

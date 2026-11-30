@@ -126,6 +126,7 @@ export const runCommitBlockHeaderWorkerProgram = (
             context?: NativeMpfBuildContext;
             preserve: boolean;
           } = { preserve: false };
+
           const program = databaseOperationsProgram(
             workerInput,
             notifyParent,

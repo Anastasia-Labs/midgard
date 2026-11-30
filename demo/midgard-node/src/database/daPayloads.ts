@@ -277,6 +277,27 @@ export const retrieveByHeaderHash = (
     sqlErrorToDatabaseError(tableName, "Failed to retrieve DA payload"),
   );
 
+export const retrievePayloadSha256ByHeaderHash = (
+  headerHash: Buffer,
+): Effect.Effect<Option.Option<Buffer>, DatabaseError, Database> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ readonly payload_sha256: Uint8Array }>`
+      SELECT ${sql(Columns.PAYLOAD_SHA256)} FROM ${sql(tableName)}
+      WHERE ${sql(Columns.HEADER_HASH)} = ${headerHash}
+      LIMIT 1`;
+    if (rows.length === 0) return Option.none();
+    const raw = rows[0]!.payload_sha256;
+    return Option.some(
+      Buffer.isBuffer(raw)
+        ? raw
+        : Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength),
+    );
+  }).pipe(
+    Effect.withLogSpan(`retrievePayloadSha256ByHeaderHash ${tableName}`),
+    sqlErrorToDatabaseError(tableName, "Failed to retrieve DA payload sha256"),
+  );
+
 /**
  * Deletes one retained payload whose stored bytes no longer verify, so it
  * can be fetched again. Takes the material-store lock first, as retention

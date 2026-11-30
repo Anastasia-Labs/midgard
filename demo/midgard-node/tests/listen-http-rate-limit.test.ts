@@ -48,7 +48,7 @@ describe("HTTP request rate limits", () => {
 
   it("does not refuse one client because another floods", async () => {
     const node = await serve(proxied);
-    const flood = await node.statuses(60, "/tx", { client: "198.51.100.1" });
+    const flood = await node.statuses(80, "/tx", { client: "198.51.100.1" });
     expect(flood.filter((status) => status === 429).length).toBeGreaterThan(0);
     expect(await node.statuses(5, "/tx", { client: "198.51.100.2" })).toEqual([
       200, 200, 200, 200, 200,
@@ -74,7 +74,7 @@ describe("HTTP request rate limits", () => {
     expect(refused.body.error_code).toBe("E_HTTP_RATE_LIMITED");
   });
 
-  it("gives each class its default per-client burst: 100 submissions, 30 reads, 4 batch reads and 2 evaluations", async () => {
+  it("gives each class its default per-client burst: 200 submissions, 60 reads, 20 batch reads and 16 evaluations", async () => {
     const node = await serve(proxied);
     const accepted = async (
       count: number,
@@ -85,13 +85,13 @@ describe("HTTP request rate limits", () => {
       (await node.statuses(count, path, { method, client })).filter(
         (status) => status === 200,
       ).length;
-    expect(await accepted(120, "/submit", "POST", "198.51.100.3")).toBe(100);
-    expect(await accepted(40, "/tx-status", "GET", "198.51.100.1")).toBe(30);
-    expect(await accepted(40, "/tx-status", "POST", "198.51.100.2")).toBe(4);
-    expect(await accepted(40, "/tx/evaluate", "POST", "198.51.100.4")).toBe(2);
-    // Submissions refill at 20 a second.
+    expect(await accepted(220, "/submit", "POST", "198.51.100.3")).toBe(200);
+    expect(await accepted(80, "/tx-status", "GET", "198.51.100.1")).toBe(60);
+    expect(await accepted(40, "/tx-status", "POST", "198.51.100.2")).toBe(20);
+    expect(await accepted(40, "/tx/evaluate", "POST", "198.51.100.4")).toBe(16);
+    // Submissions refill at 50 a second.
     node.advance(1_000);
-    expect(await accepted(30, "/submit", "POST", "198.51.100.3")).toBe(20);
+    expect(await accepted(60, "/submit", "POST", "198.51.100.3")).toBe(50);
   });
 
   it("ignores client-supplied forwarding headers without a trusted proxy", async () => {
@@ -163,9 +163,9 @@ describe("HTTP request rate limits", () => {
 
   it("answers health, readiness and admin routes while public classes are flooded", async () => {
     const node = await serve(proxied);
-    for (let index = 0; index < 400; index += 1)
+    for (let index = 0; index < 450; index += 1)
       await node.call("/tx", { client: `198.51.100.${index % 250}` });
-    for (let index = 0; index < 100; index += 1)
+    for (let index = 0; index < 200; index += 1)
       await node.call("/submit", { method: "POST", client: "192.0.2.1" });
     expect((await node.call("/tx", { client: "192.0.2.1" })).status).toBe(429);
     expect(

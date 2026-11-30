@@ -1,3 +1,4 @@
+import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
 import { SqlClient } from "@effect/sql/SqlClient";
@@ -22,7 +23,6 @@ import {
   pendingPoolBytesGauge,
   type PendingTx,
 } from "../services/pending-pool.js";
-import { ValidationPool } from "../services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
 import {
   decideAdmissionBatch,
@@ -43,7 +43,6 @@ import {
   validationRejectionInsertDurationTimer,
   validationWorkerUtilizationGauge,
 } from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
-import { pooledCekVerdictEvaluator } from "./tx-queue-processor.pooled-cek-verdict.js";
 import {
   sampleValidationQueueWaits,
   selectValidationBatchSize,
@@ -71,13 +70,11 @@ export const txQueueProcessorAction: Effect.Effect<
   | Globals
   | Lucid
   | WriteBehind
-  | ValidationPool
   | MempoolLedgerCache
   | PendingPool
 > = Effect.gen(function* () {
   const globals = yield* Globals;
   const { api: lucid } = yield* Lucid;
-  const validationPool = yield* ValidationPool;
   const ledgerCache = yield* MempoolLedgerCache;
   const pool = yield* PendingPool;
   yield* Ref.set(globals.HEARTBEAT_TX_QUEUE_PROCESSOR, Date.now());
@@ -214,7 +211,7 @@ export const txQueueProcessorAction: Effect.Effect<
                 l1SlotConfig,
                 bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
                 enforceScriptBudget: true,
-                evaluateCekVerdict: pooledCekVerdictEvaluator(validationPool),
+                evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
               },
             });
             yield* validationPhaseBLatencyGauge(

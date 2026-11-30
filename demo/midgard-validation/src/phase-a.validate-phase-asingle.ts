@@ -414,6 +414,7 @@ export const validatePhaseASingleDecoded = (
     readonly submittedTx: MidgardSubmittedTx;
   },
   config: PhaseAConfig,
+  options?: { readonly skipConsensusCheck?: boolean },
 ): PhaseAValidatedTx | RejectedTx => {
   if (queuedTx.sourceKind === "forced")
     throw new Error("validatePhaseASingleDecoded takes normal transactions");
@@ -431,7 +432,9 @@ export const validatePhaseASingleDecoded = (
     heldScriptFault: null,
     heldOutputFault: undefined,
     consensusViolation: () =>
-      validateMidgardConsensusTx(nativeTx, queuedTx.txCbor.length),
+      options?.skipConsensusCheck === true
+        ? null
+        : validateMidgardConsensusTx(nativeTx, queuedTx.txCbor.length),
   });
 };
 

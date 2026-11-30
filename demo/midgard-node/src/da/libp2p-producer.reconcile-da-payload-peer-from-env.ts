@@ -1,61 +1,51 @@
-import { encodeDaStreamFrame } from "@al-ft/midgard-core/da-stream-codec";
-import {
-  daDeploymentFingerprintFromHex,
-  DaRequestResponseProtocol,
-  daRequestResponseProtocolId,
-  decodeDaMetadataByHeaderResponseCbor,
-  encodeDaPayloadSubmitRequestCbor,
-} from "@al-ft/midgard-core/da-transport";
+import { decodeDaMetadataByHeaderResponseCbor } from "@al-ft/midgard-core/da-transport";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import {
-  DaPayloadAnnouncementsDB,
-  DaPayloadPublicationsDB,
-  DaPayloadsDB,
-} from "../database/index.js";
+import { DaPayloadPublicationsDB, DaPayloadsDB } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { NodeConfig } from "../services/config.js";
 import type { Database } from "../services/database.js";
-import {
-  publishDaPayloadAnnouncement,
-  verifyPayloadHash,
-} from "./libp2p-producer.create-da-libp2p-producer-transport.js";
 import { assertProducerIdentityInManifest } from "./libp2p-producer.create-da-libp2p-retained-payload-request-handlers.js";
 import {
   type DaLibp2pPreflightFailure,
   type DaLibp2pPreflightListenCheck,
   type DaLibp2pPreflightMode,
   type DaLibp2pPreflightPeerResult,
-  type DaProducerAnnouncementResult,
   type DaProducerCommitteePeer,
   type DaProducerPeerResult,
   type DaProducerProbeTransport,
   type DaProducerPublicationManifest,
+  type DaProducerTransport,
 } from "./libp2p-producer.parse-committee-peers.js";
-import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
-import { submitPayloadToPeer } from "./libp2p-producer.publish-da-payload-insert.js";
+import {
+  type PreparedPayloadSubmitFrame,
+  preparePayloadSubmitFrame,
+  submitPayloadToPeer,
+} from "./libp2p-producer.publish-da-payload-insert.js";
 
-export const reconcileDaPayloadPeerFromEnv = (
-  insert: DaPayloadsDB.InsertInput,
-  peerId: string,
-  lease?: { readonly owner: string; readonly token: string },
-): Effect.Effect<
-  DaProducerPeerResult | null,
-  DatabaseError,
-  Database | NodeConfig
-> =>
+export const reconcileDaPayloadPeer = ({
+  insert,
+  peerId,
+  manifest,
+  prepared,
+  transport,
+  lease,
+}: {
+  readonly insert: DaPayloadsDB.InsertInput;
+  readonly peerId: string;
+  readonly manifest: DaProducerPublicationManifest;
+  readonly prepared?: PreparedPayloadSubmitFrame;
+  readonly transport?: DaProducerTransport;
+  readonly lease?: { readonly owner: string; readonly token: string };
+}): Effect.Effect<DaProducerPeerResult, DatabaseError, Database | NodeConfig> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const config = yield* NodeConfig;
     return yield* Effect.tryPromise({
       try: async () => {
-        const manifest = await loadDaProducerPublicationManifestFromEnv();
-        if (manifest === null) {
-          return null;
-        }
         const peer = manifest.committeePeers.find(
           (candidate) => candidate.peerId === peerId,
         );
@@ -64,37 +54,19 @@ export const reconcileDaPayloadPeerFromEnv = (
             `DA reconciliation peer ${peerId} is not in the current committee manifest`,
           );
         }
-        const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
-        const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-        const payloadHash = verifyPayloadHash(insert);
-        const protocolId = daRequestResponseProtocolId(
-          manifest.deploymentFingerprint,
-          DaRequestResponseProtocol.payloadSubmit,
-        );
-        const request = encodeDaPayloadSubmitRequestCbor({
-          deploymentFingerprint: daDeploymentFingerprintFromHex(
-            manifest.deploymentFingerprint,
-          ),
-          headerHash,
-          payloadHash,
-          payloadSchemaVersion: insert[DaPayloadsDB.Columns.VERSION],
-          mode: "inline",
-          payloadBytes,
-          chunkManifest: null,
-        });
-        const transport = await getPublicationTransport(manifest);
+        const frame = prepared ?? preparePayloadSubmitFrame(insert, manifest);
+        const resolvedTransport =
+          transport ?? (await getPublicationTransport(manifest));
         const result = await submitPayloadToPeer({
           peer,
-          headerHash,
-          protocolId,
-          request,
-          requestFrame: encodeDaStreamFrame(request, {
-            maxFrameBytes: manifest.maxPayloadBytes,
-          }),
+          headerHash: frame.headerHash,
+          protocolId: frame.protocolId,
+          request: frame.request,
+          requestFrame: frame.requestFrame,
           timeoutMs: manifest.requestTimeoutMs,
           maxChunkBytes: manifest.maxChunkBytes,
-          payloadHash,
-          transport,
+          payloadHash: frame.payloadHash,
+          transport: resolvedTransport,
         });
         const status: Exclude<
           DaPayloadPublicationsDB.PublicationStatus,
@@ -102,7 +74,7 @@ export const reconcileDaPayloadPeerFromEnv = (
         > = result.status === "deferred" ? "rejected" : result.status;
         const recorded = await Effect.runPromise(
           DaPayloadPublicationsDB.recordAttempt({
-            headerHash,
+            headerHash: frame.headerHash,
             peer,
             status,
             error: result.error,
@@ -113,7 +85,7 @@ export const reconcileDaPayloadPeerFromEnv = (
         );
         if (!recorded) {
           throw new Error(
-            `DA publication claim fence was lost for header=${headerHash.toString("hex")},peer=${peer.peerId}`,
+            `DA publication claim fence was lost for header=${frame.headerHash.toString("hex")},peer=${peer.peerId}`,
           );
         }
         return result;
@@ -125,29 +97,6 @@ export const reconcileDaPayloadPeerFromEnv = (
           cause,
         }),
     });
-  });
-
-export const publishDaPayloadAnnouncementFromEnv = (
-  insert: DaPayloadsDB.InsertInput,
-): Effect.Effect<DaProducerAnnouncementResult | null, DatabaseError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const manifest = await loadDaProducerPublicationManifestFromEnv();
-      if (manifest === null) {
-        return null;
-      }
-      return publishDaPayloadAnnouncement({
-        insert,
-        manifest,
-        transport: await getPublicationTransport(manifest),
-      });
-    },
-    catch: (cause) =>
-      new DatabaseError({
-        table: DaPayloadAnnouncementsDB.tableName,
-        message: "Failed to reconcile DA payload announcement",
-        cause,
-      }),
   });
 
 export const preflightIdentityFailure = (

@@ -1,4 +1,10 @@
 import {
+  type DaStreamChunk,
+  decodeDaStreamFrames,
+  encodeDaStreamFrame,
+  readSingleDaStreamFrame,
+} from "@al-ft/midgard-core/da-stream-codec";
+import {
   DA_PUBLIC_RETAINED_DA_PROTOCOLS,
   DA_TRANSPORT_LIMITS,
   daRequestResponseProtocolId,
@@ -17,14 +23,7 @@ import type {
   WatcherPublicDaRequest,
 } from "./public-da-client.js";
 
-type PublicDaStreamChunk =
-  | Uint8Array
-  | {
-      readonly byteLength: number;
-      subarray(start?: number, end?: number): Uint8Array;
-    };
-
-type PublicDaStream = AsyncIterable<PublicDaStreamChunk> & {
+type PublicDaStream = AsyncIterable<DaStreamChunk> & {
   readonly writeStatus?: string;
   send(data: Uint8Array): boolean;
   onDrain?(): Promise<void>;
@@ -177,7 +176,9 @@ export class WatcherPublicDaLibp2pTransport
         phase = "close";
         await stream.close();
         phase = "read";
-        return await readSingleFrame(stream, this.maxFrameBytes);
+        return await readSingleDaStreamFrame(stream, {
+          maxFrameBytes: this.maxFrameBytes,
+        });
       } catch (cause) {
         const writeStatus = stream?.writeStatus;
         stream?.abort(
@@ -242,60 +243,12 @@ export const createWatcherPublicDaLibp2pTransport = async (
 export const encodeWatcherPublicDaFrame = (
   payload: Uint8Array,
   maxFrameBytes = DA_TRANSPORT_LIMITS.maxPayloadBytes,
-): Buffer => {
-  if (!Number.isSafeInteger(payload.length) || payload.length <= 0) {
-    throw new Error("public DA frame must not be empty");
-  }
-  if (payload.length > maxFrameBytes || payload.length > 0xffff_ffff) {
-    throw new Error("public DA frame exceeds configured bound");
-  }
-  const frame = Buffer.allocUnsafe(4 + payload.length);
-  frame.writeUInt32BE(payload.length, 0);
-  Buffer.from(payload).copy(frame, 4);
-  return frame;
-};
+): Buffer => encodeDaStreamFrame(payload, { maxFrameBytes });
 
-export const readWatcherPublicDaFrames = async function* (
-  chunks: AsyncIterable<PublicDaStreamChunk>,
+export const readWatcherPublicDaFrames = (
+  chunks: AsyncIterable<DaStreamChunk>,
   maxFrameBytes = DA_TRANSPORT_LIMITS.maxPayloadBytes,
-): AsyncGenerator<Buffer> {
-  let buffer = Buffer.alloc(0);
-  for await (const chunk of chunks) {
-    buffer = Buffer.concat([
-      buffer,
-      Buffer.from(chunk.subarray(0, chunk.byteLength)),
-    ]);
-    while (buffer.length >= 4) {
-      const length = buffer.readUInt32BE(0);
-      if (length === 0 || length > maxFrameBytes) {
-        throw new Error("public DA frame exceeds configured bound or is empty");
-      }
-      if (buffer.length < 4 + length) break;
-      yield buffer.subarray(4, 4 + length);
-      buffer = buffer.subarray(4 + length);
-    }
-  }
-  if (buffer.length !== 0) {
-    throw new Error("incomplete public DA frame");
-  }
-};
-
-const readSingleFrame = async (
-  stream: AsyncIterable<PublicDaStreamChunk>,
-  maxFrameBytes: number,
-): Promise<Buffer> => {
-  let frame: Buffer | undefined;
-  for await (const candidate of readWatcherPublicDaFrames(
-    stream,
-    maxFrameBytes,
-  )) {
-    if (frame !== undefined)
-      throw new Error("expected exactly one public DA frame");
-    frame = candidate;
-  }
-  if (frame === undefined) throw new Error("missing public DA response frame");
-  return frame;
-};
+): AsyncGenerator<Buffer> => decodeDaStreamFrames(chunks, { maxFrameBytes });
 
 const parseExpectedPeer = (
   request: WatcherPublicDaRequest,

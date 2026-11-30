@@ -9,10 +9,7 @@ import {
   MpfEngineStateDB,
   ProcessedMempoolDB,
 } from "../database/index.js";
-import {
-  Columns as TxColumns,
-  type EntryWithTimeStamp,
-} from "../database/utils/tx.js";
+import { Columns as TxColumns } from "../database/utils/tx.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
 import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
 import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
@@ -155,26 +152,21 @@ export const buildOnVerifiedCommitBaseProgram = (
     yield* Effect.logInfo(
       `pipeline_trace phase=commit_worker_started at_ms=${workerStartedAtMs.toString()}`,
     );
-    const retrievedMempoolTxs: EntryWithTimeStamp[] = [];
-    let mempoolCursor: MempoolDB.MempoolCursor | undefined;
-    while (retrievedMempoolTxs.length < nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE) {
-      const page = yield* MempoolDB.retrievePage({
-        after: mempoolCursor,
-        limit: nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
-        upTo: new Date(workerStartedAtMs),
-      });
-      retrievedMempoolTxs.push(...page.entries);
-      if (page.nextCursor === null) break;
-      mempoolCursor = page.nextCursor;
-    }
-    if (retrievedMempoolTxs.length > nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE) {
-      retrievedMempoolTxs.length = nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE;
-    }
+    const processedPendingTxs = yield* ProcessedMempoolDB.retrieve;
+    const mempoolPageLimit = Math.min(
+      nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
+      nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+    );
+    const mempoolTxs =
+      processedPendingTxs.length > 0 || mempoolPageLimit <= 0
+        ? []
+        : (yield* MempoolDB.retrievePage({
+            limit: mempoolPageLimit,
+            upTo: new Date(workerStartedAtMs),
+          })).entries.slice(0, mempoolPageLimit);
     const currentBlockStartTime = new Date(
       workerInput.data.currentBlockStartTimeMs,
     );
-    const mempoolTxs = retrievedMempoolTxs;
-    const processedPendingTxs = yield* ProcessedMempoolDB.retrieve;
     const rawCandidateSelection = selectCommitTxCandidates({
       mempoolTxs,
       processedMempoolTxs: processedPendingTxs,
@@ -469,23 +461,13 @@ export const buildOnVerifiedCommitBaseProgram = (
     // construction provider-free.
     const proofValidationSlotConfig =
       workerInput.data.forcedValidationSlotConfig;
-    const daFramePlan = planCommitBatchBudgets({
-      candidateSelection,
-      limits: commitBatchBudgetLimits,
-    });
-    if (daFramePlan.prunedTxCount !== 0)
-      yield* Effect.logInfo(
-        `🔹 Commit batch planner trimmed the selection to the DA frame tx_count=${daFramePlan.plan.selectedTxCount.toString()}, estimated_da_payload_bytes=${daFramePlan.plan.estimatedDaPayloadBytes.toString()}, pruned_tx_count=${daFramePlan.prunedTxCount.toString()}.`,
-      );
     // Read before planning: planning sizes every candidate by its transaction
     // root value, which stored material carries.
-    const txDeltas = yield* readCommitTxDeltas(
-      daFramePlan.candidateSelection.candidateTxs,
-      deploymentIdentity.consensusProfile,
-    );
+    const txDeltas = yield* readCommitTxDeltas(candidateSelection.candidateTxs);
     const additivePlan = yield* planAdditiveCommitDa({
       window: eventPlan.window,
-      candidates: daFramePlan.candidateSelection.candidateTxs,
+      candidates: candidateSelection.candidateTxs,
+      material: txDeltas.material,
       profile: deploymentIdentity.consensusProfile,
       maxInnerBytes: daFrameInnerLimit,
     });
@@ -523,11 +505,8 @@ export const buildOnVerifiedCommitBaseProgram = (
     });
     fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
     candidateSelection = buildCommitTxCandidateSelection(
-      daFramePlan.candidateSelection.candidateTxs.slice(
-        0,
-        additivePlan.candidateCount,
-      ),
-      daFramePlan.candidateSelection.sourceTable,
+      candidateSelection.candidateTxs.slice(0, additivePlan.candidateCount),
+      candidateSelection.sourceTable,
     );
     // Exactly one native build. No failed frame can restart a descending replay
     // against this fixed commit clock; an underestimate is a visible bound defect.
@@ -578,6 +557,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         Effect.void,
       commitEvictions,
       nativeMpf: nativeMpfContext,
+      precomputedTransactionRootValues: additivePlan.transactionRootValues,
     });
     yield* verifyAdditiveCommitDaFrame({
       processed,
@@ -599,7 +579,6 @@ export const buildOnVerifiedCommitBaseProgram = (
 
     const {
       utxoRoot,
-      rawTxRoot,
       txRoot,
       transitionTraceRoot,
       eventToStepRoot,
@@ -702,7 +681,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         ).getTime(),
         roots: {
           utxos: utxoRoot,
-          rawTransactions: rawTxRoot,
           transactions: txRoot,
           transitionTrace: transitionTraceRoot,
           eventToStep: eventToStepRoot,
@@ -811,6 +789,7 @@ export const buildOnVerifiedCommitBaseProgram = (
           ledgerDelta,
           selectedBaseUtxosRoot: commitBase.root,
           processedMempoolTxs,
+          transactionRootValues: processed.transactionRootValues,
           mempoolTxHashes,
           mempoolTxSourceTable,
           workerInput,

@@ -1,7 +1,7 @@
 import { type MidgardValidationPhaseName } from "@al-ft/midgard-core";
 import {
-  computeScriptIntegrityHashForLanguages,
   decodeMidgardAddressBytes,
+  EMPTY_NULL_ROOT,
 } from "@al-ft/midgard-core/codec";
 
 import { validateCarriedPlutusOutputScripts } from "../carried-plutus-script-decoding.js";
@@ -88,14 +88,10 @@ const validatePlainCandidateAgainstState = (
   // The plain route has no script executions, but its body still commits the
   // canonical empty language view. Keep the same ScriptIntegrity rejection
   // as the full executor and the validation machine before value checks.
-  const expectedIntegrityHash = computeScriptIntegrityHashForLanguages(
-    candidate.derived.redeemerWitnessHash,
-    [],
-  );
-  if (!ledgerTx.scriptIntegrityHash.equals(expectedIntegrityHash)) {
+  if (!ledgerTx.scriptIntegrityHash.equals(EMPTY_NULL_ROOT)) {
     return fail(
       RejectCodes.InvalidFieldType,
-      `script_integrity_hash mismatch: expected ${expectedIntegrityHash.toString("hex")} actual ${ledgerTx.scriptIntegrityHash.toString("hex")} required_languages=`,
+      `script_integrity_hash mismatch: expected ${EMPTY_NULL_ROOT.toString("hex")} actual ${ledgerTx.scriptIntegrityHash.toString("hex")} required_languages=`,
       "scriptIntegrity",
       { arm: "ScriptIntegrityHashMismatch" },
     );

@@ -498,10 +498,8 @@ export const initializeNodeRuntime = async () => {
 
 export const cleanupRuntimePaths = async ({
   ledgerMpfPath,
-  transactionsMpfPath,
 }: {
   readonly ledgerMpfPath: string;
-  readonly transactionsMpfPath: string;
 }) => {
   const owner = unownedNativeOwners.get(ledgerMpfPath);
   if (owner !== undefined) {
@@ -509,17 +507,10 @@ export const cleanupRuntimePaths = async ({
     await owner.close();
   }
   await Effect.runPromise(
-    Effect.all(
-      [
-        deleteMpfStore(ledgerMpfPath, "ledger").pipe(
-          Effect.catchAll(() => Effect.void),
-        ),
-        deleteMpfStore(transactionsMpfPath, "transactions").pipe(
-          Effect.catchAll(() => Effect.void),
-        ),
-      ],
-      { concurrency: "unbounded" },
-    ).pipe(Effect.asVoid),
+    deleteMpfStore(ledgerMpfPath, "ledger").pipe(
+      Effect.catchAll(() => Effect.void),
+      Effect.asVoid,
+    ),
   );
 };
 
@@ -1212,7 +1203,6 @@ export const commitLandAndMerge = async ({
 
 export let activeRuntimePaths: {
   readonly ledgerMpfPath: string;
-  readonly transactionsMpfPath: string;
 } | null = null;
 
 export let activeDaManifestDirectory: string | null = null;

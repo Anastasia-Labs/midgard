@@ -23,6 +23,7 @@ import { DatabaseError } from "../../database/utils/common.js";
 import type { CommitSubmitRefusalCode } from "../../fibers/block-commitment.worker-readiness.js";
 import type { Database } from "../../services/index.js";
 import { IntentJournalRefused } from "../../services/intent-journal.refusals.js";
+import { Lucid } from "../../services/lucid.js";
 import {
   TxSignError,
   TxSubmitError,
@@ -32,6 +33,7 @@ import type {
   CommitSubmitRefusal,
   WorkerOutput,
 } from "../utils/commit-block-header.js";
+import { invalidateStateQueueWitnessCache } from "../utils/scheduler-refresh.fetch-real-state-queue-witness-context.js";
 import { isStaleCommitBaseError } from "./submission.commit-event-sources.js";
 
 type CommitSubmitFailure =
@@ -107,6 +109,10 @@ export const commitSubmitFailureOutput = ({
   ) => Effect.Effect<WorkerOutput, never, Database>;
 }): Effect.Effect<WorkerOutput, DatabaseError, Database> =>
   Effect.gen(function* () {
+    const lucidOpt = yield* Effect.serviceOption(Lucid);
+    if (Option.isSome(lucidOpt)) {
+      invalidateStateQueueWitnessCache(lucidOpt.value.api);
+    }
     const record =
       yield* PendingBlockFinalizationsDB.retrieveByHeaderHash(headerHash);
     const failure = classifyCommitSubmitFailure(

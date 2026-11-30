@@ -132,6 +132,8 @@ const statelessRefusal = (
         minFeeB: rules.minFeeB,
         concurrency: 1,
       },
+      // `checkSubmittedTransaction` ran it on this decode just before.
+      { skipConsensusCheck: true },
     );
   } catch (cause) {
     if (!(cause instanceof LedgerSignatureVerifierUnavailableError))

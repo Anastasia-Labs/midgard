@@ -283,8 +283,8 @@ export const buildTransitionTraceResult = ({
 
     return {
       finalUtxosRoot: runningUtxosRoot,
-      transitionTraceRoot: transitionTraceRoot.root,
-      eventToStepRoot: eventToStepRoot.root,
+      transitionTraceRoot,
+      eventToStepRoot,
       transitionTraceMembers,
       eventToStepMembers,
       withdrawalCount,

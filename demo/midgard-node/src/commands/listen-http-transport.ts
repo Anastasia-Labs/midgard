@@ -23,13 +23,7 @@ export type HttpListenerTransport = {
   readonly listenOptions: (port: number) => ListenOptions;
 };
 
-const createHardenedHttpServer = (): Server => {
-  const server = createHttpServer({
-    requestTimeout: 30_000,
-    headersTimeout: 10_000,
-    maxHeaderSize: 8_192,
-  });
-  server.maxConnections = 512;
+const applyKeepAliveDefaults = (server: Server): Server => {
   // The ingress keeps its connections open and ends them itself: its
   // upstream keepalive_timeout (60 s) is shorter than this, and it caps
   // requests per connection, so the node never closes one under it.
@@ -38,10 +32,23 @@ const createHardenedHttpServer = (): Server => {
   return server;
 };
 
+const createHardenedHttpServer = (): Server => {
+  const server = createHttpServer({
+    requestTimeout: 30_000,
+    headersTimeout: 10_000,
+    maxHeaderSize: 8_192,
+  });
+  server.maxConnections = 512;
+  return applyKeepAliveDefaults(server);
+};
+
+const createPlainHttpServer = (): Server =>
+  applyKeepAliveDefaults(createHttpServer());
+
 /** Plain HTTP on TCP, bound to `host` (defaults to every interface, `0.0.0.0`). */
 export const tcpTransport = (host = "0.0.0.0"): HttpListenerTransport => ({
   createServer:
-    host === "127.0.0.1" ? createHardenedHttpServer : createHttpServer,
+    host === "127.0.0.1" ? createHardenedHttpServer : createPlainHttpServer,
   listenOptions: (port) => ({ port, host }),
 });
 

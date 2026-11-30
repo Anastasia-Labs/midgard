@@ -72,6 +72,7 @@ export class SubmitterReconciler {
       authority: this.deps.availabilityCommitmentAuthority,
       headerHash: header.headerHash,
       payloadCborHex: payload.payloadCborHex,
+      payloadSha256: payload.payloadSha256,
     });
     const witnessHexes = await this.validWitnessHexes(
       header.headerHash,

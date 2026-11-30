@@ -27,6 +27,7 @@ import {
   publicCorsPreflightHeaders,
 } from "./http/routes.js";
 import { SUBMIT_HTTP_BODY_MAX_BYTES } from "./http/submission-capacity.js";
+import { compressHttpJsonResponse } from "./listen-http-compression.js";
 import { createHttpRateLimiter } from "./listen-http-rate-limit.js";
 export { HTTP_RESPONSE_MAX_BYTES } from "../services/http-resource-limits.js";
 
@@ -479,6 +480,7 @@ export const withHttpIngress = <E, R>(
               { status: 413, headers: { connection: "close" } },
             ),
       ),
+      Effect.flatMap((response) => compressHttpJsonResponse(request, response)),
       Effect.map((response) => {
         const framed =
           request.method === "POST" &&

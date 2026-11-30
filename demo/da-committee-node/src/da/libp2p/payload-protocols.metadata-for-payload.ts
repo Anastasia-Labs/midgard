@@ -1,5 +1,6 @@
 import {
   DaPayloadEnvelopeError,
+  decodeDaPayloadEnvelope,
   unwrapDaPayload,
 } from "@al-ft/midgard-core/da-payload-envelope";
 import {
@@ -11,8 +12,10 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/da";
 
 import type { DaPayloadRecord } from "../../domain.js";
+import { hasPayloadBytes } from "../../store.js";
 import { hexToBytes, normalizeHex } from "../../utils/hex.js";
 import {
+  type DaLibp2pPublicRetainedDaPayloadStore,
   localPayloadStatus,
   metadataAbsentResponse,
   rootSummaryHash,
@@ -37,9 +40,22 @@ export const metadataForPayload = async (
     return unservable;
   }
   try {
-    await unwrapDaPayload(payloadBytes, {
-      maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-    });
+    if (record.validationStatus === "verified") {
+      if (
+        payloadBytes.length === 0 ||
+        payloadBytes.length > DA_TRANSPORT_LIMITS.maxPayloadBytes
+      ) {
+        return unservable;
+      }
+      const envelope = decodeDaPayloadEnvelope(payloadBytes);
+      if (envelope.innerBytes > DA_TRANSPORT_LIMITS.maxPayloadBytes) {
+        return unservable;
+      }
+    } else {
+      await unwrapDaPayload(payloadBytes, {
+        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+      });
+    }
   } catch (cause) {
     if (cause instanceof DaPayloadEnvelopeError) {
       return unservable;
@@ -81,6 +97,7 @@ export const metadataForPayload = async (
 export const chunkManifestFor = (
   payloadBytes: Buffer,
   chunkSize: number,
+  payloadHash?: Buffer,
 ): DaPayloadChunkManifest => {
   const chunkHashes: Buffer[] = [];
   for (let offset = 0; offset < payloadBytes.length; offset += chunkSize) {
@@ -89,7 +106,7 @@ export const chunkManifestFor = (
     );
   }
   return {
-    payloadHash: computeDaSha256Hash(payloadBytes),
+    payloadHash: payloadHash ?? computeDaSha256Hash(payloadBytes),
     totalBytes: payloadBytes.length,
     chunkSize,
     chunkHashes,
@@ -115,4 +132,26 @@ export const normalizeHashOrEmpty = (value: string): string => {
   } catch {
     return "";
   }
+};
+
+export const isStoredChunkPayloadLive = async (
+  store: DaLibp2pPublicRetainedDaPayloadStore,
+  headerHashHex: string,
+  payloadHashHex: string,
+): Promise<boolean> => {
+  const status =
+    store.getDaPayloadStatus !== undefined
+      ? await store.getDaPayloadStatus(headerHashHex)
+      : await store
+          .getDaPayload(headerHashHex)
+          .then((record) =>
+            record !== undefined && hasPayloadBytes(record)
+              ? record
+              : undefined,
+          );
+  return (
+    status !== undefined &&
+    status.validationStatus !== "conflicted" &&
+    normalizeHashOrEmpty(status.payloadSha256) === payloadHashHex
+  );
 };

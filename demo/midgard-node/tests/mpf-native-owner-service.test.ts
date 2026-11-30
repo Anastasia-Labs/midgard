@@ -223,14 +223,6 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
       key: Buffer.alloc(32, index + 71),
       value: Buffer.alloc(48, index + 81),
     }));
-    const referenceTransactions = await Effect.runPromise(
-      MidgardMpf.createScratch("reference-owner-transactions"),
-    );
-    await Effect.runPromise(referenceTransactions.applyBatch(transactionOps));
-    const expectedRawTxRoot = await Effect.runPromise(
-      referenceTransactions.rootHex(),
-    );
-    await Effect.runPromise(referenceTransactions.close());
     const expectedTxRoot = await Effect.runPromise(
       buildTransactionsSourceRoot(transactionOps),
     );
@@ -247,15 +239,13 @@ describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
     expect(trace.finalUtxosRoot).toBe(expectedRoots.at(-1));
     expect(roots).toMatchObject({
       utxoRoot: expectedRoots.at(-1),
-      rawTxRoot: expectedRawTxRoot,
-      txRoot: expectedTxRoot.root,
+      txRoot: expectedTxRoot,
       transitionTraceRoot: expectedTrace.transitionTraceRoot,
       eventToStepRoot: expectedTrace.eventToStepRoot,
       depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
       forcedTransactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
     });
-    expect(expectedTxRoot.phasRoot).toBe(expectedRawTxRoot);
     expect(roots.txRoot).toMatch(/^[0-9a-f]{64}$/);
     expect(roots.depositsRoot).toMatch(/^[0-9a-f]{64}$/);
     expect(roots.withdrawalsRoot).toMatch(/^[0-9a-f]{64}$/);

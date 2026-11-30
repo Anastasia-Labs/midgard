@@ -79,14 +79,12 @@ import { testDriverRecompute, testWrite } from "./driver-recompute.js";
 import { withPostgresDb } from "./l2-peer-database.js";
 import { fetchLocalUtxos } from "./local-l2-transfer.js";
 import { knownTxs } from "./pending-pool.js";
-import { testingInlineCekVerdicts } from "./validation-pool-cek.js";
 
 /** The hub-oracle policy id of the deployment these nodes belong to. */
 export const PEER_TEST_DEPLOYMENT = "5e".repeat(28);
 
 /** Validation on the calling fiber, as a pool of no workers runs it. */
 const inlineValidationPool = {
-  ...testingInlineCekVerdicts,
   poolSize: 0,
   ready: Effect.void,
 } as unknown as ValidationPoolService;

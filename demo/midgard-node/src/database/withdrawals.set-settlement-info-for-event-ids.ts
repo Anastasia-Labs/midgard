@@ -80,31 +80,27 @@ export const markAwaitingAsProjected = (
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql.withTransaction(
-      Effect.gen(function* () {
-        for (const assignment of [...assignments].sort((a, b) =>
-          Buffer.compare(a.eventId, b.eventId),
-        )) {
-          const [row] =
-            yield* sql<Entry>`SELECT * FROM ${sql(tableName)} WHERE ${sql(Columns.ID)} = ${assignment.eventId} FOR UPDATE`;
-          if (
-            !row ||
-            row[Columns.CLASSIFICATION_REVISION] !==
-              assignment.expectedClassificationRevision
-          ) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: tableName,
-                message: "Refusing stale withdrawal projection",
-                cause: assignment.eventId.toString("hex"),
-              }),
-            );
-          }
-        }
-        yield* projectedEventAdapter.markAwaitingAsProjected(
-          assignments.map((assignment) => assignment.eventId),
+    for (const assignment of [...assignments].sort((a, b) =>
+      Buffer.compare(a.eventId, b.eventId),
+    )) {
+      const [row] =
+        yield* sql<Entry>`SELECT * FROM ${sql(tableName)} WHERE ${sql(Columns.ID)} = ${assignment.eventId} FOR UPDATE`;
+      if (
+        !row ||
+        row[Columns.CLASSIFICATION_REVISION] !==
+          assignment.expectedClassificationRevision
+      ) {
+        return yield* Effect.fail(
+          new DatabaseError({
+            table: tableName,
+            message: "Refusing stale withdrawal projection",
+            cause: assignment.eventId.toString("hex"),
+          }),
         );
-      }),
+      }
+    }
+    yield* projectedEventAdapter.markAwaitingAsProjected(
+      assignments.map((assignment) => assignment.eventId),
     );
   }).pipe(
     withFollowerWrite,
@@ -163,87 +159,86 @@ export const setSettlementInfoForEventIds = (
       return;
     }
     const sql = yield* SqlClient.SqlClient;
-    yield* sql.withTransaction(
-      Effect.forEach(
-        [...assignments].sort((a, b) => Buffer.compare(a.eventId, b.eventId)),
-        (assignment) =>
-          Effect.gen(function* () {
-            const rows = yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
+    yield* Effect.forEach(
+      [...assignments].sort((a, b) => Buffer.compare(a.eventId, b.eventId)),
+      (assignment) =>
+        Effect.gen(function* () {
+          const rows = yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
               WHERE ${sql(Columns.ID)} = ${assignment.eventId}
               LIMIT 1 FOR UPDATE`;
-            const current = rows[0];
-            if (current === undefined) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: tableName,
-                  message:
-                    "Failed to set withdrawal settlement info because the row does not exist",
-                  cause: `event_id=${assignment.eventId.toString("hex")}`,
-                }),
-              );
-            }
-            if (
-              current[Columns.CLASSIFICATION_REVISION] !==
-                assignment.expectedClassificationRevision ||
-              current[Columns.PROJECTED_HEADER_HASH] !== null ||
-              current[Columns.STATUS] === Status.Finalized
-            ) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: tableName,
-                  message:
-                    "Refusing stale withdrawal classification or classification of an assigned withdrawal",
-                  cause: assignment.eventId.toString("hex"),
-                }),
-              );
-            }
-            const existingInfo = current[Columns.SETTLEMENT_EVENT_INFO];
-            if (
-              existingInfo !== null &&
-              !existingInfo.equals(assignment.settlementEventInfo)
-            ) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: tableName,
-                  message:
-                    "Failed to set withdrawal settlement info because the row already has conflicting settlement info",
-                  cause: `event_id=${assignment.eventId.toString("hex")}`,
-                }),
-              );
-            }
-            const existingValidity = current[Columns.VALIDITY];
-            if (
-              existingValidity !== null &&
-              existingValidity !== assignment.validity
-            ) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: tableName,
-                  message:
-                    "Failed to set withdrawal settlement info because the row already has conflicting validity",
-                  cause: `event_id=${assignment.eventId.toString("hex")},existing=${existingValidity},requested=${assignment.validity}`,
-                }),
-              );
-            }
-            if (
-              existingInfo !== null &&
-              existingValidity !== null &&
-              !validityDetailEquals(
-                current[Columns.VALIDITY_DETAIL],
-                assignment.validityDetail ?? {},
-              )
-            ) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: tableName,
-                  message:
-                    "Failed to set withdrawal settlement info because the row already has conflicting validity detail",
-                  cause: `event_id=${assignment.eventId.toString("hex")}`,
-                }),
-              );
-            }
+          const current = rows[0];
+          if (current === undefined) {
+            return yield* Effect.fail(
+              new DatabaseError({
+                table: tableName,
+                message:
+                  "Failed to set withdrawal settlement info because the row does not exist",
+                cause: `event_id=${assignment.eventId.toString("hex")}`,
+              }),
+            );
+          }
+          if (
+            current[Columns.CLASSIFICATION_REVISION] !==
+              assignment.expectedClassificationRevision ||
+            current[Columns.PROJECTED_HEADER_HASH] !== null ||
+            current[Columns.STATUS] === Status.Finalized
+          ) {
+            return yield* Effect.fail(
+              new DatabaseError({
+                table: tableName,
+                message:
+                  "Refusing stale withdrawal classification or classification of an assigned withdrawal",
+                cause: assignment.eventId.toString("hex"),
+              }),
+            );
+          }
+          const existingInfo = current[Columns.SETTLEMENT_EVENT_INFO];
+          if (
+            existingInfo !== null &&
+            !existingInfo.equals(assignment.settlementEventInfo)
+          ) {
+            return yield* Effect.fail(
+              new DatabaseError({
+                table: tableName,
+                message:
+                  "Failed to set withdrawal settlement info because the row already has conflicting settlement info",
+                cause: `event_id=${assignment.eventId.toString("hex")}`,
+              }),
+            );
+          }
+          const existingValidity = current[Columns.VALIDITY];
+          if (
+            existingValidity !== null &&
+            existingValidity !== assignment.validity
+          ) {
+            return yield* Effect.fail(
+              new DatabaseError({
+                table: tableName,
+                message:
+                  "Failed to set withdrawal settlement info because the row already has conflicting validity",
+                cause: `event_id=${assignment.eventId.toString("hex")},existing=${existingValidity},requested=${assignment.validity}`,
+              }),
+            );
+          }
+          if (
+            existingInfo !== null &&
+            existingValidity !== null &&
+            !validityDetailEquals(
+              current[Columns.VALIDITY_DETAIL],
+              assignment.validityDetail ?? {},
+            )
+          ) {
+            return yield* Effect.fail(
+              new DatabaseError({
+                table: tableName,
+                message:
+                  "Failed to set withdrawal settlement info because the row already has conflicting validity detail",
+                cause: `event_id=${assignment.eventId.toString("hex")}`,
+              }),
+            );
+          }
 
-            yield* sql`UPDATE ${sql(tableName)}
+          yield* sql`UPDATE ${sql(tableName)}
               SET ${sql(Columns.SETTLEMENT_EVENT_INFO)} = ${assignment.settlementEventInfo},
                   ${sql(Columns.VALIDITY)} = ${assignment.validity},
                   ${sql(Columns.VALIDITY_DETAIL)} = CAST(${JSON.stringify(
@@ -251,9 +246,8 @@ export const setSettlementInfoForEventIds = (
                   )} AS TEXT)::JSONB,
                   updated_at = NOW()
               WHERE ${sql(Columns.ID)} = ${assignment.eventId}`;
-          }),
-        { discard: true },
-      ),
+        }),
+      { discard: true },
     );
   }).pipe(
     withFollowerWrite,

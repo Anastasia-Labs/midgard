@@ -113,9 +113,12 @@ export const discoverLocalScriptExecutions = (
     readonly purpose: MidgardScriptPurpose;
     readonly pointer: MidgardRedeemerPointer;
   }[] = [];
-  for (const [index, { outRefHex, output }] of resolvedInputs.spent.entries()) {
-    const paymentCred = decodeMidgardAddressBytes(
-      output.address,
+  for (const [
+    index,
+    { outRefHex, output, decodedAddress },
+  ] of resolvedInputs.spent.entries()) {
+    const paymentCred = (
+      decodedAddress ?? decodeMidgardAddressBytes(output.address)
     ).paymentCredential;
     if (paymentCred.kind === "Script") {
       const scriptHash = paymentCred.hash.toString("hex");

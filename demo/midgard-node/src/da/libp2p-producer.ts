@@ -44,10 +44,6 @@ export {
 } from "./libp2p-producer.publication-transport.js";
 export { publishDaPayloadInsert } from "./libp2p-producer.publish-da-payload-insert.js";
 export {
-  publishDaPayloadAnnouncementFromEnv,
-  reconcileDaPayloadPeerFromEnv,
-} from "./libp2p-producer.reconcile-da-payload-peer-from-env.js";
-export {
   createDaLibp2pProducerProbeTransport,
   runDaLibp2pPreflight,
 } from "./libp2p-producer.run-da-libp2p-preflight.js";

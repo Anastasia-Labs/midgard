@@ -47,6 +47,7 @@ export type SubmitTxBackedCommitInput = CommitSubmissionHooks & {
   readonly selectedBaseUtxosRoot: string;
   readonly nativeMpfReplay: NativeMpfReplayBuild;
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
+  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
   readonly mempoolTxHashes: Buffer[];
   readonly mempoolTxSourceTable: string;
   readonly workerInput: WorkerInput;

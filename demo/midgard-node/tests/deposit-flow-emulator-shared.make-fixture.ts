@@ -375,9 +375,8 @@ export const runNodeDatabaseEffect = <A, E>(
 export const makeRuntimePaths = () => {
   const suffix = randomUUID();
   const ledgerMpfPath = `/tmp/midgard-deposit-flow-${suffix}-ledger`;
-  const transactionsMpfPath = `/tmp/midgard-deposit-flow-${suffix}-transactions`;
   process.env.LEDGER_MPF_DB_PATH = ledgerMpfPath;
-  return { ledgerMpfPath, transactionsMpfPath };
+  return { ledgerMpfPath };
 };
 
 export const isEmulatorProvider = (

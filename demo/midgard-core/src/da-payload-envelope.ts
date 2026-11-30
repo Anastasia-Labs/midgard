@@ -326,7 +326,7 @@ export const unwrapDaPayload = async (
     readonly timing?: DaPayloadEnvelopeTimingOptions;
   },
 ): Promise<UnwrappedDaPayload> => {
-  const storedBytes = Buffer.from(bytes);
+  const storedBytes = asBufferView(bytes);
   if (storedBytes.length === 0) {
     return fail("empty_payload", "DA payload is empty");
   }

@@ -56,8 +56,8 @@ export type HttpRateLimitPolicy = {
 };
 
 /**
- * Public-profile defaults. A submission is charged per transaction: 20 a
- * second per client with a burst of 100, and 200 a second per /24 or /48. It
+ * Public-profile defaults. A submission is charged per transaction: 50 a
+ * second per client with a burst of 200, and 500 a second per /24 or /48. It
  * has no global bucket; load shedding on queue state is the global bound.
  *
  * `peer` (20 a second, burst 40) lets one forwarding lane carry 5,000 TPS of
@@ -73,20 +73,20 @@ export const DEFAULT_HTTP_RATE_LIMITS: HttpRateLimitPolicy = {
     health: { peer: { burst: 20, perSecond: 5 } },
     admin: { peer: { burst: 30, perSecond: 10 } },
     read: {
-      peer: { burst: 30, perSecond: 10 },
-      global: { burst: 200, perSecond: 100 },
+      peer: { burst: 60, perSecond: 30 },
+      global: { burst: 400, perSecond: 200 },
     },
     batch: {
-      peer: { burst: 4, perSecond: 1 },
-      global: { burst: 16, perSecond: 4 },
+      peer: { burst: 20, perSecond: 10 },
+      global: { burst: 100, perSecond: 50 },
     },
     write: {
-      peer: { burst: 100, perSecond: 20 },
-      prefix: { burst: 1_000, perSecond: 200 },
+      peer: { burst: 200, perSecond: 50 },
+      prefix: { burst: 2_000, perSecond: 500 },
     },
     evaluate: {
-      peer: { burst: 2, perSecond: 0.2 },
-      global: { burst: 8, perSecond: 1 },
+      peer: { burst: 16, perSecond: 4 },
+      global: { burst: 64, perSecond: 32 },
     },
     peer: { peer: { burst: 40, perSecond: 20 } },
   },

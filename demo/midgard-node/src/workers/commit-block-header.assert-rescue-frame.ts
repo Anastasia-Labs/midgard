@@ -118,6 +118,7 @@ export const assertExactCommitRescueDaFrame = (input: {
       includedForcedTransactionEntries: built.includedForcedTransactionEntries,
       includedWithdrawalEntries: built.includedWithdrawalEntries,
       processedMempoolTxs: built.processedMempoolTxs,
+      transactionRootValues: built.transactionRootValues,
       transitionTraceMembers: built.transitionTraceMembers,
       eventToStepMembers: built.eventToStepMembers,
       validationTraceMembers: built.validationTraceMembers,

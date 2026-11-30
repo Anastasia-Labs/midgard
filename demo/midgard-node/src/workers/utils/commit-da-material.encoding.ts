@@ -3,7 +3,6 @@ import {
   deriveMidgardForcedTxProofSource,
   type MidgardForcedTxFull,
 } from "@al-ft/midgard-core/codec";
-import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   encodeEventToStepValueCbor,
@@ -15,7 +14,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 
-import { transactionRootValue } from "../../mpf/transaction-root-value.js";
 import {
   DA_PAYLOAD_UPPER_BOUND_HEADER,
   DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
@@ -157,7 +155,5 @@ export const withdrawalValueBytesUpperBound = (raw: Buffer): Buffer => {
 export const ordinarySourceBytes = (
   id: Buffer,
   cbor: Buffer,
-  profile: MidgardConsensusProfile,
-): bigint =>
-  daEntryTupleBytes(id, transactionRootValue(cbor, profile)) +
-  daEntryTupleBytes(id, cbor);
+  rootValue: Buffer,
+): bigint => daEntryTupleBytes(id, rootValue) + daEntryTupleBytes(id, cbor);

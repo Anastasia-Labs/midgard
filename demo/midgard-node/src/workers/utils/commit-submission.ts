@@ -1,9 +1,8 @@
 /**
  * The commit worker's submission outcomes that keep the block's payload
  * pending: a deferred commit moves its selected mempool rows to
- * `processed_mempool`, and a refused one keeps its transactions MPF for the
- * retry. A commit that lands is applied by landed-block processing
- * (`landed-blocks/own-blocks.ts`).
+ * `processed_mempool`. A commit that lands is applied by landed-block
+ * processing (`landed-blocks/own-blocks.ts`).
  */
 import { Effect, Schedule } from "effect";
 

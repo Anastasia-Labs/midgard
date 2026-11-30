@@ -31,6 +31,49 @@ import {
   daPublishThresholdDurationTimer,
 } from "./libp2p-producer.parse-committee-peers.js";
 
+export type PreparedPayloadSubmitFrame = {
+  readonly headerHash: Buffer;
+  readonly payloadHash: Buffer;
+  readonly protocolId: string;
+  readonly request: Buffer;
+  readonly requestFrame: Buffer;
+};
+
+export const preparePayloadSubmitFrame = (
+  insert: DaPayloadsDB.InsertInput,
+  manifest: DaProducerPublicationManifest,
+): PreparedPayloadSubmitFrame => {
+  const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
+  const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
+  const payloadHash = verifyPayloadHash(insert);
+  if (payloadBytes.length > manifest.maxPayloadBytes) {
+    throw new Error(
+      `DA payload ${headerHash.toString(
+        "hex",
+      )} is ${payloadBytes.length.toString()} bytes, exceeding max_payload_bytes=${manifest.maxPayloadBytes.toString()}`,
+    );
+  }
+  const protocolId = daRequestResponseProtocolId(
+    manifest.deploymentFingerprint,
+    DaRequestResponseProtocol.payloadSubmit,
+  );
+  const request = encodeDaPayloadSubmitRequestCbor({
+    deploymentFingerprint: daDeploymentFingerprintFromHex(
+      manifest.deploymentFingerprint,
+    ),
+    headerHash,
+    payloadHash,
+    payloadSchemaVersion: insert[DaPayloadsDB.Columns.VERSION],
+    mode: "inline",
+    payloadBytes,
+    chunkManifest: null,
+  });
+  const requestFrame = encodeDaStreamFrame(request, {
+    maxFrameBytes: manifest.maxPayloadBytes,
+  });
+  return { headerHash, payloadHash, protocolId, request, requestFrame };
+};
+
 export const publishDaPayloadInsert = async ({
   insert,
   manifest,
@@ -50,35 +93,13 @@ export const publishDaPayloadInsert = async ({
     readonly result: DaProducerPeerResult;
   }) => Promise<void>;
 }): Promise<DaProducerPublicationReport> => {
-  const headerHash = insert[DaPayloadsDB.Columns.HEADER_HASH];
-  const payloadBytes = insert[DaPayloadsDB.Columns.PAYLOAD_CBOR];
-  const payloadHash = verifyPayloadHash(insert);
-  if (payloadBytes.length > manifest.maxPayloadBytes) {
-    throw new Error(
-      `DA payload ${headerHash.toString(
-        "hex",
-      )} is ${payloadBytes.length.toString()} bytes, exceeding max_payload_bytes=${manifest.maxPayloadBytes.toString()}`,
-    );
-  }
-  const deploymentFingerprint = daDeploymentFingerprintFromHex(
-    manifest.deploymentFingerprint,
-  );
-  const protocolId = daRequestResponseProtocolId(
-    manifest.deploymentFingerprint,
-    DaRequestResponseProtocol.payloadSubmit,
-  );
-  const request = encodeDaPayloadSubmitRequestCbor({
-    deploymentFingerprint,
+  const {
     headerHash,
     payloadHash,
-    payloadSchemaVersion: insert[DaPayloadsDB.Columns.VERSION],
-    mode: "inline",
-    payloadBytes,
-    chunkManifest: null,
-  });
-  const sharedRequestFrame = encodeDaStreamFrame(request, {
-    maxFrameBytes: manifest.maxPayloadBytes,
-  });
+    protocolId,
+    request,
+    requestFrame: sharedRequestFrame,
+  } = preparePayloadSubmitFrame(insert, manifest);
   const publishStartedAt = Date.now();
   const peerResults: DaProducerPeerResult[] = [];
   let acceptedPeers = 0;

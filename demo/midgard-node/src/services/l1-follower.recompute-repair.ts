@@ -11,30 +11,40 @@
  * keys and the deposits whose working-ledger row the ingestion restored.
  * Any other repair names none, and the cache reloads in full.
  */
+import { SqlClient } from "@effect/sql";
 import type { Network } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 
 import { reconcileFollowerEvents } from "../database/follower-events.js";
 import {
+  countOrphansAwaitingRecovery,
   deleteUnheldOrphans,
   describeOrphansAwaitingRecovery,
 } from "../database/follower-orphan-repair.js";
 import {
   MempoolLedgerDB,
+  MpfEngineStateDB,
   type PendingBlockFinalizationsDB,
 } from "../database/index.js";
 import type { EventRefusal, IngestionPlan } from "../l1-events/driver.js";
+import { applyOwnBlocks } from "../landed-blocks/own-blocks.js";
+import { ownJournalDisposition } from "../landed-blocks/own-journals.js";
 import { rebaseSql } from "../landed-blocks/rebase.js";
 import {
   deadJournalsFor,
   type RebaseTarget,
   rebaseTargetOf,
 } from "../landed-blocks/rebase-target.js";
-import { retrieveRows } from "../landed-blocks/store.js";
+import { markApplied, retrieveRows } from "../landed-blocks/store.js";
+import { withDriverView } from "./follower-write-gate.driver.js";
 import {
   FOLLOWER_VIEW_STALE,
   followerWriteHeld,
+  readFollowerWriteGate,
+  withFollowerWrite,
 } from "./follower-write-gate.js";
+import { Globals } from "./globals.globals.js";
+import type { FollowerPlanRead } from "./l1-follower.readiness.js";
 import type { DurableChanges } from "./mempool-ledger-cache.mempool-ledger-cache-service.js";
 
 /** What the repair found, read by the recompute once it ran. */
@@ -128,3 +138,158 @@ export const followerRepair =
           : undefined,
       };
     });
+
+export type CleanOwnBlockFastPathResult =
+  | Readonly<{
+      kind: "applied";
+      landedCommits: ReadonlySet<string>;
+      deadCommits: ReadonlySet<string>;
+    }>
+  | Readonly<{ kind: "fallback" }>;
+
+const FALLBACK: CleanOwnBlockFastPathResult = { kind: "fallback" };
+
+const singleCleanOwnTip = (target: RebaseTarget) => {
+  if (
+    target.rows.some((row) => row.state === "removed") ||
+    target.journals.dead.length > 0 ||
+    target.journals.dispose.length > 0 ||
+    target.live !== undefined
+  )
+    return undefined;
+  const unapplied = target.landed.chain.filter((row) => !row.applied);
+  if (unapplied.length !== 1) return undefined;
+  const block = unapplied[0]!;
+  if (
+    block.kind !== "own" ||
+    target.landed.chain.at(-1)?.headerHash !== block.headerHash ||
+    block.depositIds.length > 0 ||
+    block.forcedIds.length > 0 ||
+    block.withdrawals.length > 0
+  )
+    return undefined;
+  return block;
+};
+
+/**
+ * Applies a sole unapplied tip own block without retiring the validation cache
+ * or bumping the write-gate epoch when all 12 clean-prefix preconditions hold.
+ * Any miss or error falls back cleanly to full recompute.
+ */
+export const tryCleanOwnBlockFastPath = (input: {
+  readonly prepared: boolean;
+  readonly target: RebaseTarget;
+  readonly planCurrent: () => Promise<FollowerPlanRead>;
+}) =>
+  Effect.gen(function* () {
+    const { prepared, target } = input;
+    if (!prepared) return FALLBACK;
+    const globals = yield* Globals;
+    const local = yield* Ref.get(globals.FOLLOWER_WRITE_GATE);
+    const gate = yield* readFollowerWriteGate;
+    if (
+      local.recomputing ||
+      local.epoch === undefined ||
+      gate.pending !== undefined ||
+      gate.epoch !== local.epoch
+    )
+      return FALLBACK;
+    const block = singleCleanOwnTip(target);
+    if (block === undefined) return FALLBACK;
+    const owner = yield* Ref.get(globals.NATIVE_MPF_OWNER);
+    if (owner === undefined) return FALLBACK;
+    const diag = yield* Effect.tryPromise(() => owner.diagnostics());
+    if (diag.durableRoot !== block.utxosRoot) return FALLBACK;
+    const read = yield* Effect.tryPromise(() => input.planCurrent());
+    if (read.kind === "none") return FALLBACK;
+    const headerBuf = Buffer.from(block.headerHash, "hex");
+    return yield* withDriverView(read.plan.view)(
+      withFollowerWrite(
+        Effect.gen(function* () {
+          if ((yield* readFollowerWriteGate).pending !== undefined)
+            return FALLBACK;
+          const txJournals = yield* ownJournalDisposition;
+          const txPlan = yield* rebaseTargetOf(yield* retrieveRows, txJournals);
+          if (txPlan.kind !== "ready") return FALLBACK;
+          const txBlock = singleCleanOwnTip(txPlan.target);
+          if (txBlock === undefined || txBlock.headerHash !== block.headerHash)
+            return FALLBACK;
+          if ((yield* countOrphansAwaitingRecovery(txJournals.dead)) > 0)
+            return FALLBACK;
+          const sql = yield* SqlClient.SqlClient;
+          const uniqueTxIds =
+            block.txIds.length === 0
+              ? []
+              : [
+                  ...new Map(
+                    block.txIds.map((id) => [id.toString("hex"), id]),
+                  ).values(),
+                ];
+          const [checkRow] = yield* sql<{
+            readonly marked_count: string;
+            readonly has_rejected: boolean;
+            readonly prefix_ok: boolean;
+          }>`
+            SELECT
+              ${
+                uniqueTxIds.length > 0
+                  ? sql`(SELECT COUNT(DISTINCT tx_id)::text FROM (
+                      SELECT tx_id FROM mempool
+                      WHERE included_by = ${headerBuf}
+                        AND ${sql.in("tx_id", uniqueTxIds)}
+                      UNION ALL
+                      SELECT tx_id FROM processed_mempool
+                      WHERE included_by = ${headerBuf}
+                        AND ${sql.in("tx_id", uniqueTxIds)}
+                    ) matched)`
+                  : sql`'0'`
+              } AS marked_count,
+              ${
+                uniqueTxIds.length > 0
+                  ? sql`EXISTS (
+                      SELECT 1 FROM tx_rejections
+                      WHERE ${sql.in("tx_id", uniqueTxIds)}
+                    )`
+                  : sql`FALSE`
+              } AS has_rejected,
+              (
+                NOT EXISTS (
+                  SELECT 1 FROM processed_mempool WHERE included_by IS NULL
+                )
+                ${
+                  uniqueTxIds.length > 0
+                    ? sql`AND NOT EXISTS (
+                        SELECT 1 FROM mempool
+                        WHERE included_by IS NULL
+                          AND time_stamp_tz <= (
+                            SELECT MAX(time_stamp_tz) FROM (
+                              SELECT time_stamp_tz FROM mempool
+                              WHERE included_by = ${headerBuf}
+                              UNION ALL
+                              SELECT time_stamp_tz FROM processed_mempool
+                              WHERE included_by = ${headerBuf}
+                            ) t
+                          )
+                      )`
+                    : sql``
+                }
+              ) AS prefix_ok`;
+          if (
+            checkRow === undefined ||
+            Number(checkRow.marked_count) !== uniqueTxIds.length ||
+            checkRow.has_rejected ||
+            !checkRow.prefix_ok
+          )
+            return FALLBACK;
+          const landedCommits = yield* applyOwnBlocks([block]);
+          yield* markApplied([block.headerHash]);
+          yield* MpfEngineStateDB.stampLedgerRoot(block.utxosRoot);
+          return {
+            kind: "applied",
+            landedCommits: new Set(landedCommits),
+            deadCommits: new Set<string>(),
+          } satisfies CleanOwnBlockFastPathResult;
+        }),
+      ),
+    );
+  }).pipe(Effect.catchAll(() => Effect.succeed(FALLBACK)));

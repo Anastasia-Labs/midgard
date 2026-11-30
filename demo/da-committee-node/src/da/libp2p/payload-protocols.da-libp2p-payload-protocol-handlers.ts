@@ -3,12 +3,12 @@ import {
   unwrapDaPayload,
 } from "@al-ft/midgard-core/da-payload-envelope";
 import {
+  BoundedChunkTransferCache,
   computeDaSha256Hash,
   DA_TRANSPORT_LIMITS,
   DA_TRANSPORT_PROTOCOL_VERSION,
   daDeploymentFingerprintFromHex,
   type DaPayloadChunkManifest,
-  type DaPayloadSubmitRequest,
   decodeDaCapabilitiesRequestCbor,
   decodeDaPayloadByHeaderRequestCbor,
   decodeDaPayloadChunkRequestCbor,
@@ -30,6 +30,7 @@ import {
 import {
   chunkManifestFor,
   containsHash,
+  isStoredChunkPayloadLive,
   metadataForPayload,
   normalizeHashOrEmpty,
   optionalHash,
@@ -49,11 +50,16 @@ import {
   metadataAbsentResponse,
   payloadByHeaderAbsentResponse,
   payloadBytesFromRecord,
-  type RetainedDaPayloadAdmission,
   sameStoredPayload,
   type StoredPayloadResolution,
   validateChunkManifest,
+  validateSubmitManifest,
 } from "./payload-protocols.validate-limits.js";
+
+const asBufferView = (bytes: Uint8Array): Buffer =>
+  Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 export class DaLibp2pPayloadProtocolHandlers<
   Store extends
@@ -65,6 +71,7 @@ export class DaLibp2pPayloadProtocolHandlers<
   private readonly log: (message: string) => void;
   private readonly now: () => Date;
   private readonly store: Store;
+  private readonly chunkCache = new BoundedChunkTransferCache();
 
   constructor(options: DaLibp2pPayloadProtocolHandlersOptions<Store>) {
     this.deploymentFingerprint = normalizeDaDeploymentFingerprintHex(
@@ -136,7 +143,7 @@ export class DaLibp2pPayloadProtocolHandlers<
       return rejected("deployment_fingerprint_mismatch");
     }
     if (request.mode === "chunked") {
-      const manifestResult = this.validateSubmitManifest(request);
+      const manifestResult = validateSubmitManifest(request, this.limits);
       return encodeDaPayloadSubmitResponseCbor({
         status: manifestResult.ok ? "deferred" : "rejected",
         headerHash,
@@ -151,34 +158,57 @@ export class DaLibp2pPayloadProtocolHandlers<
     if (request.chunkManifest !== null) {
       return rejected("inline_submit_must_not_include_chunk_manifest");
     }
-    const payloadBytes = Buffer.from(request.payloadBytes);
-    const checked = await this.checkInlineRetainedPayload(
-      request,
-      payloadBytes,
-    );
-    if (!checked.ok) {
-      return rejected(checked.reasonCode);
-    }
-
+    const payloadBytes = asBufferView(request.payloadBytes);
+    if (payloadBytes.length === 0) return rejected("empty_payload");
+    if (payloadBytes.length > this.limits.maxPayloadBytes)
+      return rejected("payload_too_large");
+    if (request.payloadSchemaVersion !== Number(SDK.DA_PAYLOAD_VERSION))
+      return rejected("payload_schema_version_mismatch");
+    const actualPayloadHash = computeDaSha256Hash(payloadBytes);
+    if (!actualPayloadHash.equals(payloadHash))
+      return rejected("payload_hash_mismatch");
     const headerHashHex = headerHash.toString("hex");
-    const payloadHashHex = checked.admission.rawEnvelopeSha256.toString("hex");
+    const payloadHashHex = actualPayloadHash.toString("hex");
+    const duplicate = (): Buffer =>
+      encodeDaPayloadSubmitResponseCbor({
+        status: "duplicate",
+        headerHash,
+        payloadHash,
+        reasonCode: null,
+        retryAfterMs: null,
+      });
     const existing = await this.store.getDaPayload(headerHashHex);
+    if (
+      existing !== undefined &&
+      existing.validationStatus === "verified" &&
+      hasPayloadBytes(existing) &&
+      sameStoredPayload(existing, payloadBytes, payloadHashHex)
+    ) {
+      return duplicate();
+    }
+    try {
+      // Validates only the canonical outer envelope, bounded decompression, and
+      // inner SHA-256; the watcher owns semantic inner-payload verification.
+      await unwrapDaPayload(payloadBytes, {
+        maxPayloadBytes: this.limits.maxPayloadBytes,
+      });
+    } catch (cause) {
+      return rejected(
+        cause instanceof DaPayloadEnvelopeError
+          ? cause.reasonCode
+          : "payload_envelope_check_failed",
+      );
+    }
     if (existing !== undefined && existing.validationStatus === "conflicted") {
+      this.chunkCache.evictHeader(headerHashHex);
       return encodeSubmitConflict(headerHash, payloadHash, "stored_conflict");
     }
     if (existing !== undefined && hasPayloadBytes(existing)) {
       if (sameStoredPayload(existing, payloadBytes, payloadHashHex)) {
-        return encodeDaPayloadSubmitResponseCbor({
-          status: "duplicate",
-          headerHash,
-          payloadHash,
-          reasonCode: null,
-          retryAfterMs: null,
-        });
+        return duplicate();
       }
       if (isSettledPayload(existing)) {
-        // First settled bytes win.  The refusal is reported here rather than
-        // written into the record that gates attestation and availability.
+        this.chunkCache.evictHeader(headerHashHex);
         this.log(
           `refused payload-submit for ${headerHashHex}: sha256 ${payloadHashHex} conflicts with ${existing.validationStatus} sha256 ${existing.payloadSha256}`,
         );
@@ -189,12 +219,12 @@ export class DaLibp2pPayloadProtocolHandlers<
         );
       }
     }
-
+    this.chunkCache.evictHeader(headerHashHex);
     const saved = await this.retainInlinePayloadUnverified(
       headerHashHex,
       payloadHashHex,
       payloadBytes,
-      checked.admission.payloadSchemaVersion,
+      request.payloadSchemaVersion,
     );
     return saved.validationStatus === "conflicted"
       ? encodeSubmitConflict(
@@ -257,12 +287,22 @@ export class DaLibp2pPayloadProtocolHandlers<
       });
     }
 
+    const chunkManifest = this.chunkManifestFor(
+      resolved.payloadBytes,
+      resolved.payloadHash,
+    );
+    this.chunkCache.set(
+      headerHash.toString("hex"),
+      resolved.payloadHash.toString("hex"),
+      resolved.payloadBytes,
+      chunkManifest.chunkHashes,
+    );
     return encodeDaPayloadByHeaderResponseCbor({
       status: "found_chunked",
       headerHash,
       payloadHash: resolved.payloadHash,
       payloadBytes: null,
-      chunkManifest: this.chunkManifestFor(resolved.payloadBytes),
+      chunkManifest,
       reasonCode: null,
     });
   }
@@ -274,8 +314,8 @@ export class DaLibp2pPayloadProtocolHandlers<
     );
     const headerHash = request.headerHash;
     const payloadHash = request.payloadHash;
-    const rejected = (): Buffer =>
-      encodeDaPayloadChunkResponseCbor({
+    if (!this.matchesDeployment(request.deploymentFingerprint)) {
+      return encodeDaPayloadChunkResponseCbor({
         status: "rejected",
         headerHash,
         payloadHash,
@@ -283,42 +323,65 @@ export class DaLibp2pPayloadProtocolHandlers<
         chunkBytes: null,
         chunkHash: null,
       });
-
-    if (!this.matchesDeployment(request.deploymentFingerprint)) {
-      return rejected();
     }
-    const resolved = await this.resolveStoredPayload(headerHash);
-    if (resolved.kind !== "found") {
+    const headerHashHex = headerHash.toString("hex");
+    const payloadHashHex = payloadHash.toString("hex");
+    let cached = this.chunkCache.get(headerHashHex, payloadHashHex);
+    if (
+      cached !== undefined &&
+      !(await isStoredChunkPayloadLive(
+        this.store,
+        headerHashHex,
+        payloadHashHex,
+      ))
+    ) {
+      this.chunkCache.evictHeader(headerHashHex);
+      cached = undefined;
+    }
+    const payloadBytes =
+      cached !== undefined
+        ? cached.payloadBytes
+        : await this.resolveStoredPayload(headerHash).then((resolved) => {
+            if (
+              resolved.kind !== "found" ||
+              !resolved.payloadHash.equals(payloadHash)
+            )
+              return undefined;
+            cached = this.chunkCache.set(
+              headerHashHex,
+              payloadHashHex,
+              resolved.payloadBytes,
+              [],
+            );
+            return resolved.payloadBytes;
+          });
+    if (payloadBytes === undefined) {
       return encodePayloadChunkNotFound(
         headerHash,
         payloadHash,
         request.chunkIndex,
       );
     }
-    if (!resolved.payloadHash.equals(payloadHash)) {
-      return encodePayloadChunkNotFound(
-        headerHash,
-        payloadHash,
-        request.chunkIndex,
-      );
-    }
-
     const offset = request.chunkIndex * this.limits.maxChunkBytes;
-    if (offset >= resolved.payloadBytes.length) {
+    if (offset >= payloadBytes.length) {
       return encodePayloadChunkNotFound(
         headerHash,
         payloadHash,
         request.chunkIndex,
       );
     }
-    const chunkBytes = resolved.payloadBytes.subarray(
+    const chunkBytes = payloadBytes.subarray(
       offset,
-      Math.min(
-        offset + this.limits.maxChunkBytes,
-        resolved.payloadBytes.length,
-      ),
+      Math.min(offset + this.limits.maxChunkBytes, payloadBytes.length),
     );
-    const chunkHash = computeDaSha256Hash(chunkBytes);
+    const chunkHash =
+      cached?.chunkHashes[request.chunkIndex] ??
+      computeDaSha256Hash(chunkBytes);
+    if (
+      cached !== undefined &&
+      cached.chunkHashes[request.chunkIndex] === undefined
+    )
+      cached.chunkHashes[request.chunkIndex] = chunkHash;
     return encodeDaPayloadChunkResponseCbor({
       status: "found",
       headerHash,
@@ -366,77 +429,6 @@ export class DaLibp2pPayloadProtocolHandlers<
       resolved.record,
     );
     return encodeDaMetadataByHeaderResponseCbor(metadata);
-  }
-
-  private validateSubmitManifest(request: DaPayloadSubmitRequest):
-    | { readonly ok: true; readonly reasonCode: "chunked_submit_deferred" }
-    | {
-        readonly ok: false;
-        readonly reasonCode: string;
-      } {
-    if (request.payloadBytes !== null) {
-      return { ok: false, reasonCode: "chunked_submit_must_not_inline_bytes" };
-    }
-    if (request.chunkManifest === null) {
-      return { ok: false, reasonCode: "missing_chunk_manifest" };
-    }
-    const manifestCheck = validateChunkManifest(
-      request.chunkManifest,
-      this.limits,
-    );
-    if (!manifestCheck.ok) {
-      return manifestCheck;
-    }
-    if (!request.chunkManifest.payloadHash.equals(request.payloadHash)) {
-      return { ok: false, reasonCode: "chunk_manifest_payload_hash_mismatch" };
-    }
-    return { ok: true, reasonCode: "chunked_submit_deferred" };
-  }
-
-  private async checkInlineRetainedPayload(
-    request: DaPayloadSubmitRequest,
-    payloadBytes: Buffer,
-  ): Promise<
-    | { readonly ok: true; readonly admission: RetainedDaPayloadAdmission }
-    | { readonly ok: false; readonly reasonCode: string }
-  > {
-    if (payloadBytes.length === 0) {
-      return { ok: false, reasonCode: "empty_payload" };
-    }
-    if (payloadBytes.length > this.limits.maxPayloadBytes) {
-      return { ok: false, reasonCode: "payload_too_large" };
-    }
-    if (request.payloadSchemaVersion !== Number(SDK.DA_PAYLOAD_VERSION)) {
-      return { ok: false, reasonCode: "payload_schema_version_mismatch" };
-    }
-    const actualPayloadHash = computeDaSha256Hash(payloadBytes);
-    if (!actualPayloadHash.equals(request.payloadHash)) {
-      return { ok: false, reasonCode: "payload_hash_mismatch" };
-    }
-    try {
-      // This validates only the canonical outer envelope, bounded
-      // decompression, and the envelope's inner-byte hash.  Deliberately do
-      // not decode, traverse, or compare the inner DA transaction body here:
-      // the watcher is the sole semantic gate before any protocol eligibility.
-      await unwrapDaPayload(payloadBytes, {
-        maxPayloadBytes: this.limits.maxPayloadBytes,
-      });
-    } catch (cause) {
-      return {
-        ok: false,
-        reasonCode:
-          cause instanceof DaPayloadEnvelopeError
-            ? cause.reasonCode
-            : "payload_envelope_check_failed",
-      };
-    }
-    return {
-      ok: true,
-      admission: {
-        payloadSchemaVersion: 1,
-        rawEnvelopeSha256: actualPayloadHash,
-      },
-    };
   }
 
   private async retainInlinePayloadUnverified(
@@ -492,8 +484,15 @@ export class DaLibp2pPayloadProtocolHandlers<
     };
   }
 
-  private chunkManifestFor(payloadBytes: Buffer): DaPayloadChunkManifest {
-    const manifest = chunkManifestFor(payloadBytes, this.limits.maxChunkBytes);
+  private chunkManifestFor(
+    payloadBytes: Buffer,
+    payloadHash?: Buffer,
+  ): DaPayloadChunkManifest {
+    const manifest = chunkManifestFor(
+      payloadBytes,
+      this.limits.maxChunkBytes,
+      payloadHash,
+    );
     const check = validateChunkManifest(manifest, this.limits);
     if (!check.ok) {
       throw new DaLibp2pPayloadProtocolError(

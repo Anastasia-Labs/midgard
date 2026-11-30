@@ -189,10 +189,7 @@ export const insertMultiple = (
     if (processedTxs.length === 0) {
       return;
     }
-    const sql = yield* SqlClient.SqlClient;
-    yield* withFollowerWrite(
-      sql.withTransaction(insertMultipleCore(processedTxs)),
-    );
+    yield* withFollowerWrite(insertMultipleCore(processedTxs));
     yield* enqueueAcceptedWriteBehind(processedTxs);
   }).pipe(
     Effect.withLogSpan(`insert ${tableName}`),

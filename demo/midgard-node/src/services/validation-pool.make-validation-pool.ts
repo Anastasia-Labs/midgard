@@ -1,10 +1,6 @@
 import { Effect, Either, Layer } from "effect";
 
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
-import {
-  type ValidationJobRequest,
-  type ValidationWorkerResponse,
-} from "../workers/utils/validation-pool.js";
 import { NodeConfig } from "./config.js";
 import { retryStartupStep, startupStepFailed } from "./startup-waiting.js";
 import {
@@ -207,11 +203,6 @@ const makeValidationPool = Effect.gen(function* () {
   if (size === 0) {
     return {
       poolSize: 0,
-      evaluateCekVerdict: () =>
-        Effect.fail(
-          new ValidationWorkerError({ message: "validation pool is disabled" }),
-        ),
-      tryEvaluateCekVerdict: () => Effect.succeed(undefined),
       ready: Effect.void,
       stats: Effect.succeed({
         busyWorkers: 0,
@@ -240,20 +231,6 @@ const makeValidationPool = Effect.gen(function* () {
     Effect.tap((stats) => queueDepthGauge(Effect.succeed(stats.queueDepth))),
     Effect.asVoid,
   );
-  const runJob = (
-    request: ValidationJobRequest,
-  ): Effect.Effect<ValidationWorkerResponse, ValidationWorkerError> =>
-    Effect.tryPromise({
-      try: () => pool.submit(request),
-      catch: (cause) =>
-        cause instanceof ValidationWorkerError
-          ? cause
-          : new ValidationWorkerError({
-              message: "validation worker job failed",
-              cause,
-            }),
-    }).pipe(Effect.ensuring(reportStats));
-
   const ready = Effect.tryPromise({
     try: () => pool.start(),
     catch: poolStartFailure,
@@ -266,55 +243,11 @@ const makeValidationPool = Effect.gen(function* () {
     poolSize: size,
     ready,
     stats: Effect.sync(() => pool.stats()),
-    evaluateCekVerdict: (request) =>
-      runJob({
-        kind: "cek_verdict",
-        jobId: pool.allocateJobId(),
-        request,
-      }).pipe(
-        Effect.flatMap((response) =>
-          response.kind === "cek_verdict"
-            ? Effect.succeed(response.result)
-            : Effect.fail(
-                new ValidationWorkerError({
-                  message: `expected cek_verdict response, got ${response.kind}`,
-                }),
-              ),
-        ),
-      ),
     evaluateImportCheck: (request, options) =>
       evaluateImportCheckOn(pool)(request, options).pipe(
         Effect.ensuring(reportStats),
       ),
     importCheckBacklogShare: pool.backlogShare,
-    tryEvaluateCekVerdict: (request) =>
-      Effect.suspend(() => {
-        const pending = pool.trySubmitAdvisory({
-          kind: "cek_verdict",
-          jobId: pool.allocateJobId(),
-          request,
-        });
-        if (pending === undefined) return Effect.succeed(undefined);
-        return Effect.tryPromise({
-          try: () => pending,
-          catch: (cause) =>
-            new ValidationWorkerError({
-              message: "advisory evaluation worker failed",
-              cause,
-            }),
-        }).pipe(
-          Effect.flatMap((response) =>
-            response.kind === "cek_verdict"
-              ? Effect.succeed(response.result)
-              : Effect.fail(
-                  new ValidationWorkerError({
-                    message: "unexpected advisory evaluation response",
-                  }),
-                ),
-          ),
-          Effect.ensuring(reportStats),
-        );
-      }),
   };
   return yield* ready.pipe(Effect.as(service));
 });

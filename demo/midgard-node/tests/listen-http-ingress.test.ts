@@ -312,7 +312,7 @@ describe("HTTP admission quotas and admin replay", () => {
         }),
       ).toBe(413);
       expect(invoked).toBe(0);
-      for (let index = 0; index < 30; index += 1)
+      for (let index = 0; index < 60; index += 1)
         expect(
           await call("/tx", "GET", {
             "x-forwarded-for": `192.0.2.${index + 1}`,
@@ -321,7 +321,7 @@ describe("HTTP admission quotas and admin replay", () => {
       expect(
         await call("/tx", "GET", { "x-forwarded-for": "198.51.100.1" }),
       ).toBe(429);
-      expect(invoked).toBe(30);
+      expect(invoked).toBe(60);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

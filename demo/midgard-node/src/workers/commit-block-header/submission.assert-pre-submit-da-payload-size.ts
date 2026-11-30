@@ -19,11 +19,11 @@ import {
 } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
 import { Columns as TxColumns } from "../../database/utils/tx.js";
+import { encodeTransactionRootValue } from "../../mpf/ledger-hydration.js";
 import type {
   RetainedEventToStepMember,
   RetainedTransitionTraceMember,
 } from "../../mpf/trace-events.js";
-import { transactionRootValue } from "../../mpf/transaction-root-value.js";
 import type { RetainedValidationTraceMember } from "../../mpf/validation-trace.js";
 import { NodeConfig } from "../../services/config.make-config.js";
 import type { CommitDaFrameMeasurement } from "../utils/commit-block-planner.commit-scheduler-evidence-key.js";
@@ -44,6 +44,7 @@ export type DaPayloadBlockContent = {
   readonly includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[];
   readonly includedWithdrawalEntries: readonly WithdrawalsDB.Entry[];
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
+  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
   readonly transitionTraceMembers: readonly RetainedTransitionTraceMember[];
   readonly eventToStepMembers: readonly RetainedEventToStepMember[];
   readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
@@ -55,6 +56,7 @@ const commitDaPayloadSections = ({
   includedForcedTransactionEntries,
   includedWithdrawalEntries,
   processedMempoolTxs,
+  transactionRootValues,
   transitionTraceMembers,
   eventToStepMembers,
   validationTraceMembers,
@@ -62,16 +64,17 @@ const commitDaPayloadSections = ({
   Effect.gen(function* () {
     const transactions = yield* Effect.try({
       try: () =>
-        processedMempoolTxs.map(
-          (entry) =>
-            [
-              entry[TxColumns.TX_ID],
-              transactionRootValue(
+        processedMempoolTxs.map((entry) => {
+          const txId = entry[TxColumns.TX_ID];
+          return [
+            txId,
+            transactionRootValues?.get(txId.toString("hex")) ??
+              encodeTransactionRootValue(
                 entry[TxColumns.TX],
                 MIDGARD_CONSENSUS_PROFILE,
               ),
-            ] as const,
-        ),
+          ] as const;
+        }),
       catch: (cause) =>
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,

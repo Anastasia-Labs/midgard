@@ -1,20 +1,21 @@
 /**
  * Node admission of Plutus spends whose redeemer, or whose spent output's
  * datum, is Data nested thousands of levels deep, up to the deepest a
- * transaction can carry. Admission decides its batch in verdict mode on the
- * validation pool's workers: each spend gets its script's own verdict, the
- * batch never fails for a retry, and a shallow spend admitted next on the same
- * worker still gets its verdict. A worker and the main thread, with their
- * different stacks, compute the same verdict for the same deep request.
+ * transaction can carry. Admission decides its batch in verdict mode via the
+ * native async PV11 evaluator: each spend gets its script's own verdict, the
+ * batch never fails for a retry, and a shallow spend admitted next still gets
+ * its verdict. Async native worker threads and the main thread compute the
+ * exact same verdict for the same deep request.
  */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   evaluateMidgardCekVerdict,
+  evaluateMidgardCekVerdictAsync,
   type MidgardCekVerdictRequest,
 } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   deepCanonicalData,
@@ -27,42 +28,11 @@ import {
 } from "../../midgard-validation/tests/phase-b.deep-data.fixture.js";
 import { type ProgramSpend } from "../../midgard-validation/tests/phase-b.indeterminate.fixture.js";
 import { decideAdmissionBatch } from "../src/fibers/tx-queue-processor.classify-plutus-evaluation-failure.js";
-import { pooledCekVerdictEvaluator } from "../src/fibers/tx-queue-processor.pooled-cek-verdict.js";
-import type { ValidationPoolService } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
-import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import { workerEntry } from "./validation-worker-pool.build-adversarial-corpus.js";
 
-let pool: FixedValidationWorkerPool;
-/** Verdicts the pool's workers computed. */
-let workerVerdicts = 0;
-/** Every request admission sent to the pool. */
+/** Verdicts computed by the native async evaluator. */
+let asyncVerdicts = 0;
+/** Every request admission evaluated. */
 const requests: MidgardCekVerdictRequest[] = [];
-
-/** The admission pool service, every verdict job on a worker. */
-const poolService = () =>
-  ({
-    poolSize: 1,
-    evaluateCekVerdict: (request) => {
-      requests.push(request);
-      return Effect.promise(() =>
-        pool.submit({
-          kind: "cek_verdict",
-          jobId: pool.allocateJobId(),
-          request,
-        }),
-      ).pipe(
-        Effect.map((response) => {
-          if (response.kind !== "cek_verdict")
-            throw new Error(`expected a CEK verdict, got ${response.kind}`);
-          workerVerdicts += 1;
-          return response.result;
-        }),
-      );
-    },
-  }) as Pick<
-    ValidationPoolService,
-    "poolSize" | "evaluateCekVerdict"
-  > as ValidationPoolService;
 
 /** One admission batch of `spends`, as the tx-queue processor decides it. */
 const admit = (spends: readonly ProgramSpend[]) =>
@@ -82,7 +52,16 @@ const admit = (spends: readonly ProgramSpend[]) =>
           nowCardanoSlotNo: 100n,
           bucketConcurrency: 1,
           enforceScriptBudget: true,
-          evaluateCekVerdict: pooledCekVerdictEvaluator(poolService()),
+          evaluateCekVerdict: (request) => {
+            requests.push(request);
+            return evaluateMidgardCekVerdictAsync(request).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  asyncVerdicts += 1;
+                }),
+              ),
+            );
+          },
         },
       }),
     ),
@@ -91,12 +70,12 @@ const admit = (spends: readonly ProgramSpend[]) =>
 const txIdHex = (spend: ProgramSpend) =>
   Buffer.from(spend.candidate.ledgerTx.txId).toString("hex");
 
-/** Admits `accepted` and rejects `rejected`, all verdicts from the workers. */
+/** Admits `accepted` and rejects `rejected`. */
 const expectAdmission = async (
   accepted: readonly ProgramSpend[],
   rejected: readonly ProgramSpend[],
 ) => {
-  const before = workerVerdicts;
+  const before = asyncVerdicts;
   const decided = await admit([...accepted, ...rejected]);
   expect(
     decided._tag,
@@ -112,19 +91,10 @@ const expectAdmission = async (
   ).toEqual(
     rejected.map((spend) => [txIdHex(spend), RejectCodes.PlutusScriptInvalid]),
   );
-  // Every verdict came from the pool's workers, not the in-process fallback.
-  expect(workerVerdicts - before).toBe(accepted.length + rejected.length);
+  expect(asyncVerdicts - before).toBe(accepted.length + rejected.length);
 };
 
 describe("admission of deeply nested script Data", () => {
-  beforeAll(async () => {
-    pool = new FixedValidationWorkerPool(1, 8, 60_000, workerEntry);
-    await pool.start();
-  });
-  afterAll(async () => {
-    await pool.close();
-  });
-
   it.each(deepRows())(
     "$label: admission accepts the script and rejects it failing on its own, then admits a shallow spend",
     async ({ accepting, failing }) => {
@@ -141,7 +111,7 @@ describe("admission of deeply nested script Data", () => {
     { shape: "constr", depth: deepestRedeemerDepth("constr") },
     { shape: "map", depth: deepestRedeemerDepth("map") },
   ] as readonly { shape: DeepShape; depth: number }[])(
-    "a worker and the main thread compute the same verdict for a $shape redeemer $depth deep",
+    "async native thread and main thread compute the same verdict for a $shape redeemer $depth deep",
     async ({ shape, depth }) => {
       const redeemer = deepCanonicalData(shape, depth);
       const spend = deepSpend(0x64, walkingProgram(), { redeemer });
@@ -149,15 +119,11 @@ describe("admission of deeply nested script Data", () => {
       await expectAdmission([spend], []);
       expect(requests).toHaveLength(1);
       const request = requests[0]!;
-      const response = await pool.submit({
-        kind: "cek_verdict",
-        jobId: pool.allocateJobId(),
-        request,
-      });
-      expect(response.kind).toBe("cek_verdict");
-      if (response.kind !== "cek_verdict") return;
-      expect(response.result.kind).toBe("accepted");
-      expect(evaluateMidgardCekVerdict(request)).toStrictEqual(response.result);
+      const asyncResult = await Effect.runPromise(
+        evaluateMidgardCekVerdictAsync(request),
+      );
+      expect(asyncResult.kind).toBe("accepted");
+      expect(evaluateMidgardCekVerdict(request)).toStrictEqual(asyncResult);
     },
     120_000,
   );

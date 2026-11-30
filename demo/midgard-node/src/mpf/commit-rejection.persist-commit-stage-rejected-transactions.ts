@@ -6,7 +6,6 @@
  * built accepts takes it out of the block: Phase B runs again without it.
  */
 
-import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import * as TxRejectionsDB from "../database/txRejections.js";
@@ -92,96 +91,87 @@ export const persistCommitStageRejectedTransactions = ({
     rejectionEntries.map((entry) => [entryId(entry), entry] as const),
   );
   return Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const pending = yield* loadPendingTxsKeepingUndecodable;
-        const pendingById = new Map(
-          pending.map((tx) => [txIdHex(tx), tx] as const),
-        );
-        const dependentDetail = new Map<string, string>();
-        const rejected = yield* closeRejections({
-          pending,
-          spread: (reject, done) => {
-            let changed = false;
-            for (const id of direct.keys()) {
-              const tx = pendingById.get(id);
-              if (tx === undefined || done.has(id)) continue;
-              reject(tx, "direct");
-              changed = true;
-            }
-            const producers = new Map(
-              [...done.values()].flatMap(({ tx }) =>
-                tx.produced.map(
-                  (row) => [hex(row.outref), txIdHex(tx)] as const,
-                ),
-              ),
-            );
-            for (const tx of pending) {
-              const id = txIdHex(tx);
-              if (done.has(id)) continue;
-              const input = tx.spent.find((outRef) =>
-                producers.has(hex(outRef)),
-              );
-              if (input === undefined) continue;
-              dependentDetail.set(
-                id,
-                `Transaction spends L2 outref ${hex(input)}, an output of transaction ${producers.get(hex(input))!}, which was rejected at commit`,
-              );
-              reject(tx, "dependent", [
-                ...new Set(
-                  tx.spent.flatMap((outRef) => {
-                    const producer = producers.get(hex(outRef));
-                    return producer === undefined ? [] : [producer];
-                  }),
-                ),
-              ]);
-              changed = true;
-            }
-            return changed;
-          },
-        });
-        const reached = blockTxIds.filter((txId) => rejected.has(hex(txId)));
-        if (reached.length > 0)
-          return {
-            _tag: "BlockMembersRejected",
-            txIds: reached,
-          } satisfies CommitStageRejectionOutcome;
-        const ledgerReverted = yield* revertCommitStageRejectedLedgerEffects({
-          reverted: [...rejected.values()].map(({ tx }) => effectsOf(tx)),
-          remaining: pending
-            .filter((tx) => !rejected.has(txIdHex(tx)))
-            .map(effectsOf),
-          resolveInputPostState,
-        });
-        const codeOf: RejectionCodeOf = (id, { reason }) => {
-          if (reason === "direct") {
-            const entry = direct.get(id)!;
-            return {
-              code: entry[TxRejectionsDB.Columns.REJECT_CODE],
-              detail: entry[TxRejectionsDB.Columns.REJECT_DETAIL] ?? "",
-            };
-          }
-          return {
-            code: COMMIT_REJECT_CODE_SPENDS_REJECTED_OUTPUT,
-            detail: dependentDetail.get(id)!,
-          };
-        };
-        yield* recordRejections(rejected, codeOf);
-        return {
-          _tag: "Persisted",
-          recorded: [...rejected.entries()].map(([id, rejection]) => {
-            const { code, detail } = codeOf(id, rejection);
-            return {
-              [TxRejectionsDB.Columns.TX_ID]: Buffer.from(id, "hex"),
-              [TxRejectionsDB.Columns.REJECT_CODE]: code,
-              [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
-            };
-          }),
-          ledgerReverted,
-        } satisfies CommitStageRejectionOutcome;
-      }),
+    const pending = yield* loadPendingTxsKeepingUndecodable;
+    const pendingById = new Map(
+      pending.map((tx) => [txIdHex(tx), tx] as const),
     );
+    const dependentDetail = new Map<string, string>();
+    const rejected = yield* closeRejections({
+      pending,
+      spread: (reject, done) => {
+        let changed = false;
+        for (const id of direct.keys()) {
+          const tx = pendingById.get(id);
+          if (tx === undefined || done.has(id)) continue;
+          reject(tx, "direct");
+          changed = true;
+        }
+        const producers = new Map(
+          [...done.values()].flatMap(({ tx }) =>
+            tx.produced.map((row) => [hex(row.outref), txIdHex(tx)] as const),
+          ),
+        );
+        for (const tx of pending) {
+          const id = txIdHex(tx);
+          if (done.has(id)) continue;
+          const input = tx.spent.find((outRef) => producers.has(hex(outRef)));
+          if (input === undefined) continue;
+          dependentDetail.set(
+            id,
+            `Transaction spends L2 outref ${hex(input)}, an output of transaction ${producers.get(hex(input))!}, which was rejected at commit`,
+          );
+          reject(tx, "dependent", [
+            ...new Set(
+              tx.spent.flatMap((outRef) => {
+                const producer = producers.get(hex(outRef));
+                return producer === undefined ? [] : [producer];
+              }),
+            ),
+          ]);
+          changed = true;
+        }
+        return changed;
+      },
+    });
+    const reached = blockTxIds.filter((txId) => rejected.has(hex(txId)));
+    if (reached.length > 0)
+      return {
+        _tag: "BlockMembersRejected",
+        txIds: reached,
+      } satisfies CommitStageRejectionOutcome;
+    const ledgerReverted = yield* revertCommitStageRejectedLedgerEffects({
+      reverted: [...rejected.values()].map(({ tx }) => effectsOf(tx)),
+      remaining: pending
+        .filter((tx) => !rejected.has(txIdHex(tx)))
+        .map(effectsOf),
+      resolveInputPostState,
+    });
+    const codeOf: RejectionCodeOf = (id, { reason }) => {
+      if (reason === "direct") {
+        const entry = direct.get(id)!;
+        return {
+          code: entry[TxRejectionsDB.Columns.REJECT_CODE],
+          detail: entry[TxRejectionsDB.Columns.REJECT_DETAIL] ?? "",
+        };
+      }
+      return {
+        code: COMMIT_REJECT_CODE_SPENDS_REJECTED_OUTPUT,
+        detail: dependentDetail.get(id)!,
+      };
+    };
+    yield* recordRejections(rejected, codeOf);
+    return {
+      _tag: "Persisted",
+      recorded: [...rejected.entries()].map(([id, rejection]) => {
+        const { code, detail } = codeOf(id, rejection);
+        return {
+          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(id, "hex"),
+          [TxRejectionsDB.Columns.REJECT_CODE]: code,
+          [TxRejectionsDB.Columns.REJECT_DETAIL]: detail,
+        };
+      }),
+      ledgerReverted,
+    } satisfies CommitStageRejectionOutcome;
   }).pipe(
     withFollowerWrite,
     sqlErrorToDatabaseError(

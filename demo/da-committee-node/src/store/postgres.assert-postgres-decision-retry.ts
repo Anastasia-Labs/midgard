@@ -1,11 +1,13 @@
 import { type PoolClient } from "pg";
 
-import type {
-  DaPayloadRecord,
-  DaSignatureRecord,
-  DaSignatureRecordV1,
-  DaStoredConflictEvidenceRecord,
-  StateQueueHeaderRecord,
+import {
+  type DaPayloadRecord,
+  type DaSignatureRecord,
+  type DaSignatureRecordV1,
+  type DaStoredConflictEvidenceRecord,
+  type DaStoredPayloadRecord,
+  parseDaStoredPayloadRecord,
+  type StateQueueHeaderRecord,
 } from "../domain.js";
 import {
   type DecisionOutboxRecord,
@@ -21,6 +23,7 @@ import { storedHeaderBlockTimeMs } from "./retention.block-time.js";
 
 export type JsonRecordRow = {
   readonly record: unknown;
+  readonly payload_cbor?: Buffer | Uint8Array | null;
   readonly deployment_fingerprint?: unknown;
   readonly evidence_hash?: unknown;
   readonly header_hash?: unknown;
@@ -91,6 +94,91 @@ export const upsertRecordWithClient = async <T>(
        record = EXCLUDED.record,
        updated_at = NOW()`,
     [headerHash, encodeRecord(record)],
+  );
+};
+
+export const hydrateDaPayloadRecord = (
+  record: unknown,
+  payloadCbor?: Buffer | Uint8Array | null,
+): DaStoredPayloadRecord => {
+  const decoded = decodeRecord<unknown>(record);
+  if (
+    payloadCbor !== undefined &&
+    payloadCbor !== null &&
+    payloadCbor.length > 0 &&
+    decoded !== null &&
+    typeof decoded === "object"
+  ) {
+    const view = Buffer.isBuffer(payloadCbor)
+      ? payloadCbor
+      : Buffer.from(
+          payloadCbor.buffer,
+          payloadCbor.byteOffset,
+          payloadCbor.byteLength,
+        );
+    return parseDaStoredPayloadRecord({
+      ...(decoded as Record<string, unknown>),
+      payloadCborHex: view.toString("hex"),
+    });
+  }
+  return parseDaStoredPayloadRecord(decoded);
+};
+
+const VALID_PAYLOAD_STATUSES: ReadonlySet<string> = new Set([
+  "fetched",
+  "verified",
+  "missing_da",
+  "malformed_da",
+  "root_mismatch",
+  "conflicted",
+]);
+
+export const parseDaPayloadStatusRow = (
+  row:
+    | {
+        readonly validation_status: string | null;
+        readonly payload_sha256: string | null;
+      }
+    | undefined,
+):
+  | {
+      readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
+      readonly payloadSha256: string;
+    }
+  | undefined => {
+  if (
+    row === undefined ||
+    row.validation_status === null ||
+    row.payload_sha256 === null ||
+    !VALID_PAYLOAD_STATUSES.has(row.validation_status)
+  )
+    return undefined;
+  return {
+    validationStatus:
+      row.validation_status as DaStoredPayloadRecord["validationStatus"],
+    payloadSha256: row.payload_sha256,
+  };
+};
+
+export const upsertDaPayloadWithClient = async (
+  client: PoolClient,
+  headerHash: string,
+  record: DaStoredPayloadRecord,
+): Promise<void> => {
+  const payloadCbor =
+    record.payloadCborHex.length > 0
+      ? Buffer.from(record.payloadCborHex, "hex")
+      : null;
+  const storedJson =
+    payloadCbor !== null ? { ...record, payloadCborHex: "" } : record;
+  await client.query(
+    `INSERT INTO committee_da_payloads (header_hash, record, payload_cbor, updated_at)
+     VALUES ($1, $2::jsonb, $3, NOW())
+     ON CONFLICT (header_hash) DO UPDATE SET
+       record = EXCLUDED.record,
+       payload_cbor = EXCLUDED.payload_cbor,
+       updated_at = NOW()`,
+    [headerHash, encodeRecord(storedJson), payloadCbor],
   );
 };
 

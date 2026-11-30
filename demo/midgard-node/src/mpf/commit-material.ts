@@ -11,7 +11,10 @@
  * (`MempoolTxDeltasDB.clearMaterial`).
  */
 import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
-import { encodeTransitionEventKeyCbor } from "@al-ft/midgard-fault-proofs/block-replay";
+import {
+  encodeTransactionRootValue,
+  encodeTransitionEventKeyCbor,
+} from "@al-ft/midgard-fault-proofs/block-replay";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 
 import * as Ledger from "../database/utils/ledger.js";
@@ -21,7 +24,6 @@ import {
 } from "./checked-candidate.js";
 import { ledgerOutputToInsertBatchOp } from "./ledger-delta.js";
 import { l2TransactionTraceEventKey } from "./trace-events.js";
-import { transactionRootValue } from "./transaction-root-value.js";
 import { validationTraceValueCbor } from "./validation-trace.js";
 
 export type CommitMaterial = {
@@ -42,7 +44,7 @@ export const deriveCommitMaterial = (
 ): CommitMaterial => {
   const txCbor = candidate.submission.txCbor;
   return {
-    rootValue: transactionRootValue(txCbor, consensusProfile),
+    rootValue: encodeTransactionRootValue(txCbor, consensusProfile),
     traceValue: validationTraceValueCbor({
       eventKeyCbor: encodeTransitionEventKeyCbor(
         l2TransactionTraceEventKey(candidate.ledgerTx.txId),

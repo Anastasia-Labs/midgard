@@ -1,3 +1,5 @@
+import { availableParallelism } from "node:os";
+
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { Config } from "effect";
 
@@ -42,7 +44,7 @@ export const ingressConfig = Config.all([
      * which checks `/submit` and `/peer/txs` alike: sized for cluster TPS. */
     SUBMIT_INGRESS_WORKER_POOL_SIZE: positiveSafeIntegerConfig(
       "SUBMIT_INGRESS_WORKER_POOL_SIZE",
-      4,
+      Math.max(4, Math.min(8, availableParallelism() - 2)),
     ),
     /** `/submit` requests read, queued for or in a submit check worker at
      * once, and the HTTP ingress's in-flight bound for `/submit`; past it a

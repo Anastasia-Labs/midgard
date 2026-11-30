@@ -70,6 +70,12 @@ import {
 } from "./store.js";
 import { hexToBytes } from "./utils/hex.js";
 
+type VerifiedCommitmentEntry = Readonly<{
+  payloadSha256: string;
+  commitmentCbor: string;
+  commitmentDigest: string;
+}>;
+
 /** The fields of a header record a tick re-writes when they change. */
 const recordIdentity = (record: StateQueueHeaderRecord): string =>
   JSON.stringify([
@@ -122,6 +128,10 @@ export class CommitteeService {
    * without re-verifying a genuinely bad payload on every tick.
    */
   private readonly reverifiedRejectedPayloads = new Set<string>();
+  private readonly verifiedCommitments = new Map<
+    string,
+    VerifiedCommitmentEntry
+  >();
   private lastTick:
     | {
         readonly status: "ok" | "degraded" | "failed";
@@ -524,6 +534,12 @@ export class CommitteeService {
     let signedHeaders = 0;
     let reconciledHeaders = 0;
     let skippedHeaders = 0;
+    const reconcileAndSkip = async (
+      record: StateQueueHeaderRecord,
+    ): Promise<void> => {
+      if (await this.reconcileHeader(record, errors)) reconciledHeaders += 1;
+      skippedHeaders += 1;
+    };
     for (const record of records) {
       if (!decisionsAllowed) {
         skippedHeaders += 1;
@@ -535,33 +551,50 @@ export class CommitteeService {
         this.deps.config.signerIndex === undefined
       ) {
         await this.ensurePayloadForSubmitter(record, errors, payloadFetches);
-        const reconciled = await this.reconcileHeader(record, errors);
-        if (reconciled) {
-          reconciledHeaders += 1;
-        }
-        skippedHeaders += 1;
+        await reconcileAndSkip(record);
         continue;
       }
-      const retainedPayload = await this.deps.store.getDaPayload(
+      const allSignatures = await this.deps.store.listDaSignatures(
         record.headerHash,
       );
-      const expectedCommitment =
-        retainedPayload?.validationStatus === "verified"
-          ? deriveExpectedDaAvailabilityCommitment({
-              authority: {
-                deploymentIdentity: this.deps.config.hubOraclePolicyId,
-                responseGeometry:
-                  this.deps.config.availabilityChallenge.responseGeometry,
-              },
-              headerHash: record.headerHash,
-              payloadCborHex: retainedPayload.payloadCborHex,
-            })
-          : undefined;
-      const signerVariants = (
-        await this.deps.store.listDaSignatures(record.headerHash)
-      ).filter(
+      const localRows = allSignatures.filter(
+        (candidate) => candidate.signerIndex === this.deps.config.signerIndex,
+      );
+      if (
+        localRows.length === 0 &&
+        (record.status !== "unattested" || !record.finalized)
+      ) {
+        await reconcileAndSkip(record);
+        continue;
+      }
+      let expectedCommitment = this.verifiedCommitments.get(record.headerHash);
+      let retainedPayload: DaPayloadRecord | undefined;
+      if (expectedCommitment === undefined) {
+        retainedPayload = await this.deps.store.getDaPayload(record.headerHash);
+        if (retainedPayload?.validationStatus === "verified") {
+          const derived = deriveExpectedDaAvailabilityCommitment({
+            authority: {
+              deploymentIdentity: this.deps.config.hubOraclePolicyId,
+              responseGeometry:
+                this.deps.config.availabilityChallenge.responseGeometry,
+            },
+            headerHash: record.headerHash,
+            payloadCborHex: retainedPayload.payloadCborHex,
+            payloadSha256: retainedPayload.payloadSha256,
+          });
+          expectedCommitment = {
+            payloadSha256: retainedPayload.payloadSha256,
+            commitmentCbor: derived.commitmentCbor,
+            commitmentDigest: derived.commitmentDigest,
+          };
+          this.rememberVerifiedCommitment(
+            record.headerHash,
+            expectedCommitment,
+          );
+        }
+      }
+      const signerVariants = localRows.filter(
         (candidate) =>
-          candidate.signerIndex === this.deps.config.signerIndex &&
           validateDaSignatureRecord({
             body: candidate,
             headerHash: record.headerHash,
@@ -605,25 +638,28 @@ export class CommitteeService {
       const existingSignature =
         expectedCommitment === undefined
           ? undefined
-          : await this.deps.store.getDaSignature({
-              headerHash: record.headerHash,
-              availabilityCommitmentDigest: expectedCommitment.commitmentDigest,
-              signerIndex: this.deps.config.signerIndex,
-            });
+          : localRows.find(
+              (candidate) =>
+                candidate.availabilityCommitmentDigest ===
+                expectedCommitment.commitmentDigest,
+            );
       if (
         existingSignature !== undefined &&
-        retainedPayload !== undefined &&
-        validateDaSignatureRecord({
-          body: existingSignature,
-          headerHash: record.headerHash,
-          deploymentFingerprint: this.deps.config.deploymentFingerprint,
-          signerValidation: this.deps.signerValidation,
-          verifiedPayload: retainedPayload,
-          expectedAvailabilityCommitmentCbor:
-            expectedCommitment!.commitmentCbor,
-          expectedAvailabilityCommitmentDigest:
-            expectedCommitment!.commitmentDigest,
-        }) !== undefined
+        expectedCommitment !== undefined &&
+        (existingSignature.payloadHash !== expectedCommitment.payloadSha256 ||
+          validateDaSignatureRecord({
+            body: existingSignature,
+            headerHash: record.headerHash,
+            deploymentFingerprint: this.deps.config.deploymentFingerprint,
+            signerValidation: this.deps.signerValidation,
+            ...(retainedPayload === undefined
+              ? {}
+              : { verifiedPayload: retainedPayload }),
+            expectedAvailabilityCommitmentCbor:
+              expectedCommitment.commitmentCbor,
+            expectedAvailabilityCommitmentDigest:
+              expectedCommitment.commitmentDigest,
+          }) !== undefined)
       ) {
         throw new Error(
           "persisted local DA signature does not match the authenticated availability commitment",
@@ -650,19 +686,11 @@ export class CommitteeService {
             );
           }
         }
-        const reconciled = await this.reconcileHeader(record, errors);
-        if (reconciled) {
-          reconciledHeaders += 1;
-        }
-        skippedHeaders += 1;
+        await reconcileAndSkip(record);
         continue;
       }
       if (record.status !== "unattested" || !record.finalized) {
-        const reconciled = await this.reconcileHeader(record, errors);
-        if (reconciled) {
-          reconciledHeaders += 1;
-        }
-        skippedHeaders += 1;
+        await reconcileAndSkip(record);
         continue;
       }
       try {
@@ -672,6 +700,11 @@ export class CommitteeService {
           continue;
         }
         const { signature: localSignature } = signed;
+        this.rememberVerifiedCommitment(record.headerHash, {
+          payloadSha256: localSignature.payloadHash,
+          commitmentCbor: localSignature.availabilityCommitmentCbor,
+          commitmentDigest: localSignature.availabilityCommitmentDigest,
+        });
         const published =
           this.deps.coordinator === undefined
             ? undefined
@@ -687,23 +720,28 @@ export class CommitteeService {
                 ...localSignature,
                 broadcastStatus: published.broadcastStatus,
               };
-        if (published === undefined) {
+        if (published === undefined)
           await this.deps.store.saveDaSignature(signature);
-        }
         signedHeaders += 1;
-        if (signature.broadcastStatus === "post_failed") {
+        if (signature.broadcastStatus === "post_failed")
           errors.push(
             published?.error ?? this.coordinatorPostFailedMessage(signature),
           );
-        }
-        const reconciled = await this.reconcileHeader(record, errors);
-        if (reconciled) {
-          reconciledHeaders += 1;
-        }
+        if (await this.reconcileHeader(record, errors)) reconciledHeaders += 1;
       } catch (error) {
         skippedHeaders += 1;
         errors.push(error instanceof Error ? error.message : String(error));
       }
+    }
+    const settled = new Set(terminal.map(({ headerHash }) => headerHash));
+    const unsettled = new Set(
+      stored
+        .map(({ headerHash }) => headerHash)
+        .filter((headerHash) => !settled.has(headerHash)),
+    );
+    for (const headerHash of this.verifiedCommitments.keys()) {
+      if (!live.has(headerHash) && !unsettled.has(headerHash))
+        this.verifiedCommitments.delete(headerHash);
     }
     await this.persistL1SourceState(
       [...records, ...terminal],
@@ -714,17 +752,12 @@ export class CommitteeService {
       decisionsAllowed &&
       this.deps.config.availabilityPromiseAdoption === undefined
     ) {
-      const settled = new Set(terminal.map(({ headerHash }) => headerHash));
       const pruneErrors = await pruneDecisions(this.deps.store, {
         obligations: view.obligations,
         signed,
         live,
         finalQueue: view.finalQueueHeaderHashes,
-        unsettled: new Set(
-          stored
-            .map(({ headerHash }) => headerHash)
-            .filter((headerHash) => !settled.has(headerHash)),
-        ),
+        unsettled,
         finalBlockTimeMs: view.finalBlockTimeMs,
       });
       errors.push(...pruneErrors);
@@ -738,6 +771,18 @@ export class CommitteeService {
       errors,
       ...(decisionsAllowed ? {} : { held: this.holdReasons }),
     };
+  }
+
+  private rememberVerifiedCommitment(
+    headerHash: string,
+    commitment: VerifiedCommitmentEntry,
+  ): void {
+    this.verifiedCommitments.delete(headerHash);
+    if (this.verifiedCommitments.size >= 512) {
+      const oldest = this.verifiedCommitments.keys().next().value;
+      if (oldest !== undefined) this.verifiedCommitments.delete(oldest);
+    }
+    this.verifiedCommitments.set(headerHash, commitment);
   }
 
   /**

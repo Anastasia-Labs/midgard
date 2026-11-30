@@ -4,7 +4,8 @@ use std::sync::OnceLock;
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
-    sync::{Arc, Condvar, Mutex},
+    rc::Rc,
+    sync::{Arc, Condvar, Mutex, RwLock},
     thread,
 };
 
@@ -17,7 +18,7 @@ use napi::{
 use napi_derive::napi;
 use pallas_crypto::hash::{Hash, Hasher};
 use uplc::{
-    ast::{Data, FakeNamedDeBruijn, NamedDeBruijn, Program},
+    ast::{Constant, Data, FakeNamedDeBruijn, NamedDeBruijn, Program, Term},
     machine::{
         cost_model::{initialize_cost_model_with_protocol, CostModel, ExBudget, ParamName},
         Error, Machine,
@@ -157,8 +158,38 @@ pub const EVAL_FAILED: u32 = 2;
 /// A Plutus V3 program returned something other than unit.
 pub const EVAL_NOT_UNIT: u32 = 3;
 
+static CACHED_COST_MODELS: RwLock<[Option<Arc<[i64]>>; 3]> = RwLock::new([None, None, None]);
+
+fn shared_cost_model(language: u8, cost_model: &[i64]) -> Arc<[i64]> {
+    let slot = match language {
+        1 => Some(0),
+        2 => Some(1),
+        3 => Some(2),
+        _ => None,
+    };
+    if let Some(index) = slot {
+        if let Ok(guard) = CACHED_COST_MODELS.read() {
+            if let Some(cached) = guard[index].as_ref() {
+                if cached.as_ref() == cost_model {
+                    return Arc::clone(cached);
+                }
+            }
+        }
+    }
+    let shared: Arc<[i64]> = Arc::from(cost_model);
+    if let Some(index) = slot {
+        if let Ok(mut guard) = CACHED_COST_MODELS.write() {
+            guard[index] = Some(Arc::clone(&shared));
+        }
+    }
+    shared
+}
+
+type DecodedProgram = ((usize, usize, usize), Rc<Term<NamedDeBruijn>>);
+
 struct CachedProgram {
-    program: Program<NamedDeBruijn>,
+    version: (usize, usize, usize),
+    term: Rc<Term<NamedDeBruijn>>,
     flat_len: usize,
     last_used: u64,
 }
@@ -171,18 +202,20 @@ struct ProgramCache {
 }
 
 impl ProgramCache {
-    fn program(&mut self, flat: &[u8]) -> Result<Program<NamedDeBruijn>, String> {
+    fn program(&mut self, flat: &[u8]) -> Result<DecodedProgram, String> {
         self.clock += 1;
         let key = Hasher::<256>::hash(flat);
 
         if let Some(cached) = self.programs.get_mut(&key) {
             cached.last_used = self.clock;
-            return Ok(cached.program.clone());
+            return Ok((cached.version, Rc::clone(&cached.term)));
         }
 
         let program: Program<NamedDeBruijn> = Program::<FakeNamedDeBruijn>::from_flat(flat)
             .map_err(|e| format!("Invalid flat program: {e}"))?
             .into();
+        let version = program.version;
+        let term = Rc::new(program.term);
 
         if flat.len() <= SCRIPT_CACHE_MAX_SCRIPT_BYTES {
             while self.programs.len() >= SCRIPT_CACHE_MAX_SCRIPTS
@@ -204,14 +237,15 @@ impl ProgramCache {
             self.programs.insert(
                 key,
                 CachedProgram {
-                    program: program.clone(),
+                    version,
+                    term: Rc::clone(&term),
                     flat_len: flat.len(),
                     last_used: self.clock,
                 },
             );
         }
 
-        Ok(program)
+        Ok((version, term))
     }
 }
 
@@ -286,46 +320,88 @@ fn eval_program_core<B: AsRef<[u8]>>(
         mem: i64::try_from(budget_mem).map_err(|_| "Memory budget out of range")?,
     };
 
-    let program = with_program_cache(|cache| cache.program(program_flat))?;
+    let (version, term) = with_program_cache(|cache| cache.program(program_flat))?;
 
-    if !protocol::is_uplc_version_available(&language, protocol_major_version, program.version) {
-        let (major, minor, patch) = program.version;
+    if !protocol::is_uplc_version_available(&language, protocol_major_version, version) {
+        let (major, minor, patch) = version;
         return Err(format!(
             "UPLC {major}.{minor}.{patch} is not available to {language:?} at protocol version {protocol_major_version}"
         ));
     }
 
-    let program = args_cbor.iter().try_fold(program, |program, arg| {
-        Data::decode_fragment(arg.as_ref())
-            .map(|data| program.apply_data(data))
-            .map_err(|e| format!("Invalid Data argument: {e}"))
-    })?;
-
-    let costs = initialize_cost_model_with_protocol(&language, protocol_major_version, cost_model);
-    let slippage = if strict_budget { 1 } else { LEDGER_SLIPPAGE };
-
-    let mut machine = Machine::new_with_protocol(
-        language.clone(),
-        protocol_major_version,
-        costs,
-        budget,
-        slippage,
-    );
-
-    let result = machine.run_program(program);
-    let used = budget - machine.ex_budget;
-
-    let error_kind = match &result {
-        Err(Error::OutOfExError(_)) => EVAL_OUT_OF_BUDGET,
-        Err(_) | Ok(uplc::ast::Term::Error) => EVAL_FAILED,
-        Ok(uplc::ast::Term::Constant(constant))
-            if language != Language::PlutusV3
-                || matches!(constant.as_ref(), uplc::ast::Constant::Unit) =>
-        {
-            EVAL_OK
+    let term = if args_cbor.is_empty() {
+        Rc::try_unwrap(term).unwrap_or_else(|rc| (*rc).clone())
+    } else {
+        let mut iter = args_cbor.iter();
+        let first = Data::decode_fragment(iter.next().expect("args_cbor is non-empty").as_ref())
+            .map_err(|e| format!("Invalid Data argument: {e}"))?;
+        let mut applied = Term::Apply {
+            function: term,
+            argument: Rc::new(Term::Constant(Constant::Data(first).into())),
+        };
+        for arg in iter {
+            let data = Data::decode_fragment(arg.as_ref())
+                .map_err(|e| format!("Invalid Data argument: {e}"))?;
+            applied = Term::Apply {
+                function: Rc::new(applied),
+                argument: Rc::new(Term::Constant(Constant::Data(data).into())),
+            };
         }
-        Ok(_) if language != Language::PlutusV3 => EVAL_OK,
-        Ok(_) => EVAL_NOT_UNIT,
+        applied
+    };
+    let program = Program { version, term };
+
+    let (error_kind, used, logs) = if !strict_budget {
+        // Skip `discharge::value_as_term`: avoids discharge allocations and
+        // prevents exponential-discharge DoS on shared CEK values.
+        let eval = program.eval_as_with_protocol(
+            &language,
+            protocol_major_version,
+            cost_model,
+            Some(&budget),
+        );
+        let error_kind = match eval.error() {
+            Some(Error::OutOfExError(_)) => EVAL_OUT_OF_BUDGET,
+            Some(_) => EVAL_FAILED,
+            None if language != Language::PlutusV3
+                || matches!(eval.constant(), Some(Constant::Unit)) =>
+            {
+                EVAL_OK
+            }
+            None => EVAL_NOT_UNIT,
+        };
+        let used = eval.cost();
+        let logs = eval
+            .traces
+            .into_iter()
+            .filter_map(uplc::machine::Trace::unwrap_log)
+            .collect();
+        (error_kind, used, logs)
+    } else {
+        let costs =
+            initialize_cost_model_with_protocol(&language, protocol_major_version, cost_model);
+        let mut machine =
+            Machine::new_with_protocol(language.clone(), protocol_major_version, costs, budget, 1);
+        let result = machine.run_program(program);
+        let used = budget - machine.ex_budget;
+        let error_kind = match &result {
+            Err(Error::OutOfExError(_)) => EVAL_OUT_OF_BUDGET,
+            Err(_) | Ok(uplc::ast::Term::Error) => EVAL_FAILED,
+            Ok(uplc::ast::Term::Constant(constant))
+                if language != Language::PlutusV3
+                    || matches!(constant.as_ref(), uplc::ast::Constant::Unit) =>
+            {
+                EVAL_OK
+            }
+            Ok(_) if language != Language::PlutusV3 => EVAL_OK,
+            Ok(_) => EVAL_NOT_UNIT,
+        };
+        let logs = machine
+            .traces
+            .into_iter()
+            .filter_map(uplc::machine::Trace::unwrap_log)
+            .collect();
+        (error_kind, used, logs)
     };
 
     Ok(CoreEvalResult {
@@ -333,11 +409,7 @@ fn eval_program_core<B: AsRef<[u8]>>(
         cpu: u64::try_from(used.cpu).unwrap_or(0),
         mem: u64::try_from(used.mem).unwrap_or(0),
         error_kind,
-        logs: machine
-            .traces
-            .into_iter()
-            .filter_map(uplc::machine::Trace::unwrap_log)
-            .collect(),
+        logs,
     })
 }
 
@@ -433,7 +505,7 @@ pub fn eval_program_raw_async(
 
     let program_flat = program_flat.to_vec();
     let args_cbor: Vec<Vec<u8>> = args_cbor.iter().map(|arg| arg.to_vec()).collect();
-    let cost_model = cost_model.to_vec();
+    let cost_model = shared_cost_model(lang_u8, cost_model.as_ref());
 
     let (deferred, promise) = env.create_deferred::<EvalProgramResult, _>()?;
     pool.execute(Box::new(move || {
@@ -686,6 +758,26 @@ mod tests {
         .unwrap();
         assert!(!oob_res.ok);
         assert_eq!(oob_res.error_kind, EVAL_OUT_OF_BUDGET);
+
+        // Shared lambda closure whose naive discharge would be 2^25 nodes
+        // finishes instantly because `!strict_budget` skips `discharge`.
+        let nested = (0..25).fold("(lam x x)".to_string(), |acc, _| format!("[f {acc}]"));
+        let shared_closure = flat(&format!(
+            "(program 1.1.0 (lam _ [(lam f {nested}) (lam g (lam x [g [g x]]))]))"
+        ));
+        let non_discharge_res = eval_program_core(
+            &shared_closure,
+            &[UNIT],
+            3,
+            VAN_ROSSEM_PROTOCOL_VERSION,
+            &costs,
+            BUDGET.0,
+            BUDGET.1,
+            false,
+        )
+        .unwrap();
+        assert!(!non_discharge_res.ok);
+        assert_eq!(non_discharge_res.error_kind, EVAL_NOT_UNIT);
     }
 
     #[test]
@@ -770,5 +862,21 @@ mod tests {
         assert!(done_rx
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap());
+
+        // Identical cost models share the same Arc allocation per language slot.
+        let cm_a = shared_cost_model(3, &v3_default_params());
+        let cm_b = shared_cost_model(3, &v3_default_params());
+        assert!(Arc::ptr_eq(&cm_a, &cm_b));
+        let cm_v2 = shared_cost_model(2, &vec![100_000; ParamName::V2.len()]);
+        assert!(!Arc::ptr_eq(&cm_a, &cm_v2));
+        assert!(Arc::ptr_eq(
+            &cm_a,
+            &shared_cost_model(3, &v3_default_params())
+        ));
+        let mut modified = v3_default_params();
+        modified[0] = 42;
+        let cm_c = shared_cost_model(3, &modified);
+        assert!(!Arc::ptr_eq(&cm_a, &cm_c));
+        assert_eq!(cm_c[0], 42);
     }
 }

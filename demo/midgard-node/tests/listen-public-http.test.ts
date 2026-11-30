@@ -326,8 +326,8 @@ describe("public HTTP local preflight and its socket listener", () => {
         status: 503,
         body: expect.stringContaining("E_HTTP_CLIENT_IDENTITY_UNAVAILABLE"),
       });
-      // 30 reads is one client's burst; the next client has its own.
-      for (let index = 0; index < 30; index += 1)
+      // 60 reads is one client's burst; the next client has its own.
+      for (let index = 0; index < 60; index += 1)
         expect((await read("198.51.100.7")).status).toBe(200);
       expect((await read("198.51.100.7")).status).toBe(429);
       expect((await read("2001:db8:9::1")).status).toBe(200);

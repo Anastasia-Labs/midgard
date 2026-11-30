@@ -29,7 +29,7 @@ export const daHardeningConfig = Config.all({
   ).pipe(
     Config.withDefault(""),
     Config.mapAttempt((value): DaPayloadEmissionMode => {
-      const mode = value.trim() || "identity";
+      const mode = value.trim() || "zstd";
       if (mode !== "identity" && mode !== "zstd") {
         throw new Error("MIDGARD_DA_PAYLOAD_ENVELOPE must be identity or zstd");
       }

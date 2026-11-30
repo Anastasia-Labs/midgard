@@ -10,7 +10,10 @@ import {
   runPhaseAValidation,
   transitionEffectToLedgerOps,
 } from "@al-ft/midgard-validation";
-import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
+import type {
+  PhaseAValidatedTx,
+  QueuedTx,
+} from "@al-ft/midgard-validation/types";
 import { type Cause, Effect, Fiber, Metric, Option } from "effect";
 import * as FS from "fs";
 
@@ -36,7 +39,9 @@ import {
   confirmTransactionFailure,
   evaluateEvictingUncommittable,
   heldBuildStage,
+  holdBuild,
   inBlockDescendants,
+  isNodeFault,
   makeCommitStageRejectionBreaker,
   traceUnavailableRejection,
 } from "./commit-rejection.evict-uncommittable-normal-txs.js";
@@ -65,6 +70,7 @@ import {
   ledgerEntryToInsertBatchOp,
   ledgerOutputToInsertBatchOp,
 } from "./ledger-delta.js";
+import { encodeTransactionRootValue } from "./ledger-hydration.js";
 import { ledgerPointState } from "./ledger-point-state.js";
 import {
   type DecodedMempoolTxForCommit,
@@ -93,7 +99,6 @@ import {
   type TransitionTraceSourceEvent,
   withdrawalTraceEventKey,
 } from "./trace-events.js";
-import { transactionRootValue } from "./transaction-root-value.js";
 import {
   buildTransactionsSourceRoot,
   countedRootFromEncodedEntries,
@@ -117,8 +122,8 @@ export const processMpfs = (
     effectiveBlockEndTime: Date | undefined;
     effectiveBlockTime: Date | undefined;
     utxoRoot: string;
-    rawTxRoot: string;
     txRoot: string;
+    transactionRootValues: ReadonlyMap<string, Buffer>;
     transitionTraceRoot: string;
     eventToStepRoot: string;
     validationTracesRoot: string;
@@ -612,20 +617,26 @@ export const processMpfs = (
         // here. Its validation descriptor commits to the transaction's
         // hashes only, so it fails only on a node fault, which holds the
         // build where the block derives it.
-        const rootValue = () =>
-          Effect.try(() =>
-            transactionRootValue(decoded.txCbor, consensusProfile),
-          );
-        const committable = yield* attempt(rootValue());
-        if (!committable.ok) {
-          return yield* rejectOwnFailure(
-            decoded.txHash,
-            "Transaction root derivation",
-            committable.cause,
-            rootValue(),
-          );
+        const precomputedRootValue =
+          config.precomputedTransactionRootValues?.get(txHashHex);
+        if (precomputedRootValue !== undefined) {
+          transactionRootValues.set(txHashHex, precomputedRootValue);
+        } else {
+          const rootValue = () =>
+            Effect.try(() =>
+              encodeTransactionRootValue(decoded.txCbor, consensusProfile),
+            );
+          const committable = yield* attempt(rootValue());
+          if (!committable.ok) {
+            return yield* rejectOwnFailure(
+              decoded.txHash,
+              "Transaction root derivation",
+              committable.cause,
+              rootValue(),
+            );
+          }
+          transactionRootValues.set(txHashHex, committable.value);
         }
-        transactionRootValues.set(txHashHex, committable.value);
 
         mempoolTxHashes.push(decoded.txHash);
         processedMempoolTxs.push(decoded.entry);
@@ -691,54 +702,73 @@ export const processMpfs = (
       // Phase B below resolves script sources against the evolving pre-state
       // and evaluates those exact stored bytes, as foreign replay does.
       // A node capability failure must hold the build, never reject its tx.
+      const phaseAConfig = {
+        expectedNetworkId: validation.expectedNetworkId,
+        minFeeA: validation.minFeeA,
+        minFeeB: validation.minFeeB,
+        concurrency: validation.bucketConcurrency,
+        consensusProfile,
+      };
       const proofPhaseA: {
         accepted: PhaseAValidatedTx[];
         rejected: { txId: Uint8Array; code: string; detail: string | null }[];
       } = { accepted: [], rejected: [] };
+      // A transaction stored with material passed Phase A in this process,
+      // and the material holds the candidate that check made. The rest are
+      // validated here as one batch.
+      const queuedPhaseA: QueuedTx[] = [];
       for (const [index, entry] of phaseAInputs.entries()) {
-        // A transaction stored with material passed Phase A in this process,
-        // and the material holds the candidate that check made.
-        const material = materialByTxHash.get(hexOf(entry[Tx.Columns.TX_ID]));
-        if (material !== undefined) {
+        const queued = {
+          txId: entry[Tx.Columns.TX_ID],
+          txCbor: entry[Tx.Columns.TX],
+          arrivalSeq: BigInt(index),
+          createdAt: entry[Tx.Columns.TIMESTAMPTZ],
+        };
+        const material = materialByTxHash.get(hexOf(queued.txId));
+        if (material === undefined) queuedPhaseA.push(queued);
+        else
           proofPhaseA.accepted.push(
-            decodeCheckedCandidate(material.candidate, {
-              txCbor: entry[Tx.Columns.TX],
-              arrivalSeq: BigInt(index),
-              createdAt: entry[Tx.Columns.TIMESTAMPTZ],
-            }),
+            decodeCheckedCandidate(material.candidate, queued),
           );
-          continue;
+      }
+      if (queuedPhaseA.length > 0) {
+        const batchPhaseA = yield* attempt(
+          runPhaseAValidation(queuedPhaseA, phaseAConfig),
+        );
+        if (batchPhaseA.ok) {
+          proofPhaseA.accepted.push(...batchPhaseA.value.accepted);
+          proofPhaseA.rejected.push(...batchPhaseA.value.rejected);
+        } else {
+          if (isNodeFault(batchPhaseA.cause)) {
+            return yield* holdBuild("Phase A", batchPhaseA.cause);
+          }
+          let isolatedFailure = false;
+          const singlePhaseAConfig = { ...phaseAConfig, concurrency: 1 };
+          for (const candidate of queuedPhaseA) {
+            const validate = () =>
+              runPhaseAValidation([candidate], singlePhaseAConfig);
+            const validated = yield* attempt(validate());
+            if (!validated.ok) {
+              isolatedFailure = true;
+              yield* rejectOwnFailure(
+                candidate.txId,
+                "Phase A",
+                validated.cause,
+                validate(),
+              );
+              continue;
+            }
+            proofPhaseA.accepted.push(...validated.value.accepted);
+            proofPhaseA.rejected.push(...validated.value.rejected);
+          }
+          if (!isolatedFailure) {
+            return yield* holdBuild("Phase A", batchPhaseA.cause);
+          }
         }
-        const validate = () =>
-          runPhaseAValidation(
-            [
-              {
-                txId: entry[Tx.Columns.TX_ID],
-                txCbor: entry[Tx.Columns.TX],
-                arrivalSeq: BigInt(index),
-                createdAt: entry[Tx.Columns.TIMESTAMPTZ],
-              },
-            ],
-            {
-              expectedNetworkId: validation.expectedNetworkId,
-              minFeeA: validation.minFeeA,
-              minFeeB: validation.minFeeB,
-              concurrency: 1,
-              consensusProfile,
-            },
-          );
-        const validated = yield* attempt(validate());
-        if (!validated.ok) {
-          yield* rejectOwnFailure(
-            entry[Tx.Columns.TX_ID],
-            "Phase A",
-            validated.cause,
-            validate(),
-          );
-          continue;
-        }
-        proofPhaseA.accepted.push(...validated.value.accepted);
-        proofPhaseA.rejected.push(...validated.value.rejected);
+        // Phase B takes the candidates in block order.
+        proofPhaseA.accepted.sort((left, right) =>
+          Number(left.submission.arrivalSeq - right.submission.arrivalSeq),
+        );
       }
       for (const rejected of proofPhaseA.rejected) {
         rejectedTxHashes.push(Buffer.from(rejected.txId));
@@ -988,7 +1018,7 @@ export const processMpfs = (
       (event) => event.ledgerOps,
     );
     // The transaction root builds on its own fiber while the native owner
-    // builds the transition trace; `rawTxRoot` is its PHAS root.
+    // builds the transition trace.
     const txRootFiber = yield* buildTransactionsSourceRoot(
       transactionSourceOps,
       SDK.ROOT_DOMAINS.transactionsV1,
@@ -1041,8 +1071,7 @@ export const processMpfs = (
           transitionTraceBuild.pathHydration.peakDecodedNodes,
       },
     );
-    const { root: txRoot, phasRoot: rawTxRoot } =
-      yield* Fiber.join(txRootFiber);
+    const txRoot = yield* Fiber.join(txRootFiber);
     const utxoRoot = nativeMpf.candidateRoot!;
     if (transitionTraceBuild.finalUtxosRoot !== utxoRoot) {
       return yield* Effect.fail(
@@ -1151,16 +1180,13 @@ export const processMpfs = (
           })),
         );
         return {
-          validationTracesRoot: validationTracesRoot.root,
+          validationTracesRoot,
           validationTraceMembers,
           validationTraceCount: validationTraceMembers.length,
         };
       },
     );
 
-    yield* Effect.logInfo(
-      `🔹 New raw transaction MPF root found: ${rawTxRoot}`,
-    );
     yield* Effect.logInfo(`🔹 New transaction source root found: ${txRoot}`);
     yield* Effect.logInfo(`🔹 New UTxO root found: ${utxoRoot}`);
     yield* Effect.logInfo(
@@ -1286,13 +1312,12 @@ export const processMpfs = (
         ),
         expected: {
           utxoRoot,
-          rawTxRoot,
           txRoot,
           transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
           eventToStepRoot: transitionTraceBuild.eventToStepRoot,
-          depositsRoot: depositsRoot.root,
-          withdrawalsRoot: withdrawalsRoot.root,
-          forcedTransactionsRoot: forcedTransactionsRoot.root,
+          depositsRoot,
+          withdrawalsRoot,
+          forcedTransactionsRoot,
           transitionRoots: transitionTraceBuild.transitionTraceMembers.map(
             (member) => ({
               pre: member.value.pre_utxos_root,
@@ -1330,8 +1355,8 @@ export const processMpfs = (
       effectiveBlockEndTime: effectiveEndTime,
       effectiveBlockTime,
       utxoRoot,
-      rawTxRoot,
       txRoot,
+      transactionRootValues,
       transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
       eventToStepRoot: transitionTraceBuild.eventToStepRoot,
       validationTracesRoot: validationTraceBuild.validationTracesRoot,

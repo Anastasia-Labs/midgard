@@ -132,6 +132,10 @@ export type DaLedgerSnapshotLookup = (
 /** What the retained-payload listener serves from. */
 export type DaRetainedPayloadServerLookups = {
   readonly retrieveByHeaderHash: DaRetainedPayloadLookup;
+  /** Lightweight hash-only lookup used to verify cached chunk liveness. */
+  readonly retrievePayloadSha256ByHeaderHash?: (
+    headerHash: Buffer,
+  ) => Promise<Buffer | undefined>;
   /** Serves `ledger-snapshot` when given. */
   readonly ledgerEntries?: DaLedgerSnapshotLookup;
 };

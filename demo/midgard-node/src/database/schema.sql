@@ -1047,7 +1047,7 @@ CREATE INDEX idx_mempool_included_by ON public.mempool USING btree (included_by)
 
 CREATE INDEX idx_mempool_ledger_address_outref ON public.mempool_ledger USING btree (address, outref);
 
-CREATE INDEX idx_mempool_time_stamp_tz_tx_id ON public.mempool USING btree (time_stamp_tz, tx_id);
+CREATE INDEX idx_mempool_time_stamp_tz_tx_id ON public.mempool USING btree (time_stamp_tz, tx_id) WHERE (included_by IS NULL);
 
 -- The output at an out-ref a fold spent from `confirmed_ledger` (a confirmed
 -- root older than the frontier, served to a peer fetching a ledger snapshot
@@ -1067,7 +1067,7 @@ CREATE INDEX idx_node_landed_blocks_produced_outrefs ON public.node_landed_block
 
 CREATE INDEX idx_processed_mempool_included_by ON public.processed_mempool USING btree (included_by) WHERE (included_by IS NOT NULL);
 
-CREATE INDEX idx_processed_mempool_time_stamp_tz_tx_id ON public.processed_mempool USING btree (time_stamp_tz, tx_id);
+CREATE INDEX idx_processed_mempool_time_stamp_tz_tx_id ON public.processed_mempool USING btree (time_stamp_tz, tx_id) WHERE (included_by IS NULL);
 
 CREATE INDEX idx_state_queue_mutation_leases_status_updated ON public.state_queue_mutation_leases USING btree (status, acquired_at);
 

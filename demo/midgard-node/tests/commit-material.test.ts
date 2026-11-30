@@ -280,10 +280,15 @@ const block = (
         [Tx.Columns.TX]: tx.txCbor,
         [Tx.Columns.TIMESTAMPTZ]: at(5),
       }));
+      const txDeltas = yield* readCommitTxDeltas(candidates);
       const processed = yield* processMpfs(candidates, {
-        txDeltas: yield* readCommitTxDeltas(
-          candidates,
-          MIDGARD_CONSENSUS_PROFILE,
+        txDeltas,
+        // As the planner hands them on: the stored value where there is one.
+        precomputedTransactionRootValues: new Map(
+          [...txDeltas.material].map(([txIdHex, material]) => [
+            txIdHex,
+            material.rootValue,
+          ]),
         ),
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         currentBlockStartTime: at(0),
@@ -315,7 +320,6 @@ const block = (
       yield* Effect.promise(() => native.discard(handle));
       return {
         utxoRoot: processed.utxoRoot,
-        rawTxRoot: processed.rawTxRoot,
         txRoot: processed.txRoot,
         transitionTraceRoot: processed.transitionTraceRoot,
         eventToStepRoot: processed.eventToStepRoot,

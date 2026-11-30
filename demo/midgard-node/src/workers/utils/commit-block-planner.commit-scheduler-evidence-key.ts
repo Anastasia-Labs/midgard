@@ -71,20 +71,20 @@ export type CommitDaFrameMeasurement = {
 };
 
 /**
- * Twenty times the per-transaction execution cap of the consensus profile
- * (330,000,000 memory, 200,000,000,000 steps), so a block holds up to twenty
- * transactions at the cap while keeping single-block re-validation within the
- * L1 cadence and import-check budget. There is no fixed commit tick, so the
- * budget is absolute per block.
+ * One hundred times the per-transaction execution cap of the consensus profile
+ * (1,650,000,000 memory, 1,000,000,000,000 steps), so a block holds up to one
+ * hundred transactions at the cap while keeping single-block re-validation
+ * within the L1 cadence and import-check budget. There is no fixed commit
+ * tick, so the budget is absolute per block.
  */
 export const DEFAULT_BLOCK_EX_UNITS_BUDGET: ExUnitsBudget = {
   memory:
-    20n *
+    100n *
     BigInt(
       MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionMemoryUnits,
     ),
   steps:
-    20n *
+    100n *
     BigInt(MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionCpuUnits),
 };
 

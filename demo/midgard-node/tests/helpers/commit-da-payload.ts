@@ -8,7 +8,7 @@ import {
   WithdrawalsDB,
 } from "../../src/database/index.js";
 import { Columns as TxColumns } from "../../src/database/utils/tx.js";
-import { transactionRootValue } from "../../src/mpf/transaction-root-value.js";
+import { encodeTransactionRootValue } from "../../src/mpf/ledger-hydration.js";
 import type { DaPayloadBlockContent } from "../../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 
 const entry = (key: Uint8Array, value: Uint8Array): SDK.DaPayloadEntry => [
@@ -51,7 +51,7 @@ export const daPayloadOf = ({
     transactions: processedMempoolTxs.map((row) =>
       entry(
         row[TxColumns.TX_ID],
-        transactionRootValue(row[TxColumns.TX], MIDGARD_CONSENSUS_PROFILE),
+        encodeTransactionRootValue(row[TxColumns.TX], MIDGARD_CONSENSUS_PROFILE),
       ),
     ),
     transaction_preimages: processedMempoolTxs.map((row) =>

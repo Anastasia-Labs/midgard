@@ -191,11 +191,30 @@ export class LedgerValue implements Ledger {
   async read(
     outRefs: readonly Buffer[],
   ): Promise<ReadonlyMap<OutRefHex, LedgerRead>> {
-    const { trie } = await this.trie();
-    const keys = outRefs.map((outRef) => Buffer.from(outRef));
+    const uniqueByHex = new Map<OutRefHex, Buffer>();
+    for (const outRef of outRefs) {
+      const hex = outRef.toString("hex");
+      if (!uniqueByHex.has(hex)) uniqueByHex.set(hex, Buffer.from(outRef));
+    }
+    const uniqueEntries = [...uniqueByHex.entries()];
+    const inflight = new Map<NodeHash, Promise<StoredNode | undefined>>();
+    const readNodeDedup = (hash: NodeHash): Promise<StoredNode | undefined> => {
+      let pending = inflight.get(hash);
+      if (pending === undefined) {
+        pending = this.readNode(hash);
+        inflight.set(hash, pending);
+      }
+      return pending;
+    };
+    const store = new LedgerTrieStore(readNodeDedup);
+    const trie = await loadTrie(store, this.root);
+    const leaves = await Promise.all(
+      uniqueEntries.map(([, key]) => trie.get(key)),
+    );
     const held: OutRefHex[] = [];
-    for (const key of keys)
-      if ((await trie.get(key)) !== undefined) held.push(key.toString("hex"));
+    for (let index = 0; index < uniqueEntries.length; index += 1) {
+      if (leaves[index] !== undefined) held.push(uniqueEntries[index]![0]);
+    }
     const outputs = await this.readOutputs(held);
     const byOutRef = new Map<OutRefHex, Buffer>();
     held.forEach((outRef, index) => {
@@ -204,8 +223,7 @@ export class LedgerValue implements Ledger {
       byOutRef.set(outRef, output);
     });
     const result = new Map<OutRefHex, LedgerRead>();
-    for (const key of keys) {
-      const outRef = key.toString("hex");
+    for (const [outRef, key] of uniqueEntries) {
       const output = byOutRef.get(outRef);
       result.set(outRef, {
         ...(output === undefined ? {} : { output }),

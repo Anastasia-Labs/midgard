@@ -4,7 +4,6 @@
  * A block commit reads it once, before it plans the block.
  */
 
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 
 import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
@@ -15,7 +14,6 @@ import {
   type CommitMaterial,
   decodeCommitMaterial,
 } from "./commit-material.js";
-import { rememberTransactionRootValue } from "./transaction-root-value.js";
 
 export type CommitTxDeltas = {
   /** Stored deltas by transaction id hex. */
@@ -25,14 +23,9 @@ export type CommitTxDeltas = {
   readonly material: ReadonlyMap<string, CommitMaterial>;
 };
 
-/**
- * Reads the stored deltas of `candidates` and records each stored transaction
- * root value against its candidate's transaction buffer, so planning and the
- * block build take it from there instead of deriving it.
- */
+/** Reads the stored deltas and material of `candidates`. */
 export const readCommitTxDeltas = (
   candidates: readonly Tx.EntryWithTimeStamp[],
-  consensusProfile: MidgardConsensusProfile,
 ): Effect.Effect<CommitTxDeltas, DatabaseError, Database> =>
   Effect.gen(function* () {
     const deltas = yield* MempoolTxDeltasDB.retrieveWithMaterial(
@@ -46,11 +39,6 @@ export const readCommitTxDeltas = (
       const decoded = decodeCommitMaterial(stored);
       if (decoded === undefined) continue;
       material.set(txIdHex, decoded);
-      rememberTransactionRootValue(
-        entry[Tx.Columns.TX],
-        consensusProfile,
-        decoded.rootValue,
-      );
     }
     return { deltas, material };
   });

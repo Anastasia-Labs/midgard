@@ -230,9 +230,43 @@ describe("evaluateMidgardTxRedeemers", () => {
     const exceeded = await evaluate(twoInputs, {
       limits: {
         ...MIDGARD_CONSENSUS_LIMITS,
-        minSupportedTransactionExecutionMemoryUnits: tightCap,
+        minSupportedTransactionExecutionMemoryUnits:
+          tightCap as typeof MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionMemoryUnits,
       },
     });
     expect(exceeded.kind).toBe("failed");
+    if (exceeded.kind === "failed") {
+      expect(exceeded.detail).toContain("spend redeemer 0:1");
+    }
+  });
+
+  it("evaluates multiple redeemers in deterministic order and fails the Effect on indeterminate", async () => {
+    const twoInputs = draft([0n, 0n], false, {
+      spent: [outRefFromByte(0x5d), outRefFromByte(0x5e)],
+    });
+    const parallel = await evaluate(twoInputs, {
+      evaluateCekVerdict: (request) =>
+        Effect.promise(async () => {
+          // Reverse completion order: redeemer 0 finishes after redeemer 1.
+          if (request.executionIndex === 0n) {
+            await new Promise((resolve) => setTimeout(resolve, 15));
+          }
+          return evaluateMidgardCekVerdict(request);
+        }),
+    });
+    expect(parallel.kind).toBe("evaluated");
+    if (parallel.kind === "evaluated") {
+      expect(parallel.redeemers.map((r) => r.index)).toEqual([0n, 1n]);
+    }
+
+    await expect(
+      evaluate(twoInputs, {
+        evaluateCekVerdict: () =>
+          Effect.succeed({
+            kind: "indeterminate",
+            detail: "evaluator unavailable",
+          }),
+      }),
+    ).rejects.toThrow("evaluator unavailable");
   });
 });

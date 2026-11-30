@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { MidgardUplcCapabilityError } from "@al-ft/midgard-validation/plutus-script-evaluator.capability-error";
 import { SqlClient } from "@effect/sql";
@@ -166,14 +165,19 @@ vi.mock("@al-ft/midgard-validation", async () => {
     ),
   };
 });
-vi.mock("../src/mpf/transaction-root-value.js", () => ({
-  transactionRootValue: vi.fn((txCbor: Buffer) => {
-    const failure = fixture.fire(fixture.injected.root, [hex(txCbor)]);
-    if (failure !== undefined) throw failure.error;
-    return Buffer.from(txCbor);
-  }),
-  rememberTransactionRootValue: vi.fn(),
-}));
+vi.mock("../src/mpf/ledger-hydration.js", async () => {
+  const actual = await vi.importActual<
+    typeof import("../src/mpf/ledger-hydration.js")
+  >("../src/mpf/ledger-hydration.js");
+  return {
+    ...actual,
+    encodeTransactionRootValue: vi.fn((txCbor: Buffer) => {
+      const failure = fixture.fire(fixture.injected.root, [hex(txCbor)]);
+      if (failure !== undefined) throw failure.error;
+      return Buffer.from(txCbor);
+    }),
+  };
+});
 vi.mock("../src/database/forcedTransactions.js", async () => {
   const actual = await vi.importActual<
     typeof import("../src/database/forcedTransactions.js")
@@ -264,7 +268,7 @@ const attemptBuild = (count: number, overrides: object = {}) =>
     );
     return yield* processMpfs(page, {
       ...config(),
-      txDeltas: yield* readCommitTxDeltas(page, MIDGARD_CONSENSUS_PROFILE),
+      txDeltas: yield* readCommitTxDeltas(page),
       baseLedger: yield* Effect.promise(() => BASE_LEDGER),
       ...overrides,
     } as never).pipe(Effect.flip);
@@ -614,7 +618,7 @@ describe("commit-stage eviction of normal transactions", () => {
         const page = (yield* mempoolPage).slice(0, SELECTION);
         const failure = yield* processMpfs(page, {
           ...config(),
-          txDeltas: yield* readCommitTxDeltas(page, MIDGARD_CONSENSUS_PROFILE),
+          txDeltas: yield* readCommitTxDeltas(page),
           baseLedger: yield* Effect.promise(() => BASE_LEDGER),
         } as never).pipe(Effect.flip);
         return {

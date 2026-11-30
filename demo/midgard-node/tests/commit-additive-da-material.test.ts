@@ -15,6 +15,7 @@ import { daPayloadOf } from "./helpers/commit-da-payload.js";
 it("the additive full source budget covers real canonical DA encoding", async () => {
   const candidates = [mkCandidate(1), mkCandidate(2), mkCandidate(3)];
   const budget = commitDaSourceContributions({
+    material: new Map(),
     deposits: [],
     withdrawals: [],
     forced: [],

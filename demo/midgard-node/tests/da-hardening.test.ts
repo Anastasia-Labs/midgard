@@ -116,7 +116,7 @@ describe("DA hardening startup and configuration", () => {
         MIDGARD_DA_ZSTD_LEVEL: "",
       }),
     ).toEqual({
-      MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
+      MIDGARD_DA_PAYLOAD_ENVELOPE: "zstd",
       MIDGARD_DA_ZSTD_LEVEL: 3,
       MIDGARD_DA_PUBLISH_CONCURRENCY: 8,
       MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 30_000,

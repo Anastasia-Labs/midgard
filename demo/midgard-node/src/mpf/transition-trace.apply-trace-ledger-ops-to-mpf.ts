@@ -67,28 +67,17 @@ export type TransitionTraceBuildResult = {
   };
 };
 
-/**
- * A count-bound root over key/value entries, with the PHAS root it commits
- * to: `phasRoot` is the plain trie root of the entries, `root` binds it to
- * the domain and entry count.
- */
-export type CountedRoot = {
-  readonly root: string;
-  readonly phasRoot: string;
-};
-
 export const countedRootFromEncodedEntries = (
   domain: SDK.RootDomain,
   entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
-): Effect.Effect<CountedRoot, MpfError> =>
+): Effect.Effect<string, MpfError> =>
   Effect.gen(function* () {
     if (shouldBuildMpfRootInWorker(entries.length)) {
       return yield* Effect.tryPromise({
         try: () =>
-          buildAuthenticatedMpfRootInWorker(domain, entries).then((built) => ({
-            root: built.rootHex,
-            phasRoot: built.phasRoot,
-          })),
+          buildAuthenticatedMpfRootInWorker(domain, entries).then(
+            (r) => r.rootHex,
+          ),
         catch: (cause) => MpfError.rootBuild("parallel counted root", cause),
       });
     }
@@ -96,7 +85,7 @@ export const countedRootFromEncodedEntries = (
       entries.map((entry) => entry.key),
       entries.map((entry) => entry.value),
     );
-    const root = yield* SDK.commitCountedRootProgram({
+    return yield* SDK.commitCountedRootProgram({
       domain,
       phasRoot: phas.root,
       count: phas.count,
@@ -108,13 +97,12 @@ export const countedRootFromEncodedEntries = (
         ),
       ),
     );
-    return { root, phasRoot: phas.root };
   });
 
 export const buildTransactionsSourceRoot = (
   entries: readonly MpfInsertBatchOp[],
   domain: SDK.RootDomain = SDK.ROOT_DOMAINS.transactionsV1,
-): Effect.Effect<CountedRoot, MpfError> =>
+): Effect.Effect<string, MpfError> =>
   countedRootFromEncodedEntries(domain, entries);
 
 export const assertUniqueTransitionSourceEvents = (
