@@ -92,7 +92,7 @@ const FLUSH_AT_ONCE_BODIES = 32;
 /** The longest a posted body waits for others to share its message. */
 const FLUSH_DELAY_MS = 1;
 /** The fewest bodies a group is split into per worker when bodies are small. */
-const MIN_CHUNK_BODIES = 32;
+const MIN_CHUNK_BODIES = 8;
 /** Total payload bytes at which a burst splits across workers even below 2 * MIN_CHUNK_BODIES. */
 const MIN_CHUNK_BYTES = 16_384;
 const DEFAULT_BATCH_TIMEOUT_MS = 10_000;
