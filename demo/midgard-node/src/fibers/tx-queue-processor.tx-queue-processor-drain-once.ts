@@ -29,6 +29,16 @@ type DrainEnv =
   | MempoolLedgerCache
   | PendingPool;
 
+/**
+ * How long a loop whose batch emptied the queue lets admissions gather
+ * before it takes the next batch. A batch is one database transaction and
+ * costs about 2 ms of main-thread time whatever it holds, so taking each
+ * admission as it arrives spends that on every one or two txs. Only a
+ * verdict's first appearance on `/tx-status` waits for it; a full batch is
+ * followed by the next at once.
+ */
+export const SHORT_QUEUE_BATCH_PAUSE_MS = 10;
+
 const txQueueProcessorDrainLoop = (
   onFirstSaturation?: () => Effect.Effect<void, never, DrainEnv>,
 ): Effect.Effect<bigint, DatabaseError | Error, DrainEnv> =>
@@ -45,12 +55,17 @@ const txQueueProcessorDrainLoop = (
         }
         continue;
       }
-      const currentGeneration = yield* Ref.get(
-        globals.TX_QUEUE_WAKE_GENERATION,
-      );
-      if (currentGeneration === handledGeneration) return handledGeneration;
-      handledGeneration = currentGeneration;
+      // The batch emptied the queue. Another live loop follows the wakes;
+      // this one's release starts a loop if that one is gone by then.
+      if ((yield* Ref.get(globals.TX_QUEUE_PROCESSOR_ACTIVE)) > 1)
+        return handledGeneration;
+      if (
+        (yield* Ref.get(globals.TX_QUEUE_WAKE_GENERATION)) === handledGeneration
+      )
+        return handledGeneration;
       yield* Metric.increment(validationCoalescedWakeupCounter);
+      yield* Effect.sleep(Duration.millis(SHORT_QUEUE_BATCH_PAUSE_MS));
+      handledGeneration = yield* Ref.get(globals.TX_QUEUE_WAKE_GENERATION);
     }
   });
 
@@ -146,7 +161,7 @@ const drainOnceInternal = (
                 globals.TX_QUEUE_WAKE_GENERATION,
               );
               if (hasUnseenTxQueueWake(handledGeneration, currentGeneration)) {
-                yield* forkDrainedSlot(globals, config.VALIDATION_DRAIN_LOOPS);
+                yield* forkDrainedSlot(globals, 1);
               }
             })
           : Effect.void,
@@ -173,17 +188,18 @@ export const requestTxQueueProcessorWakeup: Effect.Effect<
   Exclude<DrainEnv, SqlClient> | BatchSql
 > = Effect.gen(function* () {
   const globals = yield* Globals;
-  const config = yield* NodeConfig;
   const batchSql = yield* BatchSql;
   // Increment the wake generation before reserving a drain slot: an exiting
   // drain loop decrements active slots before reading the generation, so no
-  // wakeup can be missed and concurrent bursts never spawn excess daemons.
+  // wakeup can be missed. A wake starts a loop only when none is live: the
+  // live one takes this admission with its next batch, and the tick adds
+  // loops when batches fill.
   yield* Ref.update(
     globals.TX_QUEUE_WAKE_GENERATION,
     (generation) => generation + 1n,
   );
   yield* Metric.increment(validationEventWakeupCounter);
-  yield* forkDrainedSlot(globals, config.VALIDATION_DRAIN_LOOPS, batchSql).pipe(
+  yield* forkDrainedSlot(globals, 1, batchSql).pipe(
     Effect.provideService(SqlClient, batchSql),
   );
 });

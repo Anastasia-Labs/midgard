@@ -101,13 +101,11 @@ describe("tx-queue drain slot", () => {
     expect(active).toBe(2);
   });
 
-  it("coalesces event wakeups in place when all drain slots are busy without forking", async () => {
+  it("a wake starts no second loop while one is live, and is left for that loop", async () => {
     const { result, active } = await runDrain((globals) =>
       Effect.gen(function* () {
-        yield* Ref.set(globals.TX_QUEUE_PROCESSOR_ACTIVE, 2);
+        yield* Ref.set(globals.TX_QUEUE_PROCESSOR_ACTIVE, 1);
         const before = yield* Ref.get(globals.TX_QUEUE_WAKE_GENERATION);
-        // No SqlClient/Lucid/etc. are provided: if wakeup forked a drain loop
-        // instead of coalescing, Effect would fail missing required services.
         yield* (
           requestTxQueueProcessorWakeup as unknown as Effect.Effect<
             void,
@@ -120,6 +118,6 @@ describe("tx-queue drain slot", () => {
       }),
     );
     expect(result.after).toBe(result.before + 1n);
-    expect(active).toBe(2);
+    expect(active).toBe(1);
   });
 });
