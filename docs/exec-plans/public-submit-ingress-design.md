@@ -298,3 +298,6 @@ Follow-ups, none of them built:
 - **#979:** one own block per L1 block bounds the node at about 500 TPS.
   Going past it means building on an unlanded own block or a larger
   consensus block, which is an owner decision.
+- **#980:** below saturation, stateful validation runs one database
+  transaction for every one or two transactions, about 2 ms of main thread
+  each, so the main thread is 0.82 busy at 500 offered per second.
