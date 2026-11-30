@@ -148,7 +148,8 @@ is counted in `submit_refusal_count{reason}` on `/metrics`; its log line is
 sampled to the first refusal of each reason per second, which also says how many
 went unlogged since the previous line. The envelope decode and the submission
 check run on a pool of worker threads apart from the validation workers
-(`SUBMIT_INGRESS_WORKER_POOL_SIZE`, default 4); the main thread only reads the
+(`SUBMIT_INGRESS_WORKER_POOL_SIZE`, default the machine's cores less two,
+between 4 and 8); the main thread only reads the
 body and hands it over. A `/submit` request holds a slot of that pool's queue
 from the body read to the verdict: `SUBMIT_INGRESS_WORKER_QUEUE` slots
 (default 256) and `SUBMIT_INGRESS_MAX_IN_FLIGHT_BYTES` bytes. The node's
@@ -164,18 +165,17 @@ The same workers check every `/peer/txs` transaction, and each node checks
 every transaction of the cluster once (its own users' through `/submit`, the
 rest as its peers forward them), so size `SUBMIT_INGRESS_WORKER_POOL_SIZE` for
 the cluster's TPS, not this node's share. One worker checks, by transaction
-shape (inputs/outputs, measured on Phase A):
+shape (inputs/outputs; the stateless checks and the commit material):
 
 | Shape | Worker time per tx | Txs a second per worker |
 | ----- | ------------------ | ----------------------- |
-| 1/2   | 0.19 ms            | about 4,400             |
-| 4/4   | 0.44 ms            | about 2,100             |
-| 16/16 | 1.52 ms            | about 650               |
+| 1/2   | 0.76 ms            | about 1,300             |
+| 4/4   | 1.40 ms            | about 700               |
+| 16/16 | 4.72 ms            | about 210               |
 
-The default of 4 checks about 8,400 4-in/4-out txs a second, room over a
-5,000 TPS cluster; 2 workers stop near 4,200. Give the pool one more worker
-than cluster TPS ÷ per-worker rate, on cores the validation workers do not
-need.
+Eight workers check about 5,700 4-in/4-out txs a second. Give the pool one
+more worker than cluster TPS ÷ per-worker rate, on cores the validation
+workers do not need.
 
 A `/peer/txs` body holds at most one largest transaction
 (about 288 KiB) and a `/peer/inventory` body at most 20,000 ids (about 664 KiB); peer
@@ -267,8 +267,8 @@ upstream diagnostic text; explicit testing/private profiles retain that text.
 
 Per-client, per-prefix and global rates, concurrent requests and weighted
 bodies are bounded before parsing/evaluation. A client is an IPv4 address or an
-IPv6 /56, and a submission is charged per transaction: 20 a second per client
-with a burst of 100, and 200 a second per IPv4 /24 or IPv6 /48. Submissions
+IPv6 /56, and a submission is charged per transaction: 50 a second per client
+with a burst of 200, and 500 a second per IPv4 /24 or IPv6 /48. Submissions
 have no global rate; load shedding bounds the total. The public classes keep
 their buckets in fixed hashed arrays, so memory does not grow with the number
 of clients and no client is evicted or refused for lack of room. A rate refusal returns 429 with `E_HTTP_RATE_LIMITED`

@@ -182,8 +182,8 @@ Every contract item merges before the validator freeze.
     no excluded category; DA slash grace 2 d and pool floor 5 ADA; no dispute
     response window (`67f390618`); a 2,500 ADA rehearsal challenger bond
     (`21b21cb07`).
-  - Open: the block ex-units budget, which defaults to 33,000,000 memory and
-    20,000,000,000 steps (`demo/midgard-node/src/services/config.block-ex-units-budget.ts`)
+  - Open: the block ex-units budget, which defaults to 1,650,000,000 memory and
+    1,000,000,000,000 steps (`demo/midgard-node/src/services/config.block-ex-units-budget.ts`)
     and is to be re-measured on an idle machine.
   - The `mainnet` profile carries a placeholder operator key. It is not
     a target of this testnet.
