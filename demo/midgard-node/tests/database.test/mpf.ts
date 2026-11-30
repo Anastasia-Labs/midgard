@@ -25,7 +25,6 @@ import {
 } from "../../src/landed-blocks/confirmed-merges.js";
 import { foldToRoot } from "../../src/landed-blocks/fold.js";
 import { CONFIRMED_LEDGER_BASE_MISMATCH } from "../../src/landed-blocks/holds.js";
-import { ownFoldRow } from "../../src/landed-blocks/journal.js";
 import { Frontier, insertRow } from "../../src/landed-blocks/store.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../../src/mpf/ledger-hydration.js";
 import { NodeConfig } from "../../src/services/config.js";
@@ -36,7 +35,7 @@ import {
   makeOutRefCbor,
 } from ".././midgard-output-helpers.js";
 import { insertDeposits } from "../helpers/event-rows.js";
-import { foldPorts } from "../helpers/fold-ports.js";
+import { foldPorts, ownFoldRow } from "../helpers/fold-ports.js";
 import { materializeJournalLedger } from "../helpers/materialize-journal-ledger.js";
 import { prepareUnderTestLease } from "../helpers/mutation-lease.js";
 import { address1, isolatedDb, makeDepositEntry } from "./fixtures.js";

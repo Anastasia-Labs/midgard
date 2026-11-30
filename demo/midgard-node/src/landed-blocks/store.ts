@@ -31,7 +31,8 @@ export type WithdrawalMembership = Readonly<{
   settlement: string;
 }>;
 
-export type LandedBlockRow = Readonly<{
+/** A landed row's scalar columns: what a walk of the landed chain reads. */
+export type LandedBlockHead = Readonly<{
   headerHash: string;
   parentHeaderHash: string;
   parentUtxosRoot: string;
@@ -41,13 +42,17 @@ export type LandedBlockRow = Readonly<{
   state: "processed" | "removed";
   /** Whether the working ledger and the native MPF hold it. */
   applied: boolean;
-  spent: readonly Buffer[];
-  produced: readonly Ledger.MinimalEntry[];
-  depositIds: readonly Buffer[];
-  withdrawals: readonly WithdrawalMembership[];
-  forcedIds: readonly Buffer[];
-  txIds: readonly Buffer[];
 }>;
+
+export type LandedBlockRow = LandedBlockHead &
+  Readonly<{
+    spent: readonly Buffer[];
+    produced: readonly Ledger.MinimalEntry[];
+    depositIds: readonly Buffer[];
+    withdrawals: readonly WithdrawalMembership[];
+    forcedIds: readonly Buffer[];
+    txIds: readonly Buffer[];
+  }>;
 
 /** A header and the root of its post-state. */
 export type HeaderRoot = Readonly<{ headerHash: string; utxosRoot: string }>;
@@ -62,8 +67,7 @@ export const bytea = (values: readonly Buffer[]) =>
 const buffers = (value: unknown): Buffer[] =>
   ((value ?? []) as Uint8Array[]).map((item) => Buffer.from(item));
 
-/** A landed row as Postgres returns it (also a `node_confirmed_merges` row's shape, less `state`). */
-export type RawRow = {
+type RawHead = {
   header_hash: Buffer;
   parent_header_hash: Buffer;
   parent_utxos_root: string;
@@ -71,6 +75,9 @@ export type RawRow = {
   kind: LandedBlockKind;
   state: "processed" | "removed";
   applied: boolean;
+};
+
+type RawArrays = {
   spent: unknown;
   produced_outrefs: unknown;
   produced_outputs: unknown;
@@ -80,32 +87,45 @@ export type RawRow = {
   tx_ids: unknown;
 };
 
-export const decodeRow = (row: RawRow): LandedBlockRow => {
+/** A landed row as Postgres returns it (also a `node_confirmed_merges` row's shape, less `state`). */
+export type RawRow = RawHead & RawArrays;
+
+const decodeHead = (row: RawHead): LandedBlockHead => ({
+  headerHash: Buffer.from(row.header_hash).toString("hex"),
+  parentHeaderHash: Buffer.from(row.parent_header_hash).toString("hex"),
+  parentUtxosRoot: row.parent_utxos_root,
+  utxosRoot: row.utxos_root,
+  kind: row.kind,
+  state: row.state,
+  applied: row.applied,
+});
+
+const decodeArrays = (row: RawArrays) => {
   const outRefs = buffers(row.produced_outrefs);
   const outputs = buffers(row.produced_outputs);
-  const withdrawals =
-    typeof row.withdrawals === "string"
-      ? (JSON.parse(row.withdrawals) as WithdrawalMembership[])
-      : (row.withdrawals as WithdrawalMembership[]);
   return {
-    headerHash: Buffer.from(row.header_hash).toString("hex"),
-    parentHeaderHash: Buffer.from(row.parent_header_hash).toString("hex"),
-    parentUtxosRoot: row.parent_utxos_root,
-    utxosRoot: row.utxos_root,
-    kind: row.kind,
-    state: row.state,
-    applied: row.applied,
     spent: buffers(row.spent),
     produced: outRefs.map((outref, index) => ({
       outref,
       output: outputs[index]!,
     })),
     depositIds: buffers(row.deposit_ids),
-    withdrawals,
+    withdrawals:
+      typeof row.withdrawals === "string"
+        ? (JSON.parse(row.withdrawals) as WithdrawalMembership[])
+        : (row.withdrawals as WithdrawalMembership[]),
     forcedIds: buffers(row.forced_ids),
     txIds: buffers(row.tx_ids),
   };
 };
+
+export const decodeRow = (row: RawRow): LandedBlockRow => ({
+  ...decodeHead(row),
+  ...decodeArrays(row),
+});
+
+const byHashes = (hashes: readonly string[]) =>
+  bytea(hashes.map((hash) => Buffer.from(hash, "hex")));
 
 const NAMED_EVENT_TABLES = {
   deposit: { table: "deposits_utxos", id: "event_id", ids: "deposit_ids" },
@@ -145,13 +165,43 @@ export const unrecordedNamedEvents = (kind: keyof typeof NAMED_EVENT_TABLES) =>
     ),
   );
 
-/** Every row, processed and removed. */
-export const retrieveRows = Effect.gen(function* () {
+/** Every row's head, processed and removed. */
+export const retrieveHeads = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<RawRow>`SELECT * FROM node_landed_blocks
-    ORDER BY processed_at, header_hash`;
-  return rows.map(decodeRow);
+  const rows = yield* sql<RawHead>`SELECT header_hash, parent_header_hash,
+      parent_utxos_root, utxos_root, kind, state, applied
+    FROM node_landed_blocks ORDER BY processed_at, header_hash`;
+  return rows.map(decodeHead);
 }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read landed blocks"));
+
+/**
+ * The rows of `heads`, in their order: each head with its row's delta and
+ * members, which never change once the row is inserted.
+ */
+export const rowsOf = <Head extends LandedBlockHead>(heads: readonly Head[]) =>
+  Effect.gen(function* () {
+    if (heads.length === 0) return [];
+    const sql = yield* SqlClient.SqlClient;
+    const pg = sql as PgClient;
+    const rows = yield* sql<RawArrays & { header_hash: Buffer }>`
+      SELECT header_hash, spent, produced_outrefs, produced_outputs,
+        deposit_ids, withdrawals, forced_ids, tx_ids
+      FROM node_landed_blocks
+      WHERE header_hash = ANY(${pg.array(byHashes(heads.map((head) => head.headerHash)))}::bytea[])`;
+    const arrays = new Map(
+      rows.map((row) => [
+        Buffer.from(row.header_hash).toString("hex"),
+        decodeArrays(row),
+      ]),
+    );
+    return heads.map((head): Head & LandedBlockRow => ({
+      ...head,
+      ...arrays.get(head.headerHash)!,
+    }));
+  }).pipe(sqlErrorToDatabaseError(tableName, "Failed to read landed blocks"));
+
+/** Every row, processed and removed. */
+export const retrieveRows = Effect.flatMap(retrieveHeads, rowsOf);
 
 export const insertRow = (row: LandedBlockRow) =>
   Effect.gen(function* () {
@@ -181,9 +231,6 @@ export const insertRow = (row: LandedBlockRow) =>
   }).pipe(
     sqlErrorToDatabaseError(tableName, "Failed to record a landed block"),
   );
-
-const byHashes = (hashes: readonly string[]) =>
-  bytea(hashes.map((hash) => Buffer.from(hash, "hex")));
 
 export const deleteRows = (hashes: readonly string[]) =>
   Effect.gen(function* () {

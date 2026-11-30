@@ -19,7 +19,7 @@ import * as Ledger from "../database/utils/ledger.js";
 import {
   Frontier,
   type HeaderRoot,
-  type LandedBlockRow,
+  type LandedBlockHead,
   tableName,
 } from "./store.js";
 
@@ -27,16 +27,16 @@ import {
  * The processed rows that chain from `from` by parent links, in order. The
  * unique processed-parent index makes the chain a path.
  */
-export const processedChain = (
-  rows: readonly LandedBlockRow[],
+export const processedChain = <Row extends LandedBlockHead>(
+  rows: readonly Row[],
   from: string,
-): LandedBlockRow[] => {
+): Row[] => {
   const byParent = new Map(
     rows
       .filter((row) => row.state === "processed")
       .map((row) => [row.parentHeaderHash, row] as const),
   );
-  const chain: LandedBlockRow[] = [];
+  const chain: Row[] = [];
   const seen = new Set<string>();
   for (
     let next = byParent.get(from);
@@ -130,15 +130,18 @@ export const onOneSnapshot = <A, E, R>(read: Effect.Effect<A, E, R>) =>
   });
 
 /** The frontier and the processed chain after it. */
-export type LandedChain = Readonly<{
-  frontier: HeaderRoot;
-  chain: readonly LandedBlockRow[];
-}>;
+export type LandedChain<Row extends LandedBlockHead = LandedBlockHead> =
+  Readonly<{
+    frontier: HeaderRoot;
+    chain: readonly Row[];
+  }>;
 
 /** The frontier and the processed chain after it, reading no ledger row. */
-export const landedChain = (rows: readonly LandedBlockRow[]) =>
+export const landedChain = <Row extends LandedBlockHead>(
+  rows: readonly Row[],
+) =>
   Frontier.retrieve.pipe(
-    Effect.map((frontier): LandedChain | undefined =>
+    Effect.map((frontier): LandedChain<Row> | undefined =>
       frontier === undefined
         ? undefined
         : { frontier, chain: processedChain(rows, frontier.headerHash) },
@@ -151,7 +154,7 @@ export const landedChain = (rows: readonly LandedBlockRow[]) =>
  * off the chain. It reads no `confirmed_ledger` row.
  */
 export const landedStart = (
-  rows: readonly LandedBlockRow[],
+  rows: readonly LandedBlockHead[],
   headerHash: string,
 ) =>
   landedChain(rows).pipe(

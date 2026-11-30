@@ -37,6 +37,7 @@ const target = {
     chain: [],
   },
   steps: [],
+  tip: { headerHash: "aa".repeat(28), utxosRoot: FRONTIER },
 } as unknown as RebaseTarget;
 
 const ownerRefusing = (refusal: (targetRoot: string) => unknown) => {

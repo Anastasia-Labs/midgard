@@ -39,6 +39,7 @@ import {
   assertCommitInputsWithinBlockEndTime,
   assertPreSubmitDaPayloadSize,
   commitDaPayloadCbor,
+  commitDaPayloadSections,
 } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
 import {
@@ -276,10 +277,11 @@ export const submitTxBackedCommit = ({
                   eventToStepMembers,
                   validationTraceMembers,
                 };
+                const sections = yield* commitDaPayloadSections(daContent);
                 yield* assertPreSubmitDaPayloadSize({
                   headerHash: newHeaderHash,
                   header: newHeader,
-                  ...daContent,
+                  sections,
                 }).pipe(
                   Effect.catchTag("DatabaseError", (error) =>
                     attributeDaFrameRefusal(error, {
@@ -347,7 +349,7 @@ export const submitTxBackedCommit = ({
                   headerHash: newHeaderHash,
                   header: newHeader,
                   counts: metadata.expectedCounts,
-                  ...daContent,
+                  sections,
                 });
                 const prepared =
                   yield* PendingBlockFinalizationsDB.preparePendingSubmission(

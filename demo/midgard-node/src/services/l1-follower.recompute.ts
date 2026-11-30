@@ -78,7 +78,7 @@ import {
   type RebaseTarget,
   rebaseTargetOf,
 } from "../landed-blocks/rebase-target.js";
-import { retrieveRows } from "../landed-blocks/store.js";
+import { retrieveHeads } from "../landed-blocks/store.js";
 import { NodeConfig } from "./config.js";
 import { BatchSql, type Database } from "./database.js";
 import {
@@ -287,7 +287,7 @@ export const makeDriverRecompute = <R = never>(options: {
               if (due.kind === "blocked") return undefined;
               if ((yield* countOrphansAwaitingRecovery(journals.dead)) === 0)
                 return undefined;
-              const on = yield* rebaseTargetOf(yield* retrieveRows, journals);
+              const on = yield* rebaseTargetOf(yield* retrieveHeads, journals);
               return on.kind === "ready" ? on.target : undefined;
             }),
           ),

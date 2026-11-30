@@ -20,7 +20,7 @@ import { Data, Effect } from "effect";
 
 import { followerSqlTx } from "../database/follower-schema.js";
 import { landedChain } from "../landed-blocks/ledger.js";
-import { type LandedBlockRow, retrieveRows } from "../landed-blocks/store.js";
+import { type LandedBlockHead, retrieveHeads } from "../landed-blocks/store.js";
 import {
   type DiscoveredCase,
   type OurThread,
@@ -38,7 +38,7 @@ import {
 /** A case on one of our targets, with our standing in it. */
 export type DefenseCase = DiscoveredCase &
   Readonly<{
-    target: LandedBlockRow;
+    target: LandedBlockHead;
     /** Our thread of the case. */
     thread: OurThreadFacts;
     /**
@@ -100,8 +100,7 @@ export const surveyValidationTraceDefense = (
         ),
       ),
     );
-    const rows = yield* retrieveRows;
-    const chain = (yield* landedChain(rows))?.chain ?? [];
+    const chain = (yield* landedChain(yield* retrieveHeads))?.chain ?? [];
     const targets = new Map(
       chain.map((row, index) => [row.headerHash, { row, index }] as const),
     );

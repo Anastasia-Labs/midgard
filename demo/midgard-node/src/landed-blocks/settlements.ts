@@ -21,7 +21,9 @@ import type { ImportChecks } from "../import-check/deadline.js";
 import {
   deleteRows,
   insertRow,
+  type LandedBlockHead,
   type LandedBlockRow,
+  rowsOf,
   setState,
 } from "./store.js";
 
@@ -66,8 +68,8 @@ export const processRow = (
  * they are processed again and mark their rows again.
  */
 export const rollBackRows = (
-  left: readonly LandedBlockRow[],
-  relands: readonly LandedBlockRow[],
+  left: readonly LandedBlockHead[],
+  relands: readonly LandedBlockHead[],
 ) =>
   Effect.gen(function* () {
     yield* setState(
@@ -84,5 +86,5 @@ export const rollBackRows = (
       relands.map((row) => row.headerHash),
       "processed",
     );
-    yield* markRows(relands);
+    yield* markRows(yield* rowsOf(relands));
   });

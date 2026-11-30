@@ -208,7 +208,7 @@ export const rebaseSql = (target: RebaseTarget) =>
       ...(target.live?.depositIds ?? []),
     ];
     const deposits = yield* depositOutputs(depositIds);
-    const removed = target.rows.filter((row) => row.state === "removed");
+    const { removed } = target;
     // The outputs the working ledger may hold that the target does not.
     const keys = new Set<string>();
     const add = (delta: StepDelta) => {

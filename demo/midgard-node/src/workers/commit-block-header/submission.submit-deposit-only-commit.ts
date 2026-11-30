@@ -43,6 +43,7 @@ import {
   assertCommitInputsWithinBlockEndTime,
   assertPreSubmitDaPayloadSize,
   commitDaPayloadCbor,
+  commitDaPayloadSections,
 } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
 import {
@@ -267,10 +268,11 @@ export const submitDepositOnlyCommit = ({
                   eventToStepMembers,
                   validationTraceMembers,
                 };
+                const sections = yield* commitDaPayloadSections(daContent);
                 yield* assertPreSubmitDaPayloadSize({
                   headerHash: newHeaderHash,
                   header: newHeader,
-                  ...daContent,
+                  sections,
                 });
                 yield* afterDaFrameAccepted ?? Effect.void;
                 yield* assertCommitInputsWithinBlockEndTime({
@@ -328,7 +330,7 @@ export const submitDepositOnlyCommit = ({
                   headerHash: newHeaderHash,
                   header: newHeader,
                   counts: metadata.expectedCounts,
-                  ...daContent,
+                  sections,
                 });
                 const prepared =
                   yield* PendingBlockFinalizationsDB.preparePendingSubmission(

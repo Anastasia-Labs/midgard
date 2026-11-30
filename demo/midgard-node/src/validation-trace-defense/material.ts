@@ -39,7 +39,7 @@ import { Effect, Option } from "effect";
 import { DaPayloadsDB } from "../database/index.js";
 import { resolveWorkerEntry } from "../fibers/resolve-worker-entry.js";
 import { ledgerAt } from "../landed-blocks/parent-ledger.js";
-import type { LandedBlockRow } from "../landed-blocks/store.js";
+import { type LandedBlockHead, rowsOf } from "../landed-blocks/store.js";
 import { BUNDLED_WORKER_EXEC_ARGV } from "../services/validation-pool.bundled-worker-exec-argv.js";
 import { serveLedgerReads } from "./ledger-port.js";
 import type {
@@ -174,8 +174,8 @@ const buildInWorker = (
  */
 export const validationTraceDefenseOutcome = (
   input: Readonly<{
-    target: LandedBlockRow;
-    lineage: readonly LandedBlockRow[];
+    target: LandedBlockHead;
+    lineage: readonly LandedBlockHead[];
     ledgers: DefenseLedgers;
     caseDatum: SDK.Case;
     point: DefenseObservationPoint;
@@ -194,11 +194,7 @@ export const validationTraceDefenseOutcome = (
         `no retained DA payload of block ${target.headerHash}`,
       );
     const parent = yield* Effect.either(
-      ledgerAt(
-        input.ledgers,
-        target.parentUtxosRoot,
-        Effect.succeed(input.lineage),
-      ),
+      ledgerAt(input.ledgers, target.parentUtxosRoot, rowsOf(input.lineage)),
     );
     if (parent._tag === "Left")
       return unavailable(

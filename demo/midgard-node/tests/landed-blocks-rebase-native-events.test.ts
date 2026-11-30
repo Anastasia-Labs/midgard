@@ -118,6 +118,7 @@ const chainOf = async (
       produced: row.produced,
       row,
     })),
+    tip: { utxosRoot: roots.at(-1)! },
   } as unknown as RebaseTarget;
   return { store, roots, target };
 };

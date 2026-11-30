@@ -9,7 +9,7 @@ import { Effect, Option, Runtime } from "effect";
 import { PendingBlockFinalizationsDB } from "../database/index.js";
 import { landedStart, onOneSnapshot } from "../landed-blocks/ledger.js";
 import { readLedgerOutputs } from "../landed-blocks/ledger-outputs.js";
-import { retrieveRows } from "../landed-blocks/store.js";
+import { retrieveHeads } from "../landed-blocks/store.js";
 import { ForeignBlockVerificationError } from "../mpf/verified-block-import.js";
 import { Database } from "../services/database.js";
 import {
@@ -102,7 +102,7 @@ export const resolveCommitBase = ({
     // The tail's post-state root and the processed rows through it (none
     // when the tail is the frontier), on one snapshot.
     const start = yield* onOneSnapshot(
-      Effect.flatMap(retrieveRows, (rows) => landedStart(rows, headerHash)),
+      Effect.flatMap(retrieveHeads, (rows) => landedStart(rows, headerHash)),
     );
     const row = start?.through.at(-1);
     if (

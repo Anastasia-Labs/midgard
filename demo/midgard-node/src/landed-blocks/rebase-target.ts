@@ -29,7 +29,13 @@ import {
 } from "./own-journals.js";
 import type { OwnJournal } from "./ports.js";
 import { rebaseNeeded } from "./process.js";
-import { type HeaderRoot, type LandedBlockRow, retrieveRows } from "./store.js";
+import {
+  type HeaderRoot,
+  type LandedBlockHead,
+  type LandedBlockRow,
+  retrieveHeads,
+  rowsOf,
+} from "./store.js";
 
 /** One step of the target: a processed row, or the live own block. */
 export type TargetStep = Readonly<{
@@ -43,9 +49,11 @@ export type TargetStep = Readonly<{
 }>;
 
 export type RebaseTarget = Readonly<{
-  rows: readonly LandedBlockRow[];
+  rows: readonly LandedBlockHead[];
+  /** The removed rows. */
+  removed: readonly LandedBlockRow[];
   /** The landed chain the target is over. */
-  landed: LandedChain;
+  landed: LandedChain<LandedBlockRow>;
   /** The processed chain then the live own block, in order. */
   steps: readonly TargetStep[];
   /** The processed tip `T`. */
@@ -78,8 +86,8 @@ export type NativeRootDrift = Readonly<{
 }>;
 
 /** The root the target ends at: the live own block's, or the processed tip's. */
-export const targetRoot = (target: RebaseTarget) =>
-  target.steps.at(-1)?.utxosRoot ?? target.landed.frontier.utxosRoot;
+export const targetRoot = ({ tip, live }: Pick<RebaseTarget, "tip" | "live">) =>
+  live?.expectedUtxosRoot ?? tip.utxosRoot;
 
 /**
  * Where the native MPF's durable root stands against the target's end
@@ -89,7 +97,7 @@ export const targetRoot = (target: RebaseTarget) =>
  */
 export const nativeRootDrift = (
   owner: NativeMpfOwnerService,
-  target: RebaseTarget,
+  target: Pick<RebaseTarget, "tip" | "live">,
 ) =>
   Effect.map(
     Effect.tryPromise({
@@ -116,9 +124,12 @@ const NO_FRONTIER: Extract<RebasePlan, { kind: "blocked" }> = {
 };
 const NOT_DUE: Extract<RebasePlan, { kind: "none" }> = { kind: "none" };
 
-/** The target over `rows` and their landed chain `landed`. */
-const targetOn = (
-  rows: readonly LandedBlockRow[],
+/**
+ * Where the target over `rows` and their landed chain `landed` ends: the
+ * processed tip and the live own block on it, or why it cannot run.
+ */
+const placeOn = (
+  rows: readonly LandedBlockHead[],
   landed: LandedChain,
   journals: OwnJournalDisposition,
 ) =>
@@ -134,39 +145,22 @@ const targetOn = (
       } satisfies RebasePlan;
     const last = landed.chain.at(-1);
     const tip: HeaderRoot = last ?? landed.frontier;
-    const steps: TargetStep[] = landed.chain.map((row) => ({
-      headerHash: row.headerHash,
-      utxosRoot: row.utxosRoot,
-      kind: row.kind,
-      spent: row.spent,
-      produced: row.produced,
-      row,
-    }));
     const disposed = new Set(
       journals.dispose.map((disposal) => disposal.headerHash),
     );
-    const active = yield* liveJournal(journals.dead);
-    let live: RebaseTarget["live"];
-    if (active !== undefined) {
-      if (
-        active.baseTailHeaderHash !== tip.headerHash ||
-        active.baseUtxosRoot !== tip.utxosRoot
-      )
-        return {
-          kind: "blocked",
-          detail: `awaiting own journal resolution: live own block ${active.headerHash} is built on ${active.baseTailHeaderHash}, the processed landed tip is ${tip.headerHash}`,
-        } satisfies RebasePlan;
-      live = active;
-      steps.push({
-        headerHash: active.headerHash,
-        utxosRoot: active.expectedUtxosRoot,
-        kind: "live",
-        spent: active.spent,
-        produced: active.produced,
-      });
-    }
+    const live = yield* liveJournal(journals.dead);
+    if (
+      live !== undefined &&
+      (live.baseTailHeaderHash !== tip.headerHash ||
+        live.baseUtxosRoot !== tip.utxosRoot)
+    )
+      return {
+        kind: "blocked",
+        detail: `awaiting own journal resolution: live own block ${live.headerHash} is built on ${live.baseTailHeaderHash}, the processed landed tip is ${tip.headerHash}`,
+      } satisfies RebasePlan;
     const held = new Set([
-      ...steps.map((step) => step.headerHash),
+      ...onChain,
+      ...(live === undefined ? [] : [live.headerHash]),
       ...disposed,
       ...(yield* retrieveMergeLinks).keys(),
     ]);
@@ -178,10 +172,43 @@ const targetOn = (
         kind: "blocked",
         detail: `${AWAITING_MARKING_BLOCK}: block ${unheld} marks pending-table rows as included and the processed landed chain does not hold it`,
       } satisfies RebasePlan;
+    return { kind: "placed", tip, live } as const;
+  });
+
+/** The target `placed` over `rows` and `landed`, with its rows read. */
+const targetOn = (
+  rows: readonly LandedBlockHead[],
+  landed: LandedChain,
+  journals: OwnJournalDisposition,
+  { tip, live }: Pick<RebaseTarget, "tip" | "live">,
+) =>
+  Effect.gen(function* () {
+    const chain = yield* rowsOf(landed.chain);
+    const steps: TargetStep[] = chain.map((row) => ({
+      headerHash: row.headerHash,
+      utxosRoot: row.utxosRoot,
+      kind: row.kind,
+      spent: row.spent,
+      produced: row.produced,
+      row,
+    }));
+    if (live !== undefined)
+      steps.push({
+        headerHash: live.headerHash,
+        utxosRoot: live.expectedUtxosRoot,
+        kind: "live",
+        spent: live.spent,
+        produced: live.produced,
+      });
     return {
-      kind: "ready",
-      target: { rows, landed, steps, tip, live, journals },
-    } satisfies RebasePlan;
+      rows,
+      removed: yield* rowsOf(rows.filter((row) => row.state === "removed")),
+      landed: { frontier: landed.frontier, chain },
+      steps,
+      tip,
+      live,
+      journals,
+    } satisfies RebaseTarget;
   });
 
 /**
@@ -190,13 +217,19 @@ const targetOn = (
  * the native MPF hold once the rebase runs, or why it cannot run.
  */
 export const rebaseTargetOf = (
-  rows: readonly LandedBlockRow[],
+  rows: readonly LandedBlockHead[],
   journals: OwnJournalDisposition,
 ) =>
   Effect.gen(function* () {
     const landed = yield* landedChain(rows);
     if (landed === undefined) return NO_FRONTIER;
-    return yield* targetOn(rows, landed, journals);
+    const placed = yield* placeOn(rows, landed, journals);
+    if (placed.kind === "blocked") return placed;
+    const ready: RebasePlan = {
+      kind: "ready",
+      target: yield* targetOn(rows, landed, journals, placed),
+    };
+    return ready;
   });
 
 /**
@@ -211,16 +244,24 @@ export const rebasePlanOf = (
   owner?: NativeMpfOwnerService,
 ) =>
   Effect.gen(function* () {
-    const rows = yield* retrieveRows;
+    const rows = yield* retrieveHeads;
     const landed = yield* landedChain(rows);
     if (landed === undefined) return rebaseNeeded(rows) ? NO_FRONTIER : NOT_DUE;
     const due = rebaseNeeded(rows) || journals.dispose.length > 0;
     if (!due && owner === undefined) return NOT_DUE;
-    const on: RebasePlan = yield* targetOn(rows, landed, journals);
-    if (due) return on;
-    if (owner === undefined || on.kind !== "ready") return NOT_DUE;
-    const drift = yield* nativeRootDrift(owner, on.target);
-    return drift === undefined ? NOT_DUE : { ...on, drift };
+    const placed = yield* placeOn(rows, landed, journals);
+    if (placed.kind === "blocked") return due ? placed : NOT_DUE;
+    const drift =
+      due || owner === undefined
+        ? undefined
+        : yield* nativeRootDrift(owner, placed);
+    if (!due && drift === undefined) return NOT_DUE;
+    const ready: RebasePlan = {
+      kind: "ready",
+      target: yield* targetOn(rows, landed, journals, placed),
+      drift,
+    };
+    return ready;
   });
 
 /** Whether a rebase is due and can run (`rebasePlanOf`), over the

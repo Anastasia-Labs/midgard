@@ -12,13 +12,16 @@ import * as DepositsDB from "./deposits.js";
 import { canonicalForcedAdmission } from "./l1-admission-identity.js";
 import {
   Columns,
+  depositsTableName,
+  forcedTransactionsTableName,
   MemberColumns,
   type MemberRecord,
+  type Row,
   tableName,
+  withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import { validateSignedIntent } from "./pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 import { holdMutationLease } from "./pendingBlockFinalizations.hold-mutation-lease.js";
-import { retrieveByHeaderHash } from "./pendingBlockFinalizations.retrieve-record.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
 import * as WithdrawalsDB from "./withdrawals.js";
 
@@ -171,8 +174,11 @@ export const recordSignedIntent = <J = never>(
               }),
             );
         }
-        const record = yield* retrieveByHeaderHash(headerHash, true);
-        if (Option.isNone(record))
+        const [journal] = yield* sql<
+          Pick<Row, Columns.STATE_QUEUE_LEASE_TOKEN>
+        >`SELECT ${sql(Columns.STATE_QUEUE_LEASE_TOKEN)} FROM ${sql(tableName)}
+          WHERE ${sql(Columns.HEADER_HASH)} = ${headerHash} FOR UPDATE`;
+        if (journal === undefined)
           return yield* Effect.fail(
             new DatabaseError({
               table: tableName,
@@ -181,10 +187,33 @@ export const recordSignedIntent = <J = never>(
             }),
           );
         yield* holdMutationLease(
-          record.value[Columns.STATE_QUEUE_LEASE_TOKEN],
+          journal[Columns.STATE_QUEUE_LEASE_TOKEN],
           headerHash,
         );
-        yield* assertCanonicalEventMembers(record.value);
+        const members = <
+          M extends object = Pick<MemberRecord, MemberColumns.MEMBER_ID>,
+        >(
+          table: string,
+          identified: boolean,
+        ) =>
+          sql<M>`SELECT ${sql(MemberColumns.MEMBER_ID)}
+            ${identified ? sql`, l1_event_key, l1_origin_outref` : sql``}
+            FROM ${sql(table)} WHERE ${sql(MemberColumns.HEADER_HASH)} = ${headerHash}
+            ORDER BY ${sql(MemberColumns.ORDINAL)}`;
+        yield* assertCanonicalEventMembers({
+          depositMembers: yield* members<IdentifiedMember>(
+            depositsTableName,
+            true,
+          ),
+          withdrawalMembers: yield* members<IdentifiedMember>(
+            withdrawalsTableName,
+            true,
+          ),
+          forcedTransactionMembers: yield* members(
+            forcedTransactionsTableName,
+            false,
+          ),
+        });
         const rows = yield* sql`UPDATE ${sql(tableName)}
         SET intended_tx_hash = ${txHash}, updated_at = clock_timestamp()
         WHERE header_hash = ${headerHash} AND prepared_tx_hash = ${txHash}

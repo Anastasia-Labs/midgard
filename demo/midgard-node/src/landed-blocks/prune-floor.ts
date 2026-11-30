@@ -32,7 +32,7 @@ import { enteredSlot, queueElementOf } from "../l1-state-queue/landed.js";
 import { stateQueueProjection } from "../l1-state-queue/projection.js";
 import type { Database } from "../services/database.js";
 import { earliestAdmissionSlot } from "./replay-foreign.complete.js";
-import { Frontier, retrieveRows } from "./store.js";
+import { Frontier, retrieveHeads } from "./store.js";
 
 /** What the floor needs from the node: the frontier and the processed headers. */
 export type FrontierNeeds =
@@ -43,7 +43,7 @@ export type FrontierNeeds =
 export const landedFrontierNeeds = Effect.gen(function* () {
   const frontier = yield* Frontier.retrieve;
   if (frontier === undefined) return undefined;
-  const rows = yield* retrieveRows;
+  const rows = yield* retrieveHeads;
   return {
     frontier: frontier.headerHash,
     processed: new Set(

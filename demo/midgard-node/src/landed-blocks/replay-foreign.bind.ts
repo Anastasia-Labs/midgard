@@ -20,7 +20,7 @@ import { DaPayloadsDB } from "../database/index.js";
 import type { LandedStateQueue } from "../l1-state-queue/index.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import type { FetchDa } from "./replay-foreign.payload.js";
-import { retrieveRows } from "./store.js";
+import { retrieveHeads } from "./store.js";
 
 /** Copies imported unbound, by header hash, until their node binds them. */
 export type UnboundCopies = Map<string, DaPayloadsDB.InsertInput>;
@@ -123,7 +123,7 @@ export const bindRetainedForeignPayloads = (deps: {
   return (queue: LandedStateQueue) =>
     Effect.gen(function* () {
       const foreign = new Set(
-        (yield* retrieveRows)
+        (yield* retrieveHeads)
           .filter((row) => row.kind === "foreign" && row.state === "processed")
           .map((row) => row.headerHash),
       );

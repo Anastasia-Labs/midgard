@@ -35,7 +35,7 @@ import {
   type RebaseTarget,
   rebaseTargetOf,
 } from "../landed-blocks/rebase-target.js";
-import { markApplied, retrieveRows } from "../landed-blocks/store.js";
+import { markApplied, retrieveHeads } from "../landed-blocks/store.js";
 import { withDriverView } from "./follower-write-gate.driver.js";
 import {
   FOLLOWER_VIEW_STALE,
@@ -115,7 +115,7 @@ export const followerRepair =
       if ((yield* deleteUnheldOrphans(dead)) > 0) {
         keyed = false;
         yield* ingest(dead);
-        const again = yield* rebaseTargetOf(yield* retrieveRows, on.journals);
+        const again = yield* rebaseTargetOf(yield* retrieveHeads, on.journals);
         if (again.kind !== "ready")
           return yield* Effect.fail(
             new Error(
@@ -151,7 +151,7 @@ const FALLBACK: CleanOwnBlockFastPathResult = { kind: "fallback" };
 
 const singleCleanOwnTip = (target: RebaseTarget) => {
   if (
-    target.rows.some((row) => row.state === "removed") ||
+    target.removed.length > 0 ||
     target.journals.dead.length > 0 ||
     target.journals.dispose.length > 0 ||
     target.live !== undefined
@@ -209,7 +209,10 @@ export const tryCleanOwnBlockFastPath = (input: {
           if ((yield* readFollowerWriteGate).pending !== undefined)
             return FALLBACK;
           const txJournals = yield* ownJournalDisposition;
-          const txPlan = yield* rebaseTargetOf(yield* retrieveRows, txJournals);
+          const txPlan = yield* rebaseTargetOf(
+            yield* retrieveHeads,
+            txJournals,
+          );
           if (txPlan.kind !== "ready") return FALLBACK;
           const txBlock = singleCleanOwnTip(txPlan.target);
           if (txBlock === undefined || txBlock.headerHash !== block.headerHash)

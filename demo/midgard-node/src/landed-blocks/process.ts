@@ -92,7 +92,11 @@ import {
   replayOutcomeHold,
 } from "./replay-outcome-hold.js";
 import { processRow, rollBackRows } from "./settlements.js";
-import { type LandedBlockRow, retrieveRows } from "./store.js";
+import {
+  type LandedBlockHead,
+  type LandedBlockRow,
+  retrieveHeads,
+} from "./store.js";
 
 type Parent = Readonly<{
   headerHash: string;
@@ -171,7 +175,7 @@ const newRow = <R>(
   view: View,
   node: LandedNode,
   parent: Parent,
-  lineage: readonly LandedBlockRow[],
+  lineage: readonly LandedBlockHead[],
 ) =>
   Effect.gen(function* () {
     const fault = linkageFault(node, parent);
@@ -278,7 +282,7 @@ const newRow = <R>(
   });
 
 /** Whether the working ledger and native MPF lag the processed rows. */
-export const rebaseNeeded = (rows: readonly LandedBlockRow[]): boolean =>
+export const rebaseNeeded = (rows: readonly LandedBlockHead[]): boolean =>
   rows.some(
     (row) =>
       row.state === "removed" || (row.state === "processed" && !row.applied),
@@ -322,8 +326,9 @@ const run = <R>(
           headers: readonly LandedNode[];
         }>
       | undefined;
+    const rows = yield* retrieveHeads;
     if (folded.kind === "off_chain") {
-      const before = yield* landedChain(yield* retrieveRows);
+      const before = yield* landedChain(rows);
       const onChain = new Set([
         folded.frontier.headerHash,
         ...(before?.chain ?? []).map((row) => row.headerHash),
@@ -344,7 +349,6 @@ const run = <R>(
         ]);
       missed = { anchor: lineage.anchor, endTime, headers: lineage.headers };
     }
-    const rows = yield* retrieveRows;
     const startHash = missed?.anchor ?? root.headerHash;
     const start = yield* landedStart(rows, startHash);
     if (start === undefined) return combineHolds(holds);
@@ -356,7 +360,7 @@ const run = <R>(
     const lineage = [...start.through];
     const visited = new Set(lineage.map((row) => row.headerHash));
     const byHash = new Map(rows.map((row) => [row.headerHash, row] as const));
-    const relands: LandedBlockRow[] = [];
+    const relands: LandedBlockHead[] = [];
     let parent: Parent = {
       headerHash: startHash,
       utxosRoot: start.root,
@@ -417,7 +421,7 @@ const run = <R>(
       if (refolded.kind === "held") holds.push(refolded.hold);
     }
     yield* settleMerges(ports, queue.view, root, point, history, options);
-    if (rebaseNeeded(yield* retrieveRows)) {
+    if (rebaseNeeded(yield* retrieveHeads)) {
       const held = yield* ports.rebase(
         "Landed blocks changed what the working ledger must hold",
       );

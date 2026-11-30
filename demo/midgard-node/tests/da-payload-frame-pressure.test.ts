@@ -10,7 +10,10 @@ import { describe, expect, it } from "vitest";
 import * as DepositsDB from "../src/database/deposits.js";
 import { DatabaseError } from "../src/database/utils/common.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { assertPreSubmitDaPayloadSize } from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import {
+  assertPreSubmitDaPayloadSize,
+  commitDaPayloadSections,
+} from "../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
 
 const header: SDK.Header = {
@@ -51,13 +54,7 @@ const assertSize = (
   Effect.gen(function* () {
     const logs: Logged[] = [];
     const result = yield* Effect.either(
-      assertPreSubmitDaPayloadSize({
-        headerHash: "33".repeat(28),
-        header: {
-          ...header,
-          depositCount: BigInt(deposits.length),
-          totalEventCount: BigInt(deposits.length),
-        },
+      commitDaPayloadSections({
         includedDepositEntries: deposits.map(
           ([key, value]): DepositsDB.Entry => ({
             event_id: Buffer.from(key, "hex"),
@@ -78,6 +75,17 @@ const assertSize = (
         eventToStepMembers: [],
         validationTraceMembers: [],
       }).pipe(
+        Effect.flatMap((sections) =>
+          assertPreSubmitDaPayloadSize({
+            headerHash: "33".repeat(28),
+            header: {
+              ...header,
+              depositCount: BigInt(deposits.length),
+              totalEventCount: BigInt(deposits.length),
+            },
+            sections,
+          }),
+        ),
         Effect.provideService(
           NodeConfig,
           makeTestNodeConfig({ MIDGARD_DA_PAYLOAD_ENVELOPE: envelopeMode }),

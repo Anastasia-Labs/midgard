@@ -37,6 +37,8 @@ import {
   ProcessedMempoolDB,
   TxRejectionsDB,
 } from "../database/index.js";
+import { txsTableName } from "../database/pendingBlockFinalizations.columns.js";
+import { retrieveMembers } from "../database/pendingBlockFinalizations.decode-pending-block-finalization-row.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { byteaArray } from "../database/utils/statement-size.js";
 import { Columns as TxColumns } from "../database/utils/tx.js";
@@ -50,9 +52,11 @@ const failure = (message: string, cause?: unknown) =>
   new DatabaseError({ table: Journals.tableName, message, cause });
 
 /** The journal's transactions in block order: mempool, then processed. */
-const blockEntries = (record: PendingBlockFinalizationsDB.Record) =>
+const blockEntries = (
+  members: readonly PendingBlockFinalizationsDB.MemberRecord[],
+) =>
   [MempoolDB.tableName, ProcessedMempoolDB.tableName].flatMap((table) =>
-    record.txMembers
+    members
       .filter((member) => member[Member.SOURCE_TABLE] === table)
       .map(Journals.txMemberToEntry),
   );
@@ -66,18 +70,28 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
     rows.filter((row) => row.kind === "own"),
     (row) =>
       Effect.gen(function* () {
-        const found = yield* Journals.retrieveByHeaderHash(
-          Buffer.from(row.headerHash, "hex"),
-          true,
+        const sql = yield* SqlClient.SqlClient;
+        const header = Buffer.from(row.headerHash, "hex");
+        const [journal] = yield* sql<
+          Pick<
+            PendingBlockFinalizationsDB.Row,
+            typeof Journals.Columns.INTENDED_TX_HASH
+          >
+        >`SELECT ${sql(Journals.Columns.INTENDED_TX_HASH)}
+          FROM ${sql(Journals.tableName)}
+          WHERE ${sql(Journals.Columns.HEADER_HASH)} = ${header}
+          FOR UPDATE`.pipe(
+          Effect.mapError((cause) =>
+            failure("Failed to read a landed own block's journal", cause),
+          ),
         );
-        if (Option.isNone(found))
+        if (journal === undefined)
           return yield* Effect.fail(
             failure("A landed own block has no journal", row.headerHash),
           );
-        const record = found.value;
-        const header = record[Journals.Columns.HEADER_HASH];
-        const entries = blockEntries(record);
-        if (entries.length !== record.txMembers.length)
+        const members = yield* retrieveMembers(sql, txsTableName, header);
+        const entries = blockEntries(members);
+        if (entries.length !== members.length)
           return yield* Effect.fail(
             failure(
               "A landed own block's journal names a transaction source other than the mempool tables",
@@ -89,10 +103,12 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
           header,
           entries.map((entry) => entry[TxColumns.TX_ID]),
         );
-        if (!(yield* DaPayloadsDB.takePrepared(header)))
+        if (!(yield* DaPayloadsDB.takePrepared(header))) {
+          const record = yield* Journals.retrieveByHeaderHash(header);
           yield* DaPayloadsDB.upsertAvailable(
-            yield* buildDaPayloadInsert({ record }),
+            yield* buildDaPayloadInsert({ record: Option.getOrThrow(record) }),
           );
+        }
         const cleared = yield* TxRejectionsDB.deleteWithTracedRejections(
           entries.map((entry) => entry[TxColumns.TX_ID]),
         );
@@ -100,7 +116,6 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
           yield* Effect.logWarning(
             `Own block ${row.headerHash} landed: deleted ${cleared.length.toString()} rejections of its transactions and of transactions rejected after them.`,
           );
-        const sql = yield* SqlClient.SqlClient;
         yield* sql`UPDATE ${sql(Journals.tableName)}
           SET ${sql(Journals.Columns.OBSERVED_CONFIRMED_AT_MS)} = COALESCE(
             ${sql(Journals.Columns.OBSERVED_CONFIRMED_AT_MS)},
@@ -110,7 +125,7 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
             failure("Failed to record a landed own block's landed time", cause),
           ),
         );
-        const intended = record[Journals.Columns.INTENDED_TX_HASH];
+        const intended = journal[Journals.Columns.INTENDED_TX_HASH];
         return intended == null ? [] : [intended.toString("hex")];
       }),
   ).pipe(Effect.map((hashes) => hashes.flat()));

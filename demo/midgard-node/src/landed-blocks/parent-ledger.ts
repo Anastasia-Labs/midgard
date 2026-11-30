@@ -26,7 +26,7 @@ import {
   replayOutcomeAlarm,
   replayOutcomeHold,
 } from "./replay-outcome-hold.js";
-import type { LandedBlockRow } from "./store.js";
+import { type LandedBlockHead, type LandedBlockRow, rowsOf } from "./store.js";
 
 export type ParentLedger =
   | Readonly<{ kind: "ledger"; ledger: Ledger }>
@@ -133,14 +133,10 @@ export const parentLedger = <R>(
   ports: LandedBlockPorts<R>,
   node: LandedNode,
   parent: Readonly<{ utxosRoot: string }>,
-  lineage: readonly LandedBlockRow[],
+  lineage: readonly LandedBlockHead[],
 ) =>
   Effect.gen(function* () {
-    const at = yield* ledgerAt(
-      ports,
-      parent.utxosRoot,
-      Effect.succeed(lineage),
-    );
+    const at = yield* ledgerAt(ports, parent.utxosRoot, rowsOf(lineage));
     if (at.kind !== "unavailable")
       return { kind: "ledger", ledger: at.ledger } satisfies ParentLedger;
     const detail = `block ${node.headerHash}: its parent's ledger: ${at.detail}`;

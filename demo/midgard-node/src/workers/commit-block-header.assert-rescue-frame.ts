@@ -19,7 +19,10 @@ import {
   localizeSdkEffect,
   updateLatestBlocksDatumAndGetTheNewHeaderLocal,
 } from "./commit-block-header/state-queue.js";
-import { assertPreSubmitDaPayloadSize } from "./commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import {
+  assertPreSubmitDaPayloadSize,
+  commitDaPayloadSections,
+} from "./commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import { makeEventCommitments } from "./commit-block-header/transition-commitments.js";
 import { selectCommitRoots } from "./utils/commit-block-planner.plan-scheduler-aware-commit-selection.js";
 
@@ -114,13 +117,16 @@ export const assertExactCommitRescueDaFrame = (input: {
     return yield* assertPreSubmitDaPayloadSize({
       headerHash,
       header,
-      includedDepositEntries: built.includedDepositEntries,
-      includedForcedTransactionEntries: built.includedForcedTransactionEntries,
-      includedWithdrawalEntries: built.includedWithdrawalEntries,
-      processedMempoolTxs: built.processedMempoolTxs,
-      transactionRootValues: built.transactionRootValues,
-      transitionTraceMembers: built.transitionTraceMembers,
-      eventToStepMembers: built.eventToStepMembers,
-      validationTraceMembers: built.validationTraceMembers,
+      sections: yield* commitDaPayloadSections({
+        includedDepositEntries: built.includedDepositEntries,
+        includedForcedTransactionEntries:
+          built.includedForcedTransactionEntries,
+        includedWithdrawalEntries: built.includedWithdrawalEntries,
+        processedMempoolTxs: built.processedMempoolTxs,
+        transactionRootValues: built.transactionRootValues,
+        transitionTraceMembers: built.transitionTraceMembers,
+        eventToStepMembers: built.eventToStepMembers,
+        validationTraceMembers: built.validationTraceMembers,
+      }),
     });
   });

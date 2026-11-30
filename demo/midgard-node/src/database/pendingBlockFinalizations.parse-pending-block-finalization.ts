@@ -161,7 +161,9 @@ const exactNonEmptyCanonicalHex = (value: unknown, label: string): string => {
   return value;
 };
 
-export const decodeLedgerDelta = (row: Row): LedgerDeltaInput => {
+export const decodeLedgerDelta = (
+  row: Pick<Row, Columns.LEDGER_DELTA_SPENT | Columns.LEDGER_DELTA_PRODUCED>,
+): LedgerDeltaInput => {
   const parseJson = (value: unknown): unknown =>
     typeof value === "string" ? JSON.parse(value) : value;
   const spent = parseJson(row[Columns.LEDGER_DELTA_SPENT]);

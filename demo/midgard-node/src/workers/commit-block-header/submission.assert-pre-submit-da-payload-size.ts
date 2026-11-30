@@ -50,8 +50,19 @@ export type DaPayloadBlockContent = {
   readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
 };
 
-/** The entries of each DA payload section of the block the node submits. */
-const commitDaPayloadSections = ({
+/** A block header and its DA payload sections. */
+type SizedBlock = {
+  readonly headerHash: string;
+  readonly header: SDKCore.Header;
+  readonly sections: DaPayloadSections;
+};
+
+/**
+ * The entries of each DA payload section of the block the node submits,
+ * from its content in memory (its transactions' root values are the ones
+ * the block's roots were built from).
+ */
+export const commitDaPayloadSections = ({
   includedDepositEntries,
   includedForcedTransactionEntries,
   includedWithdrawalEntries,
@@ -142,26 +153,19 @@ const commitDaPayloadSections = ({
 
 /**
  * The DA payload of the block the node submits, as stored and published,
- * built once here from the block's content in memory (its transactions' root
- * values are the ones the block's roots were built from). The journal keeps
- * it until the block lands (`PrepareInput.daPayloadCbor`).
+ * from the sections its frame check sized. The journal keeps it until the
+ * block lands (`PrepareInput.daPayloadCbor`).
  */
 export const commitDaPayloadCbor = ({
   headerHash,
   header,
   counts,
-  ...content
-}: DaPayloadBlockContent & {
-  readonly headerHash: string;
-  readonly header: SDKCore.Header;
+  sections,
+}: SizedBlock & {
   readonly counts: PayloadCountSet;
 }): Effect.Effect<Buffer, DatabaseError, NodeConfig> =>
-  commitDaPayloadSections(content).pipe(
-    Effect.flatMap((sections) =>
-      encodeStoredDaPayload(
-        assembleDaPayload({ headerHash, header, counts, sections }),
-      ),
-    ),
+  encodeStoredDaPayload(
+    assembleDaPayload({ headerHash, header, counts, sections }),
   );
 
 const sectionSize = (
@@ -179,77 +183,63 @@ const sectionSize = (
 
 /** Exact inner DaPayloadV1 size of the block the node submits, from the byte
  * lengths of its entries. */
-export const commitDaPayloadInnerBytes = ({
+const commitDaPayloadInnerBytes = ({
   headerHash,
   header,
-  ...content
-}: DaPayloadBlockContent & {
-  readonly headerHash: string;
-  readonly header: SDKCore.Header;
-}): Effect.Effect<number, DatabaseError> =>
-  Effect.gen(function* () {
-    const sections = yield* commitDaPayloadSections(content);
-    return SDK.daPayloadEncodedSizeFromEntryAggregates(
-      {
-        version: SDK.DA_PAYLOAD_VERSION,
-        block_body: {
-          header_hash: headerHash,
-          header,
-          withdrawals: [],
-          forced_transactions: [],
-          transactions: [],
-          transaction_preimages: [],
-          forced_transaction_preimages: [],
-          deposits: [],
-          transition_trace: [],
-          event_to_step: [],
-          validation_traces: [],
-          validation_trace_witnesses: [],
-          counts: {
-            withdrawalCount: header.withdrawalCount,
-            forcedTransactionCount: header.forcedTransactionCount,
-            l2TransactionCount: header.l2TransactionCount,
-            depositCount: header.depositCount,
-            totalEventCount: header.totalEventCount,
-            transitionStepCount: header.transitionStepCount,
-            validationTraceCount: header.validationTraceCount,
-          },
+  sections,
+}: SizedBlock): number =>
+  SDK.daPayloadEncodedSizeFromEntryAggregates(
+    {
+      version: SDK.DA_PAYLOAD_VERSION,
+      block_body: {
+        header_hash: headerHash,
+        header,
+        withdrawals: [],
+        forced_transactions: [],
+        transactions: [],
+        transaction_preimages: [],
+        forced_transaction_preimages: [],
+        deposits: [],
+        transition_trace: [],
+        event_to_step: [],
+        validation_traces: [],
+        validation_trace_witnesses: [],
+        counts: {
+          withdrawalCount: header.withdrawalCount,
+          forcedTransactionCount: header.forcedTransactionCount,
+          l2TransactionCount: header.l2TransactionCount,
+          depositCount: header.depositCount,
+          totalEventCount: header.totalEventCount,
+          transitionStepCount: header.transitionStepCount,
+          validationTraceCount: header.validationTraceCount,
         },
       },
-      {
-        withdrawals: sectionSize(sections.withdrawals),
-        forced_transactions: sectionSize(sections.forcedTransactions),
-        transactions: sectionSize(sections.transactions),
-        transaction_preimages: sectionSize(sections.transactionPreimages),
-        forced_transaction_preimages: sectionSize(
-          sections.forcedTransactionPreimages,
-        ),
-        deposits: sectionSize(sections.deposits),
-        transition_trace: sectionSize(sections.transitionTrace),
-        event_to_step: sectionSize(sections.eventToStep),
-        validation_traces: sectionSize(sections.validationTraces),
-      },
-    );
-  });
+    },
+    {
+      withdrawals: sectionSize(sections.withdrawals),
+      forced_transactions: sectionSize(sections.forcedTransactions),
+      transactions: sectionSize(sections.transactions),
+      transaction_preimages: sectionSize(sections.transactionPreimages),
+      forced_transaction_preimages: sectionSize(
+        sections.forcedTransactionPreimages,
+      ),
+      deposits: sectionSize(sections.deposits),
+      transition_trace: sectionSize(sections.transitionTrace),
+      event_to_step: sectionSize(sections.eventToStep),
+      validation_traces: sectionSize(sections.validationTraces),
+    },
+  );
 
 export const DA_FRAME_REFUSAL_MESSAGE =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";
 
-export const assertPreSubmitDaPayloadSize = ({
-  headerHash,
-  header,
-  ...content
-}: DaPayloadBlockContent & {
-  readonly headerHash: string;
-  readonly header: SDKCore.Header;
-}): Effect.Effect<number, DatabaseError, NodeConfig> =>
+export const assertPreSubmitDaPayloadSize = (
+  block: SizedBlock,
+): Effect.Effect<number, DatabaseError, NodeConfig> =>
   Effect.gen(function* () {
+    const { headerHash } = block;
     const envelopeMode = (yield* NodeConfig).MIDGARD_DA_PAYLOAD_ENVELOPE;
-    const encodedBytes = yield* commitDaPayloadInnerBytes({
-      headerHash,
-      header,
-      ...content,
-    });
+    const encodedBytes = commitDaPayloadInnerBytes(block);
     const projection = projectDaPayloadSizes(encodedBytes, envelopeMode);
     const effectiveInnerLimit = maxDaPayloadInnerBytes(envelopeMode);
     const utilisation = (encodedBytes / effectiveInnerLimit).toFixed(4);
@@ -302,8 +292,8 @@ export const measureCommitDaPayloadUpperBound = (
     const txs = content.processedMempoolTxs.length;
     const deposits = content.includedDepositEntries.length;
     const events = BigInt(withdrawals + forced + txs + deposits);
-    const innerBytesUpperBound = yield* commitDaPayloadInnerBytes({
-      ...content,
+    const innerBytesUpperBound = commitDaPayloadInnerBytes({
+      sections: yield* commitDaPayloadSections(content),
       headerHash: DA_PAYLOAD_UPPER_BOUND_HEADER_HASH,
       header: {
         ...DA_PAYLOAD_UPPER_BOUND_HEADER,

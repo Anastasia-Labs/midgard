@@ -27,7 +27,10 @@ import {
   NodeConfig,
   type NodeConfigDep,
 } from "../../src/services/config.make-config.js";
-import { assertPreSubmitDaPayloadSize } from "../../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
+import {
+  assertPreSubmitDaPayloadSize,
+  commitDaPayloadSections,
+} from "../../src/workers/commit-block-header/submission.assert-pre-submit-da-payload-size.js";
 import {
   type CommitBatchBudgetLimits,
   DEFAULT_COMMIT_BATCH_BUDGET_LIMITS,
@@ -224,17 +227,20 @@ export const preSubmit = (
 ) =>
   Effect.runPromise(
     Effect.either(
-      assertPreSubmitDaPayloadSize({
-        headerHash: "33".repeat(28),
-        header: {
-          ...header,
-          l2TransactionCount: BigInt(txs.length),
-          totalEventCount: BigInt(txs.length),
-          transitionStepCount: BigInt(txs.length),
-          validationTraceCount: BigInt(txs.length),
-        },
-        ...blockContentFor(txs, shape),
-      }).pipe(
+      commitDaPayloadSections(blockContentFor(txs, shape)).pipe(
+        Effect.flatMap((sections) =>
+          assertPreSubmitDaPayloadSize({
+            headerHash: "33".repeat(28),
+            header: {
+              ...header,
+              l2TransactionCount: BigInt(txs.length),
+              totalEventCount: BigInt(txs.length),
+              transitionStepCount: BigInt(txs.length),
+              validationTraceCount: BigInt(txs.length),
+            },
+            sections,
+          }),
+        ),
         Effect.provide(Logger.remove(Logger.defaultLogger)),
         Effect.provideService(
           NodeConfig,

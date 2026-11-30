@@ -44,7 +44,7 @@ import {
 } from "./holds.js";
 import { processedChain } from "./ledger.js";
 import { type LandedBlockPorts, viewChecked } from "./ports.js";
-import { Frontier, type HeaderRoot, retrieveRows } from "./store.js";
+import { Frontier, type HeaderRoot, retrieveHeads, rowsOf } from "./store.js";
 
 /** A verdict on the view: the next follower change re-reads it, no timer. */
 const behind = (detail: string): DriverHold =>
@@ -122,14 +122,15 @@ export const foldToRoot = <R>(
           } satisfies FoldOutcome;
         return { kind: "at_root" } satisfies FoldOutcome;
       }
-      const chain = processedChain(yield* retrieveRows, frontier.headerHash);
+      const chain = processedChain(yield* retrieveHeads, frontier.headerHash);
       if (!chain.some((row) => row.headerHash === root.headerHash))
         return { kind: "off_chain", frontier } satisfies FoldOutcome;
       const next = chain[0]!;
       if (!next.applied)
         return { kind: "awaiting_rebase" } satisfies FoldOutcome;
       const point = yield* mergePoint(next.headerHash);
-      const folded = yield* checkedFold(ports, view, foldMerge(next, point));
+      const [row] = yield* rowsOf([next]);
+      const folded = yield* checkedFold(ports, view, foldMerge(row!, point));
       if (Either.isLeft(folded))
         return { kind: "held", hold: folded.left } satisfies FoldOutcome;
     }
@@ -151,7 +152,7 @@ export const rewindToRoot = <R>(
   Effect.gen(function* () {
     const frontier = yield* installedFrontier;
     if (frontier.headerHash === root.headerHash) return undefined;
-    const chain = processedChain(yield* retrieveRows, frontier.headerHash);
+    const chain = processedChain(yield* retrieveHeads, frontier.headerHash);
     if (chain.some((row) => row.headerHash === root.headerHash))
       return undefined;
     const ancestors = retainedAncestors(frontier, yield* retrieveMergeLinks);

@@ -23,7 +23,7 @@ import type { LandedNode } from "./history.js";
 import { LANDED_BLOCK_OWN_JOURNAL_MISMATCH } from "./holds.js";
 import { parentLedger, retained } from "./parent-ledger.js";
 import type { LandedBlockPorts, OwnJournal } from "./ports.js";
-import type { LandedBlockRow } from "./store.js";
+import type { LandedBlockHead } from "./store.js";
 
 /** `journal`'s delta as ledger edits: its spent out-refs, then its produced
  * entries (a journal's two sets are disjoint). */
@@ -74,7 +74,7 @@ export const ownBlock = <R>(
   ports: LandedBlockPorts<R>,
   node: LandedNode,
   parent: Readonly<{ headerHash: string; utxosRoot: string }>,
-  lineage: readonly LandedBlockRow[],
+  lineage: readonly LandedBlockHead[],
   journal: OwnJournal,
 ) =>
   Effect.gen(function* () {
