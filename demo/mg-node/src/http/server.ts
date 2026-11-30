@@ -33,7 +33,11 @@ import {
   createLocalTxEvaluator,
   MAX_EVALUATE_JSON_BODY_BYTES,
 } from "./evaluate.js";
-import { parseHeadParam, requestMediaType } from "./params.js";
+import {
+  parseHeadParam,
+  PublicReadDataLimitError,
+  requestMediaType,
+} from "./params.js";
 import { handleReadRoute } from "./routes-read.js";
 
 export const PUBLIC_CORS_HEADERS: Readonly<Record<string, string>> = {
@@ -113,17 +117,39 @@ const readBoundedBody = (
     }
     const chunks: Buffer[] = [];
     let total = 0;
-    req.on("data", (chunk: Buffer) => {
+    let settled = false;
+    const cleanup = () => {
+      req.off("data", onData);
+      req.off("end", onEnd);
+      req.off("error", onError);
+    };
+    const onData = (chunk: Buffer) => {
+      if (settled) return;
       total += chunk.length;
       if (total > maxBytes) {
-        req.pause();
+        settled = true;
+        cleanup();
+        req.destroy();
         reject(new BodyTooLargeError("Request body exceeds maximum size"));
         return;
       }
       chunks.push(chunk);
-    });
-    req.once("end", () => resolve(Buffer.concat(chunks, total)));
-    req.once("error", reject);
+    };
+    const onEnd = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(Buffer.concat(chunks, total));
+    };
+    const onError = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    req.on("data", onData);
+    req.once("end", onEnd);
+    req.once("error", onError);
   });
 
 const sendJson = (
@@ -216,7 +242,13 @@ export const createMgNodeHttpServer = (
     res: ServerResponse,
   ): Promise<void> => {
     const method = (req.method ?? "GET").toUpperCase();
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://127.0.0.1");
+    } catch {
+      sendJson(res, 400, { error: "Invalid request URL" });
+      return;
+    }
     const pathname = url.pathname;
     const params = url.searchParams;
 
@@ -348,7 +380,11 @@ export const createMgNodeHttpServer = (
   };
 
   const server = http.createServer((req, res) => {
-    void handleRequest(req, res).catch(() => {
+    void handleRequest(req, res).catch((error: unknown) => {
+      if (error instanceof PublicReadDataLimitError) {
+        sendJson(res, 413, { error: "E_HTTP_READ_DATA_LIMIT" });
+        return;
+      }
       sendJson(res, 500, {
         error: "Request could not be completed",
         error_code: "E_HTTP_INTERNAL",

@@ -140,6 +140,11 @@ export class MgNodeProjectionQueries {
     };
   }
 
+  anchorHeadLevel(): ReplicaHeadLevel | undefined {
+    const raw = this.meta("anchor_head_level");
+    return isReplicaHeadLevel(raw) ? raw : undefined;
+  }
+
   headAt(minHeadLevel: ReplicaHeadLevel): ProjectionTip | undefined {
     const currentTip = this.tip();
     if (currentTip === undefined) return undefined;
@@ -162,11 +167,15 @@ export class MgNodeProjectionQueries {
     }
     const anchorHash = this.meta("anchor_header_hash");
     const anchorRoot = this.meta("anchor_utxos_root");
-    return anchorHash !== undefined && anchorRoot !== undefined
+    const anchorHead = this.anchorHeadLevel();
+    return anchorHash !== undefined &&
+      anchorRoot !== undefined &&
+      anchorHead !== undefined &&
+      HEAD_LEVEL_RANK[anchorHead] >= HEAD_LEVEL_RANK[minHeadLevel]
       ? {
           headerHash: anchorHash,
           utxosRoot: anchorRoot,
-          headLevel: minHeadLevel,
+          headLevel: anchorHead,
           seq: 0,
         }
       : undefined;
@@ -211,7 +220,9 @@ export class MgNodeProjectionQueries {
     const rows: LiveUtxoRow[] = [];
     let cursor = input.cursor ?? Buffer.alloc(0);
     const batchSize =
-      exclude !== undefined && exclude.size > 0 ? need + exclude.size : need;
+      exclude !== undefined && exclude.size > 0
+        ? Math.min(need + Math.min(exclude.size, need), 200)
+        : need;
     while (rows.length < need) {
       const batch = this.selectUtxosByAddressPage.all(
         input.address,

@@ -170,6 +170,7 @@ export class MgNodeProjectionStore {
       this.nextSeq = 0;
       this.stmts.setMeta.run("anchor_header_hash", event.headerHash);
       this.stmts.setMeta.run("anchor_utxos_root", event.utxosRoot);
+      this.stmts.setMeta.run("anchor_head_level", event.headLevel);
       this.setTipMeta({
         headerHash: event.headerHash,
         utxosRoot: event.utxosRoot,
@@ -310,9 +311,18 @@ export class MgNodeProjectionStore {
       }
       if (!this.archive) {
         const txFloor = seq - this.txRetentionBlocks;
-        if (txFloor > 0) this.stmts.pruneTxsBelowSeq.run(txFloor);
+        if (txFloor > 0) {
+          this.stmts.pruneTxsBelowSeq.run(txFloor);
+          this.stmts.pruneDepositsBelowSeq.run(txFloor);
+        }
         const daFloor = seq - this.retainedDaPayloadBlocks;
         if (daFloor > 0) this.stmts.pruneRetainedPayloadsBelowSeq?.run(daFloor);
+      }
+
+      if (seq === 1 && this.queries.anchorHeadLevel() === undefined) {
+        this.stmts.setMeta.run("anchor_header_hash", block.prevHeaderHash);
+        this.stmts.setMeta.run("anchor_utxos_root", block.header.prevUtxosRoot);
+        this.stmts.setMeta.run("anchor_head_level", "final");
       }
 
       this.nextSeq = seq;
@@ -332,19 +342,22 @@ export class MgNodeProjectionStore {
         const undoRow = this.stmts.selectUndo.get(headerHashBuf) as
           | { spent_utxos: Uint8Array; produced_outrefs: Uint8Array }
           | undefined;
-        if (undoRow !== undefined) {
-          for (const outRef of decodeOutRefList(undoRow.produced_outrefs)) {
-            this.stmts.deleteUtxo.run(outRef);
-          }
-          for (const row of decodeUndoRows(undoRow.spent_utxos)) {
-            this.stmts.upsertUtxo.run(
-              row.outref,
-              row.address,
-              row.txId,
-              row.outputCbor,
-              row.sourceEventId,
-            );
-          }
+        if (undoRow === undefined) {
+          throw new Error(
+            `Cannot rollback projection across ${headerHashHex}: missing block_undo row`,
+          );
+        }
+        for (const outRef of decodeOutRefList(undoRow.produced_outrefs)) {
+          this.stmts.deleteUtxo.run(outRef);
+        }
+        for (const row of decodeUndoRows(undoRow.spent_utxos)) {
+          this.stmts.upsertUtxo.run(
+            row.outref,
+            row.address,
+            row.txId,
+            row.outputCbor,
+            row.sourceEventId,
+          );
         }
         this.stmts.deleteUndo.run(headerHashBuf);
         this.stmts.deleteBlock.run(headerHashBuf);
@@ -360,7 +373,7 @@ export class MgNodeProjectionStore {
       const targetHead: ReplicaHeadLevel =
         targetRow !== undefined && isReplicaHeadLevel(targetRow.head_level)
           ? targetRow.head_level
-          : "merged";
+          : (this.queries.anchorHeadLevel() ?? "merged");
       this.nextSeq = targetSeq;
       this.setTipMeta({
         headerHash: event.toHeaderHash,

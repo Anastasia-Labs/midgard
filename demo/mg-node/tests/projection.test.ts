@@ -325,7 +325,12 @@ describe("MgNodeProjectionStore (#1003)", () => {
       });
       await driver.sync();
 
-      // Retention = 1 block: B2 tx/DA pruned, B3 tx/DA retained
+      // Retention = 1 block: B1 deposit & B2 tx/DA pruned, B3 tx/DA retained
+      expect(
+        projection.queryDepositProjection(
+          Buffer.from(b1.depositEventIds[0]!, "hex"),
+        ),
+      ).toBeUndefined();
       expect(
         projection.queryTxByHash(Buffer.from(b2.txIds[0]!, "hex")),
       ).toBeUndefined();
@@ -338,6 +343,21 @@ describe("MgNodeProjectionStore (#1003)", () => {
       expect(
         projection.queryRetainedDaPayload(Buffer.from(b3.headerHash, "hex")),
       ).toBeDefined();
+
+      // Anchor head-level honesty: a merged-only snapshot anchor must not report as final
+      const mergedOnlyProj = new MgNodeProjectionStore({ path: ":memory:" });
+      try {
+        await mergedOnlyProj.applySnapshotBootstrap({
+          headerHash: b1.headerHash,
+          utxosRoot: b1.header.utxosRoot,
+          headLevel: "merged",
+          ledger: await ledger.store.at(b1.header.utxosRoot),
+        });
+        expect(mergedOnlyProj.headAt("merged")?.headerHash).toBe(b1.headerHash);
+        expect(mergedOnlyProj.headAt("final")).toBeUndefined();
+      } finally {
+        mergedOnlyProj.close();
+      }
 
       // Promote B2 to final -> B1's block_undo is pruned
       chain.setCanonical({

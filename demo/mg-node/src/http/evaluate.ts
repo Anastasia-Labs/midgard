@@ -1,8 +1,8 @@
-import { outRefToCbor } from "@al-ft/lucid-midgard";
 import { decodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
 import {
   decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
+  encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
@@ -112,8 +112,8 @@ export const parseAdditionalUtxos = (
           `additionalUtxos[${i.toString()}] must specify valid outref or txHash+outputIndex`,
         );
       }
-      outRefBuf = outRefToCbor({
-        txHash: txHashBuf.toString("hex"),
+      outRefBuf = encodeMidgardSpendInputItem({
+        txId: txHashBuf,
         outputIndex,
       });
     }

@@ -1,7 +1,7 @@
-import { outRefToCbor } from "@al-ft/lucid-midgard";
 import {
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
+  encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
 import { computeHash32 } from "@al-ft/midgard-core/codec/hash";
 import {
@@ -136,8 +136,8 @@ const decodeWithdrawalOutRefHex = (payloadCborHex: string): string | null => {
   try {
     const infoCbor = normalised(payloadCborHex, [0, 1]);
     const { body } = Data.from(infoCbor, SDK.WithdrawalInfo);
-    return outRefToCbor({
-      txHash: body.l2_outref.transactionId,
+    return encodeMidgardSpendInputItem({
+      txId: Buffer.from(body.l2_outref.transactionId, "hex"),
       outputIndex: Number(body.l2_outref.outputIndex),
     }).toString("hex");
   } catch {
@@ -152,14 +152,25 @@ const decodeWithdrawalOutRefHex = (payloadCborHex: string): string | null => {
  */
 export const createFollowerL1EventsReader = (
   input: Readonly<{
-    store: Pick<FactStore, "transaction">;
+    store: Pick<FactStore, "transaction" | "cursor">;
     network: Network;
   }>,
 ): L1EventsReader => {
   const { store, network } = input;
+  let cachedWithdrawals:
+    | Readonly<{ key: string; outRefs: ReadonlySet<string> }>
+    | undefined;
 
   return Object.freeze({
     pendingWithdrawalOutRefs: async (): Promise<ReadonlySet<string>> => {
+      const cursor = await store.cursor();
+      const key =
+        cursor === null
+          ? "empty"
+          : `${cursor.generation.toString()}:${cursor.point.slot.toString()}:${cursor.point.hash.toString("hex")}`;
+      if (cachedWithdrawals !== undefined && cachedWithdrawals.key === key) {
+        return cachedWithdrawals.outRefs;
+      }
       const rows = await store.transaction("read", (tx) =>
         tx.query(
           `SELECT payload_cbor FROM ${EVENTS_TABLE}
@@ -174,6 +185,7 @@ export const createFollowerL1EventsReader = (
         );
         if (outRefHex !== null) outRefs.add(outRefHex);
       }
+      cachedWithdrawals = { key, outRefs };
       return outRefs;
     },
 

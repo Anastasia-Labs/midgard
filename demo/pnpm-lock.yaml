@@ -216,9 +216,6 @@ importers:
 
   mg-node:
     dependencies:
-      '@al-ft/lucid-midgard':
-        specifier: workspace:*
-        version: link:../lucid-midgard
       '@al-ft/midgard-core':
         specifier: workspace:*
         version: link:../midgard-core
@@ -268,6 +265,9 @@ importers:
         specifier: 3.3.4
         version: 3.3.4
     devDependencies:
+      '@al-ft/lucid-midgard':
+        specifier: workspace:*
+        version: link:../lucid-midgard
       '@al-ft/midgard-test-support':
         specifier: workspace:*
         version: link:../midgard-test-support

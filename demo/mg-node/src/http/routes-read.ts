@@ -66,14 +66,29 @@ export const handleReadRoute = async (
 
   if (method === "GET" && pathname === "/utxos") {
     let address: string;
+    try {
+      address = parseAddressParam(params.get("address"));
+    } catch {
+      sendJson(res, 400, { error: "Invalid address" });
+      return true;
+    }
     let page;
     let head: ReplicaHeadLevel | undefined;
     try {
-      address = parseAddressParam(params.get("address"));
       page = parseReadPage(params, 38);
       head = parseHeadParam(params);
     } catch {
-      sendJson(res, 400, { error: "Invalid address" });
+      sendJson(res, 400, { error: "Invalid page or head parameter" });
+      return true;
+    }
+    if (
+      head !== undefined &&
+      projection.tip() !== undefined &&
+      projection.headAt(head) === undefined
+    ) {
+      sendJson(res, 409, {
+        error: `Requested head level '${head}' is not yet available`,
+      });
       return true;
     }
     const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();

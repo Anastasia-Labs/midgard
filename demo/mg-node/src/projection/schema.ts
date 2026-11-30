@@ -113,6 +113,8 @@ CREATE TABLE IF NOT EXISTS block_deposits (
 );
 CREATE INDEX IF NOT EXISTS idx_block_deposits_header
   ON block_deposits (header_hash);
+CREATE INDEX IF NOT EXISTS idx_block_deposits_seq
+  ON block_deposits (seq);
 `;
 
 export const ADDRESS_HISTORY_DDL = `

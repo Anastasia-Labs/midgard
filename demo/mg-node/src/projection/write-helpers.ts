@@ -31,6 +31,7 @@ export type ProjectionWriteStmts = Readonly<{
   pruneTxsBelowSeq: StatementSync;
   insertDeposit: StatementSync;
   deleteDepositsByHeader: StatementSync;
+  pruneDepositsBelowSeq: StatementSync;
   insertAddressHistory?: StatementSync;
   deleteAddressHistoryByHeader?: StatementSync;
   upsertRetainedPayload?: StatementSync;
@@ -86,6 +87,9 @@ export const prepareWriteStmts = (
   ),
   deleteDepositsByHeader: db.prepare(
     "DELETE FROM block_deposits WHERE header_hash = ?",
+  ),
+  pruneDepositsBelowSeq: db.prepare(
+    "DELETE FROM block_deposits WHERE seq <= ?",
   ),
   ...(options.indexHistory
     ? {

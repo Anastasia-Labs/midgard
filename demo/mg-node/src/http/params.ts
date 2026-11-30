@@ -1,6 +1,6 @@
-import { outRefToCbor } from "@al-ft/lucid-midgard";
 import {
   decodeMidgardSpendInputItem,
+  encodeMidgardSpendInputItem,
   midgardAddressFromText,
 } from "@al-ft/midgard-core/codec";
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
@@ -15,6 +15,13 @@ import {
 } from "../projection/schema.js";
 
 export const HTTP_RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
+
+export class PublicReadDataLimitError extends Error {
+  constructor() {
+    super("E_HTTP_READ_DATA_LIMIT");
+    this.name = "PublicReadDataLimitError";
+  }
+}
 
 export type ReadPage = Readonly<{
   limit: number;
@@ -57,7 +64,7 @@ export const encodeReadPage = <A>(
     const size = Buffer.byteLength(JSON.stringify(entry)) + 1;
     if (bytes + size > HTTP_RESPONSE_MAX_BYTES) {
       if (entries.length === 0) {
-        throw new Error("E_HTTP_READ_DATA_LIMIT");
+        throw new PublicReadDataLimitError();
       }
       break;
     }
@@ -116,8 +123,8 @@ export const parseTxOutRefLabel = (raw: unknown): Buffer => {
   if (!Number.isSafeInteger(outputIndex) || outputIndex > 0xffff) {
     throw new Error("Invalid txOutRef output index");
   }
-  return outRefToCbor({
-    txHash: match[1]!.toLowerCase(),
+  return encodeMidgardSpendInputItem({
+    txId: Buffer.from(match[1]!.toLowerCase(), "hex"),
     outputIndex,
   });
 };
