@@ -189,19 +189,14 @@ export const parseChildProcessCleanup = (
   value: unknown,
   label: string,
 ): ChildProcessCleanupResult => {
-  const input = exactRecord(
-    value,
-    label,
-    ["attempted", "pid", "target", "signal", "success", "error"],
-    ["ownershipValidation"],
-  );
-  const ownershipValidation =
-    input.ownershipValidation === undefined
-      ? undefined
-      : exactRecord(input.ownershipValidation, `${label}.ownershipValidation`, [
-          "valid",
-          "reason",
-        ]);
+  const input = exactRecord(value, label, [
+    "attempted",
+    "pid",
+    "target",
+    "signal",
+    "success",
+    "error",
+  ]);
   return {
     attempted: booleanValue(input.attempted, `${label}.attempted`),
     pid: nullable(input.pid, `${label}.pid`, positiveInteger),
@@ -213,19 +208,5 @@ export const parseChildProcessCleanup = (
     signal: nodeSignal(input.signal, `${label}.signal`),
     success: booleanValue(input.success, `${label}.success`),
     error: nullableNonEmptyString(input.error, `${label}.error`),
-    ...(ownershipValidation === undefined
-      ? {}
-      : {
-          ownershipValidation: {
-            valid: booleanValue(
-              ownershipValidation.valid,
-              `${label}.ownershipValidation.valid`,
-            ),
-            reason: nonEmptyString(
-              ownershipValidation.reason,
-              `${label}.ownershipValidation.reason`,
-            ),
-          },
-        }),
   };
 };

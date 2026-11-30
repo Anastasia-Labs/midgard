@@ -3,7 +3,6 @@
 
 use cardano/assets.{PolicyId}
 use midgard/common/types.{PosixTime}
-use midgard/common/utils
 use midgard/computation_thread as ct
 use midgard/event_history/horizon
 use midgard/event_history/order_facts

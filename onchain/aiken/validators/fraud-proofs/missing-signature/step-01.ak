@@ -2,7 +2,6 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/common/utils
-use midgard/computation_thread as ct
 use midgard/fraud_proofs/common.{cancel, continue, pass_native_tx_to_next_step}
 use midgard/fraud_proofs/missing_signature/step_01.{
   Cancel, Continue, Datum, ForcedDispatch, SpendRedeemer,

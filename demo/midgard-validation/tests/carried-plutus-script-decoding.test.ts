@@ -124,7 +124,6 @@ const admit = async (spelling: Spelling) => {
     minFeeA: 0n,
     minFeeB: spelling.minFeeB ?? 0n,
     concurrency: 1,
-    strictnessProfile: "phase-a-unit",
     consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   });
   if (!("ledgerTx" in phaseA)) return phaseA;

@@ -13,11 +13,7 @@ import { buildReferenceInputNoIdxStep02 } from "../submit-reference-input-no-idx
 import { buildReferenceInputNoIdxStep03 } from "../submit-reference-input-no-idx-step-03.js";
 import { buildReferenceInputNoIdxStep04 } from "../submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
-import type {
-  FieldPreimageCertificateBinding,
-  ManifestBoundLinearFamilyWorkflow,
-  ManifestBoundLinearFamilyWorkflowConfig,
-} from "./family-definition.js";
+import type { FieldPreimageCertificateBinding } from "./family-definition.js";
 import {
   LINEAR_FAMILY_TRANSACTION_PORT,
   type LinearFamilyTransactionPort,
@@ -34,7 +30,6 @@ import {
   type AssemblyContext,
   prepareReferenceInputNoIdxArtifact,
   type ReferenceInputNoIdxWorkflowReferenceScripts,
-  WITNESS_ROLES,
 } from "./reference-input-no-idx.admit-reference-input-no-idx-artifact.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
@@ -303,16 +298,6 @@ export const createTransactionPort = (
     );
   },
 });
-
-export type ManifestBoundReferenceInputNoIdxWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "referenceInputNoIdx",
-    (typeof WITNESS_ROLES)[number],
-    true
-  >;
-
-export type ManifestBoundReferenceInputNoIdxWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"referenceInputNoIdx", true>;
 
 export const fieldPreimageCertificate = (context: AssemblyContext) => ({
   policyId: context.certificate.policyId,

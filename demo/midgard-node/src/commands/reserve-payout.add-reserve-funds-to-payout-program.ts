@@ -1,4 +1,4 @@
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
@@ -20,7 +20,6 @@ import {
   submitAddReserveFundsToPayoutProgram,
   submitConcludePayoutProgram,
 } from "../transactions/reserve-payout.js";
-import { outRefLabel } from "../tx-context.js";
 import { formatJson, parseEventId } from "./command-utils.js";
 import { resolveEventSettlementProofProgram } from "./event-settlement-proof.js";
 import {

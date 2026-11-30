@@ -158,7 +158,7 @@ export const decodeMidgardForcedTxFullFromCanonicalCbor = (
   bytes: Uint8Array,
 ): MidgardForcedTxFull =>
   materializeMidgardForcedTxFromCanonical(
-    decodeMidgardForcedTxCanonical(bytes),
+    decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence(bytes),
   );
 
 /** Explicit client projection before L1 submission; never a forced-source decoder. */
@@ -216,10 +216,10 @@ export const deriveMidgardForcedTxProofSource = (
 
 export const deriveMidgardForcedTxProofSourceFromCanonicalCbor = (
   bytes: Uint8Array,
-): MidgardForcedTxProofSource =>
-  deriveMidgardForcedTxProofSource(
-    decodeMidgardForcedTxFullFromCanonicalCbor(bytes),
-  );
+): MidgardForcedTxProofSource => {
+  const tx = decodeMidgardForcedTxFullFromCanonicalCbor(bytes);
+  return proofSourceFromMaterial(tx, tx.compact);
+};
 
 export const deriveMidgardForcedTxFaultEvidenceMaterial = (
   bytes: Uint8Array,

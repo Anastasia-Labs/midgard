@@ -2,7 +2,8 @@ import { InputSetUniquenessStep04SpendRedeemerSchema } from "@al-ft/midgard-sdk/
 import type { UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
-import { requireInputSetUniquenessThreadUtxo } from "../../src/input-set-uniqueness/submit-common.js";
+import { INPUT_SET_UNIQUENESS_CATEGORY_LABEL } from "../../src/input-set-uniqueness/contracts.js";
+import { requireLinearFaultThreadUtxo } from "../../src/linear-fault-family.js";
 import { buildLinearFaultFinalize } from "../../src/linear-fault-finalize.js";
 import { parseOutRef } from "../../src/runtime.js";
 import type { InputSetUniquenessHarness } from "./input-set-uniqueness-emulator.build-input-set-uniqueness-fixture.js";
@@ -26,15 +27,14 @@ export const submitRawInputSetUniquenessScanFinalize = async ({
   const stepIndex = 3 as const;
   const lucid = harness.proverLucid;
   const contracts = harness.family;
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId: harness.category.categoryId,
-      stepIndex,
-      threadOutRef,
-    },
-  );
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId: harness.category.categoryId,
+    stepIndex,
+    threadOutRef,
+  });
   return await buildAndSubmit(buildLinearFaultFinalize, {
     lucid,
     family: "input-set-uniqueness",

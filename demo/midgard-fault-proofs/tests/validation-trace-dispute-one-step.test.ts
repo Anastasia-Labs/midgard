@@ -12,6 +12,7 @@
  * refuses a PrepareResolution whose resolver index is not its pre-state
  * phase's, and the CEK resolver refuses a PrepareSelected whose claimed
  * successor is not ours. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   plutusConstrFieldCbor,
   replacePlutusConstrFieldCbor,
@@ -106,9 +107,6 @@ const prepared: PreparedMove[] = [];
 const processes: TestWorkflowProcess[] = [];
 /** The moves the full drive confirmed, in order. */
 let driven: ReturnType<typeof confirmedOneStepMoves> = [];
-
-const outRefOf = (utxo: { txHash: string; outputIndex: number }) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const place = async () => {
   const found = await threadPlace(scene, deployment, side.unit);
@@ -265,7 +263,7 @@ const resume = async (consumes: string) => {
   );
   // Exactly one move spent the stopped move's thread.
   expect(moves, history.join("\n")).toHaveLength(1);
-  expect(outRefOf((await place()).utxo)).not.toBe(consumes);
+  expect(outRefLabel((await place()).utxo)).not.toBe(consumes);
   return moves[0]!.txHash;
 };
 
@@ -307,7 +305,7 @@ describe("validation-trace dispute runner: one-step resolution of a CEK compute 
     notInstalled = waited.result.reason;
     const ready = await place();
     expect(ready.holder).toBe("game");
-    readyOutRef = outRefOf(ready.utxo);
+    readyOutRef = outRefLabel(ready.utxo);
     readyThread = threadOf(ready.utxo);
     runner = oneStepRunner();
   }, 1_800_000);
@@ -338,7 +336,7 @@ describe("validation-trace dispute runner: one-step resolution of a CEK compute 
         check: /^Validator returned false$/u,
       },
     );
-    expect(outRefOf((await place()).utxo)).toBe(outRefOf(before.utxo));
+    expect(outRefLabel((await place()).utxo)).toBe(outRefLabel(before.utxo));
   }, 600_000);
 
   it("refuses a PrepareSelected whose claimed successor is not ours, at the CEK resolver's semantic preparation", async () => {
@@ -367,7 +365,7 @@ describe("validation-trace dispute runner: one-step resolution of a CEK compute 
           /hash_machine_state\(transition\.claimed_successor\)\s*==\s*state\.challenger_successor_hash/u,
       },
     );
-    expect(outRefOf((await place()).utxo)).toBe(outRefOf(before.utxo));
+    expect(outRefLabel((await place()).utxo)).toBe(outRefLabel(before.utxo));
   }, 600_000);
 
   it("lands exactly one resolution move spending the thread after a stop between a move's broadcast and its landing", async () => {

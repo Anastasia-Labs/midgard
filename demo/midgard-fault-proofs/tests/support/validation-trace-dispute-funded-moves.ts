@@ -6,7 +6,7 @@
  * thread (and case) it spends while they are still live, so a test can
  * read the exact signed bytes and what they spent.
  */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   CML,
   coreToTxOutput,
@@ -101,9 +101,6 @@ export type FundedMoves = Readonly<{
   capture: AdapterWrap;
 }>;
 
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /** The output at `outRef` as the scene's raw L1 recorded it, spent or not. */
 export const recordedOutput = (scene: Scene, outRef: string): UTxO => {
   const { txHash, outputIndex } = parseOutRefLabel(outRef);
@@ -151,7 +148,7 @@ export const captureMoves =
       const spent = await scene.h.emulator.getUtxosByOutRef(
         spentOutRefs(signed).map(parseOutRefLabel),
       );
-      const thread = spent.find((utxo) => outRefOf(utxo) === consumes);
+      const thread = spent.find((utxo) => outRefLabel(utxo) === consumes);
       if (thread === undefined)
         throw new Error(`the ${stage} move spends no live thread`);
       moves.push({
@@ -353,7 +350,7 @@ export const moveSends = (
 export const walletOutRefs = async ({ scene }: FundedMoves) =>
   new Map(
     (await scene.h.emulator.getUtxos(scene.h.proverSigner.address)).map(
-      (utxo) => [outRefOf(utxo), utxo] as const,
+      (utxo) => [outRefLabel(utxo), utxo] as const,
     ),
   );
 

@@ -1,5 +1,3 @@
-import { createServer } from "node:net";
-
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { afterEach } from "vitest";
 
@@ -114,23 +112,6 @@ export const rootSummaryFromHeader = (
   eventToStepRoot: header.eventToStepRoot,
   validationTracesRoot: header.validationTracesRoot,
 });
-
-export const reserveLoopbackPort = (): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        reject(new Error("failed to reserve loopback port"));
-        return;
-      }
-      const port = address.port;
-      server.close((error) =>
-        error === undefined ? resolve(port) : reject(error),
-      );
-    });
-  });
 
 export const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);

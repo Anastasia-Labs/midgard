@@ -47,7 +47,7 @@ const setup = async (previouslyMarked = false) => {
     proofAsset,
     header,
     headerHash,
-  } = await setupCompletedFraudQueue({ previouslyMarked, records: [] });
+  } = await setupCompletedFraudQueue({ previouslyMarked });
   const prepare = (
     overrides: Partial<
       Parameters<typeof prepareFabricatedCompletedFraud>[0]

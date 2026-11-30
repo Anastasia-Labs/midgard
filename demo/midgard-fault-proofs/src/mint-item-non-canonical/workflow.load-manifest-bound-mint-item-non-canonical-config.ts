@@ -4,32 +4,20 @@ import {
   type OutputReference,
   type RootMembershipProof,
 } from "@al-ft/midgard-sdk/core";
-import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
 import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
-import {
-  assertManifestBoundWorkflowSigner,
-  type FraudProofWorkflowDeploymentBinding,
-} from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import {
-  bindFraudProofWorkflowDeployment,
-  requireManifestBoundReferenceScriptUtxo,
-} from "../workflow/deployment-manifest-binding.js";
+import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
+import { requireManifestBoundReferenceScriptUtxo } from "../workflow/deployment-manifest-binding.js";
 import type { MintItemNonCanonicalContracts } from "./contracts.js";
 import { type MintItemEvidence } from "./mint-item-non-canonical.js";
 import {
   findMintItemNonCanonicalBlockEvidence,
   mintItemNonCanonicalDetectionId,
 } from "./replay.js";
-import {
-  MintItemStep02DatumSchema,
-  MintItemStep03DatumSchema,
-  MintItemStep04DatumSchema,
-} from "./schemas.js";
 
 export const MINT_ITEM_NON_CANONICAL_WORKFLOW =
   "midgard-mint-item-non-canonical-production-workflow-v1" as const;
@@ -144,32 +132,6 @@ export const bindMintItemNonCanonicalReferenceScripts = ({
       }),
     }),
   });
-};
-
-export const loadManifestBoundMintItemNonCanonicalConfig = async (
-  input: LoadManifestBoundMintItemNonCanonicalConfig,
-): Promise<ManifestBoundMintItemNonCanonicalConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "mintItemNonCanonical",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas: [
-      FraudProofComputationThreadStepDatum,
-      MintItemStep02DatumSchema,
-      MintItemStep03DatumSchema,
-      MintItemStep04DatumSchema,
-    ],
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-  return createMintItemNonCanonicalBoundConfig(input, binding);
 };
 
 /** The family configuration over a deployment binding already admitted. */

@@ -6,12 +6,12 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { isInput } from "../preflight/derive.mjs";
 import {
-  decide,
   forkSimulatorInputs,
-  isInput,
   repositoryInputs,
 } from "./fork-simulator-inputs.mjs";
+import { decide } from "./pull-request-decision.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const script = join(root, "scripts/ci/fork-simulator-inputs.mjs");
@@ -32,8 +32,8 @@ test("every non-pull-request event runs the suites without asking git", () => {
   for (const event of ["push", "workflow_dispatch", "merge_group", undefined]) {
     const verdict = decide({
       event,
-      inputs: real,
       git: () => assert.fail("git must not be consulted"),
+      inputs: () => assert.fail("the inputs must not be derived"),
     });
     assert.equal(verdict.run, true, String(event));
   }
@@ -51,6 +51,7 @@ test("the follower is a runner, and its workspace dependencies are inputs", () =
     "demo/pnpm-lock.yaml",
     ".github/workflows/midgard-node-ci.yml",
     "scripts/ci/fork-simulator-inputs.mjs",
+    "scripts/ci/pull-request-decision.mjs",
   ])
     assert.equal(isInput(inputs, path), true, path);
 });
@@ -133,7 +134,7 @@ test("an unreadable manifest, merge commit or diff runs the suites", () => {
     decide({
       event: "pull_request",
       inputs: () => {
-        throw new Error("ENOENT");
+        throw new Error("demo/pnpm-workspace.yaml is unreadable");
       },
       git: fakeGit(),
     }),
@@ -147,6 +148,7 @@ test("an unreadable manifest, merge commit or diff runs the suites", () => {
     assert.equal(verdict.run, true, verdict.reason);
     assert.equal(verdict.warn, true);
   }
+  assert.match(verdicts[0].reason, /pnpm-workspace\.yaml is unreadable/u);
 });
 
 test("a file prefix is not a directory input", () => {

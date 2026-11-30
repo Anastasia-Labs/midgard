@@ -32,6 +32,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -42,13 +47,13 @@ import {
   witnessSpendingValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import {
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import {
   mintAuthorizationStepLabel,
   mintAuthorizationSubmitError,
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = mintAuthorizationStepLabel(4);
@@ -113,21 +118,21 @@ export const buildMintAuthorizationStep05 = async ({
   /** Published witness reference scripts required by this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<MintAuthorizationStep05Build> => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 4,
     threadOutRef,
   });
-  const state: MintAuthorizationStep05State = requireMintAuthorizationStepState(
-    {
-      threadUtxo,
-      signer,
-      schema: MintAuthorizationStep05Datum,
-      stepIndex: 4,
-    },
-  );
+  const state: MintAuthorizationStep05State = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: MintAuthorizationStep05Datum,
+    stepIndex: 4,
+  });
   assertMintAuthorizationStep05Finalizable(state);
 
   const funding = await fundStep(lucid, { signer });
@@ -223,7 +228,8 @@ export const buildMintAuthorizationStep05 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[4].spendingScriptHash,
           stepIndex: 4,

@@ -89,10 +89,9 @@ export const watcherEvent = (
 };
 
 /**
- * The startup failure a transport refusal stands for, named by its code;
- * `isWatcherNativeNodeUnavailable` says which codes only mean that the node
- * or its sidecar did not answer. A failed transport (`TransportFailedError`)
- * is named by its reason, such as `node_handshake_failed`, which is not one.
+ * The startup failure a transport refusal stands for, named by its code. A
+ * failed transport (`TransportFailedError`) is named by its reason, such as
+ * `node_handshake_failed`.
  */
 export const startupFailure = (error: unknown): unknown => {
   if (error instanceof IntersectNotFoundError)

@@ -5,7 +5,6 @@ import {
   type CanonicalBlockEvidence,
   canonicalBlockEvidenceFromVerifiedPayload,
 } from "../src/evidence/canonical-block-evidence.js";
-import * as FaultProofs from "../src/index.js";
 import type {
   RetainedDaPayloadSource,
   RetainedDaPayloadSourceResult,
@@ -114,20 +113,6 @@ export const rejectionCode = async (
 };
 
 describe("provenance admission", () => {
-  it("exports the evidence API from both package roots", () => {
-    expect(SDK.admitEvidenceProvenance).toBeTypeOf("function");
-    expect(SDK.assertSecurityGradeEvidence).toBeTypeOf("function");
-    expect(SDK.admitAuthenticatedL1Observation).toBeTypeOf("function");
-    expect(FaultProofs.fetchCanonicalBlockEvidence).toBeTypeOf("function");
-    expect(FaultProofs.executeCanonicalPrepareCommand).toBeTypeOf("function");
-    expect(FaultProofs.prepareNonExistentInputFromCanonicalEvidence).toBeTypeOf(
-      "function",
-    );
-    expect(FaultProofs.prepareMinFeeFromCanonicalEvidence).toBeTypeOf(
-      "function",
-    );
-  });
-
   it("admits every enumerated public trust class at security grade", () => {
     for (const trustClass of SDK.ADMITTED_EVIDENCE_TRUST_CLASSES) {
       const admitted = SDK.assertSecurityGradeEvidence({

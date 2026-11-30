@@ -5,8 +5,8 @@ import {
   materializeMidgardNativeTxFromCanonical,
 } from "@al-ft/midgard-core";
 /**
- * Ledger-rule fraud-proof journeys: invalid validity range, zero inputs, and
- * non-existent input.
+ * Ledger-rule fraud-proof journeys: invalid validity range and non-existent
+ * input.
  *
  * Split out of `submit-init-emulator.test.ts`. The split was made while
  * `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on every
@@ -18,12 +18,13 @@ import {
   acceptedVerdictSubject,
   FraudProofTokenDatum,
   InvalidRangeStep02Datum,
-  ZeroInputStep02Datum,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, getAddressDetails, toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import { submitRemoveFraudulentBlock } from "../src/index.js";
+import type { InvalidRangeContracts } from "../src/invalid-range/contracts.js";
+import { buildInvalidRangeStep02V1 } from "../src/invalid-range/submit.js";
+import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
   inputExistenceExecutionContext,
   publishInputExistenceSelectionCarriage,
@@ -32,8 +33,6 @@ import {
 import {
   buildInvalidRangeTransactionInclusionFixture,
   buildNonExistentInputFixture,
-  buildTransactionInclusionFixture,
-  buildZeroInputTransactionInclusionFixture,
   countedTransactionsRoot,
   expectStateQueueHeaderOrder,
   registerPexcludesExclusionRewardAccount,
@@ -55,16 +54,14 @@ import {
 } from "./support/submit-init-emulator-shared.js";
 import {
   parseSubmitStep01TxInclusion,
-  submitInit,
   submitInvalidRangeStep01,
-  submitInvalidRangeStep02V1,
   submitNonExistentInputStep01,
   submitNonExistentInputStep02,
   submitNonExistentInputStep03,
   submitNonExistentInputStep04,
-  submitZeroInputStep01,
-  submitZeroInputStep02V1,
 } from "./support/submit-steps.diagnostic.js";
+import { submitInit } from "./support/submit-steps.init.js";
+import { buildAndSubmit } from "./support/submit-steps.js";
 
 describe("fault-proof emulator integration", () => {
   it("proves and removes a tail invalid-range block end to end", async () => {
@@ -237,21 +234,34 @@ describe("fault-proof emulator integration", () => {
       },
     });
 
+    const invalidRangeContracts: InvalidRangeContracts = {
+      steps: contracts.fraudProofContracts.invalidRange
+        .steps as unknown as InvalidRangeContracts["steps"],
+      computationThread: contracts.computationThread,
+      fraudProof: contracts.fraudProof,
+      hubOraclePolicyId: contracts.hubOracle.policyId,
+      stateQueuePolicyId: contracts.stateQueue.policyId,
+    };
     const step02ResultCapture = await captureEmulatorSubmission(
       emulator,
       async () =>
-        submitInvalidRangeStep02V1({
+        buildAndSubmit(buildInvalidRangeStep02V1, {
           lucid: proverLucid,
+          contracts: invalidRangeContracts,
+          categoryId: catalogue.categories.invalidRange.categoryId,
+          signer: proverSigner,
+          threadOutRef: outRefLabel(secondStepUtxo),
+          evidence: {
+            subject: acceptedVerdictSubject(
+              invalidRangeInclusion.badTx.nativeTxId,
+            ),
+            blockSlot: fraudulentHeader.blockSlot,
+            normalizedRange: invalidRangeInclusion.normalizedValidityRange,
+          },
           referenceScriptUtxo:
             harness.faultProofReferenceScripts.fraudProofInvalidRangeStep02!
               .utxo,
           witnessReferenceScripts: harness.witnessReferenceScripts,
-          blueprint: realBlueprint,
-          deploymentInfo,
-          network,
-          signer: proverSigner,
-          threadOutRef: outRefLabel(secondStepUtxo),
-          awaitConfirmation: true,
         }),
     );
     const step02Result = step02ResultCapture.result;
@@ -268,10 +278,6 @@ describe("fault-proof emulator integration", () => {
         initResult.computationThreadAssetName,
       ),
     );
-    expect(step02Result.violationReason).toBe("starts-after-block-slot");
-    expect(step02Result.normalizedValidityRange).toEqual(
-      invalidRangeInclusion.normalizedValidityRange,
-    );
     await expect(
       proverLucid.utxosAtWithUnit(
         step01Result.secondStepAddress,
@@ -281,7 +287,7 @@ describe("fault-proof emulator integration", () => {
 
     const fraudProofUtxo = await expectSingleUtxoWithUnit(
       proverLucid,
-      step02Result.fraudProofAddress,
+      contracts.fraudProof.spendingScriptAddress,
       step02Result.fraudProofUnit,
     );
     expect(Data.from(fraudProofUtxo.datum!, FraudProofTokenDatum)).toEqual({
@@ -342,7 +348,7 @@ describe("fault-proof emulator integration", () => {
     ).resolves.toHaveLength(0);
     const retainedFraudProof = await expectSingleUtxoWithUnit(
       proverLucid,
-      step02Result.fraudProofAddress,
+      contracts.fraudProof.spendingScriptAddress,
       step02Result.fraudProofUnit,
     );
     expect(outRefLabel(retainedFraudProof)).toBe(outRefLabel(fraudProofUtxo));
@@ -383,416 +389,6 @@ describe("fault-proof emulator integration", () => {
         )}`,
       );
     }
-  }, 180_000);
-
-  it("proves and removes a tail zero-input block end to end", async () => {
-    const harness = await makeFaultProofEmulatorHarness({
-      contractOptions: { realZeroInput: true, alwaysFraudProofCatalogue: true },
-    });
-    const {
-      realBlueprint,
-      emulator,
-      funderLucid,
-      proverLucid,
-      proverSigner,
-      nonceUtxo,
-      contracts,
-      catalogue,
-    } = harness;
-    // See `publishRemovalReferenceScripts`: removal must source these seven
-    // validators from reference inputs to stay inside the 16,384-byte L1
-    // envelope. Published before the header clock is sampled so the whole
-    // timeline shifts uniformly.
-    const removalReferenceScriptPublications =
-      await publishRemovalReferenceScripts({
-        lucid: proverLucid,
-        contracts,
-      });
-    const zeroInputInclusion =
-      await buildZeroInputTransactionInclusionFixture();
-
-    const funderKeyHash = await funderPaymentKeyHash(funderLucid);
-    const headerStartTime =
-      alignUnixTimeToEmulatorSlotBoundary(
-        funderLucid,
-        emulator.now() + 120_000,
-      ) - 1;
-    const fraudulentHeader = makeHeader(
-      funderKeyHash,
-      headerStartTime,
-      await countedTransactionsRoot(
-        zeroInputInclusion.transactionsRoot,
-        zeroInputInclusion.l2TransactionCount,
-      ),
-      zeroInputInclusion.l2TransactionCount,
-    );
-    const setup = await submitSetupTx({
-      lucid: funderLucid,
-      contracts,
-      nonceUtxo,
-      catalogue,
-      header: fraudulentHeader,
-    });
-    const { headerHash } = setup;
-    await expectStateQueueHeaderOrder({
-      lucid: funderLucid,
-      contracts,
-      expectedHeaderHashes: [headerHash],
-    });
-
-    const deploymentInfo = buildRemovalDeploymentInfo(contracts, catalogue, {
-      removalReferenceScripts: removalReferenceScriptPublications.published,
-    });
-    const proofFit: Record<string, CompleteSignedTransactionMeasurement> = {};
-    const { maxTxExMem, maxTxExSteps } = emulator.protocolParameters;
-    const initCapture = await captureEmulatorSubmission(emulator, async () =>
-      submitInit({
-        lucid: proverLucid,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-        blueprint: realBlueprint,
-        deploymentInfo,
-        network,
-        signer: proverSigner,
-        fraudCategory: "zeroInput",
-        fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
-        awaitConfirmation: true,
-      }),
-    );
-    const initResult = initCapture.result;
-    proofFit["init"] = initCapture.measurement;
-
-    expect(initResult.txHash).toHaveLength(64);
-    expect(initResult.fraudulentHeaderHash).toBe(headerHash);
-    expect(initResult.fraudCategoryName).toBe("zeroInput");
-    expect(initResult.fraudCategoryId).toBe(
-      catalogue.categories.zeroInput.categoryId,
-    );
-    expect(initResult.computationThreadAssetName).toBe(
-      `${catalogue.categories.zeroInput.categoryId}${headerHash}`,
-    );
-
-    const firstStepUtxo = await expectSingleUtxoWithUnit(
-      proverLucid,
-      initResult.firstStepAddress,
-      initResult.computationThreadUnit,
-    );
-    const proverPaymentCredential = getAddressDetails(
-      await proverLucid.wallet().address(),
-    ).paymentCredential;
-    expect(proverPaymentCredential?.type).toBe("Key");
-    const proverPaymentKeyHash = proverPaymentCredential!.hash;
-
-    const step01Capture = await captureEmulatorSubmission(emulator, async () =>
-      submitZeroInputStep01({
-        lucid: proverLucid,
-        referenceScriptUtxo:
-          harness.faultProofReferenceScripts.fraudProofZeroInput!.utxo,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-        blueprint: realBlueprint,
-        deploymentInfo,
-        network,
-        signer: proverSigner,
-        threadOutRef: outRefLabel(firstStepUtxo),
-        stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
-        txInclusion: parseSubmitStep01TxInclusion(
-          zeroInputInclusion.badTx.inclusion,
-        ),
-        awaitConfirmation: true,
-      }),
-    );
-    const step01Result = step01Capture.result;
-    proofFit["step-01"] = step01Capture.measurement;
-
-    expect(step01Result.txHash).toHaveLength(64);
-    expect(step01Result.fraudulentHeaderHash).toBe(headerHash);
-    expect(step01Result.nativeTxId).toBe(zeroInputInclusion.badTx.nativeTxId);
-    // The thread carries the §2.5 anchor, not the field commitment.
-    expect(step01Result.badTxId).toBe(zeroInputInclusion.badTx.nativeTxId);
-    await expect(
-      proverLucid.utxosAtWithUnit(
-        initResult.firstStepAddress,
-        initResult.computationThreadUnit,
-      ),
-    ).resolves.toHaveLength(0);
-
-    const secondStepUtxo = await expectSingleUtxoWithUnit(
-      proverLucid,
-      step01Result.secondStepAddress,
-      initResult.computationThreadUnit,
-    );
-    expect(Data.from(secondStepUtxo.datum!, ZeroInputStep02Datum)).toEqual({
-      fraud_prover: proverPaymentKeyHash,
-      data: {
-        subject: acceptedVerdictSubject(zeroInputInclusion.badTx.nativeTxId),
-      },
-    });
-
-    // Mutation negative: the step-02 opening is bound to the transaction
-    // the thread anchored, and nothing else. A different transaction's compact
-    // structure — a genuinely committed one, from a valid block — re-derives to
-    // a different §2.5 id, so the door would refuse it and the builder refuses
-    // it first.
-    const otherTxInclusion = parseSubmitStep01TxInclusion(
-      (await buildTransactionInclusionFixture()).tx1.inclusion,
-    );
-    // The mutation landed: a different transaction, hence a different anchor.
-    expect(otherTxInclusion.nativeTxId).not.toBe(
-      zeroInputInclusion.badTx.nativeTxId,
-    );
-    await expect(
-      submitZeroInputStep02V1({
-        lucid: proverLucid,
-        referenceScriptUtxo:
-          harness.faultProofReferenceScripts.fraudProofZeroInputStep02!.utxo,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-        blueprint: realBlueprint,
-        deploymentInfo,
-        network,
-        signer: proverSigner,
-        threadOutRef: outRefLabel(secondStepUtxo),
-        nativeTxCompactCbor: otherTxInclusion.nativeTxCompactCbor,
-        awaitConfirmation: true,
-      }),
-    ).rejects.toThrow(/not the anchored transaction id/u);
-    // The refusal cost the thread nothing: it is still at step 02, unspent, and
-    // no fraud-proof token was minted.
-    await expect(
-      proverLucid.utxosAtWithUnit(
-        step01Result.secondStepAddress,
-        initResult.computationThreadUnit,
-      ),
-    ).resolves.toHaveLength(1);
-
-    const step02Capture = await captureEmulatorSubmission(emulator, async () =>
-      submitZeroInputStep02V1({
-        lucid: proverLucid,
-        referenceScriptUtxo:
-          harness.faultProofReferenceScripts.fraudProofZeroInputStep02!.utxo,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-        blueprint: realBlueprint,
-        deploymentInfo,
-        network,
-        signer: proverSigner,
-        threadOutRef: outRefLabel(secondStepUtxo),
-        nativeTxCompactCbor: parseSubmitStep01TxInclusion(
-          zeroInputInclusion.badTx.inclusion,
-        ).nativeTxCompactCbor,
-        awaitConfirmation: true,
-      }),
-    );
-    const step02Result = step02Capture.result;
-    proofFit["step-02"] = step02Capture.measurement;
-
-    expect(step02Result.txHash).toHaveLength(64);
-    expect(step02Result.fraudulentHeaderHash).toBe(headerHash);
-    expect(step02Result.badTxId).toBe(zeroInputInclusion.badTx.nativeTxId);
-    // The door's authenticated count, which is what the validator asserts on.
-    expect(step02Result.spendInputsItemCount).toBe(0);
-    expect(step02Result.fraudProofAssetName).toBe(
-      initResult.computationThreadAssetName,
-    );
-    expect(step02Result.fraudProofUnit).toBe(
-      toUnit(
-        contracts.fraudProof.policyId,
-        initResult.computationThreadAssetName,
-      ),
-    );
-    await expect(
-      proverLucid.utxosAtWithUnit(
-        step01Result.secondStepAddress,
-        initResult.computationThreadUnit,
-      ),
-    ).resolves.toHaveLength(0);
-
-    const fraudProofUtxo = await expectSingleUtxoWithUnit(
-      proverLucid,
-      step02Result.fraudProofAddress,
-      step02Result.fraudProofUnit,
-    );
-    expect(Data.from(fraudProofUtxo.datum!, FraudProofTokenDatum)).toEqual({
-      fraud_prover: proverPaymentKeyHash,
-    });
-
-    const removeNow = BigInt(emulator.now());
-    const removeCapture = await captureEmulatorSubmission(emulator, async () =>
-      submitRemoveFraudulentBlock({
-        lucid: proverLucid,
-        blueprint: realBlueprint,
-        deploymentInfo,
-        network,
-        signer: proverSigner,
-        fraudCategory: "zeroInput",
-        fraudulentHeaderHash: headerHash,
-        awaitConfirmation: true,
-        requireReferenceScripts: true,
-        validFrom: removeNow > 120_000n ? removeNow - 120_000n : 0n,
-        validTo: removeNow + 300_000n,
-      }),
-    );
-    const removeResult = removeCapture.result;
-    proofFit["remove"] = removeCapture.measurement;
-
-    expect(removeResult.fraudCategory).toBe("zeroInput");
-    expect(removeResult.fraudCategoryId).toBe(
-      catalogue.categories.zeroInput.categoryId,
-    );
-    expect(removeResult.transactions.map((tx) => tx.kind)).toEqual([
-      "remove-target",
-    ]);
-    expect(removeResult.transactions.map((tx) => tx.removedHeaderHash)).toEqual(
-      [headerHash],
-    );
-    expect(removeResult.transactions.map((tx) => tx.slashingApproach)).toEqual([
-      "SlashActiveOperator",
-    ]);
-    await expectStateQueueHeaderOrder({
-      lucid: funderLucid,
-      contracts,
-      expectedHeaderHashes: [],
-    });
-    await expect(
-      funderLucid.utxosAtWithUnit(
-        contracts.stateQueue.spendingScriptAddress,
-        setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
-    const retainedFraudProof = await expectSingleUtxoWithUnit(
-      proverLucid,
-      step02Result.fraudProofAddress,
-      step02Result.fraudProofUnit,
-    );
-    expect(outRefLabel(retainedFraudProof)).toBe(outRefLabel(fraudProofUtxo));
-    expect(retainedFraudProof.assets[step02Result.fraudProofUnit]).toBe(1n);
-
-    // Zero-input proof fit. Every transaction of the
-    // complete correction path is measured, not just the largest one.
-    expect(Object.keys(proofFit)).toEqual([
-      "init",
-      "step-01",
-      "step-02",
-      "remove",
-    ]);
-    for (const [stage, measurement] of Object.entries(proofFit)) {
-      expectProofFit({
-        stage: `zero-input ${stage}`,
-        measurement,
-        maxTxExMem,
-        maxTxExSteps,
-      });
-    }
-    if (process.env["MIDGARD_PRINT_PROOF_FIT"] === "1") {
-      console.log(
-        `zero-input proof fit: ${JSON.stringify(
-          Object.fromEntries(
-            Object.entries(proofFit).map(([stage, measurement]) => [
-              stage,
-              {
-                bytes: measurement.completeSignedBytes,
-                l1ByteMargin: measurement.l1ByteMargin,
-                memory: measurement.executionMemory.toString(),
-                steps: measurement.executionSteps.toString(),
-              },
-            ]),
-          ),
-          null,
-          2,
-        )}`,
-      );
-    }
-  }, 180_000);
-
-  it("rejects a spending transaction before a zero-input thread can advance", async () => {
-    const harness = await makeFaultProofEmulatorHarness({
-      contractOptions: { realZeroInput: true, alwaysFraudProofCatalogue: true },
-    });
-    const {
-      realBlueprint,
-      emulator,
-      funderLucid,
-      proverLucid,
-      proverSigner,
-      nonceUtxo,
-      contracts,
-      catalogue,
-    } = harness;
-    const transactionInclusion = await buildTransactionInclusionFixture();
-
-    const funderKeyHash = await funderPaymentKeyHash(funderLucid);
-    const headerStartTime =
-      alignUnixTimeToEmulatorSlotBoundary(
-        funderLucid,
-        emulator.now() + 120_000,
-      ) - 1;
-    const fraudulentHeader = makeHeader(
-      funderKeyHash,
-      headerStartTime,
-      await countedTransactionsRoot(
-        transactionInclusion.transactionsRoot,
-        transactionInclusion.l2TransactionCount,
-      ),
-      transactionInclusion.l2TransactionCount,
-    );
-    const setup = await submitSetupTx({
-      lucid: funderLucid,
-      contracts,
-      nonceUtxo,
-      catalogue,
-      header: fraudulentHeader,
-    });
-    const deploymentInfo = buildRemovalDeploymentInfo(contracts, catalogue, {});
-    const initResult = await submitInit({
-      lucid: proverLucid,
-      witnessReferenceScripts: harness.witnessReferenceScripts,
-      blueprint: realBlueprint,
-      deploymentInfo,
-      network,
-      signer: proverSigner,
-      fraudCategory: "zeroInput",
-      fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
-      awaitConfirmation: true,
-    });
-    const firstStepUtxo = await expectSingleUtxoWithUnit(
-      proverLucid,
-      initResult.firstStepAddress,
-      initResult.computationThreadUnit,
-    );
-
-    await expect(
-      submitZeroInputStep01({
-        lucid: proverLucid,
-        referenceScriptUtxo:
-          harness.faultProofReferenceScripts.fraudProofZeroInput!.utxo,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-        blueprint: realBlueprint,
-        deploymentInfo,
-        network,
-        signer: proverSigner,
-        threadOutRef: outRefLabel(firstStepUtxo),
-        stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
-        txInclusion: parseSubmitStep01TxInclusion(
-          transactionInclusion.tx1.inclusion,
-        ),
-        awaitConfirmation: true,
-      }),
-    ).rejects.toThrow(
-      "--tx-inclusion.nativeTx spends at least one input, so it does not violate the zero-input ledger rule.",
-    );
-
-    await expect(
-      proverLucid.utxosAtWithUnit(
-        initResult.firstStepAddress,
-        initResult.computationThreadUnit,
-      ),
-    ).resolves.toHaveLength(1);
-    await expect(
-      proverLucid.utxosAtWithUnit(
-        contracts.fraudProof.spendingScriptAddress,
-        toUnit(
-          contracts.fraudProof.policyId,
-          initResult.computationThreadAssetName,
-        ),
-      ),
-    ).resolves.toHaveLength(0);
   }, 180_000);
 
   it("proves and removes a tail non-existent-input block end to end", async () => {

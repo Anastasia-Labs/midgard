@@ -2,6 +2,7 @@ import {
   decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
 } from "@al-ft/midgard-core/codec";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type { Network } from "@lucid-evolution/lucid";
 import {
   decodeNodeUtxo,
@@ -15,7 +16,6 @@ import {
   outRefCborHex,
 } from "midgard-node/open-loop-corpus-format";
 import { sha256Hex } from "midgard-node/sha256";
-import { outRefLabel } from "midgard-node/tx-context";
 
 import type { OpenLoopCorpusRow } from "../stress-open-loop.js";
 import { requirePositiveSafeInteger } from "./plan.js";

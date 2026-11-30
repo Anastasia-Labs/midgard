@@ -1,10 +1,17 @@
 /** The script purposes a direct purpose leaf carries, as the purpose phase
  * walks them: every purpose whose credential is a script and whose
  * membership the bound source can show. */
+import {
+  decodeMidgardAddressBytes,
+  decodeMidgardLedgerOutputCommitment,
+  decodeMidgardMintPolicyItem,
+  decodeMidgardVersionedScriptEnvelope,
+} from "@al-ft/midgard-core";
 import type * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { DirectScriptMaterial } from "../direct-script-derivation/material.js";
 import {
+  directOutputAddress,
   directPurposeAt,
   directReceiveCredentials,
   directSpendInputAt,
@@ -55,3 +62,55 @@ export const directPurposeScriptPurposes = (
       directPurposeSpendDescriptorPresent(material, index),
     ),
   ].flatMap((coordinate) => directPurposeAt(material, coordinate) ?? []);
+
+/** The script hash of every purpose the walk resolves, in walk order: spends
+ * with a script credential, mint policies, required observers, then
+ * protected-script receive outputs. `null` when a spent input has no
+ * predecessor descriptor, which the walk cannot show, or when a spent ledger
+ * value, mint item or output does not decode, which makes an earlier phase
+ * the first fault. */
+export const purposeScriptHashes = (
+  material: DirectScriptMaterial,
+): readonly string[] | null => {
+  const spends: string[] = [];
+  try {
+    for (const item of material.fields[0]!) {
+      const leaf = material.resolvedInputs.byKey.get(
+        item.toString("hex"),
+      )?.leaf;
+      if (leaf === undefined) return null;
+      const credential = decodeMidgardAddressBytes(
+        decodeMidgardLedgerOutputCommitment(leaf).address,
+      ).paymentCredential;
+      if (credential.kind === "Script")
+        spends.push(credential.hash.toString("hex"));
+    }
+    return [
+      ...spends,
+      ...material.fields[5]!.map((item) =>
+        Buffer.from(decodeMidgardMintPolicyItem(item).policyId).toString("hex"),
+      ),
+      ...material.fields[3]!.map((item) => item.toString("hex")),
+      ...material.fields[2]!.flatMap((item) => {
+        const address = directOutputAddress(item);
+        return address.protected && address.paymentCredential.kind === "Script"
+          ? [address.paymentCredential.hash.toString("hex")]
+          : [];
+      }),
+    ];
+  } catch {
+    return null;
+  }
+};
+
+/** Whether every field-6 item carries a versioned script envelope; the
+ * source walk refuses a binding whose witness field does not. */
+export const witnessesDecode = (material: DirectScriptMaterial): boolean =>
+  material.fields[6]!.every((item) => {
+    try {
+      decodeMidgardVersionedScriptEnvelope(item);
+      return true;
+    } catch {
+      return false;
+    }
+  });

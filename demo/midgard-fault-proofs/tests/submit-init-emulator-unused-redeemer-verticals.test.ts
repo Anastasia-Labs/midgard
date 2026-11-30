@@ -22,6 +22,7 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
@@ -39,7 +40,6 @@ import {
 import {
   convictAndCheck,
   expectTerminalRefusal,
-  removeConvictedBlock,
 } from "./support/unused-redeemer-emulator.rows.js";
 
 const DATA = Buffer.from(Data.to(0n), "hex");
@@ -89,10 +89,7 @@ describe("unused-redeemer genuine-Init verticals", () => {
           run.unit,
         ),
       ).resolves.toHaveLength(0);
-    const removal = await removeConvictedBlock(harness, scenario);
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
+    await removeDirectWalkBlock(harness, scenario.setup, "unusedRedeemer");
   }, 1_200_000);
 
   it("A-N: convicts an accepted transaction carrying a native purpose's pointer", async () => {

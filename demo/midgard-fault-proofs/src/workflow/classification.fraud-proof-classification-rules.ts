@@ -303,12 +303,6 @@ export const FRAUD_PROOF_CLASSIFICATION_RULES = Object.freeze([
   },
 ] as const satisfies readonly FraudProofClassificationRule[]);
 
-type RegisteredClassificationRule =
-  (typeof FRAUD_PROOF_CLASSIFICATION_RULES)[number];
-
-export type RegisteredFraudProofViolationId =
-  RegisteredClassificationRule["violationIds"][number];
-
 export type ResolvedClassificationRule = {
   readonly category: FraudProofCatalogueCategoryName;
   readonly familyPriority: number;

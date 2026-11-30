@@ -11,16 +11,11 @@ import { resolveInvalidSignatureDeploymentContracts } from "../runtime.js";
 import { buildInit } from "../submit-init.submit-init.js";
 import { buildInvalidSignatureStep01 } from "../submit-invalid-signature-step-01.js";
 import { buildInvalidSignatureStep02 } from "../submit-invalid-signature-step-02.submit-invalid-signature-step02.js";
-import type {
-  ManifestBoundLinearFamilyWorkflow,
-  ManifestBoundLinearFamilyWorkflowConfig,
-} from "./family-definition.js";
 import {
   actionInput,
   admitWorkflowArtifact,
   type BoundConfig,
   prepareInvalidSignatureArtifact,
-  WITNESS_ROLES,
 } from "./invalid-signature.admit-invalid-signature-artifact.js";
 import type { AdmittedArtifact } from "./invalid-signature.parse-address-witnesses.js";
 import {
@@ -295,13 +290,3 @@ export const createTransactionPort = (
     );
   },
 });
-
-export type ManifestBoundInvalidSignatureWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "invalidSignature",
-    (typeof WITNESS_ROLES)[number],
-    true
-  >;
-
-export type ManifestBoundInvalidSignatureWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"invalidSignature", true>;

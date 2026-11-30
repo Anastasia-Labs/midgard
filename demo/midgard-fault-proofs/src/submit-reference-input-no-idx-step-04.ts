@@ -17,21 +17,6 @@
  * transaction cannot be finalized off-chain either.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "./field-opening.js";
-import "./json-file.js";
-import "./prepare-input-no-idx.js";
-import "./runtime.js";
-import "./step-support.js";
-import "./tx-layout.js";
-import "./witness-reference-scripts.js";
-import "./workflow/transaction-boundary.js";
-import "./submit-reference-input-no-idx-step-04.make-reference-input-no-idx-step04-spend-redeemer.js";
-import "./submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
-import "./submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04-from-files.js";
 export {
   parseSubmitReferenceInputNoIdxOutputsPreimage,
   type SubmitReferenceInputNoIdxOutputsPreimage,

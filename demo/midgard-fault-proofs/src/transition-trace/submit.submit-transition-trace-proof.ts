@@ -31,6 +31,8 @@ import {
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
   requireComputationThreadToken,
   requireInitialStepDatum,
 } from "../step-support.js";
@@ -43,8 +45,6 @@ import {
 } from "./proof-carriage.js";
 import { readTransitionProof } from "./proof-material.js";
 import {
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeTransitionTraceFinalSpendRedeemer,
   transitionTraceFinalIndex,
 } from "./submit.make-transition-trace-final-spend-redeemer.js";
@@ -383,6 +383,7 @@ export const buildTransitionTraceProof = async ({
     .mintAssets(
       { [threadToken.unit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "transition-trace",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,
       }),
@@ -390,6 +391,7 @@ export const buildTransitionTraceProof = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "transition-trace",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

@@ -1,5 +1,3 @@
-import "./config.parse-l1-source-config.js";
-
 import { isAbsolute, normalize } from "node:path";
 
 import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";

@@ -1,5 +1,5 @@
 import type * as SDK from "@al-ft/midgard-sdk/users";
-import { CML, type UTxO } from "@lucid-evolution/lucid";
+import { type UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { fabricatedHistoryOpeningCbor } from "../src/fabricated-history-witness.js";
@@ -10,7 +10,6 @@ import { productionContracts } from "./submit-init-emulator-event-history-captur
 import {
   type Harness,
   type Proof,
-  records,
 } from "./submit-init-emulator-event-history-capture.setup-proof.js";
 import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
@@ -46,7 +45,7 @@ export const submitProductionClassification = async (
     openingCbor: captured ? fabricatedHistoryOpeningCbor(captured) : undefined,
     referenceScriptUtxo: p.refs[1]!,
     now: () => h.emulator.now(),
-    beforeSubmit: ({ signed, txHash }) => {
+    beforeSubmit: ({ signed }) => {
       const transactionCbor = signed.toCBOR();
       const measurement = measureCompleteSignedTransaction(transactionCbor);
       expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
@@ -58,13 +57,6 @@ export const submitProductionClassification = async (
       expect(measurement.executionSteps).toBeLessThanOrEqual(
         EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
       );
-      records.push({
-        label: `${p.kind}-production-retained-classification`,
-        txHash,
-        transactionCbor,
-        measurement,
-        fee: CML.Transaction.from_cbor_hex(transactionCbor).body().fee(),
-      });
     },
   });
 };

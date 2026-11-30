@@ -11,7 +11,7 @@ use aiken/collection/list
 use aiken/crypto.{blake2b_256}
 use cardano/transaction.{Transaction}
 use midgard/cek_builtin_v1.{
-  SemanticConstantValue, ValueWitnessV1, result_root_v1, value_memory_size_v1,
+  ValueWitnessV1, result_root_v1, value_memory_size_v1,
 }
 use midgard/cek_cost_v1
 use midgard/cek_data_v1.{

@@ -10,10 +10,8 @@ import {
 import { expect, it } from "vitest";
 
 import { proofMaterialsAddress } from "../src/funding/proof-materials-address.js";
-import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  createStructuredDataPreimageRequirement,
-} from "../src/workflow/raw-datum-preimage-prerequisite.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { createStructuredDataPreimageRequirement } from "../src/workflow/raw-datum-preimage.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../src/workflow/raw-l1-publication-observation.js";
 import {
   structuredDataPublicationPlan,
@@ -64,7 +62,7 @@ it("publishes bounded structured Data and re-admits every exact output after res
   };
   const headerHash = "ab".repeat(28);
   const port = () =>
-    createAuthenticatedRawDatumPreimagePrerequisitePort({
+    createAuthenticatedFieldCarriagePrerequisitePort({
       category: "withdrawalMistag",
       lucid,
       network,
@@ -131,7 +129,7 @@ it("publishes bounded structured Data and re-admits every exact output after res
     ...requirement,
     publicationDatums: [...requirement.publicationDatums].reverse(),
   };
-  const altered = createAuthenticatedRawDatumPreimagePrerequisitePort({
+  const altered = createAuthenticatedFieldCarriagePrerequisitePort({
     category: "withdrawalMistag",
     lucid,
     network,

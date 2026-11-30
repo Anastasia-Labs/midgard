@@ -39,7 +39,6 @@ export const admitToPool = (
           minFeeA: config.MIN_FEE_A,
           minFeeB: config.MIN_FEE_B,
           concurrency: 1,
-          strictnessProfile: "phase1_midgard",
         },
       );
       return "code" in verdict

@@ -19,19 +19,6 @@
  * length.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "./field-opening.js";
-import "./json-file.js";
-import "./runtime.js";
-import "./step-support.js";
-import "./tx-layout.js";
-import "./witness-reference-scripts.js";
-import "./workflow/transaction-boundary.js";
-import "./submit-reference-input-no-idx-step-02.parse-submit-reference-input-no-idx-reference-inputs-preimage.js";
-import "./submit-reference-input-no-idx-step-02.submit-reference-input-no-idx-step02.js";
 export {
   parseSubmitReferenceInputNoIdxReferenceInputsPreimage,
   type SubmitReferenceInputNoIdxReferenceInputsPreimage,

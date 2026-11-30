@@ -15,9 +15,6 @@ use midgard/native_tx_field_access_v1.{
 }
 use midgard/rejection_reason_v1.{FieldItemWidthIllegal}
 
-pub const max_serialized_output_preimage_bytes: Int =
-  fixed_item_legality_v1.max_serialized_output_preimage_bytes
-
 pub type BoundCoordinateV1 {
   subject: substrate.VerdictSubjectV1,
   field_index: Int,

@@ -182,7 +182,6 @@ export const publishFaultProofFieldCarriage = async ({
   label,
   materials,
   beforePublication,
-  publicationConfirmed,
 }: {
   readonly lucid: LucidEvolution;
   readonly signer: ResolvedProverSigner;
@@ -193,8 +192,6 @@ export const publishFaultProofFieldCarriage = async ({
   readonly materials?: ProofMaterialsAccess;
   /** Refresh reserved inputs before each new publication is built. */
   readonly beforePublication?: () => Promise<void>;
-  /** Authenticate inclusion of each reused publication. */
-  readonly publicationConfirmed?: (txHash: string) => Promise<void>;
 }): Promise<readonly UTxO[] | PrerequisiteTurn> => {
   const publications = planned.plan.publications;
   if (publications.length === 0) {
@@ -212,7 +209,6 @@ export const publishFaultProofFieldCarriage = async ({
   for (const [index, publication] of publications.entries()) {
     const existing = found[index];
     if (existing !== undefined) {
-      await publicationConfirmed?.(existing.txHash);
       published.push(existing);
       continue;
     }

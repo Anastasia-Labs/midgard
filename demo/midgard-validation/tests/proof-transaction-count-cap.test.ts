@@ -2,11 +2,6 @@ import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile"
 import { describe, expect, it } from "vitest";
 
 import {
-  compareProofTransactionPriority,
-  type ProofTransactionDescriptor,
-  selectBoundedProofTransactionSequence,
-} from "../src/deterministic-proof-priority.js";
-import {
   checkProofTransactionCountCap,
   type FaultProofExecutionCost,
   PER_PROOF_TRANSACTION_USABLE_CPU_UNITS,
@@ -137,91 +132,5 @@ describe("proof-transaction count cap V1 (C52)", () => {
     expect(() =>
       checkProofTransactionCountCap({ memoryUnits: 0n, cpuUnits: -1n }),
     ).toThrow("non-negative");
-  });
-
-  it("produces a deterministic total priority ordering over proof-transaction descriptors", () => {
-    const descriptors: ProofTransactionDescriptor[] = [
-      {
-        proofTransactionId: "cc",
-        memoryUnits: 5_000_000n,
-        cpuUnits: 1_000_000n,
-      },
-      {
-        proofTransactionId: "aa",
-        memoryUnits: 9_000_000n,
-        cpuUnits: 2_000_000n,
-      },
-      {
-        proofTransactionId: "bb",
-        memoryUnits: 9_000_000n,
-        cpuUnits: 3_000_000n,
-      },
-      {
-        proofTransactionId: "dd",
-        memoryUnits: 1_000_000n,
-        cpuUnits: 9_000_000n,
-      },
-    ];
-
-    const sortedOnce = [...descriptors].sort(compareProofTransactionPriority);
-    const sortedFromReverse = [...descriptors]
-      .reverse()
-      .sort(compareProofTransactionPriority);
-    const sortedFromShuffle = [
-      descriptors[2]!,
-      descriptors[0]!,
-      descriptors[3]!,
-      descriptors[1]!,
-    ].sort(compareProofTransactionPriority);
-
-    const orderedIds = sortedOnce.map((entry) => entry.proofTransactionId);
-    // Highest memoryUnits first (bb/aa tie at 9,000,000; broken by cpuUnits,
-    // then by id), then the lower-memory descriptors in descending memory
-    // order.
-    expect(orderedIds).toEqual(["bb", "aa", "cc", "dd"]);
-    // The ordering does not depend on input order: sorting any permutation
-    // of the same descriptor set yields the identical sequence.
-    expect(sortedFromReverse.map((entry) => entry.proofTransactionId)).toEqual(
-      orderedIds,
-    );
-    expect(sortedFromShuffle.map((entry) => entry.proofTransactionId)).toEqual(
-      orderedIds,
-    );
-  });
-
-  it("resolves equal-weight proof transactions through the canonical id tie-break", () => {
-    const equalWeightLeft: ProofTransactionDescriptor = {
-      proofTransactionId: "f0",
-      memoryUnits: 4_200_000n,
-      cpuUnits: 1_500_000n,
-    };
-    const equalWeightRight: ProofTransactionDescriptor = {
-      proofTransactionId: "0f",
-      memoryUnits: 4_200_000n,
-      cpuUnits: 1_500_000n,
-    };
-    const identicalToLeft: ProofTransactionDescriptor = {
-      ...equalWeightLeft,
-    };
-
-    // Equal execution weight, distinct ids: the tie-break makes this a
-    // strict order in both directions, never a comparator tie.
-    expect(
-      compareProofTransactionPriority(equalWeightLeft, equalWeightRight),
-    ).toBeGreaterThan(0);
-    expect(
-      compareProofTransactionPriority(equalWeightRight, equalWeightLeft),
-    ).toBeLessThan(0);
-    // Only a genuinely identical descriptor (same id) compares equal.
-    expect(
-      compareProofTransactionPriority(equalWeightLeft, identicalToLeft),
-    ).toBe(0);
-
-    const selected = selectBoundedProofTransactionSequence(
-      [equalWeightLeft, equalWeightRight],
-      1n,
-    );
-    // Ascending id wins the tie-break: "0f" sorts before "f0".
-    expect(selected).toEqual([equalWeightRight]);
   });
 });

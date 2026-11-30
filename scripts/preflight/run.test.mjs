@@ -482,41 +482,6 @@ test("preflight check durations remain nonnegative when UTC moves backwards", as
   }
 });
 
-test("verified equivalent CI records coverage and avoids dispatch; changed commands still run", async () => {
-  let dispatched = 0;
-  const checks = [check("contributor-build-guards"), check("other")];
-  const result = await runPreflight({
-    root: "/nonexistent",
-    base: "base",
-    plan: planPreflight({ checks, fullRun: [] }, ["x"]),
-    probes: probes({}),
-    log() {},
-    ciEvidence: new Map([
-      [
-        "contributor-build-guards",
-        {
-          command: "run contributor-build-guards",
-          run: "verified-run",
-          coverage: "completed declared validator",
-        },
-      ],
-      ["other", { command: "old command", run: "old-run" }],
-    ]),
-    runStep: async () => {
-      dispatched += 1;
-      return { status: 0, output: "" };
-    },
-  });
-  assert.equal(result.exitCode, 0);
-  assert.equal(dispatched, 1);
-  assert.match(result.results[0].reason, /reused verified CI/u);
-  assert.equal(
-    result.results[0].evidence.coverage,
-    "completed declared validator",
-  );
-  assert.equal(result.results[1].evidence, undefined);
-});
-
 test("a missing capability skips with the probe's reason and exits 3", async () => {
   const report = await run(
     [check("needs-pg", { capabilities: ["postgres"] }), check("plain")],

@@ -10,6 +10,7 @@
  * no spend back's finality and on no grace for a staging output the
  * provider does not show; the ending's proof-materials sweep, which reads
  * our proof-materials address rather than out-refs, takes that one back. */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { CML, coreToTxOutput, Data, type UTxO } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -73,9 +74,6 @@ const history: string[] = [];
 /** Ends the provider's blind spot over the last staging output. */
 let hidden: (() => void) | undefined;
 
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /** The out-refs the signed transaction `cbor` spends. */
 const inputsOf = (cbor: string): readonly string[] => {
   const inputs = CML.Transaction.from_cbor_hex(cbor).body().inputs();
@@ -119,7 +117,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
       const [txHash, index] = outRef.split("#");
       return scene.h.emulator.ledger[`${txHash!}${index!}`]!.utxo;
     });
-    expect(stagings.map(outRefOf)).toStrictEqual(
+    expect(stagings.map(outRefLabel)).toStrictEqual(
       staged.map(({ outRef }) => outRef),
     );
     expect(reclaimSends()).toStrictEqual([]);
@@ -149,15 +147,18 @@ describe("validation-trace dispute runner: spending back a staged step's staging
       }),
     );
     // The last staging output stays hidden from the provider until the test ends.
-    hidden = hideFromProvider(scene.h.proverLucid, outRefOf(stagings.at(-1)!));
+    hidden = hideFromProvider(
+      scene.h.proverLucid,
+      outRefLabel(stagings.at(-1)!),
+    );
 
     await runUntil(() => reclaimSends().length >= 1);
     drive.restart();
     const seen = stagings.slice(0, -1);
     await runUntil(() => seen.every((utxo) => !onLedger(scene, utxo)));
-    expect(reclaimed()).toStrictEqual(seen.map(outRefOf));
+    expect(reclaimed()).toStrictEqual(seen.map(outRefLabel));
     for (const utxo of seen) {
-      const reclaim = await expectSpentBackOnce(outRefOf(utxo));
+      const reclaim = await expectSpentBackOnce(outRefLabel(utxo));
       const body = CML.Transaction.from_cbor_hex(
         scene.l1.signedCbors.get(reclaim)!,
       ).body();
@@ -169,7 +170,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
     }
     // No spend back of the dispute takes the output the provider does not
     // show.
-    expect(reclaimed()).not.toContain(outRefOf(stagings.at(-1)!));
+    expect(reclaimed()).not.toContain(outRefLabel(stagings.at(-1)!));
   }, 1_200_000);
 
   it("takes the case's ending waiting on no spend back's finality and on no grace for the staging output the provider does not show, and the ending's proof-materials sweep takes that output back by our key", async () => {
@@ -195,7 +196,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
     for (const utxo of seen) {
       expect(onLedger(scene, utxo)).toBe(false);
       blocks.push(
-        await drive.blockOf((await drive.spenderOf(outRefOf(utxo)))!),
+        await drive.blockOf((await drive.spenderOf(outRefLabel(utxo)))!),
       );
     }
     expect(observedAt - Math.max(...blocks)).toBeLessThan(RELEASE_DEPTH);
@@ -208,12 +209,12 @@ describe("validation-trace dispute runner: spending back a staged step's staging
     hidden?.();
     hidden = undefined;
     expect(onLedger(scene, last)).toBe(false);
-    const sweep = await drive.spenderOf(outRefOf(last));
+    const sweep = await drive.spenderOf(outRefLabel(last));
     expect(sweep).toBeDefined();
     expect(drive.sent().map(({ txHash }) => txHash)).not.toContain(sweep);
     expect(
       [...scene.l1.signedCbors.values()].filter((cbor) =>
-        inputsOf(cbor).includes(outRefOf(last)),
+        inputsOf(cbor).includes(outRefLabel(last)),
       ),
     ).toHaveLength(1);
     expect(
@@ -224,7 +225,7 @@ describe("validation-trace dispute runner: spending back a staged step's staging
           .get(0),
       ).address,
     ).toBe(scene.h.proverSigner.address);
-    expect(reclaimed()).toStrictEqual(seen.map(outRefOf));
-    for (const utxo of seen) await expectSpentBackOnce(outRefOf(utxo));
+    expect(reclaimed()).toStrictEqual(seen.map(outRefLabel));
+    for (const utxo of seen) await expectSpentBackOnce(outRefLabel(utxo));
   }, 600_000);
 });

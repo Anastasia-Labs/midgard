@@ -21,12 +21,6 @@ export const MissingRedeemerStartArgsSchema = Data.Object({
   output_index: Data.Integer(),
   opening: FieldOpeningSchema,
 });
-export type MissingRedeemerStartArgs = Data.Static<
-  typeof MissingRedeemerStartArgsSchema
->;
-export const MissingRedeemerStartArgs = asDataType<MissingRedeemerStartArgs>(
-  MissingRedeemerStartArgsSchema,
-);
 
 export const MissingRedeemerStartDatumSchema = faultProofStepDatumSchema(
   DirectSourceSelectionSchema,

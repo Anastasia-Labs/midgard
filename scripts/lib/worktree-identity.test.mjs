@@ -24,10 +24,6 @@ const repositoryRoot = resolve(
   "../..",
 );
 const cli = join(repositoryRoot, "scripts/lib/worktree-identity.mjs");
-const typescriptTwin = join(
-  repositoryRoot,
-  "demo/midgard-node/tests/worktree-identity.ts",
-);
 
 const sha8 = (text) =>
   createHash("sha256").update(text).digest("hex").slice(0, 8);
@@ -115,35 +111,4 @@ test("the CLI prints the identity and single fields", () => {
     });
     assert.equal(usage.status, 2);
   });
-});
-
-// The Vitest suites use the TypeScript twin. Loading it needs type stripping
-// (unflagged from Node 22.18 and 23.6); an older Node skips with the reason
-// rather than passing.
-test("the TypeScript twin agrees with this module", async (t) => {
-  let twin;
-  try {
-    twin = await import(typescriptTwin);
-  } catch (error) {
-    t.skip(
-      `could not load the TypeScript twin: ${error.code ?? error.message}`,
-    );
-    return;
-  }
-  withCheckouts(({ main, linked, loose }) => {
-    for (const start of [main, join(main, "demo/pkg"), linked, loose]) {
-      const expected = worktreeIdentity(start);
-      assert.deepEqual(twin.worktreeIdentity(start), expected, start);
-      for (const family of ["midgard_test", "midgard_tools_test"]) {
-        assert.equal(
-          twin.testDatabasePrefix(family, expected),
-          testDatabasePrefix(family, expected),
-        );
-      }
-    }
-  });
-  assert.deepEqual(
-    twin.worktreeIdentity(repositoryRoot),
-    worktreeIdentity(repositoryRoot),
-  );
 });

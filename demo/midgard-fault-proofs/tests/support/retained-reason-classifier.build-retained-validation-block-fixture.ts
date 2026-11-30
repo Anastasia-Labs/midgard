@@ -28,7 +28,6 @@ import {
   buildCountedRoot,
   keyValuePhasRootWithCount,
 } from "../../src/transition-trace/phas.js";
-import { buildCanonicalBlockFixture } from "../helpers/canonical-block-evidence-fixture.js";
 import { recordFixtureLedger } from "./fixture-ledger.js";
 import { buildDecodingBlockFixture } from "./native-script-decoding-emulator.build-decoding-block-fixture.js";
 
@@ -214,30 +213,10 @@ export const buildRetainedValidationBlockFixture = async ({
 
 export type RetainedPlutusFixtureOptions = Readonly<{
   sourceKind?: "normal" | "forced";
-  /** Reuse the same identity program against an actually deposited ledger entry. */
-  ledgerInput?: Readonly<{ outRef: Buffer; output: Buffer }>;
-  predecessor?: Pick<
-    Awaited<ReturnType<typeof buildCanonicalBlockFixture>>,
-    "header" | "headerHash" | "payloadEnvelopeCbor"
-  >;
-  orderKey?: SDK.OutputReference;
-  operatorVkey?: string;
-  blockStartTimeMs?: number;
-  blockEndTimeMs?: number;
-  blockSlot?: bigint;
   /** The disputed transaction's native validity interval, in slots. */
   validityInterval?: Readonly<{ start: bigint; end: bigint }>;
   /** Carry the program as the created output's reference script. */
   outputReferenceScript?: boolean;
   /** Further field-6 items after the program's own witness. */
   extraScriptWitnesses?: readonly Buffer[];
-  /**
-   * The default predecessor's header operator and times, so it can be
-   * committed as an ordinary first block on an emulator state queue.
-   */
-  predecessorFrame?: Readonly<{
-    operatorVkey: string;
-    startTime: bigint;
-    endTime: bigint;
-  }>;
 }>;

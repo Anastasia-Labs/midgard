@@ -12,7 +12,7 @@
  * instead of building a turn.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
-import { type UTxO } from "@lucid-evolution/lucid";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as family from "../src/missing-signature/index.js";
@@ -64,9 +64,6 @@ beforeEach(resetCarriagePlanRecord);
  * inside one publication, so step 04 needs published carriage.
  */
 const WIDE_WITNESS_COUNT = 142;
-
-const outRefOf = ({ txHash, outputIndex }: UTxO) =>
-  `${txHash}#${outputIndex.toString()}`;
 
 /** The watcher's accepted-path artifact for the scenario's block. */
 const acceptedArtifact = (scenario: MissingSignatureScenario) => {
@@ -240,7 +237,7 @@ describe("missing-signature accepted-path field carriage", () => {
       harness.emulator.awaitBlock(1);
       const [thread] = await harness.proverLucid.utxosAt(address);
       if (thread === undefined) throw new Error("missing thread");
-      return outRefOf(thread);
+      return outRefLabel(thread);
     };
     const datumOutputsAtProver = async () =>
       (
@@ -281,8 +278,8 @@ describe("missing-signature accepted-path field carriage", () => {
     await capture(step04);
     const next = await submit(await capture(step04), stepAddress(3));
     expect(next).not.toBe(thread);
-    expect((await datumOutputsAtProver()).map(outRefOf)).toEqual(
-      published.map(outRefOf),
+    expect((await datumOutputsAtProver()).map(outRefLabel)).toEqual(
+      published.map(outRefLabel),
     );
 
     // Step 02's required signers ride inline; step 04's witnesses need the

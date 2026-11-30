@@ -11,15 +11,6 @@ export const FraudProofTokenDatum = asDataType<FraudProofTokenDatum>(
   FraudProofTokenDatumSchema,
 );
 
-export const FraudProofTokenSpendRedeemerSchema = Data.Enum([
-  Data.Literal("Never"),
-]);
-export type FraudProofTokenSpendRedeemer = Data.Static<
-  typeof FraudProofTokenSpendRedeemerSchema
->;
-export const FraudProofTokenSpendRedeemer =
-  asDataType<FraudProofTokenSpendRedeemer>(FraudProofTokenSpendRedeemerSchema);
-
 export const FraudProofTokenMintRedeemerSchema = Data.Object({
   computation_thread_token_asset_name: Data.Bytes(),
   computation_thread_mint_redeemer_index: Data.Integer(),

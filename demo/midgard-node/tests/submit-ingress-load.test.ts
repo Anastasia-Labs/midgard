@@ -97,7 +97,6 @@ const verdictsOf = async (directory: string) => {
     runPhaseAValidation(queued, {
       ...rules,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     }),
   );
   const phaseB = await Effect.runPromise(

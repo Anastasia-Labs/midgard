@@ -13,6 +13,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+import { proofSteps } from "../mpf-proof-steps.js";
 import { eventKeyPhase } from "../transition-trace/reconstruct.transition-trace-reconstruction.js";
 import {
   normalizeWorkflowJson,
@@ -34,31 +35,6 @@ import type { OpenedProofThreadSource } from "./source.js";
 
 export const INPUT_EXISTENCE_ARTIFACT = "midgard-input-existence-artifact-v1";
 
-const proofJson = (proof: SDK.Proof) =>
-  proof.map((step) => {
-    if ("Branch" in step)
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    if ("Fork" in step)
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
 const verifyMpf = ({
   root,
   key,
@@ -70,7 +46,7 @@ const verifyMpf = ({
   readonly value?: string;
   readonly proof: SDK.Proof;
 }): void => {
-  const steps = proofJson(proof);
+  const steps = proofSteps(proof);
   // The common parser checks the same cursor/neighbor grammar as the onchain door.
   parseMidgardMpfProofJson(steps);
   const opened = MpfProof.fromJSON(

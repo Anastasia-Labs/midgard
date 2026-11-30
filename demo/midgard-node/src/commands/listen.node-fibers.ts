@@ -6,19 +6,17 @@ import {
 } from "../fibers/alert-signals.js";
 import { nodeRoleWallets } from "../fibers/alert-signals.wallet-balances.js";
 import { attestationTimeoutCorrectionFiber } from "../fibers/attestation-timeout-correction.attestation-timeout-correction-fiber.js";
+import { blockCommitmentFiber } from "../fibers/block-commitment.block-commitment-action.js";
 import { daPublicationReconcilerFiber } from "../fibers/da-publication-reconciler.js";
-import {
-  blockCommitmentFiber,
-  mergeFiber,
-  operatorWatchdogFiber,
-} from "../fibers/index.js";
 import {
   L1_PROVIDER_EXACT_REFRESH_INTERVAL_MS,
   l1ProviderReadinessRefresherFiber,
 } from "../fibers/l1-provider-readiness-refresher.js";
 import { l2TxPeerForwarderFiber } from "../fibers/l2-tx-peer-forwarder.js";
+import { mergeFiber } from "../fibers/merge.merge-action.js";
 import { monitorMempoolFiber } from "../fibers/monitor-mempool.js";
 import { nativeMpfOwnerSupervisorFiber } from "../fibers/native-mpf-owner-supervisor.js";
+import { operatorWatchdogFiber } from "../fibers/operator-watchdog.js";
 import { retentionSweeperFiber } from "../fibers/retention-sweeper.js";
 import { settlementFiber } from "../fibers/settlement.js";
 import { txQueueProcessorFiber } from "../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";

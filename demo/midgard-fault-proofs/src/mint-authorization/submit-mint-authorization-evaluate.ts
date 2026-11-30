@@ -19,23 +19,26 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
-import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
+import {
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 import {
   createMintAuthorizationEvaluationBatchIndex,
   type MintAuthorizationEvaluationBatch,
   mintAuthorizationEvaluationPreimage,
 } from "./evaluate.js";
-import {
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
-} from "./submit-common.js";
 
 // The batch derivation is a pure function of the retained policy bytes and the
 // authenticated initial state, but a workflow reaches this step once per
@@ -100,20 +103,21 @@ export const buildMintAuthorizationEvaluate = async ({
   readonly rawPreimageUtxos: readonly UTxO[];
   readonly referenceScriptUtxo?: UTxO;
 }) => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 5,
     threadOutRef,
   });
-  const state: MintAuthorizationEvaluateState =
-    requireMintAuthorizationStepState({
-      threadUtxo,
-      signer,
-      schema: MintAuthorizationEvaluateDatum,
-      stepIndex: 5,
-    });
+  const state: MintAuthorizationEvaluateState = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: MintAuthorizationEvaluateDatum,
+    stepIndex: 5,
+  });
   const bytes = mintAuthorizationEvaluationPreimage(
     Buffer.from(scriptBytesHex, "hex"),
     encodeMidgardFieldPreimage(
@@ -188,7 +192,8 @@ export const buildMintAuthorizationEvaluate = async ({
   const reference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[5].spendingScriptHash,
           stepIndex: 5,

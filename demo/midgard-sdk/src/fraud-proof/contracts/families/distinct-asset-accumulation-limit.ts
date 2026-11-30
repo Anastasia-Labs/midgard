@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -47,7 +48,7 @@ export const DISTINCT_ASSET_ACCUMULATION_LIMIT_FAULT_PROOF_TITLES = {
  * order. Off-chain code reads named roles through
  * `distinctAssetAccumulationLimitRoles`, so a manifest-restored chain carries
  * them. */
-const DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS = [
+export const DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS = [
   ["step01", "fraudProofDistinctAssetAccumulationLimit"],
   ["bindEvent", "fraudProofDistinctAssetAccumulationLimitBindEvent"],
   ["bindPreState", "fraudProofDistinctAssetAccumulationLimitBindPreState"],
@@ -70,25 +71,6 @@ export const DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_ORDER: readonly DistinctAsse
     DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS.map(([role]) => role),
   );
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `distinctAssetAccumulationLimit` family. */
-export const checkDistinctAssetAccumulationLimitRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS.length)
-    throw new Error(
-      `distinct-asset-accumulation-limit has ${DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS.forEach(
-    ([role, member], index) => {
-      if (steps[index] !== member)
-        throw new Error(
-          `distinct-asset-accumulation-limit role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-        );
-    },
-  );
-};
-
 export type DistinctAssetAccumulationLimitChain = FraudProofChain;
 
 export type DistinctAssetAccumulationLimitRoles = Readonly<
@@ -99,7 +81,9 @@ export type DistinctAssetAccumulationLimitRoles = Readonly<
 export const distinctAssetAccumulationLimitRoles = (
   chain: FraudProofChain,
 ): DistinctAssetAccumulationLimitRoles => {
-  checkDistinctAssetAccumulationLimitRoleOrder(
+  checkFamilyRoleOrder(
+    "distinct-asset-accumulation-limit",
+    DISTINCT_ASSET_ACCUMULATION_LIMIT_ROLE_MEMBERS,
     deploymentFamilyStepNames("distinctAssetAccumulationLimit"),
   );
   if (

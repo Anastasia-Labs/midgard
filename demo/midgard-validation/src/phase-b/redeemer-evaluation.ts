@@ -102,9 +102,8 @@ export const evaluateMidgardTxRedeemers = (input: {
     ]);
     const discovered = discoverLocalScriptExecutions(
       node,
-      stateValue,
-      collectScriptSources(node, stateValue, resolved),
-      resolved.inputs,
+      collectScriptSources(node, resolved),
+      resolved,
       draftSignatories,
       input.config.l1SlotConfig,
     );

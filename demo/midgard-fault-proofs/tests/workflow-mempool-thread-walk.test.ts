@@ -26,14 +26,12 @@ import {
   createFraudProofFamilyAuthenticatedL1TerminalVerifier,
   createFraudProofFamilyRawL1ObservationPort,
 } from "../src/workflow/family-l1-observation.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
   computeFraudProofWorkflowId,
   type FraudProofWorkflowIdentity,
 } from "../src/workflow/identity.js";
-import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  withRawDatumPreimagePrerequisite,
-} from "../src/workflow/raw-datum-preimage-prerequisite.js";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
   FRAUD_PROOF_RELEASE_ECONOMICS_POLICY_SCHEMA_VERSION,
@@ -51,19 +49,12 @@ import {
   submitSetupTx,
 } from "./support/emulator/setup-tx.js";
 import { emulatorPending } from "./support/emulator-pending.js";
+import { economicsPolicy } from "./support/raw-l1-terminal-fixture.output.js";
 import { makeWithdrawalMistagEmulatorHarness } from "./support/withdrawal-mistag-emulator.build-withdrawal-mistag-evidence-material.js";
 import { publishWithdrawalMistagScripts } from "./support/withdrawal-mistag-emulator.drive-withdrawal-mistag-to-fraud.js";
 import { withdrawalMistagRetainedFixture } from "./support/withdrawal-mistag-retained.js";
 
 const finalityPolicy = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
-} as const;
 const roles = [
   "computation_thread_step_01",
   "computation_thread_step_02",
@@ -194,7 +185,7 @@ const walkScene = async () => {
       },
     });
     const prerequisite = () =>
-      createAuthenticatedRawDatumPreimagePrerequisitePort({
+      createAuthenticatedFieldCarriagePrerequisitePort({
         category: "withdrawalMistag",
         lucid: h.proverLucid,
         network: "Custom",
@@ -256,8 +247,9 @@ const walkScene = async () => {
     });
     // A fresh adapter for every action: nothing is remembered between them.
     const adapter = () =>
-      withRawDatumPreimagePrerequisite({
+      withFieldCarriagePrerequisite({
         category: "withdrawalMistag",
+        rawDatum: true,
         prerequisite: prerequisite(),
         base: createCursorFamilyWorkflowAdapter({
           spec: WITHDRAWAL_MISTAG_CURSOR_SPEC,

@@ -1,21 +1,17 @@
 import type { Script } from "@lucid-evolution/lucid";
 
-export const WITHDRAWAL_MISTAG_CATEGORY_LABEL = "withdrawal-mistag";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 
-export type WithdrawalMistagStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
+export const WITHDRAWAL_MISTAG_CATEGORY_LABEL = "withdrawal-mistag";
 
 /** Applied backwards with the exact parameter order pinned in the plan. */
 export type WithdrawalMistagContracts = {
   readonly steps: readonly [
-    WithdrawalMistagStepContract,
-    WithdrawalMistagStepContract,
-    WithdrawalMistagStepContract,
-    WithdrawalMistagStepContract,
-    WithdrawalMistagStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

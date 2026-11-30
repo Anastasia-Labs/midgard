@@ -1,4 +1,3 @@
-use aiken/builtin
 use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}

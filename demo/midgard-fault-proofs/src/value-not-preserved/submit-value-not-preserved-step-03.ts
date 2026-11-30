@@ -53,6 +53,11 @@ import {
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
 import { stepWalletFunding } from "../funding/plain-funding-output.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { finishStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
@@ -62,7 +67,10 @@ import {
   type LocallyEvaluatedTransaction,
   workflowReferenceScriptsUsedByTransaction,
 } from "../workflow/transaction-boundary.js";
-import type { ValueNotPreservedContracts } from "./contracts.js";
+import {
+  VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+  type ValueNotPreservedContracts,
+} from "./contracts.js";
 import { claimedQuantityOfValue } from "./evidence.js";
 import {
   type ClaimedAsset,
@@ -73,9 +81,6 @@ import {
   type ValueNotPreservedStep04State,
 } from "./schemas.js";
 import {
-  requireValueNotPreservedReferenceScript,
-  requireValueNotPreservedStepState,
-  requireValueNotPreservedThreadUtxo,
   valueNotPreservedStepLabel,
   valueNotPreservedSubmitError,
 } from "./submit-common.js";
@@ -189,21 +194,21 @@ export const buildValueNotPreservedStep03 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<ValueNotPreservedStep03Build>> => {
-  const { threadUtxo, threadToken } = await requireValueNotPreservedThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 2,
     threadOutRef,
   });
-  const state: ValueNotPreservedStep03State = requireValueNotPreservedStepState(
-    {
-      threadUtxo,
-      signer,
-      schema: ValueNotPreservedStep03Datum,
-      stepIndex: 2,
-    },
-  );
+  const state: ValueNotPreservedStep03State = requireLinearFaultStepState({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: ValueNotPreservedStep03Datum,
+    stepIndex: 2,
+  });
 
   // The validator's stage-three fold, run locally over the same preimage.
   const outflow = outputs.reduce(
@@ -288,7 +293,8 @@ export const buildValueNotPreservedStep03 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireValueNotPreservedReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[2].spendingScriptHash,
           stepIndex: 2,

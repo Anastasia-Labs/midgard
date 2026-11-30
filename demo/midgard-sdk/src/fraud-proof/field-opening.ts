@@ -100,8 +100,6 @@ export const BodyAnchorSchema = Data.Object({
   tx_id: H32Schema,
   source_kind: Data.Integer({ minimum: 0, maximum: 1 }),
 });
-export type BodyAnchorV1 = Data.Static<typeof BodyAnchorSchema>;
-export const BodyAnchorV1 = asDataType<BodyAnchorV1>(BodyAnchorSchema);
 
 /**
  * Fields 6–8. 64 bytes of thread state, covering all three witness-set
@@ -112,8 +110,6 @@ export const WitnessAnchorSchema = Data.Object({
   witness_set_hash: H32Schema,
   source_kind: Data.Integer({ minimum: 0, maximum: 1 }),
 });
-export type WitnessAnchorV1 = Data.Static<typeof WitnessAnchorSchema>;
-export const WitnessAnchorV1 = asDataType<WitnessAnchorV1>(WitnessAnchorSchema);
 
 /**
  * `midgard/fraud_proofs/field_opening_v1.NativeTxAnchor` — what a family's own
@@ -140,10 +136,6 @@ export const BodyFieldOpeningSchema = Data.Object({
   native_tx_compact_cbor: Data.Bytes(),
   carriage: FieldCarriageSchema,
 });
-export type BodyFieldOpeningV1 = Data.Static<typeof BodyFieldOpeningSchema>;
-export const BodyFieldOpeningV1 = asDataType<BodyFieldOpeningV1>(
-  BodyFieldOpeningSchema,
-);
 
 /**
  * Fields 6–8. Both `witness_set` and `native_tx_compact_cbor`'s trailing
@@ -156,12 +148,6 @@ export const WitnessFieldOpeningSchema = Data.Object({
   witness_set: NativeTxWitnessSetCompactSchema,
   carriage: FieldCarriageSchema,
 });
-export type WitnessFieldOpeningV1 = Data.Static<
-  typeof WitnessFieldOpeningSchema
->;
-export const WitnessFieldOpeningV1 = asDataType<WitnessFieldOpeningV1>(
-  WitnessFieldOpeningSchema,
-);
 
 /**
  * `midgard/fraud_proofs/field_opening_v1.FieldOpening` — everything a

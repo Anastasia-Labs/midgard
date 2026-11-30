@@ -20,54 +20,11 @@ import {
   outRefToCbor,
   ProviderPayloadError,
 } from "../src/index.js";
-
-const address =
-  "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
-
-const fakeProvider: MidgardProvider = {
-  getUtxos: async () => [],
-  getUtxoByOutRef: async () => undefined,
-  getProtocolInfo: async () => ({
-    apiVersion: 1,
-    network: "Preview",
-    midgardNativeTxVersion: 1,
-    currentSlot: 0n,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-    supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    protocolFeeParameters: { minFeeA: 44n, minFeeB: 155381n },
-    submissionLimits: {
-      maxSubmitTxCborBytes:
-        MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
-    },
-    validation: {
-      strictnessProfile: "phase1_midgard",
-      localValidationIsAuthoritative: false,
-    },
-  }),
-  getProtocolParameters: async () => ({
-    minFeeA: 44n,
-    minFeeB: 155381n,
-    networkId: 255n,
-  }),
-  getCurrentSlot: async () => 0n,
-  submitTx: async () => ({
-    txId: "00".repeat(32),
-    status: "queued",
-    httpStatus: 202,
-    duplicate: false,
-  }),
-  getTxStatus: async (txId) => ({ kind: "queued", txId }),
-  diagnostics: () => ({
-    endpoint: "memory://test",
-    protocolInfoSource: "node",
-  }),
-};
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
+import {
+  address,
+  fakeProvider,
+  makeOutRef,
+} from "./finalization.fake-provider.js";
 
 const makeUtxo = (ref: OutRef): MidgardUtxo =>
   decodeMidgardUtxo({

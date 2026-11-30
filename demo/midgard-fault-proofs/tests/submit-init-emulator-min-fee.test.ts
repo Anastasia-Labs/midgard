@@ -1,14 +1,4 @@
 /** Real lifecycle for the registered standalone single-party min-fee proof. */
-import "./helpers/canonical-block-evidence-fixture.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/blueprints.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/header-fixtures.js";
-import "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
-import "./support/emulator/setup-tx.submit-setup-tx.js";
-import "./submit-init-emulator-min-fee.setup-scenario.js";
 
 import {
   encodeMidgardFieldPreimage,
@@ -99,7 +89,7 @@ describe("min-fee emulator lifecycle", () => {
         referenceScriptUtxo: scenario.refs[1],
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
-    ).rejects.toThrow(/reference script .* hashes to/u);
+    ).rejects.toThrow(/reference script hashes to/u);
     await buildAndSubmit(buildLinearFaultCancel, {
       ...sharedCancel,
       threadOutRef: wrongReference.nextThreadOutRef,

@@ -2,7 +2,6 @@ import {
   parseAdditionalAssetSpecs,
   parseLovelaceAmount,
 } from "@al-ft/midgard-core/asset-specs";
-import { isZeroAssets, normalizeAssets } from "@al-ft/midgard-core/assets";
 import {
   decodeMidgardAddressBytes,
   encodeMidgardAddressText,
@@ -12,11 +11,9 @@ import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { compareOutRefs } from "../tx-context.js";
 import {
   defaultMidgardNodeEndpoint,
   fetchNodeUtxosByAddress,
-  formatJson,
   type NodeUtxo,
   parseNodeEndpoint,
 } from "./command-utils.js";
@@ -126,73 +123,6 @@ export const toError = (cause: unknown, prefix: string): Error =>
     : new Error(`${prefix}: ${String(cause)}`);
 
 /**
- * Reduces a required-asset set by the contribution made from one candidate
- * input.
- */
-const reduceRequiredAssets = (
-  remaining: Readonly<Assets>,
-  contribution: Readonly<Assets>,
-): Readonly<Assets> => {
-  const reduced: Assets = {};
-  for (const [unit, missing] of Object.entries(remaining)) {
-    if (missing <= 0n) {
-      continue;
-    }
-    const available = contribution[unit] ?? 0n;
-    if (available < missing) {
-      reduced[unit] = missing - available;
-    }
-  }
-  return reduced;
-};
-
-/**
- * Orders candidate inputs by how well they cover the currently missing assets.
- */
-const compareAssetsByCoverage = (
-  lhs: Readonly<Assets>,
-  rhs: Readonly<Assets>,
-  required: Readonly<Assets>,
-): number => {
-  /**
-   * Scores candidate UTxOs for transfer-input selection.
-   */
-  const score = (assets: Readonly<Assets>) => {
-    let requiredTokenKinds = 0;
-    let requiredTokenQuantity = 0n;
-    for (const [unit, amount] of Object.entries(required)) {
-      if (unit === "lovelace") {
-        continue;
-      }
-      const present = assets[unit] ?? 0n;
-      if (present > 0n) {
-        requiredTokenKinds += 1;
-        requiredTokenQuantity += present < amount ? present : amount;
-      }
-    }
-    return {
-      requiredTokenKinds,
-      requiredTokenQuantity,
-      lovelace: assets.lovelace ?? 0n,
-    };
-  };
-
-  const left = score(lhs);
-  const right = score(rhs);
-
-  if (left.requiredTokenKinds !== right.requiredTokenKinds) {
-    return right.requiredTokenKinds - left.requiredTokenKinds;
-  }
-  if (left.requiredTokenQuantity !== right.requiredTokenQuantity) {
-    return left.requiredTokenQuantity > right.requiredTokenQuantity ? -1 : 1;
-  }
-  if (left.lovelace !== right.lovelace) {
-    return left.lovelace > right.lovelace ? -1 : 1;
-  }
-  return 0;
-};
-
-/**
  * Parses CLI-style transfer arguments into a normalized transfer config.
  */
 export const parseSubmitL2TransferConfig = ({
@@ -264,50 +194,6 @@ export const buildRequestedAssets = (
   lovelace: config.lovelace,
   ...config.additionalAssets,
 });
-
-/**
- * Selects a deterministic set of wallet inputs that covers the requested asset
- * set.
- */
-export const selectTransferInputs = (
-  utxos: readonly NodeUtxo[],
-  requestedAssets: Readonly<Assets>,
-): readonly NodeUtxo[] => {
-  const ranked = [...utxos].sort((lhs, rhs) => {
-    const coverageComparison = compareAssetsByCoverage(
-      lhs.assets,
-      rhs.assets,
-      requestedAssets,
-    );
-    if (coverageComparison !== 0) {
-      return coverageComparison;
-    }
-    return compareOutRefs(lhs, rhs);
-  });
-
-  const selected: NodeUtxo[] = [];
-  let remaining: Readonly<Assets> = normalizeAssets(requestedAssets);
-
-  for (const utxo of ranked) {
-    const nextRemaining = reduceRequiredAssets(remaining, utxo.assets);
-    if (Object.keys(nextRemaining).length === Object.keys(remaining).length) {
-      continue;
-    }
-    selected.push(utxo);
-    remaining = nextRemaining;
-    if (isZeroAssets(remaining)) {
-      break;
-    }
-  }
-
-  if (!isZeroAssets(remaining)) {
-    throw new Error(
-      `Insufficient Midgard L2 funds for requested transfer. Missing ${formatJson(remaining)}.`,
-    );
-  }
-
-  return selected.sort(compareOutRefs);
-};
 
 /**
  * Queries the node's public `/utxos` endpoint and decodes the returned wallet

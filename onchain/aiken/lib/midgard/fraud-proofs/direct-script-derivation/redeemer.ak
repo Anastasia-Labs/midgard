@@ -32,13 +32,6 @@ pub type RedeemerV1 {
   execution_steps: Int,
 }
 
-pub type StateV1 {
-  cursor: cursor.CursorV1,
-  coordinate: PurposeCoordinateV1,
-  selected: Option<RedeemerV1>,
-  complete: Bool,
-}
-
 /// Missing/present is a pointer predicate. Reading a bounded prefix avoids
 /// materializing the potentially maximal Data payload or execution units.
 /// Full envelope exhaustion is certified before this semantic pass starts.
@@ -197,50 +190,4 @@ pub fn from_item_v1(
   } else {
     None
   }
-}
-
-pub fn advance_v1(
-  state: StateV1,
-  field_opening: FieldOpeningV1,
-  checkpoint_bytes: ByteArray,
-  budget: Int,
-  reference_inputs: List<Input>,
-  certificate_policy_id: PolicyId,
-) -> Pair<StateV1, ByteArray> {
-  expect and {
-      !state.complete,
-      state.cursor.field_index == redeemers_field_index,
-      budget > 0,
-    }
-  let Pair(view, position) = cursor.resume_v1(
-    state.cursor,
-    field_opening,
-    checkpoint_bytes,
-    reference_inputs,
-    certificate_policy_id,
-  )
-  let Pair(selected, advanced) = walk.walk_fold(
-    view,
-    position,
-    budget,
-    state.selected,
-    fn(selected, index, item) {
-      when from_item_v1(state.coordinate, index, item) is {
-        None -> selected
-        Some(actual) -> {
-          expect selected == None
-          Some(actual)
-        }
-      }
-    },
-  )
-  Pair(
-    StateV1 {
-      ..state,
-      cursor: cursor.after_v1(state.cursor, advanced),
-      selected,
-      complete: walk.walk_is_complete(advanced),
-    },
-    walk.encode_field_walk_checkpoint(advanced),
-  )
 }

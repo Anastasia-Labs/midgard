@@ -1,4 +1,5 @@
 import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect, Option } from "effect";
 
@@ -31,7 +32,6 @@ import {
 } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.js";
 import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
-import { outRefLabel } from "../tx-context.js";
 import {
   type NotifyCommitWorkerParent,
   shouldShortCircuitIdleCommitAttempt,
@@ -51,7 +51,6 @@ import { recordSuccessfulBuildCalibration as recordBuildCalibration } from "./co
 import { resolveCommitBase } from "./commit-block-header.resolve-commit-base.js";
 import { verifyAdditiveCommitDaFrame } from "./commit-block-header.verify-additive-da.js";
 import type { CommitEviction } from "./commit-block-header/commit-da-oversize-eviction.js";
-import * as DaPrefix from "./commit-block-header/commit-da-prefix-search.js";
 import { getLatestBlockDatumEndTime } from "./commit-block-header/state-queue.js";
 import { deferProcessedCommitPayloadUntilConfirmation } from "./commit-block-header/submission.defer-processed-commit-payload.js";
 import { submitDepositOnlyCommit } from "./commit-block-header/submission.submit-deposit-only-commit.js";
@@ -474,7 +473,10 @@ export const buildOnVerifiedCommitBaseProgram = (
       candidateSelection,
       limits: commitBatchBudgetLimits,
     });
-    yield* DaPrefix.logDaPrefixPreselection(daFramePlan);
+    if (daFramePlan.prunedTxCount !== 0)
+      yield* Effect.logInfo(
+        `🔹 Commit batch planner trimmed the selection to the DA frame tx_count=${daFramePlan.plan.selectedTxCount.toString()}, estimated_da_payload_bytes=${daFramePlan.plan.estimatedDaPayloadBytes.toString()}, pruned_tx_count=${daFramePlan.prunedTxCount.toString()}.`,
+      );
     // Read before planning: planning sizes every candidate by its transaction
     // root value, which stored material carries.
     const txDeltas = yield* readCommitTxDeltas(
@@ -590,8 +592,9 @@ export const buildOnVerifiedCommitBaseProgram = (
       daFrameInnerLimit,
       notifyParent,
     });
-    const mpfProcessingFinishedAtMs = yield* DaPrefix.logMpfProcessingFinished(
-      mpfProcessingStartedAtMs,
+    const mpfProcessingFinishedAtMs = Date.now();
+    yield* Effect.logInfo(
+      `pipeline_trace phase=mpf_processing_finished at_ms=${mpfProcessingFinishedAtMs.toString()} duration_ms=${Math.max(0, mpfProcessingFinishedAtMs - mpfProcessingStartedAtMs).toString()}`,
     );
 
     const {

@@ -1,15 +1,3 @@
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/reference-scripts.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/setup-tx.js";
-import "./support/input-set-uniqueness-emulator.build-input-set-uniqueness-fixture.js";
-import "./support/submit-init/forced-transitions.js";
-import "./support/emulator/proof-fit.js";
-import "./support/emulator/blueprints.js";
-import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import "./input-set-uniqueness-wrongful-rejection-lifecycle.exercise-forced-lifecycle.js";
-
 import { describe, it } from "vitest";
 
 import { exerciseForcedLifecycle } from "./input-set-uniqueness-wrongful-rejection-lifecycle.exercise-forced-lifecycle.js";

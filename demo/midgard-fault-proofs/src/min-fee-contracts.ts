@@ -1,12 +1,8 @@
 import type { Script } from "@lucid-evolution/lucid";
 
-export const MIN_FEE_CATEGORY_LABEL = "min-fee";
+import type { LinearFaultStepContract } from "./linear-fault-family.js";
 
-export type MinFeeStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
+export const MIN_FEE_CATEGORY_LABEL = "min-fee";
 
 /**
  * Explicit pre-registration deployment record. Parameter order is:
@@ -16,7 +12,7 @@ export type MinFeeStepContract = {
  *   policy, field-preimage certificate policy.
  */
 export type MinFeeContracts = {
-  readonly steps: readonly [MinFeeStepContract, MinFeeStepContract];
+  readonly steps: readonly [LinearFaultStepContract, LinearFaultStepContract];
   readonly computationThread: {
     readonly policyId: string;
     readonly mintingScript: Script;

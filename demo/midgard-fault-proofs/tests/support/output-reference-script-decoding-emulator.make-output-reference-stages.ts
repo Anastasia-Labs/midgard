@@ -4,7 +4,6 @@ import { buildCommittedFieldShapeInit } from "../../src/committed-field-shape/su
 import type { FaultProofFieldGrammarDeployment } from "../../src/field-grammar-certificate.js";
 import { planFaultProofFieldOpening } from "../../src/field-opening.plan-fault-proof-field-opening.js";
 import type { OutputReferenceScriptDecodingEvidence } from "../../src/output-reference-script-decoding/output-reference-script-decoding.js";
-import { buildOutputReferenceScriptDecodingCancel } from "../../src/output-reference-script-decoding/submit-cancel.js";
 import { buildOutputReferenceScriptDecodingStep01Accepted } from "../../src/output-reference-script-decoding/submit-step-01-accepted.js";
 import {
   buildOutputReferenceScriptDecodingStep01Forced,
@@ -32,6 +31,7 @@ import { captureEmulatorSubmission } from "./emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
+import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import {
   type AcceptedSubject,
   type Measurement,
@@ -343,7 +343,7 @@ export const makeOutputReferenceStages = ({
     });
   const cancel = async (threadOutRef: string, stepIndex: number) =>
     await captured(() =>
-      buildAndSubmit(buildOutputReferenceScriptDecodingCancel, {
+      submitFamilyCancel("output-reference-script-decoding", {
         lucid,
         contracts,
         categoryId,

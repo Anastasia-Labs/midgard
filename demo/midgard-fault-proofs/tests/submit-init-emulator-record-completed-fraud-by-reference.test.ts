@@ -38,7 +38,6 @@ import type { ReferenceScriptPublishingContracts } from "./support/emulator/refe
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildProvedDoubleSpendFixture } from "./support/submit-init/double-spend.js";
 
-const records: unknown[] = [];
 const OTHER_HEADER = "ee".repeat(28);
 /** A key-locked native script nobody here signs for: proof tokens parked
  * there stay out of every wallet's coin selection. */
@@ -50,7 +49,7 @@ const tokenHome = validatorToAddress(
 type Queue = Awaited<ReturnType<typeof setupCompletedFraudQueue>>;
 
 const setup = async (previouslyMarked = false) =>
-  setupCompletedFraudQueue({ previouslyMarked, records });
+  setupCompletedFraudQueue({ previouslyMarked });
 
 const deadlineOf = (h: Queue) =>
   Number(h.node.block_time + SDK.MATURITY_DURATION_MS);

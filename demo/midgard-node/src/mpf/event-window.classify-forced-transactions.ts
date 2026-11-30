@@ -113,7 +113,6 @@ export const classifyForcedTransactions = ({
           minFeeA: validation.minFeeA,
           minFeeB: validation.minFeeB,
           concurrency: 1,
-          strictnessProfile: "phase1_midgard",
           consensusProfile,
         },
       ).pipe(

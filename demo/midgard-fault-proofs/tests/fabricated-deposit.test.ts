@@ -27,7 +27,6 @@
  * deposit source set.
  */
 
-import "./helpers/canonical-block-evidence-fixture.js";
 import "./fabricated-deposit.build-deposits-block-fixture.js";
 import "./fabricated-deposit.fabricated-deposit-evidence-admission.js";
 import "./fabricated-deposit.fabricated-deposit-proof-plan.js";

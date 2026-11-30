@@ -29,7 +29,11 @@ import {
 } from "../runtime.js";
 import { spendInputsWitnessFromCbors } from "../spend-input-witness.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
-import { requireComputationThreadToken } from "../step-support.js";
+import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
+  requireComputationThreadToken,
+} from "../step-support.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -38,8 +42,6 @@ import {
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import {
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeStep04SpendRedeemer,
   requireStep04Datum,
   sameMidgardTxInput,
@@ -48,6 +50,14 @@ import {
   type Step04SpendLayout,
 } from "./submit-step-04.make-step04-spend-redeemer.js";
 
+/**
+ * `double-spend` step-04 submitter — opens tx2's spend-input field and concludes
+ * the proof.
+ *
+ * Like step-03, the redeemer carries `tx2_spend_inputs_opening`, and §8's
+ * carriage ladder decides whether anything is published at all. Thread state
+ * carries `verified_tx2_id`, the §2.5 anchor.
+ */
 export const buildStep04 = async ({
   lucid,
   blueprint,
@@ -213,6 +223,7 @@ export const buildStep04 = async ({
   let computationThreadMintRedeemerIndex: bigint | undefined;
   const computationThreadSuccessRedeemer = makeComputationThreadSuccessRedeemer(
     {
+      label: "step 04",
       computationThreadPolicyId: contracts.computationThread.policyId,
       computationThreadAssetName: threadToken.assetName,
     },
@@ -250,6 +261,7 @@ export const buildStep04 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "step 04",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

@@ -15,10 +15,6 @@
  * launches those families through that table.
  */
 
-import "./actuation-permit.js";
-import "./family-definition.js";
-import "./family-application.assert-family-definition-roster.js";
-import "./family-application.apply-family-application-record.js";
 export {
   type AppliedFamilyApplication,
   applyFamilyApplicationRecord,

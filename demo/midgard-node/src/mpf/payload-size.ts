@@ -91,13 +91,3 @@ export const materializeUtxoPayloadEntries = (
     compareBufferHex(left.outref, right.outref),
   );
 };
-
-export const encodeUnsignedBigEndian = (value: bigint): Buffer => {
-  if (value <= 0n) return Buffer.from([0]);
-  const bytes: number[] = [];
-  for (let remaining = value; remaining > 0n; remaining >>= 8n) {
-    bytes.push(Number(remaining & 0xffn));
-  }
-  bytes.reverse();
-  return Buffer.from(bytes);
-};

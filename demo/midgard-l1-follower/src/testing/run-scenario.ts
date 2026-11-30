@@ -98,6 +98,12 @@ export type ForkRunOptions = Readonly<{
   walletSeed?: ForkWalletSeed;
 }>;
 
+/** A fresh in-memory SQLite store under test. */
+export const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
+  Promise.resolve(
+    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
+  );
+
 export type ForkRunStats = SeedStats & {
   events: number;
   rollbacks: number;

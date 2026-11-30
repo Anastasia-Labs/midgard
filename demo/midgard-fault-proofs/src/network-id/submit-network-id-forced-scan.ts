@@ -1,5 +1,5 @@
 /**
- * The §10 resumable forced outputs scan — one builder per `forced_scan`
+ * The §10 resumable forced outputs scan — one builder for every `forced_scan`
  * action, from the forced door's `Ready` state to step 02's terminal state.
  *
  * Every action re-supplies the same authenticated field-2 opening and the
@@ -10,30 +10,5 @@
  * already burned an unrepeatable computation thread.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../field-opening.js";
-import "../linear-fault-submit.js";
-import "../runtime.js";
-import "../step-support.js";
-import "../tx-layout.js";
-import "./contracts.js";
-import "./forced-scan-plan.js";
-import "./submit-common.js";
-import "./wrongful-rejection.js";
-import "./submit-network-id-forced-scan.require-scan-state.js";
-import "./submit-network-id-forced-scan.submit-network-id-forced-scan-action.js";
-export {
-  type SubmitNetworkIdForcedScanParams,
-  type SubmitNetworkIdForcedScanResult,
-} from "./submit-network-id-forced-scan.require-scan-state.js";
-export {
-  buildNetworkIdForcedScanAction,
-  submitNetworkIdForcedScanAdvance,
-  submitNetworkIdForcedScanFinishGrammar,
-  submitNetworkIdForcedScanOpen,
-  submitNetworkIdForcedScanResumeGrammar,
-  submitNetworkIdForcedScanStartGrammar,
-} from "./submit-network-id-forced-scan.submit-network-id-forced-scan-action.js";
+export { type SubmitNetworkIdForcedScanParams } from "./submit-network-id-forced-scan.require-scan-state.js";
+export { buildNetworkIdForcedScanAction } from "./submit-network-id-forced-scan.submit-network-id-forced-scan-action.js";

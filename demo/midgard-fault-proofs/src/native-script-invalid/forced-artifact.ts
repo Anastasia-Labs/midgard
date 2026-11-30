@@ -6,6 +6,7 @@ import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import { commitCountedRoot } from "../transition-trace/phas.js";
 import {
   normalizeWorkflowJson,
@@ -88,29 +89,7 @@ export const admitNativeScriptInvalidForcedArtifact = async (
       artifact.headerHash
   )
     throw new Error("nativeScriptInvalid: artifact source/header changed");
-  const proof = membership.proof.map((step) => {
-    if ("Branch" in step)
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    if ("Fork" in step)
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
+  const proof = proofSteps(membership.proof);
   const opened = MpfProof.fromJSON(
     Buffer.from(Data.to(membership.key, SDK.OutputReference), "hex"),
     Buffer.from(

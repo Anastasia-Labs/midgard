@@ -22,7 +22,7 @@ import {
   planFaultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.js";
-import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
+import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
 import { mintAuthorizationSubmitError } from "./submit-common.js";
 import {
   buildPreparedStep03,

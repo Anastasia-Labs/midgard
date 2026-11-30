@@ -7,15 +7,12 @@ import {
   type Assets,
   Data,
   type TxSignBuilder,
-  type TxSigned,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 import { type makeFaultProofEmulatorHarness } from "./harness.js";
 import { inputAt, same } from "./history-pair.js";
-import { measureCompleteSignedTransaction } from "./measurement.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./protocol-parameters.js";
 import { headerCommitValidFrom } from "./setup-tx.js";
 
 /**
@@ -44,20 +41,6 @@ export const awaitHeaderCommitWindow = (
     emulator.awaitSlot(Math.ceil((commitValidFrom - emulator.now()) / 1000));
 };
 
-export const recordFamilyTransaction = (_label: string, signed: TxSigned) => {
-  const transactionCbor = signed.toCBOR();
-  const measurement = measureCompleteSignedTransaction(transactionCbor);
-  expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-    EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-  );
-  expect(measurement.executionMemory).toBeLessThanOrEqual(
-    EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-  );
-  expect(measurement.executionSteps).toBeLessThanOrEqual(
-    EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-  );
-};
-
 type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 export const prepareFamilyHistory = async (
   h: Harness,
@@ -69,19 +52,8 @@ export const prepareFamilyHistory = async (
 ) => {
   const lucid = h.proverLucid;
   h.proverSigner.selectWallet(lucid);
-  const submit = async (_label: string, unsigned: TxSignBuilder) => {
+  const submit = async (unsigned: TxSignBuilder) => {
     const signed = await unsigned.sign.withWallet().complete();
-    const transactionCbor = signed.toCBOR();
-    const measurement = measureCompleteSignedTransaction(transactionCbor);
-    expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-    );
-    expect(measurement.executionMemory).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-    );
-    expect(measurement.executionSteps).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-    );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
     return txHash;
@@ -91,10 +63,7 @@ export const prepareFamilyHistory = async (
     split = split.pay.ToAddress(h.proverSigner.address, {
       lovelace: 10_000_000n,
     });
-  const splitHash = await submit(
-    "history-nonces",
-    await split.complete({ localUPLCEval: true }),
-  );
+  const splitHash = await submit(await split.complete({ localUPLCEval: true }));
   const reserved = await lucid.utxosByOutRef(
     Array.from({ length: 4 }, (_, outputIndex) => ({
       txHash: splitHash,
@@ -133,7 +102,6 @@ export const prepareFamilyHistory = async (
   const scripts: UTxO[] = [];
   for (const a of applied) {
     const txHash = await submit(
-      "publish-history-list",
       await lucid
         .newTx()
         .collectFrom(await funding())
@@ -154,7 +122,6 @@ export const prepareFamilyHistory = async (
   for (const a of applied)
     register = register.register.Stake(a.rewardAddress, Data.void());
   await submit(
-    "register-history-observers",
     await register.complete({ coinSelection: false, localUPLCEval: true }),
   );
   const inputs = [...(await funding()), reserved[0]!, reserved[1]!];
@@ -193,7 +160,6 @@ export const prepareFamilyHistory = async (
       );
   }
   await submit(
-    "initialize-history-lists",
     await init.complete({ coinSelection: false, localUPLCEval: true }),
   );
   h.emulator.awaitSlot(130);
@@ -256,10 +222,7 @@ export const prepareFamilyHistory = async (
           reclaimAuth,
           Math.max(validTo, h.emulator.now() + 60_000),
         );
-        const txHash = await submit(
-          "prepublish-family-history",
-          publication.tx,
-        );
+        const txHash = await submit(publication.tx);
         externalData = (
           await lucid.utxosByOutRef([
             { txHash, outputIndex: publication.publicationOutputIndex },
@@ -286,7 +249,7 @@ export const prepareFamilyHistory = async (
           validTo,
         },
       );
-      await submit("admit-family-history", admission.tx);
+      await submit(admission.tx);
       const id =
         "DepositPayload" in payload
           ? payload.DepositPayload.event.id

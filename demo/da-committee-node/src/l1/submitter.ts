@@ -1,8 +1,3 @@
-import "node:fs/promises";
-import "@lucid-evolution/lucid";
-import "./submitter.classify-l1-submitter-utxos.js";
-import "./submitter.prune-in-flight-spends.js";
-import "./submitter.preflight-l1-submitter-wallet.js";
 export {
   classifyL1SubmitterUtxos,
   type IgnoredL1SubmitterOutRef,

@@ -18,11 +18,11 @@ import {
   type TxSummary,
 } from "@al-ft/midgard-l1-follower";
 import {
-  dueByCutoff,
   EVENT_KINDS,
   type EventKind,
   eventProjection,
   eventsAt,
+  type ProjectedEvent,
   type SlotTime,
   slotToPosixMs,
   spendableAt,
@@ -70,8 +70,6 @@ export type EventSimStats = {
   retiredKeyRefusals: number;
   /** A key admitted while the other kind's list already holds it. */
   sameKeyOtherKind: number;
-  /** Deposits checked unspendable at the tip because they are not yet due. */
-  notYetDue: number;
   /** Retired events whose rows a prune removed. */
   prunedRetirements: number;
   /** A resubmitted key refused after a prune had removed its retired event's rows. */
@@ -89,7 +87,6 @@ export const zeroEventSimStats = (): EventSimStats => ({
   readmissions: 0,
   retiredKeyRefusals: 0,
   sameKeyOtherKind: 0,
-  notYetDue: 0,
   prunedRetirements: 0,
   refusedAfterPrune: 0,
   admittedAfterPrune: 0,
@@ -346,9 +343,11 @@ export const eventSimProjection = (
       (await store.cursor())?.prunedThroughSlot ?? SIM_ORIGIN.point.slot;
     const model = retainedModel(full, prunedThrough);
     const tip = canonical[canonical.length - 1]?.point ?? SIM_ORIGIN.point;
+    let deposits: readonly ProjectedEvent[] = [];
     for (const kind of EVENT_KINDS) {
       const read = await eventsAt(store, listOf(kind), tip);
       if (read.kind !== "ok") return `eventsAt ${kind}: ${read.kind}`;
+      if (kind === "deposit") deposits = read.value;
       const projected = sorted(
         read.value.map((event) => ({
           key: event.key,
@@ -385,27 +384,9 @@ export const eventSimProjection = (
       [...model.refusals.keys()].sort(),
     );
     if (difference !== null) return `retired-key refusals: ${difference}`;
-    // Builder eligibility at the tip: due by slotNow (here the tip slot).
-    const cutoffMs = BigInt(slotToPosixMs(SIM_SLOT_TIME, tip.slot));
-    const due = await dueByCutoff(store, listOf("deposit"), tip, {
-      slot: tip.slot,
-      slotTime: SIM_SLOT_TIME,
-    });
-    if (due.kind !== "ok") return `due: ${due.kind}`;
-    const deposits = [...model.events.values()].filter(
-      (e) => e.kind === "deposit",
-    );
-    const dueDifference = firstDifference(
-      due.value.map((d) => d.key).sort(),
-      deposits
-        .filter((e) => e.inclusionTime <= cutoffMs)
-        .map((e) => e.key)
-        .sort(),
-    );
-    if (dueDifference !== null) return `due deposits: ${dueDifference}`;
-    // Spendable iff included by an own block and canonical at the tip;
-    // being due never makes a deposit spendable. Include every other one.
-    const included = due.value.filter((_, i) => i % 2 === 0);
+    // Spendable iff included by an own block and canonical at the tip.
+    // Include every other one.
+    const included = deposits.filter((_, i) => i % 2 === 0);
     const spendable = await spendableAt(
       store,
       listOf("deposit"),
@@ -419,9 +400,6 @@ export const eventSimProjection = (
     );
     if (spendableDifference !== null)
       return `spendable deposits: ${spendableDifference}`;
-    stats.notYetDue += deposits.filter(
-      (e) => e.inclusionTime > cutoffMs,
-    ).length;
     // Case counters (the model agreed, so these describe the projection).
     for (const event of full.events.values()) {
       const id = `${event.kind}:${event.key}`;

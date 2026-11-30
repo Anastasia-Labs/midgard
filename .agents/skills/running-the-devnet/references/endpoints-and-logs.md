@@ -25,7 +25,7 @@ Sources:
   (`HEALTH_ENDPOINT`, `PIPELINE_STATUS_ENDPOINT`) and
   `demo/midgard-node/src/commands/readiness.ts` (`READINESS_ENDPOINT`); port
   defaults in `demo/midgard-node/src/services/config.ts`; the metrics server in
-  `demo/midgard-node/src/commands/listen.ts`, which logs
+  `demo/midgard-node/src/commands/listen.run-node.ts`, which logs
   `Prometheus metrics available at http://0.0.0.0:<port>/metrics`.
 - DA committee: `demo/da-committee-node/src/api/server.ts`; port default in
   `demo/da-committee-node/src/config.ts`.
@@ -375,7 +375,7 @@ Commitment and liveness (raised by fibers, cleared by them):
   `<stage> would reject more than 4 normal transactions in one build`, and
   the rejected transactions in `tx_rejections`.
 - `commit_da_frame_pressure:<kind>:<stage>` (a detail): the last build's
-  `<kind>` (`candidate`, `initial_candidate` or `required_work`) filled at
+  `<kind>` (`candidate` or `required_work`) filled at
   least `<stage>` percent (50, 75 or 90) of the DA frame's effective inner
   limit. Blocks still commit. Read the `commit_da_frame_pressure` warning
   for the byte counts; a stage that stays at 90 is worth raising with the

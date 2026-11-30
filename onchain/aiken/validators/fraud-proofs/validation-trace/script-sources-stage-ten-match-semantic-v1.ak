@@ -5,9 +5,7 @@ use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
 use midgard/fraud_proofs/common.{cancel}
 use midgard/script_sources_descriptor as descriptor
-use midgard/validation_machine/machine_types.{
-  RedeemerScanBeginWitness, ValidationOneStepWitnessV1,
-}
+use midgard/validation_machine/machine_types.{ValidationOneStepWitnessV1}
 use midgard/validation_machine/script_sources_late_stages as semantics
 use midgard/validation_semantic_v1.{Datum, continue_winning}
 use midgard/validation_semantic_yield_v1 as yielding

@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createAuthenticatedFieldCarriagePrerequisitePort } from "../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
 import { withFieldCarriagePrerequisite } from "../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage.js";
-import { withRawDatumPreimagePrerequisite } from "../src/workflow/raw-datum-preimage-prerequisite.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../src/workflow/raw-l1-publication-observation.js";
 import {
   base,
@@ -208,8 +207,9 @@ describe("production field-carriage prerequisite V1", () => {
       },
     ];
     const underlying = base();
-    const wrapped = withRawDatumPreimagePrerequisite({
+    const wrapped = withFieldCarriagePrerequisite({
       category: "nonExistentInput",
+      rawDatum: true,
       base: underlying,
       prerequisite: port,
     });
@@ -247,8 +247,9 @@ describe("production field-carriage prerequisite V1", () => {
   it("keeps nested raw and field publication namespaces distinct", async () => {
     const fieldPort = prerequisite();
     const rawPort = prerequisite({ phase: "satisfied" });
-    const adapter = withRawDatumPreimagePrerequisite({
+    const adapter = withFieldCarriagePrerequisite({
       category: "nonExistentInput",
+      rawDatum: true,
       base: withFieldCarriagePrerequisite({
         category: "nonExistentInput",
         base: base(),

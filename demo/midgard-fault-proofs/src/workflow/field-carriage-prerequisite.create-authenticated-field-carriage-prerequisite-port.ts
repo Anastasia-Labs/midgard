@@ -15,7 +15,6 @@ import {
   type PreimageCarriageRequirement,
   RAW_DATUM_PREIMAGE_PREREQUISITE,
   type Requirement,
-  sameJson,
 } from "./field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import {
   fieldCarriageOwnCarriage,
@@ -29,7 +28,7 @@ import {
   publicationAction,
   requirementIdentity,
 } from "./field-carriage-prerequisite.requirement-identity.js";
-import type { WorkflowJsonObject } from "./identity.js";
+import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {

@@ -12,7 +12,7 @@
  * the staged chain to the award, and each staging output is spent back to
  * our wallet; a spend back the ledger drops after its confirmation is sent
  * again, its exact signed bytes. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -29,7 +29,6 @@ import {
   fundedStagingScene,
   runs,
 } from "./support/validation-trace-dispute-funded-one-step-staging.js";
-import { outRefOf } from "./support/validation-trace-dispute-funded-one-step-turns.js";
 import { turnUntil } from "./support/validation-trace-dispute-funded-runner.js";
 import {
   ADA,
@@ -72,7 +71,9 @@ const expectHeldUnderAlarm = async (held: bigint, index: number) => {
   } finally {
     watch.restore();
   }
-  expect(outRefOf((await place())!.utxo)).toBe(outRefOf(at.threadAtPrepare));
+  expect(outRefLabel((await place())!.utxo)).toBe(
+    outRefLabel(at.threadAtPrepare),
+  );
   return watch.ours();
 };
 
@@ -96,7 +97,7 @@ const holdTwice = async (index: number) => {
       ),
     );
     expect(result.reason).toContain(
-      `on thread ${outRefOf(at.threadAtPrepare)} of case ${at.caseUnit},`,
+      `on thread ${outRefLabel(at.threadAtPrepare)} of case ${at.caseUnit},`,
     );
     // The PrepareSelected move it waits on must land before the case
     // expires.
@@ -159,8 +160,8 @@ describe("validation-trace dispute staging of a staged builtin step's operands u
       // The operator leaves one coin below the collateral line.
       expect(await expectHeldUnderAlarm(1n * ADA, 1)).toHaveLength(0);
       const live = await stagedOutputs();
-      expect(live.map(outRefOf)).toStrictEqual([
-        outRefOf({
+      expect(live.map(outRefLabel)).toStrictEqual([
+        outRefLabel({
           txHash: staging!.txHash,
           outputIndex: staging!.outputs.findIndex(
             ({ address }) => address === stagingAddress(),
@@ -214,7 +215,7 @@ describe("validation-trace dispute staging of a staged builtin step's operands u
           const output = coreToTxOutput(outputs.get(index));
           if (output.address === stagingAddress())
             stagedOutputsByOutRef.set(
-              outRefOf({ txHash, outputIndex: index }),
+              outRefLabel({ txHash, outputIndex: index }),
               { ...output, txHash, outputIndex: index },
             );
         }

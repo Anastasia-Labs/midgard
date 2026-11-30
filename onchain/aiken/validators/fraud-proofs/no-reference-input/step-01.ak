@@ -1,7 +1,4 @@
-use aiken/collection/list
 use aiken/crypto.{ScriptHash}
-use aiken/merkle_patricia_forestry as mpf
-use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
@@ -10,8 +7,6 @@ use midgard/fraud_proofs/input_existence_v1/bind
 use midgard/fraud_proofs/input_existence_v1/source.{AcceptedSource, Args}
 use midgard/fraud_proofs/input_existence_v1/types
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
-use midgard/fraud_proofs/native_tx/components.{encode_midgard_tx_input}
-use midgard/fraud_proofs/native_tx/types.{MidgardTxInput} as native_types
 use midgard/fraud_proofs/no_reference_input/step_01.{Datum, SpendRedeemer}
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 

@@ -216,10 +216,7 @@ it.each(RAW_HISTORY_ROWS)(
             reclaimAuth,
             validTo,
           );
-          const txHash = await history.submit(
-            "raw-deposit-publication",
-            publication.tx,
-          );
+          const txHash = await history.submit(publication.tx);
           [externalData] = await h.proverLucid.utxosByOutRef([
             { txHash, outputIndex: publication.publicationOutputIndex },
           ]);
@@ -240,7 +237,7 @@ it.each(RAW_HISTORY_ROWS)(
           validFrom: h.emulator.now() - 60_000,
           validTo,
         });
-        await history.submit("raw-deposit-admission", admission.tx);
+        await history.submit(admission.tx);
         awaitHeaderCommitWindow(h.emulator, retained.header);
       },
     });

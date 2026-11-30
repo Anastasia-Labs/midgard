@@ -1,5 +1,3 @@
-import "./protected-output-signer-missing-lifecycle.registered-contracts.js";
-
 import { type MidgardNativeTxFull } from "@al-ft/midgard-core";
 import { type MidgardForcedTxFull } from "@al-ft/midgard-core/codec/forced";
 import type * as SDK from "@al-ft/midgard-sdk/fraud-proof";

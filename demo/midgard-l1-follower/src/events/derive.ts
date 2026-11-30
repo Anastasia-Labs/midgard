@@ -21,12 +21,11 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data, datumToHash, type UTxO } from "@lucid-evolution/lucid";
 
-import { encodeOutRef } from "../codec.js";
+import { encodeOutRef, sortRedeemers } from "../codec.js";
 import type { DerivationContext, DerivationHook } from "../store/context.js";
 import type {
   OutputSummary,
   OutRef,
-  RedeemerPurpose,
   RedeemerSummary,
   TxSummary,
   WithdrawalSummary,
@@ -65,25 +64,6 @@ const compareRewardAccounts = (a: Buffer, b: Buffer): number => {
   return Buffer.compare(a.subarray(1), b.subarray(1));
 };
 
-const PURPOSE_ORDER: readonly RedeemerPurpose[] = [
-  "spend",
-  "mint",
-  "cert",
-  "reward",
-  "voting",
-  "proposing",
-];
-
-/** Redeemers in ledger pointer order (purpose, then index). */
-export const ledgerOrderedRedeemers = (
-  redeemers: readonly RedeemerSummary[],
-): RedeemerSummary[] =>
-  [...redeemers].sort(
-    (a, b) =>
-      PURPOSE_ORDER.indexOf(a.purpose) - PURPOSE_ORDER.indexOf(b.purpose) ||
-      a.index - b.index,
-  );
-
 /** The redeemer of the zero withdrawal from `scriptHash` on `networkId`, if exactly one. */
 export const zeroWithdrawalRedeemer = (
   tx: Pick<TxSummary, "withdrawals" | "redeemers">,
@@ -99,7 +79,7 @@ export const zeroWithdrawalRedeemer = (
   );
   const index = sorted.findIndex((w) => w.rewardAccount.equals(account));
   if (index < 0 || sorted[index]!.amount !== 0n) return null;
-  const ordered = ledgerOrderedRedeemers(tx.redeemers);
+  const ordered = sortRedeemers(tx.redeemers);
   const ordinal = ordered.findIndex(
     (r) => r.purpose === "reward" && r.index === index,
   );

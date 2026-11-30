@@ -59,7 +59,7 @@ import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { makeIsolatedAlwaysSucceedsAuthenticatedValidator } from "./emulator/validators.js";
 import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import { expectStateQueueHeaderOrder } from "./submit-init/queue-assertions.js";
-import { submitInit } from "./submit-steps.diagnostic.js";
+import { submitInit } from "./submit-steps.init.js";
 import { buildPastPrerequisites } from "./submit-steps.js";
 import {
   publishTransitionTraceBytes,
@@ -149,20 +149,11 @@ export const transitionTraceFinalCaseRunner = (
     );
     alignEmulatorToWholeSecond(emulator);
     const submit = emulator.submitTx.bind(emulator);
-    let measuredIndex = 0;
     emulator.submitTx = async (cbor) => {
       const result = await submit(cbor);
-      const m = measureCompleteSignedTransaction(cbor);
-      const shape = `assets-${assetCount}-outputs-${outputCount}-bytes-${outputBytes}-field-${fieldBytes}-honest-${honest}-depth-${depth}-kind-${kind}-cancel-${cancelAt}-datum-${datumCbor === undefined ? datumBytes : `cbor-${datumCbor.length / 2}`}${exactOutput === undefined ? "" : `-output-${exactOutput.slice(0, 16)}-${exactOutput.length / 2}`}-corrupt-index-${corruptAssetIndex}-corrupt-walk-${corruptWalk}-corrupt-source-${corruptSourceReference}${spentCount > 0 ? `-spent-${spentCount}` : ""}${ledgerFill > 0 ? `-fill-${ledgerFill}` : ""}${ledgerDepth > 0 ? `-ledger-depth-${ledgerDepth}` : ""}${forced === undefined ? "" : `-forced-${forced}`}${forgeStep === undefined ? "" : `-forge-${forgeStep}`}`;
-      measuredIndex += 1;
-      expect(m.executionMemory).toBeLessThanOrEqual(13_200_000n);
-      if (
-        process.env.TRANSITION_TRACE_FIT_PROGRESS === "1" &&
-        measuredIndex % 100 === 0
-      )
-        console.info(
-          `transitionTrace ${shape}: ${measuredIndex} measured transactions; latest memory ${m.executionMemory}`,
-        );
+      expect(
+        measureCompleteSignedTransaction(cbor).executionMemory,
+      ).toBeLessThanOrEqual(13_200_000n);
       return result;
     };
     const funderLucid = await Lucid(emulator, "Custom");

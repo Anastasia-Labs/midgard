@@ -4,9 +4,6 @@ import {
 } from "@al-ft/midgard-core/plutus-data-cbor";
 import type { FactStore, OutRef } from "@al-ft/midgard-l1-follower";
 import {
-  dueByCutoff,
-  dueByCutoffNow,
-  eventListAt,
   eventProjection,
   eventsAt,
   eventTrackedSet,
@@ -15,7 +12,6 @@ import {
   slotToPosixMs,
   spendableAt,
 } from "@al-ft/midgard-l1-follower/events";
-import { createSlotClock } from "@al-ft/midgard-l1-follower/heads";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
@@ -35,7 +31,6 @@ import {
   listOf,
   retirementTx,
   retirementWitness,
-  rootOutput,
 } from "./helpers/l1-events-chain.js";
 import {
   ChainDriver,
@@ -249,52 +244,6 @@ describe.each(["sqlite", "postgres"] as const)(
       expect(await refusals(d.store)).toEqual([]);
     });
 
-    it("decides deposit due-ness at slotNow, so a fast wall clock makes nothing due early", async () => {
-      const d = await driver();
-      await d.forward([]);
-      const tipMs = slotToPosixMs(SLOT_TIME, d.tip.point.slot + 1);
-      const due = eventOrder("deposit", nonceRef(), {
-        inclusionTime: BigInt(tipMs - 5_000),
-      });
-      const later = eventOrder("deposit", nonceRef(), {
-        inclusionTime: BigInt(tipMs + 600_000),
-      });
-      await d.forward([admissionTx(due, 30), admissionTx(later, 31)]);
-      const at = d.tip.point;
-      expect(
-        ok(
-          await dueByCutoff(d.store, DEPOSITS, at, {
-            slot: at.slot,
-            slotTime: SLOT_TIME,
-          }),
-        ).map((s) => s.key),
-      ).toEqual([due.key]);
-      // A wall clock 10 minutes fast: slotNow follows the tip, not the wall clock.
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(Date.now() + 20 * 60_000);
-      const clock = createSlotClock({
-        slotLengthMs: SLOT_TIME.slotLength,
-        monotonicNowMs: () => 0,
-      });
-      expect(
-        await dueByCutoffNow(d.store, DEPOSITS, at, clock, SLOT_TIME),
-      ).toEqual({ kind: "no_slot_now" });
-      clock.observeTipSlot(at.slot);
-      const now = await dueByCutoffNow(d.store, DEPOSITS, at, clock, SLOT_TIME);
-      expect(now.kind === "ok" && now.value.map((s) => s.key)).toEqual([
-        due.key,
-      ]);
-      // The later deposit becomes due once the chain itself reaches it.
-      expect(
-        ok(
-          await dueByCutoff(d.store, DEPOSITS, at, {
-            slot: at.slot + 700,
-            slotTime: SLOT_TIME,
-          }),
-        ).map((s) => s.key),
-      ).toEqual([due.key, later.key]);
-    });
-
     it("makes a deposit spendable only by own-block inclusion, never by a clock ahead of the tip", async () => {
       const d = await driver();
       await d.forward([]);
@@ -331,43 +280,6 @@ describe.each(["sqlite", "postgres"] as const)(
           .map((s) => s.key)
           .sort(),
       ).toEqual([long.key, fresh.key].sort());
-    });
-
-    it("walks the list from its root and reports a broken walk as unhealthy", async () => {
-      const d = await driver();
-      const a = eventOrder("deposit", nonceRef());
-      const b = eventOrder("deposit", nonceRef());
-      const [low, high] = a.key < b.key ? [a, b] : [b, a];
-      const lowNext = eventOrder("deposit", low.nonce, { next: high.key });
-      await d.forward([
-        {
-          inputs: [nonceRef()],
-          outputs: [rootOutput("deposit", low.key)],
-          nonce: 40,
-        },
-        admissionTx(lowNext, 41),
-        admissionTx(high, 42),
-      ]);
-      expect(ok(await eventListAt(d.store, DEPOSITS, d.tip.point))).toEqual({
-        keys: [low.key, high.key],
-        orders: 2,
-        fillers: 0,
-      });
-      expect(await eventListAt(d.store, WITHDRAWALS, d.tip.point)).toEqual({
-        kind: "unhealthy",
-        detail: "no root",
-      });
-      await d.forward([
-        {
-          inputs: [nonceRef()],
-          outputs: [rootOutput("withdrawal", "77".repeat(32))],
-          nonce: 43,
-        },
-      ]);
-      expect(await eventListAt(d.store, WITHDRAWALS, d.tip.point)).toEqual({
-        kind: "unhealthy",
-        detail: `missing node ${"77".repeat(32)}`,
-      });
     });
 
     it("produces the same ingestion rows as today's entry conversion", async () => {

@@ -81,9 +81,8 @@ normal path:
 
 - `txCbor`: canonical submitted bytes retained for persistence.
 - `ledgerTx`: the semantic `MidgardLedgerTx`.
-- `commitments`: the `transactionCompact` (from which the domain-separated tx id is derived), the
-  `witnessSetCompact` roots, and the `redeemerWitnessHash` committed by
-  script-integrity validation.
+- `commitments`: the `redeemerWitnessHash` committed by script-integrity
+  validation.
 
 ## Canonical codec: `ledger-tx/codec.ts`
 
@@ -104,14 +103,12 @@ enum LedgerColumns {
   OUTREF = "outref",
   OUTPUT = "output",
   ADDRESS = "address",
-  TIMESTAMPTZ = "time_stamp_tz",
 }
 ```
 
-A `LedgerEntry` is a `LedgerEntryNoTimeStamp` (with `tx_id`, `outref`, `output`
-bytes, and a decoded `address`) optionally extended with a `time_stamp_tz`. A
-`ProcessedTx` bundles what a validated transaction changed, `txId`, `txCbor`,
-the `spent` out-refs, and the `produced` ledger entries.
+A `LedgerEntry` holds the `tx_id`, `outref` and `output` bytes and a decoded
+`address`. A `ProcessedTx` bundles what a validated transaction changed,
+`txId`, `txCbor`, the `spent` out-refs, and the `produced` ledger entries.
 
 <Callout type="info">
   `buildPhaseAValidatedTx` (in `validation-candidate.ts`) materializes the

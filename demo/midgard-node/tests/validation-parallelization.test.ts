@@ -279,7 +279,6 @@ describe("validation parallelization", () => {
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,
-      strictnessProfile: "phase1_midgard",
     };
 
     const serial = await Effect.runPromise(

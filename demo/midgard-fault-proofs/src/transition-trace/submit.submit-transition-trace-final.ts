@@ -47,7 +47,11 @@ import {
 } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
-import { requireComputationThreadToken } from "../step-support.js";
+import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
+  requireComputationThreadToken,
+} from "../step-support.js";
 import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
 import { witnessMintingPolicyCarriage } from "../witness-reference-scripts.js";
 import { governedUserEventAddress } from "../workflow/user-event-address.js";
@@ -71,8 +75,6 @@ import {
 } from "./proof-carriage.js";
 import { depositSourceView, readTransitionProof } from "./proof-material.js";
 import {
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeTransitionTraceFinalSpendRedeemer,
   transitionTraceFinalIndex,
   transitionTraceHistoryTimingTarget,
@@ -687,6 +689,7 @@ export const buildTransitionTraceFinal = async ({
     .mintAssets(
       { [threadToken.unit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "transition-trace",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,
       }),
@@ -694,6 +697,7 @@ export const buildTransitionTraceFinal = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "transition-trace",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

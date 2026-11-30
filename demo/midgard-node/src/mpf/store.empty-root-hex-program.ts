@@ -1,5 +1,3 @@
-import "./store.midgard-mpf.js";
-
 import { Effect } from "effect";
 
 import { MpfError } from "./errors.js";

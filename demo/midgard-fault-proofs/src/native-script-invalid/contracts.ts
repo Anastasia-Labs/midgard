@@ -1,20 +1,16 @@
 import type { Script } from "@lucid-evolution/lucid";
 
-export const NATIVE_SCRIPT_INVALID_CATEGORY_LABEL = "native-script-invalid";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 
-export type NativeScriptInvalidStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
+export const NATIVE_SCRIPT_INVALID_CATEGORY_LABEL = "native-script-invalid";
 
 export type NativeScriptInvalidContracts = {
   readonly steps: readonly [
-    NativeScriptInvalidStepContract,
-    NativeScriptInvalidStepContract,
-    NativeScriptInvalidStepContract,
-    NativeScriptInvalidStepContract,
-    NativeScriptInvalidStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

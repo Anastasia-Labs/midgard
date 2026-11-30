@@ -2,7 +2,6 @@
 //// `FieldPreimageLengthMismatch`. This module imports no item or subject-family
 //// semantic adapter.
 
-use aiken/collection/list
 use aiken/primitive/bytearray
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Input}

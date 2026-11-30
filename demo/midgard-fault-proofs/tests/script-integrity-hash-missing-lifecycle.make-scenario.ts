@@ -13,7 +13,6 @@ import {
 } from "../src/script-integrity-hash-missing/submit-direct.js";
 import { buildScriptIntegrityHashMissingInit } from "../src/script-integrity-hash-missing/submit-init.js";
 import {
-  buildScriptIntegrityHashMissingCancel,
   buildScriptIntegrityHashMissingStep02,
   buildScriptIntegrityHashMissingStep03,
   buildScriptIntegrityHashMissingStep04,
@@ -31,6 +30,7 @@ import {
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -243,7 +243,7 @@ export const makeScenario = async ({
       witnessReferenceScripts: harness.witnessReferenceScripts,
     });
   const cancel = (threadOutRef: string, index: number) =>
-    buildAndSubmit(buildScriptIntegrityHashMissingCancel, {
+    submitFamilyCancel("script-integrity-hash-missing", {
       ...common(index),
       threadOutRef,
       witnessReferenceScripts: harness.witnessReferenceScripts,

@@ -16,7 +16,7 @@ import {
 import type { WorkflowJsonObject } from "../workflow/identity.js";
 import { type FraudProofWorkflowAction } from "../workflow/orchestrator.js";
 import { proofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import { createChunkedRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
+import { createChunkedRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
 import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import {
   transitionTraceProofChunks,

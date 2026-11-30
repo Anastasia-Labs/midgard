@@ -1,5 +1,4 @@
-import { createServer } from "node:net";
-
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import * as NodeSdk from "@effect/opentelemetry/NodeSdk";
 import { PrometheusExporter } from "@opentelemetry/exporter-prometheus";
 import { Effect, ManagedRuntime } from "effect";
@@ -11,21 +10,6 @@ export type PrometheusSample = Readonly<{
   value: number;
 }>;
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close((error) => {
-        if (error !== undefined) reject(error);
-        else if (address === null || typeof address === "string")
-          reject(new Error("no local TCP address"));
-        else resolve(address.port);
-      });
-    });
-  });
-
 /**
  * The node's production metrics path (`listen --with-monitoring`): the
  * OpenTelemetry Prometheus exporter on a free local port, the
@@ -33,7 +17,7 @@ const freePort = () =>
  * `/metrics` endpoint.
  */
 export const startPrometheusExporter = async () => {
-  const port = await freePort();
+  const port = await freeLoopbackPort();
   const exporter = await new Promise<PrometheusExporter>((resolve, reject) => {
     const started: PrometheusExporter = new PrometheusExporter(
       { host: "127.0.0.1", port },

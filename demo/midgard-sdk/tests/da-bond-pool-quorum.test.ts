@@ -6,7 +6,6 @@
  * made with only their own key; the assembled transaction is then submitted
  * to the emulator, which checks every signature and required signer.
  */
-import "../../midgard-validation/tests/ed25519-ledger-vectors.js";
 import "./da-bond-pool-quorum.setup-scene.js";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
@@ -28,7 +27,6 @@ import {
   verifiedDaBondPoolWitnessKeyHashes,
   witnessDaBondPoolTx,
 } from "../src/da-bond-pool-quorum.js";
-import * as Sdk from "../src/index.js";
 import {
   daParams,
   errorOf,
@@ -46,14 +44,6 @@ describe("DA bond pool owner-quorum primitives", () => {
   beforeAll(async () => {
     await ledgerEd25519SignatureReady();
     scene = await setupScene();
-  });
-
-  it("is exported from the package entry point", () => {
-    expect(Sdk.witnessDaBondPoolTx).toBe(witnessDaBondPoolTx);
-    expect(Sdk.assembleDaBondPoolTx).toBe(assembleDaBondPoolTx);
-    expect(Sdk.assertDaBondPoolWitnessQuorum).toBe(
-      assertDaBondPoolWitnessQuorum,
-    );
   });
 
   it("reads the body hash and the required signers off the CBOR", () => {

@@ -135,7 +135,6 @@ const phaseAOf = (tx: PendingTx, bytes: Buffer): PhaseAValidatedTx => {
       minFeeA: config.rules.minFeeA,
       minFeeB: config.rules.minFeeB,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     },
   );
   if ("code" in verdict)

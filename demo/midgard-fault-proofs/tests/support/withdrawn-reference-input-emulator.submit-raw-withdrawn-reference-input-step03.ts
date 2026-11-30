@@ -11,17 +11,20 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../../src/linear-fault-family.js";
 import type { ResolvedProverSigner } from "../../src/runtime.js";
 import { selectFeeInput } from "../../src/step-support.js";
 import {
   computationThreadOutputPredicate,
   outputWithDatumAndUnitPredicate,
 } from "../../src/tx-layout.js";
-import type { WithdrawnReferenceInputContracts } from "../../src/withdrawn-reference-input/contracts.js";
 import {
-  requireWithdrawnReferenceInputReferenceScript,
-  requireWithdrawnReferenceInputThreadUtxo,
-} from "../../src/withdrawn-reference-input/submit-common.js";
+  WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+  type WithdrawnReferenceInputContracts,
+} from "../../src/withdrawn-reference-input/contracts.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -65,14 +68,14 @@ export const submitRawWithdrawnReferenceInputStep02 = async ({
   ) => string;
   readonly referenceScriptUtxo: UTxO;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } =
-    await requireWithdrawnReferenceInputThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
   const feeInput = selectFeeInput(await lucid.wallet().getUtxos());
   const outputMatches = computationThreadOutputPredicate({
     address: contracts.steps[2].spendingScriptAddress,
@@ -95,7 +98,8 @@ export const submitRawWithdrawnReferenceInputStep02 = async ({
     });
   }) satisfies BuildTxWithRedeemer;
   signer.selectWallet(lucid);
-  const reference = requireWithdrawnReferenceInputReferenceScript({
+  const reference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,
@@ -141,14 +145,14 @@ export const submitRawWithdrawnReferenceInputStep03 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<string> => {
-  const { threadUtxo, threadToken } =
-    await requireWithdrawnReferenceInputThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 2,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 2,
+    threadOutRef,
+  });
   signer.selectWallet(lucid);
   const feeInput = selectFeeInput(await lucid.wallet().getUtxos());
   const fraudProofUnit = toUnit(
@@ -215,7 +219,8 @@ export const submitRawWithdrawnReferenceInputStep03 = async ({
       },
       SDKFraudProof.FraudProofTokenMintRedeemer,
     )) satisfies BuildTxWithRedeemer;
-  const reference = requireWithdrawnReferenceInputReferenceScript({
+  const reference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[2].spendingScriptHash,
     stepIndex: 2,

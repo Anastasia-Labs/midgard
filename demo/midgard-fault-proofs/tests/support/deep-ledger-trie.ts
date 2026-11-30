@@ -41,7 +41,7 @@ export const groundOutRef = (
   }
 };
 
-const KEY_LOCKED = encodeMidgardTxOutput({
+export const KEY_LOCKED = encodeMidgardTxOutput({
   address: Buffer.from(`60${"44".repeat(28)}`, "hex"),
   value: { lovelace: 5_000_000n, assets: new Map() },
 });

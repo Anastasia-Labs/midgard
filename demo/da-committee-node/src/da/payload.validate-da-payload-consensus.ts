@@ -12,7 +12,7 @@ import {
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_PROTOCOL_VERSION,
 } from "@al-ft/midgard-core/consensus-profile";
-import { validateMidgardConsensusTxCbor } from "@al-ft/midgard-core/consensus-validation";
+import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data as LucidData } from "@lucid-evolution/lucid";
@@ -109,7 +109,7 @@ export const validateDaPayloadConsensus = (body: SDKDa.DaPayloadBody): void => {
         { cause },
       );
     }
-    const violation = validateMidgardConsensusTxCbor(txCbor);
+    const violation = validateMidgardConsensusTx(tx, txCbor.length);
     if (violation !== null) {
       throw new DaPayloadValidationError(
         violation.code === "E_TX_SIZE" ||

@@ -1,10 +1,5 @@
-import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { describe, expect, it } from "vitest";
 
-import {
-  checkExecutionSourceScriptDecodingRoleOrder,
-  EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER,
-} from "../src/fraud-proof/contracts/families/execution-source-script-decoding.js";
 import { executionSourceScriptDecodingSubjectConvicts } from "../src/fraud-proof/execution-source-script-decoding.js";
 import {
   acceptedVerdictSubject,
@@ -12,46 +7,6 @@ import {
   type VerdictSubject,
 } from "../src/fraud-proof/proof-thread-substrate.js";
 import type { RejectionReason } from "../src/rejection-reason.js";
-
-const manifestSteps = () => [
-  ...deploymentFamilyStepNames("executionSourceScriptDecoding"),
-];
-
-describe("execution-source-script-decoding role order", () => {
-  it("names every manifest step in the manifest's order", () => {
-    expect(manifestSteps()).toEqual([
-      "fraudProofExecutionSourceScriptDecoding",
-      "fraudProofExecutionSourceScriptDecodingBindEvent",
-      "fraudProofExecutionSourceScriptDecodingTerminal",
-    ]);
-    expect(EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER).toEqual([
-      "step01",
-      "bindEvent",
-      "terminal",
-    ]);
-    expect(() =>
-      checkExecutionSourceScriptDecodingRoleOrder(manifestSteps()),
-    ).not.toThrow();
-  });
-
-  it("refuses a manifest that swaps the event selection and the terminal", () => {
-    const steps = manifestSteps();
-    [steps[1], steps[2]] = [steps[2]!, steps[1]!];
-    expect(() => checkExecutionSourceScriptDecodingRoleOrder(steps)).toThrow(
-      "execution-source-script-decoding role bindEvent is fraudProofExecutionSourceScriptDecodingBindEvent, but manifest step 1 is fraudProofExecutionSourceScriptDecodingTerminal",
-    );
-  });
-
-  it("refuses a manifest with a step more or less than the roles", () => {
-    const steps = manifestSteps();
-    for (const changed of [steps.slice(1), [...steps, steps[0]!]])
-      expect(() =>
-        checkExecutionSourceScriptDecodingRoleOrder(changed),
-      ).toThrow(
-        `execution-source-script-decoding has 3 roles; the manifest has ${changed.length} steps`,
-      );
-  });
-});
 
 const forced = (reason: RejectionReason | null): VerdictSubject =>
   forcedVerdictSubject({

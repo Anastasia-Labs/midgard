@@ -1,4 +1,4 @@
-import { midgardBlake2b } from "./codec/blake2b.js";
+import { midgardBlake2b256 } from "./codec/blake2b.js";
 import { encodeCbor } from "./codec/cbor.js";
 import { ensureHash32, type Hash32 } from "./codec/hash.js";
 
@@ -40,9 +40,6 @@ type PrecomputedMidgardValidationMerklePeak = {
   readonly levels: readonly (readonly Hash32[])[];
 };
 
-const hash32 = (bytes: Uint8Array): Hash32 =>
-  ensureHash32(midgardBlake2b(bytes, { dkLen: 32 }), "validation_merkle_hash");
-
 const boundedCount = (count: number, field: string): number => {
   if (
     !Number.isSafeInteger(count) ||
@@ -61,13 +58,11 @@ export const hashMidgardValidationMerkleBranch = (
   left: Uint8Array,
   right: Uint8Array,
 ): Hash32 =>
-  hash32(
-    Buffer.concat([
-      BRANCH_DOMAIN,
-      ensureHash32(left, "validation_merkle.left"),
-      ensureHash32(right, "validation_merkle.right"),
-    ]),
-  );
+  midgardBlake2b256([
+    BRANCH_DOMAIN,
+    ensureHash32(left, "validation_merkle.left"),
+    ensureHash32(right, "validation_merkle.right"),
+  ]);
 
 export const emptyMidgardValidationMerkleFrontier =
   (): MidgardValidationMerkleFrontier => ({ count: 0, peaks: [] });
@@ -111,13 +106,11 @@ export const commitMidgardValidationMerkleFrontier = (
   frontier: MidgardValidationMerkleFrontier,
 ): Hash32 => {
   validateMidgardValidationMerkleFrontier(frontier);
-  return hash32(
-    Buffer.concat([
-      FRONTIER_DOMAIN,
-      encodeCbor(BigInt(frontier.count)),
-      encodeMidgardValidationMerkleFrontier(frontier),
-    ]),
-  );
+  return midgardBlake2b256([
+    FRONTIER_DOMAIN,
+    encodeCbor(BigInt(frontier.count)),
+    encodeMidgardValidationMerkleFrontier(frontier),
+  ]);
 };
 
 export const appendMidgardValidationMerkleLeaf = (

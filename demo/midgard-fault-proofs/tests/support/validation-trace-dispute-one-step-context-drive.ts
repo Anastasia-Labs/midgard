@@ -15,6 +15,7 @@
  * validation-trace-dispute-one-step-context-observer-drive.ts,
  * validation-trace-dispute-one-step-context-redeemer-select-drive.ts,
  * validation-trace-dispute-one-step-context-finalize-drive.ts). */
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { CML, coreToTxOutput, Data, type UTxO } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
@@ -101,9 +102,6 @@ export type ContextInstalls = Pick<
 const CONTEXT_STAGE_INSTALLS: Readonly<
   Partial<Record<SingleHopCekContextStage, ContextInstalls>>
 > = Object.freeze({ mintItem: { failingNativeMint: true, operatorFrom: 153 } });
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /**
  * The drive of the successor's thread through the context step after our
@@ -226,7 +224,9 @@ export const contextStepDrive = ({
             }),
         }),
       unmoved: async () =>
-        expect(outRefOf((await placeOfB()).utxo)).toBe(outRefOf(before.utxo)),
+        expect(outRefLabel((await placeOfB()).utxo)).toBe(
+          outRefLabel(before.utxo),
+        ),
     };
   };
 

@@ -152,7 +152,7 @@ export class L1NodeTransport {
       socketPath: this.#options.socketPath,
       networkMagic: this.#options.networkMagic,
       requestDeadlineMs: requestDeadlineMs(this.#requestTimeoutMs),
-      helloTimeoutMs: this.#options.helloTimeoutMs ?? DEFAULT_HELLO_TIMEOUT_MS,
+      helloTimeoutMs: DEFAULT_HELLO_TIMEOUT_MS,
       ...(this.#options.onDiagnostic === undefined
         ? {}
         : { onDiagnostic: this.#options.onDiagnostic }),

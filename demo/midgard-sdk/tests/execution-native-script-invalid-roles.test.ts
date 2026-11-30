@@ -1,10 +1,5 @@
-import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { describe, expect, it } from "vitest";
 
-import {
-  checkExecutionNativeScriptInvalidRoleOrder,
-  EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER,
-} from "../src/fraud-proof/contracts/families/execution-native-script-invalid.js";
 import {
   executionNativeScriptInvalidConvicts,
   type ExecutionNativeScriptInvalidFact,
@@ -15,45 +10,6 @@ import {
   type VerdictSubject,
 } from "../src/fraud-proof/proof-thread-substrate.js";
 import type { RejectionReason } from "../src/rejection-reason.js";
-
-const manifestSteps = () => [
-  ...deploymentFamilyStepNames("executionNativeScriptInvalid"),
-];
-
-const swapped = (first: number, second: number) => {
-  const steps = manifestSteps();
-  [steps[first], steps[second]] = [steps[second]!, steps[first]!];
-  return steps;
-};
-
-describe("execution-native-script-invalid role order", () => {
-  it("names every manifest step in the manifest's order", () => {
-    expect(() =>
-      checkExecutionNativeScriptInvalidRoleOrder(manifestSteps()),
-    ).not.toThrow();
-  });
-
-  it("refuses a manifest that swaps the signer and evaluation steps", () => {
-    const signers =
-      EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.indexOf("signers");
-    const evaluate =
-      EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.indexOf("evaluate");
-    expect(evaluate).toBe(signers + 1);
-    expect(() =>
-      checkExecutionNativeScriptInvalidRoleOrder(swapped(signers, evaluate)),
-    ).toThrow(
-      `execution-native-script-invalid role signers is fraudProofExecutionNativeScriptInvalidSigners, but manifest step ${signers} is fraudProofExecutionNativeScriptInvalidEvaluate`,
-    );
-  });
-
-  it("refuses a manifest with a step more or less than the roles", () => {
-    const steps = manifestSteps();
-    for (const changed of [steps.slice(1), [...steps, steps[0]!]])
-      expect(() => checkExecutionNativeScriptInvalidRoleOrder(changed)).toThrow(
-        `execution-native-script-invalid has ${EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.length} roles; the manifest has ${changed.length} steps`,
-      );
-  });
-});
 
 const TX = "ab".repeat(32);
 const ROOT = "44".repeat(32);

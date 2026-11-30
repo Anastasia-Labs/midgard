@@ -12,7 +12,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { parseValidationTraceAction } from "../src/validation-trace-dispute/actions.js";
@@ -56,9 +56,6 @@ const AGREED_UP_TO = 116;
 let scene: Scene;
 let dispute: FundedDispute;
 let side: Side;
-
-const outRefOf = (utxo: { txHash: string; outputIndex: number }) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The watcher process's turns, as the play runs them. */
 const turns = (wrap?: AdapterWrap) => ({
@@ -176,9 +173,9 @@ describe("validation-trace dispute one-step resolution across a watcher process 
       expect(sends[0]!.txHash).toBe(stop.hash);
       expect(spends[0]!.txHash).toBe(sends[1]!.txHash);
       const place = await threadPlace(scene, dispute.deployment, side.unit);
-      expect(place === undefined ? undefined : outRefOf(place.utxo)).not.toBe(
-        stop.consumes,
-      );
+      expect(
+        place === undefined ? undefined : outRefLabel(place.utxo),
+      ).not.toBe(stop.consumes);
       const { emulator } = scene.h;
       await expect(emulator.submitTx(stop.hex)).rejects.toThrow();
     },

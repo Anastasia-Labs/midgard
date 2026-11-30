@@ -1,10 +1,7 @@
 import { type NativeScriptDecodingBindState } from "@al-ft/midgard-sdk/fraud-proof";
 import { type UTxO } from "@lucid-evolution/lucid";
 
-import {
-  type LocallyEvaluatedTransaction,
-  type OutsideWorkflowSubmission,
-} from "../workflow/transaction-boundary.js";
+import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import type { NativeScriptDecodingContracts } from "./contracts.js";
 import {
   nativeScriptDecodingStepLabel,
@@ -28,9 +25,6 @@ export type NativeScriptDecodingStep01Build = {
   readonly inputIndex: number;
   readonly outputIndex: number;
 };
-
-export type SubmitNativeScriptDecodingStep01Result =
-  OutsideWorkflowSubmission<NativeScriptDecodingStep01Build>;
 
 /** Source the mandatory authenticated step-01 reference script. */
 export const sourceStepScript = <

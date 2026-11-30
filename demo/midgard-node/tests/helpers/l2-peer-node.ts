@@ -44,7 +44,7 @@ import {
 import { buildTransferTxWithMinFee } from "../../src/commands/transfer-build-core.js";
 import { MempoolLedgerDB } from "../../src/database/index.js";
 import { l2TxPeerForwarderFiber } from "../../src/fibers/l2-tx-peer-forwarder.js";
-import { txQueueProcessorDrainOnce } from "../../src/fibers/tx-queue-processor.js";
+import { txQueueProcessorDrainOnce } from "../../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import {
   encodePeerList,
   PEER_MEDIA_TYPE,

@@ -21,7 +21,7 @@ import { Effect } from "effect";
 import type { PreparedMinAdaTx } from "../../src/min-ada/prepare.js";
 import type { NativeScriptInvalidContracts } from "../../src/native-script-invalid/contracts.js";
 import { nativeTxFromCoreCompact } from "../../src/step-support.js";
-import { cloneBlueprint, network } from "./emulator/blueprints.js";
+import { network } from "./emulator/blueprints.js";
 import {
   buildCatalogueDeploymentInfo,
   trieRootHex,
@@ -58,9 +58,7 @@ export const makeNativeScriptInvalidEmulatorHarness = async () => {
   });
   const built = await Effect.runPromise(
     buildNativeScriptInvalidFaultProofContracts({
-      blueprint: parseFaultProofBlueprint(
-        cloneBlueprint(harness.realBlueprint),
-      ),
+      blueprint: parseFaultProofBlueprint(harness.realBlueprint),
       network,
       hubOraclePolicyId: harness.contracts.hubOracle.policyId,
       fraudProofCataloguePolicyId:

@@ -19,8 +19,7 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepTable,
+  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -103,21 +102,6 @@ const maximumShape = (missing: boolean) => {
   return { count, scriptBytes, dataBytes };
 };
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
-};
-
 describe("missing-redeemer consensus-maximum observer shape", () => {
   // An emulator max-shape row: the cap search builds a full transaction per
   // step. Measured alone at 4.6-6.6 s under load, so the bound is 3x the
@@ -184,7 +168,7 @@ describe("missing-redeemer consensus-maximum observer shape", () => {
     const outcome = await run.terminal();
     console.log(
       "MR max-shape conviction",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
+      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
     );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
@@ -224,7 +208,7 @@ describe("missing-redeemer consensus-maximum observer shape", () => {
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(false);
     console.log(
       "MR max-shape honest",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
+      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
     );
     expectWithinBounds(run.steps);
     await expectOnchainRefusal(() => run.terminal(false), {

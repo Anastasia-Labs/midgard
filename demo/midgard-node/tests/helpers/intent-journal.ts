@@ -9,9 +9,6 @@
  *   `helpers/intent-journal-replay.ts`).
  * - `TEST_INTENT` is the intent a submission-mechanics test passes, under
  *   `TEST_PLAN`, the plan of a view at generation 0.
- * - `recordingIntentJournal` remembers what it was asked to record, in
- *   order, records nothing, and runs the caller's gate with an insert that
- *   writes nothing.
  */
 import { Effect, Layer } from "effect";
 
@@ -21,7 +18,6 @@ import {
   IntentJournalWithoutFollower,
   type IntentPlan,
   journaledIntent,
-  type RecordOutcome,
   type RecordPurpose,
   type SubmissionIntent,
 } from "../../src/services/intent-journal.js";
@@ -87,28 +83,6 @@ export const withoutFollowerJournal = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, Exclude<R, IntentJournal>> =>
   Effect.provide(effect, keepingWithoutFollower);
-
-export const recordingIntentJournal = () => {
-  const recorded: RecordedIntent[] = [];
-  const layer = Layer.succeed(IntentJournal, {
-    openPlan: Effect.succeed(TEST_PLAN),
-    record: (intent, signedTxCbor, txHash, _purpose, gate) =>
-      Effect.sync((): RecordOutcome => {
-        recorded.push({ intent, signedTxCbor, txHash });
-        return { kind: "recorded" };
-      }).pipe(
-        // No follower here: the gate runs with an insert that writes nothing.
-        Effect.zipLeft(gate === undefined ? Effect.void : gate(Effect.void)),
-      ),
-    holds: () => [],
-    handOff: () => [],
-    adopt: () => undefined,
-    refresh: () => Effect.void,
-    walletView: noFollower.walletView,
-    liveIntents: noFollower.liveIntents,
-  });
-  return { recorded, layer };
-};
 
 /** `Effect.runPromise` under the journal of a process with no follower. */
 export const runWithoutFollower = <A, E>(

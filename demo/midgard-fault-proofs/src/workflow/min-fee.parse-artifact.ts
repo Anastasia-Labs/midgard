@@ -3,12 +3,21 @@ import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
 import { type NativeTxWitnessSetCompact } from "@al-ft/midgard-sdk/core";
 
 import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import {
   nativeTxFromCoreCompact,
   parseSubmitStep01TxInclusion,
 } from "../step-support.js";
 import { type MinFeeFieldItemCbors } from "../submit-min-fee-step-02.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  canonicalNaturalString,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const MIN_FEE_ARTIFACT =
   "midgard-production-min-fee-artifact-v1" as const;
@@ -46,14 +55,6 @@ export type AdmittedMinFeeArtifact = Readonly<{
   fieldPlans: readonly FaultProofFieldOpeningPlan[];
 }>;
 
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
-
 export const FIELD_COUNT = 9;
 
 export const record = (
@@ -72,41 +73,6 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
-const naturalString = (value: unknown, label: string): string => {
-  if (typeof value !== "string" || !NATURAL.test(value)) {
-    throw new Error(`${label} is not a canonical natural decimal`);
-  }
-  return value;
-};
-
 const naturalNumber = (value: unknown, label: string): number => {
   if (!Number.isSafeInteger(value) || (value as number) < 0) {
     throw new Error(`${label} is not a non-negative safe integer`);
@@ -120,37 +86,8 @@ export const witnessSetCore = (witnessSet: NativeTxWitnessSetCompact) => ({
   redeemerTxWitsHash: Buffer.from(witnessSet.redeemer_tx_wits_hash, "hex"),
 });
 
-const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
 const parseWitnessSet = (value: unknown): NativeTxWitnessSetCompact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     ["addr_tx_wits_hash", "script_tx_wits_hash", "redeemer_tx_wits_hash"],
     "min-fee witness set",
@@ -200,7 +137,7 @@ export const parseFieldItems = (value: unknown): MinFeeFieldItemCbors => {
 export const parseArtifact = (
   value: unknown,
 ): Omit<AdmittedMinFeeArtifact, "fieldPlans"> => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -262,12 +199,15 @@ export const parseArtifact = (
           Array.isArray(items) ? Object.freeze([...items] as string[]) : [],
         )
       : [],
-    minFeeA: naturalString(parsed.minFeeA, "minFeeA"),
-    minFeeB: naturalString(parsed.minFeeB, "minFeeB"),
-    fee: naturalString(parsed.fee, "fee"),
-    canonicalTxSize: naturalString(parsed.canonicalTxSize, "canonicalTxSize"),
-    minimumFee: naturalString(parsed.minimumFee, "minimumFee"),
-    shortfall: naturalString(parsed.shortfall, "shortfall"),
+    minFeeA: canonicalNaturalString(parsed.minFeeA, "minFeeA"),
+    minFeeB: canonicalNaturalString(parsed.minFeeB, "minFeeB"),
+    fee: canonicalNaturalString(parsed.fee, "fee"),
+    canonicalTxSize: canonicalNaturalString(
+      parsed.canonicalTxSize,
+      "canonicalTxSize",
+    ),
+    minimumFee: canonicalNaturalString(parsed.minimumFee, "minimumFee"),
+    shortfall: canonicalNaturalString(parsed.shortfall, "shortfall"),
   });
   const fieldItemCbors = parseFieldItems(parsed.fieldItemCbors);
   const compact = decodeMidgardNativeTxCompact(

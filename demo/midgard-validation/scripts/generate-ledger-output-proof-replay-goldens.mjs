@@ -6,20 +6,12 @@
  * TypeScript codec encodes, the witness list and terminal control the
  * TypeScript trace builder (`buildMidgardLedgerOutputProofTrace`) emits for
  * it, the hashes of both, and the scalar claims the step planner
- * (`@al-ft/midgard-fault-proofs`) derives on the way. They are written to two
- * places:
- *
- *   * `tests/fixtures/ledger-output-proof-replay.generated.json` — recomputed
- *     by `tests/ledger-output-proof-empty-span.test.ts` and
- *     `tests/ledger-output-proof-split-span.test.ts`, which drive the same
- *     rows through `src/` and assert equality, so a drifting builder or
- *     encoder fails on the TypeScript side; and
- *   * named constants of the hand-written
- *     `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak` (the
- *     output, the witness list, the terminal control hash and the step
- *     planner's scalar claims), rebound in
- *     place by name, where the typed and split on-chain steps replay each
- *     witness list to the pinned terminal control.
+ * (`@al-ft/midgard-fault-proofs`) derives on the way. They are rebound in
+ * place by name into named constants of the hand-written
+ * `onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak` (the output,
+ * the witness list, the terminal control hash and the step planner's scalar
+ * claims), where the typed and split on-chain steps replay each witness list
+ * to the pinned terminal control.
  *
  * For every refusal row it also writes the step count and refused scan
  * control at which the TypeScript output scan refuses the output; the Aiken
@@ -31,7 +23,7 @@
  *
  * The plumbing — the `--check` contract and the by-name rebind — is the
  * shared `@al-ft/midgard-core/scripts/golden-channel.mjs`; only what is
- * computed lives here. `--check` asserts the checked-in artifacts are exactly
+ * computed lives here. `--check` asserts the checked-in module is exactly
  * what the twins produce today and never repairs them.
  *
  * usage: node scripts/generate-ledger-output-proof-replay-goldens.mjs [--check]
@@ -63,17 +55,14 @@ import {
   goldenChannelEmitter,
   parseGoldenChannelArguments,
   rebindAikenConstants,
-  vectorsJson,
 } from "@al-ft/midgard-core/scripts/golden-channel.mjs";
 
 import {
   plutusDataToCborHex,
   validationAuxiliaryWitnessData,
 } from "../dist/index.js";
-// The rows live beside the fixture they produce, not here: the vitest suites
-// drive the *same* rows through `src/` while this script drives them through
-// `dist/`, so a builder that drifts is caught on both sides rather than only
-// by `--check`.
+// The rows live in the tests tree, not here: the vitest suites check the same
+// rows' claims through `src/`.
 import {
   LEDGER_OUTPUT_PROOF_REPLAY_ROWS,
   LONG_ASSET_NAME_REFUSAL_ROWS,
@@ -86,10 +75,6 @@ import {
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(scriptDirectory, "..");
 const repositoryRoot = resolve(packageRoot, "../..");
-const generatedJsonPath = join(
-  packageRoot,
-  "tests/fixtures/ledger-output-proof-replay.generated.json",
-);
 const aikenModule =
   "onchain/aiken/lib/midgard/ledger-output-proof-datum.test.ak";
 
@@ -144,14 +129,6 @@ const refusals = LONG_ASSET_NAME_REFUSAL_ROWS.map((row) => {
   return vector;
 });
 
-const golden = {
-  generator:
-    "demo/midgard-validation/scripts/generate-ledger-output-proof-replay-goldens.mjs",
-  aikenModule,
-  rows: vectors.map(({ family, vector }) => ({ family, ...vector })),
-  refusals,
-};
-
 /**
  * The Aiken constants of one row: its witness list, terminal control hash and
  * planner scalar claims, and for an empty-field or long-asset-name row also
@@ -177,7 +154,6 @@ const refusalConstants = (vector) => ({
   [`${vector.id}_refused_control_hash`]: bytes(vector.refusedControlHash),
 });
 
-writeOrCheck(generatedJsonPath, vectorsJson(golden));
 const aikenPath = join(repositoryRoot, aikenModule);
 writeOrCheck(
   aikenPath,

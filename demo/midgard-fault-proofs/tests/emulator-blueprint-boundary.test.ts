@@ -8,7 +8,6 @@ import { describe, expect, it } from "vitest";
 import {
   alwaysSucceedsBlueprintPath,
   applyCompiledScript,
-  cloneBlueprint,
   getCompiledScript,
   readBlueprint,
   realBlueprintPath,
@@ -27,8 +26,8 @@ const title = "computation_thread.mint.mint";
 const policyId = "ab".repeat(28);
 
 describe("emulator blueprint application boundary", () => {
-  it("preserves raw schema metadata through loading and cloning, and rejects wrong shapes", () => {
-    const blueprint = cloneBlueprint(readBlueprint(realBlueprintPath));
+  it("preserves raw schema metadata through loading, and rejects wrong shapes", () => {
+    const blueprint = readBlueprint(realBlueprintPath);
     const normalized = parseFaultProofBlueprint(blueprint);
     expect(
       normalized.validators.find((entry) => entry.title === title)?.parameters,

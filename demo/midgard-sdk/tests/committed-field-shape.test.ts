@@ -67,10 +67,6 @@ const golden = JSON.parse(
     "utf8",
   ),
 ) as {
-  readonly schema: string;
-  readonly version: number;
-  readonly specDocument: string;
-  readonly generator: string;
   readonly verdictCodeCount: number;
   readonly verdictNames: readonly string[];
   readonly fixedStrideFieldIndices: readonly number[];
@@ -111,10 +107,7 @@ const buildPreimage = (construction: Construction): Buffer => {
 };
 
 describe("§12.8 committed-field-shape golden channel", () => {
-  it("pins the channel's identity", () => {
-    expect(golden.schema).toBe("midgard-committed-field-shape-golden");
-    expect(golden.version).toBe(1);
-    expect(golden.specDocument).toBe("docs/spec/midgard-tx.md");
+  it("names the verdict codes and field bound src defines", () => {
     expect(golden.verdictCodeCount).toBe(
       MIDGARD_FIELD_SHAPE_VERDICT_CODE_COUNT,
     );

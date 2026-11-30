@@ -103,16 +103,6 @@ export type FamilyStepTuple<
   ? PerStep<LinearFamilySpecOf<Category>["steps"], Value>
   : CursorStepTuple<StepCount, Value>;
 
-/** One published reference-script UTxO per spec step, in step order. */
-export type LinearFamilyStepReferenceScripts<
-  Category extends LinearFamilyCategory,
-> = PerStep<LinearFamilySpecOf<Category>["steps"], UTxO>;
-
-/** One datum schema per spec step, in step order. */
-export type LinearFamilyStepDatumSchemas<
-  Category extends LinearFamilyCategory,
-> = PerStep<LinearFamilySpecOf<Category>["steps"], LinearFamilyStepDatumSchema>;
-
 /**
  * The published reference scripts a family needs: its own step scripts, the
  * witness scripts for its declared roles, and the field-preimage certificate

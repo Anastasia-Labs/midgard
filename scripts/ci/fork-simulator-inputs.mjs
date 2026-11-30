@@ -17,13 +17,9 @@
 //     client and fake sidecar);
 //   - what installs and pins them: the workspace manifest, lockfile, Node
 //     version, patches and vendored packages, the demo setup action, this
-//     workflow, this file and the workspace reader it shares with preflight.
-//
-// On a pull request the checkout is the merge commit, so its first parent is
-// the base branch and `HEAD^1..HEAD` is exactly what merging would change. It
-// needs `fetch-depth: 2`. When the merge commit, the diff or a package
-// manifest cannot be read the suites run: an unreadable input never skips
-// them.
+//     workflow, this file, the workspace reader it shares with preflight and
+//     the pull-request decision it shares with the traced-refusal check
+//     (pull-request-decision.mjs, which says how the diff is read).
 //
 // Writes `run=true` or `run=false` to $GITHUB_OUTPUT and prints why.
 //
@@ -38,12 +34,14 @@ import {
   workspaceDependencyClosure,
   workspacePackages,
 } from "../preflight/derive.mjs";
+import { decide } from "./pull-request-decision.mjs";
 
 export const FORK_SIM_SCRIPT = "test:fork-sim";
 
 // Directory prefixes end in `/`; anything else names one file.
 export const fixedInputs = [
   "scripts/ci/fork-simulator-inputs.mjs",
+  "scripts/ci/pull-request-decision.mjs",
   "scripts/preflight/derive.mjs",
   ".github/workflows/midgard-node-ci.yml",
   ".github/actions/demo-setup/",
@@ -83,70 +81,6 @@ export const forkSimulatorInputs = (packages) => {
   };
 };
 
-export const isInput = (inputs, path) =>
-  inputs.some((input) =>
-    input.endsWith("/") ? path.startsWith(input) : path === input,
-  );
-
-/**
- * The decision for one event: `{ run, reason, matched }`. `git` runs a git
- * command and returns `{ status, stdout }`; `inputs` returns the input list
- * (or throws when a manifest is unreadable).
- */
-export const decide = ({ event, git, inputs }) => {
-  if (event !== "pull_request") {
-    return {
-      run: true,
-      reason: `event '${String(event)}' is not a pull request; the fork simulator always runs`,
-      matched: [],
-    };
-  }
-  let list;
-  try {
-    list = inputs();
-  } catch (error) {
-    return {
-      run: true,
-      reason: `could not derive the fork simulator's inputs (${error instanceof Error ? error.message : String(error)}); running it`,
-      matched: [],
-      warn: true,
-    };
-  }
-  const parents = git(["rev-list", "--parents", "--max-count=1", "HEAD"]);
-  const commits = parents.status === 0 ? parents.stdout.trim().split(" ") : [];
-  if (commits.length !== 3) {
-    return {
-      run: true,
-      reason:
-        "HEAD is not a readable two-parent merge commit (check out the pull request merge ref with fetch-depth: 2); running the fork simulator",
-      matched: [],
-      warn: true,
-    };
-  }
-  const diff = git(["diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"]);
-  if (diff.status !== 0) {
-    return {
-      run: true,
-      reason: "could not diff HEAD^1..HEAD; running the fork simulator",
-      matched: [],
-      warn: true,
-    };
-  }
-  const changed = diff.stdout.split("\n").filter((line) => line.length > 0);
-  const matched = changed.filter((path) => isInput(list, path));
-  return matched.length > 0
-    ? {
-        run: true,
-        reason: `${String(matched.length)} of ${String(changed.length)} changed files are inputs of the fork simulator`,
-        matched,
-      }
-    : {
-        run: false,
-        reason: `none of the ${String(changed.length)} changed files is an input of the fork simulator; skipping it`,
-        matched,
-      };
-};
-
 const repositoryRoot = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../..",
@@ -166,6 +100,7 @@ if (isMain) {
   }
   const verdict = decide({
     event: process.env.GITHUB_EVENT_NAME,
+    subject: "the fork simulator",
     inputs: () => repositoryInputs().inputs,
     git: (args) => {
       const result = spawnSync("git", args, { encoding: "utf8" });

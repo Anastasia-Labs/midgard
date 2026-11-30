@@ -9,7 +9,7 @@ import {
   playToOneStep,
   reveal,
 } from "./validation-game-play.js";
-import { setUpGameScene, TRACE_TITLES } from "./validation-game-scene.js";
+import { setUpGameScene } from "./validation-game-scene.js";
 import { divergentTraces } from "./validation-game-traces.js";
 import { type CensusStep } from "./validation-trace-census.js";
 
@@ -20,7 +20,6 @@ import { type CensusStep } from "./validation-trace-census.js";
 export const GAME_CENSUS_STEPS: readonly CensusStep[] = [
   {
     name: "game RevealOperator",
-    title: TRACE_TITLES.game,
     mover: "anyone",
     prepare: async () => {
       const scene = await setUpGameScene();
@@ -38,7 +37,6 @@ export const GAME_CENSUS_STEPS: readonly CensusStep[] = [
   },
   {
     name: "game RevealChallenger",
-    title: TRACE_TITLES.game,
     mover: "anyone",
     prepare: async () => {
       const scene = await setUpGameScene();
@@ -60,7 +58,6 @@ export const GAME_CENSUS_STEPS: readonly CensusStep[] = [
   },
   {
     name: "game EnterResolution",
-    title: TRACE_TITLES.game,
     mover: "prover",
     prepare: async () => {
       const scene = await setUpGameScene();
@@ -78,7 +75,6 @@ export const GAME_CENSUS_STEPS: readonly CensusStep[] = [
   },
   {
     name: "game EnterChallengerTimeout",
-    title: TRACE_TITLES.game,
     mover: "anyone",
     prepare: async () => {
       const scene = await setUpGameScene();
@@ -99,7 +95,6 @@ export const GAME_CENSUS_STEPS: readonly CensusStep[] = [
   },
   {
     name: "boundary PrepareResolution",
-    title: TRACE_TITLES.boundary,
     mover: "prover",
     prepare: async () => {
       const scene = await setUpGameScene();

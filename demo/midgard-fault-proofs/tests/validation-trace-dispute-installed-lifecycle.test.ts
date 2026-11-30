@@ -10,7 +10,7 @@
  * defender's window is open; an honest block whose script passes is never
  * attacked.
  */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { credentialToAddress, Data, type UTxO } from "@lucid-evolution/lucid";
@@ -82,9 +82,6 @@ let installed: InstalledScene;
 let app: InstalledApplication;
 let workflowClock: ReturnType<typeof installedWorkflowEmulatorClock>;
 
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-
 /** `value` with each reference UTxO inside it replaced by `as` of it. */
 const replacedIn = (value: unknown, as: (utxo: UTxO) => string): unknown =>
   typeof value !== "object" || value === null
@@ -134,10 +131,10 @@ describe("validation-trace dispute through the installed watcher application", (
     const scriptDecode = scriptDecodeDeploymentOf(installed.scene.h.emulator);
     expect(deployment.scriptDecode).toBeDefined();
     expect(
-      replacedIn(deployment.scriptDecode, outRefOf) as object,
+      replacedIn(deployment.scriptDecode, outRefLabel) as object,
     ).toMatchObject({
-      reference: outRefOf(scriptDecode.reference),
-      stakerReferences: replacedIn(scriptDecode.stakerReferences, outRefOf),
+      reference: outRefLabel(scriptDecode.reference),
+      stakerReferences: replacedIn(scriptDecode.stakerReferences, outRefLabel),
     });
     expect(deployment.scriptDecode!.validator.spendingScriptHash).toBe(
       scriptDecode.validator.spendingScriptHash,
@@ -282,14 +279,14 @@ describe("validation-trace dispute through the installed watcher application", (
       expect(correction.removalTxHash).toBe(removals.at(-1)!.txHash);
       expect(correction.referencedProofTokenOutRef).toBe(record);
       const bond = operators.find(
-        (utxo) => outRefOf(utxo) === economics.operatorBondInputOutRef,
+        (utxo) => outRefLabel(utxo) === economics.operatorBondInputOutRef,
       );
       expect(bond, String(economics.operatorBondInputOutRef)).toBeDefined();
       expect(economics.operatorBondInputLovelace).toBe(
         bond!.assets.lovelace!.toString(),
       );
       expect(
-        await lucid.utxosByOutRef([parseOutRefLabel(outRefOf(bond!))]),
+        await lucid.utxosByOutRef([parseOutRefLabel(outRefLabel(bond!))]),
       ).toStrictEqual([]);
       const [reward] = await lucid.utxosByOutRef([
         parseOutRefLabel(economics.proverRewardOutputOutRef!),

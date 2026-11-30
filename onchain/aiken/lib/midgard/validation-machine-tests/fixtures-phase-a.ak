@@ -18,8 +18,8 @@ use midgard/fraud_proofs/native_tx/transaction as native_transaction
 use midgard/fraud_proofs/native_tx/transaction.{midgard_transaction_to_compact}
 use midgard/fraud_proofs/native_tx/types.{
   MidgardAddressWitness, MidgardTransaction, MidgardTransactionBody,
-  MidgardTransactionWitnessSet, MidgardTxInput, MidgardVersionedScript,
-  NativeCardanoScript, TxIsValid, native_tx_version_v1,
+  MidgardTransactionWitnessSet, MidgardVersionedScript, NativeCardanoScript,
+  TxIsValid, native_tx_version_v1,
 }
 use midgard/ledger_output_commitment_v1
 use midgard/ledger_output_proof_v1
@@ -190,14 +190,6 @@ pub fn empty_v1_transaction() -> MidgardTransaction {
       script_tx_wits: [],
       redeemer_tx_wits: [],
     },
-  }
-}
-
-pub fn repeated_input(input: MidgardTxInput, count: Int) -> List<MidgardTxInput> {
-  if count <= 0 {
-    []
-  } else {
-    [input, ..repeated_input(input, count - 1)]
   }
 }
 

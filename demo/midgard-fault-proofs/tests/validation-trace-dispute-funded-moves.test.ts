@@ -17,6 +17,7 @@
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
   Constr,
@@ -62,9 +63,6 @@ const RECEIPT_LOVELACE = BigInt(
 let journey: FundedMoves;
 /** The prover wallet's outputs before the watcher's first move. */
 let wallet: Map<string, UTxO>;
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const hashesOf = (kind: string) =>
   journey.moves
@@ -290,8 +288,8 @@ describe("validation-trace dispute thread moves under the watcher's prover fundi
         "close_thread",
       ]);
       expect(
-        journey.moves.map(({ thread }) => outRefOf(thread)).slice(2),
-      ).toStrictEqual([outRefOf(silent), `${timeout!}#0`]);
+        journey.moves.map(({ thread }) => outRefLabel(thread)).slice(2),
+      ).toStrictEqual([outRefLabel(silent), `${timeout!}#0`]);
       expectWalletOnlyLendsCollateral();
     },
     TIMEOUT,

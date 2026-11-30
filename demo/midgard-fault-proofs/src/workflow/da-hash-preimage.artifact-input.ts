@@ -18,6 +18,7 @@ import {
   type LinearFamilyReferenceScripts,
 } from "./family-definition.family-adapter-arm.js";
 import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
+import { canonicalHex, HEX_28, HEX_32 } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 
 export const DA_HASH_PREIMAGE_ARTIFACT =
@@ -33,10 +34,6 @@ export type DaHashPreimageArtifact = WorkflowJsonObject & {
   readonly committedTxId: string;
   readonly entries: readonly DaHashPreimageArtifactEntry[];
 };
-
-const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const HEX_28 = /^[0-9a-f]{56}$/u;
 
 const exactKeys = (
   value: Readonly<Record<string, unknown>>,
@@ -61,17 +58,6 @@ const record = (
     throw new Error(`${label} must be an object`);
   }
   return value as Readonly<Record<string, unknown>>;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
 };
 
 const artifactFields = [

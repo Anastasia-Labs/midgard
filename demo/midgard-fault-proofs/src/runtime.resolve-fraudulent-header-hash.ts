@@ -1,6 +1,7 @@
 import { normalizeHex } from "@al-ft/midgard-core/hex";
 import { asLucidSchema } from "@al-ft/midgard-core/lucid-data";
 import { outRefLabel } from "@al-ft/midgard-core/out-ref";
+import { aikenSerialisedPlutusDataCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
   applyBlueprintParams,
   getBlueprintValidator,
@@ -18,8 +19,6 @@ import {
   type UTxO,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-
-import { aikenSerialisedPlutusDataCbor } from "./plutus-data-cbor.js";
 
 export const resolveFraudulentHeaderHash = ({
   stateQueuePolicyId,

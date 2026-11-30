@@ -14,7 +14,6 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createProbeSet } from "./preflight/probes.mjs";
-import { readCiEvidence } from "./preflight/ci-evidence.mjs";
 import {
   buildRegistry,
   formatCommand as formatStep,
@@ -32,7 +31,7 @@ import {
 
 export const JSON_SCHEMA = "midgard-preflight/v1";
 
-const USAGE = `usage: node scripts/preflight.mjs [--strict | --pre-push] [--base <target-ref>] [--ci-run <id>] [--full-local | --full] [--list] [--json]
+const USAGE = `usage: node scripts/preflight.mjs [--strict | --pre-push] [--base <target-ref>] [--full-local | --full] [--list] [--json]
        node scripts/preflight.mjs --run <check-id> [--run <check-id>...] [--list]`;
 
 export const parseArguments = (argv) => {
@@ -40,7 +39,6 @@ export const parseArguments = (argv) => {
     strict: false,
     prePush: false,
     base: undefined,
-    ciRun: undefined,
     full: false,
     fullLocal: false,
     list: false,
@@ -69,7 +67,6 @@ export const parseArguments = (argv) => {
       case "--json":
         options.json = true;
         break;
-      case "--ci-run":
       case "--run":
       case "--base": {
         const value = argv[index + 1];
@@ -77,8 +74,7 @@ export const parseArguments = (argv) => {
           throw new UsageError(`${arg} needs a value`);
         }
         if (arg === "--base") options.base = value;
-        else if (arg === "--run") options.run.push(value);
-        else options.ciRun = value;
+        else options.run.push(value);
         index += 1;
         break;
       }
@@ -90,7 +86,7 @@ export const parseArguments = (argv) => {
         throw new UsageError(`unknown argument '${arg}'`);
     }
   }
-  // A named run has no base, diff or CI evidence to qualify it.
+  // A named run has no base or diff to qualify it.
   if (
     options.run.length > 0 &&
     argv.some(
@@ -135,16 +131,7 @@ const listPlan = (plan, say) => {
   }
 };
 
-const execute = async ({
-  root,
-  plan,
-  base,
-  env,
-  stderr,
-  probes,
-  runStep,
-  ciEvidence,
-}) => {
+const execute = async ({ root, plan, base, env, stderr, probes, runStep }) => {
   const controller = new AbortController();
   const abort = () => controller.abort();
   process.on("SIGINT", abort);
@@ -158,7 +145,6 @@ const execute = async ({
       env,
       log: stderr,
       signal: controller.signal,
-      ciEvidence,
       ...(runStep === undefined ? {} : { runStep }),
     });
   } finally {
@@ -225,18 +211,10 @@ export const main = async (
   let base;
   let changes;
   let registry;
-  let ciEvidence;
   try {
     base = resolveBase(root, options.base);
     changes = collectChanges(root, { base, strict: options.strict });
     registry = buildRegistry(root);
-    if (options.ciRun !== undefined && !options.list)
-      ciEvidence = readCiEvidence(
-        root,
-        options.ciRun,
-        base,
-        changes.integrationTree,
-      );
   } catch (error) {
     stderr(`preflight: ${error.message}\n`);
     return EXIT.usage;
@@ -283,7 +261,6 @@ export const main = async (
       stderr,
       probes,
       runStep,
-      ciEvidence,
     });
     results = run.results;
     exitCode = run.exitCode;

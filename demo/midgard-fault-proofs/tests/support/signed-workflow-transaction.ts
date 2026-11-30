@@ -4,8 +4,6 @@ import {
   Lucid,
 } from "@lucid-evolution/lucid";
 
-import type { SignedWorkflowTransaction } from "../../src/workflow/signed-transaction-reconciliation.js";
-
 /** Exact signed bytes of one wallet spend, as a workflow records its intent.
  * The wallet spends the emulator's genesis output `coin`, so fixtures with
  * different coins never spend the same outRef. */
@@ -27,7 +25,7 @@ export const signedWorkflowTransactionFixture = async ({
   const signed = await (await planned.complete({ localUPLCEval: true })).sign
     .withWallet()
     .complete();
-  const input: SignedWorkflowTransaction = {
+  const input = {
     transactionHash: signed.toHash(),
     signedTransactionCborHex: signed.toTransaction().to_cbor_hex(),
   };

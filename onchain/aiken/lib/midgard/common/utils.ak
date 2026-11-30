@@ -15,23 +15,6 @@ use cardano/transaction.{
 use env
 use midgard/common/types.{H28, H32, MerkleRoot, PosixTime, Proof}
 
-/// Validate datum value pairs without sorting or dropping entries, returning
-/// a Value or failing. Both policy IDs and asset names must be strictly
-/// lexicographically increasing; asset maps must be nonempty and quantities
-/// nonzero. The empty value is valid, and signed quantities remain valid for
-/// this general-purpose Value check. Check nonnegativity separately for funds.
-/// This checks Value's structural invariants, not ledger key-length limits or
-/// the special ADA namespace. Callers must enforce those when required.
-pub fn is_canonical_value(xs: Pairs<PolicyId, Pairs<AssetName, Int>>) -> Value {
-  xs
-    |> list.map(
-        fn(Pair(policy, entries)) {
-          Pair(policy, dict.from_ascending_pairs(entries))
-        },
-      )
-    |> assets.from_ascending_pairs
-}
-
 /// Inclusive bounds of a closed validity range at most `max_length` long.
 pub fn get_inclusive_bounds_of_a_bounded_validity_range(
   interval: Interval,
@@ -67,16 +50,6 @@ pub fn get_inclusive_lower_bound_of_interval(interval: Interval) -> Int {
     vrn.ClosedRange { lower, .. } | vrn.ToPosInf { lower } -> lower
     _ -> fail @"Validity range was expected to be bound at lower end"
   }
-}
-
-pub fn validate_mint(
-  mints: Value,
-  expected_minting_policy: ByteArray,
-  expected_minting_name: ByteArray,
-  expected_minting_amt: Int,
-) -> Bool {
-  let mints_policy = dict.to_pairs(tokens(mints, expected_minting_policy))
-  mints_policy == [Pair(expected_minting_name, expected_minting_amt)]
 }
 
 /// Returns the quantity of all tokens with the policyId
@@ -343,49 +316,6 @@ pub fn serialise_and_hash_32(data: Data) -> H32<Data> {
 // Verify a 28-byte hash (Blake2b-224)
 pub fn verify_hash_28(data: Data, data_hash: H28<Data>) -> Bool {
   serialise_and_hash_28(data) == data_hash
-}
-
-/// Traverses two lists in parallel, accumulating a value using the provided
-/// `with` function. The lists are traversed from left to right, stopping after
-/// the smaller list's elements are exhausted. However, the `with` function
-/// is applied in reverse order (i.e. right to left).
-pub fn zip_foldr(
-  self: List<a>,
-  bs: List<b>,
-  acc: c,
-  with: fn(a, b, c) -> c,
-) -> c {
-  when self is {
-    [] -> acc
-    [x, ..xs] ->
-      when bs is {
-        [] -> acc
-        [y, ..ys] -> {
-          let c = zip_foldr(xs, ys, acc, with)
-          with(x, y, c)
-        }
-      }
-  }
-}
-
-/// Similar to [`zip_foldr`](#zip_foldr), but traverses the lists from left.
-pub fn zip_foldl(
-  self: List<a>,
-  bs: List<b>,
-  acc: c,
-  with: fn(a, b, c) -> c,
-) -> c {
-  when self is {
-    [] -> acc
-    [x, ..xs] ->
-      when bs is {
-        [] -> acc
-        [y, ..ys] -> {
-          let c = with(x, y, acc)
-          zip_foldl(xs, ys, c, with)
-        }
-      }
-  }
 }
 
 /// Fetch the redeemer data of a specific script purpose at an expected index.

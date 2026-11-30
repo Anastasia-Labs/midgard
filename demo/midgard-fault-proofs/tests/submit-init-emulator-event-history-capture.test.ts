@@ -8,14 +8,10 @@ import "./submit-init-emulator-event-history-capture.setup-proof.js";
 import "./submit-init-emulator-event-history-capture.build-capture.js";
 import "./submit-init-emulator-event-history-capture.submit-production-classification.js";
 
-import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 import * as SDK from "@al-ft/midgard-sdk";
-import { CML, type UTxO } from "@lucid-evolution/lucid";
+import { type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fabricatedHistoryOpeningCbor } from "../src/fabricated-history-witness.js";
 import { workflowTransactionReferenceInputOutRefs } from "../src/workflow/transaction-boundary.js";
@@ -26,13 +22,11 @@ import {
 } from "./submit-init-emulator-event-history-capture.build-capture.js";
 import {
   blueprint,
-  blueprintBytes,
   deployment,
   familyIndex,
   fetchWitness,
   nextChurnKey,
   protectionDurationMs,
-  records,
   setupProof,
   timing,
   waitForMutation,
@@ -48,29 +42,6 @@ import { measureCompleteSignedTransaction } from "./support/emulator/measurement
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 import * as fabricated from "./support/submit-steps.fabricated-event.js";
 
-afterAll(() => {
-  const dir = join(process.cwd(), "../../artifacts/event-history");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "history-capture-applied.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Actual list policies and fabricated steps 02/03; native fixture hub and initial CT issuer. Simulated bounded inclusion, not live or full-family acceptance.",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protectionDurationMs,
-        timing,
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
-
 for (const kind of ["Deposit", "Withdrawal"] as const)
   describe(`${kind} history proof capture`, () => {
     for (const mode of ["absent", "inline", "external"] as const)
@@ -78,7 +49,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
         const presence = mode !== "absent";
         const h = await setupHistoryPair({
           blueprint,
-          records,
           protectionDurationMs,
         });
         if (presence) {
@@ -188,7 +158,7 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
         }
         const result = await submit({
           ...args,
-          beforeSubmit: ({ signed, txHash }) => {
+          beforeSubmit: ({ signed }) => {
             if (mode === "external") {
               expect(current.kind).toBe("Present");
               if (current.kind !== "Present" || !current.retainedDataUtxo)
@@ -211,13 +181,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
             expect(measurement.executionSteps).toBeLessThanOrEqual(
               EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
             );
-            records.push({
-              label: `${kind}-production-capture-${mode}`,
-              txHash,
-              transactionCbor,
-              measurement,
-              fee: CML.Transaction.from_cbor_hex(transactionCbor).body().fee(),
-            });
           },
         });
         expect(result.historyOutRef).toBe(
@@ -240,7 +203,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
         SDK.requireEventHistoryCaptureProtection(protectionDurationMs, timing);
         const h = await setupHistoryPair({
           blueprint,
-          records,
           protectionDurationMs,
         });
         if (presence) await promoteHistoryPair(h);
@@ -293,13 +255,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const)
               );
               expect(await h.lucid.utxosByOutRef([p.fee])).toHaveLength(1);
               expect(await h.lucid.utxosByOutRef([p.thread])).toHaveLength(1);
-              records.push({
-                label: `${kind}-stale-capture-${attempt}`,
-                witness: w.anchor.utxo,
-                window,
-                at: h.emulator.now(),
-                transactionCbor: signed.toCBOR(),
-              });
               conflicts++;
               return { kind: "ReferenceConflict" };
             }
@@ -363,7 +318,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   it(`${kind}: an honest eligible event remains unchallengeable after pointer mutation`, async () => {
     const h = await setupHistoryPair({
       blueprint,
-      records,
       protectionDurationMs,
     });
     const payloads = await promoteHistoryPair(h);
@@ -445,7 +399,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   it(`${kind}: capture and classification both refuse merge-deadline overlap`, async () => {
     const h = await setupHistoryPair({
       blueprint,
-      records,
       protectionDurationMs,
     });
     const id = { transactionId: "fe".repeat(32), outputIndex: 123n };

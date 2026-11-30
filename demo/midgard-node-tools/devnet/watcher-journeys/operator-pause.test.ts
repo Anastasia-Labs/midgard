@@ -6,10 +6,10 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -351,27 +351,13 @@ describe("operator-2 pause", () => {
   });
 });
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address !== null
-          ? resolve(address.port)
-          : reject(new Error("no port")),
-      );
-    });
-  });
-
 describe("operator-2 node over Compose", () => {
   it("stops and starts only the node's service, by project name alone", async () => {
     const root = await mkdtemp(join(tmpdir(), "operator-pause-"));
     directories.push(root);
     const bin = join(root, "bin");
     await mkdir(bin);
-    const port = await freePort();
+    const port = await freeLoopbackPort();
     const log = join(root, "docker.log");
     const pidFile = join(root, "node.pid");
     // A Docker CLI that runs one project's `midgard-node` as a real HTTP

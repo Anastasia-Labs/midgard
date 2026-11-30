@@ -3,7 +3,7 @@ import "./prepare-input-no-idx.input-no-idx-canonical-evidence.js";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
+import type * as SDK from "@al-ft/midgard-sdk/fraud-proof";
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +12,6 @@ import {
   type CanonicalBlockEvidence,
   canonicalBlockEvidenceFromVerifiedPayload,
 } from "../src/evidence/canonical-block-evidence.js";
-import * as FaultProofs from "../src/index.js";
 import {
   buildTrieView,
   decodeTransactionMaterial,
@@ -182,19 +181,6 @@ describe("input-no-idx resumable artifacts", () => {
       );
       expect(plan.proofFit.step02CarriageTier).toBe("Inline");
     });
-  });
-
-  it("is exported from the package root for the resumable prepare/submit flow", () => {
-    expect(FaultProofs.prepareInputNoIdxFromTransactions).toBeTypeOf(
-      "function",
-    );
-    expect(FaultProofs.prepareInputNoIdxFromCanonicalEvidence).toBeTypeOf(
-      "function",
-    );
-    expect(FaultProofs.prepareInputNoIdxFromNode).toBeTypeOf("function");
-    expect(FaultProofs.prepareInputNoIdxFromFile).toBeTypeOf("function");
-    expect(SDK.INPUT_NO_IDX_VIOLATION_ID).toBe("input-no-idx");
-    expect(SDK.INPUT_NO_IDX_CATALOGUE_CATEGORY).toBe("nonExistentInputNoIndex");
   });
 });
 

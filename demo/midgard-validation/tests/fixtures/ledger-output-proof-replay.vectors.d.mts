@@ -6,8 +6,7 @@
  * with the types the trace builder exposes. A name here that no longer exists
  * in `src/` degrades silently to `any`, so the export list is checked against
  * the real module by `tests/ledger-output-proof-split-span.test.ts`, and every
- * row is driven through the real trace builder and compared against the
- * checked-in fixture.
+ * row is driven through the real trace builder and its claims checked.
  */
 
 import type {
@@ -55,7 +54,7 @@ export type LedgerOutputProofReplayFamilyV1 =
   | "datumScalar"
   | "longAssetNames";
 
-/** What the twins produce for one row, as the generated fixture holds it. */
+/** What the twins produce for one row. */
 export type LedgerOutputProofReplayVectorV1 = {
   readonly id: string;
   readonly outputCborHex: string;
@@ -65,7 +64,6 @@ export type LedgerOutputProofReplayVectorV1 = {
   readonly attaches: readonly number[];
   readonly exactTerminal: boolean;
   readonly witnessesCborHex: string;
-  readonly witnessesHash: string;
   readonly terminalHash: string;
   readonly plannerClaimsCborHex: string;
 };
@@ -84,8 +82,7 @@ export type LedgerOutputProofRefusalRowV1 = {
   readonly acceptedSteps: number;
 };
 
-/** What the twins produce for one refusal row, as the generated fixture
- * holds it. */
+/** What the twins produce for one refusal row. */
 export type LedgerOutputProofRefusalVectorV1 = {
   readonly id: string;
   readonly outputCborHex: string;

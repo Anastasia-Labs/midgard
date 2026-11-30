@@ -24,10 +24,9 @@ const missingRows: {
 } = {
   doubleSpend: {
     existingSurface: [
-      "workflow/double-spend-adapter.ts",
       "prepare-double-spend.ts",
       "submit-init.ts",
-      "double-spend/submit-step-01.ts..double-spend/submit-step-04.ts",
+      "double-spend/submit-step-01.ts..double-spend/submit-step-04.*.ts",
       "remove-fraudulent-block.ts",
       "workflow/raw-l1-family-derivation.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.doubleSpend",
@@ -38,11 +37,9 @@ const missingRows: {
   nonExistentInput: {
     existingSurface: [
       "workflow/ledger-absence-artifact.ts",
-      "workflow/non-existent-input.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.nonExistentInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.nonExistentInput",
-      "non-existent-input/submit-step-01.ts..non-existent-input/submit-step-04.ts",
+      "non-existent-input/submit-step-01.ts..non-existent-input/submit-step-04.*.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
@@ -50,8 +47,6 @@ const missingRows: {
   },
   nonExistentInputNoIndex: {
     existingSurface: [
-      "workflow/input-no-idx.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.nonExistentInputNoIndex",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.nonExistentInputNoIndex",
       "submit-input-no-idx-step-01.ts..submit-input-no-idx-step-04.ts",
@@ -62,13 +57,12 @@ const missingRows: {
   },
   invalidRange: {
     existingSurface: [
-      "workflow/native-inclusion-two-step.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/proof-chunk-prerequisite.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.invalidRange",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.invalidRange",
       "submit-init.ts",
-      "submit-invalid-range-step-01.ts..submit-invalid-range-step-02.ts",
+      "submit-invalid-range-step-01.*.ts",
+      "invalid-range/submit.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
@@ -81,13 +75,11 @@ const missingRows: {
   ]),
   zeroInput: {
     existingSurface: [
-      "workflow/native-inclusion-two-step.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/proof-chunk-prerequisite.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.zeroInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.zeroInput",
       "submit-init.ts",
-      "submit-zero-input-step-01.ts..submit-zero-input-step-02.ts",
+      "zero-input/submit-step-0{1,2}.ts",
       "remove-fraudulent-block.ts",
     ],
     requiredClosure:
@@ -107,8 +99,6 @@ const missingRows: {
   daHashPreimage: {
     existingSurface: [
       "evidence/fraud-proof-evidence.ts",
-      "workflow/da-hash-preimage.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.daHashPreimage",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.daHashPreimage",
       "submit-init.ts",
@@ -120,8 +110,6 @@ const missingRows: {
   },
   noReferenceInput: {
     existingSurface: [
-      "workflow/no-reference-input.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/ledger-absence-artifact.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.noReferenceInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.noReferenceInput",
@@ -133,8 +121,6 @@ const missingRows: {
   },
   referenceInputNoIdx: {
     existingSurface: [
-      "workflow/reference-input-no-idx.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.referenceInputNoIdx",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.referenceInputNoIdx",
       "submit-reference-input-no-idx-step-01.ts..submit-reference-input-no-idx-step-04.ts",
@@ -145,8 +131,6 @@ const missingRows: {
   },
   invalidSignature: {
     existingSurface: [
-      "workflow/invalid-signature.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.invalidSignature",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.invalidSignature",
       "submit-invalid-signature-step-01.ts..submit-invalid-signature-step-02.ts",
@@ -159,7 +143,6 @@ const missingRows: {
     existingSurface: [
       "workflow/fabricated-deposit-evidence.ts",
       "workflow/fabricated-deposit.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.fabricatedDeposit",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.fabricatedDeposit",
       "submit-fabricated-deposit-step-01.ts..submit-fabricated-deposit-step-04.ts",
@@ -172,7 +155,6 @@ const missingRows: {
     existingSurface: [
       "workflow/fabricated-withdrawal-evidence.ts",
       "workflow/fabricated-withdrawal.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.fabricatedWithdrawal",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.fabricatedWithdrawal",
       "submit-fabricated-withdrawal-step-01.ts..submit-fabricated-withdrawal-step-04.ts",
@@ -191,7 +173,6 @@ const missingRows: {
     existingSurface: [
       "workflow/missing-signature-state.ts",
       "workflow/missing-signature-adapter.ts",
-      "workflow/missing-signature.ts",
       "workflow/family-application-registry.ts#MISSING_SIGNATURE_FAMILY_APPLICATION_RECORD",
       "missing-signature/submit-missing-signature-init.ts",
       "missing-signature/submit-missing-signature-step-01.ts..step-04.ts",
@@ -202,8 +183,6 @@ const missingRows: {
   },
   withdrawnReferenceInput: {
     existingSurface: [
-      "workflow/withdrawn-reference-input.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.withdrawnReferenceInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.withdrawnReferenceInput",
       "withdrawn-reference-input/prepare-withdrawn-reference-input.ts",
@@ -218,7 +197,6 @@ const missingRows: {
     existingSurface: [
       "evidence/canonical-decodability-raw-evidence.ts",
       "workflow/canonical-decodability.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/field-carriage-prerequisite.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.canonicalDecodability",
       "workflow/canonical-decodability.canonical-decodability-family-definition.ts#CANONICAL_DECODABILITY_FAMILY_DEFINITION",
@@ -231,8 +209,6 @@ const missingRows: {
   },
   committedFieldShape: {
     existingSurface: [
-      "workflow/committed-field-shape.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.committedFieldShape",
       "workflow/committed-field-shape.contracts.ts#COMMITTED_FIELD_SHAPE_FAMILY_DEFINITION",
       "committed-field-shape/submit-committed-field-shape-init.ts",
@@ -244,8 +220,6 @@ const missingRows: {
   },
   minFee: {
     existingSurface: [
-      "workflow/min-fee.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/field-carriage-prerequisite.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.minFee",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.minFee",
@@ -267,8 +241,6 @@ const missingRows: {
   },
   doubleWithdraw: {
     existingSurface: [
-      "workflow/double-withdraw.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.doubleWithdraw",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.doubleWithdraw",
       "double-withdraw/submit-double-withdraw-init.ts",
@@ -280,8 +252,6 @@ const missingRows: {
   },
   l2TxMistag: {
     existingSurface: [
-      "workflow/l2-tx-mistag.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/proof-chunk-prerequisite.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.l2TxMistag",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.l2TxMistag",
@@ -295,8 +265,6 @@ const missingRows: {
   },
   withdrawnInput: {
     existingSurface: [
-      "workflow/withdrawn-input.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.withdrawnInput",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.withdrawnInput",
       "withdrawn-input/evidence.ts",
@@ -322,7 +290,6 @@ const missingRows: {
   inputSetUniqueness: {
     existingSurface: [
       "workflow/input-set-uniqueness.ts",
-      "workflow/manifest-bound-family-assembly.ts",
       "workflow/runtime.ts#WORKFLOW_RUNNER_FACTORIES.inputSetUniqueness",
       "workflow/linear-family-definitions.ts#LINEAR_FAMILY_DEFINITIONS.inputSetUniqueness",
       "input-set-uniqueness/scan.ts",

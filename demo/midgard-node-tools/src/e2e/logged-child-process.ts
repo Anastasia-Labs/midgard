@@ -8,11 +8,6 @@ import {
   shouldSpawnDetachedProcessGroup,
   terminateChildProcessGroup,
 } from "./process-cleanup.js";
-import {
-  type OwnedProcessGroupSpec,
-  removeOwnedProcessGroupRecord,
-  writeOwnedProcessGroupRecord,
-} from "./process-ownership.js";
 
 export type LoggedChildProcessResult = {
   readonly pid: number | null;
@@ -48,7 +43,6 @@ export type LoggedChildProcessInput = {
   readonly rawLogPath: string;
   readonly timeoutMs?: number;
   readonly terminateOnOutput?: OutputTerminationSpec;
-  readonly ownership?: OwnedProcessGroupSpec;
   readonly startedAtDate?: Date;
   readonly startEvent: (input: {
     readonly pid: number | null;
@@ -71,7 +65,6 @@ export const runLoggedChildProcessAttempt = async ({
   startEvent,
   cleanupEvent,
   terminateOnOutput,
-  ownership,
 }: LoggedChildProcessInput): Promise<LoggedChildProcessResult> => {
   const startedAt = startedAtDate.toISOString();
   const monotonicStartedAt = process.hrtime.bigint();
@@ -141,40 +134,6 @@ export const runLoggedChildProcessAttempt = async ({
       stdio: ["ignore", "pipe", "pipe"],
     });
     pid = child.pid ?? null;
-    if (ownership !== undefined) {
-      if (pid === null || !shouldSpawnDetachedProcessGroup()) {
-        child.kill("SIGKILL");
-        settle(
-          null,
-          null,
-          new Error(
-            "owned process-group supervision requires a detached child pid on this platform",
-          ),
-        );
-        return;
-      }
-      try {
-        writeOwnedProcessGroupRecord({
-          spec: ownership,
-          pid,
-          command,
-          args,
-          cwd,
-        });
-      } catch (error) {
-        try {
-          process.kill(-pid, "SIGKILL");
-        } catch {
-          child.kill("SIGKILL");
-        }
-        settle(
-          null,
-          null,
-          error instanceof Error ? error : new Error(String(error)),
-        );
-        return;
-      }
-    }
     log.write(JSON.stringify(startEvent({ pid, startedAt })) + "\n");
 
     const timeout =
@@ -186,7 +145,6 @@ export const runLoggedChildProcessAttempt = async ({
               cleanup = terminateChildProcessGroup({
                 pid,
                 signal: "SIGTERM",
-                ownership,
               });
               log.write(
                 JSON.stringify(
@@ -210,7 +168,7 @@ export const runLoggedChildProcessAttempt = async ({
       const searchable = outputScanTail + text;
       if (searchable.includes(marker)) {
         outputTermination = { marker, signal, at: coherentNow().at };
-        cleanup = terminateChildProcessGroup({ pid, signal, ownership });
+        cleanup = terminateChildProcessGroup({ pid, signal });
         log.write(
           JSON.stringify(cleanupEvent({ cleanup, at: outputTermination.at })) +
             "\n",
@@ -241,9 +199,6 @@ export const runLoggedChildProcessAttempt = async ({
     child.on("close", (exitCode, signal) => {
       if (timeout !== undefined) {
         clearTimeout(timeout);
-      }
-      if (ownership !== undefined) {
-        removeOwnedProcessGroupRecord(ownership.recordPath);
       }
       settle(exitCode, signal, null);
     });

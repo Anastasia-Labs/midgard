@@ -28,7 +28,7 @@ import {
   type SubmittedTxRules,
 } from "../../src/commands/http/transaction-admission.js";
 import {
-  normalizeSubmitTxCanonicalCborToNative,
+  decodeSubmitTxCanonicalCbor,
   validateSubmitTxCanonicalCbor,
 } from "../../src/commands/listen-utils.js";
 
@@ -60,12 +60,10 @@ const twoDecodes = (txCbor: Uint8Array): boolean => {
     Math.min(MAX_TX_BYTES, MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes),
   );
   if (!validation.ok) return false;
-  const normalized = normalizeSubmitTxCanonicalCborToNative(
-    validation.txCanonicalCbor,
-  );
+  const decoded = decodeSubmitTxCanonicalCbor(validation.txCanonicalCbor);
   return (
-    normalized.ok &&
-    validateMidgardConsensusTxCbor(normalized.txCanonicalCbor) === null
+    decoded.ok &&
+    validateMidgardConsensusTxCbor(decoded.submittedTx.txCbor) === null
   );
 };
 

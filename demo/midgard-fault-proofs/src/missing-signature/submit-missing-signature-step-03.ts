@@ -29,19 +29,24 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { MissingSignatureContracts } from "./contracts.js";
+import {
+  MISSING_SIGNATURE_CATEGORY_LABEL,
+  type MissingSignatureContracts,
+} from "./contracts.js";
 import {
   missingSignatureStepLabel,
   missingSignatureSubmitError,
-  requireMissingSignatureReferenceScript,
-  requireMissingSignatureStepState,
-  requireMissingSignatureThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = missingSignatureStepLabel(2);
@@ -80,14 +85,16 @@ export const buildMissingSignatureStep03 = async ({
   /** §2.3: the published step-03 reference script (required; never inline). */
   readonly referenceScriptUtxo: UTxO;
 }): Promise<MissingSignatureStep03Build> => {
-  const { threadUtxo, threadToken } = await requireMissingSignatureThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 2,
     threadOutRef,
   });
-  const state: MissingSignatureStep03State = requireMissingSignatureStepState({
+  const state: MissingSignatureStep03State = requireLinearFaultStepState({
+    family: MISSING_SIGNATURE_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: MissingSignatureStep03Datum,
@@ -158,7 +165,8 @@ export const buildMissingSignatureStep03 = async ({
       threadAssets,
     )
     .readFrom([
-      requireMissingSignatureReferenceScript({
+      requireLinearFaultReferenceScript({
+        family: MISSING_SIGNATURE_CATEGORY_LABEL,
         utxo: referenceScriptUtxo,
         expectedScriptHash: contracts.steps[2].spendingScriptHash,
         stepIndex: 2,

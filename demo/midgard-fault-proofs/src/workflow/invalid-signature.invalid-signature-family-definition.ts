@@ -11,17 +11,11 @@ import {
   admitWorkflowArtifact,
   WITNESS_ROLES,
 } from "./invalid-signature.admit-invalid-signature-artifact.js";
-import {
-  createTransactionPort,
-  type ManifestBoundInvalidSignatureWorkflow,
-  type ManifestBoundInvalidSignatureWorkflowConfig,
-} from "./invalid-signature.create-transaction-port.js";
+import { createTransactionPort } from "./invalid-signature.create-transaction-port.js";
 import {
   record,
   witnessSetCbor,
 } from "./invalid-signature.parse-address-witnesses.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 
 export const INVALID_SIGNATURE_FAMILY_DEFINITION = defineLinearFamily({
   category: "invalidSignature",
@@ -91,14 +85,3 @@ export const INVALID_SIGNATURE_FAMILY_DEFINITION = defineLinearFamily({
       : null;
   },
 });
-
-export const createManifestBoundInvalidSignatureWorkflow = (
-  config: ManifestBoundInvalidSignatureWorkflowConfig,
-): Promise<ManifestBoundInvalidSignatureWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    INVALID_SIGNATURE_FAMILY_DEFINITION,
-    config,
-  );
-
-export const runOrResumeManifestBoundInvalidSignatureWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

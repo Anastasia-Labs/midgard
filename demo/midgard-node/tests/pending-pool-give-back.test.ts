@@ -9,7 +9,7 @@ import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect, Exit } from "effect";
 import { afterEach, beforeAll, expect, it } from "vitest";
 
-import { txQueueProcessorDrainOnce } from "../src/fibers/tx-queue-processor.js";
+import { txQueueProcessorDrainOnce } from "../src/fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import {
   buildTransfer,
   l2Output,

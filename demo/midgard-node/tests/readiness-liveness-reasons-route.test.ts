@@ -35,6 +35,7 @@ import { ValidationPool } from "../src/services/validation-pool.bundled-worker-e
 import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import {
   COMMIT_DA_FRAME_FITS_NOTICE,
+  type CommitDaFrameNotice,
   commitDaFrameNoticeForOutcome,
 } from "../src/workers/utils/commit-block-planner.commit-da-frame-notice.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
@@ -170,13 +171,12 @@ describe("GET /readyz liveness reasons", () => {
             globals,
             commitDaFrameNoticeForOutcome({
               outcome: "fits",
-              passes: 1,
               maxInnerBytes: 100_000,
               measurement: {
                 innerBytesUpperBound: stage * 1_000,
                 acceptedTxCount: 1,
               },
-            })!,
+            }),
           );
           return yield* readyz;
         }),
@@ -241,11 +241,11 @@ describe("GET /readyz liveness reasons", () => {
       const [before, raised, cleared] = await onNode(({ globals, readyz }) =>
         Effect.gen(function* () {
           const before = yield* readyz;
-          const notice = commitDaFrameNoticeForOutcome({
-            outcome: "no_transactions_to_drop",
-            passes: 3,
-            maxInnerBytes: 100_000,
-          })!;
+          const notice: CommitDaFrameNotice = {
+            type: "CommitDaFrameNotice",
+            status: "events_overflow",
+            detail: "effective_inner_limit=100000",
+          };
           expect(takeCommitWorkerOutput(globals, notice)).toBeUndefined();
           const raised = yield* readyz;
           // A subsequent measured block supplies the evidence that clears it.

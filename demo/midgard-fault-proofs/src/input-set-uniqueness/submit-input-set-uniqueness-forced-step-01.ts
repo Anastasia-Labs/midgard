@@ -20,15 +20,18 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { buildLinearFaultContinue } from "../linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { requireInitialStepDatum } from "../step-support.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
-import type { InputSetUniquenessContracts } from "./contracts.js";
 import {
-  requireInputSetUniquenessReferenceScript,
-  requireInputSetUniquenessThreadUtxo,
-} from "./submit-common.js";
+  INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+  type InputSetUniquenessContracts,
+} from "./contracts.js";
 import { bindForcedDuplicateInput } from "./wrongful-rejection.js";
 
 export const buildInputSetUniquenessForcedStep01 = async ({
@@ -63,15 +66,14 @@ export const buildInputSetUniquenessForcedStep01 = async ({
     rejectionReason: verdict.ForcedTxInvalid.reason,
   });
   const bound = bindForcedDuplicateInput(subject);
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    },
-  );
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   requireInitialStepDatum({ threadUtxo, signer });
   const nextDatum = Data.to(
     { fraud_prover: signer.paymentKeyHash, data: { bound } } as never,
@@ -82,7 +84,8 @@ export const buildInputSetUniquenessForcedStep01 = async ({
     datum: nextDatum,
     unit: threadToken.unit,
   });
-  const stepReference = requireInputSetUniquenessReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

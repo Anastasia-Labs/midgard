@@ -1,7 +1,10 @@
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
-import { CURSOR_FAMILY_SPECS } from "../src/workflow/cursor-family-spec.js";
+import {
+  CANONICAL_DECODABILITY_CURSOR_SPEC,
+  COMMITTED_FIELD_SHAPE_CURSOR_SPEC,
+} from "../src/workflow/cursor-family-spec.js";
 import {
   cursorFamilyObservation,
   type CursorFamilySpec,
@@ -126,30 +129,11 @@ describe("production cursor-family authenticated state V1", () => {
     ).toThrow();
   });
 
-  it("admits every closed bespoke topology without implying readiness", () => {
-    expect(Object.keys(CURSOR_FAMILY_SPECS)).toEqual([
-      "nativeScriptDecoding",
-      "withdrawalMistag",
-      "valueNotPreserved",
-      "mintAuthorization",
-      "missingRedeemer",
-      "missingScriptSource",
-      "unusedRedeemer",
-      "receivePurposeLanguage",
-      "scriptIntegrityHashMismatch",
-      "executionSourceScriptDecoding",
-      "executionNativeScriptInvalid",
-      "distinctAssetAccumulationLimit",
-      "unusedScriptWitness",
-      "canonicalDecodability",
-      "committedFieldShape",
-    ]);
-    for (const candidate of Object.values(CURSOR_FAMILY_SPECS)) {
-      expect(Object.isFrozen(candidate)).toBe(true);
-      expect(Object.isFrozen(candidate.successors)).toBe(true);
-      for (const successors of Object.values(candidate.successors)) {
-        expect(Object.isFrozen(successors)).toBe(true);
-      }
+  it("admits the field-walk topologies no lifecycle test drives", () => {
+    for (const candidate of [
+      CANONICAL_DECODABILITY_CURSOR_SPEC,
+      COMMITTED_FIELD_SHAPE_CURSOR_SPEC,
+    ]) {
       expect(() =>
         cursorFamilyObservation({
           spec: candidate,

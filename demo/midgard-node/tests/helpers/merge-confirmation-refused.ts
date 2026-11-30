@@ -6,7 +6,7 @@ import {
   DepositsDB,
   PendingBlockFinalizationsDB,
 } from "../../src/database/index.js";
-import type { MergeActionResult } from "../../src/fibers/merge.js";
+import type { MergeActionResult } from "../../src/fibers/merge.registered-merge-due-work-skip.js";
 import type { MergeLifecycle } from "../merge-landed-finalization-emulator.test.js";
 import { dropPendingEmulatorTransaction } from "./emulator-rollback.js";
 

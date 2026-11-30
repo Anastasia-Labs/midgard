@@ -23,6 +23,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -32,13 +37,13 @@ import {
   witnessMintingPolicyCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { CanonicalDecodabilityContracts } from "./contracts.js";
+import {
+  CANONICAL_DECODABILITY_CATEGORY_LABEL,
+  type CanonicalDecodabilityContracts,
+} from "./contracts.js";
 import {
   canonicalDecodabilityStepLabel,
   canonicalDecodabilitySubmitError,
-  requireCanonicalDecodabilityReferenceScript,
-  requireCanonicalDecodabilityStepState,
-  requireCanonicalDecodabilityThreadUtxo,
 } from "./submit-common.js";
 
 const STEP_LABEL = canonicalDecodabilityStepLabel(1);
@@ -88,15 +93,16 @@ export const buildCanonicalDecodabilityStep02 = async ({
   /** Required published witness reference scripts for this transaction. */
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }): Promise<CanonicalDecodabilityStep02Build> => {
-  const { threadUtxo, threadToken } =
-    await requireCanonicalDecodabilityThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    });
-  const state = requireCanonicalDecodabilityStepState({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
+  const state = requireLinearFaultStepState({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: CanonicalDecodabilityStep02Datum,
@@ -112,7 +118,8 @@ export const buildCanonicalDecodabilityStep02 = async ({
       `step-02 datum does not describe a violation (field=${state.field_index.toString()}, verdict=${state.verdict.toString()}).`,
     );
   }
-  const stepReference = requireCanonicalDecodabilityReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: CANONICAL_DECODABILITY_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,

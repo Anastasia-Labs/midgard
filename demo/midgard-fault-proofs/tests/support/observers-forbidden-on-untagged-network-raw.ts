@@ -5,9 +5,11 @@
  * validator and is refused there, never by a builder.
  */
 
-import "./emulator/native-tx.js";
-import "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step01-forced-raw.js";
-import "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step02-raw.js";
+export { mutateCompactSource } from "./observer-order-invalid-raw.mutate-compact-source.js";
+export {
+  mutateCertifiedCarriage,
+  mutateRawUtxoCarriage,
+} from "./observer-order-invalid-raw.submit-observer-order-invalid-step03-raw.js";
 export {
   buildAcceptedObserverInclusions,
   buildForcedObserverLeaf,
@@ -20,9 +22,4 @@ export {
   transactionIdOf,
   witnessSetCompactCborHex,
 } from "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step01-forced-raw.js";
-export {
-  mutateCertifiedCarriage,
-  mutateCompactSource,
-  mutateRawUtxoCarriage,
-  submitObserversForbiddenStep02Raw,
-} from "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step02-raw.js";
+export { submitObserversForbiddenStep02Raw } from "./observers-forbidden-on-untagged-network-raw.submit-observers-forbidden-step02-raw.js";

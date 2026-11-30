@@ -1,5 +1,3 @@
-import "./validation-trace-dispute.validation-trace-semantic-resolver-group-sizes.js";
-
 import { deploymentValidatorTitle as title } from "@al-ft/midgard-core/deployment-manifest-identity";
 
 export const VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES = {

@@ -2,15 +2,6 @@
  * Blueprint parsing and parameter application for fault-proof validators.
  */
 
-import "@al-ft/midgard-core/codec";
-import "@lucid-evolution/lucid";
-import "@lucid-evolution/uplc";
-import "@noble/hashes/blake2.js";
-import "effect";
-import "../../common.js";
-import "./blueprint.parse-fault-proof-blueprint.js";
-import "./blueprint.get-unapplied-script.js";
-
 import { encodeCborArrayRaw, readCborBytes } from "@al-ft/midgard-core/codec";
 import { computeDeploymentManifestJsonDigest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {

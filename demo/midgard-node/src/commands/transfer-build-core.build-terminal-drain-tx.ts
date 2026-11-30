@@ -3,9 +3,9 @@ import {
   normalizeAssets,
 } from "@al-ft/midgard-core/assets";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets } from "@lucid-evolution/lucid";
 
-import { compareOutRefs, outRefLabel } from "../tx-context.js";
 import { type NodeUtxo, walletNetworkFromId } from "./command-utils.js";
 import {
   type BuiltTransferTx,

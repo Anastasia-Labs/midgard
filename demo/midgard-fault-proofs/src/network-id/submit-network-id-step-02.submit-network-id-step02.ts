@@ -34,9 +34,14 @@ import {
   faultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -44,21 +49,18 @@ import {
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
 import { isAcceptedForcedPrepared } from "./accepted-forced.js";
-import type { NetworkIdContracts } from "./contracts.js";
-import type { PreparedNetworkIdProof } from "./prepare.js";
 import {
-  networkIdSubmitError,
-  requireNetworkIdReferenceScript,
-  requireNetworkIdStepState,
-  requireNetworkIdThreadUtxo,
-} from "./submit-common.js";
+  NETWORK_ID_CATEGORY_LABEL,
+  type NetworkIdContracts,
+} from "./contracts.js";
+import type { PreparedNetworkIdProof } from "./prepare.js";
+import { networkIdSubmitError } from "./submit-common.js";
 import {
   isForcedPrepared,
   type NetworkIdStep02Build,
   type PreparedNetworkIdFinalProof,
   sameFault,
   STEP_LABEL,
-  uniqueUtxos,
 } from "./submit-network-id-step-02.same-fault.js";
 import { networkIdWrongfulRejectionCloses } from "./wrongful-rejection.js";
 
@@ -104,14 +106,16 @@ export const buildNetworkIdStep02 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<NetworkIdStep02Build>> => {
-  const { threadUtxo, threadToken } = await requireNetworkIdThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: NETWORK_ID_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state = requireNetworkIdStepState({
+  const state = requireLinearFaultStepState({
+    family: NETWORK_ID_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: NetworkIdStep02Datum,
@@ -242,7 +246,8 @@ export const buildNetworkIdStep02 = async ({
           fieldGrammar,
           label: `${STEP_LABEL} outputs`,
         });
-  const stepReference = requireNetworkIdReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: NETWORK_ID_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,

@@ -1,10 +1,3 @@
-import "@lucid-evolution/lucid";
-import "./common.js";
-import "./operator-lifecycle/output-selectors.js";
-import "./operator-lifecycle/primitives.js";
-import "./tx-context-redeemer.js";
-import "./operator-lifecycle.build-register-operator-tx.js";
-import "./operator-lifecycle.build-activate-operator-tx.js";
 export {
   buildActivateOperatorTx,
   buildDeregisterRegisteredOperatorTx,

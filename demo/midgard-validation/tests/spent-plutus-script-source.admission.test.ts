@@ -90,7 +90,6 @@ const phaseAConfig = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "phase-a-unit",
 };
 
 const [spent, reference] = [outRefFromByte(0x81), outRefFromByte(0x82)];

@@ -6,7 +6,6 @@ use cardano/address
 use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
 use midgard/common/types.{PosixTime}
-use midgard/common/utils
 use midgard/computation_thread as ct
 use midgard/event_history/order_facts
 use midgard/event_history/proof_evidence
@@ -15,7 +14,6 @@ use midgard/fraud_proofs/fabricated_deposit/step_01
 use midgard/fraud_proofs/native_binding_fixture_v1 as fixture
 use midgard/hub_oracle as hub
 use midgard/ledger_state
-use midgard/user_events
 use midgard/user_events/deposit
 
 // ## Step-02 thread types

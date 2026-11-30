@@ -8,7 +8,6 @@ import type {
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import {
   type LinearFamilyAssemblyContext,
-  type LinearFamilyReferenceScripts,
   MEMBERSHIP_WITNESS_ROLES,
 } from "./family-definition.family-adapter-arm.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
@@ -21,14 +20,6 @@ import {
 } from "./transaction-boundary.js";
 
 export const WITNESS_ROLES = MEMBERSHIP_WITNESS_ROLES;
-
-export type InputExistenceWorkflowReferenceScripts<
-  Category extends InputExistenceCategory,
-> = LinearFamilyReferenceScripts<
-  Category,
-  (typeof WITNESS_ROLES)[number],
-  true
->;
 
 export type BoundConfig<Category extends InputExistenceCategory> =
   LinearFamilyAssemblyContext<Category, (typeof WITNESS_ROLES)[number], true>;

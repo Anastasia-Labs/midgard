@@ -18,7 +18,7 @@
  * The category is not installed until its defender exists; this file
  * stands in for that install so the production classifier mints the
  * objective's actuation permit. */
-import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
+import { outRefLabel, parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { VALIDATION_TRACE_CASE_OPEN } from "../src/validation-trace-dispute/adapter.js";
@@ -34,7 +34,6 @@ import {
 import {
   confirmsSpendOf,
   fundedOneStepTurns,
-  outRefOf,
 } from "./support/validation-trace-dispute-funded-one-step-turns.js";
 import {
   type FundedDispute,
@@ -180,12 +179,12 @@ describe("validation-trace dispute one-step resolution through a CEK context ste
           runner: turns(),
           sides: [side],
           until: async () =>
-            outRefOf((await place())!.utxo) !== outRefOf(before),
+            outRefLabel((await place())!.utxo) !== outRefLabel(before),
           limit: 6,
         });
         const landedHops = moves.filter(
           ({ thread, signed }) =>
-            outRefOf(thread) === outRefOf(before) &&
+            outRefLabel(thread) === outRefLabel(before) &&
             scene.l1.signedCbors.has(signed.toHash()),
         );
         expect(landedHops).toHaveLength(1);
@@ -220,7 +219,7 @@ describe("validation-trace dispute one-step resolution through a CEK context ste
       // The ledger confirms the hop as the one move spending its thread.
       expect(
         landed
-          .filter(({ consumes }) => consumes === outRefOf(before))
+          .filter(({ consumes }) => consumes === outRefLabel(before))
           .map(({ txHash }) => txHash),
       ).toStrictEqual([hop]);
       // Every other one-step move paid its real fee from its thread.

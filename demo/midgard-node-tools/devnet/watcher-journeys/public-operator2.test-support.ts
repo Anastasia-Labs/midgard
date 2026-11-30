@@ -7,10 +7,11 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 
 import type { StackTls } from "./attached-journey-session.test-support.js";
 
@@ -37,16 +38,6 @@ export const stopComposedServices = async () => {
   );
 };
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createNetServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
-
 /**
  * Operator-2's instance of a public stack, as `docker compose -p <project>`
  * runs it: a `docker` CLI for the test's `PATH` that runs the project's
@@ -67,7 +58,7 @@ export const composedPublicOperator2 = async (tls: StackTls) => {
   roots.push(root);
   const bin = join(root, "bin");
   await mkdir(bin);
-  const port = await freePort();
+  const port = await freeLoopbackPort();
   const composeProject = "midgard-node-op2";
   const log = join(root, "docker.log");
   const socket = join(root, "node.sock");

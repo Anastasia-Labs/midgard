@@ -39,6 +39,7 @@ import {
   requireDeploymentReferenceScript,
   type ResolvedProverSigner,
 } from "../runtime.js";
+import { uniqueUtxos } from "../tx-layout.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import {
   nextTransitionTracePhase,
@@ -278,7 +279,7 @@ export const prepareTransitionFieldStep = async ({
     return carriage.planned;
   };
   return {
-    referenceInputs: distinctUtxos([
+    referenceInputs: uniqueUtxos([
       ...baseReferences,
       ...(carriage?.references ?? []),
       ...verifiers.map((verifier) => verifier.reference),
@@ -327,15 +328,4 @@ export const prepareTransitionFieldStep = async ({
       expectedScript: verifier.validator.withdrawalScript,
     })),
   };
-};
-
-/** Each UTxO once, in first-seen order. */
-export const distinctUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  return utxos.filter((utxo) => {
-    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 };

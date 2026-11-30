@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -37,7 +38,7 @@ export const RECEIVE_PURPOSE_LANGUAGE_FAULT_PROOF_TITLES = {
  * The family entry hands the binding to the shared receive route; its
  * declaration hands the selection to the family's lookup, which either
  * decides the fact or opens the shared claimed field-8 scan. */
-const RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS = [
+export const RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS = [
   ["step01", "fraudProofReceivePurposeLanguage"],
   ["bindEvent", "fraudProofReceivePurposeLanguageBindEvent"],
   ["bindPreState", "fraudProofReceivePurposeLanguageBindPreState"],
@@ -73,23 +74,6 @@ export type ReceivePurposeLanguageRole =
 export const RECEIVE_PURPOSE_LANGUAGE_ROLE_ORDER: readonly ReceivePurposeLanguageRole[] =
   Object.freeze(RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS.map(([role]) => role));
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `receivePurposeLanguage` family. */
-export const checkReceivePurposeLanguageRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS.length)
-    throw new Error(
-      `receive-purpose-language has ${RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS.forEach(([role, member], index) => {
-    if (steps[index] !== member)
-      throw new Error(
-        `receive-purpose-language role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-      );
-  });
-};
-
 export type ReceivePurposeLanguageChain = FraudProofChain;
 
 export type ReceivePurposeLanguageRoles = Readonly<
@@ -100,7 +84,9 @@ export type ReceivePurposeLanguageRoles = Readonly<
 export const receivePurposeLanguageRoles = (
   chain: FraudProofChain,
 ): ReceivePurposeLanguageRoles => {
-  checkReceivePurposeLanguageRoleOrder(
+  checkFamilyRoleOrder(
+    "receive-purpose-language",
+    RECEIVE_PURPOSE_LANGUAGE_ROLE_MEMBERS,
     deploymentFamilyStepNames("receivePurposeLanguage"),
   );
   if (chain.steps.length !== RECEIVE_PURPOSE_LANGUAGE_ROLE_ORDER.length)

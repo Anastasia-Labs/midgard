@@ -41,17 +41,19 @@ import {
   faultProofFieldCarriage,
   publishFaultProofFieldCarriage,
 } from "./field-opening.publish-fault-proof-field-carriage.js";
-import type { MinFeeContracts } from "./min-fee-contracts.js";
 import {
-  minFeeStepLabel,
-  minFeeSubmitError,
-  requireMinFeeReferenceScript,
-  requireMinFeeStepState,
-  requireMinFeeThreadUtxo,
-} from "./min-fee-submit-common.js";
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "./linear-fault-family.js";
+import {
+  MIN_FEE_CATEGORY_LABEL,
+  type MinFeeContracts,
+} from "./min-fee-contracts.js";
+import { minFeeStepLabel, minFeeSubmitError } from "./min-fee-submit-common.js";
 import { type ResolvedProverSigner } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "./tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "./tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -73,16 +75,6 @@ export type MinFeeFieldItemCbors = readonly [
   readonly Uint8Array[],
   readonly Uint8Array[],
 ];
-
-const uniqueUtxos = (utxos: readonly UTxO[]): readonly UTxO[] => {
-  const seen = new Set<string>();
-  return utxos.filter((utxo) => {
-    const key = `${utxo.txHash}#${utxo.outputIndex.toString()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-};
 
 const witnessSetCore = (witnessSet: NativeTxWitnessSetCompact) => ({
   addrTxWitsHash: Buffer.from(witnessSet.addr_tx_wits_hash, "hex"),
@@ -188,17 +180,20 @@ export const buildMinFeeStep02 = async ({
   if (fieldItemCbors.length !== FIELD_COUNT) {
     throw minFeeSubmitError("step-02 requires exactly nine field preimages.");
   }
-  const { threadUtxo, threadToken } = await requireMinFeeThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MIN_FEE_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state = requireMinFeeStepState({
+  const state = requireLinearFaultStepState({
+    family: MIN_FEE_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: MinFeeStep02Datum,
+    stepIndex: 1,
   });
   if (state.bad_tx_body_fee !== state.bad_tx.body.fee) {
     throw minFeeSubmitError(
@@ -261,7 +256,8 @@ export const buildMinFeeStep02 = async ({
       published.push(...carriage);
     }
   }
-  const stepReference = requireMinFeeReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: MIN_FEE_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,

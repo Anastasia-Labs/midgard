@@ -239,36 +239,7 @@ export const TransactionOutputBoundOutputSchema = Data.Object({
   output_index: Data.Integer(),
 });
 
-export const transactionOutputScanControlData = (
-  control: MidgardLedgerOutputScanControl,
-) => ({
-  version: BigInt(control.version),
-  stage: BigInt(control.stage),
-  cursor: BigInt(control.cursor),
-  map_entry_count: BigInt(control.mapEntryCount),
-  optional_field_count: BigInt(control.optionalFieldCount),
-  address: control.address.toString("hex"),
-  lovelace: control.lovelace,
-  cardano_value_size: BigInt(control.cardanoValueSize),
-  policy_remaining: BigInt(control.policyRemaining),
-  asset_remaining: BigInt(control.assetRemaining),
-  policy_asset_cursor: BigInt(control.policyAssetCursor),
-  previous_policy: control.previousPolicy.toString("hex"),
-  current_policy: control.currentPolicy.toString("hex"),
-  previous_asset_name: control.previousAssetName.toString("hex"),
-  asset_count: BigInt(control.assetFrontier.count),
-  asset_peaks: control.assetFrontier.peaks.map(({ height, hash }) => ({
-    height: BigInt(height),
-    hash: Buffer.from(hash).toString("hex"),
-  })),
-  datum_offset: BigInt(control.datumOffset),
-  datum_length: BigInt(control.datumLength),
-  payload_remaining: BigInt(control.payloadRemaining),
-  reference_script_language: BigInt(control.referenceScriptLanguage),
-  reference_script_item_offset: BigInt(control.referenceScriptItemOffset),
-  reference_script_offset: BigInt(control.referenceScriptOffset),
-  reference_script_length: BigInt(control.referenceScriptLength),
-});
+export { outputReferenceScriptControlData as transactionOutputScanControlData } from "../output-reference-script-decoding/output-reference-script-decoding.step-state.js";
 
 export const TRANSACTION_OUTPUT_NON_CANONICAL_STAGES = [
   "none",

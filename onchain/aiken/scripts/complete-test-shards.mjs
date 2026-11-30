@@ -420,30 +420,12 @@ export const collectShardReports = ({
   plan,
   projectDirectory,
   reportsDirectory,
-  baseline,
 }) => {
-  const { ids, summary } = readShardUnion({
+  const { summary } = readShardUnion({
     plan,
     projectDirectory,
     reportsDirectory,
   });
-  if (baseline !== undefined) {
-    const report = JSON.parse(readFileSync(baseline, "utf8"));
-    const original = new Map();
-    for (const module of report.modules)
-      for (const test of module.tests) {
-        const id = JSON.stringify([module.name, test.title]);
-        if (original.has(id)) refuse("duplicate baseline test ID");
-        original.set(id, test);
-      }
-    if (
-      report.seed !== plan.seed ||
-      !isDeepStrictEqual(report.summary, summary) ||
-      original.size !== ids.size ||
-      [...original].some(([id, test]) => !isDeepStrictEqual(ids.get(id), test))
-    )
-      refuse("all-shard union differs from complete baseline records");
-  }
   return {
     planHash: plan.planHash,
     sourceHash: plan.sourceHash,
@@ -468,7 +450,7 @@ export const runShardInvocation = (args, context) => {
       ? ["--seed", "--output"]
       : mode === "--shard"
         ? ["--plan", "--output"]
-        : ["--plan", "--reports", "--baseline"];
+        : ["--plan", "--reports"];
   if ([...options.keys()].some((key) => !allowed.includes(key)))
     refuse("unknown shard option");
   if (mode === "--plan-shards") {
@@ -504,6 +486,5 @@ export const runShardInvocation = (args, context) => {
     ...context,
     plan,
     reportsDirectory: options.get("--reports"),
-    baseline: options.get("--baseline"),
   });
 };

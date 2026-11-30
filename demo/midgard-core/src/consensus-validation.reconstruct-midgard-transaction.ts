@@ -2,7 +2,6 @@ import {
   computeMidgardForcedTxProofCommitment,
   decodeMidgardForcedTxCompact,
   decodeMidgardForcedTxFullFromCanonicalCbor,
-  deriveMidgardForcedTxProofSourceFromCanonicalCbor,
   encodeMidgardForcedTxCanonical,
   verifyMidgardForcedTxProofSource,
 } from "./codec/forced.js";
@@ -12,9 +11,11 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardNativeTxProofFieldLengths,
   decodeMidgardNativeTxWitnessSetCompact,
-  deriveMidgardNativeTxProofSourceFromCanonicalCbor,
+  deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardNativeTxCanonical,
+  type MidgardNativeTxBodyCompact,
   type MidgardNativeTxProofSource,
+  type MidgardNativeTxWitnessSetCompact,
   verifyMidgardNativeTxProofSource,
 } from "./codec/native.js";
 import { midgardFieldCommitment } from "./codec/native-tx-field-access.js";
@@ -89,21 +90,26 @@ export const midgardTxFieldCommitmentsFromSource = (
       ? decodeMidgardForcedTxCompact
       : decodeMidgardNativeTxCompact
   )(source.compactCbor);
-  const witnessSet = decodeMidgardNativeTxWitnessSetCompact(
-    source.witnessSetCompactCbor,
-  );
-  return [
-    compact.transactionBody.spendInputsHash,
-    compact.transactionBody.referenceInputsHash,
-    compact.transactionBody.outputsHash,
-    compact.transactionBody.requiredObserversHash,
-    compact.transactionBody.requiredSignersHash,
-    compact.transactionBody.mintHash,
-    witnessSet.scriptTxWitsHash,
-    witnessSet.addrTxWitsHash,
-    witnessSet.redeemerTxWitsHash,
-  ].map((hash) => Buffer.from(hash));
+  return fieldCommitments(
+    compact.transactionBody,
+    decodeMidgardNativeTxWitnessSetCompact(source.witnessSetCompactCbor),
+  ).map((hash) => Buffer.from(hash));
 };
+
+const fieldCommitments = (
+  body: MidgardNativeTxBodyCompact,
+  witnessSet: MidgardNativeTxWitnessSetCompact,
+): readonly Buffer[] => [
+  body.spendInputsHash,
+  body.referenceInputsHash,
+  body.outputsHash,
+  body.requiredObserversHash,
+  body.requiredSignersHash,
+  body.mintHash,
+  witnessSet.scriptTxWitsHash,
+  witnessSet.addrTxWitsHash,
+  witnessSet.redeemerTxWitsHash,
+];
 
 export const deriveMidgardTxFieldPreimages = (
   canonicalTransactionCbor: Uint8Array,
@@ -113,11 +119,6 @@ export const deriveMidgardTxFieldPreimages = (
     sourceKind === "forced"
       ? decodeMidgardForcedTxFullFromCanonicalCbor
       : decodeMidgardNativeTxFullFromCanonicalCbor
-  )(canonicalTransactionCbor);
-  const source = (
-    sourceKind === "forced"
-      ? deriveMidgardForcedTxProofSourceFromCanonicalCbor
-      : deriveMidgardNativeTxProofSourceFromCanonicalCbor
   )(canonicalTransactionCbor);
   const preimages = [
     tx.body.spendInputsPreimageCbor,
@@ -130,7 +131,10 @@ export const deriveMidgardTxFieldPreimages = (
     tx.witnessSet.addrTxWitsPreimageCbor,
     tx.witnessSet.redeemerTxWitsPreimageCbor,
   ] as const;
-  const hashes = midgardTxFieldCommitmentsFromSource(source, sourceKind);
+  const hashes = fieldCommitments(
+    tx.compact.transactionBody,
+    deriveMidgardNativeTxWitnessSetCompact(tx.witnessSet),
+  );
   return preimages.map((preimageCbor, fieldIndex) => ({
     fieldIndex,
     fieldName: MIDGARD_TX_FIELD_NAMES[fieldIndex]!,

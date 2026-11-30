@@ -27,17 +27,6 @@ import {
 import { ProofThreadSubjectSourceSchema } from "./proof-thread-source.js";
 import { VerdictSubjectSchema } from "./proof-thread-substrate.js";
 
-export const InputSetUniquenessStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-export type InputSetUniquenessStep01Datum = Data.Static<
-  typeof InputSetUniquenessStep01DatumSchema
->;
-export const InputSetUniquenessStep01Datum =
-  asDataType<InputSetUniquenessStep01Datum>(
-    InputSetUniquenessStep01DatumSchema,
-  );
-
 export const InputSetUniquenessStep01SourceSchema =
   ProofThreadSubjectSourceSchema;
 export const InputSetUniquenessStep01ArgsSchema = Data.Object({

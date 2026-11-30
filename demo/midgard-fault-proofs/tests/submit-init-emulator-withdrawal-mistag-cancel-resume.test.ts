@@ -129,7 +129,7 @@ describe("withdrawal-mistag cancel and resume", () => {
         ...step01Args,
         referenceScriptUtxo: refs[1],
       }),
-    ).rejects.toThrow(/expected/u);
+    ).rejects.toThrow(/reference script hashes to/u);
     const step01 = await buildAndSubmit(buildWithdrawalMistagStep01, {
       ...step01Args,
       referenceScriptUtxo: refs[0],

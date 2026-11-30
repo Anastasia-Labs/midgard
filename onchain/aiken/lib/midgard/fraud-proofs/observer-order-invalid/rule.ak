@@ -1,6 +1,5 @@
 //// Narrow machine twin for `observerOrderInvalid` (`00000025`).
 
-use aiken/cbor
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
 use midgard/rejection_reason_v1.{ObserverOrderInvalid}
@@ -150,8 +149,4 @@ pub fn decision_v1(state: ScanStateV1) -> DecisionStateV1 {
 
 pub fn terminal_contradiction_v1(state: DecisionStateV1) -> Bool {
   substrate.terminal_contradiction_v1(state.subject, state.violation)
-}
-
-pub fn encode_scan_state_v1(value: ScanStateV1) -> ByteArray {
-  cbor.serialise(value)
 }

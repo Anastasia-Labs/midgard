@@ -1,6 +1,3 @@
-import "./validation-tail-controls-abi.tail-auxiliary-vectors.js";
-import "./validation-tail-controls-abi.decode-exact-terminal-witness.js";
-
 import { hashMidgardValidationWorkWitness } from "@al-ft/midgard-core";
 import {
   decodeSingleCbor,

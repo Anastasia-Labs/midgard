@@ -2,14 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { runFollowerCli } from "../src/cli/run.js";
 import {
   type BlockSummary,
   type FactStore,
-  listenForGenerations,
   resetToOrigin,
   type ScriptRef,
 } from "../src/index.js";
@@ -394,25 +392,3 @@ describe.each(resetAdapters(databases, scratch))(
     });
   },
 );
-
-describe("reset --to-origin (postgres notification)", () => {
-  it("notifies l1_generation with the next generation", async () => {
-    const [, postgres] = resetAdapters(databases, scratch);
-    const location = await postgres!.create();
-    await followed(location);
-    const pool = new pg.Pool({ connectionString: location.url });
-    const seen: number[] = [];
-    const stop = await listenForGenerations(pool, (generation) =>
-      seen.push(generation),
-    );
-    try {
-      expect(await reset(location)).toMatchObject({ nextGeneration: 1 });
-      for (let i = 0; i < 50 && seen.length === 0; i += 1)
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(seen).toEqual([1]);
-    } finally {
-      await stop();
-      await pool.end();
-    }
-  });
-});

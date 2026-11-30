@@ -26,18 +26,21 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessSpendingValidatorCarriage } from "../witness-reference-scripts.js";
-import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage-prerequisite.js";
-import type { MintAuthorizationContracts } from "./contracts.js";
+import { createRawDatumPreimageRequirement } from "../workflow/raw-datum-preimage.js";
 import {
-  requireMintAuthorizationReferenceScript,
-  requireMintAuthorizationStepState,
-  requireMintAuthorizationThreadUtxo,
-} from "./submit-common.js";
+  MINT_AUTHORIZATION_CATEGORY_LABEL,
+  type MintAuthorizationContracts,
+} from "./contracts.js";
 
 export const buildMintAuthorizationWitnessScan = async ({
   lucid,
@@ -58,20 +61,21 @@ export const buildMintAuthorizationWitnessScan = async ({
   readonly rawPreimageUtxos: readonly UTxO[];
   readonly referenceScriptUtxo?: UTxO;
 }) => {
-  const { threadUtxo, threadToken } = await requireMintAuthorizationThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 6,
     threadOutRef,
   });
-  const state: MintAuthorizationWitnessScanState =
-    requireMintAuthorizationStepState({
-      threadUtxo,
-      signer,
-      schema: MintAuthorizationWitnessScanDatum,
-      stepIndex: 6,
-    });
+  const state: MintAuthorizationWitnessScanState = requireLinearFaultStepState({
+    family: MINT_AUTHORIZATION_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: MintAuthorizationWitnessScanDatum,
+    stepIndex: 6,
+  });
   const bytes = Buffer.from(fieldBytesHex, "hex");
   const requirement = createRawDatumPreimageRequirement({ preimage: bytes });
   if (
@@ -142,7 +146,8 @@ export const buildMintAuthorizationWitnessScan = async ({
   const reference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireMintAuthorizationReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: MINT_AUTHORIZATION_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[6].spendingScriptHash,
           stepIndex: 6,

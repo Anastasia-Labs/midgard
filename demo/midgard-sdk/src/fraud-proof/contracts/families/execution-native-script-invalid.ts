@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -43,7 +44,7 @@ export const EXECUTION_NATIVE_SCRIPT_INVALID_FAULT_PROOF_TITLES = {
  * order. Off-chain code reads named roles through
  * `executionNativeScriptInvalidRoles`, so a manifest-restored chain carries
  * them. */
-const EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS = [
+export const EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS = [
   ["step01", "fraudProofExecutionNativeScriptInvalid"],
   ["bindEvent", "fraudProofExecutionNativeScriptInvalidBindEvent"],
   ["bindPreState", "fraudProofExecutionNativeScriptInvalidBindPreState"],
@@ -91,25 +92,6 @@ export const EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER: readonly ExecutionNativ
     EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS.map(([role]) => role),
   );
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `executionNativeScriptInvalid` family. */
-export const checkExecutionNativeScriptInvalidRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS.length)
-    throw new Error(
-      `execution-native-script-invalid has ${EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS.forEach(
-    ([role, member], index) => {
-      if (steps[index] !== member)
-        throw new Error(
-          `execution-native-script-invalid role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-        );
-    },
-  );
-};
-
 export type ExecutionNativeScriptInvalidChain = FraudProofChain;
 
 export type ExecutionNativeScriptInvalidRoles = Readonly<
@@ -120,7 +102,9 @@ export type ExecutionNativeScriptInvalidRoles = Readonly<
 export const executionNativeScriptInvalidRoles = (
   chain: FraudProofChain,
 ): ExecutionNativeScriptInvalidRoles => {
-  checkExecutionNativeScriptInvalidRoleOrder(
+  checkFamilyRoleOrder(
+    "execution-native-script-invalid",
+    EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_MEMBERS,
     deploymentFamilyStepNames("executionNativeScriptInvalid"),
   );
   if (chain.steps.length !== EXECUTION_NATIVE_SCRIPT_INVALID_ROLE_ORDER.length)

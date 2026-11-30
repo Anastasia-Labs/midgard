@@ -21,21 +21,5 @@
  * out-ref item encoding, so item byte equality *is* out-ref equality.
  */
 
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/fraud-proof";
-import "@lucid-evolution/lucid";
-import "../field-opening.js";
-import "../runtime.js";
-import "../step-support.js";
-import "../tx-layout.js";
-import "../witness-reference-scripts.js";
-import "../workflow/transaction-boundary.js";
-import "./submit-common.js";
-import "./submit-input-set-uniqueness-step-02.assert-input-set-uniqueness-claim-convicts.js";
-import "./submit-input-set-uniqueness-step-02.submit-input-set-uniqueness-step02.js";
-export {
-  assertInputSetUniquenessClaimConvicts,
-  type SubmitInputSetUniquenessStep02Result,
-} from "./submit-input-set-uniqueness-step-02.assert-input-set-uniqueness-claim-convicts.js";
+export { assertInputSetUniquenessClaimConvicts } from "./submit-input-set-uniqueness-step-02.assert-input-set-uniqueness-claim-convicts.js";
 export { buildInputSetUniquenessStep02 } from "./submit-input-set-uniqueness-step-02.submit-input-set-uniqueness-step02.js";

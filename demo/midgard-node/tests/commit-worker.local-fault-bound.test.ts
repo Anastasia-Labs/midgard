@@ -25,6 +25,7 @@ import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.r
 import { takeCommitWorkerOutput } from "../src/workers/commit-worker-message.js";
 import type { WorkerOutput } from "../src/workers/utils/commit-block-header.js";
 import { classifyWithdrawalsInOrder } from "../src/workers/utils/mpf/withdrawal-classification.js";
+import { SUCCESSES } from "./commit-worker.withdrawal-attempt.fixture.js";
 
 /**
  * This node's commit attempts while its Ed25519 verifier faults on a due
@@ -189,28 +190,6 @@ const NOT_LOCAL: WorkerOutput = {
   type: "FailureOutput",
   error: "Block commitment worker failure: L1 submission refused",
 };
-
-const submitted = {
-  submittedTxHash: "11".repeat(32),
-  txSize: 1,
-  mempoolTxsCount: 0,
-  sizeOfBlocksTxs: 0,
-  blockEndTimeMs: 0,
-};
-
-/** Outputs that prove a commit went through. */
-const SUCCESSES: readonly WorkerOutput[] = [
-  {
-    type: "SuccessfulSubmissionOutput",
-    ...submitted,
-  },
-  {
-    type: "SubmittedAwaitingConfirmationOutput",
-    ...submitted,
-    submittedHeaderHash: "22".repeat(28),
-    submittedUtxosRoot: "33".repeat(32),
-  },
-];
 
 /** Outputs that wait or do nothing: none proves a commit went through. */
 const WAITS: readonly WorkerOutput[] = [

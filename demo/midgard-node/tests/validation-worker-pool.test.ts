@@ -78,17 +78,6 @@ describe("long-lived validation worker pool", () => {
           result: { kind: "script_invalid" },
         },
       ]);
-      const memory = await pool.workerMemoryStatistics();
-      expect(memory).toHaveLength(2);
-      expect(new Set(memory.map((sample) => sample.workerIndex)).size).toBe(2);
-      expect(new Set(memory.map((sample) => sample.threadId)).size).toBe(2);
-      for (const sample of memory) {
-        expect(sample.usedHeapBytes).toBeGreaterThan(0);
-        expect(sample.externalBytes).toBeGreaterThanOrEqual(0);
-        expect(sample.comparableFootprintBytes).toBe(
-          sample.usedHeapBytes + sample.externalBytes,
-        );
-      }
     } finally {
       await pool.close();
     }

@@ -2,12 +2,12 @@
 import type { UTxO } from "@lucid-evolution/lucid";
 
 import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import {
   NETWORK_ID_CATEGORY_LABEL,
   type NetworkIdContracts,
-  type NetworkIdStepContract,
 } from "./contracts.js";
 
 /**
@@ -24,8 +24,8 @@ export type NetworkIdPhysicalStep =
 
 export const networkIdPhysicalSteps = (
   contracts: Pick<NetworkIdContracts, "steps" | "forcedStep" | "forcedScan">,
-): readonly (readonly [NetworkIdPhysicalStep, NetworkIdStepContract])[] => {
-  const forced: (readonly [NetworkIdPhysicalStep, NetworkIdStepContract])[] =
+): readonly (readonly [NetworkIdPhysicalStep, LinearFaultStepContract])[] => {
+  const forced: (readonly [NetworkIdPhysicalStep, LinearFaultStepContract])[] =
     [];
   if (contracts.forcedStep !== undefined)
     forced.push(["forcedStep", contracts.forcedStep]);

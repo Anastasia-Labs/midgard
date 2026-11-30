@@ -146,7 +146,6 @@ const pollerFor = (
     localPeerId: "local-peer",
     attestationExchange,
     signerValidation: committee.committeeValidation,
-    availabilityCommitmentAuthority,
     store,
   });
 

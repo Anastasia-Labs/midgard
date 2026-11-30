@@ -56,6 +56,10 @@ import {
 import { Effect } from "effect";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   encodeRawPhasMembershipProofRedeemer,
   fetchUtxoByOutRef,
   getCompiledScript,
@@ -79,12 +83,11 @@ import {
   witnessWithdrawalValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { WithdrawnReferenceInputContracts } from "./contracts.js";
 import {
-  requireWithdrawnReferenceInputReferenceScript,
-  requireWithdrawnReferenceInputThreadUtxo,
-  withdrawnReferenceInputSubmitError,
-} from "./submit-common.js";
+  WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+  type WithdrawnReferenceInputContracts,
+} from "./contracts.js";
+import { withdrawnReferenceInputSubmitError } from "./submit-common.js";
 
 // The withdrawn-reference-input proof commits the bad transaction by the node's native
 // transaction root (the same inclusion path as double-spend and
@@ -155,7 +158,8 @@ export const buildWithdrawnReferenceInputStep01 = async ({
   const steps = contracts.steps;
   const [{ threadUtxo, threadToken }, hubOracleUtxo, stateQueueBlockUtxo] =
     await Promise.all([
-      requireWithdrawnReferenceInputThreadUtxo({
+      requireLinearFaultThreadUtxo({
+        family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
         lucid,
         contracts,
         categoryId,
@@ -306,7 +310,8 @@ export const buildWithdrawnReferenceInputStep01 = async ({
     [threadToken.unit]: 1n,
   };
 
-  const stepReference = requireWithdrawnReferenceInputReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: steps[0].spendingScriptHash,
     stepIndex: 0,

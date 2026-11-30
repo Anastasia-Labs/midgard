@@ -9,7 +9,6 @@ import {
   DaPayloadCounts,
   daPayloadEncodedSize,
   daPayloadEncodedSizeFromEntryAggregates,
-  daPayloadEntriesEncodedSizeFromAggregate,
   type DaPayloadEntry,
   daPayloadEntryEncodedSizeOfByteLengths,
   type DaPayloadEntryField,
@@ -213,15 +212,6 @@ describe("DaPayloadV1 canonical codec", () => {
       expect(daPayloadEncodedSize(value)).toBe(encoded.length);
       expect(decodeDaPayload(encoded)).toEqual(value);
     }
-  });
-
-  it("rejects entry aggregate drift", () => {
-    expect(() =>
-      daPayloadEntriesEncodedSizeFromAggregate({
-        entryCount: 0,
-        encodedTupleBytes: 1,
-      }),
-    ).toThrow("must have zero tuple bytes");
   });
 
   it("refuses a payload that carries a UTxO section", () => {

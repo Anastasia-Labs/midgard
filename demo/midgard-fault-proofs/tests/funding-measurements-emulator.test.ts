@@ -8,10 +8,6 @@ import { describe, expect, it } from "vitest";
 
 import { measureComputationThreadInitFunding } from "../src/workflow/funding-measurements.computation-thread-init.js";
 import {
-  assertCompleteWorkflowFundingMeasurements,
-  workflowFundingMeasurementCoverage,
-} from "../src/workflow/funding-measurements.coverage.js";
-import {
   createWorkflowFundingMeasurementContext,
   readWorkflowFundingMeasurementContext,
 } from "../src/workflow/funding-measurements.identity.js";
@@ -124,27 +120,6 @@ describe("genuine workflow funding measurement producer", () => {
     expect(measured.artifact.evidence.evaluatorSlotConfig).toEqual(
       proverLucid.config().slotConfig,
     );
-    const report = workflowFundingMeasurementCoverage({
-      context,
-      measurements: [measured],
-    });
-    expect(report.complete).toBe(false);
-    expect(
-      report.categories.find(({ category }) => category === "doubleSpend")!
-        .missing,
-    ).toContain("maximum-reachable-shapes");
-    expect(() =>
-      assertCompleteWorkflowFundingMeasurements({
-        context,
-        measurements: [measured],
-      }),
-    ).toThrow("Incomplete genuine workflow funding coverage");
-    expect(() =>
-      workflowFundingMeasurementCoverage({
-        context,
-        measurements: [measured, measured],
-      }),
-    ).toThrow("duplicate or foreign");
     const protocolParameters = emulator.getProtocolParameters.bind(emulator);
     emulator.getProtocolParameters = async () => ({
       ...(await protocolParameters()),

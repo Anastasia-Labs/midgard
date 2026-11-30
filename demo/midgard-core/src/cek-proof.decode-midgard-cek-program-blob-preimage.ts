@@ -13,7 +13,6 @@ import {
   readCborBytes,
   readCborUnsigned,
 } from "./codec/cbor.js";
-import { type Hash32 } from "./codec/hash.js";
 
 export const decodeMidgardCekProgramBlobPreimage = (
   kind: "blobChunk" | "blobBranch",
@@ -60,23 +59,4 @@ export const decodeMidgardCekProgramBlobPreimage = (
     right: right.value,
     byteLength: byteLength.value,
   };
-};
-
-export const isProgramMaterialRoot = (
-  actual: Uint8Array,
-  expected: Uint8Array,
-): boolean => Buffer.from(actual).equals(expected);
-
-export const uniqueProgramMaterialRoots = (
-  roots: readonly Hash32[],
-): readonly Hash32[] => {
-  const seen = new Set<string>();
-  const unique: Hash32[] = [];
-  for (const root of roots) {
-    const key = Buffer.from(root).toString("hex");
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(root);
-  }
-  return Object.freeze(unique);
 };

@@ -9,7 +9,6 @@ import {
   TransitionStepSchema,
 } from "../ledger-state.js";
 import { rootMembershipProofSchema } from "../transition-trace.js";
-import { type ChallengedHeaderHash } from "./fabricated-deposit.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
   faultProofStepDatumSchema,
@@ -27,28 +26,6 @@ export const MINT_AUTHORIZATION_DIRECTION_SCRIPT_ABSENT = 0n;
 
 /** Direction B: the policy's native script evaluates unsatisfied. */
 export const MINT_AUTHORIZATION_DIRECTION_SCRIPT_UNSATISFIED = 1n;
-
-// ## Thread NFT asset name
-
-/**
- * A mint-authorization computation-thread token's asset name: the family's
- * category id (4 bytes, allocated at registration) followed by the
- * challenged header hash.
- */
-export const mintAuthorizationThreadTokenAssetName = (
-  categoryId: string,
-  challengedHeaderHash: ChallengedHeaderHash,
-): string => {
-  if (!/^[0-9a-f]{8}$/u.test(categoryId)) {
-    throw new Error(
-      "mint-authorization category id must be 4 bytes of lowercase hex",
-    );
-  }
-  if (!/^[0-9a-f]{56}$/u.test(challengedHeaderHash)) {
-    throw new Error("challenged header hash must be 28 bytes of lowercase hex");
-  }
-  return `${categoryId}${challengedHeaderHash}`;
-};
 
 // ## Thread states
 
@@ -130,28 +107,10 @@ export const MintAuthorizationStep05State =
 
 // ## Step 01 — bind the accepted committed transaction
 
-export const MintAuthorizationStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-
-export type MintAuthorizationStep01Datum = Data.Static<
-  typeof MintAuthorizationStep01DatumSchema
->;
-
-export const MintAuthorizationStep01Datum =
-  asDataType<MintAuthorizationStep01Datum>(MintAuthorizationStep01DatumSchema);
-
 /** Twin of `step_01.Args`. */
 export const MintAuthorizationStep01ArgsSchema = Data.Object({
   carriage: NativeTxInclusionCarriageSchema,
 });
-
-export type MintAuthorizationStep01Args = Data.Static<
-  typeof MintAuthorizationStep01ArgsSchema
->;
-
-export const MintAuthorizationStep01Args =
-  asDataType<MintAuthorizationStep01Args>(MintAuthorizationStep01ArgsSchema);
 
 export const MintAuthorizationStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(MintAuthorizationStep01ArgsSchema);
@@ -258,13 +217,6 @@ export const MintAuthorizationStep02ArgsSchema = Data.Object({
   direction: Data.Integer(),
   mint_opening: FieldOpeningSchema,
 });
-
-export type MintAuthorizationStep02Args = Data.Static<
-  typeof MintAuthorizationStep02ArgsSchema
->;
-
-export const MintAuthorizationStep02Args =
-  asDataType<MintAuthorizationStep02Args>(MintAuthorizationStep02ArgsSchema);
 
 export const MintAuthorizationStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(MintAuthorizationStep02ArgsSchema);

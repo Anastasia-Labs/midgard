@@ -1,6 +1,5 @@
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import {
   type Assets,
   CML,
@@ -15,7 +14,6 @@ import {
 import { Effect } from "effect";
 import { expect } from "vitest";
 
-import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   findRedeemerDataCbor,
   type RedeemerPointer,
@@ -89,34 +87,6 @@ export const countedSingletonMembershipRoot = async (
   return { root, phasRoot };
 };
 
-export const deploymentRecords = new Map<string, unknown>();
-
-export const loadRealContracts: typeof loadRealMidgardContractsForTest = async (
-  ...args
-) => {
-  const contracts = await loadRealMidgardContractsForTest(...args);
-  const pair = SDKUsers.requireEventHistoryContracts(contracts);
-  const historyIdentity = (history: SDKUsers.EventHistoryContracts) => ({
-    recipe: history.recipe,
-    listPolicyId: history.list.policyId,
-    listAddress: history.list.spendingScriptAddress,
-    retirementHash: validatorToScriptHash(history.retirement.withdrawalScript),
-    retentionHash: history.retention.spendingScriptHash,
-  });
-  deploymentRecords.set(contracts.payout.policyId, {
-    provenance:
-      "Real applied list/retirement/retention/payout scripts; seeded fixture hub, confirmed-state and settlement UTxOs. This is not real frontier establishment or live acceptance.",
-    hubPolicyId: contracts.hubOracle.policyId,
-    confirmedPolicyId: contracts.stateQueue.policyId,
-    settlementPolicyId: contracts.settlement.policyId,
-    payoutPolicyId: contracts.payout.policyId,
-    reserveHash: contracts.reserve.spendingScriptHash,
-    deposit: historyIdentity(pair.deposit),
-    withdrawal: historyIdentity(pair.withdrawal),
-  });
-  return contracts;
-};
-
 export const findUtxoWithUnit = (
   utxos: readonly UTxO[],
   unit: string,
@@ -185,16 +155,6 @@ export const findPureAdaUtxo = (
   return utxo;
 };
 
-export const signedMeasurements: {
-  txHash: string;
-  testName: string | undefined;
-  transactionCbor: string;
-  bytes: number;
-  memory: string;
-  steps: string;
-  fee: string;
-}[] = [];
-
 export const validityWindowSlots = (tx: TxSignBuilder): bigint => {
   const body = CML.Transaction.from_cbor_hex(tx.toCBOR()).body();
   return body.ttl()! - body.validity_interval_start()!;
@@ -216,17 +176,7 @@ export const submitWithWallet = async (tx: TxSignBuilder): Promise<string> => {
     }
     expect(memory).toBeLessThanOrEqual(PROTOCOL_PARAMETERS_DEFAULT.maxTxExMem);
     expect(steps).toBeLessThanOrEqual(PROTOCOL_PARAMETERS_DEFAULT.maxTxExSteps);
-    const txHash = await signed.submit();
-    signedMeasurements.push({
-      txHash,
-      testName: expect.getState().currentTestName,
-      transactionCbor: signed.toCBOR(),
-      bytes: signed.toCBOR().length / 2,
-      memory: memory.toString(),
-      steps: steps.toString(),
-      fee: transaction.body().fee().toString(),
-    });
-    return txHash;
+    return await signed.submit();
   } catch (cause) {
     const message =
       cause instanceof Error && cause.message.length > 0

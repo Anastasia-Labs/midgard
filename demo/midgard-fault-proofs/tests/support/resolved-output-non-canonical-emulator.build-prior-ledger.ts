@@ -1,3 +1,10 @@
+/**
+ * Emulator support for the `resolvedOutputNonCanonical` (`00000026`)
+ * lifecycle: retained prior-ledger fixtures, accepted and forced block
+ * commitment on the registered chain, the family submitters, and the raw
+ * continuations that hand a substituted redeemer or successor to the
+ * validator so every seam is refused on chain rather than by a builder.
+ */
 import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   buildMidgardBoundedItem,

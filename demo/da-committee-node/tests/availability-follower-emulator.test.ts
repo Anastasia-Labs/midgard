@@ -12,10 +12,10 @@ import { availabilityResponderOperations } from "../src/availability/factory.js"
 import { AvailabilityResponder } from "../src/availability/responder.js";
 import { ownWallets } from "../src/l1/follower/committee-follower-config.js";
 import {
+  emulatorCommitteeConfig,
   type EmulatorFollower,
   emulatorFollower,
   emulatorWallet,
-  noChainIndexCommitteeConfig,
   transactionId,
 } from "./helpers/emulator-follower.js";
 import { testL1Clock } from "./helpers/l1-clock.js";
@@ -45,7 +45,7 @@ const outRef = (utxo: UTxO) => `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 const fixture = async (action: "settle" | "prepare" = "settle") => {
   const wallet = await emulatorWallet();
-  const config = await noChainIndexCommitteeConfig(wallet.account.seedPhrase);
+  const config = await emulatorCommitteeConfig(wallet.account.seedPhrase);
   // The production store options track the committee's own wallet.
   expect((await ownWallets(config)).map((a) => a.toString("hex"))).toEqual([
     getAddressDetails(wallet.address).address.hex,

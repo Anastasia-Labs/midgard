@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import {
   CML,
@@ -8,7 +9,6 @@ import {
 import { Effect } from "effect";
 import { vi } from "vitest";
 
-import { outRefLabel } from "../src/tx-context.js";
 import {
   describeProviderOutRefStates,
   type EmulatorFixture,

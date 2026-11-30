@@ -39,7 +39,7 @@ use aiken/merkle_patricia_forestry as mpf
 use aiken/primitive/bytearray
 use cardano/address.{Address}
 use cardano/assets
-use cardano/transaction.{Input, Output, OutputReference}
+use cardano/transaction.{Input, OutputReference}
 use env
 use midgard/common/utils
 use midgard/fraud_proofs/native_tx/components as native_components

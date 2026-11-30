@@ -1,12 +1,9 @@
 import "./helpers/follower-emulator-installed.js";
 
-import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { inspect } from "node:util";
+import { join } from "node:path";
 
-import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SqlClient } from "@effect/sql";
 import type { TxSignBuilder, UTxO } from "@lucid-evolution/lucid";
 import { Effect, Ref } from "effect";
@@ -52,7 +49,6 @@ it("restarts the production native initializer after withdrawal empties an unmer
   const missingRoot = await mkdtemp(
     join(tmpdir(), "midgard-native-startup-missing-"),
   );
-  const diagnostic: Record<string, unknown> = { stage: "deposit" };
   const native = async () => {
     const value = await Effect.runPromise(Ref.get(globals.NATIVE_MPF_OWNER));
     if (value === undefined) throw new Error("Expected live native owner");
@@ -110,7 +106,7 @@ it("restarts the production native initializer after withdrawal empties an unmer
         referenceScripts: fixture.referenceScripts.deposit,
       }),
     );
-    diagnostic.depositHash = await submit(deposit);
+    await submit(deposit);
     const admitted = await Effect.runPromise(
       SDK.fetchDepositUTxOsProgram(
         fixture.operatorLucid,
@@ -123,17 +119,13 @@ it("restarts the production native initializer after withdrawal empties an unmer
     );
     vi.setSystemTime(fixture.emulator.now());
     await h.synchronize();
-    diagnostic.depositSettlement = await commitLandAndMerge(context);
+    await commitLandAndMerge(context);
     const l2 = await h.command(utxosProgram(address));
     expect(l2.utxoCount).toBe(1);
     expect(l2.totals.lovelace).toBe(12_000_000n);
     const target = l2.utxos[0]!;
     const nonemptyNative = await (await native()).diagnostics();
     expect(nonemptyNative.durableRoot).not.toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
-    diagnostic.nonemptyNative = nonemptyNative;
-    // The lifecycle's evidence reads the owner it started, which the first
-    // restart below closes.
-    diagnostic.ownerBeforeRestart = await h.evidence();
     // The L2 output the withdrawal spends.
     const withdrawn: UTxO = {
       txHash: target.txHash,
@@ -175,7 +167,7 @@ it("restarts the production native initializer after withdrawal empties an unmer
         },
       ),
     );
-    diagnostic.withdrawalHash = await submit(withdrawal);
+    await submit(withdrawal);
     const withdrawals = await Effect.runPromise(
       SDK.fetchWithdrawalUTxOsProgram(
         fixture.operatorLucid,
@@ -188,7 +180,6 @@ it("restarts the production native initializer after withdrawal empties an unmer
     );
     vi.setSystemTime(fixture.emulator.now());
     await h.synchronize();
-    diagnostic.stage = "withdrawal-native-promotion";
     const commit = await runCommitWorkerUntilSubmitted({
       fixture,
       lucidService,
@@ -203,7 +194,6 @@ it("restarts the production native initializer after withdrawal empties an unmer
       true,
     );
     await h.applyLanded(commit.submittedHeaderHash);
-    diagnostic.withdrawalCommit = { commit };
     expect((await (await native()).diagnostics()).durableRoot).toBe(
       SDK.EMPTY_MERKLE_TREE_ROOT,
     );
@@ -213,8 +203,7 @@ it("restarts the production native initializer after withdrawal empties an unmer
     expect(unmerged.tailCommitBase.roots.utxosRoot).toBe(
       SDK.EMPTY_MERKLE_TREE_ROOT,
     );
-    const restart = async (stage: string) => {
-      diagnostic.stage = stage;
+    const restart = async () => {
       const before = await ledger();
       const beforeQueue = await queue();
       await (await native()).close();
@@ -227,14 +216,8 @@ it("restarts the production native initializer after withdrawal empties an unmer
       );
       expect(await ledger()).toEqual(before);
       expect(await queue()).toEqual(beforeQueue);
-      diagnostic[stage] = {
-        before,
-        after: await ledger(),
-        queue: beforeQueue,
-        native: await restarted.diagnostics(),
-      };
     };
-    await restart("restart-unmerged-empty");
+    await restart();
     await attestQueuedStateQueueHeader({
       fixture,
       lucidService,
@@ -256,8 +239,7 @@ it("restarts the production native initializer after withdrawal empties an unmer
       production,
     });
     expect(merged.postMergeSnapshot.blockCount).toBe(0);
-    await restart("restart-merged-empty");
-    diagnostic.stage = "missing-initialized-store";
+    await restart();
     const beforeMissing = await ledger();
     const rejected = await h.command(
       Effect.either(
@@ -269,49 +251,12 @@ it("restarts the production native initializer after withdrawal empties an unmer
     );
     if (rejected._tag === "Right" && rejected.right !== undefined)
       replacements.push(rejected.right);
-    diagnostic.missingStoreResult =
-      rejected._tag === "Left"
-        ? inspect(rejected.left, { depth: 20 })
-        : "unexpected native owner created";
     expect(rejected._tag).toBe("Left");
     expect(await ledger()).toEqual(beforeMissing);
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
-    try {
-      const path = process.env.MIDGARD_NATIVE_STARTUP_EVIDENCE_PATH;
-      if (path !== undefined) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(
-          path,
-          JSON.stringify(
-            {
-              scope:
-                "Actual public deposit/withdrawal and native promotion to empty; production initializer restarts under same source owner and real unmerged/merged queue. Synthetic network transport ancestry.",
-              hubOraclePolicyId: deploymentManifestHubOraclePolicyId(
-                h.deployment.manifest,
-              ),
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              diagnostic,
-              receipts: h.receipts,
-              nativeBinarySha256:
-                production.nodeConfig.MPF_NATIVE_OWNER_BINARY_SHA256,
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
-    } finally {
-      for (const replacement of replacements) await replacement.close();
-      await h.close();
-      await rm(missingRoot, { recursive: true, force: true });
-      vi.useRealTimers();
-    }
+    for (const replacement of replacements) await replacement.close();
+    await h.close();
+    await rm(missingRoot, { recursive: true, force: true });
+    vi.useRealTimers();
   }
 });

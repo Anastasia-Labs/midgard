@@ -1,21 +1,3 @@
-import "node:fs/promises";
-import "node:path";
-import "@al-ft/midgard-fault-proofs";
-import "@al-ft/midgard-sdk/core";
-import "@al-ft/midgard-sdk/state-queue";
-import "@al-ft/midgard-sdk/users";
-import "@lucid-evolution/lucid";
-import "../funding/workflow-funding-profile-overlay.js";
-import "../indexers/authenticated-state-queue-observation.js";
-import "../runtime/config.js";
-import "../runtime/deployment-authority.js";
-import "../runtime/deployment-identity.js";
-import "../storage/retained-da-runtime.js";
-import "./fault-proof-application.production-dependencies.js";
-import "./fault-proof-application.bind-watcher-deployment-authority.js";
-import "./fault-proof-application.build-common-infrastructure.js";
-import "./fault-proof-application.create-application.js";
-import "./fault-proof-application.create-watcher-fault-proof-readiness-application.js";
 export { assertWatcherFaultProofApplication } from "./fault-proof-application.build-common-infrastructure.js";
 export {
   createWatcherFaultProofApplication,

@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -38,7 +39,7 @@ export const MISSING_SCRIPT_SOURCE_FAULT_PROOF_TITLES = {
 /** Each spending role bound once to its deployment member, in deployment step
  * order. Off-chain code reads named roles through `missingScriptSourceRoles`,
  * so a manifest-restored chain carries them. */
-const MISSING_SCRIPT_SOURCE_ROLE_MEMBERS = [
+export const MISSING_SCRIPT_SOURCE_ROLE_MEMBERS = [
   ["step01", "fraudProofMissingScriptSource"],
   ["bindEvent", "fraudProofMissingScriptSourceBindEvent"],
   ["bindPreState", "fraudProofMissingScriptSourceBindPreState"],
@@ -90,23 +91,6 @@ export type MissingScriptSourceRole =
 export const MISSING_SCRIPT_SOURCE_ROLE_ORDER: readonly MissingScriptSourceRole[] =
   Object.freeze(MISSING_SCRIPT_SOURCE_ROLE_MEMBERS.map(([role]) => role));
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `missingScriptSource` family. */
-export const checkMissingScriptSourceRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== MISSING_SCRIPT_SOURCE_ROLE_MEMBERS.length)
-    throw new Error(
-      `missing-script-source has ${MISSING_SCRIPT_SOURCE_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  MISSING_SCRIPT_SOURCE_ROLE_MEMBERS.forEach(([role, member], index) => {
-    if (steps[index] !== member)
-      throw new Error(
-        `missing-script-source role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-      );
-  });
-};
-
 export type MissingScriptSourceChain = FraudProofChain;
 
 export type MissingScriptSourceRoles = Readonly<
@@ -117,7 +101,9 @@ export type MissingScriptSourceRoles = Readonly<
 export const missingScriptSourceRoles = (
   chain: FraudProofChain,
 ): MissingScriptSourceRoles => {
-  checkMissingScriptSourceRoleOrder(
+  checkFamilyRoleOrder(
+    "missing-script-source",
+    MISSING_SCRIPT_SOURCE_ROLE_MEMBERS,
     deploymentFamilyStepNames("missingScriptSource"),
   );
   if (chain.steps.length !== MISSING_SCRIPT_SOURCE_ROLE_ORDER.length)

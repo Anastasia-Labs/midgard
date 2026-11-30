@@ -19,7 +19,6 @@ export type L1NodeTransportOptions = Readonly<{
   requestTimeoutMs?: number;
   /** Bound on waiting for a ready sidecar before a request is refused. */
   readyTimeoutMs?: number;
-  helloTimeoutMs?: number;
   /** First and last restart delay; the delay doubles between them. */
   restartDelayMs?: Readonly<{ initial: number; max: number }>;
   onDiagnostic?: (line: string) => void;

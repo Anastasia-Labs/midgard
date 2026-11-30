@@ -23,6 +23,7 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
@@ -41,7 +42,6 @@ import {
 import {
   convictAndCheck,
   expectTerminalRefusal,
-  removeConvictedBlock,
 } from "./support/missing-script-source-emulator.rows.js";
 
 /** A forced spend of an output locked by a Plutus script that nothing
@@ -98,10 +98,7 @@ describe("missing-script-source genuine-Init verticals", () => {
           run.unit,
         ),
       ).resolves.toHaveLength(0);
-    const removal = await removeConvictedBlock(harness, scenario);
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
+    await removeDirectWalkBlock(harness, scenario.setup, "missingScriptSource");
   }, 1_200_000);
 
   it("A-F: convicts an admitted forced spend whose locking script has no source and removes its block", async () => {
@@ -131,7 +128,7 @@ describe("missing-script-source genuine-Init verticals", () => {
     expect(
       run.prepared.final.context.observed?.authenticated.selection.coordinate,
     ).toStrictEqual({ kind: 0n, index: 0n });
-    await removeConvictedBlock(harness, scenario);
+    await removeDirectWalkBlock(harness, scenario.setup, "missingScriptSource");
   }, 1_200_000);
 
   it("R-F: convicts a forced rejection whose ScriptSourceMissing names a sourced observer", async () => {

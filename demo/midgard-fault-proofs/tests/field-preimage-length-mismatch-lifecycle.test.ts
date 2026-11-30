@@ -1,4 +1,3 @@
-import "./support/committed-field-shape-emulator.js";
 import "./support/emulator/emulator-context.js";
 import "./support/emulator/harness.js";
 import "./support/emulator/registered-chain.js";

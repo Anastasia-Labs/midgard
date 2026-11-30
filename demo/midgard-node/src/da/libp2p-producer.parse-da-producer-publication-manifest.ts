@@ -11,7 +11,6 @@ import {
 import { DaPayloadsDB } from "../database/index.js";
 import {
   type DaProducerPublicationManifest,
-  FORBIDDEN_LIBP2P_DA_CONFIG_KEYS,
   LIBP2P_PRIVATE_KEY_SOURCE_ENV,
   MANIFEST_PATH_ENV,
   normalizeHex32,
@@ -302,11 +301,7 @@ const rejectUrlShapedLibp2pDaConfig = (value: unknown, path: string): void => {
     return;
   }
   for (const [key, entry] of Object.entries(value)) {
-    const entryPath = `${path}.${key}`;
-    if (FORBIDDEN_LIBP2P_DA_CONFIG_KEYS.has(key)) {
-      throw new Error(`${entryPath} is not allowed in libp2p DA mode`);
-    }
-    rejectUrlShapedLibp2pDaConfig(entry, entryPath);
+    rejectUrlShapedLibp2pDaConfig(entry, `${path}.${key}`);
   }
 };
 

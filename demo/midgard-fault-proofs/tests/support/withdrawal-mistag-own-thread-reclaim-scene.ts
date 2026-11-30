@@ -24,6 +24,8 @@ import { WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY } from "../../src/workflow/
 import { createCursorFamilyWorkflowAdapter } from "../../src/workflow/cursor-family-adapter.js";
 import { WITHDRAWAL_MISTAG_CURSOR_SPEC } from "../../src/workflow/cursor-family-spec.js";
 import { createFraudProofFamilyRawL1ObservationPort } from "../../src/workflow/family-l1-observation.js";
+import { createAuthenticatedFieldCarriagePrerequisitePort } from "../../src/workflow/field-carriage-prerequisite.create-authenticated-field-carriage-prerequisite-port.js";
+import { withFieldCarriagePrerequisite } from "../../src/workflow/field-carriage-prerequisite.with-field-carriage-prerequisite.js";
 import {
   createFraudProofWorkflowRegistry,
   type FraudProofWorkflowRunResult,
@@ -31,10 +33,6 @@ import {
 import { runFraudProofWorkflow } from "../../src/workflow/orchestrator.run-da-hash-preimage-workflow-from-retained-da.js";
 import { createLinearCancelReclaimPort } from "../../src/workflow/own-thread-reclaim.linear-cancel-port.js";
 import { withOwnThreadReclaim } from "../../src/workflow/own-thread-reclaim.with-own-thread-reclaim.js";
-import {
-  createAuthenticatedRawDatumPreimagePrerequisitePort,
-  withRawDatumPreimagePrerequisite,
-} from "../../src/workflow/raw-datum-preimage-prerequisite.js";
 import {
   computeFraudProofReleaseEconomicsPolicyDigest,
   FRAUD_PROOF_RELEASE_ECONOMICS_POLICY_SCHEMA_VERSION,
@@ -47,12 +45,13 @@ import { recordCrossBlockRawEmulator } from "./cross-block-raw-emulator.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./emulator/emulator-context.js";
 import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.js";
 import { submitSecondHeaderTx, submitSetupTx } from "./emulator/setup-tx.js";
+import { economicsPolicy } from "./raw-l1-terminal-fixture.output.js";
 import {
   network,
   publishRemovalReferenceScripts,
 } from "./submit-init-emulator-shared.js";
+import { makeWithdrawalMistagEmulatorHarness } from "./withdrawal-mistag-emulator.build-withdrawal-mistag-evidence-material.js";
 import { publishWithdrawalMistagScripts } from "./withdrawal-mistag-emulator.drive-withdrawal-mistag-to-fraud.js";
-import { makeWithdrawalMistagEmulatorHarness } from "./withdrawal-mistag-emulator.js";
 import { withdrawalMistagRetainedFixture } from "./withdrawal-mistag-retained.js";
 import {
   HUB_ORACLE_POLICY_ID,
@@ -63,14 +62,6 @@ import { createTestWorkflowProcess } from "./workflow-process.js";
 
 const finalityPolicy = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
 export const FINAL_DEPTH = finalityPolicy.automaticRecoveryMaxDepth + 2;
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
-} as const;
 const ROLES = [
   "computation_thread_step_01",
   "computation_thread_step_02",
@@ -238,7 +229,7 @@ export const scene = async () => {
     const process = createTestWorkflowProcess();
     const adapter = (() => {
       const prerequisite = () =>
-        createAuthenticatedRawDatumPreimagePrerequisitePort({
+        createAuthenticatedFieldCarriagePrerequisitePort({
           category: "withdrawalMistag",
           lucid,
           network: "Custom",
@@ -246,8 +237,9 @@ export const scene = async () => {
           publications: l1.publications,
           requirementForAction: withdrawalMistagEvidenceRequirement,
         });
-      const base = withRawDatumPreimagePrerequisite({
+      const base = withFieldCarriagePrerequisite({
         category: "withdrawalMistag",
+        rawDatum: true,
         prerequisite: prerequisite(),
         base: createCursorFamilyWorkflowAdapter({
           spec: WITHDRAWAL_MISTAG_CURSOR_SPEC,

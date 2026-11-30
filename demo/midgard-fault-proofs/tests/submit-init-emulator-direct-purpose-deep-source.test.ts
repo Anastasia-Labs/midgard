@@ -18,9 +18,9 @@ import {
   deepSourceLedgerDepths,
   deepSourcePageSizes as pageSizes,
   deepSourcePeak as peak,
-  expectDeepSourceWithinBounds as expectWithinBounds,
 } from "./support/direct-purpose-deep-source.js";
 import {
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";

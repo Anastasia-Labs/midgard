@@ -139,7 +139,6 @@ export const makeForcedOrderSettlementScenario = async (
   options: {
     verdict?: SDK.OperatorVerdict;
     changeLeaf?: (leaf: SDK.ForcedInclusionTxV1) => SDK.ForcedInclusionTxV1;
-    foreignOrderKey?: boolean;
     twoOrders?: boolean;
     closeOuts?: readonly ForcedOrderCloseOut[];
     submitted?: ReturnType<typeof materializeMidgardForcedTxFromCanonical>;
@@ -216,14 +215,7 @@ export const makeForcedOrderSettlementScenario = async (
   const leaf = options.changeLeaf?.(original) ?? original;
   const keys = ids.map((id) =>
     Buffer.from(
-      aikenSerialisedPlutusDataCbor(
-        Data.to(
-          options.foreignOrderKey
-            ? { ...id, outputIndex: id.outputIndex + 1n }
-            : id,
-          SDK.OutputReference,
-        ),
-      ),
+      aikenSerialisedPlutusDataCbor(Data.to(id, SDK.OutputReference)),
       "hex",
     ),
   );

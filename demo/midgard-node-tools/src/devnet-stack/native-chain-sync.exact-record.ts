@@ -16,10 +16,6 @@ export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const MAX_BLOCK_CBOR_HEX = 8 * 1024 * 1024;
 
-export const MAX_INTERSECTIONS = 128;
-
-export const MAX_UINT64 = (1n << 64n) - 1n;
-
 export class NativeChainSyncStartupFailure extends Error {
   readonly code: string;
 
@@ -29,36 +25,6 @@ export class NativeChainSyncStartupFailure extends Error {
     this.code = code;
   }
 }
-
-/**
- * Native chain-sync startup failures (the devnet stack retries them with this
- * test explicitly) that say only that the node did not answer: the node
- * transport was not ready (its sidecar was starting or restarting, or the
- * node's socket did not accept or dropped the connection, during the
- * handshake or after it), an auxiliary node connection could not be opened,
- * or the read did not start in time. A node that is restarting or still
- * opening its database gives exactly these. A rejected intersection, an
- * invalid startup, a refused handshake (`node_handshake_failed`: another
- * network magic, no common version) and every identity mismatch are not
- * among them.
- */
-const NODE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
-  "sidecar_starting",
-  "sidecar_restarting",
-  "sidecar_unavailable",
-  "sidecar_exited",
-  "node_unreachable",
-  "node_connection_lost",
-  "node_unresponsive",
-  "node_unavailable",
-  "startup_timed_out",
-]);
-
-export const isWatcherNativeNodeUnavailable = (
-  error: unknown,
-): error is NativeChainSyncStartupFailure =>
-  error instanceof NativeChainSyncStartupFailure &&
-  NODE_UNAVAILABLE_CODES.has(error.code);
 
 export type WatcherNativeChainSyncPoint =
   | Readonly<{ kind: "origin" }>
@@ -101,28 +67,12 @@ export type WatcherNativeChainSyncAuthority = Readonly<{
   authorityDigest: string;
 }>;
 
-export type NativeBlockPoint = Readonly<{
-  blockHash: string;
-  blockNo: string;
-  slot: string;
-}>;
-
-export type NativeOperation =
-  | Readonly<{ kind: "stream" }>
-  | Readonly<{
-      kind: "exact_point";
-      predecessorBlockNo: string;
-      target: NativeBlockPoint;
-      timeoutMs: number;
-    }>;
-
 export type WatcherNativeChainSyncAuthorityDetails = Readonly<{
   network: WatcherConfig["targetNetwork"];
   authorityNodeId: string;
   genesisIdentitySha256: string;
   socketPath: string;
   startupDigest: string;
-  operation: NativeOperation;
   selectedIntersection: WatcherNativeChainSyncPoint;
   currentTip: NativeTip;
 }>;

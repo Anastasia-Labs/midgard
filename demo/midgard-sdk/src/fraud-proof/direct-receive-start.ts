@@ -13,12 +13,6 @@ export const DirectReceiveStartArgsSchema = Data.Object({
   output_index: Data.Integer(),
   outputs_opening: FieldOpeningSchema,
 });
-export type DirectReceiveStartArgs = Data.Static<
-  typeof DirectReceiveStartArgsSchema
->;
-export const DirectReceiveStartArgs = asDataType<DirectReceiveStartArgs>(
-  DirectReceiveStartArgsSchema,
-);
 export const DirectReceiveStartDatumSchema = faultProofStepDatumSchema(
   DirectSourceBoundIndexSchema,
 );

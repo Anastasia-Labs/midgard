@@ -56,9 +56,6 @@ export type Blueprint = {
 export const readBlueprint = (path: string): Blueprint =>
   JSON.parse(readFileSync(path, "utf8")) as Blueprint;
 
-export const cloneBlueprint = (blueprint: Blueprint): Blueprint =>
-  JSON.parse(JSON.stringify(blueprint)) as Blueprint;
-
 /** Delegate bare loading to the same strict zero-parameter boundary as production. */
 export const getCompiledScript = (
   blueprint: Blueprint,

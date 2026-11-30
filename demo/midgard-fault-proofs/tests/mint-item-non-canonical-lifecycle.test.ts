@@ -7,6 +7,10 @@ import { nextMintFieldCursor } from "../src/mint-item-non-canonical/field-scan.j
 import { buildMintItemNonCanonicalStep01Accepted } from "../src/mint-item-non-canonical/submit-step-01-accepted.js";
 import { buildMintItemNonCanonicalStep02 } from "../src/mint-item-non-canonical/submit-step-02.js";
 import { buildMintItemNonCanonicalStep04 } from "../src/mint-item-non-canonical/submit-step-04.js";
+import {
+  committedInclusions,
+  witnessSetCborOf,
+} from "./support/committed-inclusions.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
@@ -18,11 +22,9 @@ import {
   submitMintStep04Raw,
 } from "./support/mint-item-non-canonical-emulator.js";
 import {
-  committedInclusions,
   evidenceOf,
   journaledMintContinuation,
   registeredContracts,
-  witnessSetCborOf,
 } from "./support/mint-item-non-canonical-lifecycle.js";
 import { mintItemSharedRunnerIdentity } from "./support/mint-item-shared-runner-identity.js";
 import {

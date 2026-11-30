@@ -26,7 +26,7 @@ import { buildMintAuthorizationStep02 } from "../src/mint-authorization/submit-m
 import { buildMintAuthorizationStep03EvaluateUnsatisfied } from "../src/mint-authorization/submit-mint-authorization-step-03.submit-mint-authorization-step03-evaluate-unsatisfied.js";
 import { buildMintAuthorizationStep05 } from "../src/mint-authorization/submit-mint-authorization-step-05.js";
 import { buildResolvedInit } from "../src/submit-init.submit-resolved-init.js";
-import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage-prerequisite.js";
+import { createRawDatumPreimageRequirement } from "../src/workflow/raw-datum-preimage.js";
 import { network } from "./support/emulator/blueprints.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import {

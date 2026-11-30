@@ -26,27 +26,21 @@ import {
 
 export const runLocalScriptEvaluation = (
   node: CandidateNode,
-  stateValue: (outRefHex: string) => Buffer | undefined,
-  resolvedReferenceInputs: ResolvedReferenceInputs,
+  resolvedInputs: ResolvedReferenceInputs,
   witnessKeyHashes: ReadonlySet<string>,
   config: PhaseBConfig,
 ): Effect.Effect<LocalScriptValidationResult, Error> =>
   Effect.gen(function* () {
     const candidate = node.candidate;
     const { ledgerTx } = candidate;
-    const sources = collectScriptSources(
-      node,
-      stateValue,
-      resolvedReferenceInputs,
-    );
+    const sources = collectScriptSources(node, resolvedInputs);
     const inlineSources = sources.filter(
       (source) => source.origin === "inline",
     );
     const discovered = discoverLocalScriptExecutions(
       node,
-      stateValue,
       sources,
-      resolvedReferenceInputs.inputs,
+      resolvedInputs,
       witnessKeyHashes,
       config.l1SlotConfig,
     );

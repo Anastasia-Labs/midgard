@@ -12,17 +12,6 @@
 //   2  could not look (bad arguments, unreadable table, git diff or
 //      git ls-files failed, unknown base ref)
 
-import "./affected-channels.channel-triggers.mjs";
-import "node:child_process";
-import "node:fs";
-import "node:path";
-import "node:url";
-import "./affected-channels.parse-arguments.mjs";
-import "./affected-channels.channel-triggers.mjs";
-import "./affected-channels.verify-command.mjs";
-import "./affected-channels.verify-table.mjs";
-import "./affected-channels.main.mjs";
-
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 

@@ -432,24 +432,4 @@ describe("tier 3 is admissible at every field", () => {
       });
     }
   });
-
-  /**
-   * Door parity's other half, asserted rather than only commented: what
-   * actually stands between an adversary and a forged witness-set fault is
-   * the on-chain door's welded-hash equality, and admitting tier 3 here is
-   * only sound while that equality is there.
-   */
-  it("mirrors the on-chain welded-hash equality", () => {
-    const accessModule = readRepositoryFile(
-      "onchain/aiken/lib/midgard/native-tx-field-access-v1.ak",
-    );
-    expect(accessModule).toMatch(
-      /expect certificate\.field_hash == expected_hash/u,
-    );
-    // The builder carries no duplicate of the door's refusal.
-    const opening = readRepositoryFile(AIKEN_MODULE);
-    expect(opening).not.toMatch(
-      /Certified \{ \.\. \} -> field_index < first_witness_set_field_index/u,
-    );
-  });
 });

@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -30,7 +31,7 @@ export const EXECUTION_SOURCE_SCRIPT_DECODING_FAULT_PROOF_TITLES = {
  * order. Off-chain code reads named roles through
  * `executionSourceScriptDecodingRoles`, so a manifest-restored chain carries
  * them. */
-const EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS = [
+export const EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS = [
   ["step01", "fraudProofExecutionSourceScriptDecoding"],
   ["bindEvent", "fraudProofExecutionSourceScriptDecodingBindEvent"],
   ["terminal", "fraudProofExecutionSourceScriptDecodingTerminal"],
@@ -44,25 +45,6 @@ export const EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER: readonly ExecutionSour
     EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS.map(([role]) => role),
   );
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `executionSourceScriptDecoding` family. */
-export const checkExecutionSourceScriptDecodingRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS.length)
-    throw new Error(
-      `execution-source-script-decoding has ${EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS.forEach(
-    ([role, member], index) => {
-      if (steps[index] !== member)
-        throw new Error(
-          `execution-source-script-decoding role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-        );
-    },
-  );
-};
-
 export type ExecutionSourceScriptDecodingChain = FraudProofChain;
 
 export type ExecutionSourceScriptDecodingRoles = Readonly<
@@ -73,7 +55,9 @@ export type ExecutionSourceScriptDecodingRoles = Readonly<
 export const executionSourceScriptDecodingRoles = (
   chain: FraudProofChain,
 ): ExecutionSourceScriptDecodingRoles => {
-  checkExecutionSourceScriptDecodingRoleOrder(
+  checkFamilyRoleOrder(
+    "execution-source-script-decoding",
+    EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_MEMBERS,
     deploymentFamilyStepNames("executionSourceScriptDecoding"),
   );
   if (chain.steps.length !== EXECUTION_SOURCE_SCRIPT_DECODING_ROLE_ORDER.length)

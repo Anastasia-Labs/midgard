@@ -53,11 +53,6 @@ export const MIDGARD_CEK_MAX_BUILTIN_TAG = 100n;
 export const MIDGARD_CEK_MAX_CONSTR_FIELDS = 1_024n;
 
 /** The admitted program versions: 1.0.0 (no constr or case) and 1.1.0. */
-export const MIDGARD_CEK_PROGRAM_UPLC_VERSIONS = Object.freeze([
-  Object.freeze([1n, 0n, 0n] as const),
-  Object.freeze([1n, 1n, 0n] as const),
-]);
-
 export const isMidgardCekProgramUplcVersion = (
   major: bigint,
   minor: bigint,

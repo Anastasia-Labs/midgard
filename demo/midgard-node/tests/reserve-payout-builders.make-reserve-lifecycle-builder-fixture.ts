@@ -18,6 +18,7 @@ import { Effect } from "effect";
 
 import { __reservePayoutTest } from "../src/transactions/reserve-payout.js";
 import { bindNodeFollower } from "./helpers/follower-emulator.host.js";
+import { loadRealMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 import {
   makeSeededScriptAccount,
   registerZeroRewardScript,
@@ -28,7 +29,6 @@ import {
   findPureAdaUtxo,
   findReferenceScriptUtxo,
   findUtxoWithUnit,
-  loadRealContracts,
 } from "./reserve-payout-builders.submit-with-wallet.js";
 
 export const makeReserveLifecycleBuilderFixture = async ({
@@ -52,7 +52,7 @@ export const makeReserveLifecycleBuilderFixture = async ({
   const beneficiary = generateEmulatorAccount({
     lovelace: 2_000_000n,
   });
-  const contracts = await loadRealContracts({
+  const contracts = await loadRealMidgardContractsForTest({
     txHash: "00".repeat(32),
     outputIndex: 0,
   });

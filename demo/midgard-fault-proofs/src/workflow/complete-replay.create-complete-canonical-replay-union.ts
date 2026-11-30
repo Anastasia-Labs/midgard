@@ -1,5 +1,3 @@
-import "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-
 import { createHash } from "node:crypto";
 
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";

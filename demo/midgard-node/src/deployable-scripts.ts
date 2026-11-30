@@ -3,13 +3,10 @@ import { DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE } from "@al-ft/mi
 import type { ReferenceScriptAuthTokenTarget } from "@al-ft/midgard-sdk/state-queue";
 
 export {
-  MANIFEST_ORDER,
   manifestDeployableScripts,
-  PUBLICATION_ORDER,
   publishedDeployableScripts,
 } from "./deployable-scripts.publication-order.js";
 export {
-  type DeploymentScriptPurpose as DeployableScriptPurpose,
   REFERENCE_SCRIPT_COMMAND_NAMES,
   type ReferenceScriptCommandName,
 } from "@al-ft/midgard-core/deployment-manifest-identity";

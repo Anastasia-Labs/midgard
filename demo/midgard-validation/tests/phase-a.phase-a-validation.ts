@@ -91,7 +91,6 @@ describe("phase A validation", () => {
       minFeeA: 0n,
       minFeeB: 0n,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     };
     const single = validatePhaseASingle(queued, config);
     const batch = await Effect.runPromise(

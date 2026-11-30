@@ -13,10 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WatcherAuthenticatedStateQueueObservation } from "../../src/indexers/authenticated-state-queue-observation.js";
 import { openWatcherFollowerRuntime } from "../../src/l1-follower/follower-runtime.js";
-import {
-  readWatcherObservation,
-  type WatcherObservationAuthority,
-} from "../../src/l1-follower/observation.js";
+import { readWatcherObservation } from "../../src/l1-follower/observation.js";
 import { watcherProjection } from "../../src/l1-follower/projection.js";
 import { WATCHER_UNIT_HISTORY_TABLE } from "../../src/l1-follower/tables.js";
 import { L1_TX_INPUTS_UNRESOLVABLE } from "../../src/l1-follower/tx-inputs.js";
@@ -32,6 +29,7 @@ import {
   SIM_HUB_ORACLE_ONE_SHOT,
   SIM_WATCHER_DEPLOYMENT,
 } from "../support/l1-follower-state-queue-traffic.js";
+import { AUTHORITY } from "../support/l1-follower-store-reset.js";
 
 // The watcher's decisions follow the
 // follower through rollbacks. A rollback of at most k, even past the
@@ -50,28 +48,6 @@ const SOURCE_ID = "decision-driver-fork-sim";
 const ONE_SHOT: SimUtxo = {
   outRef: SIM_HUB_ORACLE_ONE_SHOT,
   output: { address: simUniverse().untrackedAddress, lovelace: 5_000_000n },
-};
-
-const AUTHORITY: WatcherObservationAuthority = {
-  authorityDigest: "a1".repeat(32),
-  protocolScriptHashes: {
-    hubOracleMint: D.hubOracleMint,
-    stateQueueSpend: D.stateQueueSpend,
-    stateQueueMint: D.stateQueueMint,
-    correctionLockSpend: D.correctionLockSpend,
-    fraudProofSpend: D.fraudProofSpend,
-    fraudProofMint: D.fraudProofMint,
-    referenceScriptAuthMint: "b1".repeat(28),
-    availabilityChallengeSpend: D.availabilityChallengeSpend,
-    availabilityChallengeMint: D.availabilityChallengeMint,
-    daBondPoolSpend: D.daBondPoolSpend,
-    daBondPoolMint: "b2".repeat(28),
-    daAttestationMint: D.daAttestationMint,
-    availabilityChallengeOpenWithdraw: "b3".repeat(28),
-    availabilityChallengeSettleWithdraw: "b4".repeat(28),
-    availabilityChallengeCloseWithdraw: "b5".repeat(28),
-    availabilityChallengeTimeoutWithdraw: "b6".repeat(28),
-  },
 };
 
 type Pause = Readonly<{

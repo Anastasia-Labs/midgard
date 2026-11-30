@@ -6,7 +6,6 @@ import {
   parseWatcherStrictJsonValue,
   WATCHER_CONFIG_BOUNDS,
   WATCHER_CONFIG_SCHEMA_VERSION,
-  watcherConfigDiagnostic,
 } from "../../src/runtime/config.js";
 import {
   PEER_A,
@@ -220,18 +219,6 @@ describe("strict watcher configuration", () => {
     },
   );
 
-  it("refuses the deleted rollback policy keys under finality", () => {
-    const input = validConfig();
-    Object.assign(input.l1.finality, {
-      rollback: {
-        beforeFinality: "rewind",
-        afterFinality: "quarantine",
-        maxDepth: 15,
-      },
-    });
-    rejected(() => parseWatcherConfig(input), "unknown_field", "$.l1.finality");
-  });
-
   it("requires deadlines to cover their corresponding request timeout", () => {
     const da = validConfig();
     da.da.requestTimeoutMs = 10_001;
@@ -414,21 +401,16 @@ describe("strict watcher configuration", () => {
     );
   });
 
-  it("rejects a configurable action depth while preserving the release finality policy", () => {
-    const input = validConfig();
-    const finality = parseWatcherConfig(input).l1.finality;
-    Object.assign(input.l1.finality, { actionDepth: 1 });
-    rejected(() => parseWatcherConfig(input), "unknown_field", "$.l1.finality");
-    expect(finality.depth).toBe(input.l1.finality.depth);
-    expect(finality).not.toHaveProperty("actionDepth");
-  });
-
   it("rejects unknown fields at every trust boundary", () => {
     const cases: ReadonlyArray<
       readonly [string, (input: ReturnType<typeof validConfig>) => void]
     > = [
       ["root", (input) => Object.assign(input, { compatibility: true })],
       ["L1", (input) => Object.assign(input.l1, { fallback: true })],
+      [
+        "finality",
+        (input) => Object.assign(input.l1.finality, { actionDepth: 1 }),
+      ],
       [
         "chain sync",
         (input) =>
@@ -527,7 +509,7 @@ describe("strict watcher configuration", () => {
     rejected(() => parseWatcherConfigJson(text), "duplicate_field", "$");
   });
 
-  it("keeps secrets and rejected values out of all diagnostics", () => {
+  it("keeps secrets and rejected values out of the error", () => {
     const secret = "correct horse battery staple";
     const input = validConfig();
     Object.assign(input.proverWallet.keySource, { seed: secret });
@@ -535,19 +517,7 @@ describe("strict watcher configuration", () => {
       () => parseWatcherConfig(input),
       "inline_secret_forbidden",
     );
-    const diagnostic = watcherConfigDiagnostic(error);
 
     expect(error.message).not.toContain(secret);
-    expect(JSON.stringify(diagnostic)).not.toContain(secret);
-    expect(diagnostic).toEqual({
-      code: "inline_secret_forbidden",
-      path: "$.proverWallet.keySource",
-      message:
-        "Watcher configuration rejected: inline_secret_forbidden at $.proverWallet.keySource",
-    });
-
-    const foreign = watcherConfigDiagnostic(new Error(secret));
-    expect(JSON.stringify(foreign)).not.toContain(secret);
-    expect(foreign.code).toBe("invalid_configuration");
   });
 });

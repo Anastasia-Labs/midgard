@@ -247,9 +247,6 @@ const parseConstructionIdentity = (
   });
 };
 
-export const encodeWatcherRuleBundle = (value: unknown): Buffer =>
-  Buffer.from(JSON.stringify(parseWatcherRuleBundle(value)), "utf8");
-
 export const computeWatcherRuleBundleCommitment = (value: unknown): string =>
   computeDeploymentManifestJsonDigest(parseWatcherRuleBundle(value));
 

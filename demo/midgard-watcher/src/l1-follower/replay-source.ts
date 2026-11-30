@@ -22,10 +22,9 @@ import {
   type WatcherStateQueueHeaderObservation,
 } from "../indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import type { WatcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.js";
-import {
-  readWatcherUserEventAuthority,
-  type WatcherUserEvent,
-  type WatcherUserEventKind,
+import type {
+  WatcherUserEvent,
+  WatcherUserEventKind,
 } from "../verification/user-event.js";
 import { parseHubOracleOneShot } from "./hub-oracle-one-shot.js";
 import type { WatcherObservationAuthority } from "./observation.js";
@@ -352,17 +351,15 @@ export const createWatcherFollowerReplaySource = (
         const events = new Map<string, WatcherUserEvent>();
         const due = await replayEventIds({ ...input, header, payload });
         for (const [kind, ids] of due)
-          for (const id of ids) {
-            const authority = await input.userEvents.eventAuthority({
-              kind,
-              eventId: id,
-              throughHeader: header,
-            });
+          for (const id of ids)
             events.set(
               `${kind}:${id}`,
-              (await readWatcherUserEventAuthority(authority)).event,
+              await input.userEvents.event({
+                kind,
+                eventId: id,
+                throughHeader: header,
+              }),
             );
-          }
         await fence.refresh();
         const activeFence = fence;
         return watcherReplayMaterial({

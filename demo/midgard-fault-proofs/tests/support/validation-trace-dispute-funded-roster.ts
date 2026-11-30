@@ -1,9 +1,8 @@
 /** The roster a funded validation-trace dispute's watcher governs: the
- * dispute's contracts by their manifest names, the reference scripts its
- * transactions read, and the fixture's signed deployment carrying the
- * scene's dispute contracts and one-step holders. */
+ * dispute's contracts by their manifest names and the fixture's signed
+ * deployment carrying the scene's dispute contracts and one-step holders. */
 import { DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE } from "@al-ft/midgard-core/deployment-manifest-identity";
-import type { Script, UTxO } from "@lucid-evolution/lucid";
+import type { Script } from "@lucid-evolution/lucid";
 import {
   makeWatcherAuthorityContracts,
   type WatcherAuthorityContractSet,
@@ -16,55 +15,6 @@ import type { ValidationTraceDisputeDeployment } from "../../src/validation-trac
 import { SCRIPT_DECODE_SPEND_ROLE } from "../../src/workflow/script-decode-prerequisite.deployment.js";
 import { oneStepScripts } from "./validation-trace-dispute-one-step.js";
 import type { Scene } from "./validation-trace-dispute-open-scene.js";
-
-/** The published reference scripts a transaction of the dispute on
- * `deployment` may read, a script-decode record's among them. */
-export const referenceUtxos = (
-  scene: Scene,
-  deployment: ValidationTraceDisputeDeployment,
-): readonly UTxO[] => {
-  const { h } = scene;
-  const { oneStep } = deployment.references;
-  const { scriptDecode } = deployment;
-  const byOutRef = new Map<string, UTxO>();
-  for (const utxo of [
-    ...Object.values(h.faultProofReferenceScripts).map(({ utxo }) => utxo),
-    ...Object.values(
-      h.witnessReferenceScripts as Readonly<Record<string, UTxO | undefined>>,
-    ).filter((utxo): utxo is UTxO => utxo !== undefined),
-    ...Object.values(scene.references),
-    ...(oneStep === undefined
-      ? []
-      : [
-          oneStep.boundary,
-          oneStep.cekPrepare,
-          oneStep.cekCore,
-          ...Object.values(oneStep.arms),
-          ...Object.values(oneStep.cekBuiltins ?? {}),
-          oneStep.settle,
-          ...Object.values(oneStep.cekSelection ?? {}),
-          ...(oneStep.cekContext === undefined
-            ? []
-            : [
-                oneStep.cekContext.semantic,
-                oneStep.cekContext.control,
-                oneStep.cekContext.settle,
-                ...Object.values(oneStep.cekContext.stages),
-                ...Object.values(oneStep.cekContext.items),
-                ...Object.values(oneStep.cekContext.followers),
-              ]),
-          ...Object.values(oneStep.canonicalDecode ?? {}),
-        ]),
-    ...(scriptDecode === undefined
-      ? []
-      : [
-          scriptDecode.reference,
-          ...Object.values(scriptDecode.stakerReferences),
-        ]),
-  ])
-    byOutRef.set(`${utxo.txHash}#${utxo.outputIndex.toString()}`, utxo);
-  return [...byOutRef.values()];
-};
 
 /** The scene's one-step holders' scripts by the names a manifest gives
  * them. */

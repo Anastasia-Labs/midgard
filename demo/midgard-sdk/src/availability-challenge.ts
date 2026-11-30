@@ -1,21 +1,3 @@
-import "@al-ft/midgard-core";
-import "@al-ft/midgard-core/deployment-profile";
-import "@al-ft/midgard-core/lucid-data";
-import "@lucid-evolution/lucid";
-import "@noble/hashes/blake2.js";
-import "./common.js";
-import "./fraud-proof/validation-auxiliary-witness.js";
-import "./ledger-state.js";
-import "./availability-challenge.da-availability-tranche-datum-schema.js";
-import "./availability-challenge.da-availability-mint-redeemer-schema.js";
-import "./availability-challenge.assert-canonical-da-availability-parameters.js";
-import "./availability-challenge.build-da-availability-commitment.js";
-import "./availability-challenge.assert-canonical-da-availability-commitment.js";
-import "./availability-challenge.build-da-availability-challenge-datum-plan.js";
-import "./availability-challenge.plan-da-availability-settlement.js";
-import "./availability-challenge.assert-canonical-da-availability-publication-datum.js";
-import "./availability-challenge.plan-da-availability-publications.js";
-import "./availability-challenge.reconstruct-da-availability-payload.js";
 export {
   assertCanonicalDaAvailabilityChallengeRecord,
   assertCanonicalDaAvailabilityCommitment,

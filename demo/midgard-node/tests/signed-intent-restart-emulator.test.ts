@@ -1,7 +1,3 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { inspect } from "node:util";
-
 import { coreToTxOutput } from "@lucid-evolution/lucid";
 import { Effect, Option, Ref } from "effect";
 import { expect, it, vi } from "vitest";
@@ -48,7 +44,6 @@ it("recreates production services after accepted response loss, preserves the in
   const lucid = fixture.operatorLucid;
   const wallet = fixture.depositorLucid;
   const address = await wallet.wallet().address();
-  const diagnostic: Record<string, unknown> = { stage: "deposit-admission" };
   const observingSubmit = fixture.emulator.submitTx;
   const responseLoss =
     "fixture response lost after emulator accepted signed commitment";
@@ -107,8 +102,6 @@ it("recreates production services after accepted response loss, preserves the in
       fixture.contracts,
     );
     let receiptsBefore = h.receipts.length;
-    diagnostic.deposit = { depositHash, deposit, latestBefore };
-    diagnostic.stage = "accepted-response-loss";
 
     fixture.emulator.submitTx = async (signedCbor) => {
       const transaction = CML.Transaction.from_cbor_hex(signedCbor);
@@ -157,22 +150,12 @@ it("recreates production services after accepted response loss, preserves the in
       expect(
         Data.from(row[Pending.Columns.HEADER_CBOR].toString("hex"), SDK.Header),
       ).toEqual(header);
-      diagnostic.beforeProvider = {
-        row,
-        txHash,
-        signedCbor,
-        header,
-        observedSlot: fixture.emulator.slot,
-      };
       const returnedHash = await observingSubmit.call(
         fixture.emulator,
         signedCbor,
       );
       expect(returnedHash).toBe(txHash);
       accepted = { txHash, signedCbor, header, headerHash };
-      diagnostic.accepted = accepted;
-      diagnostic.providerStatusAfterAcceptance =
-        await lucid.transactionStatus(txHash);
       throw new Error(responseLoss);
     };
 
@@ -186,7 +169,6 @@ it("recreates production services after accepted response loss, preserves the in
     // provider, over the wallet view the node signs with.
     const node = await openNodeServices(initial);
     let output: Awaited<ReturnType<typeof runCommitWorker>>;
-    const dueWorkOutputs: unknown[] = [];
     try {
       for (let attempt = 1; ; attempt += 1) {
         // Scheduler refreshes are L1 receipts of their own; the worker run
@@ -203,7 +185,6 @@ it("recreates production services after accepted response loss, preserves the in
         if (output.type !== "RegisteredDueWorkOutput") break;
         expect(providerCalls).toBe(0);
         expect(attempt).toBeLessThan(4);
-        dueWorkOutputs.push(output);
         await advanceEmulatorToDueWork(fixture, output.dueWork);
         await alignCommitSchedulerBeforeTestWorker({
           fixture,
@@ -217,8 +198,6 @@ it("recreates production services after accepted response loss, preserves the in
       fixture.emulator.submitTx = observingSubmit;
       await node.close();
     }
-    diagnostic.dueWorkOutputs = dueWorkOutputs;
-    diagnostic.workerOutput = output;
     expect(providerCalls).toBe(1);
     expect(accepted).toBeDefined();
     if (accepted === undefined)
@@ -238,15 +217,12 @@ it("recreates production services after accepted response loss, preserves the in
     expect((await lucid.transactionStatus(accepted.txHash)).status).toBe(
       "pending",
     );
-    diagnostic.afterResponseLoss = pending;
 
-    diagnostic.stage = "service-restart-before-landing-processed";
     const beforeRestart = await h.evidence();
     expect(beforeRestart.native?.durableRoot).toBe(SDK.EMPTY_MERKLE_TREE_ROOT);
     expect(beforeRestart.native?.durableRoot).not.toBe(
       accepted.header.utxosRoot,
     );
-    diagnostic.beforeRestart = beforeRestart;
     // L1 confirms independently; the node has not followed it yet.
     expect(await lucid.awaitTx(accepted.txHash)).toBe(true);
     const beforeDisposal = await readSignedCommitJournal(accepted.txHash);
@@ -294,12 +270,6 @@ it("recreates production services after accepted response loss, preserves the in
         Ref.get(globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH),
       ),
     ).toBe("");
-    diagnostic.afterRestart = {
-      journal: restartedApplied,
-      evidence: restartedEvidence,
-      oldProducer,
-    };
-    diagnostic.stage = "landed";
     const confirmedReceipts = h.receipts.filter(
       ({ transaction }) => transaction.txHash === accepted!.txHash,
     );
@@ -329,57 +299,18 @@ it("recreates production services after accepted response loss, preserves the in
     const l2 = await h.command(utxosProgram(address));
     expect(l2.utxoCount).toBe(1);
     expect(l2.totals.lovelace).toBe(12_000_000n);
-    diagnostic.landed = {
-      journal: await readSignedCommitJournal(accepted.txHash),
-      native: await native!.diagnostics(),
-      l2,
-    };
 
     const finalRow = await readSignedCommitJournal(accepted.txHash);
     expectSignedCommit(finalRow, accepted.txHash, accepted.signedCbor);
     expect(finalRow.status).toBe(Pending.OwnBlockStatus.Applied);
     expect(providerCalls).toBe(1);
     expect(h.observer.pendingCount()).toBe(0);
-    diagnostic.final = { journal: finalRow };
-    diagnostic.stage = "complete";
-  } catch (error) {
-    diagnostic.failure = inspect(error, { depth: 20, colors: false });
-    throw error;
   } finally {
     fixture.emulator.submitTx = observingSubmit;
     try {
-      const path = process.env.MIDGARD_SIGNED_INTENT_RESTART_EVIDENCE_PATH;
-      if (path !== undefined) {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(
-          path,
-          JSON.stringify(
-            {
-              scope:
-                "Actual emulator acceptance followed by one lost provider response, disposal and recreation of the follower-change driver/Globals/cache/runtime/native child using unchanged SQL/Level/deployment state, whose first synchronization applies the landed header. Synthetic transport ancestry; no OS-process kill, queue continuation, or production failure-to-lease classification coverage.",
-              blueprintSha256: h.deployment.manifest.artifacts.blueprintHash,
-              deploymentInfoSha256: h.deploymentInfoSha256,
-              protocolParameters:
-                h.deployment.manifest.cardanoProtocolParameters,
-              diagnostic,
-              providerCalls,
-              receipts: h.receipts,
-              production: await h.evidence().catch((cause: unknown) => ({
-                unavailableAfterFailedRestart: inspect(cause, { depth: 20 }),
-              })),
-            },
-            (_key, value) =>
-              typeof value === "bigint" ? value.toString() : value,
-            2,
-          ) + "\n",
-        );
-      }
+      await h.close();
     } finally {
-      try {
-        await h.close();
-      } finally {
-        vi.useRealTimers();
-      }
+      vi.useRealTimers();
     }
   }
 });

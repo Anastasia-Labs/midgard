@@ -38,7 +38,6 @@ const runPhaseAOn = (start: bigint, end: bigint) => {
       minFeeA: 0n,
       minFeeB: 0n,
       concurrency: 1,
-      strictnessProfile: "phase-a-unit",
     }),
   );
 };

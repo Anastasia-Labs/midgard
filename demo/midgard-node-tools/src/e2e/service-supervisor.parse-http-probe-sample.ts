@@ -19,7 +19,6 @@ import type {
   OutputTerminationSpec,
 } from "./logged-child-process.js";
 import type { ChildProcessCleanupResult } from "./process-cleanup.js";
-import type { OwnedProcessGroupSpec } from "./process-ownership.js";
 import { type RedactedCommand } from "./runner.js";
 
 export const E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION =
@@ -75,7 +74,6 @@ export type HostProcessServiceSpec = {
   readonly timeoutMs?: number;
   readonly terminateOnOutput?: OutputTerminationSpec;
   readonly sleep?: (milliseconds: number) => Promise<void>;
-  readonly ownership?: OwnedProcessGroupSpec;
 };
 
 export type ServiceAttemptSummary = {

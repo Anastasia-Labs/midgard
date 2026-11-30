@@ -18,7 +18,10 @@ import {
   prepareReceivePurposeLanguageProof,
   RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK,
 } from "../src/receive-purpose-language/index.js";
-import { forgeEveryDirectPurposeRole } from "./support/direct-purpose-forged-successor.js";
+import {
+  DIRECT_PURPOSE_SOURCE_ROLES as SOURCE,
+  forgeEveryDirectPurposeRole,
+} from "./support/direct-purpose-forged-successor.js";
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
@@ -74,20 +77,6 @@ const forgeEveryRole = async (
   for (const role of refused) covered.add(role);
   return new Set(refused);
 };
-
-/** The binding and source prefix of a subject with inputs and witnesses. */
-const SOURCE = [
-  "bindEvent",
-  "bindPreState",
-  "sourceStart",
-  "sourceResolved",
-  "sourceAuthenticate",
-  "sourceMap",
-  "sourceInputFinish",
-  "sourceGrammar",
-  "sourceWitnesses",
-  "sourceFinish",
-] as const satisfies readonly DirectPurposeRole[];
 
 /** Step-01, the family's entry and the terminal. */
 const ENDS = [

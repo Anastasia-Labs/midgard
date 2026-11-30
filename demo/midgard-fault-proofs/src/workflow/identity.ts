@@ -219,6 +219,14 @@ export const normalizeWorkflowJson = (
 export const workflowJsonDigest = (value: WorkflowJsonValue): string =>
   createHash("sha256").update(stableJson(value)).digest("hex");
 
+// The orchestrator hands back the journal-normalized (key-sorted) action, so
+// equality must be structural, not byte order.
+export const sameJson = (left: unknown, right: unknown): boolean =>
+  left === undefined || right === undefined
+    ? left === right
+    : stableJson(normalizeWorkflowJson(left)) ===
+      stableJson(normalizeWorkflowJson(right));
+
 export const computeFraudProofWorkflowId = (
   identity: FraudProofWorkflowIdentity,
 ): string => {

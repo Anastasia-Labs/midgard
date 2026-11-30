@@ -34,6 +34,11 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -43,12 +48,12 @@ import {
   witnessMintingPolicyCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { WithdrawnReferenceInputContracts } from "./contracts.js";
+import {
+  WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+  type WithdrawnReferenceInputContracts,
+} from "./contracts.js";
 import { verifyWithdrawnReferenceInputMembership } from "./prepare-withdrawn-reference-input.js";
 import {
-  requireWithdrawnReferenceInputReferenceScript,
-  requireWithdrawnReferenceInputStepState,
-  requireWithdrawnReferenceInputThreadUtxo,
   withdrawnReferenceInputStepLabel,
   withdrawnReferenceInputSubmitError,
 } from "./submit-common.js";
@@ -102,21 +107,23 @@ export const buildWithdrawnReferenceInputStep03 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<WithdrawnReferenceInputStep03Build> => {
-  const { threadUtxo, threadToken } =
-    await requireWithdrawnReferenceInputThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 2,
-      threadOutRef,
-    });
-  const state: WithdrawnReferenceInputStep03State =
-    requireWithdrawnReferenceInputStepState({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 2,
+    threadOutRef,
+  });
+  const state: WithdrawnReferenceInputStep03State = requireLinearFaultStepState(
+    {
+      family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
       threadUtxo,
       signer,
       schema: WithdrawnReferenceInputStep03Datum,
       stepIndex: 2,
-    });
+    },
+  );
   if (withdrawalMembership.domain !== ROOT_DOMAINS.withdrawals) {
     throw withdrawnReferenceInputSubmitError(
       `withdrawal membership domain is ${withdrawalMembership.domain}, not ${ROOT_DOMAINS.withdrawals}.`,
@@ -260,7 +267,8 @@ export const buildWithdrawnReferenceInputStep03 = async ({
         [fraudProofUnit]: 1n,
       },
     );
-  const stepReference = requireWithdrawnReferenceInputReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_REFERENCE_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[2].spendingScriptHash,
     stepIndex: 2,

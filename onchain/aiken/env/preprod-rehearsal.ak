@@ -1,7 +1,6 @@
 use aiken/builtin
-use aiken/cbor
-use aiken/crypto.{ScriptHash, blake2b_256}
-use midgard/common/types.{Empty, H32, PosixTime}
+use aiken/crypto.{ScriptHash}
+use midgard/common/types.{Empty, PosixTime}
 
 pub const posix_time_none: PosixTime = -1
 
@@ -12,9 +11,6 @@ pub const max_tokens_allowed_in_deposits: Int = 10
 pub const empty: Empty = ""
 
 pub const empty_data: Data = empty |> builtin.b_data()
-
-pub const empty_list_hash: H32<List<Data>> =
-  builtin.list_data([]) |> cbor.serialise |> blake2b_256
 
 pub const empty_merkle_tree_root =
   #"0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8"

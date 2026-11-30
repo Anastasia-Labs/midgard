@@ -11,7 +11,6 @@ import {
   type EventHistoryPayloadBounds,
 } from "@al-ft/midgard-sdk/users";
 import {
-  CML,
   Data,
   Emulator,
   fromText,
@@ -44,7 +43,7 @@ export const setupHistoryPair = async ({
   },
 }: {
   readonly blueprint: FaultProofBlueprint;
-  readonly records: unknown[];
+  readonly records?: unknown[];
   readonly protectionDurationMs?: bigint;
   readonly bounds?: EventHistoryPayloadBounds;
 }) => {
@@ -79,13 +78,7 @@ export const setupHistoryPair = async ({
     );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
-    records.push({
-      label,
-      measurement,
-      fee: CML.Transaction.from_cbor_hex(cbor).body().fee(),
-      txHash,
-      transactionCbor: cbor,
-    });
+    records?.push({ label, measurement });
     return txHash;
   };
   const split = await submit(
@@ -129,11 +122,6 @@ export const setupHistoryPair = async ({
   const applied = recipes.map((recipe) =>
     applyEventHistoryValidators(blueprint, "Custom", recipe),
   );
-  records.push({
-    label: "parameters",
-    recipes,
-    policies: applied.map((a) => a.policyId),
-  });
   const addr = Effect.runSync(addressDataFromBech32(hubAddress));
   const hubDatum: HubOracleDatum = {
     registered_operators: hubPolicy,

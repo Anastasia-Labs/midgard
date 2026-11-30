@@ -218,7 +218,6 @@ const PHASE_A_CONFIG = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "phase1_midgard",
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 } as const;
 

@@ -29,6 +29,11 @@ import {
   faultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
@@ -41,12 +46,7 @@ import {
   WITHDRAWN_INPUT_CATEGORY_LABEL,
   type WithdrawnInputContracts,
 } from "./contracts.js";
-import {
-  requireWithdrawnInputReferenceScript,
-  requireWithdrawnInputStepState,
-  requireWithdrawnInputThreadUtxo,
-  withdrawnInputSubmitError,
-} from "./submit-common.js";
+import { withdrawnInputSubmitError } from "./submit-common.js";
 
 export type WithdrawnInputSpendInputsEvidence = {
   readonly inputs: readonly MidgardTxInput[];
@@ -94,22 +94,25 @@ export const buildWithdrawnInputStep02 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<WithdrawnInputStep02Build>> => {
-  const { threadUtxo, threadToken } = await requireWithdrawnInputThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state = requireWithdrawnInputStepState({
+  const state = requireLinearFaultStepState({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: WithdrawnInputStep02Datum,
     stepIndex: 1,
   });
-  const stepReference = requireWithdrawnInputReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: WITHDRAWN_INPUT_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
-    contracts,
+    expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,
   });
   const withdrawnInput = evidence.inputs[evidence.badInputIndex];

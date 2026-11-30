@@ -118,8 +118,6 @@ export type L1AccessAdapter = Readonly<{
 export type L1AccessPort = Readonly<{
   /** `l1SlotNow` for every client over this access (see `slotNow`). */
   slotNow: () => Effect.Effect<number, L1SlotUnknownError>;
-  /** Records a tip slot read outside `slotNow`. */
-  observeTip: (tipSlot: number) => void;
   /** A Lucid client over this access, on the adapter's slot mapping. */
   lucid: (
     network: LE.Network,
@@ -215,7 +213,6 @@ export const openL1Access = <A extends L1AccessAdapter>(
   const access: L1Access<A> = {
     ...adapter,
     slotNow,
-    observeTip,
     lucid: async (network, lucidOptions = {}) =>
       await LE.Lucid(adapter.provider, network, {
         ...lucidOptions,

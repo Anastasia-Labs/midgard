@@ -15,36 +15,16 @@ import { type WithdrawalInfo } from "../ledger-state.js";
 import { WithdrawalSourceMembershipProofSchema } from "../transition-trace.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   type MidgardTxInput,
   MidgardTxInputSchema,
-  NativeTxInclusionCarriage,
   NativeTxInclusionCarriageSchema,
 } from "./native.js";
 
 export const WITHDRAWN_INPUT_VIOLATION_ID = "withdrawn-input" as const;
 
-export type WithdrawnInputStepCancel = FaultProofStepCancel;
-export const WithdrawnInputStepCancel =
-  FaultProofStepCancel as unknown as WithdrawnInputStepCancel;
-
-// Step 01: authenticate one normal transaction under the challenged header.
-export const WithdrawnInputStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-export type WithdrawnInputStep01Datum = Data.Static<
-  typeof WithdrawnInputStep01DatumSchema
->;
-export const WithdrawnInputStep01Datum = asDataType<WithdrawnInputStep01Datum>(
-  WithdrawnInputStep01DatumSchema,
-);
-
 export const WithdrawnInputStep01ArgsSchema = NativeTxInclusionCarriageSchema;
-export type WithdrawnInputStep01Args = NativeTxInclusionCarriage;
-export const WithdrawnInputStep01Args =
-  NativeTxInclusionCarriage as unknown as WithdrawnInputStep01Args;
 
 export const WithdrawnInputStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(WithdrawnInputStep01ArgsSchema);
@@ -62,12 +42,6 @@ export const WithdrawnInputStep02StateSchema = Data.Object({
   blocks_withdrawals_root: H32Schema,
   blocks_withdrawal_count: Data.Integer(),
 });
-export type WithdrawnInputStep02State = Data.Static<
-  typeof WithdrawnInputStep02StateSchema
->;
-export const WithdrawnInputStep02State = asDataType<WithdrawnInputStep02State>(
-  WithdrawnInputStep02StateSchema,
-);
 
 export const WithdrawnInputStep02DatumSchema = faultProofStepDatumSchema(
   WithdrawnInputStep02StateSchema,
@@ -85,12 +59,6 @@ export const WithdrawnInputStep02ArgsSchema = Data.Object({
   spend_inputs_opening: FieldOpeningSchema,
   bad_input_index: Data.Integer(),
 });
-export type WithdrawnInputStep02Args = Data.Static<
-  typeof WithdrawnInputStep02ArgsSchema
->;
-export const WithdrawnInputStep02Args = asDataType<WithdrawnInputStep02Args>(
-  WithdrawnInputStep02ArgsSchema,
-);
 
 export const WithdrawnInputStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(WithdrawnInputStep02ArgsSchema);
@@ -131,12 +99,6 @@ export const WithdrawnInputStep03ArgsSchema = Data.Object({
   fraud_proof_mint_redeemer_index: Data.Integer(),
   withdrawal_membership: WithdrawalSourceMembershipProofSchema,
 });
-export type WithdrawnInputStep03Args = Data.Static<
-  typeof WithdrawnInputStep03ArgsSchema
->;
-export const WithdrawnInputStep03Args = asDataType<WithdrawnInputStep03Args>(
-  WithdrawnInputStep03ArgsSchema,
-);
 
 export const WithdrawnInputStep03SpendRedeemerSchema =
   faultProofStepRedeemerSchema(WithdrawnInputStep03ArgsSchema);

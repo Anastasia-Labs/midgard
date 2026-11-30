@@ -7,6 +7,7 @@ import {
   daGossipTopic,
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/da";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { createLibp2p } from "libp2p";
 import { describe, expect, it, vi } from "vitest";
@@ -67,7 +68,6 @@ import {
   openStores,
   PROMPT_RESPONSE_MS,
   REQUEST_TIMEOUT_MS,
-  reserveLoopbackPort,
   rootSummaryFromHeader,
   type RunningMember,
   runningNodes,
@@ -437,7 +437,7 @@ const startMembers = async ({
   const identities = await Promise.all(
     keySources.map((source) => loadDaLibp2pIdentity(source)),
   );
-  const ports = await Promise.all(stores.map(() => reserveLoopbackPort()));
+  const ports = await Promise.all(stores.map(() => freeLoopbackPort()));
   const multiaddrs = identities.map(
     (identity, index) =>
       `/ip4/127.0.0.1/tcp/${ports[index]!.toString()}/p2p/${identity.peerId}`,
@@ -450,15 +450,11 @@ const startMembers = async ({
     const config: Libp2pDaTransportConfig = {
       kind: "libp2p",
       deploymentFingerprint: committee.deploymentFingerprint,
-      noHttpDaTransport: true,
       threshold: 2,
       listenMultiaddrs: [`/ip4/127.0.0.1/tcp/${ports[index]!.toString()}`],
       announceMultiaddrs: [multiaddrs[index]!],
       bootstrapMultiaddrs: multiaddrs.filter((_, peer) => peer !== index),
       gossip: {
-        strictSign: true,
-        emitSelf: false,
-        allowedTopicsOnly: true,
         maxGossipMessageBytes: DA_TRANSPORT_LIMITS.maxGossipMessageBytes,
       },
       limits: {
@@ -631,7 +627,6 @@ const runCommitteeLifecycle = async ({
         signer,
         signerIndex,
         signerValidation,
-        availabilityCommitmentAuthority,
         store,
         attestationExchange: member.exchange,
         requestTimeoutMs: REQUEST_TIMEOUT_MS,

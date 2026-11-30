@@ -75,16 +75,8 @@ pub fn forced_bound(
 
 // ## Native scripts
 
-pub fn sig(key: ByteArray) -> ByteArray {
-  bytearray.concat(#"8200581c", key)
-}
-
 pub fn after(slot: Int) -> ByteArray {
   bytearray.concat(#"8204", cbor.serialise(slot))
-}
-
-pub fn before(slot: Int) -> ByteArray {
-  bytearray.concat(#"8205", cbor.serialise(slot))
 }
 
 fn children(items: List<ByteArray>) -> ByteArray {
@@ -97,10 +89,6 @@ fn children(items: List<ByteArray>) -> ByteArray {
 
 pub fn all(items: List<ByteArray>) -> ByteArray {
   bytearray.concat(#"8201", children(items))
-}
-
-pub fn any(items: List<ByteArray>) -> ByteArray {
-  bytearray.concat(#"8202", children(items))
 }
 
 /// The committed versioned-script item `[0, bytes(payload)]`.

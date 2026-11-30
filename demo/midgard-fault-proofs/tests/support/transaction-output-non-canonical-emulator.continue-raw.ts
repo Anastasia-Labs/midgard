@@ -5,28 +5,18 @@ import {
   type ForcedTransactionSourceMembershipProof,
   type Header,
   OutputReference,
-  requireInputIndex,
-  requireOwnSpendPurpose,
-  requireUniqueOutputIndex,
   type RootMembershipProof,
 } from "@al-ft/midgard-sdk/core";
 import {
   forcedVerdictSubject,
   type VerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import {
-  type BuildTxWithRedeemer,
-  Data,
-  type LucidEvolution,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { type LucidEvolution, type UTxO } from "@lucid-evolution/lucid";
 
 import {
-  requireLinearFaultReferenceScript,
   requireLinearFaultStepState,
   requireLinearFaultThreadUtxo,
 } from "../../src/linear-fault-family.js";
-import { buildLinearFaultContinue } from "../../src/linear-fault-submit.js";
 import type { ResolvedProverSigner } from "../../src/runtime.js";
 import type { TransactionOutputNonCanonicalContracts } from "../../src/transaction-output-non-canonical/contracts.js";
 import {
@@ -39,8 +29,7 @@ import {
   type TransactionOutputEvidence,
   transactionOutputScanControlData,
 } from "../../src/transaction-output-non-canonical/transaction-output-non-canonical.js";
-import { computationThreadOutputPredicate } from "../../src/tx-layout.js";
-import { buildAndSubmitTransaction } from "./submit-steps.js";
+import { continueRaw, datumOf } from "./emulator/raw-forced-step-01.js";
 
 export const FAMILY = "transaction-output-non-canonical";
 
@@ -126,89 +115,6 @@ export type Common = Readonly<{
   threadOutRef: string;
   referenceScriptUtxo: UTxO;
 }>;
-
-/**
- * A raw continuation: the exact datum, redeemer and successor the test asks
- * for reach the validator, so every substitution is refused on chain rather
- * than by an off-chain builder guard.
- */
-export const continueRaw = async ({
-  common,
-  stepIndex,
-  nextAddress,
-  nextDatum,
-  redeemerSchema,
-  args,
-  carriageUtxos = [],
-  extraReferenceInputs = [],
-}: {
-  readonly common: Common;
-  readonly stepIndex: number;
-  readonly nextAddress: string;
-  readonly nextDatum: string;
-  readonly redeemerSchema: unknown;
-  readonly args: (
-    inputIndex: bigint,
-    outputIndex: bigint,
-  ) => Record<string, unknown>;
-  readonly carriageUtxos?: readonly UTxO[];
-  readonly extraReferenceInputs?: readonly UTxO[];
-}) => {
-  const { lucid, contracts, categoryId, signer, threadOutRef } = common;
-  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
-    lucid,
-    contracts,
-    categoryId,
-    family: FAMILY,
-    stepIndex,
-    threadOutRef,
-  });
-  const role = `raw step ${(stepIndex + 1).toString().padStart(2, "0")}`;
-  const stepReference = requireLinearFaultReferenceScript({
-    utxo: common.referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[stepIndex]!.spendingScriptHash,
-    family: FAMILY,
-    stepIndex,
-  });
-  const outputMatches = computationThreadOutputPredicate({
-    address: nextAddress,
-    datum: nextDatum,
-    unit: threadToken.unit,
-  });
-  let outputIndex: bigint | undefined;
-  const redeemer = ((ctx) => {
-    requireOwnSpendPurpose(ctx, threadUtxo, role);
-    const inputIndex = requireInputIndex(ctx, threadUtxo, role);
-    outputIndex = requireUniqueOutputIndex(ctx.outputs, outputMatches, role);
-    return Data.to(
-      { Continue: [args(inputIndex, outputIndex)] } as never,
-      redeemerSchema as never,
-    );
-  }) satisfies BuildTxWithRedeemer;
-  const txHash = await buildAndSubmitTransaction(buildLinearFaultContinue, {
-    lucid,
-    signer,
-    threadUtxo,
-    threadUnit: threadToken.unit,
-    stepReference,
-    stepScript: contracts.steps[stepIndex]!.spendingScript,
-    stepRole: role,
-    nextAddress,
-    nextDatum,
-    redeemer,
-    carriageUtxos,
-    extraReferenceInputs,
-    awaitConfirmation: true,
-  });
-  if (outputIndex === undefined) throw new Error(`${role}: no layout`);
-  return { txHash, nextThreadOutRef: `${txHash}#${outputIndex.toString()}` };
-};
-
-export const datumOf = (common: Common, data: unknown, schema: unknown) =>
-  Data.to(
-    { fraud_prover: common.signer.paymentKeyHash, data } as never,
-    schema as never,
-  );
 
 export type OutputScanStateData = ReturnType<typeof scanStateOf>;
 
@@ -340,6 +246,7 @@ export const submitOutputStep01ForcedRaw = async ({
       : { direction: boundSubjectDirection, rejection_reason: null }),
   };
   return await continueRaw({
+    family: FAMILY,
     common,
     stepIndex: 0,
     nextAddress: common.contracts.steps[1].spendingScriptAddress,

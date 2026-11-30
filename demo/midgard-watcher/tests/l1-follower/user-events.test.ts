@@ -3,8 +3,8 @@
  * (`createWatcherFollowerUserEvents`): a deposit, a withdrawal and a forced
  * order read at a state-queue header's cutoff (the commit's block, through
  * the commit's transaction index), refused when admitted after it, and
- * fenced by the store's rewinds and resets as capabilities. The header is
- * the store's own observation of a synthetic Init/Commit pair.
+ * fenced by the store's rewinds, resets and close. The header is the
+ * store's own observation of a synthetic Init/Commit pair.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
@@ -13,11 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RELEASE_FINALITY_DEPTH } from "../../src/indexers/authenticated-state-queue-observation.parse-persisted-header.js";
 import { L1_PROOF_EVENT_PRUNED } from "../../src/l1-follower/proof-retention.js";
 import { WatcherUserEventUnavailable } from "../../src/l1-follower/user-events.js";
-import {
-  assertWatcherUserEventAuthorityCurrent,
-  readWatcherUserEventAuthority,
-  type WatcherUserEventAuthority,
-} from "../../src/verification/user-event.js";
+import type { WatcherUserEvent } from "../../src/verification/user-event.js";
 import {
   FIXTURE_LIST_INCLUSION_TIME,
   type FollowerUserEvents,
@@ -107,12 +103,12 @@ const commitChain = async () => {
 
 type Setup = Awaited<ReturnType<typeof commitChain>>;
 
-const authorityFor = (
+const eventFor = (
   setup: Setup,
   kind: "deposit" | "withdrawal" | "forced_order",
   event: UserEventId,
-): Promise<WatcherUserEventAuthority> =>
-  setup.follower.userEvents.eventAuthority({
+): Promise<WatcherUserEvent> =>
+  setup.follower.userEvents.event({
     kind,
     eventId: event.cborHex,
     throughHeader: setup.header,
@@ -138,50 +134,30 @@ describe("watcher user events from follower facts", () => {
       ["withdrawal", ID.withdrawal, 1, deployment.scripts.withdrawal.policyId],
       ["forced_order", ID.forced, 2, deployment.scripts.forcedOrder.policyId],
     ] as const;
+    const read = new Map<string, WatcherUserEvent>();
     for (const [kind, event, transactionIndex, policyId] of cases) {
-      const authority = await authorityFor(setup, kind, event);
-      const read = await readWatcherUserEventAuthority(authority);
-      expect(read).toMatchObject({
-        hubOraclePolicyId: deployment.deploymentIdentity.hubOraclePolicyId,
-        blueprintHash: deployment.deploymentIdentity.blueprintHash,
-        network: deployment.deploymentIdentity.network,
-        event: {
-          kind,
-          eventId: event.cborHex,
-          nonceOutRef: event.nonce,
-          policyId,
-          assetNameHex: event.key,
-          admission: {
-            blockHash: setup.commitBlock.point.blockHash,
-            slot: setup.commitBlock.point.slot,
-            blockNo: setup.commitBlock.point.blockNo,
-            transactionIndex: transactionIndex.toString(),
-            outputIndex: "0",
-          },
-        },
-        throughHeader: {
-          headerHash: setup.header.headerHash,
-          observedTransactionHash: setup.header.observedTransactionHash,
-          observedBlockHash: setup.commitBlock.point.blockHash,
-          observedSlot: setup.commitBlock.point.slot,
-          transactionIndex: "3",
+      const found = await eventFor(setup, kind, event);
+      read.set(kind, found);
+      expect(found).toMatchObject({
+        kind,
+        eventId: event.cborHex,
+        nonceOutRef: event.nonce,
+        policyId,
+        assetNameHex: event.key,
+        admission: {
+          blockHash: setup.commitBlock.point.blockHash,
+          slot: setup.commitBlock.point.slot,
+          blockNo: setup.commitBlock.point.blockNo,
+          transactionIndex: transactionIndex.toString(),
+          outputIndex: "0",
         },
       });
-      expect(() =>
-        assertWatcherUserEventAuthorityCurrent(authority),
-      ).not.toThrow();
     }
-    const deposit = await readWatcherUserEventAuthority(
-      await authorityFor(setup, "deposit", ID.deposit),
-    );
-    expect(deposit.event.inclusionTime).toBe(
-      FIXTURE_LIST_INCLUSION_TIME.toString(),
-    );
-    expect(deposit.event.originalAssetsCborHex).not.toBeNull();
-    const forced = await readWatcherUserEventAuthority(
-      await authorityFor(setup, "forced_order", ID.forced),
-    );
-    expect(forced.event).toMatchObject({
+    const deposit = read.get("deposit")!;
+    expect(deposit.inclusionTime).toBe(FIXTURE_LIST_INCLUSION_TIME.toString());
+    expect(deposit.originalAssetsCborHex).not.toBeNull();
+    const forced = read.get("forced_order")!;
+    expect(forced).toMatchObject({
       inclusionTime: FORCED_ORDER_INCLUSION_TIME.toString(),
       originalAssetsCborHex: null,
       eventCborHex: Data.to(
@@ -203,83 +179,29 @@ describe("watcher user events from follower facts", () => {
   it("refuses an event admitted after the cutoff, in the commit's block or later, or never", async () => {
     const setup = await commitChain();
     await unavailable(
-      authorityFor(setup, "deposit", ID.depositAfterCommit),
+      eventFor(setup, "deposit", ID.depositAfterCommit),
       /is not admitted by the cutoff/u,
     );
     await unavailable(
-      authorityFor(setup, "forced_order", ID.forcedAfterCommit),
+      eventFor(setup, "forced_order", ID.forcedAfterCommit),
       /is not admitted by the cutoff/u,
     );
     await unavailable(
-      authorityFor(setup, "deposit", ID.depositLaterBlock),
+      eventFor(setup, "deposit", ID.depositLaterBlock),
       /is not admitted by the cutoff/u,
     );
     await unavailable(
-      authorityFor(setup, "deposit", ID.neverAdmitted),
+      eventFor(setup, "deposit", ID.neverAdmitted),
       /is not admitted by the cutoff/u,
     );
     // The withdrawal list holds no deposit's id.
     await unavailable(
-      authorityFor(setup, "withdrawal", ID.deposit),
+      eventFor(setup, "withdrawal", ID.deposit),
       /is not admitted by the cutoff/u,
     );
   });
 
-  it("keeps a capability current across a rewind above its cutoff, and retires it once a rewind removes the cutoff block", async () => {
-    const setup = await commitChain();
-    const authorities = [
-      await authorityFor(setup, "deposit", ID.deposit),
-      await authorityFor(setup, "forced_order", ID.forced),
-    ];
-    await setup.follower.rewindTo(setup.commitBlock.point);
-    for (const authority of authorities) {
-      expect(() =>
-        assertWatcherUserEventAuthorityCurrent(authority),
-      ).not.toThrow();
-      await expect(readWatcherUserEventAuthority(authority)).resolves.toEqual(
-        expect.objectContaining({
-          throughHeader: expect.objectContaining({ transactionIndex: "3" }),
-        }),
-      );
-    }
-    await setup.follower.rewindTo(setup.initializationBlock.point);
-    for (const authority of authorities) {
-      expect(() => assertWatcherUserEventAuthorityCurrent(authority)).toThrow(
-        "user-event authority was retired by an L1 rewind",
-      );
-      await expect(readWatcherUserEventAuthority(authority)).rejects.toThrow(
-        "user-event authority was retired by an L1 rewind",
-      );
-    }
-    // A new read at the removed header finds no commit to cut off at.
-    await unavailable(
-      authorityFor(setup, "deposit", ID.deposit),
-      /commit transaction is not stored/u,
-    );
-  });
-
-  it("retires a capability when the store resets", async () => {
-    const setup = await commitChain();
-    const authority = await authorityFor(setup, "withdrawal", ID.withdrawal);
-    await setup.follower.reset();
-    expect(() => assertWatcherUserEventAuthorityCurrent(authority)).toThrow(
-      "user-event authority was retired by an L1 rewind",
-    );
-    await expect(readWatcherUserEventAuthority(authority)).rejects.toThrow(
-      "user-event authority was retired by an L1 rewind",
-    );
-  });
-
-  it("retires a capability once its user events close: no later rewind can be heard", async () => {
-    const setup = await commitChain();
-    const authority = await authorityFor(setup, "deposit", ID.deposit);
-    setup.follower.userEvents.close();
-    expect(() => assertWatcherUserEventAuthorityCurrent(authority)).toThrow();
-    await expect(readWatcherUserEventAuthority(authority)).rejects.toThrow();
-    await expect(authorityFor(setup, "deposit", ID.deposit)).rejects.toThrow();
-  });
-
-  it("fences a header cutoff with no event read: kept across a rewind above it, retired by a rewind removing it, a reset and close", async () => {
+  it("fences a header cutoff with no event read: kept across a rewind above it, retired by a rewind removing it, a reset and close; a fresh read then refuses", async () => {
     const setup = await commitChain();
     const rewound = await setup.follower.userEvents.headerFence(setup.header);
     await setup.follower.rewindTo(setup.commitBlock.point);
@@ -290,9 +212,13 @@ describe("watcher user events from follower facts", () => {
     await expect(rewound.refresh()).rejects.toThrow(
       "the header cutoff was retired by an L1 rewind",
     );
-    // A new fence at the removed header finds no commit to cut off at.
+    // A new fence or read at the removed header finds no commit to cut off at.
     await unavailable(
       setup.follower.userEvents.headerFence(setup.header),
+      /commit transaction is not stored/u,
+    );
+    await unavailable(
+      eventFor(setup, "deposit", ID.deposit),
       /commit transaction is not stored/u,
     );
 
@@ -315,22 +241,9 @@ describe("watcher user events from follower facts", () => {
     await expect(afterClose.refresh()).rejects.toThrow(
       "the header cutoff was retired by an L1 rewind",
     );
-  });
-
-  it("refuses copies of a capability", async () => {
-    const setup = await commitChain();
-    const authority = await authorityFor(setup, "deposit", ID.deposit);
-    const copy = { ...authority } as WatcherUserEventAuthority;
-    expect(() => assertWatcherUserEventAuthorityCurrent(copy)).toThrow(
-      "user-event authority is not admitted",
-    );
-    await expect(readWatcherUserEventAuthority(copy)).rejects.toThrow(
-      "user-event authority is not admitted",
-    );
-    await expect(readWatcherUserEventAuthority(authority)).resolves.toEqual(
-      expect.objectContaining({
-        event: expect.objectContaining({ eventId: ID.deposit.cborHex }),
-      }),
+    await unavailable(
+      eventFor(third, "deposit", ID.deposit),
+      /an L1 rewind removed the cutoff during the read/u,
     );
   });
 
@@ -364,7 +277,7 @@ describe("watcher user events from follower facts", () => {
     await follower.apply(chain.blocks.slice(-(K + 2)));
     await follower.pruneAll();
     await unavailable(
-      follower.userEvents.eventAuthority({
+      follower.userEvents.event({
         kind: "forced_order",
         eventId: ID.forced.cborHex,
         throughHeader: header,
@@ -381,7 +294,7 @@ describe("watcher user events from follower facts", () => {
       /is not the stored block at slot/u,
     );
     await unavailable(
-      setup.follower.userEvents.eventAuthority({
+      setup.follower.userEvents.event({
         kind: "deposit",
         eventId: ID.deposit.cborHex,
         throughHeader: moved,
@@ -427,7 +340,7 @@ const retiredDepositChain = async () => {
     headerHash: header.headerHash,
   };
   const deposit = () =>
-    follower.userEvents.eventAuthority({
+    follower.userEvents.event({
       kind: "deposit",
       eventId: ID.deposit.cborHex,
       throughHeader: header,
@@ -447,11 +360,9 @@ describe("watcher user events held past k for an open objective", () => {
     await expect(follower.proofRetention.pin(target)).resolves.toEqual({
       kind: "pinned",
     });
-    const first = await readWatcherUserEventAuthority(await deposit());
+    const first = await deposit();
     await pastK();
-    await expect(
-      readWatcherUserEventAuthority(await deposit()),
-    ).resolves.toEqual(first);
+    await expect(deposit()).resolves.toEqual(first);
     expect(follower.proofRetention.readiness()).toEqual([]);
     // Released, the row prunes as any retired event's does.
     await follower.proofRetention.release(target);

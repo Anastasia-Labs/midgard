@@ -1,5 +1,3 @@
-import "./validation-machine-data.validation-machine-carriage-tier-mismatch-error.js";
-
 import {
   advanceMidgardRedeemerItemProof,
   midgardRedeemerItemDescriptor,

@@ -1,26 +1,11 @@
-import {
-  FieldPreimageLengthStep01DatumSchema,
-  FieldPreimageLengthStep02DatumSchema,
-  FieldPreimageLengthStep03DatumSchema,
-} from "@al-ft/midgard-sdk/fraud-proof";
-import type { LucidEvolution, UTxO } from "@lucid-evolution/lucid";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { ResolvedProverSigner } from "../runtime.js";
-import {
-  assertManifestBoundWorkflowSigner,
-  type FraudProofWorkflowDeploymentBinding,
-} from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import {
-  bindFraudProofWorkflowDeployment,
-  requireManifestBoundReferenceScriptUtxo,
-} from "../workflow/deployment-manifest-binding.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
 import {
   FIELD_PREIMAGE_LENGTH_CONFIG,
-  FIELD_PREIMAGE_LENGTH_MANIFEST_CONTRACTS,
   type FieldPreimageLengthLucidBuilders,
   type FieldPreimageLengthReferenceScripts,
-  type LoadManifestBoundFieldPreimageLengthConfig,
   type ManifestBoundFieldPreimageLengthConfig,
   TX_ID,
 } from "./config.create-concrete-field-preimage-length-lucid-builders.js";
@@ -84,104 +69,6 @@ export const createFieldPreimageLengthLucidSubmission = ({
       return transaction;
     },
   });
-
-const bindReference = ({
-  binding,
-  contractName,
-  utxo,
-}: {
-  readonly binding: FraudProofWorkflowDeploymentBinding<"fieldPreimageLengthMismatch">;
-  readonly contractName: string;
-  readonly utxo: UTxO;
-}): UTxO =>
-  requireManifestBoundReferenceScriptUtxo({
-    binding,
-    contractName,
-    utxo,
-  });
-
-/**
- * Loads the category exclusively from a finalized manifest and rejects any
- * caller-selected script bytes, hashes, network, catalogue proof, or reference
- * out-ref. The accepted/forced split is intentionally represented by two
- * different reference inputs.
- */
-export const loadManifestBoundFieldPreimageLengthConfig = async (
-  input: LoadManifestBoundFieldPreimageLengthConfig,
-): Promise<ManifestBoundFieldPreimageLengthConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "fieldPreimageLengthMismatch",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas: [
-      FieldPreimageLengthStep01DatumSchema,
-      FieldPreimageLengthStep02DatumSchema,
-      FieldPreimageLengthStep02DatumSchema,
-      FieldPreimageLengthStep03DatumSchema,
-    ],
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-  const names = FIELD_PREIMAGE_LENGTH_MANIFEST_CONTRACTS;
-  const references = input.referenceScripts;
-  const referenceScripts = Object.freeze({
-    step01: bindReference({
-      binding,
-      contractName: names.step01,
-      utxo: references.step01,
-    }),
-    step02Accepted: bindReference({
-      binding,
-      contractName: names.step02Accepted,
-      utxo: references.step02Accepted,
-    }),
-    step02Forced: bindReference({
-      binding,
-      contractName: names.step02Forced,
-      utxo: references.step02Forced,
-    }),
-    step03: bindReference({
-      binding,
-      contractName: names.step03,
-      utxo: references.step03,
-    }),
-    fieldPreimageCertificateMint: bindReference({
-      binding,
-      contractName: names.fieldPreimageCertificateMint,
-      utxo: references.fieldPreimageCertificateMint,
-    }),
-    witnesses: Object.freeze({
-      ...references.witnesses,
-      computationThreadMint: bindReference({
-        binding,
-        contractName: names.computationThreadMint,
-        utxo: references.witnesses.computationThreadMint,
-      }),
-      fraudProofMint: bindReference({
-        binding,
-        contractName: names.fraudProofMint,
-        utxo: references.witnesses.fraudProofMint,
-      }),
-      phasMembershipWithdraw: bindReference({
-        binding,
-        contractName: names.phasMembershipWithdraw,
-        utxo: references.witnesses.phasMembershipWithdraw,
-      }),
-    }),
-  });
-  return fieldPreimageLengthConfigFromBinding({
-    ...input,
-    binding,
-    referenceScripts,
-  });
-};
 
 /** Builds category contracts from an authenticated binding and checked references. */
 export const fieldPreimageLengthConfigFromBinding = (input: {

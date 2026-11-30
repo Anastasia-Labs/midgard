@@ -292,13 +292,3 @@ export const daAttestationUnit = (
   daAttestation: AuthenticatedValidator,
   headerHash: string,
 ): string => toUnit(daAttestation.policyId, daAttestationAssetName(headerHash));
-
-export const prefixAttestedSignerBitmap = (signatureCount: number): string => {
-  const bitmap = Buffer.alloc(32);
-  for (let signerIndex = 0; signerIndex < signatureCount; signerIndex += 1) {
-    const byteIndex = Math.floor(signerIndex / 8);
-    const bitInByte = signerIndex % 8;
-    bitmap[byteIndex] |= 1 << (7 - bitInByte);
-  }
-  return bitmap.toString("hex");
-};

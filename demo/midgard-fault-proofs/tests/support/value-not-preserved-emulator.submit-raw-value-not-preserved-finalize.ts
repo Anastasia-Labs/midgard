@@ -16,9 +16,10 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import { requireLinearFaultThreadUtxo } from "../../src/linear-fault-family.js";
 import { selectFeeInput } from "../../src/step-support.js";
+import { VALUE_NOT_PRESERVED_CATEGORY_LABEL } from "../../src/value-not-preserved/contracts.js";
 import { ValueNotPreservedStep04SpendRedeemer } from "../../src/value-not-preserved/schemas.js";
-import { requireValueNotPreservedThreadUtxo } from "../../src/value-not-preserved/submit-common.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
@@ -47,7 +48,8 @@ export const submitRawValueNotPreservedFinalize = async ({
   const lucid = harness.proverLucid;
   const signer = harness.proverSigner;
   const contracts = harness.family;
-  const { threadUtxo, threadToken } = await requireValueNotPreservedThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: VALUE_NOT_PRESERVED_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId: harness.category.categoryId,

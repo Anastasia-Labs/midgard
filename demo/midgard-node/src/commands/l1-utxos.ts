@@ -1,8 +1,7 @@
-import { normalizeTxHash } from "@al-ft/midgard-core/out-ref";
+import { compareOutRefs, normalizeTxHash } from "@al-ft/midgard-core/out-ref";
 import type { Assets, Network, UTxO } from "@lucid-evolution/lucid";
 import * as LE from "@lucid-evolution/lucid";
 
-import { compareOutRefs } from "../tx-context.js";
 import { resolveNetwork } from "./address-from-seed.js";
 import { parseAddressArgument } from "./command-utils.js";
 import { commandLucid, withCommandL1Access } from "./l1-command-access.js";

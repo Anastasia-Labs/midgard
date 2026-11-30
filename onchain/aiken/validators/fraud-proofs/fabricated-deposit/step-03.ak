@@ -13,7 +13,6 @@ use aiken/crypto.{ScriptHash}
 use aiken/interval
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
-use midgard/common/types.{PosixTime}
 use midgard/common/utils
 use midgard/computation_thread as ct
 use midgard/event_history/horizon

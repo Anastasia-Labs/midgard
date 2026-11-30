@@ -50,10 +50,8 @@ import {
   midgardEnvelopeVerdict,
 } from "./canonical-decodability.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
-  NativeTxInclusionArgs,
   NativeTxInclusionCarriageSchema,
 } from "./native.js";
 
@@ -376,13 +374,6 @@ export const CommittedFieldShapeStep01ArgsSchema = Data.Object({
   inclusion: NativeTxInclusionCarriageSchema,
   claim: CommittedFieldClaimSchema,
 });
-export type CommittedFieldShapeStep01Args = Data.Static<
-  typeof CommittedFieldShapeStep01ArgsSchema
->;
-export const CommittedFieldShapeStep01Args =
-  asDataType<CommittedFieldShapeStep01Args>(
-    CommittedFieldShapeStep01ArgsSchema,
-  );
 
 export const CommittedFieldShapeStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(CommittedFieldShapeStep01ArgsSchema);
@@ -431,13 +422,6 @@ export const CommittedFieldShapeStep02ArgsSchema = Data.Object({
   output_index: Data.Integer(),
   fraud_proof_mint_redeemer_index: Data.Integer(),
 });
-export type CommittedFieldShapeStep02Args = Data.Static<
-  typeof CommittedFieldShapeStep02ArgsSchema
->;
-export const CommittedFieldShapeStep02Args =
-  asDataType<CommittedFieldShapeStep02Args>(
-    CommittedFieldShapeStep02ArgsSchema,
-  );
 
 export const CommittedFieldShapeStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(CommittedFieldShapeStep02ArgsSchema);
@@ -448,12 +432,6 @@ export const CommittedFieldShapeStep02SpendRedeemer =
   asDataType<CommittedFieldShapeStep02SpendRedeemer>(
     CommittedFieldShapeStep02SpendRedeemerSchema,
   );
-
-export type CommittedFieldShapeTxInclusionArgs = NativeTxInclusionArgs;
-export const CommittedFieldShapeTxInclusionArgs = NativeTxInclusionArgs;
-
-export type CommittedFieldShapeStepCancel = FaultProofStepCancel;
-export const CommittedFieldShapeStepCancel = FaultProofStepCancel;
 
 /**
  * The step-02 state the on-chain step-01 validator derives once the walk over

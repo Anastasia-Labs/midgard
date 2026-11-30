@@ -8,8 +8,6 @@
  * spend, and an observer whose source is not native.
  */
 import {
-  encodeMidgardSpendInputItem,
-  encodeMidgardTxOutput,
   type MidgardVersionedScript,
   screenMidgardForcedTxAdmission,
 } from "@al-ft/midgard-core";
@@ -19,10 +17,9 @@ import { describe, expect, it } from "vitest";
 import type { ExecutionNativeScriptInvalidEntry } from "../src/execution-native-script-invalid/index.js";
 import { prepareExecutionNativeScriptInvalidProof } from "../src/execution-native-script-invalid/prover.js";
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
-import type { LedgerEntry } from "../src/ledger-at.js";
 import {
-  DIRECT_WALK_STEP_BOUNDS,
   driveDirectWalkThread,
+  expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
@@ -36,10 +33,10 @@ import {
   nativeFalseAt,
   type NativeSubjectShape,
   PAYER,
+  scriptLocked,
   setupNativeScenario,
   sig,
 } from "./support/execution-native-script-invalid-emulator.subject.js";
-import { scriptAddress } from "./support/missing-redeemer-emulator.purposes.js";
 import {
   plutusScript,
   rejectedFor,
@@ -60,20 +57,6 @@ const admitted = (shape: NativeSubjectShape): NativeSubjectShape => {
 
 /** One observer whose native script the payer satisfies. */
 const observed = () => admissibleNativeObservers([native(sig(PAYER))]);
-
-/** A committed output locked by `script`'s enterprise script address. */
-const scriptLocked = (script: MidgardVersionedScript): LedgerEntry[] => [
-  {
-    outRef: encodeMidgardSpendInputItem({
-      txId: Buffer.alloc(32, 0x41),
-      outputIndex: 0,
-    }),
-    output: encodeMidgardTxOutput({
-      address: scriptAddress(script),
-      value: { lovelace: 5_000_000n, assets: new Map() },
-    }),
-  },
-];
 
 type Row = {
   readonly name: string;
@@ -221,19 +204,7 @@ describe("execution-native-script-invalid routes from a genuine Init", () => {
         `ENSI route ${row.name} steps`,
         JSON.stringify(stepTable(run.steps)),
       );
-      for (const { label, measurement } of run.steps) {
-        expect(
-          measurement.executionMemory,
-          `${label} memory`,
-        ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.memory);
-        expect(measurement.executionSteps, `${label} cpu`).toBeLessThanOrEqual(
-          DIRECT_WALK_STEP_BOUNDS.steps,
-        );
-        expect(
-          measurement.completeSignedBytes,
-          `${label} bytes`,
-        ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
-      }
+      expectWithinBounds(run.steps);
       expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
       await expectSingleUtxoWithUnit(
         harness.proverLucid,

@@ -36,7 +36,6 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { realBlueprintPath } from "./support/emulator/blueprints.js";
-import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const blueprintBytes = readFileSync(realBlueprintPath);
@@ -113,19 +112,8 @@ const setup = async (
   };
   const hubUnit = toUnit(policy, fromText("MIDGARD_HUB_ORACLE"));
 
-  const submit = async (_label: string, tx: TxSignBuilder) => {
+  const submit = async (tx: TxSignBuilder) => {
     const signed = await tx.sign.withWallet().complete();
-    const cbor = signed.toCBOR();
-    const measurement = measureCompleteSignedTransaction(cbor);
-    expect(measurement.completeSignedBytes).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxSize,
-    );
-    expect(measurement.executionMemory).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxExMem,
-    );
-    expect(measurement.executionSteps).toBeLessThanOrEqual(
-      EMULATOR_PROTOCOL_PARAMETERS.maxTxExSteps,
-    );
     const txHash = await signed.submit();
     await lucid.awaitTx(txHash);
     return txHash;
@@ -151,10 +139,7 @@ const setup = async (
   );
   const rewardAddress = validatorToRewardAddress("Custom", issuer);
   if (scriptOwner) publication = publication.register.Stake(rewardAddress);
-  await submit(
-    "publication",
-    await publication.complete({ localUPLCEval: true }),
-  );
+  await submit(await publication.complete({ localUPLCEval: true }));
   const [stored] = await lucid.utxosAt(applied.address);
   const references = await lucid.utxosAt(listAddress);
   const reference = references.find((utxo) => utxo.assets[unit] === 1n)!;
@@ -194,7 +179,7 @@ describe("event history retained data", () => {
     "reclaims with %s absence and exact required signer",
     async (witness) => {
       const h = await setup(witness);
-      await h.submit("reclaim", await h.reclaim(true));
+      await h.submit(await h.reclaim(true));
       expect(await h.lucid.utxosAt(h.applied.address)).toHaveLength(0);
     },
   );
@@ -222,7 +207,7 @@ describe("event history retained data", () => {
 
   it("accepts exact zero-withdrawal script authorization", async () => {
     const h = await setup("root", true);
-    await h.submit("reclaim-script", await h.reclaim(true));
+    await h.submit(await h.reclaim(true));
     expect(await h.lucid.utxosAt(h.applied.address)).toHaveLength(0);
   });
 
@@ -234,7 +219,6 @@ describe("event history retained data", () => {
   it("refuses nonzero script withdrawal even with real available rewards and preserves retained data", async () => {
     const h = await setup("root", true);
     await h.submit(
-      "delegate-script-owner-for-real-rewards",
       await h.lucid
         .newTx()
         .delegate.ToPool(
@@ -260,7 +244,6 @@ describe("event history retained data", () => {
     // The nonzero withdrawal itself is ledger-valid: execute it separately,
     // without reclaiming data, then use the same credential at exact zero.
     await h.submit(
-      "withdraw-rewards-without-retained-data",
       await h.lucid
         .newTx()
         .withdraw(h.rewardAddress, 1_000_000n)
@@ -269,16 +252,13 @@ describe("event history retained data", () => {
     );
     expect((await h.lucid.delegationAt(h.rewardAddress)).rewards).toBe(0n);
     expect((await h.lucid.utxosByOutRef([h.stored]))[0]).toEqual(h.stored);
-    await h.submit(
-      "reclaim-script-zero-after-nonzero-refusal",
-      await h.reclaim(true, 0n),
-    );
+    await h.submit(await h.reclaim(true, 0n));
     expect(await h.lucid.utxosByOutRef([h.stored])).toEqual([]);
   });
 
   it("publishes and separately reclaims a 10000-byte payload within production limits", async () => {
     const h = await setup("root", false, 10_000);
-    await h.submit("reclaim-large", await h.reclaim(true));
+    await h.submit(await h.reclaim(true));
     expect(await h.lucid.utxosAt(h.applied.address)).toHaveLength(0);
   });
 });

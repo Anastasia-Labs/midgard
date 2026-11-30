@@ -60,7 +60,6 @@ const phaseAConfig = {
   minFeeA: 0n,
   minFeeB: 0n,
   concurrency: 1,
-  strictnessProfile: "phase-a-unit",
 };
 
 describe.each(["normal", "forced"] as const)(

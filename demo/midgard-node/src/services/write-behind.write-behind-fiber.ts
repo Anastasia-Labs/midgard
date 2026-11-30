@@ -1,5 +1,3 @@
-import "./write-behind.make-write-behind.js";
-
 import { Effect } from "effect";
 
 import { WriteBehind } from "./write-behind.summarize-write-behind-telemetry.js";

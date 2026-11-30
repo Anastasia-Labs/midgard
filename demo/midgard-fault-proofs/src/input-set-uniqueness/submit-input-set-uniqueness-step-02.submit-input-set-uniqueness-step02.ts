@@ -40,29 +40,31 @@ import {
   faultProofFieldOpening,
   publishFaultProofFieldCarriage,
 } from "../field-opening.publish-fault-proof-field-carriage.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
-import { outputWithDatumAndUnitPredicate } from "../tx-layout.js";
+import { outputWithDatumAndUnitPredicate, uniqueUtxos } from "../tx-layout.js";
 import {
   type FaultProofWitnessReferenceScripts,
   witnessMintingPolicyCarriage,
   witnessSpendingValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
-import type { InputSetUniquenessContracts } from "./contracts.js";
-import type { InputSetUniquenessClaim } from "./scan.js";
 import {
-  inputSetUniquenessSubmitError,
-  requireInputSetUniquenessReferenceScript,
-  requireInputSetUniquenessStepState,
-  requireInputSetUniquenessThreadUtxo,
-} from "./submit-common.js";
+  INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+  type InputSetUniquenessContracts,
+} from "./contracts.js";
+import type { InputSetUniquenessClaim } from "./scan.js";
+import { inputSetUniquenessSubmitError } from "./submit-common.js";
 import {
   assertInputSetUniquenessClaimConvicts,
   type InputSetUniquenessStep02Build,
   STEP_LABEL,
   type Step02SpendLayout,
-  uniqueUtxos,
 } from "./submit-input-set-uniqueness-step-02.assert-input-set-uniqueness-claim-convicts.js";
 
 export const buildInputSetUniquenessStep02 = async ({
@@ -122,22 +124,21 @@ export const buildInputSetUniquenessStep02 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }): Promise<FaultProofTurn<InputSetUniquenessStep02Build>> => {
-  const { threadUtxo, threadToken } = await requireInputSetUniquenessThreadUtxo(
-    {
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 1,
-      threadOutRef,
-    },
-  );
-  const state: InputSetUniquenessStep02State =
-    requireInputSetUniquenessStepState({
-      threadUtxo,
-      signer,
-      schema: InputSetUniquenessStep02Datum,
-      stepIndex: 1,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 1,
+    threadOutRef,
+  });
+  const state: InputSetUniquenessStep02State = requireLinearFaultStepState({
+    family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
+    threadUtxo,
+    signer,
+    schema: InputSetUniquenessStep02Datum,
+    stepIndex: 1,
+  });
   const badTxId = state.bad_tx_id;
 
   // Local twin of the validator's conviction predicate, before any planning.
@@ -243,7 +244,8 @@ export const buildInputSetUniquenessStep02 = async ({
   const stepReference =
     referenceScriptUtxo === undefined
       ? undefined
-      : requireInputSetUniquenessReferenceScript({
+      : requireLinearFaultReferenceScript({
+          family: INPUT_SET_UNIQUENESS_CATEGORY_LABEL,
           utxo: referenceScriptUtxo,
           expectedScriptHash: contracts.steps[1].spendingScriptHash,
           stepIndex: 1,

@@ -58,9 +58,9 @@ vi.mock("../src/services/liveness-halt.js", async (importOriginal) => {
 });
 
 // The scheduled held fibers run their schedule-built effect; stand them in.
-vi.mock("../src/fibers/index.js", async (importOriginal) => {
+const scheduledStandIn = vi.hoisted(() => async () => {
   const { Effect: E } = await import("effect");
-  const scheduled = (schedule: Schedule.Schedule<number>) => {
+  return (schedule: Schedule.Schedule<number>) => {
     held.factories += 1;
     if (!held.repeat) return E.void;
     return E.repeat(
@@ -76,15 +76,28 @@ vi.mock("../src/fibers/index.js", async (importOriginal) => {
       ),
     );
   };
-  return {
-    ...(await importOriginal<typeof import("../src/fibers/index.js")>()),
-    blockCommitmentFiber: (schedule: Schedule.Schedule<number>) =>
-      scheduled(schedule),
-    mergeFiber: (schedule: Schedule.Schedule<number>) => scheduled(schedule),
-    operatorWatchdogFiber: (schedule: Schedule.Schedule<number>) =>
-      scheduled(schedule),
-  };
 });
+vi.mock(
+  "../src/fibers/block-commitment.block-commitment-action.js",
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import("../src/fibers/block-commitment.block-commitment-action.js")
+    >()),
+    blockCommitmentFiber: await scheduledStandIn(),
+  }),
+);
+vi.mock("../src/fibers/merge.merge-action.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../src/fibers/merge.merge-action.js")
+  >()),
+  mergeFiber: await scheduledStandIn(),
+}));
+vi.mock("../src/fibers/operator-watchdog.js", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("../src/fibers/operator-watchdog.js")
+  >()),
+  operatorWatchdogFiber: await scheduledStandIn(),
+}));
 
 const nodeConfig = makeTestNodeConfig({
   MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 1_000,

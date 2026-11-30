@@ -7,8 +7,6 @@ import {
 import { WITHDRAWN_REFERENCE_INPUT_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.create-complete-canonical-replay-union.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import { type FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import {
   admitWithdrawnReferenceInputArtifact,
   WITNESS_ROLES,
@@ -17,8 +15,6 @@ import {
   actionInput,
   contracts,
   createTransactionPort,
-  type ManifestBoundWithdrawnReferenceInputWorkflow,
-  type ManifestBoundWithdrawnReferenceInputWorkflowConfig,
 } from "./withdrawn-reference-input.create-transaction-port.js";
 
 export const WITHDRAWN_REFERENCE_INPUT_FAMILY_DEFINITION = defineLinearFamily({
@@ -76,14 +72,3 @@ export const WITHDRAWN_REFERENCE_INPUT_FAMILY_DEFINITION = defineLinearFamily({
     },
   ],
 });
-
-export const createManifestBoundWithdrawnReferenceInputWorkflow = (
-  config: ManifestBoundWithdrawnReferenceInputWorkflowConfig,
-): Promise<ManifestBoundWithdrawnReferenceInputWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    WITHDRAWN_REFERENCE_INPUT_FAMILY_DEFINITION,
-    config,
-  );
-
-export const runOrResumeManifestBoundWithdrawnReferenceInputWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

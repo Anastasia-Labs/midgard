@@ -12,7 +12,6 @@ import {
   WithdrawnReferenceInputStep03State as Step03StateSchema,
   type WithdrawnReferenceInputStep03State,
   withdrawnReferenceInputStepDatumSchema,
-  withdrawnReferenceInputThreadTokenAssetName,
 } from "../src/index.js";
 
 const txId = "aa".repeat(32);
@@ -169,14 +168,5 @@ describe("withdrawn-reference-input v1 codecs", () => {
         step02Schema,
       ),
     ).toThrow();
-  });
-
-  it("binds the thread token to a well-formed four-byte category id", () => {
-    expect(
-      withdrawnReferenceInputThreadTokenAssetName("00000010", prover),
-    ).toBe(`00000010${prover}`);
-    expect(() =>
-      withdrawnReferenceInputThreadTokenAssetName("0000001G", prover),
-    ).toThrow(/category id/);
   });
 });

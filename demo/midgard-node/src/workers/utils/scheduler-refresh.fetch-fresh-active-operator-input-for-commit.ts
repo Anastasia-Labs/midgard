@@ -1,15 +1,15 @@
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
   Data as LucidData,
   type LucidEvolution,
-  paymentCredentialOf,
   toUnit,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { compareOutRefs, outRefLabel } from "../../tx-context.js";
+import { getOperatorKeyHash } from "../../transactions/register-active-operator.fetch-hub-oracle-ref-input.js";
 import { type CurrentOperatorSchedulerWindow } from "./commit-block-planner.js";
 import {
   activeSchedulerState,
@@ -18,30 +18,6 @@ import {
   SCHEDULER_REFRESH_POLL_INTERVAL,
   SCHEDULER_SHIFT_DURATION_MS,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
-
-export const getOperatorKeyHash = (
-  lucid: LucidEvolution,
-): Effect.Effect<string, SDKStateQueue.StateQueueError> =>
-  Effect.gen(function* () {
-    const operatorAddress = yield* Effect.tryPromise({
-      try: () => lucid.wallet().address(),
-      catch: (cause) =>
-        new SDKStateQueue.StateQueueError({
-          message: "Failed to resolve operator wallet address",
-          cause,
-        }),
-    });
-    const paymentCredential = paymentCredentialOf(operatorAddress);
-    if (paymentCredential?.type !== "Key") {
-      return yield* Effect.fail(
-        new SDKStateQueue.StateQueueError({
-          message: "Operator wallet does not have a key payment credential",
-          cause: operatorAddress,
-        }),
-      );
-    }
-    return paymentCredential.hash;
-  });
 
 const selectActiveOperatorInput = (
   activeOperatorUtxos: readonly UTxO[],

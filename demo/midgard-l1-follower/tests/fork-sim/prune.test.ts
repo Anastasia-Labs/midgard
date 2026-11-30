@@ -14,11 +14,12 @@ import {
   forkCorpus,
   type ForkScenario,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
   SIM_ORIGIN,
   simStoreOptions,
 } from "../../src/testing/index.js";
-import { FIXTURE_PROJECTION, openSqlite, SIM_K } from "../support/fork-sim.js";
+import { FIXTURE_PROJECTION, SIM_K } from "../support/fork-sim.js";
 
 const corpus = forkCorpus(SIM_K);
 const pruneCorpus = corpus.filter((entry) =>

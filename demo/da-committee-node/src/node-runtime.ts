@@ -248,7 +248,6 @@ export const openCommitteeNodeRuntime = async (
             localPeerId: daIdentity.peerId,
             attestationExchange,
             signerValidation: committeeValidation,
-            availabilityCommitmentAuthority,
             store,
             requestTimeoutMs: config.peerRequestTimeoutMs,
           })
@@ -277,7 +276,6 @@ export const openCommitteeNodeRuntime = async (
             signer,
             signerIndex: config.signerIndex,
             signerValidation,
-            availabilityCommitmentAuthority,
             store,
             attestationExchange,
             requestTimeoutMs: config.peerRequestTimeoutMs,

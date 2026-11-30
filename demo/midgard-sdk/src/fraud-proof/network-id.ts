@@ -97,10 +97,6 @@ export const NetworkIdStep02ArgsSchema = Data.Object({
   outputs_opening: Data.Nullable(FieldOpeningSchema),
   grammar_ref_input_index: Data.Nullable(Data.Integer()),
 });
-export type NetworkIdStep02Args = Data.Static<typeof NetworkIdStep02ArgsSchema>;
-export const NetworkIdStep02Args = asDataType<NetworkIdStep02Args>(
-  NetworkIdStep02ArgsSchema,
-);
 export const NetworkIdStep02SpendRedeemerSchema = faultProofStepRedeemerSchema(
   NetworkIdStep02ArgsSchema,
 );
@@ -149,12 +145,6 @@ export const NetworkIdForcedScanBoundSchema = Data.Object({
   expected_network_id: Data.Integer(),
   forced_source_key: Data.Bytes(),
 });
-export type NetworkIdForcedScanBound = Data.Static<
-  typeof NetworkIdForcedScanBoundSchema
->;
-export const NetworkIdForcedScanBound = asDataType<NetworkIdForcedScanBound>(
-  NetworkIdForcedScanBoundSchema,
-);
 
 /**
  * `Ready` is what the forced door writes, `Grammar` is a tier-3 envelope
@@ -238,12 +228,6 @@ export const NetworkIdForcedScanActionSchema = Data.Enum([
     }),
   }),
 ]);
-export type NetworkIdForcedScanAction = Data.Static<
-  typeof NetworkIdForcedScanActionSchema
->;
-export const NetworkIdForcedScanAction = asDataType<NetworkIdForcedScanAction>(
-  NetworkIdForcedScanActionSchema,
-);
 
 export const NetworkIdForcedScanSpendRedeemerSchema =
   faultProofStepRedeemerSchema(NetworkIdForcedScanActionSchema);

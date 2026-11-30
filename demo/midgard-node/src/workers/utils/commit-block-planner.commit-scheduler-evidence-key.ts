@@ -4,12 +4,6 @@ import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { EntryWithTimeStamp } from "../../database/utils/tx.js";
 import { slotAwareDueWorkFromSubmitTiming } from "../../transactions/submit-timing-due-work.js";
 
-export type SuccessfulCommitBatch = {
-  readonly txsToInsertImmutable: readonly EntryWithTimeStamp[];
-  readonly blockTxHashes: readonly Buffer[];
-  readonly clearMempoolTxHashes: readonly Buffer[];
-};
-
 export type CommitTxSourceTable = "mempool" | "processed_mempool" | "none";
 
 export type CommitTxCandidateSelection = {
@@ -70,8 +64,7 @@ export type PlannedCommitBatchSelection = {
   readonly prunedTxCount: number;
 };
 
-/** The size of a built block; the header fields a block gets later are taken
- * at their longest encoding. */
+/** The built block's DA size under the longest-encoding header. */
 export type CommitDaFrameMeasurement = {
   readonly innerBytesUpperBound: number;
   readonly acceptedTxCount: number;

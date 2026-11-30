@@ -22,6 +22,7 @@ import { verifyMidgardCekStagedBuiltin } from "../src/cek-staged-builtin.verify.
 import { constT, UPLCConst } from "../src/uplc-constant.js";
 import { DataB } from "../src/uplc-data.js";
 import { type Builtin, ErrorUPLC, type UPLCTerm } from "../src/uplc-term.js";
+import { builtBytes } from "./helpers/cek-staged-failure-charge.js";
 import {
   built,
   call,
@@ -82,19 +83,6 @@ const ROWS: readonly Row[] = [
  * start, which costs the same: both builtins cost their input alone. */
 const verdictAmount = (tag: bigint, amount: bigint, size: number): bigint =>
   tag === ROTATE && amount < 0n && size > 9_216 ? -amount : amount;
-
-const PIECE = 8_000;
-
-/** The bytes `built(length, salt)` builds at run time. */
-const builtBytes = (length: number, salt = 0): Buffer =>
-  Buffer.concat(
-    Array.from({ length: Math.ceil(length / PIECE) }, (_, piece) =>
-      Uint8Array.from(
-        { length: Math.min(PIECE, length - piece * PIECE) },
-        (_, index) => (index * 7 + salt + piece) & 0xff,
-      ),
-    ),
-  );
 
 const builtinOf = (tag: bigint): Builtin =>
   tag === SHIFT ? builtin("shiftByteString") : builtin("rotateByteString");

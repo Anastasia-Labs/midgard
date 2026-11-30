@@ -20,6 +20,10 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   builtChunkReferenceIndices,
   chunkedMembershipClaimRedeemer,
   chunkedVerifyWithdrawalScript,
@@ -49,18 +53,16 @@ import {
   witnessWithdrawalValidatorCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { L2TxMistagContracts } from "./contracts.js";
+import {
+  L2_TX_MISTAG_CATEGORY_LABEL,
+  type L2TxMistagContracts,
+} from "./contracts.js";
 import {
   L2TxMistagStep01SpendRedeemer,
   L2TxMistagStep02Datum,
   type L2TxMistagStep02State,
 } from "./schemas.js";
-import {
-  l2TxMistagStepLabel,
-  l2TxMistagSubmitError,
-  requireL2TxMistagReferenceScript,
-  requireL2TxMistagThreadUtxo,
-} from "./submit-common.js";
+import { l2TxMistagStepLabel, l2TxMistagSubmitError } from "./submit-common.js";
 
 const STEP_LABEL = l2TxMistagStepLabel(0);
 
@@ -107,7 +109,8 @@ export const buildL2TxMistagStep01 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<L2TxMistagStep01Build> => {
-  const { threadUtxo, threadToken } = await requireL2TxMistagThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -115,7 +118,8 @@ export const buildL2TxMistagStep01 = async ({
     threadOutRef,
   });
   requireInitialStepDatum({ threadUtxo, signer });
-  const verifiedReferenceScript = requireL2TxMistagReferenceScript({
+  const verifiedReferenceScript = requireLinearFaultReferenceScript({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

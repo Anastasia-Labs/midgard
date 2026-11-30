@@ -11,7 +11,6 @@
  * mutated payloads, foreign headers, and valid blocks with no violation.
  */
 
-import "./helpers/canonical-block-evidence-fixture.js";
 import "./canonical-evidence-source.provenance-admission.js";
 import "./canonical-evidence-source.canonical-block-evidence.js";
 import "./canonical-evidence-source.canonical-evidence-builders.js";

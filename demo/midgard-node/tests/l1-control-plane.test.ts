@@ -11,7 +11,7 @@ import {
   runExactGatedDirectL1ProviderProbe,
 } from "../src/commands/http/l1-provider-probe.js";
 import { runL1ProviderPreflight } from "../src/commands/l1-provider-preflight.js";
-import { withScheduledMergeControlPlaneWait } from "../src/fibers/merge.js";
+import { withScheduledMergeControlPlaneWait } from "../src/fibers/merge.registered-merge-due-work-skip.js";
 import { makeAwaitedWorkerTerminator } from "../src/fibers/worker-lifecycle.js";
 import { runCombinedL1ReadinessProbe } from "../src/l1-provider-readiness-probe.js";
 import {

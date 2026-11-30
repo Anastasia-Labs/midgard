@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 // Which checkout is this, and what names may it use on shared local services?
 //
 // Several checkouts of this repository run side by side: the main checkout and
@@ -19,10 +17,6 @@
 // submodule) has a `.git` file instead. A directory with no git metadata at all
 // counts as a main checkout: there is no sibling worktree to collide with, and
 // the historical defaults are the safe answer.
-//
-// `demo/midgard-node/tests/worktree-identity.ts` is the TypeScript twin used
-// by the Vitest suites, which cannot import this file. Keep the two identical
-// in behaviour; `worktree-identity.test.mjs` compares them.
 //
 // CLI: `node scripts/lib/worktree-identity.mjs [--json | <field>] [--root <dir>]`
 // prints the whole identity as JSON, or one field (root, isMainCheckout, slug,

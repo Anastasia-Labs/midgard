@@ -52,6 +52,7 @@ import {
   expectResolvedWithReclaim,
   walletLovelace,
 } from "./support/own-thread-reclaim-expectations.js";
+import { economicsPolicy } from "./support/raw-l1-terminal-fixture.output.js";
 import { createTestWorkflowProcess } from "./support/workflow-process.js";
 import {
   HUB_ORACLE_POLICY_ID,
@@ -60,14 +61,6 @@ import {
 
 const finalityPolicy = { ...DEPLOYMENT_MANIFEST_L1_FINALITY };
 const FINAL_DEPTH = finalityPolicy.automaticRecoveryMaxDepth + 2;
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
-} as const;
 const releaseFinality = {
   schemaVersion: FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
   hubOraclePolicyId: HUB_ORACLE_POLICY_ID,

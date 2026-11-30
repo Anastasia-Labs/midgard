@@ -168,7 +168,6 @@ export type CanonicalBlockFixture = {
   readonly headerHash: string;
   readonly transactionsRootMode: CanonicalTransactionsRootMode;
   readonly payloadSourceTransactionsRoot: string;
-  readonly nativeCompactTransactionsRoot: string;
   readonly transactions: readonly FixtureTransaction[];
 };
 
@@ -361,14 +360,11 @@ export const buildCanonicalBlockFixture = async ({
   };
   return {
     payload,
-    payloadEnvelopeCbor: await wrapDaPayload(SDKDa.encodeDaPayload(payload), {
-      mode: "identity",
-    }),
+    payloadEnvelopeCbor: await reencodeFixturePayload(payload),
     header,
     headerHash,
     transactionsRootMode,
     payloadSourceTransactionsRoot: payloadSourceTransactionsRoot.root,
-    nativeCompactTransactionsRoot: nativeCompactTransactionsRoot.root,
     transactions,
   };
 };

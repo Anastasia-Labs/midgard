@@ -20,22 +20,6 @@
  *   than guessing at it.
  */
 
-import "@lucid-evolution/lucid";
-import "effect";
-import "../active-operators.js";
-import "../linked-list.js";
-import "../protocol-parameters.js";
-import "../scheduler.js";
-import "../scheduler-refresh.js";
-import "../tx-completion.js";
-import "../tx-context-redeemer.js";
-import "./directory.js";
-import "./output-selectors.js";
-import "./strike.compute-inactivity-threshold.js";
-import "./strike.plan-inactivity-takeover.js";
-import "./strike.neglected-user-event.js";
-import "./strike.derive-strike-layout.js";
-import "./strike.build-strike-inactive-operator-tx-program.js";
 export { buildStrikeInactiveOperatorTxProgram } from "./strike.build-strike-inactive-operator-tx-program.js";
 export {
   computeInactivityThreshold,

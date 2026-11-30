@@ -1,11 +1,3 @@
-import "@al-ft/midgard-core/codec";
-import "@al-ft/midgard-core/hex";
-import "@lucid-evolution/lucid";
-import "../core/errors.js";
-import "../wallet.js";
-import "./witness-bundle.decode-import-addr-witnesses.js";
-import "./witness-bundle.normalize-partial-witness-bundle.js";
-import "./witness-bundle.with-estimated-addr-witnesses.js";
 export {
   addrWitnessKeyHashes,
   addrWitnessMetadata,

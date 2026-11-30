@@ -37,7 +37,6 @@ import {
   NativeScriptDecodingStep03BindDescriptorArgs,
   NativeScriptDecodingStep03OpenSubjectArgs,
   NativeScriptDecodingStep04Args,
-  nativeScriptDecodingThreadTokenAssetName,
 } from "../src/fraud-proof/native-script-decoding.js";
 import type { EventKey, Header } from "../src/ledger-state.js";
 
@@ -94,26 +93,6 @@ const boundState = nativeScriptDecodingBoundDescriptorState({
   referenceScriptLanguage: 0n,
   referenceScriptTotalLength: 36n,
   referenceScriptItemCommitment: itemCommitment,
-});
-
-describe("native-script-decoding thread token", () => {
-  it("concatenates category id and challenged header hash", () => {
-    expect(nativeScriptDecodingThreadTokenAssetName("0000000d", h28Y)).toBe(
-      `0000000d${h28Y}`,
-    );
-  });
-
-  it("rejects malformed category ids and header hashes", () => {
-    expect(() =>
-      nativeScriptDecodingThreadTokenAssetName("0000d", h28Y),
-    ).toThrow(/category id/);
-    expect(() =>
-      nativeScriptDecodingThreadTokenAssetName("0000000D", h28Y),
-    ).toThrow(/category id/);
-    expect(() =>
-      nativeScriptDecodingThreadTokenAssetName("0000000d", h32C),
-    ).toThrow(/header hash/);
-  });
 });
 
 describe("native-script-decoding thread states", () => {

@@ -83,13 +83,6 @@ export const DirectAllPurposesPendingSpendsSchema = Data.Object({
   state: DirectAllPurposesStateSchema,
   pending: Data.Array(Data.Bytes()),
 });
-export type DirectAllPurposesPendingSpends = Data.Static<
-  typeof DirectAllPurposesPendingSpendsSchema
->;
-export const DirectAllPurposesPendingSpends =
-  asDataType<DirectAllPurposesPendingSpends>(
-    DirectAllPurposesPendingSpendsSchema,
-  );
 
 const indices = { input_index: Data.Integer(), output_index: Data.Integer() };
 

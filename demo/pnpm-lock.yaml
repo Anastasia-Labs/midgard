@@ -344,9 +344,6 @@ importers:
       '@lucid-evolution/lucid':
         specifier: 0.8.9
         version: 0.8.9(fast-check@4.7.0)
-      '@noble/hashes':
-        specifier: ^2.0.1
-        version: 2.2.0
       fast-check:
         specifier: ^4.5.3
         version: 4.7.0

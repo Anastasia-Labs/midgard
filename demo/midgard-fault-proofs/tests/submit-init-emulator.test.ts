@@ -73,12 +73,12 @@ import {
 import {
   parseSpendInputCbors,
   parseSubmitStep01TxInclusion,
-  submitInit,
   submitStep01,
   submitStep02,
   submitStep03,
   submitStep04,
 } from "./support/submit-steps.diagnostic.js";
+import { submitInit } from "./support/submit-steps.init.js";
 
 describe("fault-proof emulator integration", () => {
   it("proves and removes a non-tail double-spend block by pruning successors first", async () => {

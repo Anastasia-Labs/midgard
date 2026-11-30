@@ -45,7 +45,6 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
   operatorVkey,
   count = 1,
   present = true,
-  quantity = 1n,
   inputField = "reference",
   satisfied = false,
 }: {
@@ -53,7 +52,6 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
   operatorVkey: string;
   count?: number;
   present?: boolean;
-  quantity?: bigint;
   /** The field the transaction names the source outputs in. */
   inputField?: "reference" | "spend";
   /** Whether the target policy is the always-satisfied native script. */
@@ -110,7 +108,7 @@ export const mintAuthorizationRetainedReferenceFixture = async ({
       mintItemCborV1({
         policyId: Buffer.from(target.policyIdHex, "hex"),
         assetName: Buffer.alloc(0),
-        quantity,
+        quantity: 1n,
       }),
     ],
     [inputField === "spend"

@@ -30,6 +30,10 @@ import {
 
 import { faultProofRawFieldCarriage } from "../field-opening.publish-fault-proof-field-carriage.js";
 import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
+import {
   builtChunkReferenceIndices,
   chunkedMembershipClaimRedeemer,
   chunkedVerifyWithdrawalScript,
@@ -56,7 +60,10 @@ import {
   type FaultProofWitnessReferenceScripts,
   witnessWithdrawalValidatorCarriage,
 } from "../witness-reference-scripts.js";
-import type { CommittedFieldShapeContracts } from "./contracts.js";
+import {
+  COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+  type CommittedFieldShapeContracts,
+} from "./contracts.js";
 import { deriveCommittedFieldShapeNextOutput } from "./derive-committed-field-shape-next-output.js";
 import type { PreparedCommittedFieldShape } from "./prepare-committed-field-shape.js";
 import {
@@ -64,11 +71,7 @@ import {
   type CommittedFieldShapeStep01Build,
   STEP_LABEL,
 } from "./submit-committed-field-shape-step-01.committed-field-shape-claim-details.js";
-import {
-  committedFieldShapeSubmitError,
-  requireCommittedFieldShapeReferenceScript,
-  requireCommittedFieldShapeThreadUtxo,
-} from "./submit-common.js";
+import { committedFieldShapeSubmitError } from "./submit-common.js";
 
 /**
  * Authenticates one committed slot and walks one batch of its envelope: the
@@ -115,14 +118,14 @@ export const buildCommittedFieldShapeStep01 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<CommittedFieldShapeStep01Build> => {
-  const { threadUtxo, threadToken } =
-    await requireCommittedFieldShapeThreadUtxo({
-      lucid,
-      contracts,
-      categoryId,
-      stepIndex: 0,
-      threadOutRef,
-    });
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
+    lucid,
+    contracts,
+    categoryId,
+    stepIndex: 0,
+    threadOutRef,
+  });
   const [stateQueueBlockUtxo, hubOracleUtxo] = await Promise.all([
     fetchUtxoByOutRef({
       lucid,
@@ -207,7 +210,8 @@ export const buildCommittedFieldShapeStep01 = async ({
     signer,
     excluding: chunks.map(({ utxo }) => utxo),
   });
-  const validatedStepReference = requireCommittedFieldShapeReferenceScript({
+  const validatedStepReference = requireLinearFaultReferenceScript({
+    family: COMMITTED_FIELD_SHAPE_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

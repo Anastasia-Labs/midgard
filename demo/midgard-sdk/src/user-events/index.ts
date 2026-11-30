@@ -16,14 +16,10 @@ export type {
   UserHistoryBuildOptions,
   UserHistoryContracts,
 } from "./history-user.js";
-export type {
-  UserEventExtraFields,
-  UserEventFetchConfig,
-} from "./internals.js";
+export type { UserEventExtraFields } from "./internals.js";
 export {
   buildUserEventWitnessCertificateValidator,
   encodeUserEventWitnessMintOrBurnRedeemer,
-  fetchUserEventUTxOsProgram,
   outputReferenceToPlutusDataCbor,
   resolveEventInclusionTime,
   resolveUserEventValidTo,

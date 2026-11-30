@@ -5,12 +5,12 @@ import {
 import { PROOF_THREAD_SOURCE_KIND_ACCEPTED } from "@al-ft/midgard-sdk/fraud-proof";
 
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
+import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { requireScriptDecodeRecordForItem } from "../script-decode/record.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { WITNESS_SCRIPT_DECODING_CATEGORY_LABEL } from "./contracts.js";
-import { buildWitnessScriptDecodingCancel } from "./submit-cancel.js";
 import { buildWitnessScriptDecodingInit } from "./submit-init.js";
 import {
   buildWitnessScriptDecodingStep01Accepted,
@@ -261,9 +261,11 @@ export const createManifestBoundWitnessScriptDecodingSubmission = ({
           : current === "scan"
             ? 2
             : 3;
-    const result = await buildWitnessScriptDecodingCancel({
+    const result = await buildLinearFaultCancel({
       lucid: config.lucid,
-      contracts: config.contracts,
+      family: WITNESS_SCRIPT_DECODING_CATEGORY_LABEL,
+      steps: config.contracts.steps,
+      computationThread: config.contracts.computationThread,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
       threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),

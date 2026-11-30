@@ -58,6 +58,12 @@ export const globToRegExp = (glob) => {
 export const matchesAny = (path, globs) =>
   globs.some((glob) => globToRegExp(glob).test(path));
 
+// An input list's directory prefixes end in `/`; anything else names one file.
+export const isInput = (inputs, path) =>
+  inputs.some((input) =>
+    input.endsWith("/") ? path.startsWith(input) : path === input,
+  );
+
 // Build outputs are neither changed-source triggers nor stable documentation inputs.
 export const IGNORED_PATHS = [
   "onchain/aiken/plutus.json",

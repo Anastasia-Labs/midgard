@@ -1,11 +1,9 @@
 /**
  * Step-submitter support shared by every fault-proof family: the native
  * transaction-inclusion material a first step binds, the computation-thread
- * token and initial-datum checks, fee-input selection, and the blueprint
- * titles and ledger-key encoding the membership/exclusion withdrawals use.
- *
- * Lifted out of the double-spend and non-existent-input step builders, which
- * grew them first; nothing here is specific to either family.
+ * token and initial-datum checks, fee-input selection, the terminal step's
+ * fraud-proof mint and thread-burn redeemers, and the blueprint titles and
+ * ledger-key encoding the membership/exclusion withdrawals use.
  */
 
 import {
@@ -26,9 +24,19 @@ import {
   NativeTxCompact,
   type NativeTxCompact as NativeTxCompactData,
   Proof,
+  requireMintRedeemerIndex,
+  requireOwnMintPurpose,
 } from "@al-ft/midgard-sdk/core";
-import { FraudProofComputationThreadStepDatum } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data, type UTxO } from "@lucid-evolution/lucid";
+import {
+  FraudProofComputationThreadRedeemer,
+  FraudProofComputationThreadStepDatum,
+  FraudProofTokenMintRedeemer,
+} from "@al-ft/midgard-sdk/fraud-proof";
+import {
+  type BuildTxWithRedeemer,
+  Data,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 
 import {
   parseHex,
@@ -399,6 +407,61 @@ export const selectFeeInput = (walletUtxos: readonly UTxO[]): UTxO => {
   }
   return feeInput;
 };
+
+/** `label` names the terminal step in the layout errors, e.g. "step 04". */
+export const makeFraudProofMintRedeemer =
+  ({
+    label,
+    fraudProofPolicyId,
+    computationThreadPolicyId,
+    computationThreadAssetName,
+    onComputationThreadMintRedeemerIndex,
+  }: {
+    readonly label: string;
+    readonly fraudProofPolicyId: string;
+    readonly computationThreadPolicyId: string;
+    readonly computationThreadAssetName: string;
+    readonly onComputationThreadMintRedeemerIndex: (index: bigint) => void;
+  }): BuildTxWithRedeemer =>
+  (ctx) => {
+    requireOwnMintPurpose(ctx, fraudProofPolicyId, `${label} fraud-proof mint`);
+    const computationThreadMintRedeemerIndex = requireMintRedeemerIndex(
+      ctx,
+      computationThreadPolicyId,
+      `${label} computation-thread burn`,
+    );
+    onComputationThreadMintRedeemerIndex(computationThreadMintRedeemerIndex);
+    return Data.to(
+      {
+        computation_thread_token_asset_name: computationThreadAssetName,
+        computation_thread_mint_redeemer_index:
+          computationThreadMintRedeemerIndex,
+      },
+      FraudProofTokenMintRedeemer,
+    );
+  };
+
+export const makeComputationThreadSuccessRedeemer =
+  ({
+    label,
+    computationThreadPolicyId,
+    computationThreadAssetName,
+  }: {
+    readonly label: string;
+    readonly computationThreadPolicyId: string;
+    readonly computationThreadAssetName: string;
+  }): BuildTxWithRedeemer =>
+  (ctx) => {
+    requireOwnMintPurpose(
+      ctx,
+      computationThreadPolicyId,
+      `${label} computation-thread burn`,
+    );
+    return Data.to(
+      { Success: { burning_token_asset_name: computationThreadAssetName } },
+      FraudProofComputationThreadRedeemer,
+    );
+  };
 
 export const PEXCLUDES_EXCLUSION_WITHDRAW_TITLE =
   "pexcludes.exclusion.withdraw";

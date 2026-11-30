@@ -29,6 +29,7 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import {
   buildMissingRedeemerSubject,
@@ -47,7 +48,6 @@ import {
 import {
   convictAndCheck,
   expectTerminalRefusal,
-  removeConvictedBlock,
 } from "./support/receive-purpose-language-emulator.rows.js";
 
 /** One receive output whose script is PlutusV3, carried as a witness. */
@@ -93,10 +93,11 @@ describe("receive-purpose-language genuine-Init verticals", () => {
           run.unit,
         ),
       ).resolves.toHaveLength(0);
-    const removal = await removeConvictedBlock(harness, scenario);
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
+    await removeDirectWalkBlock(
+      harness,
+      scenario.setup,
+      "receivePurposeLanguage",
+    );
   }, 1_200_000);
 
   it.each([

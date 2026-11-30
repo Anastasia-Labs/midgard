@@ -8,11 +8,11 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -46,21 +46,6 @@ afterAll(() =>
   ),
 );
 
-/** A loopback port nothing listens on. */
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() =>
-        typeof address === "object" && address !== null
-          ? resolve(address.port)
-          : reject(new Error("no port")),
-      );
-    });
-  });
-
 /**
  * A process standing in for the journey's test process, whose end is what
  * operator-2's release guard watches for.
@@ -87,7 +72,7 @@ describe("operator-2 node over Compose, when Docker gives no answer", () => {
     directories.push(root);
     const bin = join(root, "bin");
     await mkdir(bin);
-    const port = await freePort();
+    const port = await freeLoopbackPort();
     const psCount = join(root, "ps-count");
     const running = join(root, "running");
     const starts = join(root, "starts");

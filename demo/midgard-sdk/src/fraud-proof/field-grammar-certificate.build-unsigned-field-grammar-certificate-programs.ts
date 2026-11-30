@@ -1,4 +1,3 @@
-import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import {
   type BuildTxWithRedeemer,
   CML,
@@ -191,31 +190,6 @@ export const isCompleteFieldGrammarCertificate = (
   } catch {
     return false;
   }
-};
-
-/**
- * The positional index of a `Complete` certificate for this field in a
- * transaction's reference-input set — the `cert_ref_input_index` a consumer's
- * redeemer names. Indices count into the ledger's canonically ordered list, so
- * `referenceInputs` must be the transaction's complete set.
- */
-export const resolveFieldGrammarCertificateReferenceIndex = ({
-  referenceInputs,
-  label,
-  ...field
-}: Parameters<typeof isCompleteFieldGrammarCertificate>[1] & {
-  readonly referenceInputs: readonly UTxO[];
-  readonly label: string;
-}): number => {
-  const index = [...referenceInputs]
-    .sort(compareOutRefs)
-    .findIndex((utxo) => isCompleteFieldGrammarCertificate(utxo, field));
-  if (index === -1) {
-    throw new Error(
-      `${label} field grammar certificate (policy ${field.certificatePolicyId}, tx ${field.txIdHex}, field ${field.fieldIndex.toString()}) is not among the transaction's reference inputs`,
-    );
-  }
-  return index;
 };
 
 type CertificateOutput = Readonly<{

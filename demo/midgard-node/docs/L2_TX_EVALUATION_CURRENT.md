@@ -36,9 +36,9 @@ status rather than treating every failure as an invalid transaction.
 | Responsibility                                         | Implementation                                                                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | HTTP media type, bounded body read, capacity, response | [`makeSubmitRequestHandler`](../src/commands/http/submit.ts)                                                                               |
-| Canonical submission normalization                     | [`normalizeSubmitTxCanonicalCborToNative`](../src/commands/listen-utils.ts)                                                                |
+| Canonical submission normalization                     | [`checkSubmittedTransaction`](../src/commands/http/transaction-admission.ts)                                                               |
 | Pending pool                                           | [`pending-pool.ts`](../src/services/pending-pool.ts)                                                                                       |
-| Batch sequencing and validation orchestration          | [`tx-queue-processor.ts`](../src/fibers/tx-queue-processor.ts)                                                                             |
+| Batch sequencing and validation orchestration          | [`tx-queue-processor.tx-queue-processor-action.ts`](../src/fibers/tx-queue-processor.tx-queue-processor-action.ts)                         |
 | Native format and output codecs                        | [`midgard-core/src/codec/`](../../midgard-core/src/codec)                                                                                  |
 | Stateless validation                                   | [`validatePhaseASingle` / `runPhaseAValidation`](../../midgard-validation/src/phase-a.ts)                                                  |
 | Dependency-aware state validation                      | [`runPhaseBValidationWithPatch`](../../midgard-validation/src/phase-b.ts)                                                                  |

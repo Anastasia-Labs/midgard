@@ -57,12 +57,10 @@ export const verifyAdditiveCommitDaFrame = (input: {
     ) {
       const notice = commitDaFrameNoticeForOutcome({
         outcome: "incomplete",
-        passes: 1,
         measurement,
         maxInnerBytes: daFrameInnerLimit,
       });
-      if (notice !== undefined && notifyParent !== undefined)
-        yield* notifyParent(notice);
+      if (notifyParent !== undefined) yield* notifyParent(notice);
       yield* Effect.logError(
         "Conservative additive DA bound failed its material check",
       ).pipe(
@@ -120,10 +118,8 @@ export const verifyAdditiveCommitDaFrame = (input: {
     }
     const notice = commitDaFrameNoticeForOutcome({
       outcome: "fits",
-      passes: 1,
       measurement,
       maxInnerBytes: daFrameInnerLimit,
     });
-    if (notice !== undefined && notifyParent !== undefined)
-      yield* notifyParent(notice);
+    if (notifyParent !== undefined) yield* notifyParent(notice);
   });

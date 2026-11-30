@@ -19,10 +19,6 @@
  * polarities are testable without a devnet.
  */
 
-import "node:child_process";
-import "node:crypto";
-import "node:fs";
-import "node:path";
 import "@al-ft/midgard-core/da-libp2p-identity";
 import "da-committee-node/config";
 import "da-committee-node/da/libp2p";

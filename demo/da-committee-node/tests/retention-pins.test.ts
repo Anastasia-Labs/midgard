@@ -9,9 +9,9 @@ import {
   writeCommitteePins,
 } from "../src/l1/follower/retention-pins.js";
 import {
+  emulatorCommitteeConfig,
   emulatorFollower,
   emulatorWallet,
-  noChainIndexCommitteeConfig,
 } from "./helpers/emulator-follower.js";
 
 /**
@@ -29,7 +29,7 @@ afterEach(async () => {
 
 const fixture = async () => {
   const wallet = await emulatorWallet();
-  const config = await noChainIndexCommitteeConfig(wallet.account.seedPhrase);
+  const config = await emulatorCommitteeConfig(wallet.account.seedPhrase);
   const follower = await emulatorFollower(config);
   closers.push(follower.close);
   const rows = async (sql: string, params: readonly (number | string)[]) =>

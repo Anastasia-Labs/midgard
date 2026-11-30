@@ -41,8 +41,6 @@ import { type FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-
 import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
 import {
   type AdmittedMissingSignatureArtifact,
-  HEX_28,
-  HEX_32,
   MISSING_SIGNATURE_ARTIFACT,
   type MissingSignatureArtifact,
   parseArtifact,
@@ -51,6 +49,7 @@ import {
   signerHashes,
   witnessSetCompact,
 } from "./missing-signature.parse-artifact.js";
+import { HEX_28, HEX_32 } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 
 /**

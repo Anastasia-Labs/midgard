@@ -1,21 +1,17 @@
 /** Shared row drivers for the `missingScriptSource` genuine-Init emulator
- * suites: bounds, conviction to a fraud-proof token, the terminal's refusal
- * of an honest leaf, and removal of the convicted block. */
+ * suites: bounds, conviction to a fraud-proof token and the terminal's refusal
+ * of an honest leaf. */
 import { expect } from "vitest";
 
 import { MISSING_SCRIPT_SOURCE_DIRECT_WALK } from "../../src/missing-script-source/workflow.js";
-import { submitRemoveFraudulentBlock } from "../../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
   type DirectWalkHarness,
   expectWithinBounds,
   publishDirectWalkRoles,
   stepTable,
 } from "./direct-walk-emulator.js";
-import { network } from "./emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
-import { publishRemovalReferenceScripts } from "./emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./emulator/removal-deployment.build-removal-deployment-info.js";
 import type { MissingRedeemerScenario } from "./missing-redeemer-emulator.subject.js";
 import { driveMissingScriptSourceThread } from "./missing-script-source-emulator.js";
 
@@ -65,41 +61,4 @@ export const expectTerminalRefusal = async (
       run.unit,
     ),
   ).resolves.toHaveLength(1);
-};
-
-/** Removes the convicted block and checks it left the state queue. */
-export const removeConvictedBlock = async (
-  harness: DirectWalkHarness,
-  scenario: MissingRedeemerScenario,
-) => {
-  const removalReferenceScripts = await publishRemovalReferenceScripts({
-    lucid: harness.proverLucid,
-    contracts: harness.contracts,
-  });
-  const now = BigInt(harness.emulator.now());
-  const removal = await submitRemoveFraudulentBlock({
-    lucid: harness.proverLucid,
-    blueprint: harness.realBlueprint,
-    deploymentInfo: buildRemovalDeploymentInfo(
-      harness.contracts,
-      harness.catalogue,
-      { removalReferenceScripts: removalReferenceScripts.published },
-    ),
-    network,
-    signer: harness.proverSigner,
-    fraudCategory: "missingScriptSource",
-    fraudulentHeaderHash: scenario.setup.headerHash,
-    awaitConfirmation: true,
-    requireReferenceScripts: true,
-    validFrom: now > 120_000n ? now - 120_000n : 0n,
-    validTo: now + 300_000n,
-  });
-  expect(removal.fraudCategory).toBe("missingScriptSource");
-  await expect(
-    harness.proverLucid.utxosAtWithUnit(
-      harness.contracts.stateQueue.spendingScriptAddress,
-      scenario.setup.stateQueueBlockUnit,
-    ),
-  ).resolves.toHaveLength(0);
-  return removal;
 };

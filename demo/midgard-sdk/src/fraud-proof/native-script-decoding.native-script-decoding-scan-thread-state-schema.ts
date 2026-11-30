@@ -13,7 +13,6 @@ import {
   ForcedLeafMembershipV1Schema,
   rootMembershipProofSchema,
 } from "../transition-trace.js";
-import { type ChallengedHeaderHash } from "./fabricated-deposit.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
   faultProofStepDatumSchema,
@@ -27,7 +26,7 @@ import { NativeScriptFrameSchema } from "./validation-auxiliary-witness.js";
 export const NATIVE_SCRIPT_DECODING_VIOLATION_ID =
   "native-script-decoding" as const;
 
-// ## Engine constants (twin of `engine.ak:54-99`), as `Data` integers
+// ## Engine constants (twin of `engine.ak:49-91`), as `Data` integers
 
 export const NATIVE_SCRIPT_DECODING_DIRECTION_WRONGFUL_ACCEPTANCE = 0n;
 
@@ -53,28 +52,7 @@ export const NATIVE_SCRIPT_DECODING_CLASS_PENDING = -1n;
 /** Sentinel for the descriptor fields before the bind step froze them. */
 export const NATIVE_SCRIPT_DECODING_LANGUAGE_UNBOUND = -2n;
 
-// ## Thread NFT asset name
-
-/**
- * A decoding-fault computation-thread token's asset name: the family's
- * deployed category id (4 bytes) followed by the challenged header hash.
- */
-export const nativeScriptDecodingThreadTokenAssetName = (
-  categoryId: string,
-  challengedHeaderHash: ChallengedHeaderHash,
-): string => {
-  if (!/^[0-9a-f]{8}$/u.test(categoryId)) {
-    throw new Error(
-      "native-script-decoding category id must be 4 bytes of lowercase hex",
-    );
-  }
-  if (!/^[0-9a-f]{56}$/u.test(challengedHeaderHash)) {
-    throw new Error("challenged header hash must be 28 bytes of lowercase hex");
-  }
-  return `${categoryId}${challengedHeaderHash}`;
-};
-
-// ## Thread states (twin of `engine.ak:111-152`)
+// ## Thread states (twin of `engine.ak:102-147`)
 
 /** Step-02's input state (step-01's output): the bound verdict subject. */
 export const NativeScriptDecodingBindStateSchema = Data.Enum([
@@ -130,19 +108,6 @@ export const NativeScriptDecodingScanThreadState =
   );
 
 // ## Step 01 — bind the verdict subject
-
-export const NativeScriptDecodingStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-
-export type NativeScriptDecodingStep01Datum = Data.Static<
-  typeof NativeScriptDecodingStep01DatumSchema
->;
-
-export const NativeScriptDecodingStep01Datum =
-  asDataType<NativeScriptDecodingStep01Datum>(
-    NativeScriptDecodingStep01DatumSchema,
-  );
 
 /**
  * Twin of `step_01.Args`: `BindNormalTransaction` (direction A over a normal

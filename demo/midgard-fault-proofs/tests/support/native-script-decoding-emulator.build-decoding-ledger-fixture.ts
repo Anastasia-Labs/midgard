@@ -119,7 +119,6 @@ export const buildDecodingLedgerFixture = async ({
   outputIndex,
   referenceScriptItemBytes,
   referenceScriptLanguage,
-  siblings = 1,
 }: {
   readonly txIdHex: string;
   readonly outputIndex: number;
@@ -128,7 +127,6 @@ export const buildDecodingLedgerFixture = async ({
     MidgardLedgerOutputReferenceScriptLanguage,
     -1
   >;
-  readonly siblings?: number;
 }): Promise<DecodingLedgerFixture> => {
   const outputCbor = fixtureOutputCbor();
   const base = buildCanonicalMidgardLedgerOutputMaterial({
@@ -167,12 +165,10 @@ export const buildDecodingLedgerFixture = async ({
   await store.ready();
   const trie = new Trie(store);
   await trie.insert(outpointKey, material.descriptorCbor);
-  for (let index = 0; index < siblings; index += 1) {
-    await trie.insert(
-      Buffer.concat([Buffer.alloc(37, 0xee), Buffer.from([index])]),
-      Buffer.from([0xd0 + index]),
-    );
-  }
+  await trie.insert(
+    Buffer.concat([Buffer.alloc(37, 0xee), Buffer.from([0])]),
+    Buffer.from([0xd0]),
+  );
   const rootHex = (trie.hash as Buffer).toString("hex");
   return {
     descriptorCbor: material.descriptorCbor.toString("hex"),

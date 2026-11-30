@@ -2,7 +2,6 @@ import { relative } from "node:path";
 
 const VALUE_FLAGS = new Set(["config", "exclude", "maxWorkers"]);
 const BOOLEAN_FLAGS = new Set(["disableConsoleIntercept"]);
-export const CALLER_FLAGS = [...VALUE_FLAGS, ...BOOLEAN_FLAGS];
 
 export const declaredTestCommand = (task) => {
   const command = {

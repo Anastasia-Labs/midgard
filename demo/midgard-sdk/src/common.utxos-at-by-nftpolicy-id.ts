@@ -1,4 +1,3 @@
-import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import {
   Address,
   Credential,
@@ -177,10 +176,6 @@ export const hashHexWithBlake2b = (
 export const bufferToHex = (buf: Buffer): string => buf.toString("hex");
 
 export const H32Schema = Data.Bytes({ minLength: 32, maxLength: 32 });
-
-export type H32 = Data.Static<typeof H32Schema>;
-
-export const H32 = asDataType<H32>(H32Schema);
 
 export type MintingValidator = {
   mintingScriptCBOR: string;

@@ -231,9 +231,3 @@ export const detectTransitionTraceFaults = async (
     evidence.outOfWindowSourceEvents ?? [],
   )),
 ];
-
-export const detectFirstTransitionTraceFault = async (
-  reconstruction: TransitionTraceReconstruction,
-  evidence: TransitionTraceDetectionEvidence = {},
-): Promise<TransitionTraceDetection | undefined> =>
-  (await detectTransitionTraceFaults(reconstruction, evidence))[0];

@@ -93,29 +93,21 @@ export const compactLedgerEffects = (
   readonly spent: readonly Buffer[];
 } => {
   const produced = processedTxs.flatMap((tx) => tx.produced);
-  const producedOutRefs = new Set(
-    produced.map((entry) => entry[Ledger.Columns.OUTREF].toString("hex")),
+  const producedHexes = produced.map((entry) =>
+    entry[Ledger.Columns.OUTREF].toString("hex"),
   );
+  const producedOutRefs = new Set(producedHexes);
   const spentByOutRef = new Map<string, Buffer>();
-  for (const tx of processedTxs) {
-    for (const spent of tx.spent) {
-      const outRefHex = spent.toString("hex");
-      if (!producedOutRefs.has(outRefHex)) {
-        spentByOutRef.set(outRefHex, spent);
-      }
-    }
-  }
-  const spentOutRefs = new Set(
-    processedTxs.flatMap((tx) =>
-      tx.spent.map((spent) => spent.toString("hex")),
-    ),
-  );
+  for (const tx of processedTxs)
+    for (const spent of tx.spent)
+      spentByOutRef.set(spent.toString("hex"), spent);
   return {
     produced: produced.filter(
-      (entry) =>
-        !spentOutRefs.has(entry[Ledger.Columns.OUTREF].toString("hex")),
+      (_, index) => !spentByOutRef.has(producedHexes[index]!),
     ),
-    spent: [...spentByOutRef.values()],
+    spent: [...spentByOutRef].flatMap(([hex, spent]) =>
+      producedOutRefs.has(hex) ? [] : [spent],
+    ),
   };
 };
 

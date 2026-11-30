@@ -30,13 +30,15 @@ import {
   resolveInputNoIdxDeploymentContracts,
 } from "./runtime.js";
 import { completeStep, finishStep, fundStep } from "./step-completion.js";
-import { requireComputationThreadToken } from "./step-support.js";
+import {
+  makeComputationThreadSuccessRedeemer,
+  makeFraudProofMintRedeemer,
+  requireComputationThreadToken,
+} from "./step-support.js";
 import {
   type InputNoIdxStep04Build,
   type InputNoIdxStep04ResolvedLayout,
   type InputNoIdxStep04SpendLayout,
-  makeComputationThreadSuccessRedeemer,
-  makeFraudProofMintRedeemer,
   makeInputNoIdxStep04SpendRedeemer,
   requireStep04Datum,
   type SubmitInputNoIdxOutputsPreimage,
@@ -256,6 +258,7 @@ export const buildInputNoIdxStep04 = async ({
     .mintAssets(
       { [threadToken.unit]: -1n },
       makeComputationThreadSuccessRedeemer({
+        label: "input-no-idx step 04",
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,
       }),
@@ -263,6 +266,7 @@ export const buildInputNoIdxStep04 = async ({
     .mintAssets(
       { [fraudProofUnit]: 1n },
       makeFraudProofMintRedeemer({
+        label: "input-no-idx step 04",
         fraudProofPolicyId: contracts.fraudProof.policyId,
         computationThreadPolicyId: contracts.computationThread.policyId,
         computationThreadAssetName: threadToken.assetName,

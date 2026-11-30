@@ -143,16 +143,10 @@ describe("missing-signature v1 SDK wire twins", () => {
     ).toThrow(/not reachable/u);
   });
 
-  it("pins the vkey lift, missing-ordinal selection, and test-independent asset name", () => {
+  it("pins the vkey lift and test-independent asset name", () => {
     const vkey = "99".repeat(32);
     const hash = SDK.missingSignatureVkeyHash(vkey);
     expect(hash).toMatch(/^[0-9a-f]{56}$/u);
-    expect(
-      SDK.findMissingRequiredSignerIndex({
-        requiredSignerHashes: [h28(0xaa), hash],
-        addrTxWits: [{ verification_key: vkey, signature: "bb".repeat(64) }],
-      }),
-    ).toBe(0);
     expect(
       SDK.missingSignatureThreadTokenAssetName("0000000e", "cc".repeat(28)),
     ).toBe(`0000000e${"cc".repeat(28)}`);

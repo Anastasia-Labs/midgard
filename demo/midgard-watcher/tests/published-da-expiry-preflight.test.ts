@@ -1,4 +1,3 @@
-import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -11,6 +10,7 @@ import {
 } from "@lucid-evolution/lucid";
 import { expect, it, vi } from "vitest";
 
+import { header } from "./published-da-target-consumption.scenario.js";
 import { createPublishedWatcherBlockActor } from "./support/published-block-actor.create-published-watcher-block-actor.js";
 import type { PublishedWatcherDeployment } from "./support/published-block-actor.is-unanswered-submission.js";
 
@@ -24,33 +24,6 @@ const stateQueueUnit = toUnit(
   stateQueuePolicyId,
   SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
 );
-const header: SDK.Header = {
-  prevUtxosRoot: "55".repeat(32),
-  utxosRoot: "55".repeat(32),
-  withdrawalsRoot: "55".repeat(32),
-  forcedTransactionsRoot: "55".repeat(32),
-  transactionsRoot: "55".repeat(32),
-  depositsRoot: "55".repeat(32),
-  transitionTraceRoot: "55".repeat(32),
-  eventToStepRoot: "55".repeat(32),
-  validationTracesRoot: "55".repeat(32),
-  withdrawalCount: 0n,
-  forcedTransactionCount: 0n,
-  l2TransactionCount: 0n,
-  depositCount: 0n,
-  totalEventCount: 0n,
-  transitionStepCount: 0n,
-  validationTraceCount: 0n,
-  startTime: 0n,
-  endTime: 1n,
-  blockSlot: 1n,
-  expectedNetworkId: 0n,
-  minFeeA: 44n,
-  minFeeB: 155381n,
-  prevHeaderHash: "66".repeat(28),
-  operatorVkey: "77".repeat(28),
-  protocolVersion: BigInt(MIDGARD_PROTOCOL_VERSION),
-};
 const fixture = async () => {
   let attested = false;
   const newTx = vi.fn(() => {

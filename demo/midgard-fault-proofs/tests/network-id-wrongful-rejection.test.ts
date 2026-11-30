@@ -109,7 +109,6 @@ describe("networkId wrongful-rejection V1", () => {
     expectTypeOf<
       keyof Parameters<typeof planner>[0]
     >().toEqualTypeOf<"block">();
-    expect(Object.keys({ block: null })).toEqual(["block"]);
   });
 
   it("the pure terminal predicate refuses a forged mismatch", () => {

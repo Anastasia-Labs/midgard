@@ -1,14 +1,12 @@
 /** Production preparation/journal boundaries over real history policies.
  * Hub issuance and the challenged header are explicit fixtures. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
-import { afterAll, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { type CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
 import {
@@ -29,13 +27,11 @@ import {
   promoteHistoryPair,
   setupHistoryPair,
 } from "./support/emulator/history-pair.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-const records: unknown[] = [];
 type Kind = "Deposit" | "Withdrawal";
 type Harness = Awaited<ReturnType<typeof setupHistoryPair>>;
 const which = (kind: Kind) => (kind === "Deposit" ? 0 : 1);
@@ -163,31 +159,10 @@ const fixture = async (
   return { ...common, prepare, evidence };
 };
 
-afterAll(() => {
-  const dir = join(process.cwd(), "../../artifacts/event-history");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "history-preparation-applied.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Production preparation and retained artifact admission over actual list policies; fixture hub/header, not whole-family acceptance",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
-
 for (const kind of ["Deposit", "Withdrawal"] as const) {
   // Applying real history policies took 6.4 seconds under concurrent load.
   it(`${kind}: prepares arbitrary nonexistent IDs without querying nonce UTxOs`, async () => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint });
     const payloads = await promoteHistoryPair(h);
     const id = { transactionId: "ff".repeat(32), outputIndex: 999_999n };
     const nonceLookup = vi
@@ -221,7 +196,7 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   }, 60_000);
 
   it(`${kind}: persists original Value and reopens after pointer churn without history access`, async () => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint });
     const payloads = await promoteHistoryPair(h);
     const n = h.eventNonces[which(kind)]!;
     const id = { transactionId: n.txHash, outputIndex: BigInt(n.outputIndex) };
@@ -330,7 +305,7 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
   });
 
   it(`${kind}: refuses wrong hub/list authentication and records semantic changes before capture`, async () => {
-    const h = await setupHistoryPair({ blueprint, records });
+    const h = await setupHistoryPair({ blueprint });
     const n = h.eventNonces[which(kind)]!;
     const id = { transactionId: n.txHash, outputIndex: BigInt(n.outputIndex) };
     const before = await read(h, kind, id);

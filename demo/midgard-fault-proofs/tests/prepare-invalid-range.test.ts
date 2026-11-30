@@ -1,9 +1,6 @@
 import {
   computeHash32,
-  computeMidgardNativeTxId,
   encodeCbor,
-  encodeMidgardNativeTxCanonical,
-  encodeMidgardSpendInputItem,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -12,18 +9,15 @@ import {
 import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { describe, expect, it } from "vitest";
 
-import type { NodeTransactionPayload } from "../src/prepare-double-spend.encode-l2-transaction-source-value.js";
 import { prepareInvalidRangeFromTransactions } from "../src/prepare-invalid-range.js";
+import {
+  inputCbor,
+  payloadFromTx,
+} from "./prepare-input-no-idx.make-native-tx.js";
 
 const EMPTY_CBOR_LIST = encodeCbor([]);
 const EMPTY_CBOR_NULL = encodeCbor(null);
 const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
-
-const inputCbor = (txHash: string, outputIndex: bigint): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHash, "hex"),
-    outputIndex: Number(outputIndex),
-  });
 
 const makeNativeTx = ({
   validityIntervalStart,
@@ -57,11 +51,6 @@ const makeNativeTx = ({
       redeemerTxWitsPreimageCbor: EMPTY_CBOR_LIST,
     },
   });
-
-const payloadFromTx = (tx: MidgardNativeTxFull): NodeTransactionPayload => ({
-  nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
-  txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
-});
 
 describe("prepare-invalid-range", () => {
   it("prepares submit-step material for a transaction whose lower bound is after the committed block slot", async () => {

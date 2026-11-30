@@ -1,8 +1,6 @@
 use aiken/cbor
 use aiken/collection/list
 use aiken/crypto.{ScriptHash}
-use aiken/merkle_patricia_forestry as mpf
-use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct

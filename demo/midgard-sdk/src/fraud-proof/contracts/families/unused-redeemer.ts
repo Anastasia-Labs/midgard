@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -38,7 +39,7 @@ export const UNUSED_REDEEMER_FAULT_PROOF_TITLES = {
  * manifest-restored chain carries them. The walk hands claim custody a
  * redeemer pointer, which adjudication resolves by source lookup alone, so
  * the claimed field-8 scan roles are not part of this graph. */
-const UNUSED_REDEEMER_ROLE_MEMBERS = [
+export const UNUSED_REDEEMER_ROLE_MEMBERS = [
   ["step01", "fraudProofUnusedRedeemer"],
   ["bindEvent", "fraudProofUnusedRedeemerBindEvent"],
   ["bindPreState", "fraudProofUnusedRedeemerBindPreState"],
@@ -75,23 +76,6 @@ export type UnusedRedeemerRole =
 export const UNUSED_REDEEMER_ROLE_ORDER: readonly UnusedRedeemerRole[] =
   Object.freeze(UNUSED_REDEEMER_ROLE_MEMBERS.map(([role]) => role));
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `unusedRedeemer` family. */
-export const checkUnusedRedeemerRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== UNUSED_REDEEMER_ROLE_MEMBERS.length)
-    throw new Error(
-      `unused-redeemer has ${UNUSED_REDEEMER_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  UNUSED_REDEEMER_ROLE_MEMBERS.forEach(([role, member], index) => {
-    if (steps[index] !== member)
-      throw new Error(
-        `unused-redeemer role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-      );
-  });
-};
-
 export type UnusedRedeemerChain = FraudProofChain;
 
 export type UnusedRedeemerRoles = Readonly<
@@ -102,7 +86,11 @@ export type UnusedRedeemerRoles = Readonly<
 export const unusedRedeemerRoles = (
   chain: FraudProofChain,
 ): UnusedRedeemerRoles => {
-  checkUnusedRedeemerRoleOrder(deploymentFamilyStepNames("unusedRedeemer"));
+  checkFamilyRoleOrder(
+    "unused-redeemer",
+    UNUSED_REDEEMER_ROLE_MEMBERS,
+    deploymentFamilyStepNames("unusedRedeemer"),
+  );
   if (chain.steps.length !== UNUSED_REDEEMER_ROLE_ORDER.length)
     throw new Error(
       `unused-redeemer chain has ${chain.steps.length} steps; expected ${UNUSED_REDEEMER_ROLE_ORDER.length}`,

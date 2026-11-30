@@ -10,6 +10,7 @@
  * (validation-trace-dispute-one-step-resolution-drive.ts), and spends the
  * staging outputs back once no thread needs them. */
 import { hashMidgardValidationMachineState } from "@al-ft/midgard-core";
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   midgardCekStagingAddress,
   type MidgardCekStagingRun,
@@ -180,9 +181,6 @@ export const lastStagedStep = async (
     if ((await stagedWitnessAt(material, index)) !== undefined) return index;
   throw new Error("our trace has no staged builtin step");
 };
-
-const outRefOf = (utxo: UTxO) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** Whether `actionId` names a staging of ours. */
 export const isStagingAction = (actionId: string) =>
@@ -484,7 +482,9 @@ export const stagedDrive = ({
         .scene.h.proverLucid.utxosByOutRef([
           { txHash: txHash!, outputIndex: Number(index) },
         ]);
-      return utxo !== undefined && outRefOf(utxo) === outRef ? utxo : undefined;
+      return utxo !== undefined && outRefLabel(utxo) === outRef
+        ? utxo
+        : undefined;
     },
   };
 };

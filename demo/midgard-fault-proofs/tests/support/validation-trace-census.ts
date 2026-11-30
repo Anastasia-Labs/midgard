@@ -26,8 +26,6 @@ export type MoveShape = {
  */
 export type CensusStep = {
   readonly name: string;
-  /** The blueprint title of the spend handler the move runs. */
-  readonly title: string;
   readonly mover: Mover;
   readonly prepare: () => Promise<{
     readonly scene: GameScene;
@@ -90,31 +88,3 @@ export const censusVariants = (step: CensusStep): readonly CensusVariant[] => [
         },
       },
 ];
-
-const TRACE_PREFIX = "fraud_proofs/validation_trace/";
-
-/** Every validation-trace spend handler in `blueprint`, sorted. */
-export const validationTraceSpends = (blueprint: {
-  readonly validators: readonly { readonly title: string }[];
-}): readonly string[] =>
-  blueprint.validators
-    .map((validator) => validator.title)
-    .filter(
-      (title) => title.startsWith(TRACE_PREFIX) && title.endsWith(".spend"),
-    )
-    .sort();
-
-/**
- * The validation-trace spend handlers in `blueprint` that no census step
- * covers. The release gate holds this to empty; this lane only guarantees
- * that every step it built is covered.
- */
-export const uncoveredValidationTraceSpends = (
-  blueprint: { readonly validators: readonly { readonly title: string }[] },
-  steps: readonly CensusStep[],
-): readonly string[] => {
-  const covered = new Set(steps.map((step) => step.title));
-  return validationTraceSpends(blueprint).filter(
-    (title) => !covered.has(title),
-  );
-};

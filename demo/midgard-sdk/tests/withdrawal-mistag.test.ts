@@ -9,7 +9,6 @@ import {
   withdrawalInfoBytes,
   withdrawalMistagDirection,
   WithdrawalMistagStep04Datum,
-  withdrawalMistagThreadTokenAssetName,
 } from "../src/fraud-proof/withdrawal-mistag.js";
 import {
   withdrawalMistagExactPayoutOutputBytes,
@@ -63,12 +62,9 @@ describe("withdrawal-mistag V1", () => {
     }
   });
 
-  it("pins the production category and token name", () => {
+  it("pins the production category id", () => {
     expect(FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.withdrawalMistag).toBe(
       "00000014",
-    );
-    expect(withdrawalMistagThreadTokenAssetName(HEADER_HASH)).toBe(
-      `00000014${HEADER_HASH}`,
     );
   });
 

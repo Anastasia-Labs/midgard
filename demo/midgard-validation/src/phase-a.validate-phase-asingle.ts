@@ -196,9 +196,6 @@ const validatePhaseAAfterDecode = (
     );
   }
 
-  // Consensus admission is independent of the configurable validation
-  // strictness profile: the consensus rules apply even if an operator relaxes
-  // local configuration.
   const consensusProfile = config.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
   const consensusViolation = consensusViolationOf();
   if (consensusViolation !== null) {

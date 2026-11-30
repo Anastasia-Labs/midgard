@@ -18,10 +18,8 @@ import {
   type MidgardCekDataPairNode,
 } from "@al-ft/midgard-core";
 
-import {
-  encodeMidgardCekPlutusData,
-  midgardCekIntegerMemorySize,
-} from "./cek-constant.js";
+import { encodeMidgardCekPlutusData } from "./plutus-data-iterative.encode.js";
+import { midgardCekIntegerMemorySize } from "./plutus-data-iterative.memory.js";
 import { isPlutusDataMap } from "./plutus-data-narrowing.js";
 import { type Data, DataB, DataConstr, DataI, DataList } from "./uplc-data.js";
 

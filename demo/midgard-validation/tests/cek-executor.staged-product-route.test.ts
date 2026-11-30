@@ -1,5 +1,4 @@
 import {
-  encodeCbor,
   encodeMidgardCekCanonicalIntegerCbor,
   midgardCekCanonicalIntegerOf,
 } from "@al-ft/midgard-core";
@@ -7,21 +6,16 @@ import { describe, expect, it } from "vitest";
 
 import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.verify-builtin.js";
-import { encodeMidgardCekCardanoFlatProgram } from "../src/cek-program.cardano-flat.js";
+import type { MidgardCekStagedOperandSource } from "../src/cek-staged-builtin.material.js";
+import type { Builtin, UPLCTerm } from "../src/uplc-term.js";
 import {
-  type MidgardCekStagedOperandSource,
-  stageMidgardCekStagedBuiltinMaterial,
-} from "../src/cek-staged-builtin.material.js";
-import { evaluateMidgardCekScript } from "../src/phase-b/cek-evaluation.js";
-import { UPLCConst } from "../src/uplc-constant.js";
-import { type Builtin, UPLCProgram, type UPLCTerm } from "../src/uplc-term.js";
-import {
-  app,
-  discard,
-  lam,
-  MIDGARD_CEK_TX_BUDGET,
-  v,
-} from "./helpers/cek-uplc-terms.js";
+  call,
+  int,
+  run,
+  staged,
+  wide,
+} from "./helpers/cek-staged-route-terms.js";
+import { app, lam, v } from "./helpers/cek-uplc-terms.js";
 import { builtin } from "./helpers/uplc-builtins.js";
 
 /**
@@ -34,36 +28,6 @@ import { builtin } from "./helpers/uplc-builtins.js";
  * evaluator's verdict, each staged step verifies once its operands are
  * staged, and a step with another quotient or result does not.
  */
-
-const int = (value: bigint): UPLCTerm => UPLCConst.int(value);
-const call = (builtin: Builtin, ...args: readonly UPLCTerm[]): UPLCTerm =>
-  app(builtin as never, ...args);
-
-/** An integer of `size` magnitude bytes. */
-const wide = (size: number, low = 0n): bigint =>
-  (1n << BigInt(8 * size - 1)) + low;
-
-const script = (body: UPLCTerm): Buffer =>
-  encodeCbor(
-    Buffer.from(
-      encodeMidgardCekCardanoFlatProgram(
-        new UPLCProgram([1, 1, 0], lam(discard(body))),
-      ),
-    ),
-  );
-
-const run = (body: UPLCTerm, mode: "proof" | "verdict") =>
-  evaluateMidgardCekScript(
-    {
-      scriptBytes: script(body),
-      scriptLanguage: "PlutusV3",
-      contextCbor: Buffer.from("d87980", "hex"),
-      executionIndex: 0n,
-      maxSteps: 10_000,
-      executionBudget: MIDGARD_CEK_TX_BUDGET,
-    },
-    mode,
-  );
 
 const multiply = (left: UPLCTerm, right: UPLCTerm): UPLCTerm =>
   call(builtin("multiplyInteger"), left, right);
@@ -188,27 +152,6 @@ const stagedSteps = (
   (outcome.execution?.steps ?? []).filter(
     (step) => step.witness.kind === "executeBuiltinStaged",
   );
-
-/** The step's witness with its operands staged on outputs of `seed`. */
-const staged = (step: MidgardCekExecutionStep, seed: number) => {
-  const witness = step.witness;
-  if (witness.kind !== "executeBuiltinStaged") throw new Error("not staged");
-  let index = 0;
-  const staging = witness.stagedOperands.map((operand) =>
-    Array.from({ length: Math.ceil(operand.length / 12_285) }, () => ({
-      transactionId: Buffer.alloc(32, seed),
-      outputIndex: index++,
-    })),
-  );
-  return {
-    ...witness,
-    material: stageMidgardCekStagedBuiltinMaterial(
-      witness.material,
-      witness.stagedOperands,
-      staging,
-    ),
-  };
-};
 
 const inlineInteger = (value: bigint): MidgardCekStagedOperandSource => ({
   kind: "inline",

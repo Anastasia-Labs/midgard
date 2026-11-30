@@ -1,5 +1,3 @@
-import "./config.l1-submitter-preflight-config.js";
-
 import { type DaLibp2pRuntimeManifest } from "@al-ft/midgard-core/da-transport";
 import { multiaddr } from "@multiformats/multiaddr";
 
@@ -21,34 +19,6 @@ const LIBP2P_DA_ROLES = [
   "coordinator",
   "retrieval",
 ] as const satisfies readonly Libp2pDaRole[];
-
-const libp2pDaKey = (...parts: readonly string[]): string => parts.join("");
-
-const FORBIDDEN_LIBP2P_DA_CONFIG_KEYS = new Set([
-  libp2pDaKey("base", "Url"),
-  libp2pDaKey("base", "_url"),
-  libp2pDaKey("base", "Urls"),
-  libp2pDaKey("base", "_urls"),
-  "endpoint",
-  "url",
-  libp2pDaKey("http", "Endpoint"),
-  libp2pDaKey("http", "_endpoint"),
-  libp2pDaKey("committee", "Endpoint"),
-  libp2pDaKey("committee", "_endpoint"),
-  libp2pDaKey("da", "Endpoint"),
-  libp2pDaKey("da", "_endpoint"),
-  libp2pDaKey("gate", "way"),
-  libp2pDaKey("object", "Store"),
-  libp2pDaKey("object", "_store"),
-  libp2pDaKey("buck", "et"),
-  libp2pDaKey("s", "3"),
-  libp2pDaKey("source", "Endpoint"),
-  libp2pDaKey("source", "_endpoint"),
-  libp2pDaKey("peer", "Base", "Url"),
-  libp2pDaKey("peer", "_base", "_url"),
-  libp2pDaKey("payload", "Endpoint", "Base", "Url"),
-  libp2pDaKey("payload", "_endpoint", "_base", "_url"),
-]);
 
 const LIBP2P_DA_URL_ENV_OVERRIDES = [
   "DA_PAYLOAD_ENDPOINTS",
@@ -132,11 +102,7 @@ export const rejectUrlShapedLibp2pDaConfig = (
     return;
   }
   for (const [key, entry] of Object.entries(value)) {
-    const entryPath = `${path}.${key}`;
-    if (FORBIDDEN_LIBP2P_DA_CONFIG_KEYS.has(key)) {
-      throw new Error(`${entryPath} is not allowed in libp2p DA mode`);
-    }
-    rejectUrlShapedLibp2pDaConfig(entry, entryPath);
+    rejectUrlShapedLibp2pDaConfig(entry, `${path}.${key}`);
   }
 };
 

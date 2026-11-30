@@ -1,3 +1,4 @@
+import { outRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Data as LucidData, toUnit, type UTxO } from "@lucid-evolution/lucid";
@@ -14,7 +15,6 @@ import { keyValuePhasProof, MpfError } from "../mpf/index.js";
 import { Database } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
-import { outRefLabel } from "../tx-context.js";
 import { buildAuthenticatedRootFromEncodedEntries } from "../workers/commit-block-header/transition-roots.validate-count-proof.js";
 import { parseEventId } from "./command-utils.js";
 

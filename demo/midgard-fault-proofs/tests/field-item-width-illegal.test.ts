@@ -4,16 +4,11 @@ import {
 } from "@al-ft/midgard-core";
 import {
   acceptedVerdictSubject,
-  buildFieldItemWidthIllegalFaultProofContracts,
   forcedVerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  applyFieldItemWidthIllegalScripts,
-  FIELD_ITEM_WIDTH_ILLEGAL_BLUEPRINT_TITLES,
-} from "../src/field-item-width-illegal/contracts.js";
 import {
   classifyFieldItemWidthFinding,
   encodeFieldItemWidthAuthenticatedItem,
@@ -25,7 +20,6 @@ import {
   prepareFieldItemWidthEvidence,
 } from "../src/field-item-width-illegal/field-item-width-illegal.js";
 import { FieldItemWidthStep02ArgsSchema } from "../src/field-item-width-illegal/schemas.js";
-import { buildRegisteredChainFixture } from "./support/emulator/registered-chain.js";
 
 const txId = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const forcedSource = {
@@ -260,24 +254,5 @@ describe("fieldItemWidthIllegal V1 semantics and evidence", () => {
         FieldItemWidthStep02ArgsSchema as never,
       ),
     ).toBe("d8799f0001d8799fd8799f4101d8799f4180ffffffd8799f02ffff");
-  });
-});
-
-describe("fieldItemWidthIllegal registered-chain parity", () => {
-  it("applies the same chain the SDK registers for the same shared policies", async () => {
-    const fixture = await buildRegisteredChainFixture(
-      buildFieldItemWidthIllegalFaultProofContracts,
-    );
-    const registered = fixture.contracts.fieldItemWidthIllegal;
-    const applied = applyFieldItemWidthIllegalScripts(fixture.applyParams);
-    expect(applied.map((step) => step.spendingScriptHash)).toStrictEqual(
-      registered.steps.map((step) => step.spendingScriptHash),
-    );
-    expect(registered.firstStep.spendingScriptHash).toBe(
-      applied[0].spendingScriptHash,
-    );
-    expect(applied.map((step) => step.blueprintTitle)).toStrictEqual(
-      Object.values(FIELD_ITEM_WIDTH_ILLEGAL_BLUEPRINT_TITLES),
-    );
   });
 });

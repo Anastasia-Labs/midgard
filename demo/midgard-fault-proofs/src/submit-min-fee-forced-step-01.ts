@@ -18,12 +18,15 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { buildLinearFaultContinue } from "./linear-fault-submit.js";
-import type { MinFeeContracts } from "./min-fee-contracts.js";
 import {
-  requireMinFeeReferenceScript,
-  requireMinFeeThreadUtxo,
-} from "./min-fee-submit-common.js";
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "./linear-fault-family.js";
+import { buildLinearFaultContinue } from "./linear-fault-submit.js";
+import {
+  MIN_FEE_CATEGORY_LABEL,
+  type MinFeeContracts,
+} from "./min-fee-contracts.js";
 import type { ResolvedProverSigner } from "./runtime.js";
 import { requireInitialStepDatum } from "./step-support.js";
 import { computationThreadOutputPredicate } from "./tx-layout.js";
@@ -63,7 +66,8 @@ export const buildMinFeeStep01Forced = async ({
     !minFeeTerminalContradiction(state.subject, false)
   )
     throw new Error("minFee: expected exact wrongful rejection subject");
-  const { threadUtxo, threadToken } = await requireMinFeeThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: MIN_FEE_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
@@ -72,7 +76,8 @@ export const buildMinFeeStep01Forced = async ({
   });
   requireInitialStepDatum({ threadUtxo, signer });
   signer.selectWallet(lucid);
-  const stepReference = requireMinFeeReferenceScript({
+  const stepReference = requireLinearFaultReferenceScript({
+    family: MIN_FEE_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[0].spendingScriptHash,
     stepIndex: 0,

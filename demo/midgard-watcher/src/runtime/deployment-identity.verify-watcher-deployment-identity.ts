@@ -4,7 +4,6 @@ import {
   computeDeploymentManifestJsonDigest,
   deploymentManifestHubOraclePolicyId,
   parseDeploymentManifestAvailabilityChallenge,
-  parseDeploymentManifestCardanoProtocolParameters,
   parseDeploymentManifestEconomics,
   parseDeploymentManifestEventHistoryRecipe,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
@@ -35,7 +34,6 @@ import {
   HEX_32,
   HEX_64,
   WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION,
-  WATCHER_DEPLOYMENT_PROTOCOL_PARAMETER_AUTHORITY_SCHEMA_VERSION,
   WATCHER_DEPLOYMENT_PROTOCOL_SCRIPT_AUTHORITY_SCHEMA_VERSION,
   WATCHER_SIGNED_DEPLOYMENT_IDENTITY_SCHEMA_VERSION,
   type WatcherDeploymentIdentityPolicy,
@@ -49,15 +47,11 @@ import {
 import {
   appliedScriptHashesByDeploymentIdentity,
   assertPolicyBindings,
-  authenticatedWatcherAvailabilityChallengeAuthorities,
   authenticatedWatcherDeploymentIdentities,
-  authenticatedWatcherProtocolParameterAuthorities,
-  authenticatedWatcherProtocolScriptAuthorities,
   authenticatedWatcherReleaseEconomicsAuthorities,
   authenticatedWatcherReleaseFinalityAuthorities,
   availabilityChallengeAuthorityByDeploymentIdentity,
   parseTrustRoots,
-  protocolParameterAuthorityByDeploymentIdentity,
   protocolScriptAuthorityByDeploymentIdentity,
   releaseEconomicsAuthorityByDeploymentIdentity,
   releaseFinalityAuthorityByDeploymentIdentity,
@@ -202,26 +196,6 @@ export const verifyWatcherDeploymentIdentity = (input: {
     ...authorityInput,
     authorityDigest: computeDeploymentManifestJsonDigest(authorityInput),
   });
-  const manifestProtocolParameters = manifest.cardanoProtocolParameters;
-  // Keep the independently owned, frozen snapshot supplied by the parser.
-  const protocolParameterSnapshot =
-    parseDeploymentManifestCardanoProtocolParameters(
-      manifestProtocolParameters.snapshot,
-    );
-  const protocolParameterSnapshotDigest = manifestProtocolParameters.digest;
-  const protocolParameterAuthorityInput = Object.freeze({
-    schemaVersion:
-      WATCHER_DEPLOYMENT_PROTOCOL_PARAMETER_AUTHORITY_SCHEMA_VERSION,
-    hubOraclePolicyId,
-    snapshot: protocolParameterSnapshot,
-    snapshotDigest: protocolParameterSnapshotDigest,
-  });
-  const protocolParameterAuthority = Object.freeze({
-    ...protocolParameterAuthorityInput,
-    authorityDigest: computeDeploymentManifestJsonDigest(
-      protocolParameterAuthorityInput,
-    ),
-  });
   const availabilityChallengeParameters =
     parseDeploymentManifestAvailabilityChallenge(
       manifest.availabilityChallenge,
@@ -343,24 +317,13 @@ export const verifyWatcherDeploymentIdentity = (input: {
     }),
   );
   authenticatedWatcherDeploymentIdentities.add(verified);
-  authenticatedWatcherProtocolScriptAuthorities.add(protocolScriptAuthority);
-  authenticatedWatcherProtocolParameterAuthorities.add(
-    protocolParameterAuthority,
-  );
   authenticatedWatcherReleaseFinalityAuthorities.add(releaseFinalityAuthority);
   authenticatedWatcherReleaseEconomicsAuthorities.add(
     releaseEconomicsAuthority,
   );
-  authenticatedWatcherAvailabilityChallengeAuthorities.add(
-    availabilityChallengeAuthority,
-  );
   protocolScriptAuthorityByDeploymentIdentity.set(
     verified,
     protocolScriptAuthority,
-  );
-  protocolParameterAuthorityByDeploymentIdentity.set(
-    verified,
-    protocolParameterAuthority,
   );
   releaseFinalityAuthorityByDeploymentIdentity.set(
     verified,

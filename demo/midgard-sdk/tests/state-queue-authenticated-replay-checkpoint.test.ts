@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   deriveStateQueueAuthenticatedReplayCheckpoint,
   parseStateQueueAuthenticatedReplayCheckpoint,
-  replayStateQueueAuthenticatedCheckpoints,
   StateQueueRedeemer,
   type StateQueueRedeemer as StateQueueRedeemerType,
   type StateQueueTransitionNode,
@@ -257,18 +256,6 @@ describe("authenticated state-queue replay checkpoint V1", () => {
     expect(fraud.terminalTransition?.correctionTransition).toBeNull();
     expect(fraud.terminalTransition?.removedHeaderHashes).toEqual([header2]);
     expect(parseStateQueueAuthenticatedReplayCheckpoint(fraud)).toEqual(fraud);
-    expect(
-      replayStateQueueAuthenticatedCheckpoints({
-        hubOraclePolicyId,
-        stateQueuePolicyId: policy,
-        minimumFinalityDepth: 30n,
-        anchor: { queue: anchor, blockNo: "0", transactionIndex: "0" },
-        checkpoints: [fraud],
-      }),
-    ).toMatchObject({
-      queue: fraud.nextQueue,
-      terminals: [fraud.terminalTransition],
-    });
   });
 
   it("derives init, append, no-mint datum update, merge, and deinit", () => {
@@ -345,83 +332,6 @@ describe("authenticated state-queue replay checkpoint V1", () => {
     for (const item of [init, append, update, merge, deinit]) {
       expect(parseStateQueueAuthenticatedReplayCheckpoint(item)).toEqual(item);
     }
-  });
-
-  it("replays interleaved nonterminal/terminal checkpoints and rejects gaps/reordering/finality", () => {
-    const anchor = [
-      { headerHash: null, outRef: outRef("0") },
-      { headerHash: header1, outRef: outRef("9") },
-    ];
-    const append = derive({
-      sequence: 1,
-      previousQueue: anchor,
-      nextQueue: [
-        anchor[0]!,
-        { headerHash: header1, outRef: `${h32("1")}#0` },
-        { headerHash: header2, outRef: `${h32("1")}#1` },
-      ],
-      value: {
-        CommitBlockHeader: {
-          yield_to_ref_input_index: 0n,
-          new_block_output_index: 1n,
-          continued_latest_block_output_index: 0n,
-          operator: h28("9"),
-          scheduler_ref_input_index: 0n,
-          active_operators_input_index: 0n,
-          active_operators_redeemer_index: 0n,
-          m_confirmed_state_ref_input_index: null,
-          m_head_state_queue_node_ref_input_index: null,
-        },
-      },
-      spentInputOutRefs: [anchor[1]!.outRef],
-    });
-    const merge = derive({
-      sequence: 2,
-      previousQueue: append.nextQueue,
-      nextQueue: [
-        { headerHash: null, outRef: `${h32("2")}#0` },
-        append.nextQueue[2]!,
-      ],
-      value: mergeRedeemer(append.nextQueue[0]!.outRef),
-      spentInputOutRefs: [
-        append.nextQueue[0]!.outRef,
-        append.nextQueue[1]!.outRef,
-      ],
-    });
-    const input = {
-      hubOraclePolicyId,
-      stateQueuePolicyId: policy,
-      minimumFinalityDepth: 30n,
-      anchor: { queue: anchor, blockNo: "0", transactionIndex: "0" },
-    } as const;
-    expect(
-      replayStateQueueAuthenticatedCheckpoints({
-        ...input,
-        checkpoints: [append, merge],
-      }),
-    ).toMatchObject({
-      queue: merge.nextQueue,
-      terminals: [merge.terminalTransition],
-    });
-    expect(
-      replayStateQueueAuthenticatedCheckpoints({
-        ...input,
-        checkpoints: [merge],
-      }),
-    ).toBeNull();
-    expect(
-      replayStateQueueAuthenticatedCheckpoints({
-        ...input,
-        checkpoints: [merge, append],
-      }),
-    ).toBeNull();
-    expect(
-      replayStateQueueAuthenticatedCheckpoints({
-        ...input,
-        minimumFinalityDepth: 31n,
-        checkpoints: [append, merge],
-      }),
-    ).toBeNull();
   });
 
   it("rejects forged terminal embedding and structurally extended/reordered nodes", () => {

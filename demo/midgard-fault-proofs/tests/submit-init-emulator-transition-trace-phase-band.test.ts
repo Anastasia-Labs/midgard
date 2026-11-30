@@ -1,4 +1,3 @@
-import { outRefLabel } from "@al-ft/midgard-core";
 import { toUnit } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +5,6 @@ import { resolveTransitionTraceDeploymentContracts } from "../src/runtime.resolv
 import { detectTransitionTraceFaults } from "../src/transition-trace/detect.detect-single-ledger-transitions.js";
 import { phaseForStepIndex } from "../src/transition-trace/phase-band.js";
 import { transitionTraceFinalIndex } from "../src/transition-trace/submit.make-transition-trace-final-spend-redeemer.js";
-import { buildTransitionTraceProof } from "../src/transition-trace/submit.submit-transition-trace-proof.js";
 import { buildTransitionFaultProof } from "../src/transition-trace/witnesses.build-out-of-window-source-event-fault.js";
 import { buildEventToStepMismatchFault } from "../src/transition-trace/witnesses.build-source-non-membership-proof.js";
 import {
@@ -14,13 +12,12 @@ import {
   removeAndAssertPermanentProof,
 } from "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
 import {
-  firstThreadUtxo,
   makeHarness,
   setupChallenge,
+  submitChallengeProof,
 } from "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
 import { network } from "./support/emulator/blueprints.js";
 import { funderPaymentKeyHash } from "./support/emulator/emulator-context.js";
-import { submitTurns } from "./support/submit-steps.js";
 import { buildForcedAndL2Block } from "./support/transition-trace-phase-band.forced-and-l2-block.js";
 
 /**
@@ -44,27 +41,6 @@ const landBlock = async (forcedLast: boolean) => {
   expect(lifecycle.setup.headerHash).toBe(block.headerHash);
   return { ...context, block, lifecycle };
 };
-
-const submit = async (
-  landed: Awaited<ReturnType<typeof landBlock>>,
-  proof: ReturnType<typeof buildTransitionFaultProof>,
-) =>
-  await submitTurns(buildTransitionTraceProof, {
-    lucid: landed.harness.proverLucid,
-    blueprint: landed.harness.realBlueprint,
-    deploymentInfo: landed.lifecycle.deploymentInfo,
-    network,
-    signer: landed.harness.proverSigner,
-    threadOutRef: outRefLabel(
-      await firstThreadUtxo({
-        harness: landed.harness,
-        init: landed.lifecycle.init,
-      }),
-    ),
-    proof,
-    witnessReferenceScripts: landed.harness.witnessReferenceScripts,
-    awaitConfirmation: true,
-  });
 
 describe("transition-trace phase-band EventToStepMismatch lifecycle", () => {
   it("proves an L2 transaction stepped in the forced band and removes the block", async () => {
@@ -98,7 +74,7 @@ describe("transition-trace phase-band EventToStepMismatch lifecycle", () => {
     });
     expect(transitionTraceFinalIndex(first.proof)).toBe(0);
 
-    const proofResult = await submit(landed, first.proof);
+    const proofResult = await submitChallengeProof(landed, first.proof);
     await removeAndAssertPermanentProof({
       harness: landed.harness,
       setup: landed.lifecycle.setup,
@@ -127,7 +103,7 @@ describe("transition-trace phase-band EventToStepMismatch lifecycle", () => {
     const proof = buildTransitionFaultProof({ reconstruction, fault });
     expect(transitionTraceFinalIndex(proof)).toBe(0);
 
-    const refusal = await submit(landed, proof).then(
+    const refusal = await submitChallengeProof(landed, proof).then(
       () => undefined,
       (error: unknown) => String(error),
     );

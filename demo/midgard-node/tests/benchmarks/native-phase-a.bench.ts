@@ -84,7 +84,6 @@ const runPhaseAOnce = async (
       minFeeA: 0n,
       minFeeB: 0n,
       concurrency: CONCURRENCY,
-      strictnessProfile: "phase1_midgard",
     }),
   );
   const acceptedById = new Set(

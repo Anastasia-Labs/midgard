@@ -3,7 +3,6 @@ import { acceptedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
 import {
-  encodeScriptIntegrityHashMissingDecisionState,
   prepareScriptIntegrityHashMissingEvidence,
   type ScriptIntegrityHashMissingEvidence,
   scriptIntegrityHashMissingFaultHolds,
@@ -54,16 +53,6 @@ describe("scriptIntegrityHashMissing V1", () => {
         acceptedEvidence({ scriptIntegrityHash: "01".repeat(32) }),
       ),
     ).toBe(false);
-  });
-
-  it("has a pinned cross-language decision-state wire", () => {
-    expect(
-      encodeScriptIntegrityHashMissingDecisionState(
-        acceptedEvidence(),
-      ).toString("hex"),
-    ).toBe(
-      `845828860100005820${TX_ID}40805820${EMPTY_NULL_ROOT.toString("hex")}d87a80d87980`,
-    );
   });
 
   it("refuses one-coordinate and source mutations before submission", () => {

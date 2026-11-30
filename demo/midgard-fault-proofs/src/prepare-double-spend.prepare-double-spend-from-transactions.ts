@@ -10,11 +10,9 @@ import { Effect } from "effect";
 import { parseHex, stringifyJson } from "./json-file.js";
 import {
   type DecodedTransactionMaterial,
-  fetchNodeBlockTransactions,
   type NodeTransactionPayload,
   type PreparedDoubleSpendOutput,
   type PreparedDoubleSpendTx,
-  type PrepareDoubleSpendCliConfig,
   type PrepareDoubleSpendFromFileConfig,
   type PrepareSampleDoubleSpendConfig,
   readNodeTransactionPayloadsFile,
@@ -209,24 +207,6 @@ export const prepareDoubleSpendFromTransactions = async ({
     outputDir,
   });
   return { ...baseOutput, files };
-};
-
-export const prepareDoubleSpendFromNode = async (
-  config: PrepareDoubleSpendCliConfig,
-): Promise<PreparedDoubleSpendOutput> => {
-  const headerHash = parseHex(config.headerHash, "--header-hash", 28);
-  const transactions = await fetchNodeBlockTransactions({
-    midgardNodeUrl: config.midgardNodeUrl,
-    headerHash,
-  });
-  return await prepareDoubleSpendFromTransactions({
-    headerHash,
-    transactions,
-    expectedTransactionsRoot: config.expectedTransactionsRoot,
-    tx1Id: config.tx1Id,
-    tx2Id: config.tx2Id,
-    outputDir: config.outputDir,
-  });
 };
 
 export const prepareDoubleSpendFromFile = async (

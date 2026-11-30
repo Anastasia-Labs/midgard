@@ -266,18 +266,10 @@ export const followChain = async (
       return stopped ? "intervention" : "backoff";
     }
     settled();
-    let cursor;
-    try {
-      cursor = await store.cursor();
-    } catch (error) {
-      return (await failed("store", message(error), classifyFailure(error)))
-        ? "intervention"
-        : "backoff";
-    }
+    const { cursor } = step.result;
     const tip = event.tip.point;
     const atTip =
       tip.kind === "point" &&
-      cursor !== null &&
       cursor.point.slot === Number(tip.slot) &&
       cursor.point.hash.toString("hex") === tip.hash;
     // The cursor at the tip of an available node, as published.
@@ -312,14 +304,11 @@ export const followChain = async (
       replaying,
       tip: nodeTip,
       ...(nodeBehind === undefined ? {} : { nodeBehind }),
-      cursor:
-        cursor === null
-          ? null
-          : {
-              slot: cursor.point.slot,
-              height: cursor.height,
-              generation: cursor.generation,
-            },
+      cursor: {
+        slot: cursor.point.slot,
+        height: cursor.height,
+        generation: cursor.generation,
+      },
     });
     await maybePrune(atTip);
     await checkProtocolInit(event);

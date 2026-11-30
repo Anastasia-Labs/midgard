@@ -3,16 +3,11 @@ import { Data } from "@lucid-evolution/lucid";
 
 import {
   H32Schema,
-  OutputReference,
   OutputReferenceSchema,
   POSIXTimeSchema,
   ValueSchema,
 } from "../common.js";
-import { WithdrawalInfo } from "../ledger-state.js";
-import {
-  type RootMembershipProof,
-  WithdrawalSourceMembershipProofSchema,
-} from "../transition-trace.js";
+import { WithdrawalSourceMembershipProofSchema } from "../transition-trace.js";
 import {
   EventHistoryCommitmentSchema,
   EventHistoryPayloadSchema,
@@ -71,11 +66,6 @@ export const fabricatedWithdrawalThreadTokenAssetName = (
 export const CommittedWithdrawalSourceProofSchema =
   WithdrawalSourceMembershipProofSchema;
 
-export type CommittedWithdrawalSourceProof = RootMembershipProof<
-  OutputReference,
-  WithdrawalInfo
->;
-
 export const FabricatedWithdrawalStep01DatumSchema = faultProofStepDatumSchema(
   Data.Any(),
 );
@@ -101,15 +91,6 @@ export const FabricatedWithdrawalStep01ArgsSchema = Data.Object({
   /** The committed withdrawal leaf this thread challenges. */
   committed_withdrawal: CommittedWithdrawalSourceProofSchema,
 });
-
-export type FabricatedWithdrawalStep01Args = Data.Static<
-  typeof FabricatedWithdrawalStep01ArgsSchema
->;
-
-export const FabricatedWithdrawalStep01Args =
-  asDataType<FabricatedWithdrawalStep01Args>(
-    FabricatedWithdrawalStep01ArgsSchema,
-  );
 
 export const FabricatedWithdrawalStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedWithdrawalStep01ArgsSchema);
@@ -215,15 +196,6 @@ export const FabricatedWithdrawalStep02ArgsSchema = Data.Object({
   evidence: FabricatedWithdrawalEvidenceSchema,
 });
 
-export type FabricatedWithdrawalStep02Args = Data.Static<
-  typeof FabricatedWithdrawalStep02ArgsSchema
->;
-
-export const FabricatedWithdrawalStep02Args =
-  asDataType<FabricatedWithdrawalStep02Args>(
-    FabricatedWithdrawalStep02ArgsSchema,
-  );
-
 export const FabricatedWithdrawalStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedWithdrawalStep02ArgsSchema);
 
@@ -306,15 +278,6 @@ export const FabricatedWithdrawalStep03ArgsSchema = Data.Object({
   /** The prover's opening of step-02's retained commitment. */
   authentic_content: FabricatedWithdrawalAuthenticContentOpeningSchema,
 });
-
-export type FabricatedWithdrawalStep03Args = Data.Static<
-  typeof FabricatedWithdrawalStep03ArgsSchema
->;
-
-export const FabricatedWithdrawalStep03Args =
-  asDataType<FabricatedWithdrawalStep03Args>(
-    FabricatedWithdrawalStep03ArgsSchema,
-  );
 
 export const FabricatedWithdrawalStep03SpendRedeemerSchema =
   faultProofStepRedeemerSchema(FabricatedWithdrawalStep03ArgsSchema);

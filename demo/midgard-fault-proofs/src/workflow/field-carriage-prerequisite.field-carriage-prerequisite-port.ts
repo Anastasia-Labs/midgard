@@ -9,7 +9,6 @@ import type { MintingPolicy, UTxO } from "@lucid-evolution/lucid";
 
 import type { FaultProofFieldOpeningPlan } from "../field-opening.js";
 import type { WorkflowJsonObject } from "./identity.js";
-import { normalizeWorkflowJson, workflowJsonDigest } from "./identity.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
@@ -147,12 +146,6 @@ export interface FieldCarriagePrerequisitePort<
 
 export const sha256 = (value: string): string =>
   createHash("sha256").update(value).digest("hex");
-
-export const sameJson = (left: unknown, right: unknown): boolean =>
-  left === undefined || right === undefined
-    ? left === right
-    : workflowJsonDigest(normalizeWorkflowJson(left)) ===
-      workflowJsonDigest(normalizeWorkflowJson(right));
 
 export const record = (
   value: unknown,

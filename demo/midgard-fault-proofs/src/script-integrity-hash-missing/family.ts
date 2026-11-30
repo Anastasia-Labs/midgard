@@ -2,13 +2,10 @@ import { EMPTY_NULL_ROOT } from "@al-ft/midgard-core";
 import { type RejectionReason } from "@al-ft/midgard-sdk/core";
 import {
   bindExactVerdictSubjectReason,
-  encodeVerdictSubject,
   terminalVerdictContradiction,
   type VerdictSubject,
 } from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 
-import { cborDefiniteBytes } from "../cbor-serialise.js";
 import {
   type ForcedLeafEvidence,
   forcedLeafVerdictSubject,
@@ -169,33 +166,4 @@ export const prepareScriptIntegrityHashMissingEvidence = (
     );
   }
   return Object.freeze({ ...evidence });
-};
-
-/** Exact twin of Aiken `encode_decision_state_v1`. */
-export const encodeScriptIntegrityHashMissingDecisionState = (
-  evidence: ScriptIntegrityHashMissingEvidence,
-): Buffer => {
-  const subject = encodeVerdictSubject(evidence.subject);
-  const boolSchema = Data.Boolean();
-  return Buffer.concat([
-    Buffer.from([0x84]),
-    cborDefiniteBytes(subject),
-    cborDefiniteBytes(
-      Buffer.from(
-        canonicalHex(evidence.scriptIntegrityHash, 32, "scriptIntegrityHash"),
-        "hex",
-      ),
-    ),
-    Buffer.from(
-      Data.to(
-        evidence.scriptLanguages.some((language) => language !== 0) as never,
-        boolSchema as never,
-      ),
-      "hex",
-    ),
-    Buffer.from(
-      Data.to((evidence.redeemerCount > 0) as never, boolSchema as never),
-      "hex",
-    ),
-  ]);
 };

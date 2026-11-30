@@ -5,7 +5,6 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { H32Schema, VerificationKeyHashSchema } from "../common.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  FaultProofStepCancel,
   FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
@@ -81,71 +80,12 @@ export const missingSignatureRequiredSignerIsPresent = ({
       witness.verification_key.toLowerCase() === verificationKey.toLowerCase(),
   );
 
-/**
- * First required-signer ordinal (field 4's fixed 28-byte stride) whose hash
- * matches no witness's `blake2b_224(verification_key)`, or `null` when every
- * required signer is witnessed. This is presence-by-hash — the detection-side
- * classification — where the fold above is presence-by-key over an already
- * lifted accusation.
- */
-export const findMissingRequiredSignerIndex = ({
-  requiredSignerHashes,
-  addrTxWits,
-}: {
-  readonly requiredSignerHashes: readonly string[];
-  readonly addrTxWits: readonly MidgardAddressWitnessData[];
-}): number | null => {
-  const witnessKeyHashes = new Set(
-    addrTxWits.map((witness) =>
-      missingSignatureVkeyHash(witness.verification_key),
-    ),
-  );
-  const index = requiredSignerHashes.findIndex(
-    (hash) => !witnessKeyHashes.has(hash.toLowerCase()),
-  );
-  return index === -1 ? null : index;
-};
-
-/**
- * The adjudicated violation predicate over authenticated evidence: some
- * required signer of the committed transaction has no witness whose key
- * hashes to it.
- */
-export const nativeTxHasMissingSignatureViolation = ({
-  requiredSignerHashes,
-  addrTxWits,
-}: {
-  readonly requiredSignerHashes: readonly string[];
-  readonly addrTxWits: readonly MidgardAddressWitnessData[];
-}): boolean =>
-  findMissingRequiredSignerIndex({ requiredSignerHashes, addrTxWits }) !== null;
-
-// ## Shared step aliases
-
-export const MissingSignatureStepCancelSchema = FaultProofStepCancelSchema;
-
-export type MissingSignatureStepCancel = FaultProofStepCancel;
-
-export const MissingSignatureStepCancel =
-  FaultProofStepCancel as unknown as MissingSignatureStepCancel;
-
 // ## Step 01 — bind the bad transaction and anchor its witness-set hash
 //
 // The step-01 UTxO is the initialized fraud proof (its `data` is `None`), so
 // it is read with the generic computation-thread step datum. `Args` is the
 // bare `NativeTxInclusionArgs` in Continue. A separate ForcedDispatch arm
 // routes to the authenticated forced-source binding step.
-
-export const MissingSignatureStep01DatumSchema = faultProofStepDatumSchema(
-  Data.Any(),
-);
-
-export type MissingSignatureStep01Datum = Data.Static<
-  typeof MissingSignatureStep01DatumSchema
->;
-
-export const MissingSignatureStep01Datum =
-  asDataType<MissingSignatureStep01Datum>(MissingSignatureStep01DatumSchema);
 
 export const MissingSignatureStep01ArgsSchema = NativeTxInclusionArgsSchema;
 

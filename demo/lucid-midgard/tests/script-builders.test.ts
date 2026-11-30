@@ -25,6 +25,7 @@ import {
   type OutRef,
   outRefToCbor,
 } from "../src/index.js";
+import { makeOutRef } from "./finalization.fake-provider.js";
 
 const pubkeyAddress =
   "addr_test1qq4jrrcfzylccwgqu3su865es52jkf7yzrdu9cw3z84nycnn3zz9lvqj7vs95tej896xkekzkufhpuk64ja7pga2g8ksdf8km4";
@@ -84,11 +85,6 @@ const dummyRedeemer = {
   data: Buffer.from([0x80]),
   exUnits: { mem: 1n, steps: 1n },
 };
-
-const makeOutRef = (byte: number, outputIndex = 0): OutRef => ({
-  txHash: byte.toString(16).padStart(2, "0").repeat(32),
-  outputIndex,
-});
 
 const scriptAddress = (scriptHash: string): string =>
   CML.EnterpriseAddress.new(

@@ -10,18 +10,12 @@ import { buildWithdrawnInputStep01 } from "../withdrawn-input/submit-withdrawn-i
 import { buildWithdrawnInputStep02 } from "../withdrawn-input/submit-withdrawn-input-step-02.js";
 import { buildWithdrawnInputStep03 } from "../withdrawn-input/submit-withdrawn-input-step-03.js";
 import { WITHDRAWN_INPUT_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.create-complete-canonical-replay-union.js";
-import type { ManifestBoundLinearFamilyWorkflowConfig } from "./family-definition.family-adapter-arm.js";
-import {
-  defineLinearFamily,
-  type ManifestBoundLinearFamilyWorkflow,
-} from "./family-definition.family-definition.js";
+import { defineLinearFamily } from "./family-definition.family-definition.js";
 import type { FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
 import {
   LINEAR_FAMILY_TRANSACTION_PORT,
   type LinearFamilyTransactionPort,
 } from "./linear-family-adapter.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import {
   admitNativeInclusionArtifact,
   exactArtifactRecord,
@@ -174,16 +168,6 @@ const createTransactionPort = (
   },
 });
 
-export type ManifestBoundWithdrawnInputWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "withdrawnInput",
-    (typeof WITNESS_ROLES)[number],
-    true
-  >;
-
-export type ManifestBoundWithdrawnInputWorkflow =
-  ManifestBoundLinearFamilyWorkflow<"withdrawnInput", true>;
-
 const contracts = (context: AssemblyContext): WithdrawnInputContracts => {
   const { binding, certificate } = context;
   const chain = binding.resolvedContracts.contracts.withdrawnInput;
@@ -290,14 +274,3 @@ export const WITHDRAWN_INPUT_FAMILY_DEFINITION = defineLinearFamily({
     ).artifact.txMembershipProofCbor;
   },
 });
-
-export const createManifestBoundWithdrawnInputWorkflow = (
-  config: ManifestBoundWithdrawnInputWorkflowConfig,
-): Promise<ManifestBoundWithdrawnInputWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(
-    WITHDRAWN_INPUT_FAMILY_DEFINITION,
-    config,
-  );
-
-export const runOrResumeManifestBoundWithdrawnInputWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

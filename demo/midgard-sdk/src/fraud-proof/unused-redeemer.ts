@@ -46,12 +46,6 @@ export const UnusedRedeemerEntryArgsSchema = Data.Object({
   pointer_index: Data.Integer(),
   opening: FieldOpeningSchema,
 });
-export type UnusedRedeemerEntryArgs = Data.Static<
-  typeof UnusedRedeemerEntryArgsSchema
->;
-export const UnusedRedeemerEntryArgs = asDataType<UnusedRedeemerEntryArgs>(
-  UnusedRedeemerEntryArgsSchema,
-);
 
 export const UnusedRedeemerEntryRedeemerSchema = faultProofStepRedeemerSchema(
   UnusedRedeemerEntryArgsSchema,

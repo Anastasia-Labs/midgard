@@ -1,5 +1,3 @@
-import "./tx-queue-processor.classify-plutus-evaluation-failure.js";
-
 import { Cause, Chunk, Effect, Ref, Schedule } from "effect";
 
 import { isFollowerWriteHeld } from "../services/follower-write-gate.js";

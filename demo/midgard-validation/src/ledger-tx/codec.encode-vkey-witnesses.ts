@@ -2,49 +2,23 @@ import {
   decodeMidgardMintFieldPreimage,
   decodeMidgardNativeByteListPreimage,
   decodeMidgardVersionedScriptListPreimage,
-  encodeMidgardAddressWitnessItem,
-  encodeMidgardHash28Item,
-  encodeMidgardVersionedScriptListPreimage,
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core/codec";
 import { CML } from "@lucid-evolution/lucid";
 
 import {
-  assertBufferArrayEquals,
-  assertBufferEquals,
-  assertHash28,
   copyBuffer,
-  encodeByteList,
   failDecode,
-  failEncode,
   HASH28_LENGTH,
-  MAX_ASSET_NAME_LENGTH,
 } from "./codec.copy-native-tx-compact.js";
 import type {
-  MidgardAssetName,
   MidgardCredentialHash,
   MidgardLedgerMint,
   MidgardLedgerMintAsset,
   MidgardLedgerScriptWitness,
-  MidgardLedgerTx,
   MidgardLedgerVKeyWitness,
   MidgardScriptHash,
 } from "./types.js";
-
-/**
- * §5.3 fields 3/4: the item *is* the raw 28-byte hash. `encodeMidgardHash28Item`
- * is the §5.3 encoder; `assertHash28` stays in front of it only to name the field
- * and index in the diagnostic, which the grammar-level encoder cannot.
- */
-export const encodeHashList = (
-  hashes: readonly Uint8Array[],
-  fieldName: string,
-): Buffer =>
-  encodeByteList(
-    hashes.map((hash, index) =>
-      encodeMidgardHash28Item(assertHash28(hash, `${fieldName}[${index}]`)),
-    ),
-  );
 
 export const decodeObserverHashes = (
   preimageCbor: Uint8Array,
@@ -126,56 +100,6 @@ const decodeVKeyWitnessWithCml = (
   }
 };
 
-const orderByIndex = <T extends { readonly index: number }>(
-  values: readonly T[],
-  fieldName: string,
-): readonly T[] => {
-  const ordered = [...values].sort((left, right) => left.index - right.index);
-  for (let i = 0; i < ordered.length; i += 1) {
-    if (ordered[i].index !== i) {
-      failEncode(`${fieldName} must have contiguous zero-based indexes`);
-    }
-  }
-  return ordered;
-};
-
-export const encodeVKeyWitnesses = (
-  tx: Pick<MidgardLedgerTx, "vkeyWitnesses" | "witnessKeyHashes">,
-): Buffer => {
-  const orderedWitnesses = orderByIndex(tx.vkeyWitnesses, "vkeyWitnesses");
-  const derivedWitnessKeyHashes: MidgardCredentialHash[] = [];
-  const seenKeyHashes = new Set<string>();
-  const witnessBytes = orderedWitnesses.map((witness) => {
-    const publicKey = CML.PublicKey.from_bytes(witness.vkey);
-    const derivedKeyHash = Buffer.from(publicKey.hash().to_raw_bytes());
-    assertBufferEquals(
-      "vkeyWitnesses.keyHash",
-      witness.keyHash,
-      derivedKeyHash,
-    );
-    const keyHashHex = derivedKeyHash.toString("hex");
-    if (!seenKeyHashes.has(keyHashHex)) {
-      seenKeyHashes.add(keyHashHex);
-      derivedWitnessKeyHashes.push(derivedKeyHash);
-    }
-    // §5.3 field 7 is `82 ‖ 58 20 vkey ‖ 58 40 signature`, a Midgard grammar rule
-    // — not "whatever CML serializes a Vkeywitness to". They agree today, which is
-    // exactly why the dependency was invisible; `encodeMidgardAddressWitnessItem`
-    // is the encoder that owes the on-chain reader its 101-byte width.
-    return encodeMidgardAddressWitnessItem({
-      verificationKey: Buffer.from(publicKey.to_raw_bytes()),
-      signature: witness.signature,
-    });
-  });
-
-  assertBufferArrayEquals(
-    "witnessKeyHashes",
-    tx.witnessKeyHashes,
-    derivedWitnessKeyHashes,
-  );
-  return encodeByteList(witnessBytes);
-};
-
 const scriptHash = (script: MidgardLedgerScriptWitness["script"]): Buffer =>
   Buffer.from(hashMidgardVersionedScript(script), "hex");
 
@@ -206,39 +130,6 @@ export const decodeScriptWitnesses = (
   return { scriptWitnesses, nativeScriptHashes, plutusScriptHashes };
 };
 
-export const encodeScriptWitnesses = (
-  tx: Pick<
-    MidgardLedgerTx,
-    "scriptWitnesses" | "nativeScriptHashes" | "plutusScriptHashes"
-  >,
-): Buffer => {
-  const orderedWitnesses = orderByIndex(tx.scriptWitnesses, "scriptWitnesses");
-  const nativeScriptHashes: MidgardScriptHash[] = [];
-  const plutusScriptHashes: MidgardScriptHash[] = [];
-  const scripts = orderedWitnesses.map((witness) => {
-    const derivedHash = scriptHash(witness.script);
-    assertBufferEquals("scriptWitnesses.hash", witness.hash, derivedHash);
-    if (witness.script.language === "NativeCardano") {
-      nativeScriptHashes.push(derivedHash);
-    } else {
-      plutusScriptHashes.push(derivedHash);
-    }
-    return witness.script;
-  });
-
-  assertBufferArrayEquals(
-    "nativeScriptHashes",
-    tx.nativeScriptHashes,
-    nativeScriptHashes,
-  );
-  assertBufferArrayEquals(
-    "plutusScriptHashes",
-    tx.plutusScriptHashes,
-    plutusScriptHashes,
-  );
-  return encodeMidgardVersionedScriptListPreimage(scripts);
-};
-
 /**
  * §5.6: field 5 is the enveloped list of per-policy items. The §5.3 decoder
  * enforces policy-id and asset-name ordering, rejects duplicates, an assetless
@@ -267,18 +158,4 @@ export const decodeMint = (preimageCbor: Uint8Array): MidgardLedgerMint => {
     }
   }
   return { assets };
-};
-
-export const ensureAssetName = (
-  value: Uint8Array,
-  fieldName: string,
-): MidgardAssetName => {
-  const assetName = copyBuffer(value);
-  if (assetName.length > MAX_ASSET_NAME_LENGTH) {
-    failEncode(
-      `${fieldName} must be at most ${MAX_ASSET_NAME_LENGTH} bytes`,
-      `length=${assetName.length}`,
-    );
-  }
-  return assetName;
 };

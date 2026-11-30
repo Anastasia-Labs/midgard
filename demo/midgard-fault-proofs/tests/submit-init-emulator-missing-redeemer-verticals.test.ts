@@ -14,20 +14,19 @@ import {
   MissingRedeemerHonestLeaf,
   requireConvictingMissingRedeemerProof,
 } from "../src/missing-redeemer/index.js";
-import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  type DirectWalkHarness,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
 } from "./support/direct-walk-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import { driveMissingRedeemerThread } from "./support/missing-redeemer-emulator.js";
+import {
+  convictAndCheck,
+  driveMissingRedeemerThread,
+} from "./support/missing-redeemer-emulator.js";
 import {
   honestForcedObserverShape,
   nativeScript,
@@ -36,59 +35,7 @@ import {
   setupMissingRedeemerScenario,
 } from "./support/missing-redeemer-emulator.subject.js";
 
-const removeBlock = async (harness: DirectWalkHarness, headerHash: string) => {
-  const removalReferenceScripts = await publishRemovalReferenceScripts({
-    lucid: harness.proverLucid,
-    contracts: harness.contracts,
-  });
-  const now = BigInt(harness.emulator.now());
-  return submitRemoveFraudulentBlock({
-    lucid: harness.proverLucid,
-    blueprint: harness.realBlueprint,
-    deploymentInfo: buildRemovalDeploymentInfo(
-      harness.contracts,
-      harness.catalogue,
-      { removalReferenceScripts: removalReferenceScripts.published },
-    ),
-    network,
-    signer: harness.proverSigner,
-    fraudCategory: "missingRedeemer",
-    fraudulentHeaderHash: headerHash,
-    awaitConfirmation: true,
-    requireReferenceScripts: true,
-    validFrom: now > 120_000n ? now - 120_000n : 0n,
-    validTo: now + 300_000n,
-  });
-};
-
 /** Drives a convicting thread to its terminal and checks the token. */
-const convictAndCheck = async (
-  harness: DirectWalkHarness,
-  scenario: Awaited<ReturnType<typeof setupMissingRedeemerScenario>>,
-  label: string,
-) => {
-  const references = await publishDirectWalkRoles(
-    harness,
-    MISSING_REDEEMER_DIRECT_WALK,
-  );
-  const run = await driveMissingRedeemerThread({
-    harness,
-    scenario,
-    references,
-  });
-  expect(run.prepared.convicts).toBe(true);
-  const outcome = await run.terminal();
-  console.log(`MR ${label} steps`, JSON.stringify(stepTable(run.steps)));
-  expectWithinBounds(run.steps);
-  expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
-  await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.direct.fraudProof.spendingScriptAddress,
-    outcome.fraudProofUnit,
-  );
-  return run;
-};
-
 describe("missing-redeemer genuine-Init verticals", () => {
   it("A-N: convicts an accepted transaction whose required observer has no redeemer and removes its block", async () => {
     const harness = await makeDirectWalkHarness(MISSING_REDEEMER_DIRECT_WALK);
@@ -135,17 +82,7 @@ describe("missing-redeemer genuine-Init verticals", () => {
         ),
       ).resolves.toHaveLength(0);
 
-    const removal = await removeBlock(harness, scenario.setup.headerHash);
-    expect(removal.fraudCategory).toBe("missingRedeemer");
-    expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-      "remove-target",
-    ]);
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(
-        harness.contracts.stateQueue.spendingScriptAddress,
-        scenario.setup.stateQueueBlockUnit,
-      ),
-    ).resolves.toHaveLength(0);
+    await removeDirectWalkBlock(harness, scenario.setup, "missingRedeemer");
   }, 1_200_000);
 
   it("C-4: convicts an accepted transaction whose redeemer field is empty", async () => {

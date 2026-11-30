@@ -1,3 +1,4 @@
+import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import {
   type Assets,
   calculateMinLovelaceFromUTxO,
@@ -7,7 +8,6 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
-import { compareOutRefs, outRefLabel } from "../tx-context.js";
 import {
   assertRetiredPolicyIsNotLive,
   type LiveReferenceScriptDeployment,

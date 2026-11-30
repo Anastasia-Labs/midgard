@@ -1,4 +1,5 @@
 import {
+  checkFamilyRoleOrder,
   type DeploymentContract,
   deploymentFamilyStepNames,
   deploymentValidatorTitle as deployedTitle,
@@ -35,7 +36,7 @@ export const SCRIPT_INTEGRITY_HASH_MISMATCH_FAULT_PROOF_TITLES = {
  * order. Off-chain code reads named roles through
  * `scriptIntegrityHashMismatchRoles`, so a manifest-restored chain carries
  * them. */
-const SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS = [
+export const SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS = [
   ["step01", "fraudProofScriptIntegrityHashMismatch"],
   ["bindEvent", "fraudProofScriptIntegrityHashMismatchBindEvent"],
   ["bindPreState", "fraudProofScriptIntegrityHashMismatchBindPreState"],
@@ -91,25 +92,6 @@ export const SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_ORDER: readonly ScriptIntegrity
     SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS.map(([role]) => role),
   );
 
-/** Refuses, by role name, a role whose member the given manifest step order
- * places at another step of the `scriptIntegrityHashMismatch` family. */
-export const checkScriptIntegrityHashMismatchRoleOrder = (
-  steps: readonly DeploymentContract[],
-): void => {
-  if (steps.length !== SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS.length)
-    throw new Error(
-      `script-integrity-hash-mismatch has ${SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS.length} roles; the manifest has ${steps.length} steps`,
-    );
-  SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS.forEach(
-    ([role, member], index) => {
-      if (steps[index] !== member)
-        throw new Error(
-          `script-integrity-hash-mismatch role ${role} is ${member}, but manifest step ${index} is ${String(steps[index])}`,
-        );
-    },
-  );
-};
-
 export type ScriptIntegrityHashMismatchChain = FraudProofChain;
 
 export type ScriptIntegrityHashMismatchRoles = Readonly<
@@ -120,7 +102,9 @@ export type ScriptIntegrityHashMismatchRoles = Readonly<
 export const scriptIntegrityHashMismatchRoles = (
   chain: FraudProofChain,
 ): ScriptIntegrityHashMismatchRoles => {
-  checkScriptIntegrityHashMismatchRoleOrder(
+  checkFamilyRoleOrder(
+    "script-integrity-hash-mismatch",
+    SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_MEMBERS,
     deploymentFamilyStepNames("scriptIntegrityHashMismatch"),
   );
   if (chain.steps.length !== SCRIPT_INTEGRITY_HASH_MISMATCH_ROLE_ORDER.length)

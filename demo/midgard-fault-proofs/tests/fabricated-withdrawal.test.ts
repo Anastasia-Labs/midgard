@@ -37,7 +37,6 @@
  * form it receives.
  */
 
-import "./helpers/canonical-block-evidence-fixture.js";
 import "./fabricated-withdrawal.build-withdrawals-block-fixture.js";
 import "./fabricated-withdrawal.fabricated-withdrawal-evidence-admission.js";
 import "./fabricated-withdrawal.fabricated-withdrawal-production-evidence-authority.js";

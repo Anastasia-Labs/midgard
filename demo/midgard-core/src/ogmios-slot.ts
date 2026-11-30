@@ -41,14 +41,10 @@ export const SUBMIT_SLOT_LENGTH_MS = 1_000;
 export const SUBMIT_SLOT_VALIDITY_BUFFER = 2;
 
 /**
- * The tip-age bound for callers that do not derive one from genesis. The
- * node and the committee derive theirs with
- * {@link ogmiosTipMaxAgeMsFromShelleyGenesis}.
+ * The tip-age bound a submit-slot snapshot applies unless the caller passes
+ * one.
  */
 export const DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS = 120_000;
-
-/** Expected block intervals a healthy tip may go without an update. */
-export const DEFAULT_OGMIOS_TIP_MAX_AGE_BLOCK_INTERVALS = 10;
 
 export type CustomSlotConfig = SlotConfig;
 
@@ -91,63 +87,6 @@ const assertValidShelleyGenesis = (genesis: ShelleyGenesisSlotConfig) => {
       `Invalid Shelley genesis slotLengthMs=${String(genesis.slotLengthMs)}`,
     );
   }
-};
-
-/**
- * The longest a healthy local Ogmios tip may go without an update: a number
- * of expected block intervals, each `slotLength / f` for the genesis
- * active-slot coefficient `f` (10 intervals of 20 s on a devnet with
- * `f = 1/20` and one-second slots is 200 s). A genesis without `f` keeps
- * {@link DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS}.
- */
-export const ogmiosTipMaxAgeMsFromShelleyGenesis = (
-  genesis: ShelleyGenesisSlotConfig,
-  blockIntervals: number = DEFAULT_OGMIOS_TIP_MAX_AGE_BLOCK_INTERVALS,
-): number => {
-  assertValidShelleyGenesis(genesis);
-  if (!Number.isFinite(blockIntervals) || blockIntervals <= 0) {
-    throw new Error(
-      `Invalid Ogmios tip-age block interval count=${String(blockIntervals)}`,
-    );
-  }
-  const coefficient = genesis.activeSlotsCoefficient;
-  if (coefficient === undefined) {
-    return DEFAULT_OGMIOS_HEALTH_MAX_AGE_MS;
-  }
-  return Math.ceil((blockIntervals * genesis.slotLengthMs) / coefficient);
-};
-
-/**
- * Derives Lucid's Custom slot mapping from the Shelley genesis alone. The
- * mapping is a pure function of the genesis epoch, so no tip evidence enters
- * it; the wall clock only confirms the epoch has begun (a transient
- * `genesis_not_started` until it has) and the slot length is the one the
- * submit-slot arithmetic assumes (terminal otherwise).
- */
-export const customSlotConfigFromShelleyGenesisAtWallClock = (
-  genesis: ShelleyGenesisSlotConfig,
-  {
-    nowMs,
-    expectedSlotLengthMs = SUBMIT_SLOT_LENGTH_MS,
-  }: { readonly nowMs: number; readonly expectedSlotLengthMs?: number },
-): CustomSlotConfig => {
-  assertValidShelleyGenesis(genesis);
-  if (genesis.slotLengthMs !== expectedSlotLengthMs) {
-    throw new Error(
-      `Custom slot length disagreement: expected=${expectedSlotLengthMs.toString()},genesis=${genesis.slotLengthMs.toString()}`,
-    );
-  }
-  if (nowMs < genesis.startTimeMs) {
-    throw new OgmiosSlotEvidenceUnavailableError(
-      "genesis_not_started",
-      `The Shelley genesis start time is in the future: startTimeMs=${genesis.startTimeMs.toString()},nowMs=${nowMs.toString()}`,
-    );
-  }
-  return {
-    zeroTime: genesis.startTimeMs,
-    zeroSlot: 0,
-    slotLength: genesis.slotLengthMs,
-  };
 };
 
 /**

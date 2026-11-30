@@ -24,9 +24,6 @@ import { type ProtectedOutputSignerStage } from "./workflow.js";
 export const PROTECTED_OUTPUT_SIGNER_MISSING_WORKFLOW =
   "midgard-protected-output-signer-missing-production-workflow-v1" as const;
 
-export const PROTECTED_OUTPUT_SIGNER_MISSING_VIOLATION_ID =
-  "protected-output-signer-missing" as const;
-
 export const PROTECTED_OUTPUT_SIGNER_MISSING_MANIFEST_CONTRACTS = Object.freeze(
   {
     step01: "fraudProofProtectedOutputSignerMissing",

@@ -18,6 +18,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultStepState,
+  requireLinearFaultThreadUtxo,
+} from "../linear-fault-family.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { completeStep, fundStep } from "../step-completion.js";
 import { finishStep } from "../step-completion.js";
@@ -27,19 +32,16 @@ import {
   witnessMintingPolicyCarriage,
 } from "../witness-reference-scripts.js";
 import { type LocallyEvaluatedTransaction } from "../workflow/transaction-boundary.js";
-import type { L2TxMistagContracts } from "./contracts.js";
+import {
+  L2_TX_MISTAG_CATEGORY_LABEL,
+  type L2TxMistagContracts,
+} from "./contracts.js";
 import {
   L2TxMistagStep02Datum,
   L2TxMistagStep02SpendRedeemer,
   type L2TxMistagStep02State,
 } from "./schemas.js";
-import {
-  l2TxMistagStepLabel,
-  l2TxMistagSubmitError,
-  requireL2TxMistagReferenceScript,
-  requireL2TxMistagStepState,
-  requireL2TxMistagThreadUtxo,
-} from "./submit-common.js";
+import { l2TxMistagStepLabel, l2TxMistagSubmitError } from "./submit-common.js";
 
 const STEP_LABEL = l2TxMistagStepLabel(1);
 
@@ -81,14 +83,16 @@ export const buildL2TxMistagStep02 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts: FaultProofWitnessReferenceScripts;
 }): Promise<L2TxMistagStep02Build> => {
-  const { threadUtxo, threadToken } = await requireL2TxMistagThreadUtxo({
+  const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     lucid,
     contracts,
     categoryId,
     stepIndex: 1,
     threadOutRef,
   });
-  const state: L2TxMistagStep02State = requireL2TxMistagStepState({
+  const state: L2TxMistagStep02State = requireLinearFaultStepState({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     threadUtxo,
     signer,
     schema: L2TxMistagStep02Datum,
@@ -104,7 +108,8 @@ export const buildL2TxMistagStep02 = async ({
       `step-02 state carries out-of-domain code ${state.committed_validity_code.toString()}.`,
     );
   }
-  const verifiedReferenceScript = requireL2TxMistagReferenceScript({
+  const verifiedReferenceScript = requireLinearFaultReferenceScript({
+    family: L2_TX_MISTAG_CATEGORY_LABEL,
     utxo: referenceScriptUtxo,
     expectedScriptHash: contracts.steps[1].spendingScriptHash,
     stepIndex: 1,

@@ -76,7 +76,6 @@ export class DaLibp2pProofProtocolHandlers {
         options.limits?.maxInlineResponseBytes ??
         DA_TRANSPORT_LIMITS.maxInlineResponseBytes,
     };
-    validateLimits(this.limits);
   }
 
   async handleProofBundleByHeader(
@@ -236,23 +235,6 @@ const decodeRequest = <T>(decode: () => T, label: string): T => {
     return decode();
   } catch (cause) {
     throw new DaLibp2pProofProtocolError(`invalid ${label}`, { cause });
-  }
-};
-
-const validateLimits = (limits: DaLibp2pProofProtocolLimits): void => {
-  if (
-    !Number.isSafeInteger(limits.maxPayloadBytes) ||
-    limits.maxPayloadBytes <= 0
-  ) {
-    throw new Error("maxPayloadBytes must be a positive safe integer");
-  }
-  if (
-    !Number.isSafeInteger(limits.maxInlineResponseBytes) ||
-    limits.maxInlineResponseBytes < 0
-  ) {
-    throw new Error(
-      "maxInlineResponseBytes must be a non-negative safe integer",
-    );
   }
 };
 

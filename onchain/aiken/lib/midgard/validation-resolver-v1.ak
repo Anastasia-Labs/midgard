@@ -15,18 +15,6 @@ pub const script_sources_semantic_resolver_count: Int = 29
 pub type Datum =
   ct.StepDatum<validation_resolution_v1.ValidationResolutionStateV1>
 
-pub type PrepareActionV1 {
-  Prepare {
-    input_index: Int,
-    output_index: Int,
-    transition: vm_machine_types.ValidationOneStepWitnessV1,
-    auxiliary: Data,
-  }
-}
-
-pub type PrepareSpendRedeemer =
-  ct.StepRedeemer<PrepareActionV1>
-
 pub type PrepareSelectedActionV1 {
   PrepareSelected {
     input_index: Int,
@@ -55,60 +43,6 @@ pub fn select_semantic_resolver(
     list.at(semantic_resolver_script_hashes, semantic_resolver_index)
   } else {
     None
-  }
-}
-
-pub fn prepare(
-  expected_phase: validation_trace_v1.ValidationPhase,
-  semantic_resolver_script_hash: ScriptHash,
-  computation_thread_token_policy_id: PolicyId,
-  datum: Option<Datum>,
-  redeemer: PrepareSpendRedeemer,
-  own_out_ref: OutputReference,
-  tx: Transaction,
-) -> Bool {
-  when redeemer is {
-    ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-      cancel(
-        computation_thread_token_policy_id,
-        datum,
-        input_index,
-        own_out_ref,
-        computation_thread_mint_redeemer_index,
-        tx,
-      )
-    ct.Continue(Prepare { input_index, output_index, transition, auxiliary }) -> {
-      expect Some(step_datum) = datum
-      continue_validation_trace(
-        computation_thread_token_policy_id,
-        step_datum,
-        input_index,
-        output_index,
-        own_out_ref,
-        tx,
-        ProverOnly,
-        fn(
-          _input_script_hash,
-          _computation_thread_token_asset_name,
-          _fraud_prover,
-          input_state,
-          output_script_hash,
-          output_state,
-        ) {
-          expect Some(state) = input_state
-          let expected_output_state: Data = validation_resolution_v1.prepare_semantic_resolution(
-            state,
-            transition,
-            auxiliary,
-          )
-          and {
-            state.pre_state.phase == expected_phase,
-            output_script_hash == semantic_resolver_script_hash,
-            output_state == expected_output_state,
-          }
-        },
-      )
-    }
   }
 }
 

@@ -1,20 +1,7 @@
-import "@al-ft/midgard-core/lucid-data";
-import "@al-ft/midgard-core/out-ref";
-import "@al-ft/midgard-core/plutus-data-cbor";
-import "@lucid-evolution/lucid";
-import "effect";
-import "../cardano-addresses.js";
-import "../common.js";
-import "../hub-oracle.js";
-import "../protocol-parameters.js";
-import "../tx-context-redeemer.js";
-import "./internals.fetch-user-event-utx-os-program.js";
-import "./internals.prepare-user-event-mint-context.js";
 export {
   buildUserEventWitnessCertificateValidator,
   encodeUserEventWitnessMintOrBurnRedeemer,
   fetchSortedWalletUtxosProgram,
-  fetchUserEventUTxOsProgram,
   outputReferenceToPlutusDataCbor,
   type PrepareUserEventMintContextParams,
   resolveUserEventValidTo,
@@ -29,7 +16,6 @@ export {
   UserEventBuildError,
   userEventCborFieldsFromInlineDatum,
   type UserEventExtraFields,
-  type UserEventFetchConfig,
   UserEventMintRedeemer,
   UserEventMintRedeemerSchema,
   UserEventWitnessPublishRedeemer,

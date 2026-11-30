@@ -1,13 +1,11 @@
 import { encodeCbor } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
-import type { MidgardCekExecutionStep } from "../src/cek-executor.build-midgard-cek-execution-graph.js";
 import { verifyMidgardCekCoreStep } from "../src/cek-machine.js";
 import {
   decodeCardanoFlatProgram,
   encodeMidgardCekCardanoFlatProgram,
 } from "../src/cek-program.cardano-flat.js";
-import { stageMidgardCekStagedBuiltinMaterial } from "../src/cek-staged-builtin.material.js";
 import { evaluateMidgardCekScript } from "../src/phase-b/cek-evaluation.js";
 import { UPLCConst } from "../src/uplc-constant.js";
 import { DataB, DataI } from "../src/uplc-data.js";
@@ -18,6 +16,7 @@ import {
   type UPLCTerm,
 } from "../src/uplc-term.js";
 import { apply, data } from "./cek-executor.semantic-presentation.shapes.js";
+import { staged } from "./helpers/cek-staged-route-terms.js";
 import {
   discard,
   ifThenElse,
@@ -84,27 +83,6 @@ const call = (builtin: Builtin, ...args: readonly UPLCTerm[]): UPLCTerm =>
 
 const LONG = pattern(LEAF_BYTES);
 const LONG_INTEGER = longInteger(3n);
-
-/** The step's witness with its operands staged on outputs of `seed`. */
-const staged = (step: MidgardCekExecutionStep, seed: number) => {
-  const witness = step.witness;
-  if (witness.kind !== "executeBuiltinStaged") throw new Error("not staged");
-  let index = 0;
-  const staging = witness.stagedOperands.map((operand) =>
-    Array.from({ length: Math.ceil(operand.length / 12_285) }, () => ({
-      transactionId: Buffer.alloc(32, seed),
-      outputIndex: index++,
-    })),
-  );
-  return {
-    ...witness,
-    material: stageMidgardCekStagedBuiltinMaterial(
-      witness.material,
-      witness.stagedOperands,
-      staging,
-    ),
-  };
-};
 
 /** Every step of the proof-mode run, a staged step over its staged operands. */
 const everyStepVerifies = (proof: ReturnType<typeof run>): boolean =>

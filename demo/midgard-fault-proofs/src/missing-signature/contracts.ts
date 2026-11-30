@@ -1,27 +1,23 @@
 /** Deployed accepted and wrongful-forced-rejection missing-signature paths. */
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in every local failure message. */
 export const MISSING_SIGNATURE_CATEGORY_LABEL = "missing-signature";
 
 /** One deployed step of the `missing-signature` chain. */
-export type MissingSignatureStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /** Already-resolved contracts for both proof directions. */
 export type MissingSignatureContracts = {
-  readonly forcedStep: MissingSignatureStepContract;
-  readonly forcedSigner: MissingSignatureStepContract;
-  readonly forcedWitness: MissingSignatureStepContract;
+  readonly forcedStep: LinearFaultStepContract;
+  readonly forcedSigner: LinearFaultStepContract;
+  readonly forcedWitness: LinearFaultStepContract;
   /** Steps 01..04, in order. */
   readonly steps: readonly [
-    MissingSignatureStepContract,
-    MissingSignatureStepContract,
-    MissingSignatureStepContract,
-    MissingSignatureStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

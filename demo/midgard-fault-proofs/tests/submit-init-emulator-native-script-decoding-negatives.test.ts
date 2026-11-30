@@ -52,7 +52,7 @@ import {
   submitNativeScriptDecodingStep03OpenSubject,
   submitRawDecodingCancel,
 } from "./support/native-script-decoding-emulator.js";
-import { proveNativeScriptDecodingFault } from "./support/native-script-decoding-prover.js";
+import { proveNativeScriptDecodingFault } from "./support/native-script-decoding-prover.prove-native-script-decoding-fault.js";
 import {
   expectSingleUtxoWithUnit,
   network,

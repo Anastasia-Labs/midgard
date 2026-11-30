@@ -1,13 +1,3 @@
-import "@al-ft/midgard-core/canonical-json";
-import "@lucid-evolution/lucid";
-import "@noble/hashes/sha2.js";
-import "./state-queue.js";
-import "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
-import "./state-queue-correction-transition.parse-state-queue-correction-lock-witness.js";
-import "./state-queue-correction-transition.derive-state-queue-correction-transition.js";
-import "./state-queue-correction-transition.derive-state-queue-authenticated-transition.js";
-import "./state-queue-correction-transition.parse-state-queue-authenticated-transition.js";
-import "./state-queue-correction-transition.with-state-queue-correction-transition-finality-depth.js";
 export {
   deriveStateQueueAuthenticatedTransition,
   parseStateQueueCorrectionTransition,
@@ -28,7 +18,3 @@ export {
   type StateQueueTransitionNode,
   type StateQueueTransitionRedeemer,
 } from "./state-queue-correction-transition.state-queue-correction-lock-witness.js";
-export {
-  withStateQueueAuthenticatedTransitionFinalityDepth,
-  withStateQueueCorrectionTransitionFinalityDepth,
-} from "./state-queue-correction-transition.with-state-queue-correction-transition-finality-depth.js";

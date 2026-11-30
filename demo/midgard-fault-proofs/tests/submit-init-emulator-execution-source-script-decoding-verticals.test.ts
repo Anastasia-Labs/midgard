@@ -18,20 +18,16 @@ import {
   ExecutionSourceScriptDecodingHonestLeaf,
   requireConvictingExecutionSourceScriptDecodingProof,
 } from "../src/execution-source-script-decoding/index.js";
-import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import {
-  type DirectWalkHarness,
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   stepTable,
 } from "./support/direct-walk-emulator.js";
-import { network } from "./support/emulator/blueprints.js";
+import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
-import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { prepareExecutionSourceScriptDecodingPlan } from "./support/execution-source-script-decoding-emulator.js";
 import {
   honestForcedObserverShape,
@@ -50,31 +46,6 @@ const rejected = (reason: SDK.RejectionReason): MissingRedeemerSource => ({
 });
 
 const coordinate = { purpose_kind: 2n, purpose_index: 0n };
-
-const removeBlock = async (harness: DirectWalkHarness, headerHash: string) => {
-  const removalReferenceScripts = await publishRemovalReferenceScripts({
-    lucid: harness.proverLucid,
-    contracts: harness.contracts,
-  });
-  const now = BigInt(harness.emulator.now());
-  return submitRemoveFraudulentBlock({
-    lucid: harness.proverLucid,
-    blueprint: harness.realBlueprint,
-    deploymentInfo: buildRemovalDeploymentInfo(
-      harness.contracts,
-      harness.catalogue,
-      { removalReferenceScripts: removalReferenceScripts.published },
-    ),
-    network,
-    signer: harness.proverSigner,
-    fraudCategory: "executionSourceScriptDecoding",
-    fraudulentHeaderHash: headerHash,
-    awaitConfirmation: true,
-    requireReferenceScripts: true,
-    validFrom: now > 120_000n ? now - 120_000n : 0n,
-    validTo: now + 300_000n,
-  });
-};
 
 describe("execution-source-script-decoding genuine-Init verticals", () => {
   it.each([
@@ -135,17 +106,11 @@ describe("execution-source-script-decoding genuine-Init verticals", () => {
           ),
         ).resolves.toHaveLength(0);
       if (!remove) return;
-      const removal = await removeBlock(harness, scenario.setup.headerHash);
-      expect(removal.fraudCategory).toBe("executionSourceScriptDecoding");
-      expect(removal.transactions.map((tx) => tx.kind)).toStrictEqual([
-        "remove-target",
-      ]);
-      await expect(
-        harness.proverLucid.utxosAtWithUnit(
-          harness.contracts.stateQueue.spendingScriptAddress,
-          scenario.setup.stateQueueBlockUnit,
-        ),
-      ).resolves.toHaveLength(0);
+      await removeDirectWalkBlock(
+        harness,
+        scenario.setup,
+        "executionSourceScriptDecoding",
+      );
     },
     1_200_000,
   );

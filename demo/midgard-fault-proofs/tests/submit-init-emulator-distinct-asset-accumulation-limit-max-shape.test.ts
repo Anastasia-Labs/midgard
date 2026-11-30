@@ -30,6 +30,7 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
+  stepSummary,
   stepTable,
 } from "./support/direct-walk-emulator.js";
 import {
@@ -47,6 +48,7 @@ import {
 } from "./support/distinct-asset-accumulation-limit-emulator.subject.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import { largest } from "./support/unused-script-witness-emulator.deep.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
 const VALUE_CAP = MIDGARD_CONSENSUS_LIMITS.maxOutputValueCborBytes;
@@ -104,22 +106,6 @@ const fits = (dimensions: Dimensions, key: keyof Dimensions): boolean => {
   return fieldBytes(dimensions)[key] <= FIELD_CAP;
 };
 
-/** The largest value in [low, high) for which `fits` holds (`fits(low)`
- * must). */
-const largest = (
-  low: number,
-  high: number,
-  fitsAt: (value: number) => boolean,
-): number => {
-  let [ok, bad] = [low, high];
-  while (bad - ok > 1) {
-    const mid = Math.floor((ok + bad) / 2);
-    if (fitsAt(mid)) ok = mid;
-    else bad = mid;
-  }
-  return ok;
-};
-
 /** Spends and outputs filled to their caps, then as many mint policies as
  * the mint cap admits for the entries left. */
 const maximumShape = (): Dimensions => {
@@ -150,24 +136,13 @@ const pages = (steps: readonly StepMeasurement[], prefix: string) => {
   };
 };
 
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-    inputsTake: pages(steps, "inputs take"),
-    inputsResolve: pages(steps, "inputs resolve"),
-    outputs: pages(steps, "outputs"),
-    mint: pages(steps, "mint"),
-  };
-};
+const summary = (steps: readonly StepMeasurement[]) => ({
+  ...stepSummary(steps),
+  inputsTake: pages(steps, "inputs take"),
+  inputsResolve: pages(steps, "inputs resolve"),
+  outputs: pages(steps, "outputs"),
+  mint: pages(steps, "mint"),
+});
 
 /** Most reference inputs the field admits. */
 const maximumReferences = (): number =>

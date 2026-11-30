@@ -1,5 +1,13 @@
-import { parseSubmitStep01TxInclusion } from "../step-support.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_28,
+  HEX_32,
+  NATURAL_DECIMAL,
+  safeNaturalNumber,
+} from "./native-index-artifact.js";
 
 export const NATIVE_INCLUSION_TWO_STEP_ARTIFACT =
   "midgard-production-native-inclusion-two-step-artifact-v1" as const;
@@ -27,15 +35,7 @@ export type NativeInclusionTwoStepArtifact = WorkflowJsonObject &
     forcedSourceCbor: string;
   }>;
 
-const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
 const OPTIONAL_HEX = /^(?:[0-9a-f]{2})*$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const record = (
   value: unknown,
@@ -53,74 +53,10 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-const canonicalHex = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
-const naturalNumber = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a non-negative safe integer`);
-  }
-  return value as number;
-};
-
-export const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
 export const parseArtifact = (
   value: unknown,
 ): NativeInclusionTwoStepArtifact => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "schemaVersion",
@@ -157,7 +93,7 @@ export const parseArtifact = (
   if (parsed.category === "invalidRange") {
     if (
       typeof parsed.blockSlot !== "string" ||
-      !NATURAL.test(parsed.blockSlot) ||
+      !NATURAL_DECIMAL.test(parsed.blockSlot) ||
       typeof parsed.violationReason !== "string"
     ) {
       throw new Error(
@@ -180,7 +116,7 @@ export const parseArtifact = (
     category: parsed.category,
     headerHash: canonicalHex(parsed.headerHash, HEX_28, "artifact header"),
     detectionId: parsed.detectionId,
-    position: naturalNumber(parsed.position, "artifact position"),
+    position: safeNaturalNumber(parsed.position, "artifact position"),
     blockSlot,
     violationReason,
     nativeTxId: canonicalHex(parsed.nativeTxId, HEX_32, "artifact tx id"),

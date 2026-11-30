@@ -37,7 +37,7 @@ const projectUnder = (id: Buffer, header: Buffer) =>
 export const registerWithdrawalRecoveryTests = () => {
   describe("withdrawal correction classification recovery", () => {
     it.effect(
-      "reclassifies corrected overdue events, fences stale candidates, and restores exact classifications",
+      "reclassifies corrected overdue events and fences stale candidates",
       () =>
         isolatedDb(
           Effect.gen(function* () {
@@ -58,7 +58,7 @@ export const registerWithdrawalRecoveryTests = () => {
             yield* projectUnder(id, header);
             yield* WithdrawalsDB.markFinalizedByEventIds([id], header);
             yield* reopenFrom(id, header);
-            let row = Option.getOrThrow(
+            const row = Option.getOrThrow(
               yield* WithdrawalsDB.retrieveByEventId(id),
             );
             expect(row[WithdrawalsDB.Columns.RAW_EVENT_INFO]).toEqual(
@@ -96,33 +96,12 @@ export const registerWithdrawalRecoveryTests = () => {
             };
             yield* WithdrawalsDB.setSettlementInfoForEventIds([replacement]);
             yield* WithdrawalsDB.markAwaitingAsProjected([replacement]);
-            yield* WithdrawalsDB.restoreCorrectedClassification(
-              [original],
-              header,
-            );
-            yield* WithdrawalsDB.markFinalizedByEventIds([id], header);
-            row = Option.getOrThrow(yield* WithdrawalsDB.retrieveByEventId(id));
-            expect(row[WithdrawalsDB.Columns.CLASSIFICATION_REVISION]).toBe(2);
-            expect(row[WithdrawalsDB.Columns.SETTLEMENT_EVENT_INFO]).toEqual(
-              original.settlementEventInfo,
-            );
-            expect(row[WithdrawalsDB.Columns.VALIDITY_DETAIL]).toEqual(
-              original.validityDetail,
-            );
-            expect(row[WithdrawalsDB.Columns.PROJECTED_HEADER_HASH]).toEqual(
-              header,
-            );
-            expect(
-              (yield* Effect.either(
-                WithdrawalsDB.setSettlementInfoForEventIds([replacement]),
-              ))._tag,
-            ).toBe("Left");
           }),
         ),
     );
 
     it.effect(
-      "refuses ordinary overdue events and refuses restoration over a replacement header",
+      "refuses ordinary overdue events and reprojects a reopened one under the next header",
       () =>
         isolatedDb(
           Effect.gen(function* () {
@@ -155,14 +134,6 @@ export const registerWithdrawalRecoveryTests = () => {
             yield* WithdrawalsDB.setSettlementInfoForEventIds([next]);
             yield* WithdrawalsDB.markAwaitingAsProjected([next]);
             yield* projectUnder(id, nextHeader);
-            expect(
-              (yield* Effect.either(
-                WithdrawalsDB.restoreCorrectedClassification(
-                  [assignment],
-                  header,
-                ),
-              ))._tag,
-            ).toBe("Left");
             const row = Option.getOrThrow(
               yield* WithdrawalsDB.retrieveByEventId(id),
             );

@@ -68,18 +68,6 @@ export const ledgerOrderedIndex = (
 };
 
 /**
- * A catalogue category registered on top of the canonical registered set —
- * pre-registration families whose production registration is still pending.
- * With no extras the emitted root and every base proof are byte-identical to
- * the one-argument behaviour, so no measured fixture moves.
- */
-export type CatalogueExtraCategory = {
-  readonly categoryId: string;
-  readonly scriptHash: string;
-  readonly membershipProofCbor: string;
-};
-
-/**
  * The fixture's catalogue type. Every category is typed present so family
  * suites read their own entry directly; under a profile that excludes
  * categories (the live testing profiles leave out `validationTraceDispute`)
@@ -101,14 +89,7 @@ export type CatalogueFixtureDeploymentInfo =
  */
 export const buildCatalogueDeploymentInfo = async (
   fraudProofs: FraudProofs,
-  extraCategories: Readonly<
-    Record<string, { readonly categoryId: string; readonly scriptHash: string }>
-  > = {},
-): Promise<
-  CatalogueFixtureDeploymentInfo & {
-    readonly extraCategories: Readonly<Record<string, CatalogueExtraCategory>>;
-  }
-> => {
+): Promise<CatalogueFixtureDeploymentInfo> => {
   const catalogueCategories = deploymentFraudProofCatalogueCategories();
   const categories = Object.fromEntries(
     catalogueCategories.map((name) => [
@@ -131,30 +112,6 @@ export const buildCatalogueDeploymentInfo = async (
       encodeCatalogueValue(category.scriptHash),
     );
   }
-  const canonicalHashById = new Map(
-    catalogueCategories.map((name) => [
-      categories[name]!.categoryId,
-      categories[name]!.scriptHash,
-    ]),
-  );
-  for (const [name, extra] of Object.entries(extraCategories)) {
-    // A family that reached central registration keeps its family-local
-    // lifecycle suites; re-registering its canonical id is a no-op only when
-    // the applied first-step hash is the canonical one.
-    const canonicalHash = canonicalHashById.get(extra.categoryId);
-    if (canonicalHash !== undefined) {
-      if (canonicalHash !== extra.scriptHash) {
-        throw new Error(
-          `extra catalogue category ${name} reuses canonical id ${extra.categoryId} with first-step hash ${extra.scriptHash}, but the registered chain applies ${canonicalHash}`,
-        );
-      }
-      continue;
-    }
-    await trie.insert(
-      encodeCatalogueKey(extra.categoryId),
-      encodeCatalogueValue(extra.scriptHash),
-    );
-  }
   const categoriesWithProofs = { ...categories };
   for (const name of catalogueCategories) {
     const category = categories[name]!;
@@ -164,18 +121,9 @@ export const buildCatalogueDeploymentInfo = async (
       membershipProofCbor: proof.toCBOR().toString("hex"),
     };
   }
-  const extraCategoriesWithProofs: Record<string, CatalogueExtraCategory> = {};
-  for (const [name, extra] of Object.entries(extraCategories)) {
-    const proof = await trie.prove(encodeCatalogueKey(extra.categoryId));
-    extraCategoriesWithProofs[name] = {
-      ...extra,
-      membershipProofCbor: proof.toCBOR().toString("hex"),
-    };
-  }
   return {
     root: trieRootHex(trie),
     categories:
       categoriesWithProofs as CatalogueFixtureDeploymentInfo["categories"],
-    extraCategories: extraCategoriesWithProofs,
   };
 };

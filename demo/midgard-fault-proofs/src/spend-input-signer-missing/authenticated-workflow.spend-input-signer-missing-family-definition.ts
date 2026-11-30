@@ -15,8 +15,6 @@ import {
   cursorFamilyActionInput,
   cursorStringField,
 } from "../workflow/cursor-family-runtime.js";
-import { assertManifestBoundWorkflowSigner } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import { bindFraudProofWorkflowDeployment } from "../workflow/deployment-manifest-binding.js";
 import {
   CORE_WITNESS_ROLES,
   type FamilyDeploymentContext,
@@ -32,7 +30,6 @@ import { workflowStepTransaction } from "../workflow/step-transaction.js";
 import { workflowTransactionInputOutRefs } from "../workflow/transaction-boundary.js";
 import { createManifestBoundSpendInputSignerMissingSubmission } from "./authenticated-workflow.create-manifest-bound-spend-input-signer-missing-submission.js";
 import {
-  createSpendInputSignerMissingBoundConfig,
   type LoadManifestBoundSpendInputSignerMissingConfig,
   type ManifestBoundSpendInputSignerMissingConfig,
   SPEND_INPUT_SIGNER_MISSING_WORKFLOW,
@@ -46,29 +43,6 @@ import {
 import { planSpendInputSignerInputOpening } from "./field-plans.js";
 import { SpendInputSignerStep02DatumSchema } from "./schemas.js";
 import { SPEND_INPUT_SIGNER_MISSING_CURSOR_SPEC } from "./workflow-spec.js";
-
-export const loadManifestBoundSpendInputSignerMissingConfig = async (
-  input: LoadManifestBoundSpendInputSignerMissingConfig,
-): Promise<ManifestBoundSpendInputSignerMissingConfig> => {
-  const binding = await bindFraudProofWorkflowDeployment({
-    manifest: input.manifest,
-    blueprintJson: input.blueprintJson,
-    deploymentInfo: input.deploymentInfo,
-    category: "spendInputSignerMissing",
-    headerHash: input.headerHash,
-    proverCredential: input.signer.paymentKeyHash,
-    stepDatumSchemas:
-      SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION.stepDatumSchemas,
-  });
-  assertManifestBoundWorkflowSigner({
-    network: binding.network,
-    address: input.signer.address,
-    proofMaterialsAddress: input.signer.proofMaterialsAddress,
-    paymentKeyHash: input.signer.paymentKeyHash,
-  });
-
-  return createSpendInputSignerMissingBoundConfig(input, binding);
-};
 
 export type ManifestBoundSpendInputSignerMissingWorkflowConfig =
   LoadManifestBoundSpendInputSignerMissingConfig &

@@ -4,6 +4,7 @@ import {
   decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardSpendInputItem,
+  deriveMidgardNativeTxProofSource,
   EMPTY_CBOR_LIST,
   EMPTY_NULL_ROOT,
   encodeCbor,
@@ -25,7 +26,7 @@ import { parseHex } from "./json-file.js";
 import {
   bytesHex,
   type DecodedTransactionMaterial,
-  deriveL2TransactionSourceCbor,
+  encodeL2TransactionSourceValue,
   type NodeTransactionPayload,
   transactionInputCbor,
   type TrieView,
@@ -161,9 +162,10 @@ export const decodeTransactionMaterial = async (
     nativeTx.body.spendInputsPreimageCbor,
     `tx ${nodeTxId} spend_inputs`,
   );
-  const l2TransactionSourceCbor = deriveL2TransactionSourceCbor(
-    Buffer.from(txCbor, "hex"),
-  );
+  const l2TransactionSourceCbor = encodeL2TransactionSourceValue({
+    txId: nodeTxId,
+    proofSource: deriveMidgardNativeTxProofSource(nativeTx),
+  });
   if (
     payload.l2TransactionSourceCbor !== undefined &&
     parseHex(

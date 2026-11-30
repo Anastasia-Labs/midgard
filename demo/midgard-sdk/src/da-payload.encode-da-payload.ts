@@ -52,42 +52,16 @@ export type DaPayloadEntrySizeAggregate = {
   readonly encodedTupleBytes: number;
 };
 
-/** Exact outer-list size from a maintained tuple-byte aggregate. */
-export const daPayloadEntriesEncodedSizeFromAggregate = ({
+const aggregateListSize = ({
   entryCount,
   encodedTupleBytes,
-}: DaPayloadEntrySizeAggregate): number => {
-  if (!Number.isSafeInteger(entryCount) || entryCount < 0) {
-    throw new Error(
-      "DA payload entry count must be a non-negative safe integer",
-    );
-  }
-  if (!Number.isSafeInteger(encodedTupleBytes) || encodedTupleBytes < 0) {
-    throw new Error(
-      "DA payload encoded tuple bytes must be a non-negative safe integer",
-    );
-  }
-  if (entryCount === 0 && encodedTupleBytes !== 0) {
-    throw new Error(
-      "Empty DA payload entry aggregate must have zero tuple bytes",
-    );
-  }
-  if (entryCount > 0 && encodedTupleBytes < entryCount * 4) {
-    throw new Error("DA payload entry aggregate is smaller than tuple framing");
-  }
-  return entryCount === 0 ? 1 : 2 + encodedTupleBytes;
-};
+}: DaPayloadEntrySizeAggregate): number =>
+  entryCount === 0 ? 1 : 2 + encodedTupleBytes;
 
 const listSize = (entries: readonly DaPayloadEntry[]): number =>
   entries.length === 0
     ? 1
-    : daPayloadEntriesEncodedSizeFromAggregate({
-        entryCount: entries.length,
-        encodedTupleBytes: entries.reduce(
-          (size, entry) => size + entrySize(entry),
-          0,
-        ),
-      });
+    : entries.reduce((size, entry) => size + entrySize(entry), 2);
 
 const constructorSize = (fieldSizes: readonly number[]): number =>
   4 + fieldSizes.reduce((total, size) => total + size, 0);
@@ -182,9 +156,7 @@ export const daPayloadEncodedSizeFromEntryAggregates = (
     Record<DaPayloadEntryField, DaPayloadEntrySizeAggregate>
   >,
 ): number =>
-  encodedPayloadSize(payload, (field) =>
-    daPayloadEntriesEncodedSizeFromAggregate(aggregates[field]),
-  );
+  encodedPayloadSize(payload, (field) => aggregateListSize(aggregates[field]));
 
 /**
  * Encodes the canonical V1 Plutus-Data wire format directly into byte chunks.

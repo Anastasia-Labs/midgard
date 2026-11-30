@@ -1,6 +1,3 @@
-import "./helpers/canonical-block-evidence-fixture.js";
-import "./native-script-family-evidence.retained-source.js";
-
 import {
   encodeMidgardSpendInputItem,
   encodeMidgardTxOutput,

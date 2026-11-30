@@ -50,13 +50,13 @@ import { join } from "node:path";
 import {
   type FactStore,
   openPostgresFactStore,
-  openSqliteFactStore,
 } from "@al-ft/midgard-l1-follower";
 import {
   forkCorpus,
   type ForkRunOptions,
   type ForkScenario,
   forkScenarioArbitrary,
+  openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -157,11 +157,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await databases.dropAll();
 });
-
-const openSqlite: ForkRunOptions["open"] = (optionsFor) =>
-  Promise.resolve(
-    openSqliteFactStore({ ...optionsFor("sqlite"), path: ":memory:" }),
-  );
 
 const openPostgres: ForkRunOptions["open"] = async (
   optionsFor,

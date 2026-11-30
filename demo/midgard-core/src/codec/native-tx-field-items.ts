@@ -33,13 +33,6 @@
  * bytes that get committed.
  */
 
-import "./cbor.js";
-import "./errors.js";
-import "./native-tx-field-access.js";
-import "./output.js";
-import "./versioned-script.js";
-import "./native-tx-field-items.encode-midgard-mint-policy-item.js";
-import "./native-tx-field-items.midgard-field-items.js";
 export {
   encodeMidgardFixedOutputIndex,
   encodeMidgardHash28Item,

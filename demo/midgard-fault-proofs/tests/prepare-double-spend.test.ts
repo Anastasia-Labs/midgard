@@ -4,10 +4,7 @@ import { join } from "node:path";
 
 import {
   computeHash32,
-  computeMidgardNativeTxId,
   encodeCbor,
-  encodeMidgardNativeTxCanonical,
-  encodeMidgardSpendInputItem,
   materializeMidgardNativeTxFromCanonical,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
@@ -30,16 +27,14 @@ import {
   prepareDoubleSpendFromTransactions,
   prepareSampleDoubleSpend,
 } from "../src/prepare-double-spend.prepare-double-spend-from-transactions.js";
+import {
+  inputCbor,
+  payloadFromTx,
+} from "./prepare-input-no-idx.make-native-tx.js";
 
 const EMPTY_CBOR_LIST = encodeCbor([]);
 const EMPTY_CBOR_NULL = encodeCbor(null);
 const EMPTY_NULL_ROOT = computeHash32(EMPTY_CBOR_NULL);
-
-const inputCbor = (txHash: string, outputIndex: bigint): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHash, "hex"),
-    outputIndex: Number(outputIndex),
-  });
 
 const makeNativeTx = (
   inputs: readonly Buffer[],
@@ -71,11 +66,6 @@ const makeNativeTx = (
     witnessSet,
   });
 };
-
-const payloadFromTx = (tx: MidgardNativeTxFull): NodeTransactionPayload => ({
-  nodeTxId: computeMidgardNativeTxId(tx).toString("hex"),
-  txCbor: encodeMidgardNativeTxCanonical(tx).toString("hex"),
-});
 
 const payloadFromInputs = (
   inputs: readonly Buffer[],

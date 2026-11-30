@@ -14,7 +14,6 @@ import type {
   FieldItemWidthEvidence,
   FieldItemWidthFinding,
 } from "../src/field-item-width-illegal/field-item-width-illegal.evidence.js";
-import { buildFieldItemWidthIllegalCancel } from "../src/field-item-width-illegal/submit-cancel.js";
 import { buildFieldItemWidthIllegalStep01Accepted } from "../src/field-item-width-illegal/submit-step-01-accepted.js";
 import { buildFieldItemWidthIllegalStep01Forced } from "../src/field-item-width-illegal/submit-step-01-forced.js";
 import { buildFieldItemWidthIllegalStep02 } from "../src/field-item-width-illegal/submit-step-02.js";
@@ -47,6 +46,7 @@ import {
   submitWidthStep02Raw,
   submitWidthStep03Raw,
 } from "./support/field-item-width-illegal-shapes.submit-width-step02-raw.js";
+import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
 
 export let publicationsRecorded = false;
@@ -330,7 +330,7 @@ export const makeHarness = async () => {
     });
   const cancel = async (threadOutRef: string, stepIndex: 0 | 1 | 2) => {
     const cancelled = await captureEmulatorSubmission(harness.emulator, () =>
-      buildAndSubmit(buildFieldItemWidthIllegalCancel, {
+      submitFamilyCancel("field-item-width-illegal", {
         lucid: harness.proverLucid,
         contracts,
         categoryId: category.categoryId,

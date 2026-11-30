@@ -11,11 +11,7 @@ import { type StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-bl
 import type { ResolvedProverSigner } from "../runtime.js";
 import { L2_TX_MISTAG_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
-import type { ManifestBoundLinearFamilyWorkflowConfig } from "./family-definition.family-adapter-arm.js";
-import {
-  defineLinearFamily,
-  type ManifestBoundLinearFamilyWorkflow,
-} from "./family-definition.family-definition.js";
+import { defineLinearFamily } from "./family-definition.family-definition.js";
 import {
   admitL2TxMistagArtifact,
   type AssemblyContext,
@@ -31,8 +27,6 @@ import {
   LINEAR_FAMILY_TRANSACTION_PORT,
   type LinearFamilyTransactionPort,
 } from "./linear-family-adapter.js";
-import { assembleManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
-import { runOrResumeManifestBoundFamilyWorkflow } from "./manifest-bound-family-assembly.run-or-resume-manifest-bound-family-workflow.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
@@ -226,18 +220,6 @@ const createTransactionPort = (
   },
 });
 
-export type ManifestBoundL2TxMistagWorkflowConfig =
-  ManifestBoundLinearFamilyWorkflowConfig<
-    "l2TxMistag",
-    (typeof WITNESS_ROLES)[number],
-    false
-  >;
-
-export type ManifestBoundL2TxMistagWorkflow = ManifestBoundLinearFamilyWorkflow<
-  "l2TxMistag",
-  false
->;
-
 const contracts = (context: AssemblyContext): L2TxMistagContracts => {
   const { binding } = context;
   const chain = binding.resolvedContracts.contracts.l2TxMistag;
@@ -298,11 +280,3 @@ export const L2_TX_MISTAG_FAMILY_DEFINITION = defineLinearFamily({
       : null;
   },
 });
-
-export const createManifestBoundL2TxMistagWorkflow = (
-  config: ManifestBoundL2TxMistagWorkflowConfig,
-): Promise<ManifestBoundL2TxMistagWorkflow> =>
-  assembleManifestBoundFamilyWorkflow(L2_TX_MISTAG_FAMILY_DEFINITION, config);
-
-export const runOrResumeManifestBoundL2TxMistagWorkflow =
-  runOrResumeManifestBoundFamilyWorkflow;

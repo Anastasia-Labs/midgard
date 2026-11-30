@@ -34,14 +34,6 @@
 // Read-only: every gh call is a GET. The gh calls go through an injectable
 // runner so the tests use fixture JSON instead of the network.
 
-import "node:child_process";
-import "node:url";
-import "./ci-status.parse-workflow.mjs";
-import "./ci-status.expectation.mjs";
-import "./ci-status.collect-status.mjs";
-import "./ci-status.render-text.mjs";
-import "./ci-status.wait.mjs";
-
 import { fileURLToPath } from "node:url";
 
 import { main } from "./ci-status.render-text.mjs";

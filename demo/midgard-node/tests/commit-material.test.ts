@@ -236,7 +236,6 @@ const checked = (tx: Signed) => {
       minFeeA: 0n,
       minFeeB: 0n,
       concurrency: 1,
-      strictnessProfile: "phase1_midgard",
     },
   );
   if ("code" in verdict)

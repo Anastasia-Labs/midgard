@@ -1,25 +1,16 @@
 import { createServer } from "node:net";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import { freeLoopbackPort } from "@al-ft/midgard-test-support/free-port";
 import { describe, expect, it } from "vitest";
 
 import { createDaLibp2pProducerTransport } from "../src/da/libp2p-producer.create-da-libp2p-producer-transport.js";
 import type { DaProducerStreamHandler } from "../src/da/libp2p-producer.parse-committee-peers.js";
 import { parseDaProducerPublicationManifest } from "../src/da/libp2p-producer.parse-da-producer-publication-manifest.js";
 import {
-  closeServer,
-  listenOnLoopback,
   PRODUCER_PRIVATE_KEY_SOURCE,
   runtimeManifestFixture,
-  serverPort,
 } from "./da-payload-libp2p-producer.manifest-fixture.js";
-
-const freeLoopbackPort = async (): Promise<number> => {
-  const server = await listenOnLoopback();
-  const port = serverPort(server);
-  await closeServer(server);
-  return port;
-};
 
 /** Resolves to the bind error code, or "free" after binding and releasing. */
 const probePort = (port: number): Promise<string> =>

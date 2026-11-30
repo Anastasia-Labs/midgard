@@ -1,9 +1,3 @@
-import "@al-ft/midgard-core";
-import "./cek-constant.js";
-import "./cek-data-tree.js";
-import "./cek-program.unwrap-canonical-cbor-byte-string.js";
-import "./cek-program.build-midgard-canonical-cek-program.js";
-import "./cek-program.build-midgard-canonical-script-artifact.js";
 export { buildMidgardCanonicalCekProgram } from "./cek-program.build-midgard-canonical-cek-program.js";
 export { buildMidgardCanonicalScriptArtifact } from "./cek-program.build-midgard-canonical-script-artifact.js";
 export {

@@ -1,6 +1,5 @@
 use aiken/builtin
 use aiken/cbor
-use aiken/crypto.{blake2b_256}
 use aiken/primitive/bytearray
 use midgard/cbor_deserialise
 use midgard/cek_data_bytes_v1
@@ -33,9 +32,6 @@ pub const stage_close: Int = 5
 pub const stage_fold: Int = 6
 
 pub const stage_terminal: Int = 7
-
-const control_domain =
-  #"4d69646761726443656b446174615472617665727365436f6e74726f6c5631"
 
 const uint32_max = 4_294_967_295
 
@@ -436,12 +432,6 @@ pub fn decode_control_v1(control_cbor: ByteArray) -> DataTraverseControlV1 {
   let control = control_from_data_v1(data)
   expect encode_control_v1(control) == control_cbor
   control
-}
-
-pub fn hash_control_v1(control: DataTraverseControlV1) -> ByteArray {
-  control_domain
-    |> bytearray.concat(encode_control_v1(control))
-    |> blake2b_256
 }
 
 pub fn next_source_span_v1(

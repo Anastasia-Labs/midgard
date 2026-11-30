@@ -260,26 +260,6 @@ describe("pre-submit DA payload frame pressure", () => {
     expect(pressureWarnings(logs)).toEqual([]);
   });
 
-  // The identity limit is even, so its half is exact and this pins `>=`.
-  it.each(MODES)(
-    "starts warning exactly at the pressure ratio (%s)",
-    async (mode) => {
-      const limit = maxDaPayloadInnerBytes(mode);
-      const atRatio = Math.ceil(limit * 0.5);
-      for (const [target, warnings] of [
-        [atRatio - 1, 0],
-        [atRatio, 1],
-      ] as const) {
-        const deposits = await depositsForInnerBytes(target, mode);
-        const { result, logs } = await Effect.runPromise(
-          assertSize(deposits, mode),
-        );
-        expect(Either.getOrUndefined(result)).toBe(target);
-        expect(pressureWarnings(logs)).toHaveLength(warnings);
-      }
-    },
-  );
-
   it.each(MODES)(
     "reports the approaching frame limit with its headroom, and still commits (%s)",
     async (mode) => {

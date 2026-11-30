@@ -2,11 +2,9 @@ import {
   commitMidgardCekBlob,
   encodeMidgardCekTermNode,
   encodeMidgardCekValueNode,
-  hashMidgardCekProgramMaterialPreimage,
   hashMidgardCekTermNode,
   hashMidgardCekValueNode,
   type MidgardCekProgramMaterialEntry,
-  type MidgardCekProgramMaterialKind,
 } from "../src/cek-proof.js";
 import {
   encodeMidgardCekDataListNode,
@@ -26,51 +24,6 @@ export const byteStringWords = (length: number): bigint =>
 
 export const hex = (bytes: Uint8Array): string =>
   Buffer.from(bytes).toString("hex");
-
-export const programMaterialEntry = (
-  kind: MidgardCekProgramMaterialKind,
-  preimage: Buffer,
-): MidgardCekProgramMaterialEntry => ({
-  kind,
-  root: hashMidgardCekProgramMaterialPreimage(kind, preimage),
-  preimage,
-});
-
-export const makeUnaryProgramMaterial = (
-  nodeCount: number,
-): {
-  readonly summary: {
-    readonly uplcVersion: readonly [1n, 1n, 0n];
-    readonly termRoot: Hash32;
-    readonly nodeCount: bigint;
-    readonly materialByteLength: bigint;
-  };
-  readonly material: readonly MidgardCekProgramMaterialEntry[];
-} => {
-  const material: MidgardCekProgramMaterialEntry[] = [];
-  const terminal = { kind: "error" } as const;
-  let preimage = encodeMidgardCekTermNode(terminal);
-  let root = hashMidgardCekTermNode(terminal);
-  material.push({ kind: "term", root, preimage });
-  for (let index = 1; index < nodeCount; index += 1) {
-    const parent = { kind: "lambda", body: root } as const;
-    preimage = encodeMidgardCekTermNode(parent);
-    root = hashMidgardCekTermNode(parent);
-    material.push({ kind: "term", root, preimage });
-  }
-  return {
-    summary: {
-      uplcVersion: [1n, 1n, 0n],
-      termRoot: root,
-      nodeCount: BigInt(material.length),
-      materialByteLength: material.reduce(
-        (total, entry) => total + BigInt(entry.preimage.length),
-        0n,
-      ),
-    },
-    material,
-  };
-};
 
 export const encodeCanonicalSemanticBytes = (bytes: Buffer): Buffer => {
   if (bytes.length <= 64) {

@@ -298,7 +298,7 @@ describe("applied transition history", () => {
         fillerKey,
         [],
       );
-      await history.submit("churn-captured-deposit-pointer", churn);
+      await history.submit(churn);
       expect(
         await h.proverLucid.utxosByOutRef([admitted.witness.anchor.utxo]),
       ).toHaveLength(0);

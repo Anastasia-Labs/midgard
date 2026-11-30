@@ -45,16 +45,10 @@ export type FakeNodeTransport = Readonly<{
   failStreams: () => void;
 }>;
 
-/**
- * A node transport executable whose node follows `mode`, or takes the
- * scripted `steps` one chain-sync open (or refused handshake) at a time.
- */
+/** A node transport executable whose node follows `mode` on every open. */
 export const fakeNodeTransport = async (
   mode = "honest",
-  {
-    steps = [],
-    magic = 1,
-  }: Readonly<{ steps?: readonly string[]; magic?: number }> = {},
+  { magic = 1 }: Readonly<{ magic?: number }> = {},
 ): Promise<FakeNodeTransport> => {
   fakeCount += 1;
   const base = join(fakeDirectory, `transport-${String(fakeCount)}`);
@@ -63,7 +57,7 @@ export const fakeNodeTransport = async (
   const binaryPath = await writeFakeSidecar({
     path: base,
     handlerModule,
-    options: { mode, steps, journal: journalPath, pidFile, magic },
+    options: { mode, journal: journalPath, pidFile, magic },
   });
   const read = (path: string): string => {
     try {

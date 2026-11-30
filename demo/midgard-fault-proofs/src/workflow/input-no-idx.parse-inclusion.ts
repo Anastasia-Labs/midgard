@@ -2,6 +2,7 @@ import { Proof as MpfProof } from "@aiken-lang/merkle-patricia-forestry";
 import { decodeMidgardNativeTxCompact } from "@al-ft/midgard-core";
 
 import { type FaultProofFieldOpeningPlan } from "../field-opening.js";
+import { proofSteps } from "../mpf-proof-steps.js";
 import {
   nativeTxFromCoreCompact,
   parseSubmitStep01TxInclusion,
@@ -15,6 +16,13 @@ import {
   type SubmitInputNoIdxOutputsPreimage,
 } from "../submit-input-no-idx-step-04.make-input-no-idx-step04-spend-redeemer.js";
 import { type WorkflowJsonObject } from "./identity.js";
+import {
+  canonicalHex,
+  canonicalNaturalString,
+  EVEN_HEX,
+  exactArtifactRecord,
+  HEX_32,
+} from "./native-index-artifact.js";
 
 export const INPUT_NO_IDX_ARTIFACT =
   "midgard-production-input-no-idx-artifact-v1" as const;
@@ -51,14 +59,6 @@ export type AdmittedArtifact = Readonly<{
   outputFieldPlan: FaultProofFieldOpeningPlan;
 }>;
 
-export const HEX_28 = /^[0-9a-f]{56}$/u;
-
-export const HEX_32 = /^[0-9a-f]{64}$/u;
-
-const EVEN_HEX = /^(?:[0-9a-f]{2})+$/u;
-
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
-
 export const record = (
   value: unknown,
   label: string,
@@ -75,73 +75,6 @@ export const record = (
   return value as Readonly<Record<string, unknown>>;
 };
 
-export const exact = (
-  value: unknown,
-  keys: readonly string[],
-  label: string,
-): Readonly<Record<string, unknown>> => {
-  const parsed = record(value, label);
-  const actual = Object.keys(parsed).sort();
-  const expected = [...keys].sort();
-  if (
-    actual.length !== expected.length ||
-    actual.some((key, index) => key !== expected[index])
-  ) {
-    throw new Error(`${label} has missing or unknown fields`);
-  }
-  return parsed;
-};
-
-export const hex = (value: unknown, pattern: RegExp, label: string): string => {
-  if (typeof value !== "string" || !pattern.test(value)) {
-    throw new Error(`${label} is not canonical lowercase hex`);
-  }
-  return value;
-};
-
-export const naturalString = (value: unknown, label: string): string => {
-  if (typeof value !== "string" || !NATURAL.test(value)) {
-    throw new Error(`${label} is not a canonical natural decimal`);
-  }
-  return value;
-};
-
-export const safeNatural = (value: unknown, label: string): number => {
-  if (!Number.isSafeInteger(value) || (value as number) < 0) {
-    throw new Error(`${label} must be a non-negative safe integer`);
-  }
-  return value as number;
-};
-
-const proofSteps = (
-  proof: ReturnType<typeof parseSubmitStep01TxInclusion>["txMembershipProof"],
-) =>
-  proof.map((step) => {
-    if ("Branch" in step) {
-      return {
-        type: "branch" as const,
-        skip: Number(step.Branch.skip),
-        neighbors: step.Branch.neighbors,
-      };
-    }
-    if ("Fork" in step) {
-      return {
-        type: "fork" as const,
-        skip: Number(step.Fork.skip),
-        neighbor: {
-          nibble: Number(step.Fork.neighbor.nibble),
-          prefix: step.Fork.neighbor.prefix,
-          root: step.Fork.neighbor.root,
-        },
-      };
-    }
-    return {
-      type: "leaf" as const,
-      skip: Number(step.Leaf.skip),
-      neighbor: { key: step.Leaf.key, value: step.Leaf.value },
-    };
-  });
-
 export const parseInclusion = (
   value: unknown,
   label: string,
@@ -149,7 +82,7 @@ export const parseInclusion = (
   artifact: InclusionJson;
   inclusion: ReturnType<typeof parseSubmitStep01TxInclusion>;
 }> => {
-  const parsed = exact(
+  const parsed = exactArtifactRecord(
     value,
     [
       "nativeTxId",
@@ -161,23 +94,23 @@ export const parseInclusion = (
     label,
   );
   const artifact = Object.freeze({
-    nativeTxId: hex(parsed.nativeTxId, HEX_32, `${label} tx id`),
-    nativeTxCompactCbor: hex(
+    nativeTxId: canonicalHex(parsed.nativeTxId, HEX_32, `${label} tx id`),
+    nativeTxCompactCbor: canonicalHex(
       parsed.nativeTxCompactCbor,
       EVEN_HEX,
       `${label} compact tx`,
     ),
-    l2TransactionSourceCbor: hex(
+    l2TransactionSourceCbor: canonicalHex(
       parsed.l2TransactionSourceCbor,
       EVEN_HEX,
       `${label} source`,
     ),
-    transactionsPhasRoot: hex(
+    transactionsPhasRoot: canonicalHex(
       parsed.transactionsPhasRoot,
       HEX_32,
       `${label} root`,
     ),
-    txMembershipProofCbor: hex(
+    txMembershipProofCbor: canonicalHex(
       parsed.txMembershipProofCbor,
       EVEN_HEX,
       `${label} proof`,
@@ -226,14 +159,17 @@ export const parseInputs = (
   }
   const json = Object.freeze(
     value.map((entry, index) => {
-      const parsed = exact(
+      const parsed = exactArtifactRecord(
         entry,
         ["tx_id", "output_index"],
         `input-no-idx artifact input ${index.toString()}`,
       );
       return Object.freeze({
-        tx_id: hex(parsed.tx_id, HEX_32, "input transaction id"),
-        output_index: naturalString(parsed.output_index, "input output index"),
+        tx_id: canonicalHex(parsed.tx_id, HEX_32, "input transaction id"),
+        output_index: canonicalNaturalString(
+          parsed.output_index,
+          "input output index",
+        ),
       });
     }),
   );
@@ -257,7 +193,7 @@ export const parseOutputCbors = (
   }
   const json = Object.freeze(
     value.map((item, index) =>
-      hex(item, EVEN_HEX, `input-no-idx output ${index.toString()}`),
+      canonicalHex(item, EVEN_HEX, `input-no-idx output ${index.toString()}`),
     ),
   );
   return Object.freeze({

@@ -15,13 +15,6 @@ export const MissingScriptSourceObserveArgsSchema = Data.Object({
   input_index: Data.Integer(),
   output_index: Data.Integer(),
 });
-export type MissingScriptSourceObserveArgs = Data.Static<
-  typeof MissingScriptSourceObserveArgsSchema
->;
-export const MissingScriptSourceObserveArgs =
-  asDataType<MissingScriptSourceObserveArgs>(
-    MissingScriptSourceObserveArgsSchema,
-  );
 
 /** The source lookup's selection, whose source the decision requires absent. */
 export const MissingScriptSourceObserveDatumSchema = faultProofStepDatumSchema(

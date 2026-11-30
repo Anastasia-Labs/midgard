@@ -9,8 +9,7 @@
  *
  * Violation: `withdrawn-reference-input`.
  * Catalogue category: `withdrawnReferenceInput` (`00000010`, registered in
- * `fraud-proof/catalogue.ts`). The asset-name helper takes the category id as
- * a parameter rather than pinning it.
+ * `fraud-proof/catalogue.ts`).
  *
  * Every schema below mirrors an Aiken type in
  * `onchain/aiken/lib/midgard/fraud-proofs/withdrawn-reference-input/
@@ -24,43 +23,15 @@ import { H32Schema } from "../common.js";
 import { WithdrawalSourceMembershipProofSchema } from "../transition-trace.js";
 import { FieldOpeningSchema } from "./field-opening.js";
 import {
-  FaultProofStepCancel,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   MidgardTxInputSchema,
-  NativeTxInclusionArgs,
   NativeTxInclusionArgsSchema,
 } from "./native.js";
 
 /** Normative violation identifier. */
 export const WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID =
   "withdrawn-reference-input" as const;
-
-// ## Thread NFT asset name
-
-/**
- * A withdrawn-reference-input computation-thread token's asset name: the
- * family's category id (4 bytes; test-only or allocated at registration)
- * followed by the challenged header hash.
- */
-export const withdrawnReferenceInputThreadTokenAssetName = (
-  categoryId: string,
-  challengedHeaderHash: string,
-): string => {
-  if (!/^[0-9a-f]{8}$/u.test(categoryId)) {
-    throw new Error(
-      "withdrawn-reference-input category id must be 4 bytes of lowercase hex",
-    );
-  }
-  if (!/^[0-9a-f]{56}$/u.test(challengedHeaderHash)) {
-    throw new Error("challenged header hash must be 28 bytes of lowercase hex");
-  }
-  return `${categoryId}${challengedHeaderHash}`;
-};
-
-export type WithdrawnReferenceInputStepCancel = FaultProofStepCancel;
-export const WithdrawnReferenceInputStepCancel =
-  FaultProofStepCancel as unknown as WithdrawnReferenceInputStepCancel;
 
 // ## Step 01 — verify inclusion of the bad transaction
 //
@@ -72,9 +43,6 @@ export const WithdrawnReferenceInputStepCancel =
 
 export const WithdrawnReferenceInputTxInclusionArgsSchema =
   NativeTxInclusionArgsSchema;
-export type WithdrawnReferenceInputTxInclusionArgs = NativeTxInclusionArgs;
-export const WithdrawnReferenceInputTxInclusionArgs =
-  NativeTxInclusionArgs as unknown as WithdrawnReferenceInputTxInclusionArgs;
 
 export const WithdrawnReferenceInputStep01SpendRedeemerSchema =
   faultProofStepRedeemerSchema(WithdrawnReferenceInputTxInclusionArgsSchema);
@@ -137,13 +105,6 @@ export const WithdrawnReferenceInputStep02ArgsSchema = Data.Object({
   reference_inputs_opening: FieldOpeningSchema,
   bad_reference_input_index: Data.Integer(),
 });
-export type WithdrawnReferenceInputStep02Args = Data.Static<
-  typeof WithdrawnReferenceInputStep02ArgsSchema
->;
-export const WithdrawnReferenceInputStep02Args =
-  asDataType<WithdrawnReferenceInputStep02Args>(
-    WithdrawnReferenceInputStep02ArgsSchema,
-  );
 
 export const WithdrawnReferenceInputStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(WithdrawnReferenceInputStep02ArgsSchema);

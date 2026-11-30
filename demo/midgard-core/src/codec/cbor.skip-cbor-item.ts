@@ -64,7 +64,7 @@ export const assertCanonicalCborRoundTrip = <T>(
 ): Buffer => {
   const encoded = encodeDecoded(decoded);
   // Callers keep field-specific trailing-byte checks before this byte comparison.
-  if (!encoded.equals(Buffer.from(original))) {
+  if (!encoded.equals(original)) {
     throw new MidgardTxCodecError(MidgardTxCodecErrorCodes.CborDecode, message);
   }
   return encoded;

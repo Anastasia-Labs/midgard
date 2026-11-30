@@ -1,15 +1,11 @@
 import type { Script } from "@lucid-evolution/lucid";
 
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
+
 /** Human-readable family label used in every local failure message. */
 export const VALUE_NOT_PRESERVED_CATEGORY_LABEL = "value-not-preserved";
 
 /** One deployed step of the `value-not-preserved` chain. */
-export type ValueNotPreservedStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
-
 /**
  * The already-resolved contracts a `value-not-preserved` submission needs.
  *
@@ -19,25 +15,25 @@ export type ValueNotPreservedStepContract = {
  * separately from the deployment they are actually talking to.
  */
 export type ValueNotPreservedContracts = {
-  readonly unionAcceptedSource: ValueNotPreservedStepContract;
-  readonly unionForcedSource: ValueNotPreservedStepContract;
-  readonly unionEvent: ValueNotPreservedStepContract;
-  readonly unionPreState: ValueNotPreservedStepContract;
-  readonly unionInputs: ValueNotPreservedStepContract;
-  readonly unionInputValue: ValueNotPreservedStepContract;
-  readonly unionAssets: ValueNotPreservedStepContract;
-  readonly unionFieldGrammar: ValueNotPreservedStepContract;
-  readonly unionOutputs: ValueNotPreservedStepContract;
-  readonly unionOutputScan: ValueNotPreservedStepContract;
-  readonly unionMint: ValueNotPreservedStepContract;
-  readonly unionUpdate: ValueNotPreservedStepContract;
-  readonly unionTerminal: ValueNotPreservedStepContract;
+  readonly unionAcceptedSource: LinearFaultStepContract;
+  readonly unionForcedSource: LinearFaultStepContract;
+  readonly unionEvent: LinearFaultStepContract;
+  readonly unionPreState: LinearFaultStepContract;
+  readonly unionInputs: LinearFaultStepContract;
+  readonly unionInputValue: LinearFaultStepContract;
+  readonly unionAssets: LinearFaultStepContract;
+  readonly unionFieldGrammar: LinearFaultStepContract;
+  readonly unionOutputs: LinearFaultStepContract;
+  readonly unionOutputScan: LinearFaultStepContract;
+  readonly unionMint: LinearFaultStepContract;
+  readonly unionUpdate: LinearFaultStepContract;
+  readonly unionTerminal: LinearFaultStepContract;
   /** Steps 01..04, in order. */
   readonly steps: readonly [
-    ValueNotPreservedStepContract,
-    ValueNotPreservedStepContract,
-    ValueNotPreservedStepContract,
-    ValueNotPreservedStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
+    LinearFaultStepContract,
   ];
   readonly computationThread: {
     readonly policyId: string;

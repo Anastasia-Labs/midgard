@@ -1,7 +1,5 @@
 /** Both genuine list policies share one fixture-issued hub. No per-order certificates. */
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import {
@@ -29,7 +27,7 @@ import {
   type RedeemerContext,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   buildCountedRoot,
@@ -41,14 +39,12 @@ import {
   promoteHistoryPair,
   setupHistoryPair,
 } from "./support/emulator/history-pair.js";
-import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 
 const blueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = parseFaultProofBlueprint(
   JSON.parse(blueprintBytes.toString()),
 );
-const records: unknown[] = [];
-const setup = () => setupHistoryPair({ blueprint, records });
+const setup = () => setupHistoryPair({ blueprint });
 
 type Attack =
   | "shared-refund"
@@ -146,27 +142,6 @@ const reclaimBoth = async (
     );
   return tx.complete({ coinSelection: false, localUPLCEval: true });
 };
-
-afterAll(() => {
-  const dir = join(process.cwd(), "../../artifacts/event-history");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "history-output-claims-applied.json"),
-    JSON.stringify(
-      {
-        scope:
-          "Two real list policies with native fixture hub; output claims and filler reclamation, not final settlement acceptance",
-        blueprintSha256: createHash("sha256")
-          .update(blueprintBytes)
-          .digest("hex"),
-        protocolParameters: EMULATOR_PROTOCOL_PARAMETERS,
-        records,
-      },
-      (_, v) => (typeof v === "bigint" ? v.toString() : v),
-      2,
-    ) + "\n",
-  );
-});
 
 describe("cross-kind history output ownership", () => {
   it("reclaims equal-value fillers with distinct refund outputs and wallet change", async () => {

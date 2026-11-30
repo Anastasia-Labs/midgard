@@ -6,12 +6,9 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import {
-  isInput,
-  tracedRefusalInputs,
-} from "../preflight/registry.traced-refusals.mjs";
-import { deploymentProfileInputs } from "../preflight/derive.mjs";
-import { decide } from "./traced-refusal-inputs.mjs";
+import { tracedRefusalInputs } from "../preflight/registry.traced-refusals.mjs";
+import { deploymentProfileInputs, isInput } from "../preflight/derive.mjs";
+import { decide } from "./pull-request-decision.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const script = join(root, "scripts/ci/traced-refusal-inputs.mjs");
@@ -30,17 +27,6 @@ const fakeGit =
           status: diffStatus,
           stdout: changed.map((path) => `${path}\n`).join(""),
         };
-
-test("every non-pull-request event runs the check without asking git", () => {
-  for (const event of ["push", "workflow_dispatch", "merge_group", undefined]) {
-    const verdict = decide({
-      event,
-      git: () => assert.fail("git must not be consulted"),
-      inputs: () => assert.fail("the inputs must not be derived"),
-    });
-    assert.equal(verdict.run, true, String(event));
-  }
-});
 
 test("a pull request touching only non-inputs skips the check", () => {
   const verdict = pullRequest(
@@ -68,6 +54,7 @@ test("a pull request touching any input runs the check", () => {
     "config/deployments/preprod-testing.json",
     "demo/flake.lock",
     "scripts/ci/traced-refusal-inputs.mjs",
+    "scripts/ci/pull-request-decision.mjs",
     "scripts/preflight/registry.traced-refusals.mjs",
     "scripts/preflight/derive.mjs",
     ".github/workflows/midgard-node-ci.yml",
@@ -94,37 +81,6 @@ test("a pull request touching any input runs the check", () => {
     assert.equal(verdict.run, true, path);
     assert.deepEqual(verdict.matched, [path]);
   }
-});
-
-test("a file prefix is not a directory input", () => {
-  assert.equal(isTracedRefusalInput("demo/midgard-node-tools/src/x.ts"), false);
-  assert.equal(isTracedRefusalInput("onchainx/a"), false);
-  assert.equal(isTracedRefusalInput("demo/package.json.bak"), false);
-});
-
-test("an unreadable merge commit or diff runs the check", () => {
-  for (const git of [
-    fakeGit({ parents: null }),
-    fakeGit({ parents: "h b" }),
-    fakeGit({ diffStatus: 128, changed: [] }),
-  ]) {
-    const verdict = pullRequest(git);
-    assert.equal(verdict.run, true);
-    assert.equal(verdict.warn, true);
-  }
-});
-
-test("inputs that cannot be derived run the check", () => {
-  const verdict = decide({
-    event: "pull_request",
-    git: fakeGit({ changed: ["docs/agents/contracts.md"] }),
-    inputs: () => {
-      throw new Error("demo/pnpm-workspace.yaml is unreadable");
-    },
-  });
-  assert.equal(verdict.run, true);
-  assert.equal(verdict.warn, true);
-  assert.match(verdict.reason, /pnpm-workspace\.yaml is unreadable/u);
 });
 
 // Every file that declares a pin, test file or support module, and the

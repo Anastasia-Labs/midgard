@@ -1,12 +1,8 @@
 import type { MintingPolicy, Script } from "@lucid-evolution/lucid";
 
-export const NETWORK_ID_CATEGORY_LABEL = "network-id";
+import type { LinearFaultStepContract } from "../linear-fault-family.js";
 
-export type NetworkIdStepContract = {
-  readonly spendingScript: Script;
-  readonly spendingScriptHash: string;
-  readonly spendingScriptAddress: string;
-};
+export const NETWORK_ID_CATEGORY_LABEL = "network-id";
 
 /**
  * Family-local deployment shape. Both steps are reference-script-only in
@@ -14,14 +10,14 @@ export type NetworkIdStepContract = {
  * input set before resolving any positional field-opening indices.
  */
 export type NetworkIdContracts = {
-  readonly steps: readonly [NetworkIdStepContract, NetworkIdStepContract];
-  readonly forcedStep?: NetworkIdStepContract;
+  readonly steps: readonly [LinearFaultStepContract, LinearFaultStepContract];
+  readonly forcedStep?: LinearFaultStepContract;
   /**
    * Resumable forced outputs scan. Present on exactly the deployments that
    * carry the forced door: the door writes this validator's `Ready` state and
    * only this validator writes step 02's `ForcedNetworkIdMismatch` state.
    */
-  readonly forcedScan?: NetworkIdStepContract;
+  readonly forcedScan?: LinearFaultStepContract;
   readonly expectedNetworkId: 0n | 1n;
   readonly computationThread: {
     readonly policyId: string;

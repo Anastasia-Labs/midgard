@@ -28,13 +28,18 @@ import type { ExecutionNativeScriptInvalidEntry } from "../src/execution-native-
 import { EXECUTION_NATIVE_SCRIPT_INVALID_DIRECT_WALK } from "../src/execution-native-script-invalid/workflow.js";
 import { clusterPadding, intoCluster } from "./support/deep-ledger-trie.js";
 import {
+  FIRST_NONCES,
+  REFERENCE_CLUSTER,
+  SPEND_CLUSTER,
+} from "./support/direct-purpose-deep-source.js";
+import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   type PageSize,
   publishDirectWalkRoles,
   type StepMeasurement,
-  stepTable,
+  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -48,166 +53,9 @@ import {
   setupNativeScenario,
   signingKey,
 } from "./support/execution-native-script-invalid-emulator.subject.js";
+import { largest } from "./support/unused-script-witness-emulator.deep.js";
 
 const FIELD_CAP = MIDGARD_CONSENSUS_LIMITS.maxTransactionAggregateFieldBytes;
-
-/** The deep-ledger path clusters and recorded first nonces of the direct
- * purpose deep-source test: the spend inputs share the reference cluster's
- * first five digits, behind a full branch at each of its eight. */
-const REFERENCE_CLUSTER = "a5c3e9b7";
-const SPEND_CLUSTER = REFERENCE_CLUSTER.slice(0, 5);
-const FIRST_NONCES = {
-  spend: [
-    80679n,
-    449231n,
-    426674n,
-    2156817n,
-    4192642n,
-    1144979n,
-    222137n,
-    421296n,
-    1357776n,
-    1725562n,
-    502928n,
-    243121n,
-    555734n,
-    343954n,
-    421234n,
-    489208n,
-  ],
-  reference: [
-    3707647191n,
-    4034171828n,
-    12422552239n,
-    1577775210n,
-    5695688245n,
-    8777524122n,
-    681379952n,
-    1889196097n,
-  ],
-  padding: [
-    [37n, 58n, 14n, 13n, 1n, 1n, 16n, 14n, 24n, 20n, 84n, 26n, 9n, 1n, 46n],
-    [
-      338n,
-      241n,
-      146n,
-      738n,
-      409n,
-      15n,
-      282n,
-      36n,
-      50n,
-      421n,
-      656n,
-      7n,
-      410n,
-      274n,
-      34n,
-    ],
-    [
-      7257n,
-      4353n,
-      1124n,
-      686n,
-      4031n,
-      3183n,
-      22193n,
-      12876n,
-      3548n,
-      4515n,
-      685n,
-      5240n,
-      15279n,
-      6412n,
-      6552n,
-    ],
-    [
-      6222n,
-      45986n,
-      21945n,
-      287199n,
-      1634n,
-      18426n,
-      67769n,
-      39518n,
-      226882n,
-      42432n,
-      12286n,
-      37441n,
-      207722n,
-      42054n,
-      149866n,
-    ],
-    [
-      342197n,
-      2315350n,
-      467883n,
-      2149793n,
-      23372n,
-      510121n,
-      625989n,
-      1073605n,
-      1266971n,
-      1721988n,
-      213599n,
-      118950n,
-      654347n,
-      95861n,
-      178498n,
-    ],
-    [
-      12257465n,
-      43455662n,
-      9906622n,
-      13451730n,
-      22878142n,
-      23513872n,
-      10116551n,
-      9055863n,
-      24801526n,
-      42796369n,
-      23132861n,
-      15565669n,
-      26227855n,
-      10555011n,
-      13158450n,
-    ],
-    [
-      1657357456n,
-      463873695n,
-      320120793n,
-      67936308n,
-      251964577n,
-      14406750n,
-      36209683n,
-      91906087n,
-      381624244n,
-      970885261n,
-      309455690n,
-      35213651n,
-      47037005n,
-      450083137n,
-      225808194n,
-    ],
-    [
-      2188913258n,
-      939845396n,
-      11386368700n,
-      1806025541n,
-      2958304247n,
-      2047004260n,
-      2647107311n,
-      3705177192n,
-      1848344279n,
-      14199330n,
-      8199965037n,
-      516480476n,
-      2788212509n,
-      2228844141n,
-      180077104n,
-    ],
-  ],
-};
 
 /** Every spend and reference input, key-locked by the payer. */
 const SPENDS = intoCluster(
@@ -277,22 +125,6 @@ const fieldBytes = (shape: NativeSubjectShape) => {
   };
 };
 
-/** The largest value in [low, high) for which `fits` holds (`fits(low)`
- * must). */
-const largest = (
-  low: number,
-  high: number,
-  fits: (value: number) => boolean,
-): number => {
-  let [ok, bad] = [low, high];
-  while (bad - ok > 1) {
-    const mid = Math.floor((ok + bad) / 2);
-    if (fits(mid)) ok = mid;
-    else bad = mid;
-  }
-  return ok;
-};
-
 /** Field 7 and field 6 at their caps; `extra` more signatures required
  * than the transaction carries. */
 const maximumShape = (extra: bigint) => {
@@ -315,21 +147,6 @@ const maximumShape = (extra: bigint) => {
   );
   const shape = shapeOf(signers, sourceOf(signers, absentCount, required));
   return { shape, signerCount, absentCount, signers, required };
-};
-
-const summary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
 };
 
 /** Each paged role's page sizes: minimum, maximum and count. */
@@ -430,9 +247,9 @@ describe("execution-native-script-invalid consensus-maximum shape", () => {
         field: fieldBytes(shape),
         ledgerDepth: [Math.min(...depths), Math.max(...depths)],
         pageSizes: pageSizes(run.pages),
-        signers: summary(walkSteps(run.steps, "signers")),
-        evaluate: summary(walkSteps(run.steps, "evaluate")),
-        ...summary(run.steps),
+        signers: stepSummary(walkSteps(run.steps, "signers")),
+        evaluate: stepSummary(walkSteps(run.steps, "evaluate")),
+        ...stepSummary(run.steps),
       }),
     );
     expectWithinBounds(run.steps);
@@ -468,9 +285,9 @@ describe("execution-native-script-invalid consensus-maximum shape", () => {
         absentCount,
         field: fieldBytes(shape),
         pageSizes: pageSizes(run.pages),
-        signers: summary(walkSteps(run.steps, "signers")),
-        evaluate: summary(walkSteps(run.steps, "evaluate")),
-        ...summary(run.steps),
+        signers: stepSummary(walkSteps(run.steps, "signers")),
+        evaluate: stepSummary(walkSteps(run.steps, "evaluate")),
+        ...stepSummary(run.steps),
       }),
     );
     expectWithinBounds(run.steps);

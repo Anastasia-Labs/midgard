@@ -201,7 +201,6 @@ export type PhaseAConfig = {
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
   readonly concurrency: number;
-  readonly strictnessProfile: string;
   readonly consensusProfile?: MidgardConsensusProfile;
 };
 

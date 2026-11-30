@@ -1,7 +1,6 @@
 //// Narrow semantic engine for `mintItemNonCanonical`.
 
 use aiken/builtin
-use aiken/cbor
 use aiken/collection/list
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/mint_item_non_canonical/field_scan
@@ -24,8 +23,6 @@ pub const outcome_non_canonical: Int = 2
 pub const outcome_unreachable: Int = 3
 
 pub const scan_chunk_bytes: Int = 4095
-
-pub const scan_window_bytes: Int = 8190
 
 pub type BoundItemV1 {
   subject: substrate.VerdictSubjectV1,
@@ -221,10 +218,6 @@ fn scanned_contradiction_v1(state: MintScanStateV1) -> Bool {
     state.subject,
     state.outcome == outcome_non_canonical,
   )
-}
-
-pub fn encode_scan_state_v1(state: MintScanStateV1) -> ByteArray {
-  cbor.serialise(state)
 }
 
 /// A malformed predecessor is proved at its own coordinate; it cannot supply

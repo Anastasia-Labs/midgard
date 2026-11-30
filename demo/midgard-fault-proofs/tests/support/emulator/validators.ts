@@ -1,6 +1,3 @@
-import "./blueprints.js";
-import "./validators.make-isolated-always-succeeds-authenticated-validator.js";
-import "./validators.make-always-succeeds-contracts.js";
 export { makeAlwaysSucceedsContracts } from "./validators.make-always-succeeds-contracts.js";
 export {
   alwaysAuthenticated,

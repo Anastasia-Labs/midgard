@@ -42,11 +42,4 @@
 // Environment:
 //   MIDGARD_PRETTIER_BIN  prettier to use (default <repo>/demo/node_modules/.bin/prettier)
 
-import "node:child_process";
-import "node:fs";
-import "node:os";
-import "node:path";
-import "./commit-paths.parse-args.mjs";
-import "../../../../scripts/lib/aiken.mjs";
-import "./commit-paths.main.mjs";
 import "./commit-paths.registration.mjs";

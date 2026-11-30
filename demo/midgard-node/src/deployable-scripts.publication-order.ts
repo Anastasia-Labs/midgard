@@ -4,11 +4,6 @@ import * as SDK from "@al-ft/midgard-sdk/deployment";
 import { publicDeploymentBlueprintRegistry } from "./deployment-blueprint-registry.js";
 import { loadPhasMembershipWithdrawalScript } from "./phas-membership.js";
 
-export {
-  DEPLOYMENT_MANIFEST_MEMBERS as MANIFEST_ORDER,
-  DEPLOYMENT_PUBLICATION_MEMBERS as PUBLICATION_ORDER,
-} from "@al-ft/midgard-core/deployment-manifest-identity";
-
 const recipeContext: SDK.DeploymentRecipeContext = {
   phasMembership: loadPhasMembershipWithdrawalScript,
 };

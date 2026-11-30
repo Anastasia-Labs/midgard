@@ -42,6 +42,7 @@ import {
   expectResolvedWithReclaim,
   walletLovelace,
 } from "./support/own-thread-reclaim-expectations.js";
+import { economicsPolicy } from "./support/raw-l1-terminal-fixture.output.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 import { createTestWorkflowProcess } from "./support/workflow-process.js";
 import {
@@ -58,14 +59,6 @@ const releaseFinality = {
   blueprintHash: "bb".repeat(32),
   policyDigest: computeFraudProofReleaseFinalityPolicyDigest(finalityPolicy),
   policy: finalityPolicy,
-} as const;
-const economicsPolicy = {
-  profile: "bounded-acceptance-v1",
-  requiredBondLovelace: "900000000",
-  slashingPenaltyLovelace: "500000000",
-  fraudProverRewardLovelace: "400000000",
-  inactivitySlashingPenaltyLovelace: "100000000",
-  proverCollateralFloorLovelace: "5000000",
 } as const;
 const releaseEconomics = {
   schemaVersion: FRAUD_PROOF_RELEASE_ECONOMICS_POLICY_SCHEMA_VERSION,

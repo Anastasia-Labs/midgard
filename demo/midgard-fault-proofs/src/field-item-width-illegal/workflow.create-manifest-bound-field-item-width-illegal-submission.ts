@@ -5,6 +5,7 @@ import {
 
 import { buildCommittedFieldShapeInit } from "../committed-field-shape/submit-committed-field-shape-init.js";
 import { isPrerequisiteTurn } from "../fault-proof-turn.js";
+import { buildLinearFaultCancel } from "../linear-fault-cancel.js";
 import { buildRemoveFraudulentBlock } from "../remove-fraudulent-block.build-remove-fraudulent-block.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
@@ -12,7 +13,6 @@ import {
   type FieldItemWidthEvidence,
   type FieldItemWidthStage,
 } from "./field-item-width-illegal.js";
-import { buildFieldItemWidthIllegalCancel } from "./submit-cancel.js";
 import { buildFieldItemWidthIllegalStep01Accepted } from "./submit-step-01-accepted.js";
 import { buildFieldItemWidthIllegalStep01Forced } from "./submit-step-01-forced.js";
 import { buildFieldItemWidthIllegalStep02 } from "./submit-step-02.js";
@@ -210,9 +210,11 @@ export const createManifestBoundFieldItemWidthIllegalSubmission = ({
   ) => {
     const stage = await resolveStage({ action: "cancel", evidence });
     const index = current === "step01" ? 0 : current === "step02" ? 1 : 2;
-    const result = await buildFieldItemWidthIllegalCancel({
+    const result = await buildLinearFaultCancel({
       lucid: config.lucid,
-      contracts: config.contracts,
+      family: "field-item-width-illegal",
+      steps: config.contracts.steps,
+      computationThread: config.contracts.computationThread,
       categoryId: config.binding.resolvedContracts.category.categoryId,
       signer: config.signer,
       threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),

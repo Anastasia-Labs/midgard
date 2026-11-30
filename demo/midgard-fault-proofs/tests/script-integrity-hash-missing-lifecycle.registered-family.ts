@@ -113,9 +113,7 @@ export const registeredFamily = async (harness: Harness) => {
   const category = harness.catalogue.categories.scriptIntegrityHashMissing!;
   const applied = await Effect.runPromise(
     SDKFraudProof.buildScriptIntegrityHashMissingFaultProofContracts({
-      blueprint: SDK.parseFaultProofBlueprint(
-        structuredClone(harness.realBlueprint),
-      ),
+      blueprint: SDK.parseFaultProofBlueprint(harness.realBlueprint),
       network,
       hubOraclePolicyId: harness.contracts.hubOracle.policyId,
       fraudProofCataloguePolicyId:

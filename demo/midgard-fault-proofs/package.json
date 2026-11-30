@@ -320,14 +320,6 @@
       "midgard-source": "./src/workflow/deployment-manifest-binding.ts",
       "import": "./dist/workflow/deployment-manifest-binding.js"
     },
-    "./workflow/detection-subject": {
-      "midgard-source": "./src/workflow/detection-subject.ts",
-      "import": "./dist/workflow/detection-subject.js"
-    },
-    "./workflow/double-spend-adapter": {
-      "midgard-source": "./src/workflow/double-spend-adapter.ts",
-      "import": "./dist/workflow/double-spend-adapter.js"
-    },
     "./workflow/family-application": {
       "midgard-source": "./src/workflow/family-application.ts",
       "import": "./dist/workflow/family-application.js"
@@ -335,10 +327,6 @@
     "./workflow/family-application-registry": {
       "midgard-source": "./src/workflow/family-application-registry.ts",
       "import": "./dist/workflow/family-application-registry.js"
-    },
-    "./workflow/field-carriage-prerequisite": {
-      "midgard-source": "./src/workflow/field-carriage-prerequisite.ts",
-      "import": "./dist/workflow/field-carriage-prerequisite.js"
     },
     "./workflow/forced-rejection-reason": {
       "midgard-source": "./src/workflow/forced-rejection-reason.ts",
@@ -376,14 +364,6 @@
       "midgard-source": "./src/workflow/l1-source.ts",
       "import": "./dist/workflow/l1-source.js"
     },
-    "./workflow/missing-signature-adapter": {
-      "midgard-source": "./src/workflow/missing-signature-adapter.ts",
-      "import": "./dist/workflow/missing-signature-adapter.js"
-    },
-    "./workflow/missing-signature-state": {
-      "midgard-source": "./src/workflow/missing-signature-state.ts",
-      "import": "./dist/workflow/missing-signature-state.js"
-    },
     "./workflow/orchestrator": {
       "midgard-source": "./src/workflow/orchestrator.ts",
       "import": "./dist/workflow/orchestrator.js"
@@ -391,10 +371,6 @@
     "./workflow/own-thread-reclaim": {
       "midgard-source": "./src/workflow/own-thread-reclaim.ts",
       "import": "./dist/workflow/own-thread-reclaim.js"
-    },
-    "./workflow/proof-chunk-prerequisite": {
-      "midgard-source": "./src/workflow/proof-chunk-prerequisite.ts",
-      "import": "./dist/workflow/proof-chunk-prerequisite.js"
     },
     "./workflow/proof-materials-sweep-run": {
       "midgard-source": "./src/workflow/proof-materials-sweep-run.ts",
@@ -408,17 +384,9 @@
       "midgard-source": "./src/workflow/proof-materials-view.follower-reader.ts",
       "import": "./dist/workflow/proof-materials-view.follower-reader.js"
     },
-    "./workflow/raw-datum-preimage-prerequisite": {
-      "midgard-source": "./src/workflow/raw-datum-preimage-prerequisite.ts",
-      "import": "./dist/workflow/raw-datum-preimage-prerequisite.js"
-    },
     "./workflow/raw-l1-family-derivation": {
       "midgard-source": "./src/workflow/raw-l1-family-derivation.ts",
       "import": "./dist/workflow/raw-l1-family-derivation.js"
-    },
-    "./workflow/raw-l1-publication-observation": {
-      "midgard-source": "./src/workflow/raw-l1-publication-observation.ts",
-      "import": "./dist/workflow/raw-l1-publication-observation.js"
     },
     "./workflow/raw-l1-snapshot": {
       "midgard-source": "./src/workflow/raw-l1-snapshot.ts",
@@ -439,14 +407,6 @@
     "./workflow/runtime": {
       "midgard-source": "./src/workflow/runtime.ts",
       "import": "./dist/workflow/runtime.js"
-    },
-    "./workflow/runtime-funding-fee": {
-      "midgard-source": "./src/workflow/runtime-funding-fee.ts",
-      "import": "./dist/workflow/runtime-funding-fee.js"
-    },
-    "./workflow/signed-transaction-reconciliation": {
-      "midgard-source": "./src/workflow/signed-transaction-reconciliation.ts",
-      "import": "./dist/workflow/signed-transaction-reconciliation.js"
     },
     "./workflow/sqlite-busy": {
       "midgard-source": "./src/workflow/sqlite-busy.ts",
@@ -471,13 +431,6 @@
     "./test-support/raw-l1-terminal-fixture": {
       "midgard-source": "./tests/support/raw-l1-terminal-fixture.ts",
       "types": "./tests/support/raw-l1-terminal-fixture.ts"
-    },
-    "./testing/installed-workflow": {
-      "midgard-source": "./tests/support/installed-workflow.ts"
-    },
-    "./test-support/transition-history-fixture": {
-      "midgard-source": "./tests/helpers/transition-history-fixture.ts",
-      "types": "./tests/helpers/transition-history-fixture.ts"
     },
     "./test-support/fixture-ledger": {
       "midgard-source": "./tests/support/fixture-ledger.ts",
@@ -510,14 +463,6 @@
     "./test-support/input-existence-prepare": {
       "midgard-source": "./src/input-existence/prepare.ts",
       "types": "./src/input-existence/prepare.ts"
-    },
-    "./test-support/family-l1-observation": {
-      "midgard-source": "./src/workflow/family-l1-observation.ts",
-      "types": "./src/workflow/family-l1-observation.ts"
-    },
-    "./test-support/value-conservation-adapter": {
-      "midgard-source": "./src/value-not-preserved/adapter.ts",
-      "types": "./src/value-not-preserved/adapter.ts"
     },
     "./test-support/transition-trace-l1-events": {
       "midgard-source": "./src/transition-trace/l1-events.ts",
@@ -554,10 +499,6 @@
     "./test-support/retired-family-proof": {
       "midgard-source": "./tests/support/emulator/retired-family-proof.ts",
       "types": "./tests/support/emulator/retired-family-proof.ts"
-    },
-    "./test-support/history-pair": {
-      "midgard-source": "./tests/support/emulator/history-pair.ts",
-      "types": "./tests/support/emulator/history-pair.ts"
     },
     "./test-support/transition-trace-reconstruct": {
       "midgard-source": "./src/transition-trace/reconstruct.ts",
@@ -721,11 +662,8 @@
             "src/workflow/complete-replay.ts",
             "src/workflow/completed-verification.ts",
             "src/workflow/deployment-manifest-binding.ts",
-            "src/workflow/detection-subject.ts",
-            "src/workflow/double-spend-adapter.ts",
             "src/workflow/family-application-registry.ts",
             "src/workflow/family-application.ts",
-            "src/workflow/field-carriage-prerequisite.ts",
             "src/workflow/forced-rejection-reason.ts",
             "src/workflow/funding-measurements.ts",
             "src/workflow/funding-pause-reason.ts",
@@ -735,24 +673,17 @@
             "src/workflow/installed-categories.ts",
             "src/workflow/identity.ts",
             "src/workflow/l1-source.ts",
-            "src/workflow/missing-signature-adapter.ts",
-            "src/workflow/missing-signature-state.ts",
             "src/workflow/orchestrator.ts",
             "src/workflow/own-thread-reclaim.ts",
-            "src/workflow/proof-chunk-prerequisite.ts",
             "src/workflow/proof-materials-sweep-run.ts",
             "src/workflow/proof-materials-view.follower-reader.ts",
             "src/workflow/proof-materials-view.ts",
-            "src/workflow/raw-datum-preimage-prerequisite.ts",
             "src/workflow/raw-l1-family-derivation.ts",
-            "src/workflow/raw-l1-publication-observation.ts",
             "src/workflow/raw-l1-snapshot.ts",
             "src/workflow/release-economics-policy.ts",
             "src/workflow/release-finality-policy.ts",
             "src/workflow/replay-requirements.ts",
-            "src/workflow/runtime-funding-fee.ts",
             "src/workflow/runtime.ts",
-            "src/workflow/signed-transaction-reconciliation.ts",
             "src/workflow/sqlite-busy.ts",
             "src/workflow/transaction-boundary.ts",
             "src/workflow/workflow-funding-shortfall.ts",

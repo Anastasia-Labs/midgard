@@ -3,14 +3,10 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
 import {
-  FaultProofStepCancel,
-  FaultProofStepCancelSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
   NativeTxBodyCompact,
   type NativeTxBodyCompact as NativeTxBodyCompactData,
-  NativeTxInclusionArgs,
-  NativeTxInclusionArgsSchema,
 } from "./native.js";
 import {
   ProofThreadForcedSourcePayloadSchema,
@@ -66,12 +62,6 @@ export const InvalidRangeStep02StateSchema = Data.Object({
   block_slot: Data.Integer(),
   bad_tx_normalized_validity_range: NormalizedTimeRangeSchema,
 });
-export type InvalidRangeStep02State = Data.Static<
-  typeof InvalidRangeStep02StateSchema
->;
-export const InvalidRangeStep02State = asDataType<InvalidRangeStep02State>(
-  InvalidRangeStep02StateSchema,
-);
 
 export const InvalidRangeStep02DatumSchema = faultProofStepDatumSchema(
   InvalidRangeStep02StateSchema,
@@ -88,12 +78,6 @@ export const InvalidRangeStep02ArgsSchema = Data.Object({
   output_index: Data.Integer(),
   fraud_proof_mint_redeemer_index: Data.Integer(),
 });
-export type InvalidRangeStep02Args = Data.Static<
-  typeof InvalidRangeStep02ArgsSchema
->;
-export const InvalidRangeStep02Args = asDataType<InvalidRangeStep02Args>(
-  InvalidRangeStep02ArgsSchema,
-);
 
 export const InvalidRangeStep02SpendRedeemerSchema =
   faultProofStepRedeemerSchema(InvalidRangeStep02ArgsSchema);
@@ -104,13 +88,6 @@ export const InvalidRangeStep02SpendRedeemer =
   asDataType<InvalidRangeStep02SpendRedeemer>(
     InvalidRangeStep02SpendRedeemerSchema,
   );
-
-export {
-  FaultProofStepCancel as InvalidRangeStepCancel,
-  FaultProofStepCancelSchema as InvalidRangeStepCancelSchema,
-  NativeTxInclusionArgs as InvalidRangeTxInclusionArgs,
-  NativeTxInclusionArgsSchema as InvalidRangeTxInclusionArgsSchema,
-};
 
 export const normalizeNativeTxValidityRange = (
   txBody: NativeTxBodyCompactData,
