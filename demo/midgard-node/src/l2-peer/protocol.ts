@@ -14,7 +14,12 @@
  * Inventory answers carry the answering operator's key + Ed25519 signature over
  * {@link peerAnswerDigest}, binding the answer to the exact request and deployment.
  */
-import { createHash, createPublicKey, verify } from "node:crypto";
+import {
+  createHash,
+  createPublicKey,
+  type KeyObject,
+  verify,
+} from "node:crypto";
 
 import {
   encodeCbor,
@@ -90,6 +95,36 @@ export const PEER_MAX_FRAME_BYTES =
 const DOMAIN = Buffer.from("midgard/l2-peer/v1\0", "utf8");
 const ANSWER_DOMAIN = Buffer.from("midgard/l2-peer-answer/v1\0", "utf8");
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+const PEER_VKEY_CACHE_MAX = 64;
+const peerVkeyCache = new Map<
+  string,
+  Readonly<{ keyObject: KeyObject; keyHashHex: string }>
+>();
+
+const getCachedPeerKey = (
+  operatorVkey: Uint8Array,
+): Readonly<{ keyObject: KeyObject; keyHashHex: string }> => {
+  const hex = Buffer.from(operatorVkey).toString("hex");
+  const cached = peerVkeyCache.get(hex);
+  if (cached !== undefined) return cached;
+  const keyObject = createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, operatorVkey]),
+    format: "der",
+    type: "spki",
+  });
+  const entry = {
+    keyObject,
+    keyHashHex: Buffer.from(blake2b(operatorVkey, { dkLen: 28 })).toString(
+      "hex",
+    ),
+  };
+  if (peerVkeyCache.size >= PEER_VKEY_CACHE_MAX) {
+    const oldest = peerVkeyCache.keys().next().value;
+    if (oldest !== undefined) peerVkeyCache.delete(oldest);
+  }
+  peerVkeyCache.set(hex, entry);
+  return entry;
+};
 
 /**
  * What the operator key signs: SHA-256 over the domain tag, the protocol id,
@@ -138,17 +173,10 @@ const verifySignedDigestBytes = (
   signature: Uint8Array,
   digest: Buffer,
 ): string | null => {
-  if (operatorVkey.length !== 32 || signature.length !== 64) return null;
   try {
-    const publicKey = createPublicKey({
-      key: Buffer.concat([ED25519_SPKI_PREFIX, operatorVkey]),
-      format: "der",
-      type: "spki",
-    });
-    const valid = verify(null, digest, publicKey, signature);
-    return valid
-      ? Buffer.from(blake2b(operatorVkey, { dkLen: 28 })).toString("hex")
-      : null;
+    const { keyObject, keyHashHex } = getCachedPeerKey(operatorVkey);
+    const valid = verify(null, digest, keyObject, signature);
+    return valid ? keyHashHex : null;
   } catch {
     return null;
   }
@@ -221,12 +249,16 @@ export const verifyPeerRequestEnvelope = (
   envelope: PeerRequestEnvelope,
   protocolId: string,
   deploymentPolicyIdHex: string,
-): string | null =>
-  verifySignedDigestBytes(
+): string | null => {
+  if (envelope.operatorVkey.length !== 32 || envelope.signature.length !== 64) {
+    return null;
+  }
+  return verifySignedDigestBytes(
     envelope.operatorVkey,
     envelope.signature,
     peerRequestDigest(protocolId, deploymentPolicyIdHex, envelope.body),
   );
+};
 
 export type PeerResponseEnvelope = Readonly<{
   status: number;
@@ -321,8 +353,11 @@ export const verifyPeerAnswerEnvelope = (
   protocolId: string,
   deploymentPolicyIdHex: string,
   requestBody: Uint8Array,
-): string | null =>
-  verifySignedDigestBytes(
+): string | null => {
+  if (response.operatorVkey.length !== 32 || response.signature.length !== 64) {
+    return null;
+  }
+  return verifySignedDigestBytes(
     response.operatorVkey,
     response.signature,
     peerAnswerDigest(
@@ -332,6 +367,7 @@ export const verifyPeerAnswerEnvelope = (
       response.body,
     ),
   );
+};
 
 export const encodePeerList = (items: readonly Uint8Array[]): Buffer =>
   encodeCbor(items);

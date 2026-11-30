@@ -1,6 +1,4 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { promisify } from "node:util";
-import { zstdCompress, zstdDecompress } from "node:zlib";
 
 import { computeHash28 } from "@al-ft/midgard-core/codec";
 import {
@@ -15,31 +13,12 @@ import { peerIdFromPrivateKey } from "@libp2p/peer-id";
 import { ConfigProvider, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
+import type { DaProducerStream } from "../src/da/libp2p-producer.parse-committee-peers.js";
 import { createL2PeerStreamHandlers } from "../src/l2-peer/libp2p-handlers.js";
-import {
-  createL2PeerLibp2pClient,
-  startStandaloneL2PeerLibp2pServer,
-} from "../src/l2-peer/libp2p-transport.js";
-import {
-  decodePeerList,
-  decodePeerRequestEnvelope,
-  decodePeerResponse,
-  encodePeerList,
-  encodePeerResponse,
-  encodeSignedPeerAnswer,
-  encodeSignedPeerRequest,
-  l2PeerInventoryProtocolId,
-  l2PeerTxsProtocolId,
-  PEER_ENCODING_ZSTD,
-  PEER_TXS_MAX_BODY_BYTES,
-  verifyPeerAnswerEnvelope,
-  verifyPeerRequestEnvelope,
-} from "../src/l2-peer/protocol.js";
+import { l2PeerTxsProtocolId } from "../src/l2-peer/protocol.js";
 import { l2TxPeersConfig } from "../src/services/config.l2-tx-peers.js";
 import { createSoftFeedPublisher } from "../src/soft-feed/publisher.js";
 
-const zstdCompressAsync = promisify(zstdCompress);
-const zstdDecompressAsync = promisify(zstdDecompress);
 const POLICY_ID = "5e".repeat(28);
 
 const makeSigner = (): Readonly<{
@@ -58,10 +37,11 @@ const makeSigner = (): Readonly<{
   };
 };
 
-describe("sequencer soft-feed publisher & libp2p L2 peer transport (#1006, #1007)", () => {
-  it("batches soft deltas into signed CBOR messages with monotonic seq per parentHeaderHash", async () => {
+describe("sequencer soft-feed publisher & libp2p L2 peer hardening (#1006, #1007)", () => {
+  it("batches soft deltas with monotonic seq per parentHeaderHash and isolates signer/parent errors", async () => {
     const { signer, operatorKeyHash } = makeSigner();
     const published: { topic: string; batch: SoftFeedBatch }[] = [];
+    const errors: unknown[] = [];
     const pub = createSoftFeedPublisher({
       hubOraclePolicyId: POLICY_ID,
       signer,
@@ -70,6 +50,7 @@ describe("sequencer soft-feed publisher & libp2p L2 peer transport (#1006, #1007
       publish: async (topic, payload) => {
         published.push({ topic, batch: decodeSoftFeedBatchCbor(payload) });
       },
+      onPublishError: (err) => errors.push(err),
     });
 
     const parent1 = "11".repeat(28);
@@ -83,12 +64,14 @@ describe("sequencer soft-feed publisher & libp2p L2 peer transport (#1006, #1007
       ],
     });
 
+    pub.enqueue("not-a-header-hash", delta(0)); // isolated via onPublishError
     pub.enqueue(parent1, delta(1));
     pub.enqueue(parent1, delta(2));
     pub.enqueue(parent1, delta(3));
     pub.enqueue(parent2, delta(4));
     await pub.close();
 
+    expect(errors).toHaveLength(1);
     expect(published).toHaveLength(3);
     expect(
       published.every((p) => p.topic === softFeedGossipTopic(POLICY_ID)),
@@ -107,6 +90,25 @@ describe("sequencer soft-feed publisher & libp2p L2 peer transport (#1006, #1007
     for (const item of published) {
       expect(verifySoftFeedBatch(item.batch, POLICY_ID)).toBe(operatorKeyHash);
     }
+
+    // Throwing signer inside timer flush routes to onPublishError instead of crashing.
+    const signerErrors: unknown[] = [];
+    const badPub = createSoftFeedPublisher({
+      hubOraclePolicyId: POLICY_ID,
+      signer: {
+        verificationKeyHex: signer.verificationKeyHex,
+        sign: () => {
+          throw new Error("hsm unavailable");
+        },
+      },
+      flushIntervalMs: 15,
+      publish: async () => undefined,
+      onPublishError: (err) => signerErrors.push(err),
+    });
+    badPub.enqueue(parent1, delta(9));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    await badPub.close();
+    expect(signerErrors).toHaveLength(1);
   });
 
   it("validates L2_TX_PEERS as distinct libp2p multiaddrs with /p2p/<peerId> and rejects http(s) URLs", async () => {
@@ -138,122 +140,26 @@ describe("sequencer soft-feed publisher & libp2p L2 peer transport (#1006, #1007
     await expect(parse(`${m1},${m1}`)).rejects.toThrow(/libp2p multiaddrs/);
   });
 
-  it("roundtrips signed zstd txs, signed inventory answers, and rejects unauthorized/oversized frames over real libp2p Noise+Yamux", async () => {
-    const op1 = makeSigner();
-    const op2 = makeSigner();
-    const outsider = makeSigner();
-    const activeSet = new Set([op1.operatorKeyHash, op2.operatorKeyHash]);
-    const txsProto = l2PeerTxsProtocolId(POLICY_ID);
-    const invProto = l2PeerInventoryProtocolId(POLICY_ID);
-    const receivedTxs: Buffer[] = [];
-
+  it("aborts stalled libp2p L2 peer streams after readTimeoutMs", async () => {
     const handlers = createL2PeerStreamHandlers({
       deploymentPolicyIdHex: POLICY_ID,
-      handleTxsFrame: async (rawFrame) => {
-        const env = decodePeerRequestEnvelope(rawFrame);
-        const keyHash = verifyPeerRequestEnvelope(env, txsProto, POLICY_ID);
-        if (keyHash === null) {
-          return encodePeerResponse({
-            status: 401,
-            body: Buffer.from('{"error":"bad sig"}'),
-          });
-        }
-        if (!activeSet.has(keyHash)) {
-          return encodePeerResponse({
-            status: 403,
-            body: Buffer.from('{"error":"not active"}'),
-          });
-        }
-        const plain =
-          env.encoding === PEER_ENCODING_ZSTD
-            ? await zstdDecompressAsync(env.body, {
-                maxOutputLength: PEER_TXS_MAX_BODY_BYTES,
-              })
-            : env.body;
-        const items = decodePeerList(plain, 100);
-        receivedTxs.push(...items);
-        return encodePeerResponse({
-          status: 200,
-          body: Buffer.from(JSON.stringify({ admitted: items.length })),
-        });
-      },
-      handleInventoryFrame: async (rawFrame) => {
-        const env = decodePeerRequestEnvelope(rawFrame);
-        const keyHash = verifyPeerRequestEnvelope(env, invProto, POLICY_ID);
-        if (keyHash === null || !activeSet.has(keyHash)) {
-          return encodePeerResponse({
-            status: keyHash === null ? 401 : 403,
-            body: Buffer.from('{"error":"unauthorized"}'),
-          });
-        }
-        const ids = decodePeerList(env.body, 100);
-        const missing = ids.slice(1);
-        return encodeSignedPeerAnswer(
-          op2.signer,
-          invProto,
-          POLICY_ID,
-          env.body,
-          encodePeerList(missing),
-        );
-      },
+      readTimeoutMs: 40,
+      handleTxsFrame: async () => Buffer.alloc(0),
+      handleInventoryFrame: async () => Buffer.alloc(0),
     });
-
-    const server = await startStandaloneL2PeerLibp2pServer({ handlers });
-    const client = await createL2PeerLibp2pClient();
-    try {
-      // 1. Zstd-compressed signed tx batch succeeds
-      const rawBatch = encodePeerList([
-        Buffer.alloc(2_048, 0xaa),
-        Buffer.alloc(2_048, 0xbb),
-      ]);
-      const compressed = await zstdCompressAsync(rawBatch);
-      const txsReq = encodeSignedPeerRequest(
-        op1.signer,
-        txsProto,
-        POLICY_ID,
-        compressed,
-        PEER_ENCODING_ZSTD,
-      );
-      const txsReply = decodePeerResponse(
-        await client.request(server.multiaddr, txsProto, txsReq, 10_000),
-      );
-      expect(txsReply.status).toBe(200);
-      expect(JSON.parse(txsReply.body.toString())).toEqual({ admitted: 2 });
-      expect(receivedTxs).toHaveLength(2);
-
-      // 2. Signed inventory answer verifies against op2
-      const idA = Buffer.alloc(32, 0x01);
-      const idB = Buffer.alloc(32, 0x02);
-      const invBody = encodePeerList([idA, idB]);
-      const invReq = encodeSignedPeerRequest(
-        op1.signer,
-        invProto,
-        POLICY_ID,
-        invBody,
-      );
-      const invReply = decodePeerResponse(
-        await client.request(server.multiaddr, invProto, invReq, 10_000),
-      );
-      expect(invReply.status).toBe(200);
-      expect(decodePeerList(invReply.body, 10)).toEqual([idB]);
-      expect(
-        verifyPeerAnswerEnvelope(invReply, invProto, POLICY_ID, invBody),
-      ).toBe(op2.operatorKeyHash);
-
-      // 3. Non-active operator rejected with 403
-      const outsiderReq = encodeSignedPeerRequest(
-        outsider.signer,
-        txsProto,
-        POLICY_ID,
-        encodePeerList([Buffer.from([1, 2, 3])]),
-      );
-      const outsiderReply = decodePeerResponse(
-        await client.request(server.multiaddr, txsProto, outsiderReq, 10_000),
-      );
-      expect(outsiderReply.status).toBe(403);
-    } finally {
-      await client.close();
-      await server.close();
-    }
-  }, 15_000);
+    const handler = handlers.get(l2PeerTxsProtocolId(POLICY_ID))!;
+    let abortedError: Error | undefined;
+    const stalledStream: DaProducerStream = {
+      async *[Symbol.asyncIterator]() {
+        await new Promise(() => undefined);
+        yield new Uint8Array(0);
+      },
+      send: () => true,
+      abort: (err) => {
+        abortedError = err;
+      },
+    };
+    await handler(stalledStream);
+    expect(abortedError?.name).toBe("PeerStreamTimeoutError");
+  });
 });

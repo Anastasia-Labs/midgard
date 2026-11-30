@@ -7,10 +7,16 @@
  * and `parentHeaderHash === landedTipHeaderHash`, applying them strictly in an
  * ephemeral in-memory overlay. `mg-challenger` never imports or consumes this.
  */
-import { createHash, createPublicKey, verify } from "node:crypto";
+import {
+  createHash,
+  createPublicKey,
+  type KeyObject,
+  verify,
+} from "node:crypto";
 
 import {
   encodeCbor,
+  encodeCborArrayRaw,
   readCborArrayHeader,
   readCborBytes,
   readCborUnsigned,
@@ -25,6 +31,34 @@ export const SOFT_FEED_MAX_OUTPUTS_PER_TX = 1_024;
 
 const SOFT_FEED_SIGNING_DOMAIN = Buffer.from("midgard/soft-feed/v1\0", "utf8");
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+const VKEY_CACHE_MAX = 64;
+const verifiedKeyCache = new Map<
+  string,
+  Readonly<{ keyObject: KeyObject; keyHashHex: string }>
+>();
+
+const getCachedEd25519Key = (
+  rawVkey: Uint8Array,
+): Readonly<{ keyObject: KeyObject; keyHashHex: string }> => {
+  const hex = Buffer.from(rawVkey).toString("hex");
+  const cached = verifiedKeyCache.get(hex);
+  if (cached !== undefined) return cached;
+  const keyObject = createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, rawVkey]),
+    format: "der",
+    type: "spki",
+  });
+  const entry = {
+    keyObject,
+    keyHashHex: computeHash28(rawVkey).toString("hex"),
+  };
+  if (verifiedKeyCache.size >= VKEY_CACHE_MAX) {
+    const oldest = verifiedKeyCache.keys().next().value;
+    if (oldest !== undefined) verifiedKeyCache.delete(oldest);
+  }
+  verifiedKeyCache.set(hex, entry);
+  return entry;
+};
 
 export const softFeedGossipTopic = (hubOraclePolicyIdHex: string): string => {
   const normalized = hubOraclePolicyIdHex.trim().toLowerCase();
@@ -88,23 +122,35 @@ const encodeTxDeltaTuple = (tx: SoftFeedTxDelta): readonly unknown[] => [
   tx.producedOutputs.map((out) => [out.outRef, out.outputCbor]),
 ];
 
-const encodeUnsignedPayloadCbor = (batch: SoftFeedBatchUnsigned): Buffer =>
-  encodeCbor([
-    batch.version,
-    batch.hubOraclePolicyId,
-    batch.parentHeaderHash,
-    batch.seq,
-    batch.publishedAtMs,
-    batch.operatorVkey,
-    batch.txs.map(encodeTxDeltaTuple),
+const encodeTxsCbor = (txs: readonly SoftFeedTxDelta[]): Buffer =>
+  encodeCbor(txs.map(encodeTxDeltaTuple));
+
+const unsignedPayloadCborWithEncodedTxs = (
+  batch: SoftFeedBatchUnsigned,
+  txsCbor: Buffer,
+): Buffer =>
+  encodeCborArrayRaw([
+    encodeCbor(batch.version),
+    encodeCbor(batch.hubOraclePolicyId),
+    encodeCbor(batch.parentHeaderHash),
+    encodeCbor(batch.seq),
+    encodeCbor(batch.publishedAtMs),
+    encodeCbor(batch.operatorVkey),
+    txsCbor,
   ]);
+
+const signingDigestFromEncodedTxs = (
+  batch: SoftFeedBatchUnsigned,
+  txsCbor: Buffer,
+): Buffer =>
+  createHash("sha256")
+    .update(SOFT_FEED_SIGNING_DOMAIN)
+    .update(unsignedPayloadCborWithEncodedTxs(batch, txsCbor))
+    .digest();
 
 /** SHA-256 domain-separated digest signed by the operator's Ed25519 key. */
 export const softFeedSigningDigest = (batch: SoftFeedBatchUnsigned): Buffer =>
-  createHash("sha256")
-    .update(SOFT_FEED_SIGNING_DOMAIN)
-    .update(encodeUnsignedPayloadCbor(batch))
-    .digest();
+  signingDigestFromEncodedTxs(batch, encodeTxsCbor(batch.txs));
 
 /** Signs a soft-feed batch with `signer` and returns the signed batch. */
 export const signSoftFeedBatch = (
@@ -132,6 +178,47 @@ export const signSoftFeedBatch = (
     throw new Error("SoftFeedSigner signature must be 64 bytes");
   }
   return { ...unsigned, signature };
+};
+
+/**
+ * Signs and encodes a soft-feed batch in one CBOR pass over `txs` (avoids
+ * serializing large tx payloads twice on the sequencer hot path).
+ */
+export const signAndEncodeSoftFeedBatchCbor = (
+  batch: Omit<SoftFeedBatchUnsigned, "version" | "operatorVkey">,
+  signer: SoftFeedSigner,
+): Buffer => {
+  const operatorVkey = Buffer.from(signer.verificationKeyHex, "hex");
+  if (operatorVkey.length !== 32) {
+    throw new Error("SoftFeedSigner verificationKeyHex must be 32 bytes");
+  }
+  const unsigned: SoftFeedBatchUnsigned = {
+    version: SOFT_FEED_SCHEMA_VERSION,
+    hubOraclePolicyId: batch.hubOraclePolicyId,
+    parentHeaderHash: batch.parentHeaderHash,
+    seq: batch.seq,
+    publishedAtMs: batch.publishedAtMs,
+    operatorVkey,
+    txs: batch.txs,
+  };
+  const txsCbor = encodeTxsCbor(batch.txs);
+  const signature = Buffer.from(
+    signer.sign(signingDigestFromEncodedTxs(unsigned, txsCbor)),
+    "hex",
+  );
+  if (signature.length !== 64) {
+    throw new Error("SoftFeedSigner signature must be 64 bytes");
+  }
+  return encodeCborArrayRaw([
+    encodeCbor(unsigned.version),
+    encodeCbor(unsigned.hubOraclePolicyId),
+    encodeCbor(unsigned.parentHeaderHash),
+    encodeCbor(unsigned.seq),
+    encodeCbor(unsigned.publishedAtMs),
+    encodeCbor(unsigned.operatorVkey),
+    encodeCbor(signature),
+    txsCbor,
+  ]);
 };
 
 /** Encodes a signed `SoftFeedBatch` into canonical CBOR bytes. */
@@ -338,18 +425,14 @@ export const verifySoftFeedBatch = (
     return null;
   }
   try {
-    const publicKey = createPublicKey({
-      key: Buffer.concat([ED25519_SPKI_PREFIX, batch.operatorVkey]),
-      format: "der",
-      type: "spki",
-    });
+    const { keyObject, keyHashHex } = getCachedEd25519Key(batch.operatorVkey);
     const ok = verify(
       null,
       softFeedSigningDigest(batch),
-      publicKey,
+      keyObject,
       batch.signature,
     );
-    return ok ? computeHash28(batch.operatorVkey).toString("hex") : null;
+    return ok ? keyHashHex : null;
   } catch {
     return null;
   }

@@ -9,9 +9,24 @@ import { gossipsub, StrictSign } from "@libp2p/gossipsub";
 import { identify } from "@libp2p/identify";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
-import { createLibp2p } from "libp2p";
+import { createLibp2p, type Libp2p } from "libp2p";
 
 import type { MgNodeSoftOverlay, SoftFeedApplyResult } from "./overlay.js";
+
+const MAX_QUEUED_SOFT_MESSAGES = 64;
+
+type PubsubService = Readonly<{
+  subscribe(topic: string): void;
+  unsubscribe(topic: string): void;
+  addEventListener(
+    event: "message",
+    listener: (event: CustomEvent<{ topic: string; data: Uint8Array }>) => void,
+  ): void;
+  removeEventListener(
+    event: "message",
+    listener: (event: CustomEvent<{ topic: string; data: Uint8Array }>) => void,
+  ): void;
+}>;
 
 export type SoftFeedSubscriberOptions = Readonly<{
   hubOraclePolicyId: string;
@@ -20,6 +35,8 @@ export type SoftFeedSubscriberOptions = Readonly<{
   overlay: MgNodeSoftOverlay;
   landedTipHeaderHash: () => string | undefined;
   activeOperatorKey: () => Promise<string | undefined>;
+  /** Optional shared `mg-node` libp2p host (with GossipSub enabled) to avoid spawning a second host. */
+  existingHost?: Libp2p;
   listenMultiaddrs?: readonly string[];
   onBatchResult?: (result: SoftFeedApplyResult) => void;
 }>;
@@ -41,29 +58,43 @@ export const startMgNodeSoftFeedSubscriber = async (
   options: SoftFeedSubscriberOptions,
 ): Promise<SoftFeedSubscriber> => {
   const topic = softFeedGossipTopic(options.hubOraclePolicyId);
-  const node = await createLibp2p({
-    addresses: { listen: [...(options.listenMultiaddrs ?? [])] },
-    transports: [tcp()],
-    connectionEncrypters: [noise()],
-    streamMuxers: [yamux({ maxMessageSize: SOFT_FEED_MAX_MESSAGE_BYTES })],
-    services: {
-      identify: identify(),
-      pubsub: gossipsub({
-        globalSignaturePolicy: StrictSign,
-        allowPublishToZeroTopicPeers: true,
-        allowedTopics: new Set([topic]),
-        maxInboundDataLength: SOFT_FEED_MAX_MESSAGE_BYTES,
-      }),
-    },
-  });
+  const ownsNode = options.existingHost === undefined;
+  const node: Libp2p =
+    options.existingHost ??
+    (await createLibp2p({
+      addresses: { listen: [...(options.listenMultiaddrs ?? [])] },
+      transports: [tcp()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux({ maxMessageSize: SOFT_FEED_MAX_MESSAGE_BYTES })],
+      services: {
+        identify: identify(),
+        pubsub: gossipsub({
+          globalSignaturePolicy: StrictSign,
+          allowPublishToZeroTopicPeers: true,
+          allowedTopics: new Set([topic]),
+          maxInboundDataLength: SOFT_FEED_MAX_MESSAGE_BYTES,
+        }),
+      },
+    }));
 
-  // Serialize async active-operator checks so incoming batches apply in arrival order.
+  const pubsub = (node.services as { pubsub?: PubsubService }).pubsub;
+  if (pubsub === undefined) {
+    throw new Error(
+      "Shared libp2p host must configure gossipsub service for soft-feed",
+    );
+  }
+
+  // Serialize async active-operator checks with a bounded queue so a slow
+  // operator-key lookup cannot accumulate unbounded raw GossipSub payloads.
   let applyChain: Promise<void> = Promise.resolve();
+  let queuedCount = 0;
 
   const onMessage = (
     event: CustomEvent<{ topic: string; data: Uint8Array }>,
   ) => {
     if (event.detail.topic !== topic) return;
+    if (queuedCount >= MAX_QUEUED_SOFT_MESSAGES) return;
+    queuedCount += 1;
     const raw = event.detail.data;
     applyChain = applyChain.then(async () => {
       try {
@@ -80,14 +111,16 @@ export const startMgNodeSoftFeedSubscriber = async (
           accepted: false,
           reason: "invalid_tx_delta",
         });
+      } finally {
+        queuedCount -= 1;
       }
     });
   };
 
-  node.services.pubsub.addEventListener("message", onMessage);
-  node.services.pubsub.subscribe(topic);
+  pubsub.addEventListener("message", onMessage);
+  pubsub.subscribe(topic);
 
-  await node.start();
+  if (ownsNode) await node.start();
   for (const peer of options.peers) {
     try {
       await node.dial(multiaddr(peer));
@@ -104,10 +137,10 @@ export const startMgNodeSoftFeedSubscriber = async (
       await node.dial(multiaddr(peerMultiaddr));
     },
     close: async () => {
-      node.services.pubsub.removeEventListener("message", onMessage);
-      node.services.pubsub.unsubscribe(topic);
+      pubsub.removeEventListener("message", onMessage);
+      pubsub.unsubscribe(topic);
       await applyChain.catch(() => undefined);
-      await node.stop();
+      if (ownsNode) await node.stop();
     },
   });
 };

@@ -15,7 +15,16 @@ export type SoftFeedRejectReason =
   | "not_active_operator"
   | "parent_header_mismatch"
   | "non_monotonic_seq"
-  | "invalid_tx_delta";
+  | "invalid_tx_delta"
+  | "overlay_capacity_exceeded";
+
+export const DEFAULT_MAX_SOFT_TXS = 10_000;
+export const DEFAULT_MAX_SOFT_OUTPUTS = 50_000;
+
+export type MgNodeSoftOverlayOptions = Readonly<{
+  maxSoftTxs?: number;
+  maxSoftOutputs?: number;
+}>;
 
 export type SoftFeedApplyResult =
   | Readonly<{ accepted: true; appliedTxs: number; seq: bigint }>
@@ -41,6 +50,8 @@ export type SoftOverlayContext = Readonly<{
  * Automatically discards on L1 block landing, L1 reorg, or operator shift rotation.
  */
 export class MgNodeSoftOverlay {
+  private readonly maxSoftTxs: number;
+  private readonly maxSoftOutputs: number;
   private parentHeaderHash: string | undefined;
   private operatorKey: string | undefined;
   private lastSeq = 0n;
@@ -51,6 +62,14 @@ export class MgNodeSoftOverlay {
     Map<string, LiveUtxoRow>
   >();
   private readonly softTxs = new Map<string, SoftTxEntry>();
+
+  constructor(options: MgNodeSoftOverlayOptions = {}) {
+    this.maxSoftTxs = Math.max(1, options.maxSoftTxs ?? DEFAULT_MAX_SOFT_TXS);
+    this.maxSoftOutputs = Math.max(
+      1,
+      options.maxSoftOutputs ?? DEFAULT_MAX_SOFT_OUTPUTS,
+    );
+  }
 
   get active(): boolean {
     return this.softTxs.size > 0;
@@ -176,10 +195,21 @@ export class MgNodeSoftOverlay {
       return { accepted: false, reason: "invalid_tx_delta" };
     }
 
-    if (
+    const resetting =
       this.parentHeaderHash !== batchParent ||
-      this.operatorKey !== signerKeyHash
+      this.operatorKey !== signerKeyHash;
+    const baseTxCount = resetting ? 0 : this.softTxs.size;
+    const baseOutputCount = resetting ? 0 : this.produced.size;
+    let addedOutputs = 0;
+    for (const tx of decodedTxs) addedOutputs += tx.producedRows.length;
+    if (
+      baseTxCount + decodedTxs.length > this.maxSoftTxs ||
+      baseOutputCount + addedOutputs > this.maxSoftOutputs
     ) {
+      return { accepted: false, reason: "overlay_capacity_exceeded" };
+    }
+
+    if (resetting) {
       this.clear();
       this.parentHeaderHash = batchParent;
       this.operatorKey = signerKeyHash;

@@ -1,6 +1,5 @@
 import {
-  encodeSoftFeedBatchCbor,
-  signSoftFeedBatch,
+  signAndEncodeSoftFeedBatchCbor,
   SOFT_FEED_MAX_MESSAGE_BYTES,
   SOFT_FEED_MAX_TXS_PER_BATCH,
   softFeedGossipTopic,
@@ -63,6 +62,7 @@ export const createSoftFeedPublisher = (
   const nowMs = options.nowMs ?? (() => Date.now());
 
   let currentParentHex: string | undefined;
+  let currentParentBuf: Buffer | undefined;
   let seq = 0n;
   let queued: SoftFeedTxDelta[] = [];
   let queuedBytes = 0;
@@ -78,21 +78,26 @@ export const createSoftFeedPublisher = (
   };
 
   const dispatchBatch = (
-    parentHex: string,
+    parentHeaderHash: Buffer,
     batchSeq: bigint,
     txs: readonly SoftFeedTxDelta[],
   ): void => {
-    const signed = signSoftFeedBatch(
-      {
-        hubOraclePolicyId: policyIdBuf,
-        parentHeaderHash: Buffer.from(parentHex, "hex"),
-        seq: batchSeq,
-        publishedAtMs: BigInt(Math.max(0, Math.floor(nowMs()))),
-        txs,
-      },
-      options.signer,
-    );
-    const wire = encodeSoftFeedBatchCbor(signed);
+    let wire: Buffer;
+    try {
+      wire = signAndEncodeSoftFeedBatchCbor(
+        {
+          hubOraclePolicyId: policyIdBuf,
+          parentHeaderHash,
+          seq: batchSeq,
+          publishedAtMs: BigInt(Math.max(0, Math.floor(nowMs()))),
+          txs,
+        },
+        options.signer,
+      );
+    } catch (error) {
+      options.onPublishError?.(error);
+      return;
+    }
     if (wire.length > SOFT_FEED_MAX_MESSAGE_BYTES) {
       options.onPublishError?.(
         new Error(`soft-feed batch exceeded max bytes (${wire.length})`),
@@ -111,12 +116,12 @@ export const createSoftFeedPublisher = (
 
   const drainQueued = (): void => {
     clearTimer();
-    if (queued.length === 0 || currentParentHex === undefined) return;
+    if (queued.length === 0 || currentParentBuf === undefined) return;
     const txs = queued;
     queued = [];
     queuedBytes = 0;
     seq += 1n;
-    dispatchBatch(currentParentHex, seq, txs);
+    dispatchBatch(currentParentBuf, seq, txs);
   };
 
   const scheduleFlush = (): void => {
@@ -133,9 +138,16 @@ export const createSoftFeedPublisher = (
     enqueue(parentHeaderHashHex: string, delta: SoftFeedTxDelta): void {
       if (closed) return;
       const parentHex = parentHeaderHashHex.trim().toLowerCase();
+      if (!/^[0-9a-f]{56}$/u.test(parentHex)) {
+        options.onPublishError?.(
+          new Error("soft-feed parentHeaderHash must be 28-byte hex"),
+        );
+        return;
+      }
       if (currentParentHex !== parentHex) {
         drainQueued();
         currentParentHex = parentHex;
+        currentParentBuf = Buffer.from(parentHex, "hex");
         seq = 0n;
       }
       const deltaBytes = approxDeltaBytes(delta);

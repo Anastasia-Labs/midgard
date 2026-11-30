@@ -64,7 +64,10 @@ export {
   startMgNodeRuntime,
 } from "./runtime.js";
 export {
+  DEFAULT_MAX_SOFT_OUTPUTS,
+  DEFAULT_MAX_SOFT_TXS,
   MgNodeSoftOverlay,
+  type MgNodeSoftOverlayOptions,
   type SoftFeedApplyResult,
   type SoftFeedRejectReason,
   type SoftOverlayContext,

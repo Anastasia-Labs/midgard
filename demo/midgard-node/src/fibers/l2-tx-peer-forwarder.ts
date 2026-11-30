@@ -142,6 +142,18 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
   // Lazily created dial-only fallback client if no shared DA libp2p host is up.
   let fallbackClient: L2PeerLibp2pClient | undefined;
   let fallbackClientPromise: Promise<L2PeerLibp2pClient> | undefined;
+  const closeFallbackClient = async (): Promise<void> => {
+    const client = fallbackClient;
+    const pending = fallbackClientPromise;
+    fallbackClient = undefined;
+    fallbackClientPromise = undefined;
+    const resolved =
+      client ??
+      (pending !== undefined
+        ? await pending.catch(() => undefined)
+        : undefined);
+    await resolved?.close();
+  };
   const getFallbackClient = (): Promise<L2PeerLibp2pClient> => {
     if (fallbackClient !== undefined) return Promise.resolve(fallbackClient);
     fallbackClientPromise ??= createL2PeerLibp2pClient().then((client) => {
@@ -155,9 +167,16 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
     lane: PeerLane,
     protocolId: string,
     items: readonly Buffer[],
+    verifyAnswer: boolean,
   ) =>
     Effect.gen(function* () {
       const sharedTransport = yield* Ref.get(globals.LIBP2P_NODE_TRANSPORT);
+      if (
+        sharedTransport !== undefined &&
+        (fallbackClient !== undefined || fallbackClientPromise !== undefined)
+      ) {
+        void closeFallbackClient().catch(() => undefined);
+      }
       return yield* Effect.tryPromise({
         try: async () => {
           const rawBody = encodePeerList(items);
@@ -205,12 +224,9 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
           }
           return {
             answer: response.body,
-            answeredBy: verifyPeerAnswerEnvelope(
-              response,
-              protocolId,
-              deployment,
-              body,
-            ),
+            answeredBy: verifyAnswer
+              ? verifyPeerAnswerEnvelope(response, protocolId, deployment, body)
+              : null,
           };
         },
         catch: (cause) =>
@@ -223,7 +239,7 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
   const sendTxs = (lane: PeerLane, txs: readonly Buffer[]) =>
     Effect.forEach(
       packBodies(txs),
-      (body) => sendRequest(lane, txsProtocolId, body),
+      (body) => sendRequest(lane, txsProtocolId, body, false),
       { discard: true },
     );
 
@@ -253,6 +269,7 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
           lane,
           inventoryProtocolId,
           page,
+          true,
         );
         const missing = yield* Effect.try({
           try: () => decodePeerList(answer, PEER_INVENTORY_MAX_IDS),
@@ -382,14 +399,9 @@ export const l2TxPeerForwarderFiber = Effect.gen(function* () {
     discard: true,
   }).pipe(
     Effect.ensuring(
-      Effect.promise(async () => {
-        const client =
-          fallbackClient ??
-          (fallbackClientPromise !== undefined
-            ? await fallbackClientPromise.catch(() => undefined)
-            : undefined);
-        await client?.close();
-      }).pipe(Effect.catchAll(() => Effect.void)),
+      Effect.promise(closeFallbackClient).pipe(
+        Effect.catchAll(() => Effect.void),
+      ),
     ),
   );
 });

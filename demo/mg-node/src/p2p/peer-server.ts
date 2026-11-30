@@ -19,6 +19,7 @@ import {
   encodeDaPayloadByHeaderResponseCbor,
   encodeDaPayloadChunkResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
+import { SOFT_FEED_MAX_MESSAGE_BYTES } from "@al-ft/midgard-core/soft-feed";
 import {
   LedgerNodeMissing,
   LedgerNotRetained,
@@ -27,6 +28,8 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { noise } from "@chainsafe/libp2p-noise";
 import { yamux } from "@chainsafe/libp2p-yamux";
+import { gossipsub, StrictSign } from "@libp2p/gossipsub";
+import { identify } from "@libp2p/identify";
 import { ping } from "@libp2p/ping";
 import { tcp } from "@libp2p/tcp";
 import { createLibp2p, type Libp2p } from "libp2p";
@@ -40,6 +43,8 @@ export type MgNodePeerServerOptions = Readonly<{
   listenMultiaddrs: readonly string[];
   projection: MgNodeProjectionStore;
   ledgerStore: LedgerStore;
+  /** Optional GossipSub topics (e.g. soft-feed) multiplexed on this single libp2p host. */
+  gossipsubTopics?: readonly string[];
   maxPayloadBytes?: number;
   maxInlineResponseBytes?: number;
   maxChunkBytes?: number;
@@ -49,6 +54,8 @@ export type MgNodePeerServerOptions = Readonly<{
 export type MgNodePeerServer = Readonly<{
   peerId: string;
   multiaddrs: readonly string[];
+  /** Shared libp2p host so soft-feed GossipSub multiplexes on the same peerId/socket. */
+  libp2p: Libp2p;
   close(): Promise<void>;
 }>;
 
@@ -115,13 +122,36 @@ export const startMgNodePeerServer = async (
   const requestTimeoutMs = options.requestTimeoutMs ?? 10_000;
   const chunkCache = new BoundedChunkTransferCache();
 
-  const node: Libp2p = await createLibp2p({
+  const gossipTopics = options.gossipsubTopics ?? [];
+  const baseHostConfig = {
     addresses: { listen: [...options.listenMultiaddrs] },
     transports: [tcp()],
     connectionEncrypters: [noise()],
-    streamMuxers: [yamux({ maxMessageSize: maxPayloadBytes })],
-    services: { ping: ping() },
-  });
+    streamMuxers: [
+      yamux({
+        maxMessageSize: Math.max(maxPayloadBytes, SOFT_FEED_MAX_MESSAGE_BYTES),
+      }),
+    ],
+  };
+  const node: Libp2p =
+    gossipTopics.length > 0
+      ? await createLibp2p({
+          ...baseHostConfig,
+          services: {
+            ping: ping(),
+            identify: identify(),
+            pubsub: gossipsub({
+              globalSignaturePolicy: StrictSign,
+              allowPublishToZeroTopicPeers: true,
+              allowedTopics: new Set(gossipTopics),
+              maxInboundDataLength: SOFT_FEED_MAX_MESSAGE_BYTES,
+            }),
+          },
+        })
+      : await createLibp2p({
+          ...baseHostConfig,
+          services: { ping: ping() },
+        });
 
   const register = (
     protocol: DaRequestResponseProtocol,
@@ -374,6 +404,7 @@ export const startMgNodePeerServer = async (
   return Object.freeze({
     peerId: node.peerId.toString(),
     multiaddrs: node.getMultiaddrs().map((ma) => ma.toString()),
+    libp2p: node,
     close: async () => {
       await node.stop();
     },

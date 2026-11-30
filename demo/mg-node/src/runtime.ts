@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { softFeedGossipTopic } from "@al-ft/midgard-core/soft-feed";
 import {
   createEagerLandedTipDriver,
   type EagerLandedTipDriver,
@@ -231,6 +232,13 @@ export const startMgNodeRuntime = async (
         listenMultiaddrs: options.p2p.listenMultiaddrs,
         projection,
         ledgerStore: ledger.store,
+        ...(softFeedEnabled
+          ? {
+              gossipsubTopics: [
+                softFeedGossipTopic(options.protocolInfo.hubOraclePolicyId),
+              ],
+            }
+          : {}),
       });
     }
 
@@ -241,6 +249,7 @@ export const startMgNodeRuntime = async (
         overlay: softOverlay,
         landedTipHeaderHash: () => projection?.tip()?.headerHash,
         activeOperatorKey,
+        existingHost: peerServer?.libp2p,
         listenMultiaddrs: options.softFeed?.listenMultiaddrs,
         onBatchResult: options.softFeed?.onBatchResult,
       });

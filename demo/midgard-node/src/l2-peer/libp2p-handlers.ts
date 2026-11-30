@@ -348,18 +348,54 @@ export const handleL2PeerInventoryFrame = (rawFrame: Uint8Array) =>
     ),
   );
 
+const PEER_STREAM_READ_TIMEOUT_MS = 15_000;
+
+class PeerStreamTimeoutError extends Error {
+  constructor() {
+    super("L2 peer stream read timed out");
+    this.name = "PeerStreamTimeoutError";
+  }
+}
+
+const withReadTimeout = async <T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T> => {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () => reject(new PeerStreamTimeoutError()),
+          timeoutMs,
+        );
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+};
+
 const wrapStreamHandler = (
   maxFrameBytes: number,
+  readTimeoutMs: number,
   handleFrame: (rawFrame: Uint8Array) => Promise<Buffer>,
 ): DaProducerStreamHandler => {
   return async (stream: DaProducerStream): Promise<void> => {
     let responseFrame: Buffer;
     try {
-      const requestFrame = await readSingleDaStreamFrame(stream, {
-        maxFrameBytes,
-      });
+      const requestFrame = await withReadTimeout(
+        readSingleDaStreamFrame(stream, { maxFrameBytes }),
+        readTimeoutMs,
+      );
       responseFrame = await handleFrame(requestFrame);
     } catch (error) {
+      if (error instanceof PeerStreamTimeoutError) {
+        stream.abort?.(error);
+        return;
+      }
       const msg = error instanceof Error ? error.message : String(error);
       const isTooLarge =
         msg.includes("exceeds maximum") || msg.includes("too large");
@@ -387,17 +423,25 @@ export const createL2PeerStreamHandlers = (options: {
   readonly deploymentPolicyIdHex: string;
   readonly handleTxsFrame: (rawFrame: Uint8Array) => Promise<Buffer>;
   readonly handleInventoryFrame: (rawFrame: Uint8Array) => Promise<Buffer>;
-}): ReadonlyMap<string, DaProducerStreamHandler> =>
-  new Map<string, DaProducerStreamHandler>([
+  readonly readTimeoutMs?: number;
+}): ReadonlyMap<string, DaProducerStreamHandler> => {
+  const readTimeoutMs = options.readTimeoutMs ?? PEER_STREAM_READ_TIMEOUT_MS;
+  return new Map<string, DaProducerStreamHandler>([
     [
       l2PeerTxsProtocolId(options.deploymentPolicyIdHex),
-      wrapStreamHandler(PEER_TXS_MAX_FRAME_BYTES, options.handleTxsFrame),
+      wrapStreamHandler(
+        PEER_TXS_MAX_FRAME_BYTES,
+        readTimeoutMs,
+        options.handleTxsFrame,
+      ),
     ],
     [
       l2PeerInventoryProtocolId(options.deploymentPolicyIdHex),
       wrapStreamHandler(
         PEER_INVENTORY_MAX_FRAME_BYTES,
+        readTimeoutMs,
         options.handleInventoryFrame,
       ),
     ],
   ]);
+};
