@@ -132,7 +132,6 @@ const submit = (
       ledgerDelta: { spent: [], produced: [] },
       selectedBaseUtxosRoot: header.prevUtxosRoot,
       nativeMpfReplay: {},
-      transactionsMpf: {},
       mempoolTxHashes: [],
       mempoolTxSourceTable: "mempool",
       sizeOfProcessedTxs: 0,
@@ -229,7 +228,7 @@ const runRebuilds = async (
     ...args: BuildArgs
   ) =>
     Effect.suspend(() => {
-      const evictions = args[6] ?? new Map<string, CommitEviction>();
+      const evictions = args[5] ?? new Map<string, CommitEviction>();
       seen.push(
         Object.fromEntries([...evictions].map(([id, { code }]) => [id, code])),
       );
@@ -243,7 +242,6 @@ const runRebuilds = async (
     Effect.either(
       databaseOperationsProgram(
         { history: undefined } as never,
-        {} as never,
         undefined,
         {} as never,
         nativeMpfState as never,

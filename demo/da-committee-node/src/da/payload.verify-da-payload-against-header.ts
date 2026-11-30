@@ -29,9 +29,14 @@ import {
   decodeDaPayloadStrict,
 } from "./payload.validate-proof-trace-coverage.js";
 
-const computeDaPayloadRootsForForcedDomain = async (
+const asBufferView = (bytes: Uint8Array): Buffer =>
+  Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+export const computeDaPayloadRoots = async (
   payload: SDKDa.DaPayload,
-): Promise<PayloadRootSet> => {
+): Promise<DaPayloadRootSet> => {
   const body = payload.block_body;
   const transactionValues: Buffer[] = [];
   for (const [, value] of body.transactions) {
@@ -52,6 +57,7 @@ const computeDaPayloadRootsForForcedDomain = async (
     depositsRoot,
     transitionTraceRoot,
     eventToStepRoot,
+    validationTracesRoot,
   ] = await Promise.all([
     countedRoot(SDK.ROOT_DOMAINS.withdrawals, body.withdrawals),
     countedRoot(
@@ -66,6 +72,7 @@ const computeDaPayloadRootsForForcedDomain = async (
     countedRoot(SDK.ROOT_DOMAINS.deposits, body.deposits),
     countedRoot(SDK.ROOT_DOMAINS.transitionTrace, body.transition_trace),
     countedRoot(SDK.ROOT_DOMAINS.eventToStep, body.event_to_step),
+    countedRoot(SDK.ROOT_DOMAINS.validationTraces, body.validation_traces),
   ]);
   return {
     // The payload carries no UTxO set: the post-state root is the header's,
@@ -77,19 +84,7 @@ const computeDaPayloadRootsForForcedDomain = async (
     depositsRoot,
     transitionTraceRoot,
     eventToStepRoot,
-  };
-};
-
-export const computeDaPayloadRoots = async (
-  payload: SDKDa.DaPayload,
-): Promise<DaPayloadRootSet> => {
-  const proofRoots = await computeDaPayloadRootsForForcedDomain(payload);
-  return {
-    ...proofRoots,
-    validationTracesRoot: await countedRoot(
-      SDK.ROOT_DOMAINS.validationTraces,
-      payload.block_body.validation_traces,
-    ),
+    validationTracesRoot,
   };
 };
 
@@ -105,7 +100,7 @@ export const verifyDaPayloadAgainstHeader = async (
       `expected DA payload schema version ${SDKDa.DA_PAYLOAD_VERSION.toString()}, got ${String(options.payloadSchemaVersion)}`,
     );
   }
-  const storedPayloadBuffer = Buffer.from(storedPayloadCbor);
+  const storedPayloadBuffer = asBufferView(storedPayloadCbor);
   const hashStartedAt = readMonotonicNow(options.timing);
   const payloadSha256 = bytesToHex(sha256(storedPayloadBuffer));
   recordTiming(options.timing, "stored_hash", hashStartedAt);

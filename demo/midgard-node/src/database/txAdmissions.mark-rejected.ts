@@ -49,13 +49,12 @@ export const markRejected = ({
         sql`(${rejectedTx.txId}, ${rejectedTx.code}, ${rejectedTx.detail})`,
     );
     yield* withFollowerWrite(
-      sql.withTransaction(
-        Effect.gen(function* () {
-          const persistedRejections = yield* sql<
-            Pick<TxRejectionsDB.Entry, TxRejectionsDB.Columns.TX_ID>
-          >`INSERT INTO ${sql(TxRejectionsDB.tableName)} ${sql.insert(
-            rejectionRows,
-          )}
+      Effect.gen(function* () {
+        const persistedRejections = yield* sql<
+          Pick<TxRejectionsDB.Entry, TxRejectionsDB.Columns.TX_ID>
+        >`INSERT INTO ${sql(TxRejectionsDB.tableName)} ${sql.insert(
+          rejectionRows,
+        )}
           ON CONFLICT (${sql(TxRejectionsDB.Columns.TX_ID)}) DO UPDATE SET
             ${sql(TxRejectionsDB.Columns.TX_ID)} = ${sql(
               TxRejectionsDB.tableName,
@@ -70,19 +69,19 @@ export const markRejected = ({
               TxRejectionsDB.Columns.REJECT_DETAIL,
             )}
           RETURNING ${sql(TxRejectionsDB.Columns.TX_ID)}`;
-          if (persistedRejections.length !== rejectedTxs.length) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: TxRejectionsDB.tableName,
-                message:
-                  "Failed to persist rejected transactions exactly once with matching rejection metadata",
-                cause: `expected=${rejectedTxs.length},persisted=${persistedRejections.length}`,
-              }),
-            );
-          }
-          // The payload row goes in the same transaction: nothing reads it
-          // after the terminal mark.
-          const updated = yield* sql<Pick<RawEntry, Columns.TX_ID>>`
+        if (persistedRejections.length !== rejectedTxs.length) {
+          return yield* Effect.fail(
+            new DatabaseError({
+              table: TxRejectionsDB.tableName,
+              message:
+                "Failed to persist rejected transactions exactly once with matching rejection metadata",
+              cause: `expected=${rejectedTxs.length},persisted=${persistedRejections.length}`,
+            }),
+          );
+        }
+        // The payload row goes in the same transaction: nothing reads it
+        // after the terminal mark.
+        const updated = yield* sql<Pick<RawEntry, Columns.TX_ID>>`
           WITH rejected_admissions AS (
           UPDATE ${sql(tableName)} AS admissions
           SET
@@ -123,18 +122,17 @@ export const markRejected = ({
             WHERE payload.${sql(Columns.TX_ID)} = marked.${sql(Columns.TX_ID)}
           )
           SELECT ${sql(Columns.TX_ID)} FROM rejected_admissions`;
-          if (updated.length !== txIds.length) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: tableName,
-                message:
-                  "Failed to mark rejected admissions exactly once under the active validation lease",
-                cause: `expected=${txIds.length},updated=${updated.length},claimed=${rows.length}`,
-              }),
-            );
-          }
-        }),
-      ),
+        if (updated.length !== txIds.length) {
+          return yield* Effect.fail(
+            new DatabaseError({
+              table: tableName,
+              message:
+                "Failed to mark rejected admissions exactly once under the active validation lease",
+              cause: `expected=${txIds.length},updated=${updated.length},claimed=${rows.length}`,
+            }),
+          );
+        }
+      }),
     );
     yield* txAdmissionMarkRejectedDurationTimer(
       Effect.succeed(Duration.millis(Date.now() - startedAt)),

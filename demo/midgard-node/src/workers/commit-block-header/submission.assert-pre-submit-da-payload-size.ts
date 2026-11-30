@@ -43,6 +43,7 @@ export type DaPayloadBlockContent = {
   readonly includedForcedTransactionEntries: readonly ForcedTransactionsDB.Entry[];
   readonly includedWithdrawalEntries: readonly WithdrawalsDB.Entry[];
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
+  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
   readonly transitionTraceMembers: readonly RetainedTransitionTraceMember[];
   readonly eventToStepMembers: readonly RetainedEventToStepMember[];
   readonly validationTraceMembers: readonly RetainedValidationTraceMember[];
@@ -56,6 +57,7 @@ export const commitDaPayloadForSizing = ({
   includedForcedTransactionEntries,
   includedWithdrawalEntries,
   processedMempoolTxs,
+  transactionRootValues,
   transitionTraceMembers,
   eventToStepMembers,
   validationTraceMembers,
@@ -66,15 +68,16 @@ export const commitDaPayloadForSizing = ({
   Effect.gen(function* () {
     const transactionSources = yield* Effect.try({
       try: () =>
-        processedMempoolTxs.map((entry) =>
-          daEntry(
-            entry[TxColumns.TX_ID],
+        processedMempoolTxs.map((entry) => {
+          const txId = entry[TxColumns.TX_ID];
+          const rootValue =
+            transactionRootValues?.get(txId.toString("hex")) ??
             encodeTransactionRootValue(
               entry[TxColumns.TX],
               MIDGARD_CONSENSUS_PROFILE,
-            ),
-          ),
-        ),
+            );
+          return daEntry(txId, rootValue);
+        }),
       catch: (cause) =>
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,

@@ -23,7 +23,6 @@ import {
 import { ledgerEntryToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
-import type { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { activeLivenessReasons } from "../src/services/liveness-halt.js";
 import { captureCommitWorkerFailure } from "../src/workers/commit-block-header.run-commit-block-header-worker-program.js";
@@ -183,14 +182,8 @@ const rowsOf = Effect.gen(function* () {
 /** Builds this node's block over `BASE` with the due withdrawal in it. */
 const build = (baseRoot: string) =>
   Effect.gen(function* () {
-    const { MidgardMpf } = yield* Effect.promise(
-      () => import("../src/mpf/store.midgard-mpf.js"),
-    );
-    const transactionsMpf = yield* MidgardMpf.createScratch(
-      "own-withdrawal-fault-transactions",
-    );
     const produced = yield* Effect.either(
-      processMpfs(transactionsMpf as unknown as MidgardMpf, [], {
+      processMpfs([], {
         currentBlockStartTime: at(0),
         fixedBlockEndTime: at(10),
         baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),

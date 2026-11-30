@@ -37,7 +37,9 @@ import {
   confirmTransactionFailure,
   evaluateEvictingUncommittable,
   heldBuildStage,
+  holdBuild,
   inBlockDescendants,
+  isNodeFault,
   makeCommitStageRejectionBreaker,
   traceUnavailableRejection,
 } from "./commit-rejection.evict-uncommittable-normal-txs.js";
@@ -86,7 +88,6 @@ import {
   type CorpusLedgerOp,
   type MpfReplayCorpusBlock,
 } from "./replay-corpus.js";
-import { MidgardMpf } from "./store.js";
 import {
   eventKeyCbor,
   forcedTransactionTraceEventKey,
@@ -112,7 +113,6 @@ import {
 } from "./validation-trace.js";
 
 export const processMpfs = (
-  transactionsMpf: MidgardMpf,
   mempoolTxs: readonly Tx.EntryWithTimeStamp[],
   config: ProcessMpfsConfig,
 ): Effect.Effect<
@@ -120,8 +120,8 @@ export const processMpfs = (
     effectiveBlockEndTime: Date | undefined;
     effectiveBlockTime: Date | undefined;
     utxoRoot: string;
-    rawTxRoot: string;
     txRoot: string;
+    transactionRootValues: ReadonlyMap<string, Buffer>;
     transitionTraceRoot: string;
     eventToStepRoot: string;
     validationTracesRoot: string;
@@ -159,7 +159,6 @@ export const processMpfs = (
     const rejectedTxHashes: Buffer[] = [];
     const rejectionEntries: TxRejectionsDB.EntryNoTimestamp[] = [];
     const mempoolTxHashes: Buffer[] = [];
-    const transactionOps: MpfBatchOp[] = [];
     const transactionSourceOps: MpfInsertBatchOp[] = [];
     const decodedMempoolTxs: DecodedMempoolTxForCommit[] = [];
     let txDeltaCacheHitCount = 0;
@@ -615,20 +614,26 @@ export const processMpfs = (
         // here. Its validation descriptor commits to the transaction's
         // hashes only, so it fails only on a node fault, which holds the
         // build where the block derives it.
-        const rootValue = () =>
-          Effect.try(() =>
-            encodeTransactionRootValue(decoded.txCbor, consensusProfile),
-          );
-        const committable = yield* attempt(rootValue());
-        if (!committable.ok) {
-          return yield* rejectOwnFailure(
-            decoded.txHash,
-            "Transaction root derivation",
-            committable.cause,
-            rootValue(),
-          );
+        const precomputedRootValue =
+          config.precomputedTransactionRootValues?.get(txHashHex);
+        if (precomputedRootValue !== undefined) {
+          transactionRootValues.set(txHashHex, precomputedRootValue);
+        } else {
+          const rootValue = () =>
+            Effect.try(() =>
+              encodeTransactionRootValue(decoded.txCbor, consensusProfile),
+            );
+          const committable = yield* attempt(rootValue());
+          if (!committable.ok) {
+            return yield* rejectOwnFailure(
+              decoded.txHash,
+              "Transaction root derivation",
+              committable.cause,
+              rootValue(),
+            );
+          }
+          transactionRootValues.set(txHashHex, committable.value);
         }
-        transactionRootValues.set(txHashHex, committable.value);
 
         mempoolTxHashes.push(decoded.txHash);
         processedMempoolTxs.push(decoded.entry);
@@ -694,41 +699,55 @@ export const processMpfs = (
       // Phase B below resolves script sources against the evolving pre-state
       // and evaluates those exact stored bytes, as foreign replay does.
       // A node capability failure must hold the build, never reject its tx.
+      const phaseAConfig = {
+        expectedNetworkId: validation.expectedNetworkId,
+        minFeeA: validation.minFeeA,
+        minFeeB: validation.minFeeB,
+        concurrency: validation.bucketConcurrency,
+        consensusProfile,
+      };
+      const queuedPhaseA = phaseAInputs.map((entry, index) => ({
+        txId: entry[Tx.Columns.TX_ID],
+        txCbor: entry[Tx.Columns.TX],
+        arrivalSeq: BigInt(index),
+        createdAt: entry[Tx.Columns.TIMESTAMPTZ],
+      }));
       const proofPhaseA: {
         accepted: PhaseAValidatedTx[];
         rejected: { txId: Uint8Array; code: string; detail: string | null }[];
       } = { accepted: [], rejected: [] };
-      for (const [index, entry] of phaseAInputs.entries()) {
-        const validate = () =>
-          runPhaseAValidation(
-            [
-              {
-                txId: entry[Tx.Columns.TX_ID],
-                txCbor: entry[Tx.Columns.TX],
-                arrivalSeq: BigInt(index),
-                createdAt: entry[Tx.Columns.TIMESTAMPTZ],
-              },
-            ],
-            {
-              expectedNetworkId: validation.expectedNetworkId,
-              minFeeA: validation.minFeeA,
-              minFeeB: validation.minFeeB,
-              concurrency: 1,
-              consensusProfile,
-            },
-          );
-        const validated = yield* attempt(validate());
-        if (!validated.ok) {
-          yield* rejectOwnFailure(
-            entry[Tx.Columns.TX_ID],
-            "Phase A",
-            validated.cause,
-            validate(),
-          );
-          continue;
+      const batchPhaseA = yield* attempt(
+        runPhaseAValidation(queuedPhaseA, phaseAConfig),
+      );
+      if (batchPhaseA.ok) {
+        proofPhaseA.accepted.push(...batchPhaseA.value.accepted);
+        proofPhaseA.rejected.push(...batchPhaseA.value.rejected);
+      } else {
+        if (isNodeFault(batchPhaseA.cause)) {
+          return yield* holdBuild("Phase A", batchPhaseA.cause);
         }
-        proofPhaseA.accepted.push(...validated.value.accepted);
-        proofPhaseA.rejected.push(...validated.value.rejected);
+        let isolatedFailure = false;
+        const singlePhaseAConfig = { ...phaseAConfig, concurrency: 1 };
+        for (const candidate of queuedPhaseA) {
+          const validate = () =>
+            runPhaseAValidation([candidate], singlePhaseAConfig);
+          const validated = yield* attempt(validate());
+          if (!validated.ok) {
+            isolatedFailure = true;
+            yield* rejectOwnFailure(
+              candidate.txId,
+              "Phase A",
+              validated.cause,
+              validate(),
+            );
+            continue;
+          }
+          proofPhaseA.accepted.push(...validated.value.accepted);
+          proofPhaseA.rejected.push(...validated.value.rejected);
+        }
+        if (!isolatedFailure) {
+          return yield* holdBuild("Phase A", batchPhaseA.cause);
+        }
       }
       for (const rejected of proofPhaseA.rejected) {
         rejectedTxHashes.push(Buffer.from(rejected.txId));
@@ -792,7 +811,6 @@ export const processMpfs = (
 
       processedMempoolTxs.length = 0;
       mempoolTxHashes.length = 0;
-      transactionOps.length = 0;
       transactionSourceOps.length = 0;
       sizeOfProcessedTxs = 0;
       // The block commits its normal transactions in exactly the order Phase B
@@ -833,13 +851,11 @@ export const processMpfs = (
         processedMempoolTxs.push(decoded.entry);
         mempoolTxHashes.push(Buffer.from(decoded.txHash));
         sizeOfProcessedTxs += decoded.txCbor.length;
-        const transactionInsertOp = {
+        transactionSourceOps.push({
           type: "insert",
           key: Buffer.from(decoded.txHash),
           value: transactionRootValues.get(txIdHex)!,
-        } as const satisfies MpfInsertBatchOp;
-        transactionOps.push(transactionInsertOp);
-        transactionSourceOps.push(transactionInsertOp);
+        });
       }
     }
 
@@ -862,7 +878,6 @@ export const processMpfs = (
         onLedgerReverted: config.onMempoolLedgerReverted,
       });
 
-    const transactionRootBeforeApply = yield* transactionsMpf.root();
     const withdrawalSourceEvents = yield* Effect.forEach(
       includedWithdrawalEntries,
       (entry) =>
@@ -972,20 +987,6 @@ export const processMpfs = (
       transactionSourceOps,
       SDK.ROOT_DOMAINS.transactionsV1,
     ).pipe(Effect.fork);
-    // The transactions trie applies on its own fiber while the native owner
-    // builds the transition trace; both roots are joined before use.
-    const transactionMpfFiber = yield* Effect.gen(function* () {
-      const startedAtMs = Date.now();
-      yield* transactionsMpf.applyBatch(transactionOps).pipe(
-        Effect.catchAll((error) =>
-          transactionsMpf.resetToRoot(transactionRootBeforeApply).pipe(
-            Effect.catchAll(() => Effect.void),
-            Effect.flatMap(() => Effect.fail(error)),
-          ),
-        ),
-      );
-      return { durationMs: Date.now() - startedAtMs };
-    }).pipe(Effect.fork);
     const transitionTraceStartedAtMs = Date.now();
     const transitionTraceBuild = yield* buildNativeTransitionTraceResult({
       nativeMpf,
@@ -994,17 +995,7 @@ export const processMpfs = (
       forcedTransactionCount: includedForcedTransactionEntries.length,
       l2TransactionCount: processedMempoolTxs.length,
       depositCount: includedDepositEntries.length,
-    }).pipe(
-      Effect.catchAll((error) =>
-        Effect.gen(function* () {
-          yield* Fiber.interrupt(transactionMpfFiber);
-          yield* transactionsMpf
-            .resetToRoot(transactionRootBeforeApply)
-            .pipe(Effect.catchAll(() => Effect.void));
-          return yield* Effect.fail(error);
-        }),
-      ),
-    );
+    });
     yield* logCommitMpfPhaseTiming(
       "transition_trace_build",
       transitionTraceStartedAtMs,
@@ -1044,18 +1035,6 @@ export const processMpfs = (
           transitionTraceBuild.pathHydration.peakDecodedNodes,
       },
     );
-    const transactionMpfApplyDurationMs = (yield* Fiber.join(
-      transactionMpfFiber,
-    )).durationMs;
-    yield* logCommitMpfPhaseTiming(
-      "transaction_mpf_apply",
-      Date.now() - transactionMpfApplyDurationMs,
-      {
-        transaction_op_count: transactionOps.length,
-      },
-    );
-
-    const rawTxRoot = yield* transactionsMpf.rootHex();
     const txRoot = yield* Fiber.join(txRootFiber);
     const utxoRoot = nativeMpf.candidateRoot!;
     if (transitionTraceBuild.finalUtxosRoot !== utxoRoot) {
@@ -1184,9 +1163,6 @@ export const processMpfs = (
       },
     );
 
-    yield* Effect.logInfo(
-      `🔹 New raw transaction MPF root found: ${rawTxRoot}`,
-    );
     yield* Effect.logInfo(`🔹 New transaction source root found: ${txRoot}`);
     yield* Effect.logInfo(`🔹 New UTxO root found: ${utxoRoot}`);
     yield* Effect.logInfo(
@@ -1312,7 +1288,6 @@ export const processMpfs = (
         ),
         expected: {
           utxoRoot,
-          rawTxRoot,
           txRoot,
           transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
           eventToStepRoot: transitionTraceBuild.eventToStepRoot,
@@ -1356,8 +1331,8 @@ export const processMpfs = (
       effectiveBlockEndTime: effectiveEndTime,
       effectiveBlockTime,
       utxoRoot,
-      rawTxRoot,
       txRoot,
+      transactionRootValues,
       transitionTraceRoot: transitionTraceBuild.transitionTraceRoot,
       eventToStepRoot: transitionTraceBuild.eventToStepRoot,
       validationTracesRoot: validationTraceBuild.validationTracesRoot,

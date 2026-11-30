@@ -20,83 +20,77 @@ export const resolveIncludedDepositEntriesForWindow = ({
   readonly effectiveEndTime: Date;
 }): Effect.Effect<readonly DepositsDB.Entry[], DatabaseError, Database> =>
   Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const pendingEntries =
-          yield* DepositsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime);
-        if (pendingEntries.length <= 0) {
-          return [];
-        }
+    const pendingEntries =
+      yield* DepositsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime);
+    if (pendingEntries.length <= 0) {
+      return [];
+    }
 
-        const overdueEntries = pendingEntries.filter(
-          (entry) =>
-            entry[DepositsDB.Columns.INCLUSION_TIME].getTime() <=
-            currentBlockStartTime.getTime(),
-        );
-        const skippedAwaitingEntries = overdueEntries.filter(
-          (entry) =>
-            entry[DepositsDB.Columns.STATUS] === DepositsDB.Status.Awaiting,
-        );
-        if (skippedAwaitingEntries.length > 0) {
-          return yield* Effect.fail(
-            new DatabaseError({
-              table: DepositsDB.tableName,
-              message:
-                "Refusing to build a block because one or more deposits due for an earlier block were never assigned to a header",
-              cause: skippedAwaitingEntries
-                .map((entry) => entry[DepositsDB.Columns.ID].toString("hex"))
-                .join(","),
-            }),
-          );
-        }
-
-        const replayableOverdueEntries = overdueEntries.filter(
-          (entry) =>
-            entry[DepositsDB.Columns.STATUS] !== DepositsDB.Status.Awaiting,
-        );
-        if (replayableOverdueEntries.length > 0) {
-          yield* Effect.logWarning(
-            `Re-including ${replayableOverdueEntries.length} previously projected deposit UTxO(s) whose prior header assignment was abandoned before confirmation.`,
-          );
-        }
-
-        const currentWindowEntries = pendingEntries.filter(
-          (entry) =>
-            currentBlockStartTime.getTime() <
-            entry[DepositsDB.Columns.INCLUSION_TIME].getTime(),
-        );
-        if (currentWindowEntries.length <= 0) {
-          return replayableOverdueEntries;
-        }
-
-        const awaitingEntries = currentWindowEntries.filter(
-          (entry) =>
-            entry[DepositsDB.Columns.STATUS] === DepositsDB.Status.Awaiting,
-        );
-        if (awaitingEntries.length > 0) {
-          const mempoolEntries = yield* Effect.forEach(
-            awaitingEntries,
-            DepositsDB.toMempoolLedgerEntry,
-          );
-          yield* MempoolLedgerDB.reconcileDepositEntries(mempoolEntries);
-          yield* DepositsDB.markAwaitingAsProjected(
-            awaitingEntries.map((entry) => entry[DepositsDB.Columns.ID]),
-          );
-        }
-
-        const normalizedCurrentWindowEntries = currentWindowEntries.map(
-          (entry) =>
-            entry[DepositsDB.Columns.STATUS] === DepositsDB.Status.Awaiting
-              ? {
-                  ...entry,
-                  [DepositsDB.Columns.STATUS]: DepositsDB.Status.Projected,
-                }
-              : entry,
-        );
-        return [...replayableOverdueEntries, ...normalizedCurrentWindowEntries];
-      }),
+    const overdueEntries = pendingEntries.filter(
+      (entry) =>
+        entry[DepositsDB.Columns.INCLUSION_TIME].getTime() <=
+        currentBlockStartTime.getTime(),
     );
+    const skippedAwaitingEntries = overdueEntries.filter(
+      (entry) =>
+        entry[DepositsDB.Columns.STATUS] === DepositsDB.Status.Awaiting,
+    );
+    if (skippedAwaitingEntries.length > 0) {
+      return yield* Effect.fail(
+        new DatabaseError({
+          table: DepositsDB.tableName,
+          message:
+            "Refusing to build a block because one or more deposits due for an earlier block were never assigned to a header",
+          cause: skippedAwaitingEntries
+            .map((entry) => entry[DepositsDB.Columns.ID].toString("hex"))
+            .join(","),
+        }),
+      );
+    }
+
+    const replayableOverdueEntries = overdueEntries.filter(
+      (entry) =>
+        entry[DepositsDB.Columns.STATUS] !== DepositsDB.Status.Awaiting,
+    );
+    if (replayableOverdueEntries.length > 0) {
+      yield* Effect.logWarning(
+        `Re-including ${replayableOverdueEntries.length} previously projected deposit UTxO(s) whose prior header assignment was abandoned before confirmation.`,
+      );
+    }
+
+    const currentWindowEntries = pendingEntries.filter(
+      (entry) =>
+        currentBlockStartTime.getTime() <
+        entry[DepositsDB.Columns.INCLUSION_TIME].getTime(),
+    );
+    if (currentWindowEntries.length <= 0) {
+      return replayableOverdueEntries;
+    }
+
+    const awaitingEntries = currentWindowEntries.filter(
+      (entry) =>
+        entry[DepositsDB.Columns.STATUS] === DepositsDB.Status.Awaiting,
+    );
+    if (awaitingEntries.length > 0) {
+      const mempoolEntries = yield* Effect.forEach(
+        awaitingEntries,
+        DepositsDB.toMempoolLedgerEntry,
+      );
+      yield* MempoolLedgerDB.reconcileDepositEntries(mempoolEntries);
+      yield* DepositsDB.markAwaitingAsProjected(
+        awaitingEntries.map((entry) => entry[DepositsDB.Columns.ID]),
+      );
+    }
+
+    const normalizedCurrentWindowEntries = currentWindowEntries.map((entry) =>
+      entry[DepositsDB.Columns.STATUS] === DepositsDB.Status.Awaiting
+        ? {
+            ...entry,
+            [DepositsDB.Columns.STATUS]: DepositsDB.Status.Projected,
+          }
+        : entry,
+    );
+    return [...replayableOverdueEntries, ...normalizedCurrentWindowEntries];
   }).pipe(
     withFollowerWrite,
     sqlErrorToDatabaseError(

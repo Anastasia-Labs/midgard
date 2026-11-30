@@ -1,5 +1,6 @@
 import { type MidgardValidationPhaseName } from "@al-ft/midgard-core";
 import {
+  type DecodedMidgardAddress,
   type MidgardTxOutput,
   type ScriptLanguageName,
 } from "@al-ft/midgard-core/codec";
@@ -15,13 +16,13 @@ import {
   ScriptSource,
   scriptSourceFromVersionedScript,
 } from "../script-source.js";
-import { sortTxOutRefHexes } from "../tx-out-ref.js";
 import { RejectedTx } from "../types.js";
 import { CandidateNode } from "./candidate-graph.js";
 
 export type ResolvedReferenceInput = {
   readonly outRefHex: string;
   readonly output: MidgardTxOutput;
+  readonly decodedAddress?: DecodedMidgardAddress;
 };
 
 export type ResolvedReferenceInputs = {
@@ -60,41 +61,19 @@ const collectInlineScriptSources = (
 
 /**
  * The transaction's script-source universe in lookup order: the reference
- * scripts of every resolved output (spent and reference inputs, in canonical
- * out-ref order) before the inline script witnesses. A purpose resolves to the
- * first source with its hash, so an inline witness whose script a resolved
- * output already carries is never used.
+ * scripts of every resolved output (spent and reference inputs, already
+ * collected in canonical out-ref order during input resolution) before the
+ * inline script witnesses. A purpose resolves to the first source with its
+ * hash, so an inline witness whose script a resolved output already carries is
+ * never used.
  */
 export const collectScriptSources = (
   node: CandidateNode,
-  references: ResolvedReferenceInputs,
-): readonly ScriptSource[] => {
-  const resolved = [
-    ...references.spent.flatMap(({ outRefHex, output }) =>
-      output.script_ref === undefined
-        ? []
-        : [
-            scriptSourceFromVersionedScript(
-              output.script_ref,
-              "reference",
-              outRefHex,
-            ),
-          ],
-    ),
-    ...references.scriptSources,
-  ];
-  const order = new Map(
-    sortTxOutRefHexes(new Set(resolved.map((source) => source.sourceId))).map(
-      (outRefHex, position) => [outRefHex, position],
-    ),
-  );
-  return [
-    ...resolved.sort(
-      (left, right) => order.get(left.sourceId)! - order.get(right.sourceId)!,
-    ),
-    ...collectInlineScriptSources(node.candidate.ledgerTx),
-  ];
-};
+  resolved: ResolvedReferenceInputs,
+): readonly ScriptSource[] => [
+  ...resolved.scriptSources,
+  ...collectInlineScriptSources(node.candidate.ledgerTx),
+];
 
 const scriptLanguageForExecution = (
   execution: RequiredScriptExecution,

@@ -4,12 +4,18 @@ import { hostname } from "node:os";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Effect, Either, Metric, Option, Schedule } from "effect";
 
-import type { DaProducerCommitteePeer } from "../da/libp2p-producer.parse-committee-peers.js";
+import { publishDaPayloadAnnouncement } from "../da/libp2p-producer.create-da-libp2p-producer-transport.js";
+import type {
+  DaProducerCommitteePeer,
+  DaProducerTransport,
+} from "../da/libp2p-producer.parse-committee-peers.js";
 import { loadDaProducerPublicationManifestFromEnv } from "../da/libp2p-producer.parse-da-producer-publication-manifest.js";
+import { getPublicationTransport } from "../da/libp2p-producer.publication-transport.js";
 import {
-  publishDaPayloadAnnouncementFromEnv,
-  reconcileDaPayloadPeerFromEnv,
-} from "../da/libp2p-producer.reconcile-da-payload-peer-from-env.js";
+  type PreparedPayloadSubmitFrame,
+  preparePayloadSubmitFrame,
+} from "../da/libp2p-producer.publish-da-payload-insert.js";
+import { reconcileDaPayloadPeer } from "../da/libp2p-producer.reconcile-da-payload-peer-from-env.js";
 import {
   DaPayloadAnnouncementsDB,
   DaPayloadPublicationsDB,
@@ -210,6 +216,41 @@ export const reconcileDaPublicationsOnce = ({
       peers: manifest.committeePeers,
       retentionDays,
     });
+    let transportPromise: Promise<DaProducerTransport> | undefined;
+    const getPassTransport = (): Promise<DaProducerTransport> =>
+      (transportPromise ??= getPublicationTransport(manifest));
+    const payloadCache = new Map<
+      string,
+      Effect.Effect<Option.Option<DaPayloadsDB.Row>, DatabaseError, Database>
+    >();
+    const primePayloadCache = (
+      headerHashes: readonly Buffer[],
+    ): Effect.Effect<void, never, Database> =>
+      Effect.gen(function* () {
+        for (const headerHash of headerHashes) {
+          const hex = headerHash.toString("hex");
+          if (!payloadCache.has(hex)) {
+            payloadCache.set(
+              hex,
+              yield* Effect.cached(
+                DaPayloadsDB.retrieveByHeaderHash(headerHash),
+              ),
+            );
+          }
+        }
+      });
+    const preparedCache = new Map<string, PreparedPayloadSubmitFrame>();
+    const getPrepared = (
+      headerHex: string,
+      insert: DaPayloadsDB.InsertInput,
+    ): PreparedPayloadSubmitFrame => {
+      let prepared = preparedCache.get(headerHex);
+      if (prepared === undefined) {
+        prepared = preparePayloadSubmitFrame(insert, manifest);
+        preparedCache.set(headerHex, prepared);
+      }
+      return prepared;
+    };
     const claimed = yield* DaPayloadPublicationsDB.claimDue({
       retentionDays,
       limit: concurrency,
@@ -218,15 +259,15 @@ export const reconcileDaPublicationsOnce = ({
       leaseMs: Math.max(30_000, manifest.requestTimeoutMs * 2),
       hubOraclePolicyId,
     });
+    yield* primePayloadCache(claimed.map(({ header_hash }) => header_hash));
     let attempted = 0;
     let conflicts = 0;
     yield* Effect.forEach(
       claimed,
       (publication) =>
         Effect.gen(function* () {
-          const payload = yield* DaPayloadsDB.retrieveByHeaderHash(
-            publication.header_hash,
-          );
+          const headerHex = publication.header_hash.toString("hex");
+          const payload = yield* payloadCache.get(headerHex)!;
           if (Option.isNone(payload)) {
             yield* DaPayloadPublicationsDB.releaseClaim({
               headerHash: publication.header_hash,
@@ -238,24 +279,36 @@ export const reconcileDaPublicationsOnce = ({
           }
           attempted += 1;
           yield* Metric.increment(daPublishReconcilerAttemptsCounter);
-          const result = yield* reconcileDaPayloadPeerFromEnv(
-            payload.value,
-            publication.peer_id,
-            { owner: leaseOwner, token: peerLeaseToken },
-          );
-          if (result === null) {
-            yield* DaPayloadPublicationsDB.releaseClaim({
-              headerHash: publication.header_hash,
-              peerId: publication.peer_id,
-              leaseOwner,
-              leaseToken: peerLeaseToken,
-            });
-            return;
-          }
-          if (result?.status === "conflict") {
+          const prepared = yield* Effect.try({
+            try: () => getPrepared(headerHex, payload.value),
+            catch: (cause) =>
+              new DatabaseError({
+                table: DaPayloadPublicationsDB.tableName,
+                message: "Failed to prepare DA payload submit frame",
+                cause,
+              }),
+          });
+          const transport = yield* Effect.tryPromise({
+            try: () => getPassTransport(),
+            catch: (cause) =>
+              new DatabaseError({
+                table: DaPayloadPublicationsDB.tableName,
+                message: "Failed to acquire DA publication transport",
+                cause,
+              }),
+          });
+          const result = yield* reconcileDaPayloadPeer({
+            insert: payload.value,
+            peerId: publication.peer_id,
+            manifest,
+            prepared,
+            transport,
+            lease: { owner: leaseOwner, token: peerLeaseToken },
+          });
+          if (result.status === "conflict") {
             conflicts += 1;
             yield* Effect.logError(
-              `DA publication conflict header=${publication.header_hash.toString("hex")},peer=${publication.peer_id}; retries stopped for evidence preservation`,
+              `DA publication conflict header=${headerHex},peer=${publication.peer_id}; retries stopped for evidence preservation`,
             );
           }
         }).pipe(
@@ -286,13 +339,16 @@ export const reconcileDaPublicationsOnce = ({
       leaseMs: Math.max(30_000, manifest.requestTimeoutMs * 2),
       hubOraclePolicyId,
     });
+    yield* primePayloadCache(
+      announcementClaims.map(({ header_hash }) => header_hash),
+    );
     yield* Effect.forEach(
       announcementClaims,
       (announcement) =>
         Effect.gen(function* () {
-          const payload = yield* DaPayloadsDB.retrieveByHeaderHash(
-            announcement.header_hash,
-          );
+          const payload = yield* payloadCache.get(
+            announcement.header_hash.toString("hex"),
+          )!;
           if (Option.isNone(payload)) {
             yield* DaPayloadAnnouncementsDB.releaseClaim({
               headerHash: announcement.header_hash,
@@ -313,12 +369,23 @@ export const reconcileDaPublicationsOnce = ({
             return;
           }
           const result = yield* Effect.either(
-            publishDaPayloadAnnouncementFromEnv(payload.value),
+            Effect.tryPromise({
+              try: async () =>
+                publishDaPayloadAnnouncement({
+                  insert: payload.value,
+                  manifest,
+                  transport: await getPassTransport(),
+                }),
+              catch: (cause) =>
+                new DatabaseError({
+                  table: DaPayloadAnnouncementsDB.tableName,
+                  message: "Failed to reconcile DA payload announcement",
+                  cause,
+                }),
+            }),
           );
           const recipients =
-            result._tag === "Right"
-              ? (result.right?.recipients.length ?? 0)
-              : 0;
+            result._tag === "Right" ? result.right.recipients.length : 0;
           const recorded = yield* DaPayloadAnnouncementsDB.recordAttempt({
             headerHash: announcement.header_hash,
             published: recipients > 0,

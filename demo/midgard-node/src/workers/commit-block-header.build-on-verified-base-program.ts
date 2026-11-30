@@ -9,13 +9,9 @@ import {
   MpfEngineStateDB,
   ProcessedMempoolDB,
 } from "../database/index.js";
-import {
-  Columns as TxColumns,
-  type EntryWithTimeStamp,
-} from "../database/utils/tx.js";
+import { Columns as TxColumns } from "../database/utils/tx.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
 import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
-import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
@@ -34,7 +30,6 @@ import { NativeMpfWorkerPortClient } from "../services/mpf-native-owner/client.j
 import { workerLedger } from "../services/mpf-native-owner/worker-ledger.js";
 import {
   type NotifyCommitWorkerParent,
-  resetTransactionsMpf,
   shouldShortCircuitIdleCommitAttempt,
   workerPreIngestionDueWorkOutputFromPlan,
 } from "./commit-block-header.commit-explicit-block-header-program.js";
@@ -95,7 +90,6 @@ import { resolveEarliestCommitSchedulerDueWorkPlan } from "./utils/scheduler-ref
 
 export const buildOnVerifiedCommitBaseProgram = (
   workerInput: WorkerInput,
-  transactionsMpf: MidgardMpf,
   notifyParent: NotifyCommitWorkerParent | undefined,
   nativeMpfClient: NativeMpfWorkerPortClient | undefined,
   nativeMpfState:
@@ -157,26 +151,21 @@ export const buildOnVerifiedCommitBaseProgram = (
     yield* Effect.logInfo(
       `pipeline_trace phase=commit_worker_started at_ms=${workerStartedAtMs.toString()}`,
     );
-    const retrievedMempoolTxs: EntryWithTimeStamp[] = [];
-    let mempoolCursor: MempoolDB.MempoolCursor | undefined;
-    while (retrievedMempoolTxs.length < nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE) {
-      const page = yield* MempoolDB.retrievePage({
-        after: mempoolCursor,
-        limit: nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
-        upTo: new Date(workerStartedAtMs),
-      });
-      retrievedMempoolTxs.push(...page.entries);
-      if (page.nextCursor === null) break;
-      mempoolCursor = page.nextCursor;
-    }
-    if (retrievedMempoolTxs.length > nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE) {
-      retrievedMempoolTxs.length = nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE;
-    }
+    const processedPendingTxs = yield* ProcessedMempoolDB.retrieve;
+    const mempoolPageLimit = Math.min(
+      nodeConfig.MEMPOOL_RETRIEVE_PAGE_SIZE,
+      nodeConfig.COMMIT_MAX_L2_TX_COUNT,
+    );
+    const mempoolTxs =
+      processedPendingTxs.length > 0 || mempoolPageLimit <= 0
+        ? []
+        : (yield* MempoolDB.retrievePage({
+            limit: mempoolPageLimit,
+            upTo: new Date(workerStartedAtMs),
+          })).entries.slice(0, mempoolPageLimit);
     const currentBlockStartTime = new Date(
       workerInput.data.currentBlockStartTimeMs,
     );
-    const mempoolTxs = retrievedMempoolTxs;
-    const processedPendingTxs = yield* ProcessedMempoolDB.retrieve;
     const rawCandidateSelection = selectCommitTxCandidates({
       mempoolTxs,
       processedMempoolTxs: processedPendingTxs,
@@ -441,7 +430,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       openLedger: (root, outputs) =>
         workerLedger(nativeMpfClient, root, outputs),
     });
-    yield* resetTransactionsMpf(transactionsMpf, commitBase.source);
     const nativeMpfOwnerBinarySha256 = workerInput.nativeMpf.ownerBinarySha256;
     const forkNativeMpfContext = Effect.gen(function* () {
       const context: NativeMpfBuildContext = {
@@ -472,17 +460,9 @@ export const buildOnVerifiedCommitBaseProgram = (
     // construction provider-free.
     const proofValidationSlotConfig =
       workerInput.data.forcedValidationSlotConfig;
-    const daFramePlan = planCommitBatchBudgets({
-      candidateSelection,
-      limits: commitBatchBudgetLimits,
-    });
-    if (daFramePlan.prunedTxCount !== 0)
-      yield* Effect.logInfo(
-        `🔹 Commit batch planner trimmed the selection to the DA frame tx_count=${daFramePlan.plan.selectedTxCount.toString()}, estimated_da_payload_bytes=${daFramePlan.plan.estimatedDaPayloadBytes.toString()}, pruned_tx_count=${daFramePlan.prunedTxCount.toString()}.`,
-      );
     const additivePlan = yield* planAdditiveCommitDa({
       window: eventPlan.window,
-      candidates: daFramePlan.candidateSelection.candidateTxs,
+      candidates: candidateSelection.candidateTxs,
       profile: deploymentIdentity.consensusProfile,
       maxInnerBytes: daFrameInnerLimit,
     });
@@ -520,65 +500,59 @@ export const buildOnVerifiedCommitBaseProgram = (
     });
     fixedHistoryEndTime = new Date(additivePlan.window.endTimeMs);
     candidateSelection = buildCommitTxCandidateSelection(
-      daFramePlan.candidateSelection.candidateTxs.slice(
-        0,
-        additivePlan.candidateCount,
-      ),
-      daFramePlan.candidateSelection.sourceTable,
+      candidateSelection.candidateTxs.slice(0, additivePlan.candidateCount),
+      candidateSelection.sourceTable,
     );
     // Exactly one native build. No failed frame can restart a descending replay
     // against this fixed commit clock; an underestimate is a visible bound defect.
     mpfProcessingStartedAtMs = Date.now();
-    const processed = yield* processMpfs(
-      transactionsMpf,
-      candidateSelection.candidateTxs,
-      {
-        fixedBlockEndTime: fixedHistoryEndTime,
-        fixedBlockTime: new Date(blockTimeMs),
-        currentBlockStartTime: canBuildOnConfirmedBlock
-          ? currentBlockStartTime
+    const processed = yield* processMpfs(candidateSelection.candidateTxs, {
+      fixedBlockEndTime: fixedHistoryEndTime,
+      fixedBlockTime: new Date(blockTimeMs),
+      currentBlockStartTime: canBuildOnConfirmedBlock
+        ? currentBlockStartTime
+        : undefined,
+      processedOnlyEndTime:
+        candidateSelection.sourceTable === ProcessedMempoolDB.tableName
+          ? candidateSelection.candidateTxs[0]?.[TxColumns.TIMESTAMPTZ]
           : undefined,
-        processedOnlyEndTime:
-          candidateSelection.sourceTable === ProcessedMempoolDB.tableName
-            ? candidateSelection.candidateTxs[0]?.[TxColumns.TIMESTAMPTZ]
-            : undefined,
-        depositVisibilityBarrierTime: canBuildOnConfirmedBlock
-          ? depositIngestionBarrierTime
-          : undefined,
-        withdrawalVisibilityBarrierTime: canBuildOnConfirmedBlock
-          ? withdrawalIngestionBarrierTime
-          : undefined,
-        txOrderVisibilityBarrierTime: canBuildOnConfirmedBlock
-          ? depositIngestionBarrierTime
-          : undefined,
-        depositOnlyEndTime: canBuildOnConfirmedBlock
-          ? effectiveUserEventOnlyEndTime
-          : undefined,
-        baseLedger: commitBase.ledger,
-        consensusProfile: deploymentIdentity.consensusProfile,
-        forcedValidation: {
-          expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
-          minFeeA: nodeConfig.MIN_FEE_A,
-          minFeeB: nodeConfig.MIN_FEE_B,
-          bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
-          slotForUnixTime: (unixTimeMs) =>
-            BigInt(
-              unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
-            ),
-          l1SlotConfig: proofValidationSlotConfig,
-        },
-        recordCorpusPath: nodeConfig.MPF_RECORD_CORPUS,
-        onMempoolLedgerReverted:
-          notifyParent === undefined
-            ? undefined
-            : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
-        onCommitBuildAlarm: (alarm, stage) =>
-          notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
-          Effect.void,
-        commitEvictions,
-        nativeMpf: nativeMpfContext,
+      depositVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? depositIngestionBarrierTime
+        : undefined,
+      withdrawalVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? withdrawalIngestionBarrierTime
+        : undefined,
+      txOrderVisibilityBarrierTime: canBuildOnConfirmedBlock
+        ? depositIngestionBarrierTime
+        : undefined,
+      depositOnlyEndTime: canBuildOnConfirmedBlock
+        ? effectiveUserEventOnlyEndTime
+        : undefined,
+      baseLedger: commitBase.ledger,
+      consensusProfile: deploymentIdentity.consensusProfile,
+      forcedValidation: {
+        expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+        minFeeA: nodeConfig.MIN_FEE_A,
+        minFeeB: nodeConfig.MIN_FEE_B,
+        bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+        slotForUnixTime: (unixTimeMs) =>
+          BigInt(
+            unixTimeToSlotForConfig(unixTimeMs, proofValidationSlotConfig),
+          ),
+        l1SlotConfig: proofValidationSlotConfig,
       },
-    );
+      recordCorpusPath: nodeConfig.MPF_RECORD_CORPUS,
+      onMempoolLedgerReverted:
+        notifyParent === undefined
+          ? undefined
+          : (outRefs) => notifyParent(mempoolLedgerRevertedNotice(outRefs)),
+      onCommitBuildAlarm: (alarm, stage) =>
+        notifyParent?.({ type: "CommitBuildAlarmNotice", alarm, stage }) ??
+        Effect.void,
+      commitEvictions,
+      nativeMpf: nativeMpfContext,
+      precomputedTransactionRootValues: additivePlan.transactionRootValues,
+    });
     yield* verifyAdditiveCommitDaFrame({
       processed,
       profile: deploymentIdentity.consensusProfile,
@@ -599,7 +573,6 @@ export const buildOnVerifiedCommitBaseProgram = (
 
     const {
       utxoRoot,
-      rawTxRoot,
       txRoot,
       transitionTraceRoot,
       eventToStepRoot,
@@ -702,7 +675,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         ).getTime(),
         roots: {
           utxos: utxoRoot,
-          rawTransactions: rawTxRoot,
           transactions: txRoot,
           transitionTrace: transitionTraceRoot,
           eventToStep: eventToStepRoot,
@@ -810,8 +782,8 @@ export const buildOnVerifiedCommitBaseProgram = (
           validationTraceCount,
           ledgerDelta,
           selectedBaseUtxosRoot: commitBase.root,
-          transactionsMpf,
           processedMempoolTxs,
+          transactionRootValues: processed.transactionRootValues,
           mempoolTxHashes,
           mempoolTxSourceTable,
           workerInput,

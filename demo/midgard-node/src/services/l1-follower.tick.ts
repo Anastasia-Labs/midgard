@@ -45,6 +45,8 @@ export type FollowerTickParts = Readonly<{
   recompute: Pick<DriverRecompute, "rebaseIfDue">;
   /** The intent journal's re-read of its refusal holds. */
   refreshJournal: () => Effect.Effect<void>;
+  /** Wakes head-triggered fibers once landed-block processing and disposition settle. */
+  publishHeadChange?: () => Effect.Effect<void>;
 }>;
 
 export type FollowerTick = Readonly<{
@@ -73,6 +75,12 @@ export const followerTick = (
         `L1 follower: own-commit disposition held (${dispositionHold.reason}): ${dispositionHold.detail}`,
       );
     yield* parts.refreshJournal();
+    if (
+      parts.publishHeadChange !== undefined &&
+      driverRun.kind === "ran" &&
+      driverRun.change.kind !== "unchanged"
+    )
+      yield* parts.publishHeadChange();
     return {
       driverRun,
       dispositionHold,

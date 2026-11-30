@@ -6,6 +6,9 @@
  * workers, and are admitted with source `peer`; this node's own validation
  * decides their fate.
  */
+import { promisify } from "node:util";
+import { zstdDecompress } from "node:zlib";
+
 import * as SDK from "@al-ft/midgard-sdk/operators";
 import {
   HttpIncomingMessage,
@@ -36,19 +39,23 @@ import { NodeConfig } from "../../services/index.js";
 import { MidgardContracts } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import type { SubmitCheckPool } from "../../services/submit-check-pool.js";
 import { failWith500 } from "../listen-response.js";
-import { admitCheckedTransactions } from "./checked-transaction-admission.js";
+import {
+  type AdmissionCandidate,
+  admitCheckedTransactions,
+} from "./checked-transaction-admission.js";
 import {
   requestMediaType,
   resolveSubmitIngressReservation,
   withSubmitIngressPermit,
 } from "./submission-capacity.js";
 import { SUBMIT_RETRY_AFTER_SECONDS } from "./submit.js";
-import { type CheckedSubmittedTx } from "./transaction-admission.js";
 
 const UNAVAILABLE = {
   status: 503,
   headers: { "retry-after": SUBMIT_RETRY_AFTER_SECONDS.toString() },
 };
+
+const zstdDecompressAsync = promisify(zstdDecompress);
 
 const refuse = (status: number, error: string) =>
   HttpServerResponse.unsafeJson({ error }, { status });
@@ -66,6 +73,7 @@ const withAuthorizedBody = <A, R>(
   maxBytes: number,
   use: (body: {
     readonly bytes: Buffer;
+    readonly wireBytes: Buffer;
     readonly keyHash: string;
   }) => Effect.Effect<A, HttpServerResponse.HttpServerResponse, R>,
 ) =>
@@ -103,12 +111,12 @@ const withAuthorizedBody = <A, R>(
             refuse(413, `Peer body exceeds ${maxBytes.toString()} bytes`),
           ),
         );
-        const bytes = Buffer.from(body);
+        const wireBytes = Buffer.from(body);
         const keyHash = verifyPeerRequest(
           request.headers,
           path,
           contracts.hubOracle.policyId,
-          bytes,
+          wireBytes,
         );
         if (keyHash === null)
           return yield* Effect.fail(
@@ -123,7 +131,26 @@ const withAuthorizedBody = <A, R>(
           return yield* Effect.fail(
             refuse(403, "Signer is not an active operator here"),
           );
-        return yield* use({ bytes, keyHash });
+        const encoding = request.headers["content-encoding"]
+          ?.trim()
+          .toLowerCase();
+        let bytes = wireBytes;
+        if (
+          encoding !== undefined &&
+          encoding !== "" &&
+          encoding !== "identity"
+        ) {
+          if (encoding !== "zstd")
+            return yield* Effect.fail(
+              refuse(415, "Unsupported peer Content-Encoding"),
+            );
+          bytes = yield* Effect.tryPromise({
+            try: () =>
+              zstdDecompressAsync(wireBytes, { maxOutputLength: maxBytes }),
+            catch: () => refuse(400, "Invalid zstd peer body"),
+          });
+        }
+        return yield* use({ bytes, wireBytes, keyHash });
       }),
     });
     if (Option.isNone(result))
@@ -184,7 +211,7 @@ export const postPeerTxsHandler = <R>(
     let refused = 0;
     let verifierUnavailable = false;
     let checkUnavailable = false;
-    const candidates: CheckedSubmittedTx[] = [];
+    const candidates: AdmissionCandidate[] = [];
     for (const [index, outcome] of outcomes.entries()) {
       if (outcome.kind === "unavailable") checkUnavailable = true;
       else if (outcome.kind === "failed") {
@@ -194,8 +221,21 @@ export const postPeerTxsHandler = <R>(
         yield* Effect.logError(
           `peer tx ${index.toString()} of ${txs.length.toString()} from ${keyHash}: check failed: ${outcome.detail}`,
         );
-      } else if (outcome.check.ok) candidates.push(outcome.check.normalized);
-      else {
+      } else if (outcome.check.ok) {
+        const normalized = outcome.check.normalized;
+        candidates.push(
+          outcome.wireCandidate === undefined ||
+            checkPool.phaseARulesKey === undefined
+            ? normalized
+            : {
+                ...normalized,
+                phaseACacheEntry: {
+                  rulesKey: checkPool.phaseARulesKey,
+                  wireCandidate: outcome.wireCandidate,
+                },
+              },
+        );
+      } else {
         refused++;
         if (outcome.check.status === 503) verifierUnavailable = true;
       }
@@ -270,7 +310,7 @@ const answerSigner = (nodeConfig: NodeConfig["Type"]): PeerSigner => {
  * holds the rest (`fibers/l2-tx-peer-forwarder.ts`).
  */
 export const postPeerInventoryHandler = Effect.gen(function* () {
-  const { bytes } = yield* withAuthorizedBody(
+  const { bytes, wireBytes } = yield* withAuthorizedBody(
     PEER_INVENTORY_PATH,
     PEER_INVENTORY_MAX_BODY_BYTES,
     Effect.succeed,
@@ -293,7 +333,7 @@ export const postPeerInventoryHandler = Effect.gen(function* () {
       answerSigner(yield* NodeConfig),
       PEER_INVENTORY_PATH,
       (yield* MidgardContracts).hubOracle.policyId,
-      bytes,
+      wireBytes,
       answer,
     ),
   });

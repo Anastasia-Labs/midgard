@@ -46,11 +46,14 @@ import {
   decodeRecord,
   decodeRow,
   encodeRecord,
+  hydrateDaPayloadRecord,
   type JsonRecordRow,
   lockL1SourceState,
   mergeLockedL1SourceState,
+  parseDaPayloadStatusRow,
   type PostgresCommitteeStoreOptions,
   queryOne,
+  upsertDaPayloadWithClient,
   upsertRecordWithClient,
   upsertSignatureWithClient,
 } from "./postgres.assert-postgres-decision-retry.js";
@@ -497,17 +500,19 @@ export class PostgresCommitteeStore implements CommitteeStore {
   async saveDaPayload(record: DaPayloadRecord): Promise<DaStoredPayloadRecord> {
     const canonicalRecord = parseDaStoredPayloadRecord(record);
     return this.withClient(async (client) => {
-      const existing = await queryOne(
-        client,
-        "SELECT header_hash, record FROM committee_da_payloads WHERE header_hash = $1 FOR UPDATE",
+      const result = await client.query<JsonRecordRow>(
+        "SELECT header_hash, record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1 FOR UPDATE",
         [canonicalRecord.headerHash],
-        parseDaStoredPayloadRecord,
-        assertPayloadRowIdentity,
       );
+      const row = result.rows[0];
+      let existing: DaStoredPayloadRecord | undefined;
+      if (row !== undefined) {
+        existing = hydrateDaPayloadRecord(row.record, row.payload_cbor);
+        assertPayloadRowIdentity(row, existing);
+      }
       const saved = resolveDaPayloadSave(existing, canonicalRecord);
-      await upsertRecordWithClient(
+      await upsertDaPayloadWithClient(
         client,
-        "committee_da_payloads",
         canonicalRecord.headerHash,
         saved,
       );
@@ -518,12 +523,32 @@ export class PostgresCommitteeStore implements CommitteeStore {
   async getDaPayload(
     headerHash: string,
   ): Promise<DaStoredPayloadRecord | undefined> {
-    return this.getParsedRecord(
-      "SELECT header_hash, record FROM committee_da_payloads WHERE header_hash = $1",
+    const result = await this.pool.query<JsonRecordRow>(
+      "SELECT header_hash, record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1",
       [headerHash],
-      parseDaStoredPayloadRecord,
-      assertPayloadRowIdentity,
     );
+    const row = result.rows[0];
+    if (row === undefined) return undefined;
+    const parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
+    assertPayloadRowIdentity(row, parsed);
+    return parsed;
+  }
+
+  async getDaPayloadStatus(headerHash: string): Promise<
+    | {
+        readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
+        readonly payloadSha256: string;
+      }
+    | undefined
+  > {
+    const result = await this.pool.query<{
+      readonly validation_status: string | null;
+      readonly payload_sha256: string | null;
+    }>(
+      "SELECT record->>'validationStatus' AS validation_status, record->>'payloadSha256' AS payload_sha256 FROM committee_da_payloads WHERE header_hash = $1 AND record->>'headerHash' = $1 AND ((payload_cbor IS NOT NULL AND octet_length(payload_cbor) > 0) OR record->>'payloadCborHex' <> '')",
+      [headerHash],
+    );
+    return parseDaPayloadStatusRow(result.rows[0]);
   }
 
   listDaPayloadRetentionPage = (args: {

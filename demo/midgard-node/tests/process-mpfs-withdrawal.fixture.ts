@@ -16,7 +16,6 @@ import { foreignReplayMaterial } from "../src/landed-blocks/replay-foreign.js";
 import type { WithdrawalMembership } from "../src/landed-blocks/store.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
 import type { ProcessMpfsConfig } from "../src/mpf/process-config.js";
-import type { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import { verifyAndImportBlock } from "../src/mpf/verified-block-import.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { rebind } from "./foreign-block-import.fixture.js";
@@ -117,28 +116,18 @@ export const build = (
   onCommitBuildAlarm?: ProcessMpfsConfig["onCommitBuildAlarm"],
 ) =>
   Effect.gen(function* () {
-    const { MidgardMpf } = yield* Effect.promise(
-      () => import("../src/mpf/store.midgard-mpf.js"),
-    );
     yield* resetApplicationTables;
     yield* insertWithdrawals([...orders]);
-    const transactionsMpf = yield* MidgardMpf.createScratch(
-      "duplicate-withdrawal-transactions",
-    );
-    const produced = yield* processMpfs(
-      transactionsMpf as unknown as MidgardMpf,
-      [],
-      {
-        currentBlockStartTime: at(0),
-        fixedBlockEndTime: at(10),
-        baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),
-        nativeMpf: {
-          handle: { baseRoot },
-          ownerBinarySha256: "00".repeat(32),
-        } as never,
-        onCommitBuildAlarm,
-      },
-    );
+    const produced = yield* processMpfs([], {
+      currentBlockStartTime: at(0),
+      fixedBlockEndTime: at(10),
+      baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),
+      nativeMpf: {
+        handle: { baseRoot },
+        ownerBinarySha256: "00".repeat(32),
+      } as never,
+      onCommitBuildAlarm,
+    });
     const sql = yield* SqlClient.SqlClient;
     const rows =
       yield* sql`SELECT event_id, status, validity, settlement_event_info FROM withdrawal_utxos ORDER BY event_id`;

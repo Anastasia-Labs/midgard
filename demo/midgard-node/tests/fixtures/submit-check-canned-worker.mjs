@@ -32,10 +32,15 @@ const answer = ({ batch, bodies }) => {
   parentPort.postMessage({ batch, results }, transfer);
 };
 
+const replyDelayMs = workerData.config.cannedReplyDelayMs ?? 0;
+const onMessage = (message) => {
+  if (replyDelayMs > 0) setTimeout(() => answer(message), replyDelayMs);
+  else answer(message);
+};
 const loadDelayMs = workerData.config.cannedLoadDelayMs ?? 0;
 if (loadDelayMs >= 0)
   setTimeout(() => {
-    parentPort.on("message", answer);
+    parentPort.on("message", onMessage);
     parentPort.postMessage({ ready: true });
   }, loadDelayMs);
 // A worker that never loads stays up until it is stopped.

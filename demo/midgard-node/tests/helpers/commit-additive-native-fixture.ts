@@ -36,7 +36,6 @@ import {
   type EntryWithTimeStamp,
 } from "../../src/database/utils/tx.js";
 import { processMpfs } from "../../src/mpf/process.process-mpfs.js";
-import { MidgardMpf } from "../../src/mpf/store.midgard-mpf.js";
 import type { Lucid } from "../../src/services/index.js";
 import { encodeNativeMpfEventLog } from "../../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { assertExactCommitRescueDaFrame } from "../../src/workers/commit-block-header.assert-rescue-frame.js";
@@ -232,40 +231,33 @@ export const openNativeFrameFixture = async (
         return client.applyEvents(...args);
       },
     };
-    const transactions = await runNativeFrameDatabase(
-      MidgardMpf.createScratch("c2b-native-frame-transactions"),
+    const processed = await runNativeFrameDatabase(
+      processMpfs([entry(tx)], {
+        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
+        currentBlockStartTime: new Date(time - 1_000),
+        fixedBlockEndTime: new Date(time),
+        fixedBlockTime: new Date(time),
+        baseLedger: await ledgerOf(base),
+        nativeMpf: {
+          client: countedClient,
+          handle,
+          ownerBinarySha256: nativeOwnerBinarySha256(),
+        } as never,
+        forcedValidation: {
+          expectedNetworkId: 0n,
+          minFeeA: 0n,
+          minFeeB: 0n,
+          bucketConcurrency: 1,
+          l1SlotConfig: slotConfig,
+          slotForUnixTime: (ms: number) =>
+            BigInt(
+              Math.floor((ms - slotConfig.zeroTime) / slotConfig.slotLength) +
+                slotConfig.zeroSlot,
+            ),
+        },
+      }),
     );
-    try {
-      const processed = await runNativeFrameDatabase(
-        processMpfs(transactions, [entry(tx)], {
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-          currentBlockStartTime: new Date(time - 1_000),
-          fixedBlockEndTime: new Date(time),
-          fixedBlockTime: new Date(time),
-          baseLedger: await ledgerOf(base),
-          nativeMpf: {
-            client: countedClient,
-            handle,
-            ownerBinarySha256: nativeOwnerBinarySha256(),
-          } as never,
-          forcedValidation: {
-            expectedNetworkId: 0n,
-            minFeeA: 0n,
-            minFeeB: 0n,
-            bucketConcurrency: 1,
-            l1SlotConfig: slotConfig,
-            slotForUnixTime: (ms: number) =>
-              BigInt(
-                Math.floor((ms - slotConfig.zeroTime) / slotConfig.slotLength) +
-                  slotConfig.zeroSlot,
-              ),
-          },
-        }),
-      );
-      return { processed, handle, builds };
-    } finally {
-      await runNativeFrameDatabase(transactions.close());
-    }
+    return { processed, handle, builds };
   };
   const exact = (
     processed: Awaited<ReturnType<typeof build>>["processed"],

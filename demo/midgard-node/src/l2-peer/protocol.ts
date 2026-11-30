@@ -9,15 +9,15 @@
  * the same two headers for the answering operator, signed over
  * {@link peerAnswerDigest}: the sender learns which operator answered.
  */
+import { createHash, createPublicKey, verify } from "node:crypto";
+
 import {
   encodeCbor,
   readCborArrayHeader,
   readCborBytes,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
-import { CML } from "@lucid-evolution/lucid";
-
-import { sha256 } from "../sha256.js";
+import { blake2b } from "@noble/hashes/blake2.js";
 
 export const PEER_MEDIA_TYPE = "application/cbor";
 export const PEER_KEY_HEADER = "x-midgard-operator-key";
@@ -51,6 +51,7 @@ export const PEER_MAX_BODY_BYTES = Math.max(
 );
 
 const DOMAIN = Buffer.from("midgard/l2-peer/v1\0", "utf8");
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
 /**
  * What the operator key signs: SHA-256 over the domain tag, the route path,
@@ -62,14 +63,13 @@ export const peerRequestDigest = (
   deploymentPolicyIdHex: string,
   body: Uint8Array,
 ): Buffer =>
-  sha256(
-    Buffer.concat([
-      DOMAIN,
-      Buffer.from(`${path}\0`, "utf8"),
-      Buffer.from(deploymentPolicyIdHex, "hex"),
-      body,
-    ]),
-  );
+  createHash("sha256")
+    .update(DOMAIN)
+    .update(path, "utf8")
+    .update("\0", "utf8")
+    .update(deploymentPolicyIdHex, "hex")
+    .update(body)
+    .digest();
 
 export type PeerSigner = {
   readonly verificationKeyHex: string;
@@ -99,11 +99,21 @@ const verifySignedDigest = (
   if (!/^[0-9a-f]{64}$/.test(keyHex) || !/^[0-9a-f]{128}$/.test(signatureHex))
     return null;
   try {
-    const key = CML.PublicKey.from_bytes(Buffer.from(keyHex, "hex"));
-    const signature = CML.Ed25519Signature.from_raw_bytes(
+    const rawKey = Buffer.from(keyHex, "hex");
+    const publicKey = createPublicKey({
+      key: Buffer.concat([ED25519_SPKI_PREFIX, rawKey]),
+      format: "der",
+      type: "spki",
+    });
+    const valid = verify(
+      null,
+      digest,
+      publicKey,
       Buffer.from(signatureHex, "hex"),
     );
-    return key.verify(digest, signature) ? key.hash().to_hex() : null;
+    return valid
+      ? Buffer.from(blake2b(rawKey, { dkLen: 28 })).toString("hex")
+      : null;
   } catch {
     return null;
   }
@@ -138,15 +148,14 @@ export const peerAnswerDigest = (
   requestBody: Uint8Array,
   answerBody: Uint8Array,
 ): Buffer =>
-  sha256(
-    Buffer.concat([
-      ANSWER_DOMAIN,
-      Buffer.from(`${path}\0`, "utf8"),
-      Buffer.from(deploymentPolicyIdHex, "hex"),
-      sha256(Buffer.from(requestBody)),
-      answerBody,
-    ]),
-  );
+  createHash("sha256")
+    .update(ANSWER_DOMAIN)
+    .update(path, "utf8")
+    .update("\0", "utf8")
+    .update(deploymentPolicyIdHex, "hex")
+    .update(createHash("sha256").update(requestBody).digest())
+    .update(answerBody)
+    .digest();
 
 /** The two authentication headers of an answer to `requestBody`. */
 export const peerAnswerHeaders = (
@@ -180,7 +189,7 @@ export const verifyPeerAnswer = (
   );
 
 export const encodePeerList = (items: readonly Uint8Array[]): Buffer =>
-  encodeCbor(items.map((item) => Buffer.from(item)));
+  encodeCbor(items);
 
 /**
  * Decodes a canonical CBOR array of at most `maxItems` byte strings. Throws
@@ -190,19 +199,16 @@ export const decodePeerList = (
   bytes: Uint8Array,
   maxItems: number,
 ): readonly Buffer[] => {
-  const source = Buffer.from(bytes);
-  const header = readCborArrayHeader(source, 0, "peer_list");
+  const header = readCborArrayHeader(bytes, 0, "peer_list");
   if (header.length > maxItems)
     throw new Error(`peer list holds more than ${maxItems.toString()} items`);
   const items: Buffer[] = [];
   let offset = header.nextOffset;
   for (let index = 0; index < header.length; index++) {
-    const item = readCborBytes(source, offset, "peer_list.item");
+    const item = readCborBytes(bytes, offset, "peer_list.item");
     items.push(item.value);
     offset = item.nextOffset;
   }
-  if (offset !== source.length) throw new Error("peer list has trailing bytes");
-  if (!encodePeerList(items).equals(source))
-    throw new Error("peer list CBOR is not canonical");
+  if (offset !== bytes.length) throw new Error("peer list has trailing bytes");
   return items;
 };

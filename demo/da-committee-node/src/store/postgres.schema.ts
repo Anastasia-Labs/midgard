@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS committee_decision_outbox (
 CREATE TABLE IF NOT EXISTS committee_da_payloads (
   header_hash text PRIMARY KEY,
   record jsonb NOT NULL,
+  payload_cbor bytea,
   created_at timestamptz NOT NULL DEFAULT NOW(),
   updated_at timestamptz NOT NULL DEFAULT NOW()
 );
@@ -181,6 +182,9 @@ CREATE TABLE IF NOT EXISTS committee_store_counts (
  * rows.
  */
 const COMMITTEE_STORE_DERIVED_SQL = `
+ALTER TABLE committee_da_payloads
+  ADD COLUMN IF NOT EXISTS payload_cbor bytea;
+
 CREATE INDEX IF NOT EXISTS committee_state_queue_headers_open
   ON committee_state_queue_headers (header_hash)
   WHERE ${OPEN_HEADER_PREDICATE};

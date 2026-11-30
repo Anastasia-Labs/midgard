@@ -1,9 +1,10 @@
-import { Effect, Runtime, type Scope } from "effect";
+import { Effect, Option, Runtime, type Scope } from "effect";
 
 import { submissionCheckConfig } from "../commands/http/submission-check.js";
 import { submittedTxRules } from "../commands/http/transaction-admission.js";
 import { NodeConfig } from "./config.js";
 import { Lucid } from "./lucid.js";
+import { ContractDeploymentIdentity } from "./midgard-contracts.make-midgard-contract-runtime.js";
 import {
   createSubmitCheckPool,
   DEFAULT_START_TIMEOUT_MS,
@@ -22,7 +23,13 @@ export const acquireSubmitCheckPool: Effect.Effect<
   NodeConfig | Lucid | Scope.Scope
 > = Effect.gen(function* () {
   const config = yield* NodeConfig;
-  const rules = yield* submittedTxRules;
+  const deployment = yield* Effect.serviceOption(ContractDeploymentIdentity);
+  const rules = {
+    ...(yield* submittedTxRules),
+    ...(Option.isSome(deployment)
+      ? { consensusProfile: deployment.value.consensusProfile }
+      : {}),
+  };
   const runFork = Runtime.runFork(yield* Effect.runtime<never>());
   const pool = yield* Effect.acquireRelease(
     Effect.sync(() =>

@@ -31,70 +31,69 @@ export const claimBatchLease = ({
 }): Effect.Effect<readonly ClaimedLeaseEntry[], DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const rows = yield* sql.withTransaction(
-      Effect.gen(function* () {
-        // A lost claim commit after a database crash only leaves the row
-        // queued for safe revalidation. A later synchronous terminal commit
-        // WAL-orders and flushes this lease transition first.
-        yield* sql`SET LOCAL synchronous_commit = off`;
-        // Candidates are identified by tx_id, never by ctid: a duplicate
-        // submission of a still-queued transaction rewrites the row (and so
-        // moves it physically) while leaving it queued and claimable. A ctid
-        // join would then target a tuple version this statement's snapshot
-        // cannot see and silently drop the locked row from the batch.
-        return yield* sql<RawClaimedLeaseEntry>`WITH candidates AS (
-          SELECT ${sql(Columns.TX_ID)}
-          FROM ${sql(tableName)}
-          WHERE ${sql(Columns.STATUS)} = 'queued'
-            AND ${sql(Columns.NEXT_ATTEMPT_AT)} <= NOW()
-          ORDER BY
-            ${sql(Columns.ARRIVAL_SEQ)} ASC,
-            ${sql(Columns.TX_ID)} ASC
-          FOR UPDATE SKIP LOCKED
-          LIMIT ${Math.max(1, limit)}
-        ), claimed AS (
-          UPDATE ${sql(tableName)} admissions
-          SET
-            ${sql(Columns.STATUS)} = 'validating',
-            ${sql(Columns.LEASE_OWNER)} = ${leaseOwner},
-            ${sql(Columns.LEASE_EXPIRES_AT)} = GREATEST(
-              NOW(),
-              admissions.${sql(Columns.FIRST_SEEN_AT)},
-              admissions.${sql(Columns.LAST_SEEN_AT)},
-              admissions.${sql(Columns.UPDATED_AT)}
-            ) + (${Math.max(1, leaseDurationMs)} * INTERVAL '1 millisecond'),
-            ${sql(Columns.VALIDATION_STARTED_AT)} =
-              COALESCE(
-                ${sql(Columns.VALIDATION_STARTED_AT)},
-                GREATEST(
-                  NOW(),
-                  admissions.${sql(Columns.FIRST_SEEN_AT)},
-                  admissions.${sql(Columns.LAST_SEEN_AT)},
-                  admissions.${sql(Columns.UPDATED_AT)}
-                )
-              ),
-            ${sql(Columns.ATTEMPT_COUNT)} = ${sql(Columns.ATTEMPT_COUNT)} + 1,
-            ${sql(Columns.UPDATED_AT)} = GREATEST(
-              NOW(),
-              admissions.${sql(Columns.FIRST_SEEN_AT)},
-              admissions.${sql(Columns.LAST_SEEN_AT)},
-              admissions.${sql(Columns.UPDATED_AT)}
-            )
-          FROM candidates
-          WHERE admissions.${sql(Columns.TX_ID)} = candidates.${sql(Columns.TX_ID)}
-          RETURNING
-            admissions.${sql(Columns.TX_ID)},
-            admissions.${sql(Columns.ARRIVAL_SEQ)},
-            admissions.${sql(Columns.FIRST_SEEN_AT)},
-            admissions.${sql(Columns.VALIDATION_STARTED_AT)}
-        )
-        SELECT *
-        FROM claimed
+    // A lost claim commit after a database crash only leaves the row queued
+    // for safe revalidation. A later synchronous terminal commit WAL-orders
+    // and flushes this lease transition first. `is_local = true` restores
+    // synchronous_commit at statement end without an explicit transaction.
+    // Candidates are identified by tx_id, never by ctid: a duplicate
+    // submission of a still-queued transaction rewrites the row (and so
+    // moves it physically) while leaving it queued and claimable. A ctid
+    // join would then target a tuple version this statement's snapshot
+    // cannot see and silently drop the locked row from the batch.
+    const rows = yield* sql<RawClaimedLeaseEntry>`WITH _cfg AS MATERIALIZED (
+        SELECT set_config('synchronous_commit', 'off', true)
+      ), candidates AS (
+        SELECT ${sql(Columns.TX_ID)}
+        FROM ${sql(tableName)}
+        WHERE ${sql(Columns.STATUS)} = 'queued'
+          AND ${sql(Columns.NEXT_ATTEMPT_AT)} <= NOW()
         ORDER BY
           ${sql(Columns.ARRIVAL_SEQ)} ASC,
-          ${sql(Columns.TX_ID)} ASC`;
-      }),
-    );
+          ${sql(Columns.TX_ID)} ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT ${Math.max(1, limit)}
+      ), claimed AS (
+        UPDATE ${sql(tableName)} admissions
+        SET
+          ${sql(Columns.STATUS)} = 'validating',
+          ${sql(Columns.LEASE_OWNER)} = ${leaseOwner},
+          ${sql(Columns.LEASE_EXPIRES_AT)} = GREATEST(
+            NOW(),
+            admissions.${sql(Columns.FIRST_SEEN_AT)},
+            admissions.${sql(Columns.LAST_SEEN_AT)},
+            admissions.${sql(Columns.UPDATED_AT)}
+          ) + (${Math.max(1, leaseDurationMs)} * INTERVAL '1 millisecond'),
+          ${sql(Columns.VALIDATION_STARTED_AT)} =
+            COALESCE(
+              ${sql(Columns.VALIDATION_STARTED_AT)},
+              GREATEST(
+                NOW(),
+                admissions.${sql(Columns.FIRST_SEEN_AT)},
+                admissions.${sql(Columns.LAST_SEEN_AT)},
+                admissions.${sql(Columns.UPDATED_AT)}
+              )
+            ),
+          ${sql(Columns.ATTEMPT_COUNT)} = ${sql(Columns.ATTEMPT_COUNT)} + 1,
+          ${sql(Columns.UPDATED_AT)} = GREATEST(
+            NOW(),
+            admissions.${sql(Columns.FIRST_SEEN_AT)},
+            admissions.${sql(Columns.LAST_SEEN_AT)},
+            admissions.${sql(Columns.UPDATED_AT)}
+          )
+        FROM candidates
+        WHERE admissions.${sql(Columns.TX_ID)} = candidates.${sql(Columns.TX_ID)}
+        RETURNING
+          admissions.${sql(Columns.TX_ID)},
+          admissions.${sql(Columns.ARRIVAL_SEQ)},
+          admissions.${sql(Columns.FIRST_SEEN_AT)},
+          admissions.${sql(Columns.VALIDATION_STARTED_AT)}
+      )
+      SELECT claimed.*
+      FROM claimed
+      CROSS JOIN _cfg
+      ORDER BY
+        claimed.${sql(Columns.ARRIVAL_SEQ)} ASC,
+        claimed.${sql(Columns.TX_ID)} ASC`;
     return rows.map(normalizeClaimedLeaseEntry);
   }).pipe(
     sqlErrorToDatabaseError(

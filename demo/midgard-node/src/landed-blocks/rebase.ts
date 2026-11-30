@@ -41,7 +41,7 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Effect, Ref } from "effect";
 
 import * as ImportChecksDB from "../database/importChecks.js";
-import { MpfEngineStateDB } from "../database/index.js";
+import { type DaPayloadsDB, MpfEngineStateDB } from "../database/index.js";
 import type { Globals } from "../services/globals.globals.js";
 import {
   type NativeMpfOwnerService,
@@ -187,7 +187,10 @@ export const moveNativeRoot = (
   });
 
 /** Recomputes the working ledger and event statuses on the target. */
-export const rebaseSql = (target: RebaseTarget) =>
+export const rebaseSql = (
+  target: RebaseTarget,
+  prebuiltDaPayloads?: ReadonlyMap<string, DaPayloadsDB.InsertInput>,
+) =>
   Effect.gen(function* () {
     const { dispose, dead, deadCommits } = target.journals;
     // Every processed row, foreign or this node's own: one path applies
@@ -256,6 +259,7 @@ export const rebaseSql = (target: RebaseTarget) =>
     yield* settleChainDeposits(chained, rebuilt.ledger, deposits);
     const landedCommits = yield* applyOwnBlocks(
       chained.filter((row) => !row.applied),
+      prebuiltDaPayloads,
     );
     yield* clearOwnLandedTimes(removed);
     yield* deleteRows(removed.map((row) => row.headerHash));

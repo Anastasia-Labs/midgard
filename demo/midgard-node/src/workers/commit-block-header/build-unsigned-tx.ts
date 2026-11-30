@@ -31,7 +31,10 @@ import {
   resolveAlignedCommitEndTime,
   resolveCommitValidityInterval,
 } from "../utils/commit-end-time.js";
-import { fetchRealStateQueueWitnessContext } from "../utils/scheduler-refresh.fetch-real-state-queue-witness-context.js";
+import {
+  fetchRealStateQueueWitnessContext,
+  invalidateStateQueueWitnessCache,
+} from "../utils/scheduler-refresh.fetch-real-state-queue-witness-context.js";
 import type {
   CommitTimingDueWork,
   RealStateQueueWitnessContext,
@@ -354,7 +357,11 @@ export const buildUnsignedCommitTx = (
           validTo: txValidToMs,
           witness: witnessContext,
           headerNodeLovelace: SDKStateQueue.STATE_QUEUE_NODE_MIN_LOVELACE,
-        });
+        }).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),
+          ),
+        );
 
       const txSize = txBuilder.toCBOR().length / 2;
       yield* Effect.logInfo(
@@ -423,6 +430,9 @@ export const buildUnsignedCommitTx = (
           ),
         )
         .pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => invalidateStateQueueWitnessCache(lucid.api)),
+          ),
           Effect.provideService(IntentJournal, journal),
           Effect.withSpan("handleSignSubmit-commit-block"),
         );

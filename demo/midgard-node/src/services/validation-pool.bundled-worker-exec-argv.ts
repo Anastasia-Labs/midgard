@@ -85,10 +85,6 @@ export type ValidationPoolService = {
   readonly runPhaseAChunk: (
     txs: readonly QueuedTx[],
   ) => Effect.Effect<PhaseAResult, ValidationWorkerError>;
-  /** Runs one Phase B script in verdict mode on a pool worker. */
-  readonly evaluateCekVerdict: (
-    request: MidgardCekVerdictRequest,
-  ) => Effect.Effect<LocalScriptEvalResult, ValidationWorkerError>;
   /**
    * Runs one verdict-mode script for the import checker, in `lane`. Both
    * lanes together hold at most `size - 1` workers, so admission always
@@ -118,10 +114,6 @@ export type ValidationPoolService = {
   /** The workers reserved for the backlog lane: 0 on a single-worker
    * pool, else from 1 to `size - 1`. */
   readonly importCheckBacklogShare?: number;
-  /** HTTP advisory evaluation refuses when no reserved idle worker is available. */
-  readonly tryEvaluateCekVerdict: (
-    request: MidgardCekVerdictRequest,
-  ) => Effect.Effect<LocalScriptEvalResult | undefined, ValidationWorkerError>;
   readonly ready: Effect.Effect<void, ValidationWorkerError>;
   readonly stats: Effect.Effect<{
     readonly busyWorkers: number;

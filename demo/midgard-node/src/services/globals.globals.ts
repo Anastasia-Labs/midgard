@@ -1,3 +1,11 @@
+import { canonicalJson } from "@al-ft/midgard-core/canonical-json";
+import { computeHash32 } from "@al-ft/midgard-core/codec";
+import {
+  MIDGARD_CONSENSUS_PROFILE,
+  MIDGARD_CONSENSUS_PROFILE_DIGEST,
+  type MidgardConsensusProfile,
+} from "@al-ft/midgard-core/consensus-profile";
+import type { WirePhaseACandidateV1 } from "@al-ft/midgard-validation/wire";
 import { TxHash } from "@lucid-evolution/lucid";
 import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
@@ -49,6 +57,56 @@ import type {
   TransientBudgetExhaustedError,
   TransientExhaustion,
 } from "./transient-exhaustion.js";
+
+export type PhaseACacheEntry = {
+  readonly rulesKey: string;
+  readonly wireCandidate: WirePhaseACandidateV1;
+};
+
+export type PhaseACache = Map<string, PhaseACacheEntry>;
+
+export const PHASE_A_CACHE_MAX_ENTRIES = 8_192;
+
+const consensusProfileDigests = new WeakMap<MidgardConsensusProfile, string>();
+
+const consensusProfileDigest = (profile: MidgardConsensusProfile): string => {
+  if (profile === MIDGARD_CONSENSUS_PROFILE) {
+    return MIDGARD_CONSENSUS_PROFILE_DIGEST;
+  }
+  let digest = consensusProfileDigests.get(profile);
+  if (digest === undefined) {
+    digest = computeHash32(
+      Buffer.from(canonicalJson(profile, "V1 consensus profile"), "utf8"),
+    ).toString("hex");
+    consensusProfileDigests.set(profile, digest);
+  }
+  return digest;
+};
+
+export const phaseACacheRulesKey = (rules: {
+  readonly expectedNetworkId: bigint;
+  readonly minFeeA: bigint;
+  readonly minFeeB: bigint;
+  readonly consensusProfile?: MidgardConsensusProfile;
+}): string => {
+  const profile = rules.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
+  return `${rules.expectedNetworkId.toString()}:${rules.minFeeA.toString()}:${rules.minFeeB.toString()}:${consensusProfileDigest(profile)}`;
+};
+
+export const putPhaseACache = (
+  cache: PhaseACache,
+  txIdHex: string,
+  entry: PhaseACacheEntry,
+  maxEntries = PHASE_A_CACHE_MAX_ENTRIES,
+): void => {
+  if (cache.has(txIdHex)) {
+    cache.delete(txIdHex);
+  } else if (cache.size >= maxEntries) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(txIdHex, entry);
+};
 
 /**
  * Process-wide mutable references shared between long-running fibers.
@@ -226,6 +284,9 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     // rebuild.
     const ADMISSION_INPUT_CLAIMS: AdmissionInputClaims =
       makeAdmissionInputClaims();
+    // Bounded one-shot FIFO cache of Phase A candidates built on submit-check
+    // workers and consumed by the tx-queue processor on the first batch.
+    const PHASE_A_CACHE: PhaseACache = new Map();
 
     // Worker liveness signals used by readiness checks.
     const HEARTBEAT_BLOCK_COMMITMENT = yield* Ref.make<number>(now);
@@ -323,6 +384,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       L2_PEER_HELD_TXS,
       ADMISSION_BACKLOG_GAUGE,
       ADMISSION_INPUT_CLAIMS,
+      PHASE_A_CACHE,
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,
       HEARTBEAT_TX_QUEUE_PROCESSOR,

@@ -4,6 +4,8 @@
  * how a Walk's ticks split into segments, one per run of a class, each
  * stepped by that class's staker.
  */
+import { createHash } from "node:crypto";
+
 import {
   initialScriptDecodeRun,
   isScriptDecodeTerminal,
@@ -167,11 +169,30 @@ export const planScriptDecodeWalk = (
   return { run: initial.run, steps, record };
 };
 
+const SCRIPT_DECODE_RECORD_CACHE_MAX = 256;
+const scriptDecodeRecordCache = new Map<string, ScriptDecodeRecord>();
+
+const scriptDecodeCacheKey = (
+  language: number,
+  scriptBytes: Uint8Array,
+): string =>
+  createHash("sha256")
+    .update(`${String(language)}\0`)
+    .update(scriptBytes)
+    .digest("hex");
+
 /** The record a whole walk of `scriptBytes` ends in. */
 export const scriptDecodeRecordOfScript = (
   language: number,
   scriptBytes: Uint8Array,
 ): ScriptDecodeRecord => {
+  const key = scriptDecodeCacheKey(language, scriptBytes);
+  const cached = scriptDecodeRecordCache.get(key);
+  if (cached !== undefined) {
+    scriptDecodeRecordCache.delete(key);
+    scriptDecodeRecordCache.set(key, cached);
+    return cached;
+  }
   const start = startScriptDecodeWalk(language, scriptBytes);
   const done = isScriptDecodeTerminal(start.run.machine.control)
     ? start.run
@@ -187,6 +208,12 @@ export const scriptDecodeRecordOfScript = (
       };
   const record = scriptDecodeRecordOf(done);
   if (record === undefined) throw new Error("script decode: unfinished run");
+  scriptDecodeRecordCache.set(key, record);
+  if (scriptDecodeRecordCache.size > SCRIPT_DECODE_RECORD_CACHE_MAX) {
+    scriptDecodeRecordCache.delete(
+      scriptDecodeRecordCache.keys().next().value!,
+    );
+  }
   return record;
 };
 

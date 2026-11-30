@@ -157,6 +157,9 @@ export class MidgardNodeProvider implements MidgardProvider {
   private readonly transport: MidgardNodeTransport;
   private protocolInfoSource: ProviderDiagnostics["protocolInfoSource"] =
     "unknown";
+  private cachedProtocolInfo?: MidgardProtocolInfo;
+  private cachedProtocolInfoAtMs = 0;
+  private protocolInfoInFlight?: Promise<MidgardProtocolInfo>;
   /** Acknowledged txs by id, oldest first (design D9: a 202 means accepted,
    * not stored, so the node can lose one). */
   private readonly acknowledged = new Map<string, AcknowledgedTx>();
@@ -215,11 +218,26 @@ export class MidgardNodeProvider implements MidgardProvider {
     }
     const protocolInfo = parseProtocolInfo(payload, endpoint);
     this.protocolInfoSource = "node";
+    this.cachedProtocolInfo = protocolInfo;
+    this.cachedProtocolInfoAtMs = Date.now();
     return protocolInfo;
   }
 
+  private async staticProtocolInfo(): Promise<MidgardProtocolInfo> {
+    if (
+      this.cachedProtocolInfo !== undefined &&
+      Date.now() - this.cachedProtocolInfoAtMs < 60_000
+    ) {
+      return this.cachedProtocolInfo;
+    }
+    this.protocolInfoInFlight ??= this.getProtocolInfo().finally(() => {
+      this.protocolInfoInFlight = undefined;
+    });
+    return this.protocolInfoInFlight;
+  }
+
   async getProtocolParameters(): Promise<MidgardProtocolParameters> {
-    return protocolInfoToParameters(await this.getProtocolInfo());
+    return protocolInfoToParameters(await this.staticProtocolInfo());
   }
 
   async getCurrentSlot(): Promise<bigint> {
@@ -303,7 +321,7 @@ export class MidgardNodeProvider implements MidgardProvider {
 
   async submitTx(txCanonicalCborHex: string): Promise<SubmitTxResult> {
     const endpoint = "/submit";
-    const protocolInfo = await this.getProtocolInfo();
+    const protocolInfo = await this.staticProtocolInfo();
     const submittedTx = submittedTxCanonicalCbor(
       txCanonicalCborHex,
       endpoint,
@@ -377,7 +395,7 @@ export class MidgardNodeProvider implements MidgardProvider {
     txCanonicalCborHex: string,
   ): Promise<readonly MidgardRedeemerBudget[]> {
     const endpoint = "/tx/evaluate";
-    const protocolInfo = await this.getProtocolInfo();
+    const protocolInfo = await this.staticProtocolInfo();
     const draft = submittedTxCanonicalCbor(
       txCanonicalCborHex,
       endpoint,

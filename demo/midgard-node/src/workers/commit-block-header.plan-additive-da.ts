@@ -24,7 +24,7 @@ import {
   additiveEventTraceBytes,
   daEntryTupleBytes,
   forcedInclusionValueBytesUpperBound,
-  ordinarySourceBytes,
+  ordinarySourceMaterial,
   withdrawalValueBytesUpperBound,
 } from "./utils/commit-da-material.encoding.js";
 
@@ -109,10 +109,17 @@ export const commitDaSourceContributions = (input: {
         ),
     });
   }
+  const transactionRootValues = new Map<string, Buffer>();
   const ordinaryBytes = input.candidates.map((row) => {
     const id = row[TxColumns.TX_ID];
+    const { bytes, rootValue } = ordinarySourceMaterial(
+      id,
+      row[TxColumns.TX],
+      input.profile,
+    );
+    transactionRootValues.set(id.toString("hex"), rootValue);
     return (
-      ordinarySourceBytes(id, row[TxColumns.TX], input.profile) +
+      bytes +
       additiveEventTraceBytes(
         { L2TransactionEventKey: { tx_id: id.toString("hex") } },
         "L2Transaction",
@@ -120,7 +127,12 @@ export const commitDaSourceContributions = (input: {
       )
     );
   });
-  return { events, ordinaryBytes, fixedBytes: additiveDaFixedBytes() };
+  return {
+    events,
+    ordinaryBytes,
+    fixedBytes: additiveDaFixedBytes(),
+    transactionRootValues,
+  };
 };
 
 export const planAdditiveCommitDa = (input: {
@@ -161,9 +173,15 @@ export const planAdditiveCommitDa = (input: {
           message: `Cannot derive conservative DA source budget: ${String(cause)}`,
         }),
     });
-    return selectAdditiveCommitFrame({
+    const selected = selectAdditiveCommitFrame({
       ...contributions,
       initialWindow: input.window,
       maxInnerBytes: input.maxInnerBytes,
     });
+    return selected.kind === "selected"
+      ? {
+          ...selected,
+          transactionRootValues: contributions.transactionRootValues,
+        }
+      : selected;
   });

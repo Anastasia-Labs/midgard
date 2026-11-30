@@ -10,6 +10,7 @@ import { type PhaseBConfig } from "../types.js";
 import { buildPhaseAValidatedTx } from "../validation-candidate.js";
 import { buildNodes } from "./candidate-graph.js";
 import {
+  resolveReplayConcurrency,
   runScriptExecution,
   scriptExecutionContextCbor,
 } from "./cek-evaluation.js";
@@ -118,9 +119,17 @@ export const evaluateMidgardTxRedeemers = (input: {
       memory: BigInt(input.limits.minSupportedTransactionExecutionMemoryUnits),
       cpu: BigInt(input.limits.minSupportedTransactionExecutionCpuUnits),
     };
-    const redeemers: MidgardRedeemerBudget[] = [];
-    let totalMemory = 0n;
-    let totalCpu = 0n;
+    const maxSteps =
+      input.config.maxScriptExecutionSteps ??
+      MIDGARD_CONSENSUS_LIMITS.maxValidationMachineStepCount;
+    const redeemersList = discovered.contextView.redeemers.map(
+      (entry) => entry.redeemer,
+    );
+    const tasks: {
+      readonly index: number;
+      readonly execution: (typeof discovered.executions)[number];
+      readonly redeemer: (typeof redeemersList)[number];
+    }[] = [];
     for (const [index, execution] of discovered.executions.entries()) {
       if (execution.resolved.version === "NativeCardano") continue;
       if (
@@ -129,34 +138,44 @@ export const evaluateMidgardTxRedeemers = (input: {
       ) {
         return failed("ReceivingScript requires MidgardV1 context");
       }
-      const redeemer = findRedeemerByPointer(
-        discovered.contextView.redeemers.map((entry) => entry.redeemer),
-        execution.pointer,
-      )!;
-      const remaining = {
-        memory: cap.memory - totalMemory,
-        cpu: cap.cpu - totalCpu,
-      };
-      const { result } = yield* runScriptExecution(
-        {
-          scriptBytes: execution.resolved.source.scriptBytes,
-          scriptLanguage: execution.resolved.version as
-            | "PlutusV3"
-            | "MidgardV1",
-          contextCbor: scriptExecutionContextCbor(
-            discovered.contextView,
-            execution,
-            redeemer,
-          ),
-          executionBudget: remaining,
-          executionIndex: BigInt(index),
-          maxSteps:
-            input.config.maxScriptExecutionSteps ??
-            MIDGARD_CONSENSUS_LIMITS.maxValidationMachineStepCount,
-        },
-        input.config,
-      );
+      const redeemer = findRedeemerByPointer(redeemersList, execution.pointer)!;
+      tasks.push({ index, execution, redeemer });
+    }
+    const concurrency =
+      input.config.evaluateCekVerdict !== undefined
+        ? resolveReplayConcurrency()
+        : 1;
+    const evaluated = yield* Effect.forEach(
+      tasks,
+      (task) =>
+        runScriptExecution(
+          {
+            scriptBytes: task.execution.resolved.source.scriptBytes,
+            scriptLanguage: task.execution.resolved.version as
+              | "PlutusV3"
+              | "MidgardV1",
+            contextCbor: scriptExecutionContextCbor(
+              discovered.contextView,
+              task.execution,
+              task.redeemer,
+            ),
+            executionBudget: cap,
+            executionIndex: BigInt(task.index),
+            maxSteps,
+          },
+          input.config,
+        ).pipe(Effect.map(({ result }) => ({ task, result }))),
+      { concurrency },
+    );
+    const redeemers: MidgardRedeemerBudget[] = [];
+    let totalMemory = 0n;
+    let totalCpu = 0n;
+    for (const { task, result } of evaluated) {
+      const { execution, redeemer } = task;
       const pointer = `${execution.purpose.kind} redeemer ${redeemer.tag}:${redeemer.index}`;
+      if (result.kind === "indeterminate") {
+        return yield* Effect.fail(new Error(result.detail));
+      }
       if (result.kind !== "accepted") {
         return failed(`${pointer}: ${result.detail}`);
       }

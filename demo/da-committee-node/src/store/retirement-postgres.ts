@@ -12,6 +12,7 @@ import { emptyStoreData } from "../store.parse-decision-outbox-record.js";
 import {
   decodeRecord,
   encodeRecord,
+  hydrateDaPayloadRecord,
 } from "./postgres.assert-postgres-decision-retry.js";
 import {
   postgresPromiseStoreResourceUsage,
@@ -103,7 +104,13 @@ export const readPostgresRetirementData = async (
       throw new Error("Retirement store family exceeds the bounded row domain");
     const rows: Record<string, unknown> = {};
     for (const row of result.rows) {
-      const record = decodeRecord<Record<string, unknown>>(row.record);
+      const record =
+        family === "daPayloads"
+          ? (hydrateDaPayloadRecord(
+              row.record,
+              row.payload_cbor as Buffer | Uint8Array | null | undefined,
+            ) as unknown as Record<string, unknown>)
+          : decodeRecord<Record<string, unknown>>(row.record);
       if (
         record === null ||
         typeof record !== "object" ||

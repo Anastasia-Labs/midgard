@@ -51,41 +51,38 @@ export const markAccepted = ({
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
     yield* withFollowerWrite(
-      sql.withTransaction(
-        Effect.gen(function* () {
-          const mempoolStartedAt = Date.now();
-          const { produced, spent } =
-            MempoolDB.compactLedgerEffects(processedTxs);
-          const compactArrays =
-            produced.length > 0 && spent.length > 0
-              ? {
-                  producedTxIds: postgresByteaArray(
-                    produced.map(
-                      (entry) => entry[MempoolLedgerDB.Columns.TX_ID],
-                    ),
+      Effect.gen(function* () {
+        const mempoolStartedAt = Date.now();
+        const { produced, spent } =
+          MempoolDB.compactLedgerEffects(processedTxs);
+        const compactArrays =
+          produced.length > 0 && spent.length > 0
+            ? {
+                producedTxIds: postgresByteaArray(
+                  produced.map((entry) => entry[MempoolLedgerDB.Columns.TX_ID]),
+                ),
+                producedOutrefs: postgresByteaArray(
+                  produced.map(
+                    (entry) => entry[MempoolLedgerDB.Columns.OUTREF],
                   ),
-                  producedOutrefs: postgresByteaArray(
-                    produced.map(
-                      (entry) => entry[MempoolLedgerDB.Columns.OUTREF],
-                    ),
+                ),
+                producedOutputs: postgresByteaArray(
+                  produced.map(
+                    (entry) => entry[MempoolLedgerDB.Columns.OUTPUT],
                   ),
-                  producedOutputs: postgresByteaArray(
-                    produced.map(
-                      (entry) => entry[MempoolLedgerDB.Columns.OUTPUT],
-                    ),
-                  ),
-                  producedAddresses: produced.map(
-                    (entry) => entry[MempoolLedgerDB.Columns.ADDRESS],
-                  ),
-                  producedTimestamps: postgresLedgerTimestampArray(produced),
-                  spentOutrefs: postgresByteaArray(spent),
-                }
-              : null;
-          let fallbackMempoolCount = 0;
-          if (compactArrays === null) {
-            const insertedMemberships = yield* sql<
-              Pick<RawEntry, Columns.TX_ID>
-            >`INSERT INTO ${sql(MempoolDB.tableName)} (tx_id, tx)
+                ),
+                producedAddresses: produced.map(
+                  (entry) => entry[MempoolLedgerDB.Columns.ADDRESS],
+                ),
+                producedTimestamps: postgresLedgerTimestampArray(produced),
+                spentOutrefs: postgresByteaArray(spent),
+              }
+            : null;
+        let fallbackMempoolCount = 0;
+        if (compactArrays === null) {
+          const insertedMemberships = yield* sql<
+            Pick<RawEntry, Columns.TX_ID>
+          >`INSERT INTO ${sql(MempoolDB.tableName)} (tx_id, tx)
             SELECT
               admission.${sql(Columns.TX_ID)},
               payload.${sql(Columns.TX_CANONICAL_CBOR)}
@@ -98,26 +95,26 @@ export const markAccepted = ({
                 ANY(${pg.array(acceptedTxIdArray)}::bytea[])
             ON CONFLICT (tx_id) DO NOTHING
             RETURNING ${sql(Columns.TX_ID)}`;
-            fallbackMempoolCount = insertedMemberships.length;
-            if (fallbackMempoolCount !== processedTxs.length) {
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: MempoolDB.tableName,
-                  message:
-                    "Failed to persist accepted mempool memberships exactly once with durable admission payloads",
-                  cause: `expected=${processedTxs.length},inserted=${fallbackMempoolCount}`,
-                }),
-              );
-            }
-            yield* MempoolDB.applyLedgerEffectsCore(processedTxs);
+          fallbackMempoolCount = insertedMemberships.length;
+          if (fallbackMempoolCount !== processedTxs.length) {
+            return yield* Effect.fail(
+              new DatabaseError({
+                table: MempoolDB.tableName,
+                message:
+                  "Failed to persist accepted mempool memberships exactly once with durable admission payloads",
+                cause: `expected=${processedTxs.length},inserted=${fallbackMempoolCount}`,
+              }),
+            );
           }
-          yield* txAdmissionAcceptedMempoolDurationTimer(
-            Effect.succeed(Duration.millis(Date.now() - mempoolStartedAt)),
-          );
-          const terminalStartedAt = Date.now();
-          const counts =
-            compactArrays !== null
-              ? yield* sql<AcceptedPersistenceCounts>`
+          yield* MempoolDB.applyLedgerEffectsCore(processedTxs);
+        }
+        yield* txAdmissionAcceptedMempoolDurationTimer(
+          Effect.succeed(Duration.millis(Date.now() - mempoolStartedAt)),
+        );
+        const terminalStartedAt = Date.now();
+        const counts =
+          compactArrays !== null
+            ? yield* sql<AcceptedPersistenceCounts>`
                 WITH accepted_admissions AS (
                   UPDATE ${sql(tableName)} AS admission
                   SET
@@ -230,7 +227,7 @@ export const markAccepted = ({
                   (SELECT COUNT(*)::bigint FROM deposit_update)
                     AS updated_deposit_count
               `
-              : yield* sql<AcceptedPersistenceCounts>`
+            : yield* sql<AcceptedPersistenceCounts>`
                 WITH accepted_admissions AS (
                   UPDATE ${sql(tableName)} AS admission
                   SET
@@ -280,41 +277,38 @@ export const markAccepted = ({
                   0::bigint AS consumed_deposit_count,
                   0::bigint AS updated_deposit_count
               `;
-          const result = counts[0];
-          const expected = {
-            accepted_count: processedTxs.length,
-            deleted_payload_count: processedTxs.length,
-            ...(compactArrays === null ? {} : { spent_count: spent.length }),
-          } as const;
-          const mismatch = Object.entries(expected).find(
-            ([key, value]) =>
-              Number(result?.[key as keyof AcceptedPersistenceCounts] ?? -1) !==
-              value,
+        const result = counts[0];
+        const expected = {
+          accepted_count: processedTxs.length,
+          deleted_payload_count: processedTxs.length,
+          ...(compactArrays === null ? {} : { spent_count: spent.length }),
+        } as const;
+        const mismatch = Object.entries(expected).find(
+          ([key, value]) =>
+            Number(result?.[key as keyof AcceptedPersistenceCounts] ?? -1) !==
+            value,
+        );
+        const consumedDepositCount = Number(
+          result?.consumed_deposit_count ?? -1,
+        );
+        const updatedDepositCount = Number(result?.updated_deposit_count ?? -1);
+        if (
+          mismatch !== undefined ||
+          consumedDepositCount !== updatedDepositCount
+        ) {
+          return yield* Effect.fail(
+            new DatabaseError({
+              table: tableName,
+              message:
+                "Failed to mark accepted admissions exactly once under the active validation lease",
+              cause: `expected=${JSON.stringify(expected)},actual=${JSON.stringify(result)},claimed=${rows.length}`,
+            }),
           );
-          const consumedDepositCount = Number(
-            result?.consumed_deposit_count ?? -1,
-          );
-          const updatedDepositCount = Number(
-            result?.updated_deposit_count ?? -1,
-          );
-          if (
-            mismatch !== undefined ||
-            consumedDepositCount !== updatedDepositCount
-          ) {
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: tableName,
-                message:
-                  "Failed to mark accepted admissions exactly once under the active validation lease",
-                cause: `expected=${JSON.stringify(expected)},actual=${JSON.stringify(result)},claimed=${rows.length}`,
-              }),
-            );
-          }
-          yield* txAdmissionAcceptedTerminalDurationTimer(
-            Effect.succeed(Duration.millis(Date.now() - terminalStartedAt)),
-          );
-        }),
-      ),
+        }
+        yield* txAdmissionAcceptedTerminalDurationTimer(
+          Effect.succeed(Duration.millis(Date.now() - terminalStartedAt)),
+        );
+      }),
     );
     yield* MempoolDB.enqueueAcceptedWriteBehind(processedTxs);
     yield* txAdmissionAcceptedTotalDurationTimer(

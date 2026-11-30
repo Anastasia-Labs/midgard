@@ -166,7 +166,13 @@ export const createDaLibp2pProducerTransport = async (
     },
     transports: [tcp()],
     connectionEncrypters: [noise()],
-    streamMuxers: [yamux()],
+    streamMuxers: [
+      yamux({
+        maxInboundStreams: manifest.maxStreamsPerPeer,
+        maxOutboundStreams: manifest.maxStreamsPerPeer,
+        maxMessageSize: manifest.maxChunkBytes,
+      }),
+    ],
     peerDiscovery:
       manifest.bootstrapMultiaddrs.length === 0
         ? []

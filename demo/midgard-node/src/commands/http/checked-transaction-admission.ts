@@ -20,7 +20,11 @@ import {
   type AdmissionWriteRequest,
 } from "../../services/admission-writer.validate-options.js";
 import { admissionBacklogLimitsFor } from "../../services/config.admission-backlog.js";
-import { Globals } from "../../services/globals.globals.js";
+import {
+  Globals,
+  type PhaseACacheEntry,
+  putPhaseACache,
+} from "../../services/globals.globals.js";
 import { NodeConfig } from "../../services/index.js";
 import { MempoolLedgerCache } from "../../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
 
@@ -37,6 +41,7 @@ export type AdmissionCandidate = {
   /** The outref items (hex) the tx spends and produces: its input claims. */
   readonly spentOutRefs: readonly string[];
   readonly producedOutRefs: readonly string[];
+  readonly phaseACacheEntry?: PhaseACacheEntry;
 };
 
 /** Why admission refused a checked tx; nothing is held for it. */
@@ -48,6 +53,8 @@ type BatchEntry =
   | { readonly _tag: "Answered"; readonly result: AdmissionResult }
   | {
       readonly _tag: "Reserved";
+      readonly txIdHex: string;
+      readonly phaseACacheEntry?: PhaseACacheEntry;
       readonly request: AdmissionWriteRequest;
       /** Gives back the backlog slot and any input claims this call took. */
       readonly release: () => void;
@@ -173,6 +180,10 @@ export const makeCheckedTransactionsAdmitter = <R>(
         };
         entries.push({
           _tag: "Reserved",
+          txIdHex: normalized.txIdHex,
+          ...(normalized.phaseACacheEntry === undefined
+            ? {}
+            : { phaseACacheEntry: normalized.phaseACacheEntry }),
           release,
           request: {
             txId: normalized.txId,
@@ -217,8 +228,17 @@ export const makeCheckedTransactionsAdmitter = <R>(
         if (entry._tag === "Answered") return entry.result;
         const result: AdmissionResult = written[next++]!;
         // The writer owns the reservation only after answering `new`.
-        if (!(Either.isRight(result) && result.right.kind === "new"))
+        if (Either.isRight(result) && result.right.kind === "new") {
+          if (entry.phaseACacheEntry !== undefined) {
+            putPhaseACache(
+              globals.PHASE_A_CACHE,
+              entry.txIdHex,
+              entry.phaseACacheEntry,
+            );
+          }
+        } else {
           entry.release();
+        }
         return result;
       });
     };

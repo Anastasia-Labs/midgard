@@ -41,14 +41,13 @@ const usage = (records: unknown, bytes: unknown): PromiseStoreResourceUsage => {
 /** One SQL snapshot counts all retained rows without decoding actor subsets. */
 export const PROMISE_STORE_RESOURCE_SQL = `
 SELECT COUNT(*)::text AS records,
-       COALESCE(SUM(octet_length(serialized)),0)::text AS bytes
+       COALESCE(SUM(byte_len),0)::text AS bytes
 FROM (
   ${[
     "committee_retirement_metadata",
     "committee_state_queue_headers",
     "committee_l1_source_state",
     "committee_decision_outbox",
-    "committee_da_payloads",
     "committee_promise_capacity_evidence",
     "committee_da_signatures",
     "committee_da_conflict_evidence",
@@ -58,9 +57,12 @@ FROM (
     "committee_peer_health",
     "committee_peer_nonces",
   ]
-    .map((table) => `SELECT record::text AS serialized FROM ${table}`)
+    .map(
+      (table) => `SELECT octet_length(record::text) AS byte_len FROM ${table}`,
+    )
     .join(" UNION ALL ")}
-  UNION ALL SELECT row_to_json(d)::text AS serialized FROM committee_deployment d
+  UNION ALL SELECT octet_length(record::text) + COALESCE(octet_length(payload_cbor), 0) AS byte_len FROM committee_da_payloads
+  UNION ALL SELECT octet_length(row_to_json(d)::text) AS byte_len FROM committee_deployment d
 ) retained`;
 export const postgresPromiseStoreResourceUsage = (
   row: Readonly<{ records: string; bytes: string }> | undefined,

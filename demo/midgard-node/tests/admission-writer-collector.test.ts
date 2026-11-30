@@ -146,4 +146,55 @@ describe("group-commit admission writer collector", () => {
       expect(yield* Ref.get(batches)).toEqual([4]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "flushes a lone idle request immediately by default and engages linger after a multi-row batch",
+    () =>
+      Effect.gen(function* () {
+        const batches = yield* Ref.make<readonly (readonly string[])[]>([]);
+        const writer = yield* makeAdmissionWriterWithOptions(
+          (requests) =>
+            Ref.update(batches, (current) => [
+              ...current,
+              requests.map((entry) => entry.txCanonicalCbor.toString()),
+            ]).pipe(Effect.as(conflicts(requests))),
+          {
+            shardCount: 1,
+            batchMaxRows: ADMISSION_WRITE_BATCH_MAX_ROWS,
+            queueCapacity: 128,
+            queueBytes: 1_048_576,
+          },
+        );
+        const waitSettled = Effect.gen(function* () {
+          for (
+            let step = 0;
+            step < 1_000 && (yield* writer.stats).pending > 0;
+            step++
+          ) {
+            yield* Effect.yieldNow();
+          }
+        });
+        yield* writer.admit(request("idle-0"));
+        yield* waitSettled;
+        expect(yield* Ref.get(batches)).toEqual([["idle-0"]]);
+
+        writer.admitBatch([request("burst-0"), request("burst-1")]);
+        yield* waitSettled;
+        expect(yield* Ref.get(batches)).toEqual([
+          ["idle-0"],
+          ["burst-0", "burst-1"],
+        ]);
+
+        yield* writer.admit(request("after-burst"));
+        for (let step = 0; step < 1_000; step++) yield* Effect.yieldNow();
+        expect(yield* Ref.get(batches)).toHaveLength(2);
+        yield* TestClock.adjust("10 millis");
+        yield* waitSettled;
+        expect(yield* Ref.get(batches)).toEqual([
+          ["idle-0"],
+          ["burst-0", "burst-1"],
+          ["after-burst"],
+        ]);
+      }).pipe(Effect.scoped),
+  );
 });

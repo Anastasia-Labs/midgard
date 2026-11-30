@@ -244,18 +244,24 @@ describe("submit check pool", () => {
     expect(batchSizes(outcomes)).toEqual(Array.from({ length: 10 }, () => 10n));
   });
 
-  it("splits a large burst into chunks of at least 32 bodies across the workers", async () => {
+  it("splits a burst into chunks of at least 8 bodies across the workers", async () => {
     const pool = startPool({ size: 4, entry: cannedWorker });
     await waitForReadyWorkers(pool, 4);
+    const sixteen = await Promise.all(
+      Array.from({ length: 16 }, (_, index) =>
+        check(pool, Buffer.from([index])),
+      ),
+    );
+    expect(new Set(batchSizes(sixteen))).toEqual(new Set([8n]));
     const outcomes = await Promise.all(
       Array.from({ length: 100 }, (_, index) =>
         check(pool, Buffer.from([index])),
       ),
     );
     const sizes = batchSizes(outcomes);
-    // Three chunks (34, 33 and 33 bodies), on three workers.
-    expect(new Set(sizes)).toEqual(new Set([33n, 34n]));
-    expect(sizes.filter((size) => size === 34n)).toHaveLength(34);
+    // Four equal chunks of 25 bodies across the four workers.
+    expect(new Set(sizes)).toEqual(new Set([25n]));
+    expect(sizes).toHaveLength(100);
     for (const [index, outcome] of outcomes.entries())
       if (outcome.kind === "checked" && outcome.check.ok)
         expect(outcome.check.normalized.txCanonicalCbor).toEqual(
@@ -263,8 +269,12 @@ describe("submit check pool", () => {
         );
   });
 
-  it("groups bodies posted on successive event-loop turns into shared messages", async () => {
-    const pool = startPool({ size: 2, entry: cannedWorker });
+  it("groups bodies posted on successive event-loop turns into shared messages while workers are busy", async () => {
+    const pool = startPool({
+      size: 2,
+      entry: cannedWorker,
+      config: { ...config, cannedReplyDelayMs: 5 } as SubmissionCheckConfig,
+    });
     await waitForReadyWorkers(pool, 2);
     // One body per turn, as requests arriving a few hundred µs apart are.
     const outcomes: Promise<SubmitCheckOutcome>[] = [];

@@ -11,8 +11,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  EMPTY_LEDGER_ROOT,
+  type StoredNode,
+} from "@al-ft/midgard-fault-proofs/ledger-store";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { NativeMpfWorkerPortClient } from "../src/services/mpf-native-owner/client.js";
 import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
@@ -143,5 +146,160 @@ describe.skipIf(!binaryPresent)("worker reads through the owner port", () => {
     } finally {
       port.close();
     }
+  });
+});
+
+describe("workerLedger readNodes microtask batching", () => {
+  const leaf = (key: Buffer): StoredNode => ({
+    __kind: "Leaf",
+    prefix: "",
+    key: key.toString("hex"),
+    value: "00".repeat(32),
+  });
+  const branch = (children: readonly (string | null)[]): StoredNode => ({
+    __kind: "Branch",
+    prefix: "",
+    children: Array.from({ length: 16 }, (_, index) => children[index] ?? null),
+    size: children.filter((child) => child !== null).length,
+  });
+
+  it("coalesces concurrent sibling misses into one readNodes batch and caches hits", async () => {
+    const childA = "aa".repeat(32);
+    const childB = "bb".repeat(32);
+    const rootHash = "11".repeat(32);
+    const calls: string[][] = [];
+    const table = new Map<string, StoredNode>([
+      [
+        rootHash,
+        branch(
+          Array.from({ length: 16 }, (_, i) => (i % 2 === 0 ? childA : childB)),
+        ),
+      ],
+      [childA, leaf(keys[0]!)],
+      [childB, leaf(keys[1]!)],
+    ]);
+    const ledger = workerLedger(
+      {
+        readNodes: vi.fn(async (hashes) => {
+          calls.push([...hashes]);
+          return hashes.map((hash: string) => table.get(hash));
+        }),
+      },
+      rootHash,
+      outputs,
+    );
+    await ledger.read([keys[0]!, keys[1]!, keys[2]!]);
+    expect(calls[0]).toEqual([rootHash]);
+    expect(calls[1]).toHaveLength(2);
+    expect(new Set(calls[1])).toEqual(new Set([childA, childB]));
+    expect(calls).toHaveLength(2);
+    await ledger.read([keys[0]!, keys[1]!]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("propagates missing hashes alongside sibling hits without failing the sibling", async () => {
+    const rootHash = "22".repeat(32);
+    const presentHash = "cc".repeat(32);
+    const missingHash = "dd".repeat(32);
+    const source = (
+      workerLedger(
+        {
+          readNodes: async (hashes) =>
+            hashes.map((hash) =>
+              hash === presentHash ? leaf(keys[0]!) : undefined,
+            ),
+        },
+        rootHash,
+        outputs,
+      ) as unknown as {
+        source: { node: (h: string) => Promise<StoredNode | undefined> };
+      }
+    ).source;
+    const [hit, miss] = await Promise.all([
+      source.node(presentHash),
+      source.node(missingHash),
+    ]);
+    expect(hit).toEqual(leaf(keys[0]!));
+    expect(miss).toBeUndefined();
+  });
+
+  it("propagates sync throws, async rejections, and length mismatches and evicts failed cache entries", async () => {
+    let mode: "sync" | "async" | "mismatch" | "ok" = "sync";
+    const hashA = "a1".repeat(32);
+    const hashB = "b2".repeat(32);
+    const source = (
+      workerLedger(
+        {
+          readNodes: (hashes) => {
+            if (mode === "sync") throw new Error("sync boom");
+            if (mode === "async")
+              return Promise.reject(new Error("async boom"));
+            if (mode === "mismatch") return Promise.resolve([]);
+            return Promise.resolve(hashes.map(() => leaf(keys[0]!)));
+          },
+        },
+        "00".repeat(32),
+        outputs,
+      ) as unknown as {
+        source: { node: (h: string) => Promise<StoredNode | undefined> };
+      }
+    ).source;
+
+    await expect(
+      Promise.all([source.node(hashA), source.node(hashB)]),
+    ).rejects.toThrow("sync boom");
+
+    mode = "async";
+    await expect(
+      Promise.all([source.node(hashA), source.node(hashB)]),
+    ).rejects.toThrow("async boom");
+
+    mode = "mismatch";
+    await expect(
+      Promise.all([source.node(hashA), source.node(hashB)]),
+    ).rejects.toThrow(/returned 0 node\(s\) for 2 hash\(es\)/);
+
+    mode = "ok";
+    const [a, b] = await Promise.all([source.node(hashA), source.node(hashB)]);
+    expect(a).toEqual(leaf(keys[0]!));
+    expect(b).toEqual(leaf(keys[0]!));
+  });
+
+  it("keeps concurrent batches isolated when a second batch starts while the first is in flight", async () => {
+    const deferred: {
+      hashes: readonly string[];
+      resolve: (nodes: (StoredNode | undefined)[]) => void;
+    }[] = [];
+    const source = (
+      workerLedger(
+        {
+          readNodes: (hashes) =>
+            new Promise((resolve) => {
+              deferred.push({ hashes: [...hashes], resolve });
+            }),
+        },
+        "00".repeat(32),
+        outputs,
+      ) as unknown as {
+        source: { node: (h: string) => Promise<StoredNode | undefined> };
+      }
+    ).source;
+
+    const first = Promise.all([
+      source.node("10".repeat(32)),
+      source.node("20".repeat(32)),
+    ]);
+    await Promise.resolve();
+    const second = source.node("30".repeat(32));
+    await Promise.resolve();
+
+    expect(deferred.map((entry) => entry.hashes)).toEqual([
+      ["10".repeat(32), "20".repeat(32)],
+      ["30".repeat(32)],
+    ]);
+    deferred[1]!.resolve([leaf(keys[2]!)]);
+    deferred[0]!.resolve([leaf(keys[0]!), leaf(keys[1]!)]);
+    expect(await second).toEqual(leaf(keys[2]!));
+    expect(await first).toEqual([leaf(keys[0]!), leaf(keys[1]!)]);
   });
 });

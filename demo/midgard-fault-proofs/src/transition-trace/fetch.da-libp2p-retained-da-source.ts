@@ -163,26 +163,21 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
           );
           continue;
         }
-        if (response.status === "rejected") {
+        if (response.status === "rejected")
           throw new PeerRejectedDaRequestError(
             response.reasonCode ?? "peer rejected proof bundle request",
           );
-        }
-        if (response.status === "found_chunked") {
+        if (response.status === "found_chunked")
           throw new InvalidRetainedDaResponseError(
             "chunked proof bundles require a proof-bundle chunk retrieval protocol",
           );
-        }
-        if (response.proofBundleHash === null) {
+        if (
+          response.proofBundleHash === null ||
+          response.proofBundleBytes === null
+        )
           throw new InvalidRetainedDaResponseError(
-            "proof bundle response is missing proof_bundle_hash",
+            "proof bundle response is missing proof_bundle_hash or proof_bundle_bytes",
           );
-        }
-        if (response.proofBundleBytes === null) {
-          throw new InvalidRetainedDaResponseError(
-            "inline proof bundle response is missing proof_bundle_bytes",
-          );
-        }
         const proofBundleBytes = Buffer.from(response.proofBundleBytes);
         assertHash(
           proofBundleBytes,
@@ -247,19 +242,17 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
           );
           continue;
         }
-        if (response.status === "rejected") {
+        if (response.status === "rejected")
           throw new PeerRejectedDaRequestError(
             "peer rejected trace step request",
           );
-        }
         if (
           response.transitionStepBytes === null ||
           response.membershipProofBytes === null
-        ) {
+        )
           throw new InvalidRetainedDaResponseError(
             "trace step response is missing step or membership proof bytes",
           );
-        }
         return {
           ok: true,
           provenance: admitRetainedDaProvenance(this.sourceId, peer.peerId),
@@ -383,7 +376,7 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
             "inline payload response is missing payload bytes",
           );
         }
-        const payloadEnvelopeCbor = Buffer.from(response.payloadBytes);
+        const payloadEnvelopeCbor = response.payloadBytes;
         assertHash(
           payloadEnvelopeCbor,
           response.payloadHash,
@@ -395,26 +388,25 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
         };
       }
       case "found_chunked": {
-        if (response.payloadHash === null || response.chunkManifest === null) {
+        if (response.payloadHash === null || response.chunkManifest === null)
           throw new InvalidRetainedDaResponseError(
             "chunked payload response is missing chunk manifest",
           );
-        }
-        const payloadEnvelopeCbor = await this.fetchPayloadChunks(
-          peer,
-          headerHash,
-          response.payloadHash,
-          response.chunkManifest,
-        );
+        const [payloadEnvelopeCbor, metadata] = await Promise.all([
+          this.fetchPayloadChunks(
+            peer,
+            headerHash,
+            response.payloadHash,
+            response.chunkManifest,
+          ),
+          this.fetchMetadata(peer, headerHash),
+        ]);
         assertHash(
           payloadEnvelopeCbor,
           response.payloadHash,
           "payload hash mismatch",
         );
-        return {
-          payloadEnvelopeCbor,
-          metadata: await this.fetchMetadata(peer, headerHash),
-        };
+        return { payloadEnvelopeCbor, metadata };
       }
       case "not_found":
         return undefined;
@@ -435,55 +427,62 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
     payloadHash: Buffer,
     manifest: DaPayloadChunkManifest,
   ): Promise<Buffer> {
-    if (manifest.chunkSize > this.maxChunkBytes) {
+    if (manifest.chunkSize > this.maxChunkBytes)
       throw new InvalidRetainedDaResponseError(
         "payload chunk manifest exceeds retained DA chunk size limit",
       );
-    }
-
-    const chunks: Buffer[] = [];
-    for (let index = 0; index < manifest.chunkHashes.length; index += 1) {
-      const response = decodeDaPayloadChunkResponseCbor(
-        await this.request(
-          peer,
-          DaRequestResponseProtocol.payloadChunk,
-          encodeDaPayloadChunkRequestCbor({
-            deploymentFingerprint: this.deploymentFingerprint,
-            headerHash,
-            payloadHash,
-            chunkIndex: index,
-          }),
-        ),
-      );
-      if (response.status !== "found" || response.chunkBytes === null) {
-        throw new InvalidRetainedDaResponseError(
-          `payload chunk ${index.toString()} was not found`,
+    const count = manifest.chunkHashes.length;
+    const chunks = new Array<Buffer>(count);
+    const maxStreams = Math.max(1, DA_TRANSPORT_LIMITS.maxStreamsPerPeer - 1);
+    const workers = Math.min(4, maxStreams, count);
+    let nextIndex = 0;
+    let aborted = false;
+    const worker = async (): Promise<void> => {
+      while (!aborted && nextIndex < count) {
+        const index = nextIndex++;
+        const response = decodeDaPayloadChunkResponseCbor(
+          await this.request(
+            peer,
+            DaRequestResponseProtocol.payloadChunk,
+            encodeDaPayloadChunkRequestCbor({
+              deploymentFingerprint: this.deploymentFingerprint,
+              headerHash,
+              payloadHash,
+              chunkIndex: index,
+            }),
+          ),
         );
+        if (response.status !== "found" || response.chunkBytes === null)
+          throw new InvalidRetainedDaResponseError(
+            `payload chunk ${index.toString()} was not found`,
+          );
+        const chunk = response.chunkBytes;
+        if (chunk.length > this.maxChunkBytes)
+          throw new InvalidRetainedDaResponseError(
+            "payload chunk exceeds retained DA chunk size limit",
+          );
+        const expected = manifest.chunkHashes[index]!;
+        assertHash(chunk, expected, "payload chunk hash mismatch");
+        if (response.chunkHash !== null && !response.chunkHash.equals(expected))
+          throw new InvalidRetainedDaResponseError(
+            "payload chunk response hash does not match manifest",
+          );
+        chunks[index] = chunk;
       }
-      const chunk = Buffer.from(response.chunkBytes);
-      if (chunk.length > this.maxChunkBytes) {
-        throw new InvalidRetainedDaResponseError(
-          "payload chunk exceeds retained DA chunk size limit",
-        );
-      }
-      const expectedChunkHash = manifest.chunkHashes[index]!;
-      assertHash(chunk, expectedChunkHash, "payload chunk hash mismatch");
-      if (
-        response.chunkHash !== null &&
-        !Buffer.from(response.chunkHash).equals(expectedChunkHash)
-      ) {
-        throw new InvalidRetainedDaResponseError(
-          "payload chunk response hash does not match manifest",
-        );
-      }
-      chunks.push(chunk);
-    }
+    };
+    await Promise.all(
+      Array.from({ length: workers }, () =>
+        worker().catch((error: unknown) => {
+          aborted = true;
+          throw error;
+        }),
+      ),
+    );
     const payloadEnvelopeCbor = Buffer.concat(chunks);
-    if (payloadEnvelopeCbor.length !== manifest.totalBytes) {
+    if (payloadEnvelopeCbor.length !== manifest.totalBytes)
       throw new InvalidRetainedDaResponseError(
         "chunked payload total size does not match manifest",
       );
-    }
     return payloadEnvelopeCbor;
   }
 
@@ -523,23 +522,20 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
     });
   }
 
-  private attempt({
-    peer,
-    protocol,
-    status,
-    detail,
-  }: {
-    readonly peer: RetainedDaLibp2pPeer;
-    readonly protocol: DaRequestResponseProtocol;
-    readonly status: RetainedDaFetchAttemptStatus;
-    readonly detail: string;
-  }): RetainedDaFetchAttempt {
+  private attempt(
+    args: Readonly<{
+      peer: RetainedDaLibp2pPeer;
+      protocol: DaRequestResponseProtocol;
+      status: RetainedDaFetchAttemptStatus;
+      detail: string;
+    }>,
+  ): RetainedDaFetchAttempt {
     return {
       sourceId: this.sourceId,
-      sourcePeerId: peer.peerId,
-      protocol,
-      status,
-      detail,
+      sourcePeerId: args.peer.peerId,
+      protocol: args.protocol,
+      status: args.status,
+      detail: args.detail,
     };
   }
 
@@ -548,11 +544,12 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
     protocol: DaRequestResponseProtocol,
     error: unknown,
   ): RetainedDaFetchAttempt {
+    const detail = error instanceof Error ? error.message : String(error);
     return this.attempt({
       peer,
       protocol,
       status: statusFromError(error),
-      detail: error instanceof Error ? error.message : String(error),
+      detail,
     });
   }
 }

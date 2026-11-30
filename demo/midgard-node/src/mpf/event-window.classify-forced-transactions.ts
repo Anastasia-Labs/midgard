@@ -21,6 +21,7 @@ import {
   type ValidationMachineLedgerMutationStep,
 } from "@al-ft/midgard-validation";
 import { projectMidgardMalformedNativeWitnessEnvelopeV1 } from "@al-ft/midgard-validation/ledger-tx/codec";
+import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import type { RejectCode } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 
@@ -176,6 +177,7 @@ export const classifyForcedTransactions = ({
             bucketConcurrency: validation.bucketConcurrency,
             l1SlotConfig: validation.l1SlotConfig,
             enforceScriptBudget: true,
+            evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
             maxScriptExecutionSteps:
               consensusProfile.limits.maxValidationMachineStepCount,
           },

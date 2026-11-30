@@ -127,7 +127,7 @@ const evaluated = (
   try {
     return { ok: result.ok, cpu: result.cpu, memory: result.mem };
   } finally {
-    result.free();
+    result.free?.();
   }
 };
 

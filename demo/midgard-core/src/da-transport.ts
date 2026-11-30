@@ -1,4 +1,8 @@
 export {
+  BoundedChunkTransferCache,
+  type CachedChunkTransfer,
+} from "./da-transport.chunk-transfer-cache.js";
+export {
   DA_DEPLOYMENT_FINGERPRINT_LENGTH,
   DA_GOSSIP_SIGNATURE_LENGTH,
   DA_HEADER_HASH_LENGTH,

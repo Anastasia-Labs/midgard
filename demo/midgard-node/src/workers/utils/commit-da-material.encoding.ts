@@ -157,10 +157,14 @@ export const withdrawalValueBytesUpperBound = (raw: Buffer): Buffer => {
   );
 };
 
-export const ordinarySourceBytes = (
+export const ordinarySourceMaterial = (
   id: Buffer,
   cbor: Buffer,
   profile: MidgardConsensusProfile,
-): bigint =>
-  daEntryTupleBytes(id, encodeTransactionRootValue(cbor, profile)) +
-  daEntryTupleBytes(id, cbor);
+): { readonly bytes: bigint; readonly rootValue: Buffer } => {
+  const rootValue = encodeTransactionRootValue(cbor, profile);
+  return {
+    bytes: daEntryTupleBytes(id, rootValue) + daEntryTupleBytes(id, cbor),
+    rootValue,
+  };
+};

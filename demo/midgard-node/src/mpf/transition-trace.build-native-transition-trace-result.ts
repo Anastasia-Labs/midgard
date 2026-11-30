@@ -189,7 +189,6 @@ export const buildNativeTransitionTraceResult = ({
 
 export type NativeRootProbeResult = {
   readonly utxoRoot: string;
-  readonly rawTxRoot: string;
   readonly txRoot: string;
   readonly transitionTraceRoot: string;
   readonly eventToStepRoot: string;
@@ -204,7 +203,6 @@ export type NativeRootProbeResult = {
   readonly phaseMs: {
     readonly transactionSourceRoot: number;
     readonly transitionTraceBuild: number;
-    readonly transactionMpfApply: number;
     readonly auxiliaryRoots: number;
   };
   readonly transitionTraceBuild: TransitionTraceBuildResult;

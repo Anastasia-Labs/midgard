@@ -267,6 +267,15 @@ export const runNode = (
           ),
         ),
       );
+    const retrieveRetainedDaPayloadSha256 = (headerHash: Buffer) =>
+      Effect.runPromise(
+        DaPayloadsDB.retrievePayloadSha256ByHeaderHash(headerHash).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.map((sha256) =>
+            Option.isSome(sha256) ? sha256.value : undefined,
+          ),
+        ),
+      );
     // `ledger-snapshot` pages from the native MPF owner's ledger store; none
     // until the follower's first recompute has started the owner.
     const ledgerSnapshotEntries: DaLedgerSnapshotLookup = async (
@@ -303,6 +312,8 @@ export const runNode = (
               startupFibers: {
                 retainedPayloadServer: retainedPayloadServerThread({
                   retrieveByHeaderHash: retrieveRetainedDaPayload,
+                  retrievePayloadSha256ByHeaderHash:
+                    retrieveRetainedDaPayloadSha256,
                   ledgerEntries: ledgerSnapshotEntries,
                 }),
               },

@@ -78,7 +78,6 @@ import { writeFollowerTip } from "../helpers/follower-view.js";
 import { openFollowerWriteGateAt } from "../helpers/follower-write-gate.js";
 import { attachTestL1Access } from "../helpers/l1-tip.js";
 import { admitTx, claimTxBatch } from "../helpers/tx-admissions.js";
-import { testingInlineCekVerdicts } from "../helpers/validation-pool-cek.js";
 import {
   databaseFixtureBytes,
   databaseOutputReferenceId,
@@ -1194,7 +1193,6 @@ export const registerAdmissionsTests = () => {
               (keys) => MempoolLedgerDB.spendableAt(keys).pipe(withSql),
             );
             const validationPool: ValidationPoolService = {
-              ...testingInlineCekVerdicts,
               consensusProfile: MIDGARD_CONSENSUS_PROFILE,
               poolSize: 1,
               ready: Effect.void,

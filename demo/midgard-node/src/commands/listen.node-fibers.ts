@@ -88,11 +88,12 @@ const heldOnHeadChange = <A, E, R>(
   name: HeldFiber,
   maxIdleMs: number,
   makeFiber: (schedule: Schedule.Schedule<number>) => Effect.Effect<A, E, R>,
+  minSpacing?: Duration.DurationInput,
 ) =>
   Effect.flatMap(Globals, (globals) =>
     Effect.flatMap(awaitHaltCleared(globals, FIBER_HALT_SOURCES[name]), () =>
       Effect.flatMap(
-        onL1HeadChange(globals, Duration.millis(maxIdleMs)),
+        onL1HeadChange(globals, Duration.millis(maxIdleMs), minSpacing),
         (schedule) =>
           makeFiber(
             pausedWhileHalted(schedule, globals, FIBER_HALT_SOURCES[name]),
@@ -133,13 +134,15 @@ export const nodeFibers = ({
   ),
   settlement: heldRestart("settlement", settlementFiber),
   writeBehind: writeBehindFiber,
-  daPublicationReconciler: daPublicationReconcilerFiber(
-    mkSchedule(nodeConfig.MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS),
+  daPublicationReconciler: onHeadChange(
+    nodeConfig.MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS,
+    daPublicationReconcilerFiber,
   ),
-  blockCommitment: heldSchedule(
+  blockCommitment: heldOnHeadChange(
     "blockCommitment",
     nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
     blockCommitmentFiber,
+    Duration.millis(Math.min(200, nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT)),
   ),
   operatorWatchdog: heldSchedule(
     "operatorWatchdog",

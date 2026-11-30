@@ -31,6 +31,7 @@ export const signVerifiedCommitteePayload = async (
     },
     headerHash: record.headerHash,
     payloadCborHex: verified.storedPayloadCbor.toString("hex"),
+    payloadSha256: verified.payloadSha256,
   });
   const missing: AvailabilityResponseAdmissionDecision = {
     status: "incomplete_evidence",

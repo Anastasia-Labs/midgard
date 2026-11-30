@@ -331,6 +331,7 @@ const followL1 = <R>(
       nodeBehind: () => status.nodeBehind !== null,
       recompute,
       refreshJournal: () => journal.refresh(),
+      publishHeadChange: () => publishL1HeadChange(globals),
     });
     // A database transient that outlives its bound exits the node, as
     // does a local fault on landed blocks processing makes no progress past.

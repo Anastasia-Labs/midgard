@@ -229,6 +229,7 @@ export class StoreBackedDaAttestationProtocol {
       authority: this.deps.availabilityCommitmentAuthority,
       headerHash,
       payloadCborHex: payload.payloadCborHex,
+      payloadSha256: payload.payloadSha256,
     });
     return (await this.deps.store.listDaSignatures(headerHash)).filter(
       (record) =>
@@ -295,6 +296,7 @@ const expectedCommitmentValidation = (
     authority,
     headerHash,
     payloadCborHex: payload.payloadCborHex,
+    payloadSha256: payload.payloadSha256,
   });
   return {
     expectedAvailabilityCommitmentCbor: expected.commitmentCbor,

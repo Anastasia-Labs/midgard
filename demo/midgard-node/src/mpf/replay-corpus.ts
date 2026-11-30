@@ -26,7 +26,6 @@ export type MpfReplayCorpusBlock = {
   readonly finalUtxoEntries: readonly CorpusHexEntry[];
   readonly expected: {
     readonly utxoRoot: string;
-    readonly rawTxRoot: string;
     readonly txRoot: string;
     readonly transitionTraceRoot: string;
     readonly eventToStepRoot: string;

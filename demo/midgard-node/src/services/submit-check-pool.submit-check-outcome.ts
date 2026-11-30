@@ -1,4 +1,6 @@
 /** What a submit check worker's answer for one body means to the pool. */
+import type { WirePhaseACandidateV1 } from "@al-ft/midgard-validation/wire";
+
 import type { SubmissionCheck } from "../commands/http/submission-check.js";
 import type { CheckedSubmittedTx } from "../commands/http/transaction-admission.js";
 import {
@@ -9,7 +11,11 @@ import {
 
 /** What became of one posted body. */
 export type SubmitCheckOutcome =
-  | { readonly kind: "checked"; readonly check: SubmissionCheck }
+  | {
+      readonly kind: "checked";
+      readonly check: SubmissionCheck;
+      readonly wireCandidate?: WirePhaseACandidateV1;
+    }
   /** Its worker stopped, or the pool closed, before a verdict. */
   | { readonly kind: "unavailable"; readonly detail: string }
   /** The check threw on it. */
@@ -40,10 +46,23 @@ export const outcomeOf = (
   result: SubmitCheckWireResult,
 ): SubmitCheckOutcome => {
   if (result.ok === "failed") return { kind: "failed", detail: result.detail };
-  if (result.ok)
+  if (result.ok) {
+    const normalized = checkedTx(result);
     return {
       kind: "checked",
-      check: { ok: true, normalized: checkedTx(result) },
+      check: { ok: true, normalized },
+      ...(result.wireCandidate === undefined
+        ? {}
+        : {
+            wireCandidate: {
+              ...result.wireCandidate,
+              submission: {
+                ...result.wireCandidate.submission,
+                txCbor: normalized.txCanonicalCbor,
+              },
+            },
+          }),
     };
+  }
   return { kind: "checked", check: result };
 };

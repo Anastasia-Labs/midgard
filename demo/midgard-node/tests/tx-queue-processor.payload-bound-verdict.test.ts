@@ -2,56 +2,24 @@
  * Node admission of a Plutus spend whose script takes a builtin step past
  * the proof evaluator's 9,215-byte payload bounds (equalsByteString,
  * appendByteString, decodeUtf8, serialiseData). Admission decides its batch
- * in verdict mode on the validation pool's workers, which run the PV11
- * evaluator: Cardano accepts each script, so admission accepts it, and
- * rejects one that then fails on its own. Neither fails the batch for a
- * retry.
+ * in verdict mode via the native async PV11 evaluator: Cardano accepts each
+ * script, so admission accepts it, and rejects one that then fails on its own.
+ * Neither fails the batch for a retry.
  */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { type ProgramSpend } from "../../midgard-validation/tests/phase-b.indeterminate.fixture.js";
 import { payloadBoundRows } from "../../midgard-validation/tests/phase-b.payload-bound.fixture.js";
 import { decideAdmissionBatch } from "../src/fibers/tx-queue-processor.classify-plutus-evaluation-failure.js";
-import { pooledCekVerdictEvaluator } from "../src/fibers/tx-queue-processor.pooled-cek-verdict.js";
-import type { ValidationPoolService } from "../src/services/validation-pool.bundled-worker-exec-argv.js";
-import { FixedValidationWorkerPool } from "../src/services/validation-pool.fixed-validation-worker-pool.js";
-import {
-  init,
-  workerEntry,
-} from "./validation-worker-pool.build-adversarial-corpus.js";
 
 const ROWS = payloadBoundRows(0x61);
 
-let pool: FixedValidationWorkerPool;
-/** Verdicts the pool's workers computed. */
-let workerVerdicts = 0;
-
-/** The admission pool service, every verdict job on a worker. */
-const poolService = () =>
-  ({
-    poolSize: 1,
-    evaluateCekVerdict: (request) =>
-      Effect.promise(() =>
-        pool.submit({
-          kind: "cek_verdict",
-          jobId: pool.allocateJobId(),
-          request,
-        }),
-      ).pipe(
-        Effect.map((response) => {
-          if (response.kind !== "cek_verdict")
-            throw new Error(`expected a CEK verdict, got ${response.kind}`);
-          workerVerdicts += 1;
-          return response.result;
-        }),
-      ),
-  }) as Pick<
-    ValidationPoolService,
-    "poolSize" | "evaluateCekVerdict"
-  > as ValidationPoolService;
+/** Verdicts computed by the native async evaluator. */
+let asyncVerdicts = 0;
 
 /** One admission batch of `spends`, as the tx-queue processor decides it. */
 const admit = (spends: readonly ProgramSpend[]) =>
@@ -71,7 +39,14 @@ const admit = (spends: readonly ProgramSpend[]) =>
           nowCardanoSlotNo: 100n,
           bucketConcurrency: 1,
           enforceScriptBudget: true,
-          evaluateCekVerdict: pooledCekVerdictEvaluator(poolService()),
+          evaluateCekVerdict: (request) =>
+            evaluateMidgardCekVerdictAsync(request).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  asyncVerdicts += 1;
+                }),
+              ),
+            ),
         },
       }),
     ),
@@ -81,18 +56,10 @@ const txIdHex = (spend: ProgramSpend) =>
   Buffer.from(spend.candidate.ledgerTx.txId).toString("hex");
 
 describe("admission of a builtin step past the proof evaluator's payload bounds", () => {
-  beforeAll(async () => {
-    pool = new FixedValidationWorkerPool(1, 8, 60_000, workerEntry, init);
-    await pool.start();
-  });
-  afterAll(async () => {
-    await pool.close();
-  });
-
   it.each(ROWS)(
     "$label: admission accepts the script and rejects it failing on its own",
     async ({ over, overFailing }) => {
-      const before = workerVerdicts;
+      const before = asyncVerdicts;
       const decided = await admit([over, overFailing]);
       expect(
         decided._tag,
@@ -111,9 +78,7 @@ describe("admission of a builtin step past the proof evaluator's payload bounds"
           rejected.code,
         ]),
       ).toEqual([[txIdHex(overFailing), RejectCodes.PlutusScriptInvalid]]);
-      // Both verdicts came from the pool's workers, not the in-process
-      // fallback.
-      expect(workerVerdicts - before).toBe(2);
+      expect(asyncVerdicts - before).toBe(2);
     },
     120_000,
   );

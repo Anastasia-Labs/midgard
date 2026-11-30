@@ -190,7 +190,9 @@ const makeCandidate = ({
 
 describe("validation parallelization", () => {
   it("distinguishes auto pool sizing from the explicit inline rollback", () => {
-    expect(resolveValidationWorkerPoolSize(undefined, 8)).toBe(6);
+    expect(resolveValidationWorkerPoolSize(undefined, 32)).toBe(4);
+    expect(resolveValidationWorkerPoolSize(undefined, 8)).toBe(4);
+    expect(resolveValidationWorkerPoolSize(undefined, 4)).toBe(2);
     expect(resolveValidationWorkerPoolSize(undefined, 1)).toBe(1);
     expect(resolveValidationWorkerPoolSize(0, 8)).toBe(0);
     expect(resolveValidationWorkerPoolSize(3, 8)).toBe(3);

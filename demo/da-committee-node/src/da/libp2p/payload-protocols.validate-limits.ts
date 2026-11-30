@@ -11,16 +11,29 @@ import type { DaPayloadRecord, PayloadRootSet } from "../../domain.js";
 import { type CommitteeStore } from "../../store.js";
 import { hexToBytes } from "../../utils/hex.js";
 
+export type DaPayloadStatusSummary = {
+  readonly validationStatus: DaPayloadRecord["validationStatus"];
+  readonly payloadSha256: string;
+};
+
 export type DaLibp2pPayloadProtocolStore = Pick<
   CommitteeStore,
   "getDaPayload" | "saveDaPayload"
->;
+> & {
+  readonly getDaPayloadStatus?: (
+    headerHash: string,
+  ) => Promise<DaPayloadStatusSummary | undefined>;
+};
 
 /** Read-only authority required by the public retained-DA listener. */
 export type DaLibp2pPublicRetainedDaPayloadStore = Pick<
   CommitteeStore,
   "getDaPayload"
->;
+> & {
+  readonly getDaPayloadStatus?: (
+    headerHash: string,
+  ) => Promise<DaPayloadStatusSummary | undefined>;
+};
 
 export type DaLibp2pPayloadProtocolLimits = {
   readonly maxPayloadBytes: number;
@@ -110,6 +123,27 @@ export const validateChunkManifest = (
     return { ok: false, reasonCode: "chunk_count_mismatch" };
   }
   return { ok: true };
+};
+
+export const validateSubmitManifest = (
+  request: {
+    readonly payloadBytes: Uint8Array | null;
+    readonly chunkManifest: DaPayloadChunkManifest | null;
+    readonly payloadHash: Buffer;
+  },
+  limits: DaLibp2pPayloadProtocolLimits,
+):
+  | { readonly ok: true; readonly reasonCode: "chunked_submit_deferred" }
+  | { readonly ok: false; readonly reasonCode: string } => {
+  if (request.payloadBytes !== null)
+    return { ok: false, reasonCode: "chunked_submit_must_not_inline_bytes" };
+  if (request.chunkManifest === null)
+    return { ok: false, reasonCode: "missing_chunk_manifest" };
+  const manifestCheck = validateChunkManifest(request.chunkManifest, limits);
+  if (!manifestCheck.ok) return manifestCheck;
+  if (!request.chunkManifest.payloadHash.equals(request.payloadHash))
+    return { ok: false, reasonCode: "chunk_manifest_payload_hash_mismatch" };
+  return { ok: true, reasonCode: "chunked_submit_deferred" };
 };
 
 export const encodeSubmitAccepted = (

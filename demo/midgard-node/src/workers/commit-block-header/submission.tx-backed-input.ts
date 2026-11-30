@@ -10,7 +10,6 @@ import type {
 } from "../../database/index.js";
 import type {
   LedgerDelta,
-  MidgardMpf,
   NativeMpfReplayBuild,
   RetainedEventToStepMember,
   RetainedTransitionTraceMember,
@@ -47,8 +46,8 @@ export type SubmitTxBackedCommitInput = CommitSubmissionHooks & {
   readonly ledgerDelta: LedgerDelta;
   readonly selectedBaseUtxosRoot: string;
   readonly nativeMpfReplay: NativeMpfReplayBuild;
-  readonly transactionsMpf: MidgardMpf;
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
+  readonly transactionRootValues?: ReadonlyMap<string, Buffer>;
   readonly mempoolTxHashes: Buffer[];
   readonly mempoolTxSourceTable: string;
   readonly workerInput: WorkerInput;

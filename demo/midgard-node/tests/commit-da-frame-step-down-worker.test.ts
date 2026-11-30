@@ -222,7 +222,6 @@ const runWorker = async (
   const commitClocks: (number | undefined)[] = [];
   vi.mocked(processMpfs).mockReset();
   vi.mocked(processMpfs).mockImplementation(((
-    _transactionsMpf: unknown,
     txs: readonly EntryWithTimeStamp[],
     config: {
       readonly nativeMpf?: NativeMpfBuildContext;
@@ -253,7 +252,6 @@ const runWorker = async (
           config.fixedBlockEndTime ??
           txs[txs.length - 1]?.[TxTable.Columns.TIMESTAMPTZ],
         utxoRoot: "33".repeat(32),
-        rawTxRoot: "44".repeat(32),
         txRoot: "44".repeat(32),
         transitionTraceRoot: "55".repeat(32),
         eventToStepRoot: "66".repeat(32),

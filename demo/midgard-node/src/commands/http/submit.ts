@@ -13,6 +13,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { WirePhaseACandidateV1 } from "@al-ft/midgard-validation/wire";
 import { Effect, Either, Option, Runtime } from "effect";
 
 import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
@@ -319,10 +320,24 @@ export const makeSubmitRequestHandler = <R>({
       }
       releases.push(ticket.release);
 
-      const admit = (normalized: CheckedSubmittedTx) => {
+      const admit = (
+        normalized: CheckedSubmittedTx,
+        wireCandidate?: WirePhaseACandidateV1,
+      ) => {
         let result: AdmissionResult;
         try {
-          result = admitChecked([normalized], normalized.source)[0]!;
+          const candidate =
+            wireCandidate === undefined ||
+            checkPool.phaseARulesKey === undefined
+              ? normalized
+              : {
+                  ...normalized,
+                  phaseACacheEntry: {
+                    rulesKey: checkPool.phaseARulesKey,
+                    wireCandidate,
+                  },
+                };
+          result = admitChecked([candidate], normalized.source)[0]!;
         } catch (error) {
           fail(() => `admission failed: ${String(error)}`);
           return;
@@ -380,7 +395,7 @@ export const makeSubmitRequestHandler = <R>({
               );
               return;
             }
-            admit(check.normalized);
+            admit(check.normalized, outcome.wireCandidate);
           }
         }
       };

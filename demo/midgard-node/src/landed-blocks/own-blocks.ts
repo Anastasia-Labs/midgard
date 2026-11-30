@@ -54,10 +54,40 @@ const blockEntries = (record: PendingBlockFinalizationsDB.Record) =>
   );
 
 /**
+ * Prebuilds DA payload inserts for unapplied own rows outside the
+ * stop-the-world gate; upsert still runs inside the SQL transaction.
+ */
+export const prebuildOwnDaPayloads = (rows: readonly LandedBlockRow[]) =>
+  Effect.gen(function* () {
+    const prebuilt = new Map<string, DaPayloadsDB.InsertInput>();
+    for (const row of rows) {
+      if (row.kind !== "own" || row.state !== "processed" || row.applied)
+        continue;
+      const built = yield* Effect.either(
+        Effect.gen(function* () {
+          const found = yield* Journals.retrieveByHeaderHash(
+            Buffer.from(row.headerHash, "hex"),
+            true,
+          );
+          return Option.isNone(found)
+            ? undefined
+            : yield* buildDaPayloadInsert({ record: found.value });
+        }),
+      );
+      if (built._tag === "Right" && built.right !== undefined)
+        prebuilt.set(row.headerHash, built.right);
+    }
+    return prebuilt as ReadonlyMap<string, DaPayloadsDB.InsertInput>;
+  });
+
+/**
  * Writes the local effects of each own row of `rows` (see above). Returns
  * the hashes of the signed commits that landed them (hex).
  */
-export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
+export const applyOwnBlocks = (
+  rows: readonly LandedBlockRow[],
+  prebuiltDaPayloads?: ReadonlyMap<string, DaPayloadsDB.InsertInput>,
+) =>
   Effect.forEach(
     rows.filter((row) => row.kind === "own"),
     (row) =>
@@ -86,7 +116,8 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
           entries.map((entry) => entry[TxColumns.TX_ID]),
         );
         yield* DaPayloadsDB.upsertAvailable(
-          yield* buildDaPayloadInsert({ record }),
+          prebuiltDaPayloads?.get(row.headerHash) ??
+            (yield* buildDaPayloadInsert({ record })),
         );
         const cleared = yield* TxRejectionsDB.deleteWithTracedRejections(
           entries.map((entry) => entry[TxColumns.TX_ID]),

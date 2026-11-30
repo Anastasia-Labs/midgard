@@ -168,7 +168,7 @@ export const makeEvaluateProgramDraft = (
     outputs: [makeOutput(FUNDED_OUTPUT_LOVELACE * BigInt(spent.length))],
     validityIntervalStart: EVALUATE_DRAFT_SLOT,
     requiredSignerItems: opts.requiredSignerItems,
-    omitVkeyWitness: opts.omitVkeyWitness,
+    omitVkeyWitness: opts.omitVkeyWitness === true ? true : undefined,
     scriptWitnesses: [script],
     redeemerTxWitsPreimageCbor: makeRedeemersCbor(
       spent.map((_, index) => ({

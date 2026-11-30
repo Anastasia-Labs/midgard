@@ -243,8 +243,11 @@ const deserializeLedgerEntry = (entry: WireLedgerEntry): LedgerEntry => ({
   [LedgerColumns.ADDRESS]: entry.address,
 });
 
+const EMPTY_BYTES = new Uint8Array(0);
+
 export const serializePhaseACandidate = (
   candidate: PhaseAValidatedTx,
+  options?: { readonly omitTxCbor?: boolean },
 ): WirePhaseACandidateV1 => {
   const tx = candidate.ledgerTx;
   return {
@@ -294,7 +297,10 @@ export const serializePhaseACandidate = (
     },
     submission: {
       sourceKind: candidate.submission.sourceKind,
-      txCbor: bytesView(candidate.submission.txCbor),
+      txCbor:
+        options?.omitTxCbor === true
+          ? EMPTY_BYTES
+          : bytesView(candidate.submission.txCbor),
       arrivalSeq: candidate.submission.arrivalSeq,
       createdAt: candidate.submission.createdAt,
     },

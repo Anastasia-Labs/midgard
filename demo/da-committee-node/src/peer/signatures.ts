@@ -86,31 +86,80 @@ export const classifyDaLocalSigningCommitment = (args: {
   };
 };
 
+const SIGNATURE_CACHE_MAX_ENTRIES = 128;
+
+type DerivedAvailabilityCommitment = Readonly<{
+  commitment: SDK.DaAvailabilityCommitment;
+  commitmentCbor: string;
+  commitmentDigest: string;
+}>;
+
+const commitmentCache = new Map<string, DerivedAvailabilityCommitment>();
+const payloadCommitmentMatchCache = new Map<string, boolean>();
+
+const lruGet = <T>(cache: Map<string, T>, key: string): T | undefined => {
+  const value = cache.get(key);
+  if (value !== undefined) {
+    cache.delete(key);
+    cache.set(key, value);
+  }
+  return value;
+};
+
+const lruSet = <T>(cache: Map<string, T>, key: string, value: T): void => {
+  if (cache.has(key)) {
+    cache.delete(key);
+  } else if (cache.size >= SIGNATURE_CACHE_MAX_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+};
+
 export const deriveExpectedDaAvailabilityCommitment = (args: {
   readonly authority: DaAvailabilityCommitmentAuthority;
   readonly headerHash: string;
   readonly payloadCborHex: string;
-}): Readonly<{
-  commitment: SDK.DaAvailabilityCommitment;
-  commitmentCbor: string;
-  commitmentDigest: string;
-}> => {
+  readonly payloadSha256?: string;
+}): DerivedAvailabilityCommitment => {
+  const sha =
+    args.payloadSha256 !== undefined && args.payloadSha256.length > 0
+      ? args.payloadSha256
+      : undefined;
+  const cacheKey =
+    sha === undefined
+      ? undefined
+      : `${args.authority.deploymentIdentity}:${args.authority.responseGeometry.chunkByteLength.toString()}:${args.authority.responseGeometry.trancheByteLength.toString()}:${args.authority.responseGeometry.maxTrancheCount.toString()}:${args.headerHash}:${sha}`;
+  if (cacheKey !== undefined) {
+    const cached = lruGet(commitmentCache, cacheKey);
+    if (cached !== undefined) return cached;
+  }
+  const payloadBytes = Buffer.from(args.payloadCborHex, "hex");
   const commitment = SDK.buildDaAvailabilityCommitment({
     deploymentIdentity: args.authority.deploymentIdentity,
     headerHash: args.headerHash,
-    payload: Buffer.from(args.payloadCborHex, "hex"),
+    payload: payloadBytes,
     responseGeometry: SDK.availabilityResponseGeometry(
       args.authority.responseGeometry,
     ),
   });
   const commitmentCbor = SDK.encodeDaAvailabilityCommitment(commitment);
-  return {
+  const derived: DerivedAvailabilityCommitment = {
     commitment,
     commitmentCbor,
     commitmentDigest: computeDaSha256Hash(
       Buffer.from(commitmentCbor, "hex"),
     ).toString("hex"),
   };
+  if (cacheKey !== undefined && sha !== undefined) {
+    lruSet(commitmentCache, cacheKey, derived);
+    lruSet(
+      payloadCommitmentMatchCache,
+      `${args.headerHash}:${sha}:${commitmentCbor}`,
+      true,
+    );
+  }
+  return derived;
 };
 
 export const buildDaSignatureConflictEvidence = (args: {
@@ -248,14 +297,27 @@ export const validateDaSignatureRecord = ({
     ) {
       return "signature availability commitment does not match authenticated release parameters";
     }
-  } else if (
-    verifiedPayload !== undefined &&
-    !SDK.verifyDaAvailabilityPayloadCommitment({
-      commitment: availabilityCommitment,
-      payload: Buffer.from(verifiedPayload.payloadCborHex, "hex"),
-    })
-  ) {
-    return "signature availability commitment does not match local verified payload";
+  } else if (verifiedPayload !== undefined) {
+    const matchKey =
+      verifiedPayload.payloadSha256.length > 0
+        ? `${verifiedPayload.headerHash}:${verifiedPayload.payloadSha256}:${record.availabilityCommitmentCbor}`
+        : undefined;
+    let matches =
+      matchKey === undefined
+        ? undefined
+        : lruGet(payloadCommitmentMatchCache, matchKey);
+    if (matches === undefined) {
+      matches = SDK.verifyDaAvailabilityPayloadCommitment({
+        commitment: availabilityCommitment,
+        payload: Buffer.from(verifiedPayload.payloadCborHex, "hex"),
+      });
+      if (matchKey !== undefined) {
+        lruSet(payloadCommitmentMatchCache, matchKey, matches);
+      }
+    }
+    if (!matches) {
+      return "signature availability commitment does not match local verified payload";
+    }
   }
   if (signerValidation === undefined) {
     return signerIndex === localSignerIndex

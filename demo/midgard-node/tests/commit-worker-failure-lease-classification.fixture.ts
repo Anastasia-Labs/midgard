@@ -192,9 +192,6 @@ const runTxBackedCommit = () =>
     Effect.either(
       submitTxBackedCommit({
         ...baseCommitArgs,
-        transactionsMpf: {
-          diagnostics: () => Effect.succeed({ entries: 0 }),
-        } as never,
         processedMempoolTxs,
         mempoolTxHashes: [goldenTxId],
         mempoolTxSourceTable: "mempool",

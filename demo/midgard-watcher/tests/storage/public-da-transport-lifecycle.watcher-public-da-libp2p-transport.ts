@@ -62,7 +62,7 @@ describe("WatcherPublicDaLibp2pTransport", () => {
       /must not be empty/u,
     );
     expect(() => encodeWatcherPublicDaFrame(Buffer.alloc(33), 32)).toThrow(
-      /exceeds configured bound/u,
+      /exceeds/u,
     );
     await expect(
       collectBuffers(

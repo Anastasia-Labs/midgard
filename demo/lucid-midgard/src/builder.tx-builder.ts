@@ -674,6 +674,18 @@ export class TxBuilder {
     };
   }
 
+  private async resolveBalancedCompletionInputs(
+    state: BuilderState,
+    options: CompleteOptions,
+  ): Promise<BalancedCompletionInputs> {
+    const changeAddress = await this.resolveChangeAddress(options);
+    const [feePolicy, walletInputs] = await Promise.all([
+      this.resolveFeePolicy(options.feePolicy),
+      this.resolveWalletInputs(state, changeAddress, options),
+    ]);
+    return { changeAddress, feePolicy, walletInputs };
+  }
+
   private async completeBalanced(
     state: BuilderState,
     options: CompleteOptions,
@@ -683,19 +695,8 @@ export class TxBuilder {
       Uint8Array
     > = new Map(),
   ): Promise<CompleteTx> {
-    let completionInputs = resolved;
-    if (completionInputs === undefined) {
-      const changeAddress = await this.resolveChangeAddress(options);
-      completionInputs = {
-        changeAddress,
-        feePolicy: await this.resolveFeePolicy(options.feePolicy),
-        walletInputs: await this.resolveWalletInputs(
-          state,
-          changeAddress,
-          options,
-        ),
-      };
-    }
+    const completionInputs =
+      resolved ?? (await this.resolveBalancedCompletionInputs(state, options));
     const balanced = buildBalancedCompletion({
       state,
       resolved: completionInputs,
@@ -712,6 +713,37 @@ export class TxBuilder {
     );
   }
 
+  private async resolveStateAndInputs(
+    options: CompleteOptions,
+    resolved?: BalancedCompletionInputs,
+  ): Promise<{
+    readonly state: BuilderState;
+    readonly balanceRequested: boolean;
+    readonly balancedInputs?: BalancedCompletionInputs;
+  }> {
+    const balanceRequested = shouldBalanceWithWalletDefault(
+      options,
+      this.context.wallet !== undefined,
+    );
+    const balancedInputs =
+      resolved ??
+      (balanceRequested
+        ? await this.resolveBalancedCompletionInputs(this.state, options)
+        : undefined);
+    const state = hasRedeemerWithoutExUnits(this.state)
+      ? await evaluateMissingExUnits(
+          this.state,
+          this.context.provider.provider,
+          (draft) =>
+            makeTxBuilder(this.context, draft).completeWithInputs(
+              { ...options, localValidation: "none" },
+              balancedInputs,
+            ),
+        )
+      : this.state;
+    return { state: cloneState(state), balanceRequested, balancedInputs };
+  }
+
   /**
    * This builder with every redeemer that has no exUnits given the budget
    * the provider evaluates for it (see `evaluateMissingExUnits`).
@@ -720,27 +752,20 @@ export class TxBuilder {
     if (!hasRedeemerWithoutExUnits(this.state)) {
       return this;
     }
-    const state = await evaluateMissingExUnits(
-      this.state,
-      this.context.provider.provider,
-      (draft) =>
-        makeTxBuilder(this.context, draft).complete({
-          ...options,
-          localValidation: "none",
-        }),
-    );
+    const { state } = await this.resolveStateAndInputs(options);
     return makeTxBuilder(this.context, state);
   }
 
   async complete(options: CompleteOptions = {}): Promise<CompleteTx> {
-    if (hasRedeemerWithoutExUnits(this.state)) {
-      return (await this.evaluate(options)).complete(options);
-    }
-    const state = cloneState(this.state);
-    const balanceRequested = shouldBalanceWithWalletDefault(
-      options,
-      this.context.wallet !== undefined,
-    );
+    return this.completeWithInputs(options);
+  }
+
+  private async completeWithInputs(
+    options: CompleteOptions,
+    resolved?: BalancedCompletionInputs,
+  ): Promise<CompleteTx> {
+    const { state, balanceRequested, balancedInputs } =
+      await this.resolveStateAndInputs(options, resolved);
     if (state.spendInputs.length === 0 && !balanceRequested) {
       throw new BuilderInvariantError(
         "Cannot complete a transaction with no spend inputs",
@@ -750,7 +775,7 @@ export class TxBuilder {
       return this.completeBalanced(
         state,
         options,
-        undefined,
+        balancedInputs,
         referenceOutputsByOutRef(state.referenceInputs),
       );
     }
@@ -810,18 +835,6 @@ export class TxBuilder {
     return midgardSafe(() => this.complete(options));
   }
 
-  private async resolveBalancedChainInputs(
-    state: BuilderState,
-    options: CompleteOptions,
-  ): Promise<BalancedCompletionInputs> {
-    const changeAddress = await this.resolveChangeAddress(options);
-    const [feePolicy, walletInputs] = await Promise.all([
-      this.resolveFeePolicy(options.feePolicy),
-      this.resolveWalletInputs(state, changeAddress, options),
-    ]);
-    return { changeAddress, feePolicy, walletInputs };
-  }
-
   private async explicitChainBaseWalletInputs(
     state: BuilderState,
     options: CompleteOptions,
@@ -876,32 +889,17 @@ export class TxBuilder {
   }
 
   async chain(options: CompleteOptions = {}): Promise<ChainResult> {
-    if (hasRedeemerWithoutExUnits(this.state)) {
-      return (await this.evaluate(options)).chain(options);
-    }
-    const state = cloneState(this.state);
-    const balanceRequested = shouldBalanceWithWalletDefault(
-      options,
-      this.context.wallet !== undefined,
-    );
+    const { state, balanceRequested, balancedInputs } =
+      await this.resolveStateAndInputs(options);
     if (state.spendInputs.length === 0 && !balanceRequested) {
       throw new BuilderInvariantError(
         "Cannot chain a transaction with no spend inputs",
       );
     }
-
-    const balancedInputs = balanceRequested
-      ? await this.resolveBalancedChainInputs(state, options)
-      : undefined;
-    const completed =
-      balancedInputs === undefined
-        ? await this.complete(options)
-        : await this.completeBalanced(
-            state,
-            options,
-            balancedInputs,
-            referenceOutputsByOutRef(state.referenceInputs),
-          );
+    const completed = await makeTxBuilder(
+      this.context,
+      state,
+    ).completeWithInputs(options, balancedInputs);
     const baseWalletInputs =
       balancedInputs?.walletInputs.inputs ??
       (await this.explicitChainBaseWalletInputs(state, options));

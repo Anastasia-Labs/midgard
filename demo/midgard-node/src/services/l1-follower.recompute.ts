@@ -47,10 +47,11 @@
 import { randomUUID } from "node:crypto";
 
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
-import { Cause, Duration, Effect, Ref } from "effect";
+import { Cause, Duration, Effect, Option, Ref } from "effect";
 
 import { countOrphansAwaitingRecovery } from "../database/follower-orphan-repair.js";
 import { MpfEngineStateDB } from "../database/index.js";
+import { requestTxQueueProcessorWakeup } from "../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import {
   type DriverHold,
   type EventRefusal,
@@ -64,6 +65,7 @@ import {
   LANDED_BLOCK_REBASE_PENDING,
   LANDED_BLOCK_REBASE_SOURCE,
 } from "../landed-blocks/holds.js";
+import { prebuildOwnDaPayloads } from "../landed-blocks/own-blocks.js";
 import { ownJournalDisposition } from "../landed-blocks/own-journals.js";
 import {
   failureHold,
@@ -79,7 +81,7 @@ import {
 } from "../landed-blocks/rebase-target.js";
 import { retrieveRows } from "../landed-blocks/store.js";
 import { NodeConfig } from "./config.js";
-import type { Database } from "./database.js";
+import { BatchSql, type Database } from "./database.js";
 import {
   beginDriverRecompute,
   drainFollowerWriters,
@@ -105,6 +107,7 @@ import type { FollowerPlanRead } from "./l1-follower.readiness.js";
 import {
   followerRepair,
   type RepairFound,
+  tryCleanOwnBlockFastPath,
 } from "./l1-follower.recompute-repair.js";
 import {
   LEDGER_SNAPSHOT_PENDING,
@@ -119,6 +122,7 @@ import { Lucid } from "./lucid.js";
 import { MempoolLedgerCache } from "./mempool-ledger-cache.mempool-ledger-cache-service.js";
 import type { MidgardContracts } from "./midgard-contracts.js";
 import { initializeArchitectureGOwner } from "./native-mpf-startup.js";
+import { ValidationPool } from "./validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "./write-behind.summarize-write-behind-telemetry.js";
 
 /** The startup preparation failed; the next recompute runs it again. */
@@ -181,6 +185,17 @@ export const makeDriverRecompute = <R = never>(options: {
 }) =>
   Effect.gen(function* () {
     const runtime = yield* Effect.runtime<R | RecomputeContext>();
+    const [batchSqlOpt, validationPoolOpt] = yield* Effect.all([
+      Effect.serviceOption(BatchSql),
+      Effect.serviceOption(ValidationPool),
+    ]);
+    const wakeTxQueue =
+      Option.isSome(batchSqlOpt) && Option.isSome(validationPoolOpt)
+        ? requestTxQueueProcessorWakeup.pipe(
+            Effect.provideService(BatchSql, batchSqlOpt.value),
+            Effect.provideService(ValidationPool, validationPoolOpt.value),
+          )
+        : Effect.void;
     const serial = yield* Effect.makeSemaphore(1);
     let prepared = options.startupPreparation === undefined;
     const initializeNative = options.initializeNativeOwner ?? true;
@@ -208,6 +223,9 @@ export const makeDriverRecompute = <R = never>(options: {
           plan = read.plan;
         }
         const view = plan.view;
+        const prebuiltDaPayloads = yield* prebuildOwnDaPayloads(
+          yield* retrieveRows,
+        );
         const recovery = yield* cache.retireCanonicalEpoch;
         const epoch = yield* beginDriverRecompute(
           DRIVER_RECOMPUTE_PENDING,
@@ -290,6 +308,7 @@ export const makeDriverRecompute = <R = never>(options: {
           slotToUnixTime: lucid.api.slotToUnixTime,
           keyed,
           found,
+          prebuiltDaPayloads,
         });
         const complete = (on: RebaseTarget | undefined) =>
           recovery.runRecovery(
@@ -397,6 +416,7 @@ export const makeDriverRecompute = <R = never>(options: {
             reason: EVENTS_ORPHAN_RECOVERY,
             detail: found.heldOrphansDetail,
           });
+        yield* wakeTxQueue;
         return {
           published: true,
           hold: undefined,
@@ -448,6 +468,18 @@ export const makeDriverRecompute = <R = never>(options: {
         )
           return undefined;
         if (due.kind === "blocked") return blockedRebaseHold(due);
+        const fast = yield* serial.withPermits(1)(
+          tryCleanOwnBlockFastPath({
+            prepared,
+            target: due.target,
+            planCurrent: options.planCurrent,
+          }),
+        );
+        if (fast.kind === "applied") {
+          yield* followJournals(globals, fast);
+          yield* clearLivenessIncident(globals, LANDED_BLOCK_REBASE_SOURCE);
+          return undefined;
+        }
         return (yield* runOnce(reason, undefined, true)).hold;
       }).pipe(
         Effect.catchAllCause((cause) =>

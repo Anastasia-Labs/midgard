@@ -6,10 +6,18 @@
  */
 import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import {
+  MIDGARD_CONSENSUS_LIMITS,
+  MIDGARD_CONSENSUS_PROFILE,
+  type MidgardConsensusProfile,
+} from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
-import { type RejectCode, RejectCodes } from "@al-ft/midgard-validation/types";
+import {
+  type PhaseAValidatedTx,
+  type RejectCode,
+  RejectCodes,
+} from "@al-ft/midgard-validation/types";
 import { midgardOutRefToCborHex } from "@al-ft/midgard-validation/validation-candidate";
 import type { SlotConfig } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -69,6 +77,8 @@ export type SubmittedTxRules = {
   readonly minFeeB: bigint;
   /** The L1 slot mapping a tx's validity interval is read in. */
   readonly slotConfig: SlotConfig;
+  /** The deployment's consensus profile; defaults to `MIDGARD_CONSENSUS_PROFILE`. */
+  readonly consensusProfile?: MidgardConsensusProfile;
 };
 
 /**
@@ -114,7 +124,12 @@ const statelessRefusal = (
   decoded: Parameters<typeof validatePhaseASingleDecoded>[1],
   rules: SubmittedTxRules,
   nowMs: number,
-): Extract<SubmittedTxCheck, { ok: false }> | undefined => {
+):
+  | { readonly refusal: Extract<SubmittedTxCheck, { ok: false }> }
+  | {
+      readonly refusal: undefined;
+      readonly phaseACandidate?: PhaseAValidatedTx;
+    } => {
   const { txCbor, ledgerTx } = decoded.submittedTx;
   let verdict: ReturnType<typeof validatePhaseASingleDecoded>;
   try {
@@ -131,28 +146,34 @@ const statelessRefusal = (
         minFeeA: rules.minFeeA,
         minFeeB: rules.minFeeB,
         concurrency: 1,
+        consensusProfile: rules.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE,
       },
+      { skipConsensusCheck: true },
     );
   } catch (cause) {
     if (!(cause instanceof LedgerSignatureVerifierUnavailableError))
       throw cause;
     // A local fault, not a verdict on the tx: the sender retries.
     return {
-      ok: false,
-      status: 503,
-      body: { error: "Signature verification is unavailable" },
-      log: [cause.message],
+      refusal: {
+        ok: false,
+        status: 503,
+        body: { error: "Signature verification is unavailable" },
+        log: [cause.message],
+      },
     };
   }
   if ("code" in verdict && INGRESS_PHASE_A_REFUSALS.has(verdict.code))
     return {
-      ok: false,
-      status: 400,
-      body:
-        verdict.detail === null
-          ? { error: verdict.code }
-          : { error: verdict.code, detail: verdict.detail },
-      log: [],
+      refusal: {
+        ok: false,
+        status: 400,
+        body:
+          verdict.detail === null
+            ? { error: verdict.code }
+            : { error: verdict.code, detail: verdict.detail },
+        log: [],
+      },
     };
   // Phase B's expiry check, judged early on the wall clock less the margin.
   const pastSlot = wallSlotAt(
@@ -165,15 +186,128 @@ const statelessRefusal = (
     BigInt(pastSlot) >= validityIntervalEnd
   )
     return {
-      ok: false,
-      status: 400,
-      body: {
-        error: RejectCodes.ValidityIntervalMismatch,
-        detail: `${pastSlot.toString()} >= ${validityIntervalEnd.toString()}`,
+      refusal: {
+        ok: false,
+        status: 400,
+        body: {
+          error: RejectCodes.ValidityIntervalMismatch,
+          detail: `${pastSlot.toString()} >= ${validityIntervalEnd.toString()}`,
+        },
+        log: [],
       },
-      log: [],
     };
-  return undefined;
+  return {
+    refusal: undefined,
+    ...("ledgerTx" in verdict ? { phaseACandidate: verdict } : {}),
+  };
+};
+
+export type SubmittedTxCheckWithCandidate = {
+  readonly check: SubmittedTxCheck;
+  readonly phaseACandidate?: PhaseAValidatedTx;
+};
+
+/**
+ * Size, canonical form, native normalization, the consensus profile, then
+ * the stateless validation checks (`statelessRefusal`), returning both the
+ * public check result and the already-built Phase A candidate when Phase A
+ * accepted it.
+ */
+export const checkSubmittedTransactionWithCandidate = (
+  transactionBytes: Uint8Array,
+  maxSubmitTxCborBytes: number,
+  rules: SubmittedTxRules,
+  nowMs: number,
+): SubmittedTxCheckWithCandidate => {
+  const validation = validateSubmitTxCanonicalCbor(
+    transactionBytes,
+    Math.min(
+      maxSubmitTxCborBytes,
+      MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
+    ),
+  );
+  if (!validation.ok)
+    return {
+      check: {
+        ok: false,
+        status: validation.status,
+        body: {
+          error: publicSubmissionDiagnostic(
+            validation.error,
+            "E_INVALID_CANONICAL_TX",
+          ),
+        },
+        log: [`Submit rejected: ${validation.error}`],
+      },
+    };
+  const decoded = decodeSubmitTxCanonicalCbor(validation.txCanonicalCbor);
+  if (!decoded.ok)
+    return {
+      check: {
+        ok: false,
+        status: 400,
+        body: {
+          error: publicSubmissionDiagnostic(
+            decoded.error,
+            "E_INVALID_NATIVE_TX",
+          ),
+        },
+        log: [decoded.error, decoded.detail],
+      },
+    };
+  // The consensus check runs on the decode the envelope was built from; its
+  // `…Cbor` wrapper would decode the same bytes a second time.
+  const proofViolation = validateMidgardConsensusTx(
+    decoded.nativeTx,
+    validation.byteLength,
+  );
+  if (proofViolation !== null)
+    return {
+      check: {
+        ok: false,
+        status: 400,
+        body: {
+          error: proofViolation.code,
+          feature: proofViolation.featureId,
+          detail: proofViolation.detail,
+        },
+        log: [],
+      },
+    };
+  const outcome = statelessRefusal(decoded, rules, nowMs);
+  if (outcome.refusal !== undefined) return { check: outcome.refusal };
+  const { ledgerTx, txCbor } = decoded.submittedTx;
+  const candidate = outcome.phaseACandidate;
+  return {
+    check: {
+      ok: true,
+      normalized: {
+        txId: ledgerTx.txId,
+        txIdHex: ledgerTx.txId.toString("hex"),
+        txCanonicalCbor: txCbor,
+        txFullHash: computeMidgardNativeTxFullHashFromCanonicalCbor(txCbor),
+        spentOutRefs:
+          candidate !== undefined
+            ? candidate.graph.spentOutRefHexes
+            : ledgerTx.spendInputs.map(midgardOutRefToCborHex),
+        producedOutRefs:
+          candidate !== undefined
+            ? candidate.graph.produced.map((entry) =>
+                entry.outref.toString("hex"),
+              )
+            : ledgerTx.outputs.map((_, index) =>
+                midgardOutRefToCborHex({
+                  txId: ledgerTx.txId,
+                  index: BigInt(index),
+                }),
+              ),
+        fee: ledgerTx.fee,
+        byteLength: validation.byteLength,
+        source: "native",
+      },
+    },
+    ...(candidate === undefined ? {} : { phaseACandidate: candidate }),
+  };
 };
 
 /**
@@ -186,70 +320,10 @@ export const checkSubmittedTransaction = (
   maxSubmitTxCborBytes: number,
   rules: SubmittedTxRules,
   nowMs: number,
-): SubmittedTxCheck => {
-  const validation = validateSubmitTxCanonicalCbor(
+): SubmittedTxCheck =>
+  checkSubmittedTransactionWithCandidate(
     transactionBytes,
-    Math.min(
-      maxSubmitTxCborBytes,
-      MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
-    ),
-  );
-  if (!validation.ok)
-    return {
-      ok: false,
-      status: validation.status,
-      body: {
-        error: publicSubmissionDiagnostic(
-          validation.error,
-          "E_INVALID_CANONICAL_TX",
-        ),
-      },
-      log: [`Submit rejected: ${validation.error}`],
-    };
-  const decoded = decodeSubmitTxCanonicalCbor(validation.txCanonicalCbor);
-  if (!decoded.ok)
-    return {
-      ok: false,
-      status: 400,
-      body: {
-        error: publicSubmissionDiagnostic(decoded.error, "E_INVALID_NATIVE_TX"),
-      },
-      log: [decoded.error, decoded.detail],
-    };
-  // The consensus check runs on the decode the envelope was built from; its
-  // `…Cbor` wrapper would decode the same bytes a second time.
-  const proofViolation = validateMidgardConsensusTx(
-    decoded.nativeTx,
-    validation.byteLength,
-  );
-  if (proofViolation !== null)
-    return {
-      ok: false,
-      status: 400,
-      body: {
-        error: proofViolation.code,
-        feature: proofViolation.featureId,
-        detail: proofViolation.detail,
-      },
-      log: [],
-    };
-  const refusal = statelessRefusal(decoded, rules, nowMs);
-  if (refusal !== undefined) return refusal;
-  const { ledgerTx, txCbor } = decoded.submittedTx;
-  return {
-    ok: true,
-    normalized: {
-      txId: ledgerTx.txId,
-      txIdHex: ledgerTx.txId.toString("hex"),
-      txCanonicalCbor: txCbor,
-      txFullHash: computeMidgardNativeTxFullHashFromCanonicalCbor(txCbor),
-      spentOutRefs: ledgerTx.spendInputs.map(midgardOutRefToCborHex),
-      producedOutRefs: ledgerTx.outputs.map((_, index) =>
-        midgardOutRefToCborHex({ txId: ledgerTx.txId, index: BigInt(index) }),
-      ),
-      fee: ledgerTx.fee,
-      byteLength: validation.byteLength,
-      source: "native",
-    },
-  };
-};
+    maxSubmitTxCborBytes,
+    rules,
+    nowMs,
+  ).check;

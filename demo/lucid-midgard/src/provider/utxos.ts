@@ -17,6 +17,7 @@ export const fetchAddressUtxos = async (
   for (;;) {
     const query: Record<string, string> = {
       address: requestedAddress,
+      limit: "100",
       ...(cursor === undefined ? {} : { cursor }),
     };
     const { response, payload } = await transport.requestJson(

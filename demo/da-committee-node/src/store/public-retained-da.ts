@@ -4,16 +4,30 @@ import type {
   DaStoredPayloadRecord,
   StateQueueHeaderRecord,
 } from "../domain.js";
-import { parseDaStoredPayloadRecord } from "../domain.js";
 import type { CommitteeStore } from "../store.js";
+import {
+  hydrateDaPayloadRecord,
+  parseDaPayloadStatusRow,
+} from "./postgres.assert-postgres-decision-retry.js";
 
 /** The complete storage authority of the standalone public listener. */
 export type PublicRetainedDaStore = Pick<
   CommitteeStore,
   "close" | "getDaPayload" | "getStateQueueHeader"
->;
+> & {
+  getDaPayloadStatus?(headerHash: string): Promise<
+    | {
+        readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
+        readonly payloadSha256: string;
+      }
+    | undefined
+  >;
+};
 
-type StoredRecordRow = { readonly record: unknown };
+type StoredRecordRow = {
+  readonly record: unknown;
+  readonly payload_cbor?: Buffer | Uint8Array | null;
+};
 
 /**
  * The only tables the public reader's role may read. It must hold no
@@ -50,6 +64,8 @@ export type PublicRetainedDaPoolFactory = (options: {
  * and no privilege at all on any other table in the database.
  */
 export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
+  private hasPayloadCborColumn = false;
+
   private constructor(private readonly pool: PublicRetainedDaPool) {}
 
   static async open({
@@ -87,13 +103,30 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
     headerHash: string,
   ): Promise<DaStoredPayloadRecord | undefined> {
     return this.withReadOnlyTransaction(async (client) => {
-      const result = await client.query<StoredRecordRow>(
-        "SELECT record FROM committee_da_payloads WHERE header_hash = $1",
+      let result = await client.query<StoredRecordRow>(
+        this.hasPayloadCborColumn
+          ? "SELECT record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1"
+          : "SELECT record FROM committee_da_payloads WHERE header_hash = $1",
         [headerHash],
       );
-      const record = result.rows[0]?.record;
-      if (record === undefined) return undefined;
-      const parsed = parseDaStoredPayloadRecord(record);
+      let row = result.rows[0];
+      if (row?.record === undefined) return undefined;
+      let parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
+      // Handle rolling upgrade where committee adds `payload_cbor` after this
+      // read-only listener opened.
+      if (
+        !this.hasPayloadCborColumn &&
+        parsed.payloadCborHex === "" &&
+        (await this.probePayloadCborColumn(client))
+      ) {
+        result = await client.query<StoredRecordRow>(
+          "SELECT record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1",
+          [headerHash],
+        );
+        row = result.rows[0];
+        if (row?.record === undefined) return undefined;
+        parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
+      }
       if (parsed.headerHash !== headerHash) {
         throw new Error(
           "public retained-DA payload row key does not match record identity",
@@ -101,6 +134,45 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
       }
       return parsed;
     });
+  }
+
+  async getDaPayloadStatus(headerHash: string): Promise<
+    | {
+        readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
+        readonly payloadSha256: string;
+      }
+    | undefined
+  > {
+    return this.withReadOnlyTransaction(async (client) => {
+      const result = await client.query<{
+        readonly validation_status: string | null;
+        readonly payload_sha256: string | null;
+      }>(
+        this.hasPayloadCborColumn
+          ? "SELECT record->>'validationStatus' AS validation_status, record->>'payloadSha256' AS payload_sha256 FROM committee_da_payloads WHERE header_hash = $1 AND record->>'headerHash' = $1 AND ((payload_cbor IS NOT NULL AND octet_length(payload_cbor) > 0) OR record->>'payloadCborHex' <> '')"
+          : "SELECT record->>'validationStatus' AS validation_status, record->>'payloadSha256' AS payload_sha256 FROM committee_da_payloads WHERE header_hash = $1 AND record->>'headerHash' = $1 AND record->>'payloadCborHex' <> ''",
+        [headerHash],
+      );
+      return parseDaPayloadStatusRow(result.rows[0]);
+    });
+  }
+
+  private async probePayloadCborColumn(
+    client: PublicRetainedDaPoolClient,
+  ): Promise<boolean> {
+    const probe = await client.query<{ readonly exists?: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM pg_attribute
+         WHERE attrelid = 'public.committee_da_payloads'::regclass
+           AND attname = 'payload_cbor'
+           AND NOT attisdropped
+       ) AS exists`,
+    );
+    if (probe.rows[0]?.exists === true) {
+      this.hasPayloadCborColumn = true;
+      return true;
+    }
+    return false;
   }
 
   async getStateQueueHeader(
@@ -138,6 +210,7 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
         readonly header_select: boolean;
         readonly header_write: boolean;
         readonly other_table_access: boolean;
+        readonly has_payload_cbor_column?: boolean;
       }>(`
         SELECT current_user,
                session_user,
@@ -180,7 +253,14 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
                             AND relation.relname IN ('committee_da_payloads', 'committee_state_queue_headers'))
                    AND (has_any_column_privilege(current_user, relation.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
                         OR has_table_privilege(current_user, relation.oid, 'DELETE, TRUNCATE, TRIGGER'))
-               ) AS other_table_access
+               ) AS other_table_access,
+               EXISTS (
+                 SELECT 1
+                 FROM pg_attribute attribute
+                 WHERE attribute.attrelid = 'public.committee_da_payloads'::regclass
+                   AND attribute.attname = 'payload_cbor'
+                   AND NOT attribute.attisdropped
+               ) AS has_payload_cbor_column
         FROM pg_roles role
         WHERE role.rolname = current_user
       `);
@@ -206,6 +286,7 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
           "DA public retained-DA database role must be the configured SELECT-only role for payload and state-header tables, with no privilege on any other table",
         );
       }
+      this.hasPayloadCborColumn = access.has_payload_cbor_column === true;
     });
   }
 

@@ -57,26 +57,26 @@ describe("commit planner per-block ex-units budget", () => {
 
   it("fills the memory budget exactly and stops before exceeding it", () => {
     const planned = plan([
-      ...Array.from({ length: 20 }, () => scriptTx(16_500_000n, 1n)),
+      ...Array.from({ length: 100 }, () => scriptTx(16_500_000n, 1n)),
       scriptTx(1n, 1n),
     ]);
-    expect(planned.plan.selectedTxCount).toBe(20);
+    expect(planned.plan.selectedTxCount).toBe(100);
     expect(planned.plan.stopReason).toBe("ex_units_budget");
     expect(planned.prunedTxCount).toBe(1);
   });
 
   it("fills the steps budget exactly and stops before exceeding it", () => {
     const planned = plan([
-      ...Array.from({ length: 20 }, () => scriptTx(1n, 10_000_000_000n)),
+      ...Array.from({ length: 100 }, () => scriptTx(1n, 10_000_000_000n)),
       scriptTx(1n, 1n),
     ]);
-    expect(planned.plan.selectedTxCount).toBe(20);
+    expect(planned.plan.selectedTxCount).toBe(100);
     expect(planned.plan.stopReason).toBe("ex_units_budget");
   });
 
   it("does not budget-gate transactions without redeemers", () => {
     const planned = plan([
-      ...Array.from({ length: 20 }, () =>
+      ...Array.from({ length: 100 }, () =>
         scriptTx(16_500_000n, 10_000_000_000n),
       ),
       ...Array.from({ length: 3 }, () => {
@@ -88,7 +88,7 @@ describe("commit planner per-block ex-units budget", () => {
         };
       }),
     ]);
-    expect(planned.plan.selectedTxCount).toBe(23);
+    expect(planned.plan.selectedTxCount).toBe(103);
     expect(planned.plan.stopReason).toBe("mempool_exhausted");
   });
 
@@ -116,7 +116,7 @@ describe("commit planner per-block ex-units budget", () => {
     });
   });
 
-  it("reads the budget from node config, defaulting to twenty times the cap", async () => {
+  it("reads the budget from node config, defaulting to one hundred times the cap", async () => {
     const read = (entries: readonly (readonly [string, string])[]) =>
       Effect.runPromise(
         Effect.withConfigProvider(

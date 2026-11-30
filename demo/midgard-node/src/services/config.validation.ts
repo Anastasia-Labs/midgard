@@ -13,12 +13,17 @@ import {
   stringConfig,
 } from "./config.parse.js";
 
+const MAX_AUTO_VALIDATION_WORKERS = 4;
+
 export const resolveValidationWorkerPoolSize = (
   configured: number | undefined,
   availableCpus = availableParallelism(),
 ): number => {
   if (configured === undefined) {
-    return Math.max(1, availableCpus - 2);
+    return Math.max(
+      1,
+      Math.min(MAX_AUTO_VALIDATION_WORKERS, availableCpus - 2),
+    );
   }
   if (!Number.isSafeInteger(configured) || configured < 0) {
     throw new Error(
@@ -134,7 +139,10 @@ export const validationConfig = Config.all({
       ...settings,
       VALIDATION_G4_BUCKET_CONCURRENCY: resolveValidationG4BucketConcurrency(
         Option.getOrUndefined(settings.VALIDATION_G4_BUCKET_CONCURRENCY),
-        settings.VALIDATION_WORKER_POOL_SIZE,
+        Math.max(
+          settings.VALIDATION_WORKER_POOL_SIZE,
+          Math.min(32, Math.max(1, availableParallelism() - 2)),
+        ),
       ),
       IMPORT_CHECK: {
         ...settings.IMPORT_CHECK,

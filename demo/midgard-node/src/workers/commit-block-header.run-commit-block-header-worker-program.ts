@@ -10,7 +10,6 @@ import {
   MpfEngineStateDB,
   StateQueueMutationLeasesDB,
 } from "../database/index.js";
-import { MidgardMpf } from "../mpf/store.midgard-mpf.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
 import { Database } from "../services/database.js";
@@ -127,47 +126,29 @@ export const runCommitBlockHeaderWorkerProgram = (
             context?: NativeMpfBuildContext;
             preserve: boolean;
           } = { preserve: false };
-          const transactionsMpf = yield* MidgardMpf.createScratch(
-            "architecture-g-transactions",
-            { mode: "overlay" },
-          );
-          const closeMpfs = transactionsMpf
-            .close()
-            .pipe(Effect.catchAll(() => Effect.void));
 
-          const runProgram = () =>
-            databaseOperationsProgram(
-              workerInput,
-              transactionsMpf,
-              notifyParent,
-              nativeMpfClient,
-              nativeMpfState,
-              commitLucidFactory,
-            ).pipe(
-              Effect.tap((output) =>
-                shouldPreserveCommitMpfRoots(output)
-                  ? Effect.gen(function* () {
-                      if (stateQueueLeaseToken !== undefined) {
-                        yield* StateQueueMutationLeasesDB.revalidate(
-                          stateQueueLeaseToken,
-                        );
-                      }
-                      yield* MpfEngineStateDB.revalidateLedgerStoreLease(
-                        activeLeaseOwner,
+          const program = databaseOperationsProgram(
+            workerInput,
+            notifyParent,
+            nativeMpfClient,
+            nativeMpfState,
+            commitLucidFactory,
+          ).pipe(
+            Effect.tap((output) =>
+              shouldPreserveCommitMpfRoots(output)
+                ? Effect.gen(function* () {
+                    if (stateQueueLeaseToken !== undefined) {
+                      yield* StateQueueMutationLeasesDB.revalidate(
+                        stateQueueLeaseToken,
                       );
-                    })
-                  : Effect.void,
-              ),
-            );
-          const program = Effect.gen(function* () {
-            yield* transactionsMpf.beginBlockOverlay();
-            const result = yield* Effect.either(runProgram());
-            yield* transactionsMpf.discardBlockOverlayIfActive();
-            if (result._tag === "Left") {
-              return yield* Effect.fail(result.left);
-            }
-            return result.right;
-          });
+                    }
+                    yield* MpfEngineStateDB.revalidateLedgerStoreLease(
+                      activeLeaseOwner,
+                    );
+                  })
+                : Effect.void,
+            ),
+          );
           const finalizeNativeGenerationLease = Effect.suspend(() => {
             const context = nativeMpfState.context;
             if (context === undefined || nativeMpfClient === undefined) {
@@ -184,7 +165,6 @@ export const runCommitBlockHeaderWorkerProgram = (
           });
           return yield* program.pipe(
             Effect.ensuring(finalizeNativeGenerationLease),
-            Effect.ensuring(closeMpfs),
             Effect.ensuring(Effect.sync(() => nativeMpfClient?.close())),
           );
         }),

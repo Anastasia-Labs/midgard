@@ -1,3 +1,4 @@
+import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
 import { SqlClient } from "@effect/sql/SqlClient";
@@ -37,7 +38,6 @@ import {
   validationRejectionInsertDurationTimer,
   validationWorkerUtilizationGauge,
 } from "./tx-queue-processor.classify-plutus-evaluation-failure.js";
-import { pooledCekVerdictEvaluator } from "./tx-queue-processor.pooled-cek-verdict.js";
 import {
   admissionToQueuedTx,
   runPhaseAForBatch,
@@ -197,11 +197,24 @@ export const txQueueProcessorAction = (
             const queuedTxs = admittedRows.map(admissionToQueuedTx);
 
             const phaseAStart = Date.now();
-            const phaseA = yield* runPhaseAForBatch(
-              queuedTxs,
-              nodeConfig,
-              validationPool,
-            );
+            const [{ phaseA, phaseADurationMs }, pendingWithdrawalOutRefHexes] =
+              yield* Effect.all(
+                [
+                  runPhaseAForBatch(
+                    queuedTxs,
+                    nodeConfig,
+                    validationPool,
+                    globals.PHASE_A_CACHE,
+                  ).pipe(
+                    Effect.map((phaseA) => ({
+                      phaseA,
+                      phaseADurationMs: Date.now() - phaseAStart,
+                    })),
+                  ),
+                  WithdrawalsDB.retrievePendingLedgerOutRefHexes,
+                ],
+                { concurrency: 2 },
+              );
             const phaseAConcurrency =
               validationPool.poolSize > 0 &&
               queuedTxs.length >= nodeConfig.VALIDATION_WORKER_INLINE_THRESHOLD
@@ -211,14 +224,12 @@ export const txQueueProcessorAction = (
               Effect.succeed(BigInt(phaseAConcurrency)),
             );
             yield* validationPhaseALatencyGauge(
-              Effect.succeed(Date.now() - phaseAStart),
+              Effect.succeed(phaseADurationMs),
             );
             yield* validationPhaseADurationTimer(
-              Effect.succeed(Duration.millis(Date.now() - phaseAStart)),
+              Effect.succeed(Duration.millis(phaseADurationMs)),
             );
 
-            const pendingWithdrawalOutRefHexes =
-              yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;
             const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
               Effect.gen(function* () {
                 const cachedState = yield* ledgerCache.currentState;
@@ -233,8 +244,7 @@ export const txQueueProcessorAction = (
                     bucketConcurrency:
                       nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
                     enforceScriptBudget: true,
-                    evaluateCekVerdict:
-                      pooledCekVerdictEvaluator(validationPool),
+                    evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
                   },
                 });
                 yield* validationPhaseBLatencyGauge(

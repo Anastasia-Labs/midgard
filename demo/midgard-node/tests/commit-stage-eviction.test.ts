@@ -23,7 +23,6 @@ import {
   COMMIT_REJECT_CODE_TRACE_UNAVAILABLE,
 } from "../src/mpf/commit-rejection.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
-import type { MidgardMpf } from "../src/mpf/store.midgard-mpf.js";
 import { forcedProjectionEntry } from "./helpers/commit-da-frame-forced-projection.js";
 import {
   at,
@@ -267,19 +266,11 @@ const attemptBuild = (count: number, overrides: object = {}) =>
       0,
       count,
     );
-    return yield* processMpfs(
-      {
-        root: () => Effect.succeed(""),
-        applyBatch: () => Effect.void,
-        resetToRoot: () => Effect.void,
-      } as unknown as MidgardMpf,
-      page,
-      {
-        ...config(),
-        baseLedger: yield* Effect.promise(() => BASE_LEDGER),
-        ...overrides,
-      } as never,
-    ).pipe(Effect.flip);
+    return yield* processMpfs(page, {
+      ...config(),
+      baseLedger: yield* Effect.promise(() => BASE_LEDGER),
+      ...overrides,
+    } as never).pipe(Effect.flip);
   });
 
 /**
@@ -624,14 +615,10 @@ describe("commit-stage eviction of normal transactions", () => {
       Effect.gen(function* () {
         yield* seed([yield* forcedProjectionEntry(1, at(1))]);
         const page = (yield* mempoolPage).slice(0, SELECTION);
-        const failure = yield* processMpfs(
-          { root: () => Effect.succeed("") } as unknown as MidgardMpf,
-          page,
-          {
-            ...config(),
-            baseLedger: yield* Effect.promise(() => BASE_LEDGER),
-          } as never,
-        ).pipe(Effect.flip);
+        const failure = yield* processMpfs(page, {
+          ...config(),
+          baseLedger: yield* Effect.promise(() => BASE_LEDGER),
+        } as never).pipe(Effect.flip);
         return {
           failure,
           rejected: yield* rejections,

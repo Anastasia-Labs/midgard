@@ -268,7 +268,6 @@ describe("commit DA frame readiness", () => {
         ledgerDelta: { spent: [], produced: [] },
         selectedBaseUtxosRoot: header.prevUtxosRoot,
         nativeMpfReplay: {},
-        transactionsMpf: {},
         mempoolTxHashes: [],
         mempoolTxSourceTable: "mempool",
         sizeOfProcessedTxs: 0,

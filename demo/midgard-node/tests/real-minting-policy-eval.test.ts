@@ -103,7 +103,7 @@ const evaluateScriptContext = (
   try {
     return { ok: result.ok, errorKind: result.error_kind };
   } finally {
-    result.free();
+    result.free?.();
   }
 };
 

@@ -1,4 +1,5 @@
 import {
+  type DecodedMidgardAddress,
   decodeMidgardAddressBytes,
   decodeMidgardTxOutput,
   type MidgardTxOutput,
@@ -91,13 +92,13 @@ export const resolveCandidateInputs = (
       );
     }
     let output: MidgardTxOutput;
+    let decodedAddress: DecodedMidgardAddress | undefined;
     let signer: string | undefined;
     try {
       output = decodeMidgardTxOutput(outputBytes);
       if (spend) {
-        const paymentCred = decodeMidgardAddressBytes(
-          output.address,
-        ).paymentCredential;
+        decodedAddress = decodeMidgardAddressBytes(output.address);
+        const paymentCred = decodedAddress.paymentCredential;
         if (paymentCred.kind === "Script") spendsScriptOutput = true;
         else signer = paymentCred.hash.toString("hex");
       }
@@ -127,10 +128,10 @@ export const resolveCandidateInputs = (
         );
       }
       if (signer !== undefined) spentSignerHashes.add(signer);
-      spent.push({ outRefHex, output });
-      continue;
+      spent.push({ outRefHex, output, decodedAddress: decodedAddress! });
+    } else {
+      inputs.push({ outRefHex, output });
     }
-    inputs.push({ outRefHex, output });
     if (output.script_ref !== undefined) {
       scriptSources.push(
         scriptSourceFromVersionedScript(

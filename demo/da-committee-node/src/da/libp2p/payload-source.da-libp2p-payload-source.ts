@@ -53,28 +53,154 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
     headerHashHex: string,
   ): Promise<DaPayloadCandidatesResult> {
     const headerHash = hexToBytes(headerHashHex, "header_hash", 28);
-    const attempts: Array<DaPayloadFetchFailure["attempts"][number]> = [];
-    const candidates: DaPayloadCandidate[] = [];
-    for (const peer of this.peers) {
-      try {
-        const candidate = await this.fetchPayloadFromPeer(peer, headerHash);
-        if (candidate === undefined) {
-          attempts.push({
-            sourcePeerId: peer.peerId,
-            status: "not_found",
-            detail: "payload not found",
-          });
-          continue;
+    const metadataRequest = encodeDaPayloadByHeaderRequestCbor({
+      deploymentFingerprint: this.deploymentFingerprint,
+      headerHash,
+      acceptedPayloadHashes: null,
+      maxInlineBytes: 0,
+    });
+    const probes = await Promise.all(
+      this.peers.map(async (peer) => {
+        try {
+          const metadata = decodeDaMetadataByHeaderResponseCbor(
+            await this.node.request({
+              peer,
+              protocolId: this.protocolId(
+                DaRequestResponseProtocol.metadataByHeader,
+              ),
+              timeoutMs: this.limits.requestTimeoutMs,
+              payload: metadataRequest,
+            }),
+          );
+          return { ok: true as const, peer, metadata };
+        } catch (error) {
+          return { ok: false as const, peer, error };
         }
-        candidates.push(candidate);
-      } catch (error) {
-        attempts.push({
-          sourcePeerId: peer.peerId,
-          status: statusFromError(error),
-          detail: error instanceof Error ? error.message : String(error),
-        });
+      }),
+    );
+    const attemptsByIndex: Array<
+      DaPayloadFetchFailure["attempts"][number] | undefined
+    > = new Array(this.peers.length);
+    const recordAttempt = (
+      index: number,
+      sourcePeerId: string,
+      status: DaPayloadFetchFailure["attempts"][number]["status"],
+      detail: string,
+    ): void => {
+      attemptsByIndex[index] = { sourcePeerId, status, detail };
+    };
+    const groups = new Map<
+      string,
+      Array<{
+        readonly index: number;
+        readonly peer: DaPeerRegistryEntry;
+        readonly payloadHash: Buffer;
+        readonly metadata: ReturnType<
+          typeof decodeDaMetadataByHeaderResponseCbor
+        >;
+      }>
+    >();
+    for (let index = 0; index < probes.length; index += 1) {
+      const probe = probes[index]!;
+      if (!probe.ok) {
+        recordAttempt(
+          index,
+          probe.peer.peerId,
+          statusFromError(probe.error),
+          probe.error instanceof Error
+            ? probe.error.message
+            : String(probe.error),
+        );
+        continue;
+      }
+      const { peer, metadata } = probe;
+      switch (metadata.status) {
+        case "not_found":
+          recordAttempt(index, peer.peerId, "not_found", "payload not found");
+          break;
+        case "conflict":
+          recordAttempt(
+            index,
+            peer.peerId,
+            "conflict",
+            "peer reported payload conflict",
+          );
+          break;
+        case "rejected":
+          recordAttempt(
+            index,
+            peer.peerId,
+            "invalid_content",
+            "peer rejected metadata request",
+          );
+          break;
+        case "found": {
+          if (
+            metadata.payloadSchemaVersion !== 1 ||
+            metadata.payloadHash === null
+          ) {
+            recordAttempt(
+              index,
+              peer.peerId,
+              "invalid_content",
+              "payload metadata is missing canonical V1 schema binding",
+            );
+            break;
+          }
+          const hashHex = metadata.payloadHash.toString("hex");
+          const entry = {
+            index,
+            peer,
+            payloadHash: metadata.payloadHash,
+            metadata,
+          };
+          const group = groups.get(hashHex);
+          if (group === undefined) {
+            groups.set(hashHex, [entry]);
+          } else {
+            group.push(entry);
+          }
+          break;
+        }
       }
     }
+    const candidates: DaPayloadCandidate[] = [];
+    await Promise.all(
+      [...groups.values()].map(async (group) => {
+        for (const entry of group) {
+          try {
+            const candidate = await this.fetchPayloadFromPeer(
+              entry.peer,
+              headerHash,
+              entry.payloadHash,
+              entry.metadata,
+            );
+            if (candidate === undefined) {
+              recordAttempt(
+                entry.index,
+                entry.peer.peerId,
+                "not_found",
+                "payload not found",
+              );
+              continue;
+            }
+            candidates.push(candidate);
+            return;
+          } catch (error) {
+            recordAttempt(
+              entry.index,
+              entry.peer.peerId,
+              statusFromError(error),
+              error instanceof Error ? error.message : String(error),
+            );
+          }
+        }
+      }),
+    );
+    const attempts = attemptsByIndex.filter(
+      (attempt): attempt is NonNullable<typeof attempt> =>
+        attempt !== undefined,
+    );
     return candidates.length > 0
       ? { ok: true, candidates, attempts }
       : { ok: false, attempts };
@@ -83,6 +209,8 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
   private async fetchPayloadFromPeer(
     peer: DaPeerRegistryEntry,
     headerHash: Buffer,
+    expectedPayloadHash: Buffer,
+    metadata: ReturnType<typeof decodeDaMetadataByHeaderResponseCbor>,
   ): Promise<DaPayloadCandidate | undefined> {
     const byHeaderResponse = decodeDaPayloadByHeaderResponseCbor(
       await this.node.request({
@@ -107,10 +235,13 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
             "inline payload response is missing payload bytes",
           );
         }
-        const payloadCbor = Buffer.from(byHeaderResponse.payloadBytes);
-        assertPayloadHash(payloadCbor, byHeaderResponse.payloadHash);
-        const metadata = await this.fetchMetadata(peer, headerHash);
-        assertCanonicalPayloadMetadata(metadata);
+        if (!byHeaderResponse.payloadHash.equals(expectedPayloadHash)) {
+          throw new InvalidDaPayloadSourceResponseError(
+            "payload hash does not match metadata",
+          );
+        }
+        const payloadCbor = byHeaderResponse.payloadBytes;
+        assertPayloadHash(payloadCbor, expectedPayloadHash);
         return {
           sourcePeerId: peer.peerId,
           payloadCbor,
@@ -127,10 +258,15 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
             "chunked payload response is missing chunk manifest",
           );
         }
+        if (!byHeaderResponse.payloadHash.equals(expectedPayloadHash)) {
+          throw new InvalidDaPayloadSourceResponseError(
+            "payload hash does not match metadata",
+          );
+        }
         const payloadCbor = await this.fetchPayloadChunks(
           peer,
           headerHash,
-          byHeaderResponse.payloadHash,
+          expectedPayloadHash,
           byHeaderResponse.chunkManifest.chunkHashes,
         );
         if (payloadCbor.length !== byHeaderResponse.chunkManifest.totalBytes) {
@@ -138,9 +274,7 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
             "chunked payload total size does not match manifest",
           );
         }
-        assertPayloadHash(payloadCbor, byHeaderResponse.payloadHash);
-        const metadata = await this.fetchMetadata(peer, headerHash);
-        assertCanonicalPayloadMetadata(metadata);
+        assertPayloadHash(payloadCbor, expectedPayloadHash);
         return {
           sourcePeerId: peer.peerId,
           payloadCbor,
@@ -169,82 +303,63 @@ export class DaLibp2pPayloadSource implements DaPayloadSource {
     payloadHash: Buffer,
     chunkHashes: readonly Buffer[],
   ): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    for (let index = 0; index < chunkHashes.length; index += 1) {
-      const response = decodeDaPayloadChunkResponseCbor(
-        await this.node.request({
-          peer,
-          protocolId: this.protocolId(DaRequestResponseProtocol.payloadChunk),
-          timeoutMs: this.limits.requestTimeoutMs,
-          payload: encodeDaPayloadChunkRequestCbor({
-            deploymentFingerprint: this.deploymentFingerprint,
-            headerHash,
-            payloadHash,
-            chunkIndex: index,
-          }),
-        }),
-      );
-      if (response.status !== "found" || response.chunkBytes === null) {
-        throw new InvalidDaPayloadSourceResponseError(
-          `payload chunk ${index.toString()} was not found`,
-        );
-      }
-      const chunk = Buffer.from(response.chunkBytes);
-      const expectedChunkHash = chunkHashes[index]!;
-      assertPayloadHash(
-        chunk,
-        expectedChunkHash,
-        "payload chunk hash mismatch",
-      );
-      if (
-        response.chunkHash !== null &&
-        !response.chunkHash.equals(expectedChunkHash)
-      ) {
-        throw new InvalidDaPayloadSourceResponseError(
-          "payload chunk response hash does not match manifest",
-        );
-      }
-      chunks.push(chunk);
-    }
-    return Buffer.concat(chunks);
-  }
-
-  private async fetchMetadata(
-    peer: DaPeerRegistryEntry,
-    headerHash: Buffer,
-  ): Promise<
-    ReturnType<typeof decodeDaMetadataByHeaderResponseCbor> | undefined
-  > {
-    const response = decodeDaMetadataByHeaderResponseCbor(
-      await this.node.request({
-        peer,
-        protocolId: this.protocolId(DaRequestResponseProtocol.metadataByHeader),
-        timeoutMs: this.limits.requestTimeoutMs,
-        payload: encodeDaPayloadByHeaderRequestCbor({
-          deploymentFingerprint: this.deploymentFingerprint,
-          headerHash,
-          acceptedPayloadHashes: null,
-          maxInlineBytes: 0,
-        }),
-      }),
+    if (chunkHashes.length === 0) return Buffer.alloc(0);
+    const chunks = new Array<Buffer>(chunkHashes.length);
+    const concurrency = Math.max(
+      1,
+      Math.min(4, this.limits.maxStreamsPerPeer, chunkHashes.length),
     );
-    return response.status === "found" ? response : undefined;
+    let nextIndex = 0;
+    let aborted = false;
+    await Promise.all(
+      Array.from({ length: concurrency }, async () => {
+        while (!aborted && nextIndex < chunkHashes.length) {
+          const index = nextIndex++;
+          const response = decodeDaPayloadChunkResponseCbor(
+            await this.node.request({
+              peer,
+              protocolId: this.protocolId(
+                DaRequestResponseProtocol.payloadChunk,
+              ),
+              timeoutMs: this.limits.requestTimeoutMs,
+              payload: encodeDaPayloadChunkRequestCbor({
+                deploymentFingerprint: this.deploymentFingerprint,
+                headerHash,
+                payloadHash,
+                chunkIndex: index,
+              }),
+            }),
+          );
+          if (response.status !== "found" || response.chunkBytes === null)
+            throw new InvalidDaPayloadSourceResponseError(
+              `payload chunk ${index.toString()} was not found`,
+            );
+          const chunk = response.chunkBytes;
+          const expected = chunkHashes[index]!;
+          assertPayloadHash(chunk, expected, "payload chunk hash mismatch");
+          if (
+            response.chunkHash !== null &&
+            !response.chunkHash.equals(expected)
+          )
+            throw new InvalidDaPayloadSourceResponseError(
+              "payload chunk response hash does not match manifest",
+            );
+          chunks[index] = chunk;
+        }
+      }).map((worker) =>
+        worker.catch((error: unknown) => {
+          aborted = true;
+          throw error;
+        }),
+      ),
+    );
+    return Buffer.concat(chunks);
   }
 
   private protocolId(protocol: DaRequestResponseProtocol): string {
     return this.protocolIds.protocolIdByName.get(protocol)!;
   }
 }
-
-const assertCanonicalPayloadMetadata = (
-  metadata: ReturnType<typeof decodeDaMetadataByHeaderResponseCbor> | undefined,
-): void => {
-  if (metadata?.payloadSchemaVersion !== 1) {
-    throw new InvalidDaPayloadSourceResponseError(
-      "payload metadata is missing canonical V1 schema binding",
-    );
-  }
-};
 
 export class DaPayloadSubmitAdmission {
   readonly limit: number;

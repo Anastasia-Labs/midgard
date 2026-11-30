@@ -64,8 +64,6 @@ export type SuccessfulSubmissionOutput = {
 
 export type CommitCandidateRoots = {
   readonly utxos: string;
-  /** Raw transaction MPF root. */
-  readonly rawTransactions: string;
   readonly transactions: string;
   readonly transitionTrace: string;
   readonly eventToStep: string;

@@ -4,6 +4,7 @@ import {
   writeDaStreamFrame,
 } from "@al-ft/midgard-core/da-stream-codec";
 import {
+  BoundedChunkTransferCache,
   computeDaSha256Hash,
   daDeploymentFingerprintFromHex,
   daLedgerSnapshotPage,
@@ -48,6 +49,7 @@ import {
 export const createDaLibp2pRetainedPayloadRequestHandlers = ({
   manifest,
   retrieveByHeaderHash,
+  retrievePayloadSha256ByHeaderHash,
   ledgerEntries,
 }: DaRetainedPayloadServerLookups & {
   readonly manifest: DaProducerPublicationManifest;
@@ -56,6 +58,17 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
     manifest.deploymentFingerprint,
   );
   const handlerMap = new Map<string, DaProducerStreamHandler>();
+  const chunkCache = new BoundedChunkTransferCache();
+  const isCachedPayloadLive = async (
+    headerHash: Buffer,
+    payloadHash: Buffer,
+  ): Promise<boolean> => {
+    const liveSha256 =
+      retrievePayloadSha256ByHeaderHash !== undefined
+        ? await retrievePayloadSha256ByHeaderHash(headerHash)
+        : (await retrieveByHeaderHash(headerHash))?.payload_sha256;
+    return liveSha256 !== undefined && liveSha256.equals(payloadHash);
+  };
   const addHandler = (
     protocol: DaRequestResponseProtocol,
     handle: (requestCbor: Uint8Array) => Promise<Buffer>,
@@ -146,15 +159,23 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
       });
     }
 
+    const chunkManifest = retainedPayloadChunkManifestFor(
+      resolved.payloadBytes,
+      manifest.maxChunkBytes,
+      resolved.payloadHash,
+    );
+    chunkCache.set(
+      headerHash.toString("hex"),
+      resolved.payloadHash.toString("hex"),
+      resolved.payloadBytes,
+      chunkManifest.chunkHashes,
+    );
     return encodeDaPayloadByHeaderResponseCbor({
       status: "found_chunked",
       headerHash,
       payloadHash: resolved.payloadHash,
       payloadBytes: null,
-      chunkManifest: retainedPayloadChunkManifestFor(
-        resolved.payloadBytes,
-        manifest.maxChunkBytes,
-      ),
+      chunkManifest,
       reasonCode: null,
     });
   });
@@ -177,11 +198,34 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
       });
     }
 
-    const resolved = await resolveRow(headerHash);
+    const headerHashHex = headerHash.toString("hex");
+    const payloadHashHex = payloadHash.toString("hex");
+    let cached = chunkCache.get(headerHashHex, payloadHashHex);
     if (
-      resolved.kind !== "found" ||
-      !resolved.payloadHash.equals(payloadHash)
+      cached !== undefined &&
+      !(await isCachedPayloadLive(headerHash, payloadHash))
     ) {
+      chunkCache.evictHeader(headerHashHex);
+      cached = undefined;
+    }
+    const payloadBytes =
+      cached !== undefined
+        ? cached.payloadBytes
+        : await resolveRow(headerHash).then((resolved) => {
+            if (
+              resolved.kind !== "found" ||
+              !resolved.payloadHash.equals(payloadHash)
+            )
+              return undefined;
+            cached = chunkCache.set(
+              headerHashHex,
+              payloadHashHex,
+              resolved.payloadBytes,
+              [],
+            );
+            return resolved.payloadBytes;
+          });
+    if (payloadBytes === undefined) {
       return encodeRetainedPayloadChunkNotFound(
         headerHash,
         payloadHash,
@@ -190,24 +234,33 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
     }
 
     const offset = request.chunkIndex * manifest.maxChunkBytes;
-    if (offset >= resolved.payloadBytes.length) {
+    if (offset >= payloadBytes.length) {
       return encodeRetainedPayloadChunkNotFound(
         headerHash,
         payloadHash,
         request.chunkIndex,
       );
     }
-    const chunkBytes = resolved.payloadBytes.subarray(
+    const chunkBytes = payloadBytes.subarray(
       offset,
-      Math.min(offset + manifest.maxChunkBytes, resolved.payloadBytes.length),
+      Math.min(offset + manifest.maxChunkBytes, payloadBytes.length),
     );
+    const chunkHash =
+      cached?.chunkHashes[request.chunkIndex] ??
+      computeDaSha256Hash(chunkBytes);
+    if (
+      cached !== undefined &&
+      cached.chunkHashes[request.chunkIndex] === undefined
+    ) {
+      cached.chunkHashes[request.chunkIndex] = chunkHash;
+    }
     return encodeDaPayloadChunkResponseCbor({
       status: "found",
       headerHash,
       payloadHash,
       chunkIndex: request.chunkIndex,
       chunkBytes,
-      chunkHash: computeDaSha256Hash(chunkBytes),
+      chunkHash,
     });
   });
 
@@ -332,6 +385,7 @@ export const assertProducerIdentityInManifest = (
 const retainedPayloadChunkManifestFor = (
   payloadBytes: Buffer,
   chunkSize: number,
+  payloadHash?: Buffer,
 ): DaPayloadChunkManifest => {
   const chunkHashes: Buffer[] = [];
   for (let offset = 0; offset < payloadBytes.length; offset += chunkSize) {
@@ -340,7 +394,7 @@ const retainedPayloadChunkManifestFor = (
     );
   }
   return {
-    payloadHash: computeDaSha256Hash(payloadBytes),
+    payloadHash: payloadHash ?? computeDaSha256Hash(payloadBytes),
     totalBytes: payloadBytes.length,
     chunkSize,
     chunkHashes,

@@ -3,6 +3,8 @@
  * and its workers (`workers/submit-check.ts`). Every field survives a
  * structured clone; byte payloads travel as transferred `ArrayBuffer`s.
  */
+import type { WirePhaseACandidateV1 } from "@al-ft/midgard-validation/wire";
+
 import type {
   SubmissionCheckConfig,
   SubmissionRefusalReason,
@@ -42,6 +44,7 @@ export type SubmitCheckWireResult =
       readonly producedOutRefs: readonly string[];
       readonly fee: bigint;
       readonly byteLength: number;
+      readonly wireCandidate?: WirePhaseACandidateV1;
     }
   | {
       readonly ok: false;

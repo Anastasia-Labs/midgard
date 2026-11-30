@@ -253,7 +253,7 @@ export const startProductionCommitWorker = (port: CommitWorkerPort): void => {
         );
         lucidFiber = undefined;
         verifierFiber = undefined;
-        yield* Effect.forEach(active, Fiber.interrupt, {
+        yield* Effect.forEach(active, (fiber) => Fiber.interrupt(fiber), {
           concurrency: "unbounded",
           discard: true,
         });

@@ -9,10 +9,11 @@
 import { parentPort, workerData } from "node:worker_threads";
 
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
+import { serializePhaseACandidate } from "@al-ft/midgard-validation/wire";
 
 import {
-  checkSubmissionBody,
-  checkTransactionBytes,
+  checkSubmissionBodyWithCandidate,
+  checkTransactionBytesWithCandidate,
 } from "../commands/http/submission-check.js";
 import {
   SUBMIT_CHECK_FULL_HASH_END,
@@ -32,13 +33,17 @@ if (port === null) {
 const { config } = workerData as SubmitCheckWorkerInit;
 
 const checkOne = (
-  check: typeof checkSubmissionBody,
+  check: typeof checkSubmissionBodyWithCandidate,
   body: ArrayBuffer,
   nowMs: number,
   transfer: ArrayBuffer[],
 ): SubmitCheckWireResult => {
   try {
-    const checked = check(new Uint8Array(body), config, nowMs);
+    const { check: checked, phaseACandidate } = check(
+      new Uint8Array(body),
+      config,
+      nowMs,
+    );
     if (!checked.ok)
       return {
         ok: false,
@@ -64,6 +69,13 @@ const checkOne = (
       producedOutRefs: tx.producedOutRefs,
       fee: tx.fee,
       byteLength: tx.byteLength,
+      ...(phaseACandidate === undefined
+        ? {}
+        : {
+            wireCandidate: serializePhaseACandidate(phaseACandidate, {
+              omitTxCbor: true,
+            }),
+          }),
     };
   } catch (error) {
     return {
@@ -77,7 +89,9 @@ port.on("message", ({ batch, raw, bodies }: SubmitCheckBatch) => {
   const transfer: ArrayBuffer[] = [];
   // This worker's own clock, read once per batch, for the expiry check.
   const nowMs = Date.now();
-  const check = raw ? checkTransactionBytes : checkSubmissionBody;
+  const check = raw
+    ? checkTransactionBytesWithCandidate
+    : checkSubmissionBodyWithCandidate;
   const results = bodies.map((body) => checkOne(check, body, nowMs, transfer));
   const reply: SubmitCheckBatchResult = { batch, results };
   port.postMessage(reply, transfer);

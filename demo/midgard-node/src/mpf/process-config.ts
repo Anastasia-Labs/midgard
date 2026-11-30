@@ -62,6 +62,8 @@ export type ProcessMpfsConfig = {
   readonly baseLedger: Ledger;
   /** The native owner generation every commit builds its ledger root on. */
   readonly nativeMpf: NativeMpfBuildContext;
+  /** Precomputed V1 transaction root values keyed by tx id hex. */
+  readonly precomputedTransactionRootValues?: ReadonlyMap<string, Buffer>;
   /**
    * V1 blocks must retain a descriptor for every forced and included
    * normal transaction. The provider is deliberately mandatory for that

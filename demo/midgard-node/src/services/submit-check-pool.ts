@@ -36,6 +36,7 @@ import type {
   SubmitCheckWorkerInit,
   SubmitCheckWorkerMessage,
 } from "../workers/utils/submit-check-protocol.js";
+import { phaseACacheRulesKey } from "./globals.globals.js";
 import {
   outcomeOf,
   type SubmitCheckOutcome,
@@ -75,6 +76,8 @@ export type SubmitCheckPoolStats = {
 };
 
 export type SubmitCheckPool = {
+  /** Key binding cached Phase A candidates to the rules this pool checks. */
+  readonly phaseARulesKey?: string;
   /** A slot for a body of `bytes` bytes; `undefined` when the pool is full. */
   readonly reserve: (bytes: number) => SubmitCheckTicket | undefined;
   /**
@@ -111,10 +114,10 @@ export type SubmitCheckPoolOptions = {
 
 /** Bodies waiting that are sent at once, without the delay below. */
 const FLUSH_AT_ONCE_BODIES = 32;
-/** The longest a posted body waits for others to share its message. */
+/** The longest a posted body waits for others to share its message when all workers are busy. */
 const FLUSH_DELAY_MS = 1;
 /** The fewest bodies a group is split into per worker. */
-const MIN_CHUNK_BODIES = 32;
+const MIN_CHUNK_BODIES = 8;
 const DEFAULT_BATCH_TIMEOUT_MS = 10_000;
 export const DEFAULT_START_TIMEOUT_MS = 30_000;
 const RESPAWN_BASE_DELAY_MS = 50;
@@ -185,8 +188,12 @@ export const createSubmitCheckPool = ({
 
   const scheduleFlush = () => {
     if (flushQueued || pending.length === 0) return;
-    if (pending.length >= FLUSH_AT_ONCE_BODIES) {
-      // After the current task, so no outcome settles inside `check`.
+    const hasIdleReadyWorker = slots.some(
+      (slot) => slot.worker !== null && slot.ready && slot.inFlightBodies === 0,
+    );
+    if (pending.length >= FLUSH_AT_ONCE_BODIES || hasIdleReadyWorker) {
+      // After the current task, so no outcome settles inside `check`, and
+      // synchronous arrivals in the same turn still coalesce into one post.
       flushQueued = true;
       queueMicrotask(flush);
     } else if (flushTimer === null)
@@ -270,6 +277,7 @@ export const createSubmitCheckPool = ({
             : outcomeOf(result),
         );
       });
+      if (slot.inFlightBodies === 0 && pending.length > 0) scheduleFlush();
     });
     worker.once("error", (error) =>
       stop(
@@ -448,7 +456,10 @@ export const createSubmitCheckPool = ({
 
   for (const slot of slots) spawn(slot);
 
+  const phaseARulesKey = phaseACacheRulesKey(config.rules);
+
   return {
+    phaseARulesKey,
     reserve,
     checkTransactions,
     whenReady,

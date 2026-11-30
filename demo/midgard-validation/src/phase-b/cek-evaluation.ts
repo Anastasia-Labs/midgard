@@ -240,7 +240,7 @@ export const scriptExecutionContextCbor = (
   view: ScriptContextView,
   execution: RequiredScriptExecution,
   redeemer: Parameters<typeof encodeMidgardScriptContextCbor>[2],
-): Uint8Array =>
+): Buffer =>
   execution.resolved.version === "MidgardV1"
     ? encodeMidgardScriptContextCbor(view, execution.purpose, redeemer)
     : encodePlutusV3ScriptContextCbor(view, execution.purpose, redeemer);

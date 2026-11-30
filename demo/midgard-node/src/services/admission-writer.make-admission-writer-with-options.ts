@@ -256,23 +256,24 @@ export const makeAdmissionWriterWithOptions = <R>(
       laneCount: options.shardCount,
       lingerMs: options.lingerMs ?? ADMISSION_WRITE_LINGER_MS,
       isFull: (lane) => telemetry.inputDepth(lane) >= options.batchMaxRows,
-      // Not for a `flush` caller or a stop.
       mayWait: () => accepting && flushWaiters.length === 0,
     });
+    const prevBatchSize = lanes.map(() => 0);
 
     const runCollector = (lane: number) =>
       Effect.gen(function* () {
         yield* Queue.take(persisterFree[lane]!);
-        if (testHooks.beforeCollect !== undefined) {
+        if (testHooks.beforeCollect !== undefined)
           yield* testHooks.beforeCollect(lane);
-        }
         const first = yield* Queue.take(inputQueues[lane]!);
-        yield* linger.wait(lane);
+        if (options.lingerMs !== undefined || prevBatchSize[lane]! > 1)
+          yield* linger.wait(lane);
         const rest = yield* Queue.takeUpTo(
           inputQueues[lane]!,
           options.batchMaxRows - 1,
         );
         const items = [first, ...Chunk.toReadonlyArray(rest)];
+        prevBatchSize[lane] = items.length;
         yield* Effect.sync(() => telemetry.move(items, "collected"));
         yield* Queue.offer(preparedQueues[lane]!, items);
       });
