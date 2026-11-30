@@ -529,6 +529,12 @@ CREATE TABLE public.operator_membership_observations (
     CONSTRAINT operator_membership_observations_operator_key_check CHECK ((octet_length(operator_key) = 28))
 );
 
+CREATE TABLE public.pending_block_finalization_da_payloads (
+    header_hash bytea NOT NULL,
+    payload_cbor bytea NOT NULL,
+    CONSTRAINT pending_block_finalization_da_payloads_payload_check CHECK ((octet_length(payload_cbor) > 0))
+);
+
 CREATE TABLE public.pending_block_finalization_deposits (
     header_hash bytea NOT NULL,
     member_id bytea NOT NULL,
@@ -930,6 +936,9 @@ ALTER TABLE ONLY public.node_ledger_snapshot_staging
 ALTER TABLE ONLY public.operator_membership_observations
     ADD CONSTRAINT operator_membership_observations_pkey PRIMARY KEY (hub_oracle_policy_id, operator_key);
 
+ALTER TABLE ONLY public.pending_block_finalization_da_payloads
+    ADD CONSTRAINT pending_block_finalization_da_payloads_pkey PRIMARY KEY (header_hash);
+
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_header_hash_ordinal_key UNIQUE (header_hash, ordinal);
 
@@ -1113,6 +1122,9 @@ ALTER TABLE ONLY public.node_import_check_outputs
 
 ALTER TABLE ONLY public.node_import_checks
     ADD CONSTRAINT node_import_checks_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.node_import_check_blocks(header_hash) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.pending_block_finalization_da_payloads
+    ADD CONSTRAINT pending_block_finalization_da_payloads_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.pending_block_finalization_deposits
     ADD CONSTRAINT pending_block_finalization_deposits_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.pending_block_finalizations(header_hash) ON DELETE CASCADE;

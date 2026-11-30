@@ -97,8 +97,12 @@ vi.mock("../src/workers/commit-block-header/event-roots.js", () => ({
 vi.mock("../src/workers/commit-block-header/pending-journal.js", () => ({
   assertLiveTailCommitBase: vi.fn(() => Effect.void),
   assertPendingJournalCompleteness: vi.fn(() => Effect.void),
-  buildPendingJournalMetadata: vi.fn(() =>
-    Effect.succeed({ baseRoots: { utxosRoot: "33".repeat(32) } }),
+  buildPendingJournalMetadata: vi.fn(
+    ({ expectedCounts }: { expectedCounts: unknown }) =>
+      Effect.succeed({
+        baseRoots: { utxosRoot: "33".repeat(32) },
+        expectedCounts,
+      }),
   ),
   resolveLiveTailCommitBase: vi.fn((_contracts: unknown, latest: unknown) =>
     Effect.succeed(latest),

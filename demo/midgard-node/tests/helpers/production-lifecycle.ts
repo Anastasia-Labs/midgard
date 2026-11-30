@@ -68,6 +68,7 @@ import { openLandedBlocks } from "./emulator-landed-blocks.js";
 import type { emulatorState } from "./emulator-snapshot.js";
 import { bindNodeFollower } from "./follower-emulator.host.js";
 import { keepingJournaled } from "./intent-journal.js";
+import { heldDaPayloads, storeRebuiltDaPayload } from "./landed-da-payload.js";
 import { nativeOwnerBinaryPath } from "./native-owner-binary.js";
 import { productionServices } from "./production-lifecycle.services.js";
 import { openPublishedLifecycle } from "./published-lifecycle.js";
@@ -375,15 +376,24 @@ export const openProductionLifecycle = async (
      * nothing, and the block is applied.
      */
     const applyLanded = async (headerHash: string) => {
+      const header = Buffer.from(headerHash, "hex");
+      // One holder: the journal until the block first lands, `da_payloads` after.
+      const before = await runtime.runPromise(heldDaPayloads(header));
+      const payload = [...before.journal, ...before.stored];
+      expect(payload).toHaveLength(1);
       await synchronize();
       expect(await processLanded()).toBeUndefined();
       expect(
         await runtime.runPromise(
-          PendingBlockFinalizationsDB.retrieveStatusByHeaderHash(
-            Buffer.from(headerHash, "hex"),
-          ),
+          PendingBlockFinalizationsDB.retrieveStatusByHeaderHash(header),
         ),
       ).toBe(PendingBlockFinalizationsDB.OwnBlockStatus.Applied);
+      // `da_payloads` holds that payload, which the journal's members rebuild.
+      await runtime.runPromise(storeRebuiltDaPayload(header));
+      expect(await runtime.runPromise(heldDaPayloads(header))).toEqual({
+        journal: [],
+        stored: payload,
+      });
     };
     const handle = {
       ...recorded,

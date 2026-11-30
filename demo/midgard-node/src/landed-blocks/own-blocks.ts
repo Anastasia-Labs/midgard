@@ -4,7 +4,10 @@
  * events are projected and their delta reaches the working ledger and the
  * native MPF there. What only an own block has is written here, from its
  * journal, in the rebase's transaction: its transactions in `immutable` and
- * `blocks` (what the merge of the block reads) and its DA payload. The DA
+ * `blocks` (what the merge of the block reads) and its DA payload: the one
+ * its commit built and the journal kept, taken as it is, or, when the journal
+ * keeps none (the block landed before, or its prepare had none), rebuilt
+ * from the journal's members. The DA
  * publication reconciler seeds that payload's publication outboxes from the
  * stored payload and delivers it, under the DA manifest it reads itself
  * (`fibers/da-publication-reconciler.ts`): a missing or corrupt manifest
@@ -86,9 +89,10 @@ export const applyOwnBlocks = (rows: readonly LandedBlockRow[]) =>
           header,
           entries.map((entry) => entry[TxColumns.TX_ID]),
         );
-        yield* DaPayloadsDB.upsertAvailable(
-          yield* buildDaPayloadInsert({ record }),
-        );
+        if (!(yield* DaPayloadsDB.takePrepared(header)))
+          yield* DaPayloadsDB.upsertAvailable(
+            yield* buildDaPayloadInsert({ record }),
+          );
         const cleared = yield* TxRejectionsDB.deleteWithTracedRejections(
           entries.map((entry) => entry[TxColumns.TX_ID]),
         );

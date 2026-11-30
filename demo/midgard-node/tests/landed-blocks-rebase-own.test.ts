@@ -281,6 +281,64 @@ describe(
       expect(await shownOwn(globals)).toEqual(appliedOwn());
     });
 
+    it("stores the DA payload the block's commit prepared as it is, under the journal's commitments, and holds it once", async () => {
+      const prepared = Buffer.from("the payload the commit built");
+      const globals = await landOwn(freshNative(), {
+        own: { ...journal, daPayloadCbor: prepared },
+      });
+      expectRebased(await attempt(globals));
+      expect(await shownOwn(globals)).toEqual(appliedOwn());
+      const { payload, kept } = await run(
+        globals,
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const rows = yield* sql<{ kept: number }>`SELECT COUNT(*)::int AS kept
+            FROM pending_block_finalization_da_payloads`;
+          return {
+            payload: Option.getOrThrow(
+              yield* DaPayloadsDB.retrieveByHeaderHash(HEADER),
+            ),
+            kept: rows[0]!.kept,
+          };
+        }),
+      );
+      // Not the payload the journal's members rebuild: the prepared bytes.
+      expect(payload.payload_cbor.toString()).toBe(prepared.toString());
+      expect(payload.payload_sha256.toString("hex")).toBe(
+        createHash("sha256").update(prepared).digest("hex"),
+      );
+      const { expectedRoots, expectedCounts } = journal.metadata;
+      expect({
+        utxosRoot: payload.utxos_root,
+        forcedTransactionsRoot: payload.forced_transactions_root,
+        transactionsRoot: payload.transactions_root,
+        depositsRoot: payload.deposits_root,
+        withdrawalsRoot: payload.withdrawals_root,
+        transitionTraceRoot: payload.transition_trace_root,
+        eventToStepRoot: payload.event_to_step_root,
+        validationTracesRoot: payload.validation_traces_root,
+      }).toEqual(expectedRoots);
+      expect({
+        withdrawalCount: payload.withdrawal_count,
+        forcedTransactionCount: payload.forced_transaction_count,
+        l2TransactionCount: payload.l2_transaction_count,
+        depositCount: payload.deposit_count,
+        totalEventCount: payload.total_event_count,
+        transitionStepCount: payload.transition_step_count,
+        validationTraceCount: payload.validation_trace_count,
+      }).toEqual(expectedCounts);
+      expect({
+        start: payload.block_start_time,
+        end: payload.block_end_time,
+        time: payload.block_time,
+      }).toEqual({
+        start: journal.metadata.blockStartTime,
+        end: journal.blockEndTime,
+        time: journal.blockTime,
+      });
+      expect(kept).toBe(0);
+    });
+
     it("leaves its withdrawal projected, not payout-eligible, until the block folds, then finalized", async () => {
       const globals = await landOwn(freshNative());
       // Unassigned before the rebase: a classification is taken.

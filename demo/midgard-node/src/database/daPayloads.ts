@@ -9,6 +9,7 @@ import {
   removedHeader,
 } from "../l1-queue-terminals/reads.js";
 import { Database } from "../services/database.js";
+import * as Journal from "./pendingBlockFinalizations.columns.js";
 import { recoveryRelevantJournal } from "./retention-holds.js";
 import {
   clearTable,
@@ -141,100 +142,123 @@ export type InsertInput = Pick<
   | Columns.BLOCK_TIME
 >;
 
+/** A payload row's commitments, which its block's journal states as
+ * `expected_<column>`. */
+const COMMITMENT_COLUMNS = [
+  Columns.UTXOS_ROOT,
+  Columns.FORCED_TRANSACTIONS_ROOT,
+  Columns.TRANSACTIONS_ROOT,
+  Columns.DEPOSITS_ROOT,
+  Columns.WITHDRAWALS_ROOT,
+  Columns.TRANSITION_TRACE_ROOT,
+  Columns.EVENT_TO_STEP_ROOT,
+  Columns.VALIDATION_TRACES_ROOT,
+  Columns.WITHDRAWAL_COUNT,
+  Columns.FORCED_TRANSACTION_COUNT,
+  Columns.L2_TRANSACTION_COUNT,
+  Columns.DEPOSIT_COUNT,
+  Columns.TOTAL_EVENT_COUNT,
+  Columns.TRANSITION_STEP_COUNT,
+  Columns.VALIDATION_TRACE_COUNT,
+] as const;
+
+/** The columns a payload row shares by name with its block's journal. */
+const JOURNAL_COLUMNS = [
+  Columns.CONSENSUS_PROFILE_ID,
+  Columns.BLOCK_START_TIME,
+  Columns.BLOCK_END_TIME,
+  Columns.BLOCK_TIME,
+] as const;
+
+/**
+ * A header's payload is written once. A write that repeats the stored row
+ * touches it and returns its header; one that differs in any written column
+ * changes nothing and returns no row.
+ */
+const onConflictRepeat = (sql: SqlClient.SqlClient) =>
+  sql`ON CONFLICT (${sql(Columns.HEADER_HASH)}) DO UPDATE SET
+      ${sql(Columns.UPDATED_AT)} = NOW()
+    WHERE ${sql.and(
+      [
+        Columns.VERSION,
+        Columns.PAYLOAD_CBOR,
+        Columns.PAYLOAD_SHA256,
+        ...COMMITMENT_COLUMNS,
+        ...JOURNAL_COLUMNS,
+      ].map(
+        (column) =>
+          sql`${sql(tableName)}.${sql(column)} = EXCLUDED.${sql(column)}`,
+      ),
+    )}
+    RETURNING ${sql(Columns.HEADER_HASH)}`;
+
 export const upsertAvailable = (
   input: InsertInput,
 ): Effect.Effect<void, DatabaseError, Database> =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql.withTransaction(
-      Effect.gen(function* () {
-        const rows = yield* sql<Pick<Row, Columns.HEADER_HASH>>`
+    const rows = yield* sql<Pick<Row, Columns.HEADER_HASH>>`
       INSERT INTO ${sql(tableName)} ${sql.insert(input)}
-      ON CONFLICT (${sql(Columns.HEADER_HASH)}) DO UPDATE SET
-        ${sql(Columns.UPDATED_AT)} = NOW()
-      WHERE ${sql(tableName)}.${sql(Columns.VERSION)} = EXCLUDED.${sql(
-        Columns.VERSION,
-      )}
-        AND ${sql(tableName)}.${sql(Columns.PAYLOAD_CBOR)} = EXCLUDED.${sql(
-          Columns.PAYLOAD_CBOR,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.PAYLOAD_SHA256)} = EXCLUDED.${sql(
-          Columns.PAYLOAD_SHA256,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.UTXOS_ROOT)} = EXCLUDED.${sql(
-          Columns.UTXOS_ROOT,
-        )}
-        AND ${sql(tableName)}.${sql(
-          Columns.FORCED_TRANSACTIONS_ROOT,
-        )} = EXCLUDED.${sql(Columns.FORCED_TRANSACTIONS_ROOT)}
-        AND ${sql(tableName)}.${sql(Columns.TRANSACTIONS_ROOT)} = EXCLUDED.${sql(
-          Columns.TRANSACTIONS_ROOT,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.DEPOSITS_ROOT)} = EXCLUDED.${sql(
-          Columns.DEPOSITS_ROOT,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.WITHDRAWALS_ROOT)} = EXCLUDED.${sql(
-          Columns.WITHDRAWALS_ROOT,
-        )}
-        AND ${sql(tableName)}.${sql(
-          Columns.TRANSITION_TRACE_ROOT,
-        )} = EXCLUDED.${sql(Columns.TRANSITION_TRACE_ROOT)}
-        AND ${sql(tableName)}.${sql(Columns.EVENT_TO_STEP_ROOT)} = EXCLUDED.${sql(
-          Columns.EVENT_TO_STEP_ROOT,
-        )}
-        AND ${sql(tableName)}.${sql(
-          Columns.VALIDATION_TRACES_ROOT,
-        )} = EXCLUDED.${sql(Columns.VALIDATION_TRACES_ROOT)}
-        AND ${sql(tableName)}.${sql(Columns.WITHDRAWAL_COUNT)} = EXCLUDED.${sql(
-          Columns.WITHDRAWAL_COUNT,
-        )}
-        AND ${sql(tableName)}.${sql(
-          Columns.FORCED_TRANSACTION_COUNT,
-        )} = EXCLUDED.${sql(Columns.FORCED_TRANSACTION_COUNT)}
-        AND ${sql(tableName)}.${sql(
-          Columns.L2_TRANSACTION_COUNT,
-        )} = EXCLUDED.${sql(Columns.L2_TRANSACTION_COUNT)}
-        AND ${sql(tableName)}.${sql(Columns.DEPOSIT_COUNT)} = EXCLUDED.${sql(
-          Columns.DEPOSIT_COUNT,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.TOTAL_EVENT_COUNT)} = EXCLUDED.${sql(
-          Columns.TOTAL_EVENT_COUNT,
-        )}
-        AND ${sql(tableName)}.${sql(
-          Columns.TRANSITION_STEP_COUNT,
-        )} = EXCLUDED.${sql(Columns.TRANSITION_STEP_COUNT)}
-        AND ${sql(tableName)}.${sql(
-          Columns.VALIDATION_TRACE_COUNT,
-        )} = EXCLUDED.${sql(Columns.VALIDATION_TRACE_COUNT)}
-        AND ${sql(tableName)}.${sql(
-          Columns.CONSENSUS_PROFILE_ID,
-        )} = EXCLUDED.${sql(Columns.CONSENSUS_PROFILE_ID)}
-        AND ${sql(tableName)}.${sql(Columns.BLOCK_START_TIME)} = EXCLUDED.${sql(
-          Columns.BLOCK_START_TIME,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.BLOCK_END_TIME)} = EXCLUDED.${sql(
-          Columns.BLOCK_END_TIME,
-        )}
-        AND ${sql(tableName)}.${sql(Columns.BLOCK_TIME)} = EXCLUDED.${sql(
-          Columns.BLOCK_TIME,
-        )}
-      RETURNING ${sql(Columns.HEADER_HASH)}
-    `;
-        if (rows.length !== 1) {
-          return yield* Effect.fail(
-            new DatabaseError({
-              table: tableName,
-              message:
-                "Refusing to overwrite DA payload because an existing payload for the header differs",
-              cause: `header_hash=${input[Columns.HEADER_HASH].toString("hex")}`,
-            }),
-          );
-        }
-      }),
-    );
+      ${onConflictRepeat(sql)}`;
+    if (rows.length !== 1) {
+      return yield* Effect.fail(
+        new DatabaseError({
+          table: tableName,
+          message:
+            "Refusing to overwrite DA payload because an existing payload for the header differs",
+          cause: `header_hash=${input[Columns.HEADER_HASH].toString("hex")}`,
+        }),
+      );
+    }
   }).pipe(
     Effect.withLogSpan(`upsertAvailable ${tableName}`),
     sqlErrorToDatabaseError(tableName, "Failed to store DA payload"),
+  );
+
+/**
+ * Stores the payload the commit of the block `headerHash` built and its
+ * journal kept (`PrepareInput.daPayloadCbor`), under the commitments the
+ * journal states, and removes it from the journal: after this the payload is
+ * held once, here. False, with nothing written, when the journal keeps none
+ * (its block landed before, or its prepare had none) or the header's stored
+ * payload differs.
+ */
+export const takePrepared = (
+  headerHash: Buffer,
+): Effect.Effect<boolean, DatabaseError, Database> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const columns = [
+      Columns.HEADER_HASH,
+      Columns.VERSION,
+      Columns.PAYLOAD_CBOR,
+      Columns.PAYLOAD_SHA256,
+      ...COMMITMENT_COLUMNS,
+      ...JOURNAL_COLUMNS,
+    ];
+    const rows = yield* sql<Pick<Row, Columns.HEADER_HASH>>`
+      WITH prepared AS (
+        DELETE FROM ${sql(Journal.preparedDaPayloadsTableName)}
+        WHERE ${sql(Journal.Columns.HEADER_HASH)} = ${headerHash}
+        RETURNING payload_cbor)
+      INSERT INTO ${sql(tableName)} (${sql.csv(
+        columns.map((column) => sql`${sql(column)}`),
+      )})
+      SELECT journal.${sql(Journal.Columns.HEADER_HASH)}, 1,
+        prepared.payload_cbor, sha256(prepared.payload_cbor),
+        ${sql.csv(
+          COMMITMENT_COLUMNS.map(
+            (column) => sql`journal.${sql(`expected_${column}`)}`,
+          ),
+        )},
+        ${sql.csv(JOURNAL_COLUMNS.map((column) => sql`journal.${sql(column)}`))}
+      FROM ${sql(Journal.tableName)} journal CROSS JOIN prepared
+      WHERE journal.${sql(Journal.Columns.HEADER_HASH)} = ${headerHash}
+      ${onConflictRepeat(sql)}`;
+    return rows.length === 1;
+  }).pipe(
+    Effect.withLogSpan(`takePrepared ${tableName}`),
+    sqlErrorToDatabaseError(tableName, "Failed to store a prepared DA payload"),
   );
 
 export const retrieveByHeaderHash = (

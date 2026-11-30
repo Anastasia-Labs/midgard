@@ -38,6 +38,7 @@ import {
 import {
   assertCommitInputsWithinBlockEndTime,
   assertPreSubmitDaPayloadSize,
+  commitDaPayloadCbor,
 } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
 import {
@@ -337,6 +338,18 @@ export const submitTxBackedCommit = ({
                     includedForcedTransactionEntries,
                     includedWithdrawalEntries,
                   });
+                const daPayloadCbor = yield* commitDaPayloadCbor({
+                  headerHash: newHeaderHash,
+                  header: newHeader,
+                  counts: metadata.expectedCounts,
+                  includedDepositEntries,
+                  includedForcedTransactionEntries,
+                  includedWithdrawalEntries,
+                  processedMempoolTxs,
+                  transitionTraceMembers,
+                  eventToStepMembers,
+                  validationTraceMembers,
+                });
                 const prepared =
                   yield* PendingBlockFinalizationsDB.preparePendingSubmission(
                     {
@@ -362,6 +375,7 @@ export const submitTxBackedCommit = ({
                       transitionTraceMembers,
                       eventToStepMembers,
                       validationTraceMembers,
+                      daPayloadCbor,
                       ledgerDelta: {
                         spent: journalLedgerState.ledgerDelta.spent,
                         produced: journalUtxoEntries(
