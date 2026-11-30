@@ -8,7 +8,6 @@ import {
 
 import {
   ProviderCapabilityError,
-  ProviderError,
   ProviderHttpError,
   ProviderPayloadError,
 } from "./core/errors.js";
@@ -49,6 +48,10 @@ import {
   MidgardNodeTransport,
   unavailableProtocolInfoStatuses,
 } from "./provider/transport.js";
+import {
+  getTxStatusesWithRecovery,
+  recoverAcknowledgedTxStatus,
+} from "./provider/tx-status-batch.js";
 import type {
   MidgardBlocksPage,
   MidgardBlocksQueryOptions,
@@ -437,24 +440,23 @@ export class MidgardNodeProvider implements MidgardProvider {
    */
   async getTxStatus(txId: string): Promise<TxStatus> {
     const status = await this.readTxStatus(txId);
-    const acknowledged = this.acknowledged.get(status.txId);
-    if (acknowledged === undefined) return status;
-    if (settledTxStatusKinds.has(status.kind)) {
-      this.acknowledged.delete(status.txId);
-      return status;
-    }
-    if (status.kind !== "not_found" || acknowledged.resubmitted) return status;
-    acknowledged.resubmitted = true;
-    try {
-      await this.submitTx(acknowledged.txHex);
-    } catch (error) {
-      if (error instanceof ProviderError && error.retryable) {
-        acknowledged.resubmitted = false;
-        return status;
-      }
-      throw error;
-    }
-    return this.readTxStatus(txId);
+    const resubmitted = await recoverAcknowledgedTxStatus(
+      status,
+      this.acknowledged,
+      settledTxStatusKinds,
+      (txHex) => this.submitTx(txHex),
+    );
+    return resubmitted ? this.readTxStatus(txId) : status;
+  }
+
+  async getTxStatuses(txIds: readonly string[]): Promise<readonly TxStatus[]> {
+    return getTxStatusesWithRecovery({
+      txIds,
+      transport: this.transport,
+      acknowledged: this.acknowledged,
+      settledKinds: settledTxStatusKinds,
+      submitTx: (txHex) => this.submitTx(txHex),
+    });
   }
 
   private async readTxStatus(txId: string): Promise<TxStatus> {

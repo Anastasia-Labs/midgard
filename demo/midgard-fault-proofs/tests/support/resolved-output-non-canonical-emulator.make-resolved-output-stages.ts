@@ -26,12 +26,15 @@ import {
   requireLinearFaultThreadUtxo,
 } from "../../src/linear-fault-family.js";
 import { submitRemoveFraudulentBlock } from "../../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
+import type { ResolvedOutputPreStateMaterial } from "../../src/resolved-output-non-canonical/authenticated-workflow.resolved-output-non-canonical-config-from-binding.js";
 import type {
   ResolvedOutputAbsentInputEvidence,
   ResolvedOutputCoordinate,
   ResolvedOutputEvidence,
 } from "../../src/resolved-output-non-canonical/resolved-output-non-canonical.prepare-resolved-output-non-canonical-evidence.js";
 import {
+  ResolvedOutputStep01PreStateDatumSchema,
+  ResolvedOutputStep01PreStateRedeemerSchema,
   ResolvedOutputStep01RedeemerSchema,
   ResolvedOutputStep02DatumSchema,
   ResolvedOutputStep02RedeemerSchema,
@@ -73,6 +76,7 @@ import {
   publishFieldCarriage,
   submitResolvedOutputNonCanonicalStep01Accepted,
   submitResolvedOutputNonCanonicalStep01Forced,
+  submitResolvedOutputNonCanonicalStep01PreState,
   submitResolvedOutputNonCanonicalStep02,
   submitResolvedOutputNonCanonicalStep03,
   submitResolvedOutputNonCanonicalStep04,
@@ -192,19 +196,17 @@ export const makeResolvedOutputStages = async (
   /**
    * Step 01 over the forced leaf with no off-chain classification: the
    * subject is whatever the leaf and `direction` say, and the claimed
-   * coordinate and prior root are handed to the validator verbatim.
+   * coordinate is handed to the validator verbatim.
    */
   const step01ForcedRaw = async ({
     threadOutRef,
     coordinate,
-    priorRoot,
     header = block.header,
     membership = forcedSourceOf(block).membership,
     direction = 1n,
   }: {
     readonly threadOutRef: string;
     readonly coordinate: ResolvedOutputCoordinate;
-    readonly priorRoot: string;
     readonly header?: Header;
     readonly membership?: ResolvedOutputForcedSource["membership"];
     readonly direction?: bigint;
@@ -227,9 +229,8 @@ export const makeResolvedOutputStages = async (
         subject,
         source_kind: BigInt(coordinate.sourceKind),
         input_index: BigInt(coordinate.inputIndex),
-        prior_root: priorRoot,
       },
-      nextDatumSchema: ResolvedOutputStep02DatumSchema,
+      nextDatumSchema: ResolvedOutputStep01PreStateDatumSchema,
       redeemerSchema: ResolvedOutputStep01RedeemerSchema,
       args: (input_index, output_index) => ({
         source: {
@@ -246,6 +247,59 @@ export const makeResolvedOutputStages = async (
     });
   };
 
+  const step01PreState = async (
+    threadOutRef: string,
+    evidence: ResolvedOutputEvidence | ResolvedOutputAbsentInputEvidence,
+    preState: ResolvedOutputPreStateMaterial = block.preState,
+  ) =>
+    await capture(() =>
+      submitResolvedOutputNonCanonicalStep01PreState({
+        ...common(threadOutRef, 1),
+        evidence,
+        preState,
+      }),
+    );
+
+  /**
+   * The pre-state step with its openings and successor prior root handed to
+   * the validator verbatim; each defaults to the honest value.
+   */
+  const step01PreStateRaw = async ({
+    threadOutRef,
+    evidence,
+    header = block.preState.header,
+    eventMembership = block.preState.eventMembership,
+    stepMembership = block.preState.stepMembership,
+    priorRoot = stepMembership.value.pre_utxos_root,
+  }: {
+    readonly threadOutRef: string;
+    readonly evidence: ResolvedOutputEvidence;
+    readonly header?: Header;
+    readonly eventMembership?: ResolvedOutputPreStateMaterial["eventMembership"];
+    readonly stepMembership?: ResolvedOutputPreStateMaterial["stepMembership"];
+    readonly priorRoot?: string;
+  }) =>
+    await continueRaw({
+      threadOutRef,
+      stepIndex: 1,
+      nextStepIndex: 2,
+      nextData: {
+        subject: evidence.subject,
+        source_kind: BigInt(evidence.coordinate.sourceKind),
+        input_index: BigInt(evidence.coordinate.inputIndex),
+        prior_root: priorRoot,
+      },
+      nextDatumSchema: ResolvedOutputStep02DatumSchema,
+      redeemerSchema: ResolvedOutputStep01PreStateRedeemerSchema,
+      args: (input_index, output_index) => ({
+        input_index,
+        output_index,
+        header,
+        event_membership: eventMembership,
+        step_membership: stepMembership,
+      }),
+    });
+
   const step02 = async (
     threadOutRef: string,
     evidence: ResolvedOutputEvidence | ResolvedOutputAbsentInputEvidence,
@@ -257,7 +311,7 @@ export const makeResolvedOutputStages = async (
   ) =>
     await capture(() =>
       submitResolvedOutputNonCanonicalStep02({
-        ...common(threadOutRef, 1),
+        ...common(threadOutRef, 2),
         evidence,
         nativeTxCompactCbor: options.compactCborHex ?? block.compactCborHex,
         witnessSetCompactCbor: block.witnessSetCompactCborHex,
@@ -327,7 +381,7 @@ export const makeResolvedOutputStages = async (
       compactCbor: block.compactCborHex,
       witnessSetCompactCbor: block.witnessSetCompactCborHex,
     });
-    const stepReference = references[1]!;
+    const stepReference = references[2]!;
     const referenceInputs = [
       ...chunkUtxos,
       stepReference,
@@ -373,8 +427,8 @@ export const makeResolvedOutputStages = async (
     };
     const submitted = await continueRaw({
       threadOutRef,
-      stepIndex: 1,
-      nextStepIndex: 2,
+      stepIndex: 2,
+      nextStepIndex: 3,
       nextData: {
         subject: evidence.subject,
         prior_root: evidence.resolved.priorRoot,
@@ -402,7 +456,7 @@ export const makeResolvedOutputStages = async (
   ) =>
     await capture(() =>
       submitResolvedOutputNonCanonicalStep03({
-        ...common(threadOutRef, 2),
+        ...common(threadOutRef, 3),
         network,
         evidence,
         witnessReferenceScripts: harness.witnessReferenceScripts,
@@ -415,7 +469,7 @@ export const makeResolvedOutputStages = async (
   ) =>
     await capture(() =>
       submitResolvedOutputNonCanonicalStep04({
-        ...common(threadOutRef, 3),
+        ...common(threadOutRef, 4),
         evidence,
       }),
     );
@@ -452,7 +506,7 @@ export const makeResolvedOutputStages = async (
   ) =>
     await capture(() =>
       submitResolvedOutputNonCanonicalStep04Datum({
-        ...common(threadOutRef, 4),
+        ...common(threadOutRef, 5),
         evidence,
       }),
     );
@@ -488,15 +542,15 @@ export const makeResolvedOutputStages = async (
     readonly args: Record<string, unknown>;
     /** Successor `DatumVerdictStateV1` or `CanonicalVerdictV1` data. */
     readonly nextData: Record<string, unknown>;
-    readonly nextStepIndex: 4 | 5;
+    readonly nextStepIndex: 5 | 6;
   }) =>
     await continueRaw({
       threadOutRef,
-      stepIndex: 4,
+      stepIndex: 5,
       nextStepIndex,
       nextData,
       nextDatumSchema:
-        nextStepIndex === 5
+        nextStepIndex === 6
           ? ResolvedOutputStep05DatumSchema
           : ResolvedOutputStep04DatumDatumSchema,
       redeemerSchema: ResolvedOutputStep04DatumRedeemerSchema,
@@ -520,15 +574,15 @@ export const makeResolvedOutputStages = async (
     readonly action: unknown;
     /** Successor `ReconstructionV1` or `CanonicalVerdictV1` data. */
     readonly nextData: Record<string, unknown>;
-    readonly nextStepIndex: 3 | 5;
+    readonly nextStepIndex: 4 | 6;
   }) =>
     await continueRaw({
       threadOutRef,
-      stepIndex: 3,
+      stepIndex: 4,
       nextStepIndex,
       nextData: { subject: evidence.subject, ...nextData },
       nextDatumSchema:
-        nextStepIndex === 5
+        nextStepIndex === 6
           ? ResolvedOutputStep05DatumSchema
           : ResolvedOutputStep04DatumSchema,
       redeemerSchema: ResolvedOutputStep04RedeemerSchema,
@@ -545,7 +599,7 @@ export const makeResolvedOutputStages = async (
   ) =>
     await capture(() =>
       submitResolvedOutputNonCanonicalStep05({
-        ...common(threadOutRef, 5),
+        ...common(threadOutRef, 6),
         evidence,
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
@@ -558,14 +612,14 @@ export const makeResolvedOutputStages = async (
       contracts,
       categoryId: category.categoryId,
       family: FAMILY,
-      stepIndex: 5,
+      stepIndex: 6,
       threadOutRef,
     });
     return await submitLinearFaultFinalize({
       lucid: harness.proverLucid,
       family: FAMILY,
-      stepIndex: 5,
-      step: contracts.steps[5],
+      stepIndex: 6,
+      step: contracts.steps[6],
       computationThread: contracts.computationThread,
       fraudProof: contracts.fraudProof,
       signer: harness.proverSigner,
@@ -577,7 +631,7 @@ export const makeResolvedOutputStages = async (
         output_index: layout.outputIndex,
         fraud_proof_mint_redeemer_index: layout.fraudProofMintRedeemerIndex,
       }),
-      referenceScriptUtxo: references[5]!,
+      referenceScriptUtxo: references[6]!,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       awaitConfirmation: true,
     });
@@ -617,7 +671,7 @@ export const makeResolvedOutputStages = async (
       stepIndex,
       threadOutRef,
     });
-    const role = `${FAMILY} raw step-0${(stepIndex + 1).toString()}`;
+    const role = `${FAMILY} raw step ${stepIndex.toString()}`;
     const nextDatum = Data.to(
       { fraud_prover: signer.paymentKeyHash, data: nextData } as never,
       nextDatumSchema as never,
@@ -786,6 +840,8 @@ export const makeResolvedOutputStages = async (
     step01Accepted,
     step01Forced,
     step01ForcedRaw,
+    step01PreState,
+    step01PreStateRaw,
     step02,
     step02Raw,
     step03,

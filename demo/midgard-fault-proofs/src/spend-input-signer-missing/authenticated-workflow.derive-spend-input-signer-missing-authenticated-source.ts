@@ -1,6 +1,7 @@
 import { deriveMidgardNativeTxFaultEvidenceMaterial } from "@al-ft/midgard-core";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";
 import {
+  type EventKey,
   type FraudProofCatalogueCategoryName,
   RejectionReasonSchema,
 } from "@al-ft/midgard-sdk/core";
@@ -18,9 +19,12 @@ import {
   requireProof,
   transactionSourceTrieItem,
 } from "../prepare-double-spend.resolve-double-spend-pair.js";
-import { readResolvedOutputPriorLedger } from "../resolved-output-non-canonical/resolved-output-non-canonical.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
-import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
+import {
+  buildEventToStepMembershipProof,
+  buildForcedTransactionLeafMembershipProof,
+  buildIndexedTraceProof,
+} from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { type FraudProofFamilyL1ObservationPort } from "../workflow/family-l1-observation.js";
 import { createCanonicalFamilyArtifactPort } from "../workflow/manifest-bound-family-recovery.js";
 import {
@@ -28,10 +32,31 @@ import {
   type SpendInputSignerMissingAuthenticatedSource,
 } from "./authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
 import {
-  detectSpendInputSignerMissingCompleteReplay,
+  deriveSpendInputSignerMissingEvidenceFromCompleteReplay,
   type SpendInputSignerMissingEvidence,
 } from "./spend-input-signer-missing.js";
+import { type SpendInputSignerPreStateSource } from "./submit-step-01-pre-state.js";
 import { type SpendInputSignerStage } from "./workflow.js";
+
+/** The subject event's event-to-step entry and the transition step that
+ * applies it, opened under the challenged header. */
+const subjectEventPreState = async (
+  block: CanonicalBlockEvidence,
+  eventKey: EventKey,
+): Promise<SpendInputSignerPreStateSource> => {
+  const eventMembership = await buildEventToStepMembershipProof({
+    reconstruction: block.reconstruction,
+    eventKey,
+  });
+  return {
+    header: block.header,
+    eventMembership,
+    stepMembership: await buildIndexedTraceProof({
+      reconstruction: block.reconstruction,
+      stepIndex: eventMembership.value.step_index,
+    }),
+  };
+};
 
 /** Rebuilds all accepted/forced submitter material from the authenticated block. */
 export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
@@ -80,6 +105,9 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
           Buffer.from(selected.nodeTxId, "hex"),
           "spendInputSignerMissing accepted transaction",
         ),
+      }),
+      preState: await subjectEventPreState(block, {
+        L2TransactionEventKey: { tx_id: selected.nodeTxId },
       }),
     });
   }
@@ -135,6 +163,7 @@ export const deriveSpendInputSignerMissingAuthenticatedSource = async ({
       eventKey,
     }),
     forcedDirection: 1n,
+    preState: await subjectEventPreState(block, eventKey),
   });
 };
 
@@ -150,11 +179,12 @@ export const spendInputSignerStageFromL1 = (
       return "none";
     case "step":
       if (stage.step === 1) return "step01";
-      if (stage.step === 2) return "step02";
-      if (stage.step === 3) return "scanning";
-      if (stage.step === 4) return "terminal";
+      if (stage.step === 2) return "step01PreState";
+      if (stage.step === 3) return "step02";
+      if (stage.step === 4) return "scanning";
+      if (stage.step === 5) return "terminal";
       throw new Error(
-        "spendInputSignerMissing L1 stage exceeds four-step topology",
+        "spendInputSignerMissing L1 stage exceeds five-step topology",
       );
     case "pending":
       throw new Error(
@@ -173,19 +203,11 @@ export const prepareSpendInputSignerMissingRecoveryMaterial = async (
   detectionId: string,
   predecessor: Ledger | undefined,
 ) => {
-  const priorLedger = await readResolvedOutputPriorLedger({
-    block: canonical,
-    predecessor,
-  });
-  const findings = detectSpendInputSignerMissingCompleteReplay({
-    block: canonical,
-    priorLedger,
-  });
-  if (findings.length !== 1)
-    throw new Error(
-      "spendInputSignerMissing public replay requires one exact finding",
-    );
-  const evidence = findings[0]!;
+  const evidence =
+    await deriveSpendInputSignerMissingEvidenceFromCompleteReplay({
+      block: canonical,
+      predecessor,
+    });
   const source = await deriveSpendInputSignerMissingAuthenticatedSource({
     block: canonical,
     evidence,

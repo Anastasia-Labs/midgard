@@ -35,16 +35,15 @@ import {
   SignerWitnessScanDatumSchema,
   SignerWitnessTerminalDatumSchema,
 } from "../signer-witness-scan/schemas.js";
-import {
-  SIGNER_WITNESS_SCAN_STEP_INDEX,
-  SIGNER_WITNESS_TERMINAL_STEP_INDEX,
-} from "../signer-witness-scan/submit-scan.js";
 import { completeStep, finishStep, fundStep } from "../step-completion.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import { witnessWithdrawalValidatorCarriage } from "../witness-reference-scripts.js";
 import type { ProofMaterialsAccess } from "../workflow/proof-materials-view.js";
 import { workflowReferenceScript } from "../workflow/transaction-boundary.js";
-import type { SpendInputSignerMissingContracts } from "./contracts.js";
+import {
+  SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
+  type SpendInputSignerMissingContracts,
+} from "./contracts.js";
 import { planSpendInputSignerInputOpening } from "./field-plans.js";
 import {
   SpendInputSignerStep02DatumSchema,
@@ -96,7 +95,7 @@ export const buildSpendInputSignerMissingStep02 = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => {
-  const stepIndex = 1;
+  const stepIndex = 2;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,
@@ -169,7 +168,7 @@ export const buildSpendInputSignerMissingStep02 = async ({
   if (isPrerequisiteTurn(certificateUtxo)) return certificateUtxo;
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[1].spendingScriptHash,
+    expectedScriptHash: contracts.steps[2].spendingScriptHash,
     family: "spend-input-signer-missing",
     stepIndex,
   });
@@ -198,8 +197,8 @@ export const buildSpendInputSignerMissingStep02 = async ({
   // (`direct_verdict_v1`) straight to the terminal.
   const scan = evidence.route === "witness_scan";
   const nextStepIndex = scan
-    ? SIGNER_WITNESS_SCAN_STEP_INDEX
-    : SIGNER_WITNESS_TERMINAL_STEP_INDEX;
+    ? SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES.scan
+    : SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES.terminal;
   const nextDatum = scan
     ? Data.to(
         {
@@ -328,7 +327,7 @@ export const buildSpendInputSignerMissingStep02 = async ({
       workflowReferenceScript({
         role: "spend-input-signer-missing-step-02",
         utxo: stepReference,
-        expectedScript: contracts.steps[1].spendingScript,
+        expectedScript: contracts.steps[2].spendingScript,
       }),
       ...(resolved === undefined
         ? []

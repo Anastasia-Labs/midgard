@@ -12,10 +12,21 @@ export const DRIVER_RECOMPUTE_PENDING = "l1_driver_recompute_pending";
 /** No follower-change driver of this process has applied a view yet. */
 export const FOLLOWER_VIEW_UNAPPLIED = "l1_follower_view_unapplied";
 
-/** This process's side of the gate: the epoch its driver took, and its producers. */
+/** A follower view as the gate stores and permits carry it. */
+export type LocalGateView = Readonly<{
+  generation: number;
+  slot: number;
+  /** Block hash, hex. */
+  hash: string;
+  height: number;
+}>;
+
+/** This process's side of the gate: the epoch its driver took, its last applied view, and its producers. */
 export type FollowerWriteGateLocal = {
   /** The epoch this process's driver took; undefined before its first. */
   epoch: string | undefined;
+  /** The last applied view published or advanced by this process's driver. */
+  applied: LocalGateView | undefined;
   /** A recompute of this process's driver is under way or left pending. */
   recomputing: boolean;
   readonly producers: Set<Deferred.Deferred<void>>;
@@ -23,6 +34,7 @@ export type FollowerWriteGateLocal = {
 
 export const initialFollowerWriteGateLocal = (): FollowerWriteGateLocal => ({
   epoch: undefined,
+  applied: undefined,
   recomputing: false,
   producers: new Set(),
 });

@@ -244,6 +244,18 @@ describe("submit check pool", () => {
     expect(batchSizes(outcomes)).toEqual(Array.from({ length: 10 }, () => 10n));
   });
 
+  it("spreads a burst of large script-sized bodies across idle workers by byte budget", async () => {
+    const pool = startPool({ size: 4, entry: cannedWorker });
+    await waitForReadyWorkers(pool, 4);
+    const outcomes = await Promise.all(
+      Array.from({ length: 4 }, (_, index) => {
+        const body = Buffer.alloc(20_000, index);
+        return check(pool, body);
+      }),
+    );
+    expect(batchSizes(outcomes)).toEqual([1n, 1n, 1n, 1n]);
+  });
+
   it("splits a large burst into chunks of at least 32 bodies across the workers", async () => {
     const pool = startPool({ size: 4, entry: cannedWorker });
     await waitForReadyWorkers(pool, 4);

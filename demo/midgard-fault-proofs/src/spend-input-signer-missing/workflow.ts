@@ -5,6 +5,7 @@ import type { SpendInputSignerMissingEvidence } from "./spend-input-signer-missi
 export const SPEND_INPUT_SIGNER_STAGES = [
   "none",
   "step01",
+  "step01PreState",
   "step02",
   "scanning",
   "terminal",

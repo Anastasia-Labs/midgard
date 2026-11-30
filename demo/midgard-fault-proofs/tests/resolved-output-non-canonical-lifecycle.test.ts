@@ -1,10 +1,12 @@
 /**
  * resolvedOutputNonCanonical (`00000026`) — complete Lucid lifecycle over the
- * six registered reference scripts.
+ * seven registered reference scripts.
  *
  * Every thread starts from the generic computation-thread `Init` and walks
- * step 01 (input coordinate, prior root and, for a forced leaf, the exact
- * typed reason) → step 02 (field 0/1 opening, exact out-ref) → step 03
+ * step 01 (input coordinate and, for a forced leaf, the exact typed reason)
+ * → the pre-state step (the subject's own event and transition step under
+ * the challenged header, whose pre-state root is the prior root) → step 02
+ * (field 0/1 opening, exact out-ref) → step 03
  * (prior-ledger membership, descriptor and item commitment) → step 04 (the
  * resumable canonical reconstruction of the envelope) → the datum step (the
  * resumable read of an inline datum, when the envelope closes canonical over
@@ -13,8 +15,9 @@
  * the retained prior ledger and the committed transaction, never from a
  * fabricated mid-thread datum. The suite covers every §5.3 item for both
  * source kinds and both directions: wrongful acceptance and wrongful forced
- * rejection at the maximum shape, honest refusals at the exact on-chain
- * predicate, reason/coordinate mutation, substitution at every seam, cancel
+ * rejection at the maximum shape, a wrongful forced rejection of an output an
+ * earlier event of the same block created, honest refusals at the exact
+ * on-chain predicate, reason/coordinate mutation, substitution at every seam, cancel
  * from every physical step, resume from a live checkpoint, mint plus removal.
  * The datum step's own cases (its verdicts in both directions, its seams and
  * its cancel) are in resolved-output-non-canonical-datum-lifecycle.test.ts.
@@ -26,6 +29,7 @@ import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
 import {
   buildMidgardBoundedItem,
   buildMidgardBoundedItemChunkProof,
+  computeMidgardNativeTxId,
 } from "@al-ft/midgard-core";
 import {
   ForcedInclusionTxV1Schema,
@@ -34,7 +38,7 @@ import {
   ROOT_DOMAINS,
 } from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   locateResolvedOutputScanControl,
@@ -54,9 +58,11 @@ import {
   record,
   recordCarriage,
   recordPublication,
+  reportPreState,
 } from "./resolved-output-non-canonical-lifecycle.record-carriage.js";
 import { refuseDatumSeams } from "./resolved-output-non-canonical-lifecycle.refuse-datum-seams.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
+import { makeNativeTx } from "./support/emulator/native-tx.js";
 import {
   buildPriorLedger,
   buildSubjectTransaction,
@@ -147,8 +153,19 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     const bound = await stages.step01Accepted(initialized, evidence);
     record("accepted-step01", bound.measurement);
 
+    progress("accepted pre-state step");
+    const preStated = await stages.step01PreState(
+      bound.result.nextThreadOutRef,
+      evidence,
+    );
+    record("accepted-step01-pre-state", preStated.measurement);
+    reportPreState("accepted", context, preStated.measurement);
+
     progress("accepted step 02");
-    const opened = await stages.step02(bound.result.nextThreadOutRef, evidence);
+    const opened = await stages.step02(
+      preStated.result.nextThreadOutRef,
+      evidence,
+    );
     recordCarriage("accepted", opened);
     record("accepted-step02", opened.measurement);
 
@@ -237,7 +254,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
           }),
         ),
         nextData: reconstruction(next),
-        nextStepIndex: 3,
+        nextStepIndex: 4,
       }),
     );
     coverage.seamMutated("output_chunk");
@@ -248,7 +265,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
         evidence,
         action: advance(),
         nextData: reconstruction({ ...next, cursor: next.cursor + 1 }),
-        nextStepIndex: 3,
+        nextStepIndex: 4,
       }),
     );
     coverage.seamMutated("scan_checkpoint");
@@ -259,7 +276,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
         evidence,
         action: advance(),
         nextData: { output_is_non_canonical: true },
-        nextStepIndex: 5,
+        nextStepIndex: 6,
       }),
     );
     coverage.seamMutated("wrong_successor");
@@ -270,7 +287,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
         evidence,
         action: "FinalizeCanonical",
         nextData: { output_is_non_canonical: false },
-        nextStepIndex: 5,
+        nextStepIndex: 6,
       }),
     );
     coverage.seamMutated("premature_finalize");
@@ -349,7 +366,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
         stages.step01ForcedRaw({
           threadOutRef: thread,
           coordinate,
-          priorRoot: prior.priorRoot,
           ...patch,
         }),
       );
@@ -370,7 +386,6 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       coordinate: { sourceKind: 0, inputIndex: 0 },
     });
     coverage.scenario("reason_or_subject_coordinate_mutation");
-    await door("prior_root", { priorRoot: "ee".repeat(32) });
     await door("forced_leaf_header", {
       header: { ...block.header, validationTracesRoot: "ff".repeat(32) },
     });
@@ -415,16 +430,32 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     const bound = await stages.step01Forced(thread, evidence);
     record("forced-step01", bound.measurement);
 
+    progress("forced pre-state step");
+    const preStated = await stages.step01PreState(
+      bound.result.nextThreadOutRef,
+      evidence,
+    );
+    record("forced-step01-pre-state", preStated.measurement);
+    reportPreState("forced", context, preStated.measurement);
+
     progress("forced step 02 certificate seam");
-    const opened = await stages.step02(bound.result.nextThreadOutRef, evidence);
+    const opened = await stages.step02(
+      preStated.result.nextThreadOutRef,
+      evidence,
+    );
     recordCarriage("forced", opened);
     record("forced-step02", opened.measurement);
     // A genuine certificate for field 0 of the same transaction, named by a
     // second thread's field-1 opening as its certificate: the door refuses the
     // wrong field. That thread then cancels from step 02.
     const otherCertificate = await stages.certifyField(0);
-    const second = await stages.step01Forced(
-      stages.threadOf(await stages.init()),
+    const second = await stages.step01PreState(
+      (
+        await stages.step01Forced(
+          stages.threadOf(await stages.init()),
+          evidence,
+        )
+      ).result.nextThreadOutRef,
       evidence,
     );
     await expectOnchainRefusal(() =>
@@ -437,7 +468,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     coverage.seamMutated("field_certificate");
     record(
       "forced-cancel-step02",
-      (await stages.cancel(second.result.nextThreadOutRef, 1)).measurement,
+      (await stages.cancel(second.result.nextThreadOutRef, 2)).measurement,
     );
     coverage.cancelled("step-02");
 
@@ -492,6 +523,118 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     );
   }, 1_800_000);
 
+  it("contradicts a wrongful forced rejection of an output an earlier forced transaction of the same block created: refuses the block-start root, another event's openings and a foreign header at the pre-state step, mints and removes", async () => {
+    const context = await makeResolvedOutputContext();
+    // The block starts from a ledger holding the creator's seed; the valid
+    // forced creator spends it and creates the output the subject spends.
+    const blockStart = await buildPriorLedger({
+      output: smallCanonicalOutput(),
+      adversarialDepth: false,
+      priorTxId: "ef".repeat(32),
+    });
+    const creator = makeNativeTx({
+      spendInputCbors: [blockStart.outRefBytes],
+      fee: 7n,
+      outputCbors: [smallCanonicalOutput()],
+    });
+    const prior = await buildPriorLedger({
+      output: smallCanonicalOutput(),
+      adversarialDepth: false,
+      priorTxId: computeMidgardNativeTxId(creator).toString("hex"),
+    });
+    const coordinate = { sourceKind: 0, inputIndex: 0 } as const;
+    const block = await commitBlock({
+      context,
+      nativeTx: subjectTransactionFor({
+        sourceKind: 0,
+        outRefBytes: prior.outRefBytes,
+        count: 1,
+      }),
+      priorRoot: prior.priorRoot,
+      reason: resolvedOutputReason(coordinate),
+      preceding: { nativeTx: creator, blockStartRoot: blockStart.priorRoot },
+    });
+    const evidence = resolvedOutputEvidence({ block, prior, coordinate });
+    expect(evidence.outputIsNonCanonical).toBe(false);
+    const creatorOpenings = block.precedingPreState!;
+    const stages = await makeResolvedOutputStages(context, block);
+    const bound = await stages.step01Forced(
+      stages.threadOf(await stages.init()),
+      evidence,
+    );
+    const thread = bound.result.nextThreadOutRef;
+
+    progress("same-block pre-state refusals");
+    // Each substitution names the pre-state check that must refuse it: the
+    // block-start root beside honest openings, the creator's step (whose
+    // pre-state is the block-start root), the creator's event alone and with
+    // its own step, and a header the thread was not opened against.
+    const eventKeyCheck = /event_key_matches_subject_v1\(/u;
+    for (const [seam, substituted, check] of [
+      [
+        "prior_root",
+        { priorRoot: blockStart.priorRoot },
+        /^Validator returned false$/u,
+      ],
+      [
+        "pre_state_step",
+        { stepMembership: creatorOpenings.stepMembership },
+        /transition_trace\.verify_root_membership_with_bytes\(/u,
+      ],
+      [
+        "pre_state_event",
+        { eventMembership: creatorOpenings.eventMembership },
+        eventKeyCheck,
+      ],
+      ["pre_state_event", creatorOpenings, eventKeyCheck],
+      [
+        "pre_state_header",
+        { header: { ...block.header, validationTracesRoot: "ff".repeat(32) } },
+        /serialise_and_hash_28\(header_data\) == bytearray\.drop\(/u,
+      ],
+    ] as const) {
+      await expectOnchainRefusal(
+        () =>
+          stages.step01PreStateRaw({
+            threadOutRef: thread,
+            evidence,
+            ...substituted,
+          }),
+        {
+          refusedBy:
+            "fraud_proofs/resolved_output_non_canonical/step_01_pre_state",
+          check,
+        },
+      );
+      coverage.seamMutated(seam);
+    }
+
+    progress("same-block pre-state step");
+    const preStated = await stages.step01PreState(thread, evidence);
+    record("same-block-forced-step01-pre-state", preStated.measurement);
+    reportPreState("same-block-forced", context, preStated.measurement);
+    const opened = await stages.step02(
+      preStated.result.nextThreadOutRef,
+      evidence,
+    );
+    const staged = await stages.step03(
+      opened.result.nextThreadOutRef,
+      evidence,
+    );
+    const walked = await stages.reconstruct(
+      staged.result.nextThreadOutRef,
+      evidence,
+    );
+    expect(walked.final.action).toBe("finalize");
+    const minted = await stages.step05(walked.threadOutRef, evidence);
+    expect(minted.result.fraudProofUnit).toBeTruthy();
+    coverage.reason(RESOLVED_OUTPUT_REASON_ARM, "forced_rejection_wrong");
+    record(
+      "same-block-forced-remove-fraudulent-block",
+      (await stages.remove()).measurement,
+    );
+  }, 900_000);
+
   it("refuses to convict an honest accepted block: the finishable control cannot be advanced and a canonical verdict cannot mint under an accepted subject", async () => {
     const context = await makeResolvedOutputContext();
     const prior = await buildPriorLedger({
@@ -521,7 +664,14 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     const stages = await makeResolvedOutputStages(context, block);
     const initialized = await stages.init();
     const bound = await stages.step01Accepted(initialized, lying);
-    const opened = await stages.step02(bound.result.nextThreadOutRef, lying);
+    const preStated = await stages.step01PreState(
+      bound.result.nextThreadOutRef,
+      lying,
+    );
+    const opened = await stages.step02(
+      preStated.result.nextThreadOutRef,
+      lying,
+    );
     const staged = await stages.step03(opened.result.nextThreadOutRef, lying);
     // Walk to the finishable control by hand: every honest transition but the
     // closing one.
@@ -556,7 +706,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
           },
         },
         nextData: { output_is_non_canonical: true },
-        nextStepIndex: 5,
+        nextStepIndex: 6,
       }),
     );
     coverage.seamMutated("finishable_advance");
@@ -572,7 +722,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     await expectOnchainRefusal(() =>
       stages.step05Raw(closed.result.nextThreadOutRef),
     );
-    await stages.cancel(closed.result.nextThreadOutRef, 5);
+    await stages.cancel(closed.result.nextThreadOutRef, 6);
     coverage.cancelled("step-05");
     coverage.scenario("honest_accepted_block_refusal");
   }, 900_000);
@@ -608,7 +758,14 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
     const initialized = await stages.init();
     const thread = stages.threadOf(initialized);
     const bound = await stages.step01Forced(thread, lying);
-    const opened = await stages.step02(bound.result.nextThreadOutRef, lying);
+    const preStated = await stages.step01PreState(
+      bound.result.nextThreadOutRef,
+      lying,
+    );
+    const opened = await stages.step02(
+      preStated.result.nextThreadOutRef,
+      lying,
+    );
     const staged = await stages.step03(opened.result.nextThreadOutRef, lying);
     const walked = await stages.reconstruct(
       staged.result.nextThreadOutRef,
@@ -619,7 +776,7 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       /does not contradict verdict/u,
     );
     await expectOnchainRefusal(() => stages.step05Raw(walked.threadOutRef));
-    await stages.cancel(walked.threadOutRef, 5);
+    await stages.cancel(walked.threadOutRef, 6);
     coverage.cancelled("step-05");
     coverage.scenario("honest_forced_rejection_refusal");
   }, 900_000);
@@ -655,14 +812,13 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       stages.step01ForcedRaw({
         threadOutRef: stages.threadOf(initialized),
         coordinate: { sourceKind: 0, inputIndex: 0 },
-        priorRoot: prior.priorRoot,
       }),
     );
     coverage.seamMutated("forced_leaf_reason_coordinate");
     coverage.scenario("reason_or_subject_coordinate_mutation");
   }, 600_000);
 
-  it("corrects both remaining source-kind/direction pairs at a small shape and cancels from steps 02, 03 and 04", async () => {
+  it("corrects both remaining source-kind/direction pairs at a small shape and cancels from the pre-state step and steps 02, 03 and 04", async () => {
     pinStepTranscript();
     // Accepted, reference input (field 1), non-canonical.
     {
@@ -684,9 +840,15 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       const evidence = resolvedOutputEvidence({ block, prior, coordinate });
       expect(evidence.outputIsNonCanonical).toBe(true);
       const stages = await makeResolvedOutputStages(context, block);
-      const bound = await stages.step01Accepted(await stages.init(), evidence);
+      const through01 = async () =>
+        (await stages.step01Accepted(await stages.init(), evidence)).result
+          .nextThreadOutRef;
+      const preStated = await stages.step01PreState(
+        await through01(),
+        evidence,
+      );
       const opened = await stages.step02(
-        bound.result.nextThreadOutRef,
+        preStated.result.nextThreadOutRef,
         evidence,
       );
       const staged = await stages.step03(
@@ -700,9 +862,12 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       const minted = await stages.step05(walked.threadOutRef, evidence);
       expect(minted.result.fraudProofUnit).toBeTruthy();
       coverage.reason(RESOLVED_OUTPUT_REASON_ARM, "accepted_invalid");
-      // Cancel from step 02 on a second thread of the same block.
-      const second = await stages.step01Accepted(await stages.init(), evidence);
-      await stages.cancel(second.result.nextThreadOutRef, 1);
+      // Cancel from the pre-state step and from step 02 on further threads
+      // of the same block.
+      await stages.cancel(await through01(), 1);
+      coverage.cancelled("step-01-pre-state");
+      const second = await stages.step01PreState(await through01(), evidence);
+      await stages.cancel(second.result.nextThreadOutRef, 2);
       coverage.cancelled("step-02");
     }
     // Forced, spend input (field 0), canonical.
@@ -726,15 +891,17 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       const evidence = resolvedOutputEvidence({ block, prior, coordinate });
       expect(evidence.outputIsNonCanonical).toBe(false);
       const stages = await makeResolvedOutputStages(context, block);
-      const through03 = async () => {
+      const through01PreState = async () => {
         const bound = await stages.step01Forced(
           stages.threadOf(await stages.init()),
           evidence,
         );
-        const opened = await stages.step02(
-          bound.result.nextThreadOutRef,
-          evidence,
-        );
+        return (
+          await stages.step01PreState(bound.result.nextThreadOutRef, evidence)
+        ).result.nextThreadOutRef;
+      };
+      const through03 = async () => {
+        const opened = await stages.step02(await through01PreState(), evidence);
         return (await stages.step03(opened.result.nextThreadOutRef, evidence))
           .result.nextThreadOutRef;
       };
@@ -745,26 +912,18 @@ describe("resolvedOutputNonCanonical registered-chain lifecycle", () => {
       coverage.reason(RESOLVED_OUTPUT_REASON_ARM, "forced_rejection_wrong");
       // Cancel from step 03 (a thread that has opened its field), from step
       // 04 at the initial control, and from a mid-walk step-04 checkpoint.
-      const atStep03 = await stages.step02(
-        (
-          await stages.step01Forced(
-            stages.threadOf(await stages.init()),
-            evidence,
-          )
-        ).result.nextThreadOutRef,
-        evidence,
-      );
-      await stages.cancel(atStep03.result.nextThreadOutRef, 2);
+      const atStep03 = await stages.step02(await through01PreState(), evidence);
+      await stages.cancel(atStep03.result.nextThreadOutRef, 3);
       coverage.cancelled("step-03");
-      await stages.cancel(await through03(), 3);
+      await stages.cancel(await through03(), 4);
       const midWalk = await stages.step04(await through03(), evidence);
       expect(midWalk.result.terminal).toBe(false);
-      await stages.cancel(midWalk.result.nextThreadOutRef, 3);
+      await stages.cancel(midWalk.result.nextThreadOutRef, 4);
       coverage.cancelled("step-04");
     }
   }, 1_200_000);
 
-  afterAll(() => {
+  it("declares the complete lifecycle coverage it exercised", () => {
     assertCompleteLifecycleCoverage({
       coverage: coverage.snapshot(),
       expectedReasonArms: [RESOLVED_OUTPUT_REASON_ARM],

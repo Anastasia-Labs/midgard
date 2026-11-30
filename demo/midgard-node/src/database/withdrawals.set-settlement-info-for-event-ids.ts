@@ -14,6 +14,7 @@ import {
   tableName,
   validityDetailEquals,
 } from "./withdrawals.insert-entries.js";
+import { invalidatePendingWithdrawalsCache } from "./withdrawals.restore-corrected-classification.js";
 
 export const retrieveByEventIds = (
   eventIds: readonly Buffer[],
@@ -104,6 +105,7 @@ export const markAwaitingAsProjected = (
     );
   }).pipe(
     withFollowerWrite,
+    Effect.tap(() => Effect.sync(invalidatePendingWithdrawalsCache)),
     sqlErrorToDatabaseError(tableName, "Failed to project withdrawals"),
   );
 
@@ -251,6 +253,7 @@ export const setSettlementInfoForEventIds = (
     );
   }).pipe(
     withFollowerWrite,
+    Effect.tap(() => Effect.sync(invalidatePendingWithdrawalsCache)),
     Effect.withLogSpan(`setSettlementInfoForEventIds ${tableName}`),
     sqlErrorToDatabaseError(
       tableName,

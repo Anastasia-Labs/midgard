@@ -112,8 +112,12 @@ for (const shape of shapes) {
         stages.threadOf(await stages.init()),
         evidence,
       );
-      const opened = await stages.step02(
+      const pinned = await stages.step01PreState(
         bound.result.nextThreadOutRef,
+        evidence,
+      );
+      const opened = await stages.step02(
+        pinned.result.nextThreadOutRef,
         evidence,
       );
       const staged = await stages.step03(
@@ -159,7 +163,11 @@ for (const shape of shapes) {
         stages.threadOf(await stages.init()),
         lying,
       );
-      const opened = await stages.step02(bound.result.nextThreadOutRef, lying);
+      const pinned = await stages.step01PreState(
+        bound.result.nextThreadOutRef,
+        lying,
+      );
+      const opened = await stages.step02(pinned.result.nextThreadOutRef, lying);
       const staged = await stages.step03(opened.result.nextThreadOutRef, lying);
       const walked = await stages.reconstruct(
         staged.result.nextThreadOutRef,
@@ -281,12 +289,16 @@ describe("forced InputSpentOutputNonCanonical present coordinate claimed absent 
         stages.threadOf(await stages.init()),
         lying,
       );
+      const pinned = await stages.step01PreState(
+        bound.result.nextThreadOutRef,
+        lying,
+      );
       await expectOnchainRefusal(
         () =>
           stages.continueRaw({
-            threadOutRef: bound.result.nextThreadOutRef,
-            stepIndex: 1,
-            nextStepIndex: 5,
+            threadOutRef: pinned.result.nextThreadOutRef,
+            stepIndex: 2,
+            nextStepIndex: 6,
             nextData: { subject, output_is_non_canonical: false },
             nextDatumSchema: ResolvedOutputStep05DatumSchema,
             redeemerSchema: ResolvedOutputStep02RedeemerSchema,

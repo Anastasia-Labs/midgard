@@ -395,6 +395,9 @@ export const MIDGARD_CONSENSUS_PROFILE_DIGEST = computeHash32(
 export const isMidgardConsensusProfile = (
   value: unknown,
 ): value is MidgardConsensusProfile => {
+  if (value === MIDGARD_CONSENSUS_PROFILE) {
+    return true;
+  }
   try {
     return (
       canonicalJson(value, "V1 consensus profile") ===

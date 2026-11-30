@@ -10,17 +10,9 @@ import type { CommitAnchor } from "./commit-anchor.js";
 import * as DepositsDB from "./deposits.js";
 import * as ForcedTransactionsDB from "./forcedTransactions.js";
 import {
-  ADMISSION_KIND_OF,
-  type AdmissionIdentity,
-  IdentityColumns,
-  NO_IDENTITY,
-} from "./l1-admission-identity.js";
-import {
   Columns,
-  depositsTableName,
   eventToStepTableName,
   forcedTransactionsTableName,
-  MemberColumns,
   PENDING_BLOCK_FINALIZATION_VERSION,
   PendingBlockFinalizationReplayKind,
   preparedDaPayloadsTableName,
@@ -30,8 +22,6 @@ import {
   txsTableName,
   UtxoColumns,
   validationTracesTableName,
-  WithdrawalMemberColumns,
-  withdrawalsTableName,
 } from "./pendingBlockFinalizations.columns.js";
 import {
   forcedTransactionMemberEntry,
@@ -44,6 +34,11 @@ import {
   LIVE_JOURNAL_REFUSAL,
 } from "./pendingBlockFinalizations.derived-status.js";
 import { holdMutationLease } from "./pendingBlockFinalizations.hold-mutation-lease.js";
+import {
+  insertPendingDepositMembers,
+  insertPendingStandardMembers,
+  insertPendingWithdrawalMembers,
+} from "./pendingBlockFinalizations.insert-members.js";
 import {
   exactBytes,
   exactDate,
@@ -62,24 +57,8 @@ import {
   notAppliedOrFolded,
 } from "./pendingBlockFinalizations.status-sql.js";
 import { DatabaseError, sqlErrorToDatabaseError } from "./utils/common.js";
-import { insertableParts } from "./utils/statement-size.js";
 import * as TxTable from "./utils/tx.js";
 import * as WithdrawalsDB from "./withdrawals.js";
-
-/**
- * Inserts the members of one journal table. A block holds up to the
- * consensus maximum of each member kind, so the rows go in as many
- * statements as the bind-parameter limit needs.
- */
-const insertMembers = (
-  sql: SqlClient.SqlClient,
-  table: string,
-  members: readonly Record<string, unknown>[],
-) =>
-  Effect.gen(function* () {
-    for (const part of insertableParts(members))
-      yield* sql`INSERT INTO ${sql(table)} ${sql.insert(part as never)}`;
-  });
 
 export const preparePendingSubmission = (
   input: PrepareInput,
@@ -383,83 +362,25 @@ export const preparePendingSubmission = (
           [Columns.MPF_REPLAY_EVENT_ROOTS]: nativeMpfReplay?.eventRoots ?? null,
           [Columns.MPF_REPLAY_EVENT_COUNT]: nativeMpfReplay?.eventCount ?? null,
         })}`;
-        const permit = candidateHistory;
-        const memberHistory = (eventTable: string, eventId: Buffer) =>
-          Effect.gen(function* () {
-            if (Option.isNone(permit)) return NO_IDENTITY;
-            // The member's follower admission identity, canonical in the
-            // follower's key set now. The key row is share-locked so a
-            // follower rewind cannot orphan it before this journal commits.
-            const kind = ADMISSION_KIND_OF[eventTable]!;
-            const rows = yield* sql<AdmissionIdentity>`
-            SELECT e.l1_event_key, e.l1_origin_outref FROM ${sql(eventTable)} e
-            JOIN l1_event_keys k ON k.kind = ${kind} AND k.key = e.l1_event_key AND k.origin_outref = e.l1_origin_outref
-            WHERE e.event_id = ${eventId}
-            FOR UPDATE OF e FOR SHARE OF k`;
-            if (rows.length !== 1)
-              return yield* Effect.fail(
-                new DatabaseError({
-                  table: eventTable,
-                  message:
-                    "Pending member has no exact canonical history incarnation",
-                  cause: eventId.toString("hex"),
-                }),
-              );
-            return rows[0]!;
-          });
-        const associatedDeposits = yield* Effect.forEach(
-          depositMembers,
-          (member) =>
-            memberHistory(
-              DepositsDB.tableName,
-              member[MemberColumns.MEMBER_ID],
-            ).pipe(
-              Effect.map((association) => ({ ...member, ...association })),
-            ),
-        );
-        yield* insertMembers(sql, depositsTableName, associatedDeposits);
-        yield* insertMembers(
-          sql,
+        yield* insertPendingDepositMembers(depositMembers, candidateHistory);
+        yield* insertPendingStandardMembers(
           forcedTransactionsTableName,
           forcedTransactionMembers,
         );
-        for (const member of withdrawalMembers) {
-          const association = yield* memberHistory(
-            WithdrawalsDB.tableName,
-            member[MemberColumns.MEMBER_ID],
-          );
-          const values = {
-            ...member,
-            ...association,
-            [WithdrawalMemberColumns.VALIDITY_DETAIL]: sql`CAST(${JSON.stringify(member[WithdrawalMemberColumns.VALIDITY_DETAIL])} AS TEXT)::JSONB`,
-          };
-          const columns = [
-            MemberColumns.HEADER_HASH,
-            MemberColumns.MEMBER_ID,
-            MemberColumns.ORDINAL,
-            MemberColumns.PAYLOAD_CBOR,
-            MemberColumns.PAYLOAD_SHA256,
-            MemberColumns.SOURCE_TABLE,
-            MemberColumns.SOURCE_ID,
-            MemberColumns.SOURCE_TIMESTAMP,
-            WithdrawalMemberColumns.CLASSIFICATION_REVISION,
-            WithdrawalMemberColumns.VALIDITY,
-            WithdrawalMemberColumns.VALIDITY_DETAIL,
-            WithdrawalMemberColumns.CLASSIFICATION_SHA256,
-            IdentityColumns.EVENT_KEY,
-            IdentityColumns.ORIGIN_OUTREF,
-          ] as const;
-          yield* sql`INSERT INTO ${sql(withdrawalsTableName)} (${sql.csv(columns.map((column) => sql`${sql(column)}`))}) VALUES (${sql.csv(columns.map((column) => sql`${values[column]}`))})`;
-        }
-        yield* insertMembers(sql, txsTableName, txMembers);
-        yield* insertMembers(
-          sql,
+        yield* insertPendingWithdrawalMembers(
+          withdrawalMembers,
+          candidateHistory,
+        );
+        yield* insertPendingStandardMembers(txsTableName, txMembers);
+        yield* insertPendingStandardMembers(
           transitionTraceTableName,
           transitionTraceMembers,
         );
-        yield* insertMembers(sql, eventToStepTableName, eventToStepMembers);
-        yield* insertMembers(
-          sql,
+        yield* insertPendingStandardMembers(
+          eventToStepTableName,
+          eventToStepMembers,
+        );
+        yield* insertPendingStandardMembers(
           validationTracesTableName,
           validationTraceMembers,
         );

@@ -199,6 +199,8 @@ export interface NativeMpfOwnerService extends NativeMpfOwnerClient {
    * root does not move. Keeping a retained root changes nothing.
    */
   persistLedger(ledger: Ledger): Promise<void>;
+  /** The durable root held in memory by this owner, without child-process IPC. */
+  currentDurableRoot(): string;
   diagnostics(): Promise<NativeMpfOwnerDiagnostics>;
   /** Why the owner refuses work, while it does: failed restarts exhaust the
    * restart window, or a committed recovery is not installed yet. Each call

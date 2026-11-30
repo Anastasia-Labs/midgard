@@ -24,11 +24,21 @@ import {
   type SpendInputSignerMissingEvidence,
 } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
+import { seedLedgerRoot } from "./helpers/spend-input-signer-event-chain.js";
 import {
   commitAcceptedBlock,
   commitForcedBlock,
   publishReferences,
 } from "./spend-input-signer-missing-lifecycle.commit-forced-block.js";
+import {
+  ACCEPTED_CREATOR,
+  chainFinding,
+  measuredPreState,
+  openChainThread,
+  preStateSubstitutions,
+  proveToTerminal,
+  spendOf,
+} from "./spend-input-signer-missing-lifecycle.event-chain.js";
 import { familyDriver } from "./spend-input-signer-missing-lifecycle.family-driver.js";
 import {
   AUTHENTICATION_SEAMS,
@@ -39,6 +49,7 @@ import {
   garbageWitness,
   HONEST_ACCEPTED_WITNESSES,
   MAXIMUM_WITNESSES,
+  measuredOn,
   newHarness,
   PHYSICAL_STEPS,
   prepareSpendInputSignerMissingEvidence,
@@ -50,8 +61,8 @@ import {
   witnessSetCompactHex,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
 import { submitScanWithForeignCertificate } from "./spend-input-signer-missing-lifecycle.submit-scan-with-foreign-certificate.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { transitionTraceOutRef } from "./support/emulator/header-fixtures.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { pinStepTranscript } from "./support/step-transcript.js";
 
@@ -96,17 +107,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       true,
     );
     const run = familyDriver(harness, family, references, certificateReference);
-    const measured = async <T>(
-      name: string,
-      operation: () => Promise<T>,
-    ): Promise<T> => {
-      const captured = await captureEmulatorSubmission(
-        harness.emulator,
-        operation,
-      );
-      recordMeasurements(name, captured);
-      return captured.result;
-    };
+    const measured = measuredOn(harness);
 
     const thread = await measured("accepted-init", () =>
       run.initThread(block.blockOutRef),
@@ -119,9 +120,12 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
         block.txInclusion,
       ),
     );
+    const preStated = await measuredPreState(harness, family, "accepted", () =>
+      run.step01PreState(step01.nextThreadOutRef, evidence, block.preState),
+    );
     const step02 = await measured("accepted-step02", () =>
       run.step02(
-        step01.nextThreadOutRef,
+        preStated.nextThreadOutRef,
         evidence,
         block.compactCbor,
         block.witnessSetCompactCbor,
@@ -158,16 +162,20 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     // turn and at a resumed position, on fresh threads over the same block.
     // The chunks the maximum run published above are reused, so only the
     // cancels themselves are measured.
-    for (const cancelTarget of [
+    const cancelTargets = [
       "step01",
+      "step01-pre-state",
       "step02",
       "scan-opening",
       "scan-resumed",
       "terminal",
-    ] as const) {
+    ] as const;
+    for (const cancelTarget of cancelTargets) {
+      const reached = (target: (typeof cancelTargets)[number]) =>
+        cancelTargets.indexOf(cancelTarget) > cancelTargets.indexOf(target);
       const thread = await run.initThread(block.blockOutRef);
       let outRef = thread.threadOutRef;
-      if (cancelTarget !== "step01") {
+      if (reached("step01")) {
         outRef = (
           await run.step01Accepted(
             thread,
@@ -177,7 +185,11 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
           )
         ).nextThreadOutRef;
       }
-      if (cancelTarget !== "step01" && cancelTarget !== "step02") {
+      if (reached("step01-pre-state")) {
+        outRef = (await run.step01PreState(outRef, evidence, block.preState))
+          .nextThreadOutRef;
+      }
+      if (reached("step02")) {
         outRef = (
           await run.step02(
             outRef,
@@ -200,18 +212,18 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
             break;
         }
       }
-      const referenceIndex =
-        cancelTarget === "step01"
-          ? 0
-          : cancelTarget === "step02"
-            ? 1
-            : cancelTarget === "terminal"
-              ? 3
-              : 2;
+      const referenceIndex = {
+        step01: 0,
+        "step01-pre-state": 1,
+        step02: 2,
+        "scan-opening": 3,
+        "scan-resumed": 3,
+        terminal: 4,
+      }[cancelTarget];
       await measured(`cancel-${cancelTarget}`, () =>
         run.cancel(outRef, referenceIndex),
       );
-      coverage.cancelled(`step-0${(referenceIndex + 1).toString()}`);
+      coverage.cancelled(PHYSICAL_STEPS[referenceIndex]!);
     }
     const removal = await run.removal(block.headerHash);
     expect(removal.result.fraudCategoryId).toBe(SPEND_INPUT_SIGNER_MISSING_ID);
@@ -258,26 +270,19 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       false,
     );
     const run = familyDriver(harness, family, references, certificateReference);
-    const measured = async <T>(
-      name: string,
-      operation: () => Promise<T>,
-    ): Promise<T> => {
-      const captured = await captureEmulatorSubmission(
-        harness.emulator,
-        operation,
-      );
-      recordMeasurements(name, captured);
-      return captured.result;
-    };
+    const measured = measuredOn(harness);
     const thread = await measured("forced-init", () =>
       run.initThread(block.blockOutRef),
     );
     const step01 = await measured("forced-step01", () =>
       run.step01Forced(thread.threadOutRef, evidence, block.forcedSource),
     );
+    const preStated = await measuredPreState(harness, family, "forced", () =>
+      run.step01PreState(step01.nextThreadOutRef, evidence, block.preState),
+    );
     const step02 = await measured("forced-step02", () =>
       run.step02(
-        step01.nextThreadOutRef,
+        preStated.nextThreadOutRef,
         evidence,
         block.compactCbor,
         block.witnessSetCompactCbor,
@@ -380,11 +385,17 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       }),
     );
     coverage.seamMutated("tx_membership");
-    const bound = await run.step01Accepted(
-      thread,
+    const bound = await run.step01PreState(
+      (
+        await run.step01Accepted(
+          thread,
+          honest,
+          block.blockOutRef,
+          block.txInclusion,
+        )
+      ).nextThreadOutRef,
       honest,
-      block.blockOutRef,
-      block.txInclusion,
+      block.preState,
     );
     // Prior-output membership: a descriptor for another output under the same
     // out-ref is not a member of the bound prior root.
@@ -451,7 +462,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
           ).toString("hex"),
           witnessSetCompactCbor: witnessSetCompactHex(foreignTx),
         },
-        referenceScriptUtxo: references[2]!,
+        referenceScriptUtxo: references[3]!,
         certificateReference,
       }),
     );
@@ -478,11 +489,17 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     // step 02 selects it from the authenticated field and a one-input
     // transaction has no item 1.
     const mutated = await run.initThread(block.blockOutRef);
-    const boundOutOfRange = await run.step01Accepted(
-      mutated,
+    const boundOutOfRange = await run.step01PreState(
+      (
+        await run.step01Accepted(
+          mutated,
+          { ...honest, inputIndex: 1n },
+          block.blockOutRef,
+          block.txInclusion,
+        )
+      ).nextThreadOutRef,
       { ...honest, inputIndex: 1n },
-      block.blockOutRef,
-      block.txInclusion,
+      block.preState,
     );
     await expectRefusedOnChain(() =>
       run.step02(
@@ -596,10 +613,11 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       ),
     );
     coverage.scenario("reason_or_subject_coordinate_mutation");
-    const bound = await run.step01Forced(
-      thread.threadOutRef,
+    const bound = await run.step01PreState(
+      (await run.step01Forced(thread.threadOutRef, honest, block.forcedSource))
+        .nextThreadOutRef,
       honest,
-      block.forcedSource,
+      block.preState,
     );
     // Credential seam: a pub-key coordinate whose signer really is missing
     // cannot skip the witness scan through the direct exit; the validator
@@ -676,22 +694,16 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       false,
     );
     const run = familyDriver(harness, family, references, certificateReference);
-    const measured = async <T>(
-      name: string,
-      operation: () => Promise<T>,
-    ): Promise<T> => {
-      const captured = await captureEmulatorSubmission(
-        harness.emulator,
-        operation,
-      );
-      recordMeasurements(name, captured);
-      return captured.result;
-    };
+    const measured = measuredOn(harness);
     const thread = await measured("forced-direct-init", () =>
       run.initThread(block.blockOutRef),
     );
     const step01 = await measured("forced-direct-step01", () =>
       run.step01Forced(thread.threadOutRef, evidence, block.forcedSource),
+    ).then(({ nextThreadOutRef }) =>
+      measured("forced-direct-step01-pre-state", () =>
+        run.step01PreState(nextThreadOutRef, evidence, block.preState),
+      ),
     );
     // Credential seam: the same forced claim on this coordinate cannot take
     // the witness-scan door; the validator classifies the credential itself.
@@ -729,6 +741,65 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     expect(removal.result.fraudCategoryId).toBe(SPEND_INPUT_SIGNER_MISSING_ID);
     recordMeasurements("forced-direct-remove", removal);
   }, 600_000);
+
+  it("convicts an accepted unsigned spend of a key-locked output an earlier transaction of the block created, refusing every substituted pre-state opening on chain", async () => {
+    const harness = await newHarness();
+    const family = await registeredContracts(harness);
+    const { chain, evidence, source, run, thread } = await openChainThread({
+      harness,
+      family,
+      events: [ACCEPTED_CREATOR, spendOf(ACCEPTED_CREATOR, false, "normal")],
+      evidenceFor: chainFinding,
+      label: "same-block",
+    });
+    expect(evidence.subject).toEqual(
+      acceptedVerdictSubject(chain.txs[1]!.txId),
+    );
+    // The input resolves only in the ledger the creator left behind.
+    const blockStartRoot = await seedLedgerRoot();
+    expect(evidence.priorRoot).not.toBe(blockStartRoot);
+    const pending = (
+      await run.step01Accepted(
+        thread,
+        evidence,
+        chain.blockOutRef,
+        source.acceptedInclusion!,
+      )
+    ).nextThreadOutRef;
+    for (const { seam, substituted, check } of await preStateSubstitutions({
+      chain,
+      source,
+      blockStartRoot,
+    })) {
+      await expectOnchainRefusal(
+        () =>
+          run.step01PreStateRaw({
+            threadOutRef: pending,
+            evidence,
+            preState: source.preState,
+            ...substituted,
+          }),
+        {
+          refusedBy:
+            "fraud_proofs/spend_input_signer_missing/step_01_pre_state",
+          check,
+        },
+      );
+      coverage.seamMutated(seam);
+    }
+    const terminal = await proveToTerminal({
+      run,
+      source,
+      evidence,
+      threadOutRef: pending,
+    });
+    expect(
+      (await run.terminal(terminal, evidence)).fraudProofUnit,
+    ).toBeTruthy();
+    coverage.scenario("wrongful_acceptance_success");
+    const removal = await run.removal(chain.headerHash);
+    expect(removal.result.fraudCategoryId).toBe(SPEND_INPUT_SIGNER_MISSING_ID);
+  }, 900_000);
 
   it("declares the complete lifecycle coverage it exercised", () => {
     // Recorded while the suites above ran, never pre-filled. The aggregate

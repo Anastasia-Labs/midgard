@@ -14,6 +14,17 @@ export const spendInputSignerMissingMembers = defineDeploymentFamily(
         "fraud_proofs/spend_input_signer_missing/step_01.main.spend",
       familyPaths: [["firstStep"], ["steps", "0"]],
     },
+    fraudProofSpendInputSignerMissingStep01PreState: {
+      purpose: "spend",
+      reference: {
+        role: "V1 fraud-proof spend-input-signer-missing step-01 pre-state",
+        token: "V1FpSpendSignerS01PreState",
+      },
+      commands: [],
+      validatorTitle:
+        "fraud_proofs/spend_input_signer_missing/step_01_pre_state.main.spend",
+      familyPaths: [["steps", "1"]],
+    },
     fraudProofSpendInputSignerMissingStep02: {
       purpose: "spend",
       reference: {
@@ -23,7 +34,7 @@ export const spendInputSignerMissingMembers = defineDeploymentFamily(
       commands: [],
       validatorTitle:
         "fraud_proofs/spend_input_signer_missing/step_02.main.spend",
-      familyPaths: [["steps", "1"]],
+      familyPaths: [["steps", "2"]],
     },
     fraudProofSpendInputSignerMissingStep03: {
       purpose: "spend",
@@ -33,7 +44,7 @@ export const spendInputSignerMissingMembers = defineDeploymentFamily(
       },
       commands: [],
       validatorTitle: "fraud_proofs/signer_witness_scan/scan.main.spend",
-      familyPaths: [["steps", "2"]],
+      familyPaths: [["steps", "3"]],
     },
     fraudProofSpendInputSignerMissingStep04: {
       purpose: "spend",
@@ -43,7 +54,7 @@ export const spendInputSignerMissingMembers = defineDeploymentFamily(
       },
       commands: [],
       validatorTitle: "fraud_proofs/signer_witness_scan/terminal.main.spend",
-      familyPaths: [["steps", "3"]],
+      familyPaths: [["steps", "4"]],
     },
   },
 );

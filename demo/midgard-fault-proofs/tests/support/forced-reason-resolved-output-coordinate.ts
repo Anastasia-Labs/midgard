@@ -146,7 +146,8 @@ export const commitForcedCoordinate = async (
 };
 
 /**
- * Drives `evidence` from Init through step 02 and returns step 02's capture.
+ * Drives `evidence` from Init through the pre-state step and step 02 and
+ * returns step 02's capture.
  */
 export const authenticateAbsent = async (
   stages: CommittedCoordinate["stages"],
@@ -156,7 +157,11 @@ export const authenticateAbsent = async (
     stages.threadOf(await stages.init()),
     evidence,
   );
-  return await stages.step02(bound.result.nextThreadOutRef, evidence);
+  const pinned = await stages.step01PreState(
+    bound.result.nextThreadOutRef,
+    evidence,
+  );
+  return await stages.step02(pinned.result.nextThreadOutRef, evidence);
 };
 
 /** Convicts with the absent verdict and removes the block. */

@@ -151,6 +151,49 @@ const fixture = async (
       entry,
     };
   });
+  // Each order is applied by its own transition step, so the source of the
+  // subject's event and its pre-state open under the same header.
+  const stepRows = events.map(({ eventKey }, index) => {
+    const stepIndex = BigInt(index);
+    const mapping: SDK.EventToStepValue = {
+      step_index: stepIndex,
+      phase: "ForcedTransaction",
+    };
+    const step: SDK.TransitionStep = {
+      schema_version: 1n,
+      step_index: stepIndex,
+      event_key: eventKey,
+      phase: "ForcedTransaction",
+      pre_utxos_root: "33".repeat(32),
+      post_utxos_root: "33".repeat(32),
+    };
+    return {
+      fingerprint: eventKeyFingerprint(eventKey),
+      mapping: {
+        key: eventKey,
+        value: mapping,
+        keyBytes: Buffer.from(Data.to(eventKey, SDK.EventKey), "hex"),
+        valueBytes: Buffer.from(Data.to(mapping, SDK.EventToStepValue), "hex"),
+      },
+      step: {
+        key: stepIndex,
+        value: step,
+        keyBytes: Buffer.from(Data.to(stepIndex), "hex"),
+        valueBytes: Buffer.from(Data.to(step, SDK.TransitionStep), "hex"),
+      },
+    };
+  });
+  const countedRoot = (
+    domain: SDK.RootDomain,
+    rows: readonly { keyBytes: Buffer; valueBytes: Buffer }[],
+  ) =>
+    buildCountedRoot(
+      domain,
+      rows.map(({ keyBytes, valueBytes }) => ({
+        key: keyBytes,
+        value: valueBytes,
+      })),
+    );
   const block = {
     header: {
       ...makeHeader("11".repeat(28), 0),
@@ -160,10 +203,24 @@ const fixture = async (
     transactions: [],
     reconstruction: {
       forcedTransactions: entries,
-      rootData: { forcedTransactions: root },
+      rootData: {
+        forcedTransactions: root,
+        eventToStep: await countedRoot(
+          SDK.ROOT_DOMAINS.eventToStep,
+          stepRows.map(({ mapping }) => mapping),
+        ),
+        transitionTrace: await countedRoot(
+          SDK.ROOT_DOMAINS.transitionTrace,
+          stepRows.map(({ step }) => step),
+        ),
+      },
       sourceEventsByFingerprint: new Map(
         events.map((event) => [event.fingerprint, event]),
       ),
+      eventToStepByFingerprint: new Map(
+        stepRows.map(({ fingerprint, mapping }) => [fingerprint, mapping]),
+      ),
+      traceByStepIndex: new Map(stepRows.map(({ step }) => [step.key, step])),
     },
   } as unknown as CanonicalBlockEvidence;
   return { block, entries, root };

@@ -1,10 +1,13 @@
 import {
   BoundedItemChunkProofSchema,
+  EventToStepMembershipProofSchema,
   faultProofStepDatumSchema,
   faultProofStepRedeemerSchema,
+  HeaderSchema,
   MembershipCarriageSchema,
   OutputReferenceSchema,
   StreamFrameSchema,
+  TransitionTraceMembershipProofSchema,
 } from "@al-ft/midgard-sdk/core";
 import { FrontierPeakSchema } from "@al-ft/midgard-sdk/da";
 import {
@@ -14,6 +17,11 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import { Data } from "@lucid-evolution/lucid";
 
+export const ResolvedOutputPendingInputSchema = Data.Object({
+  subject: VerdictSubjectSchema,
+  source_kind: Data.Integer(),
+  input_index: Data.Integer(),
+});
 export const ResolvedOutputBoundInputSchema = Data.Object({
   subject: VerdictSubjectSchema,
   source_kind: Data.Integer(),
@@ -67,6 +75,19 @@ export const ResolvedOutputStep01ArgsSchema = Data.Object({
 export const ResolvedOutputStep01RedeemerSchema = faultProofStepRedeemerSchema(
   ResolvedOutputStep01ArgsSchema,
 );
+export const ResolvedOutputStep01PreStateDatumSchema =
+  faultProofStepDatumSchema(ResolvedOutputPendingInputSchema);
+/** `header` is the challenged header; the memberships open the subject's own
+ * event and its transition step under that header's roots. */
+export const ResolvedOutputStep01PreStateArgsSchema = Data.Object({
+  input_index: Data.Integer(),
+  output_index: Data.Integer(),
+  header: HeaderSchema,
+  event_membership: EventToStepMembershipProofSchema,
+  step_membership: TransitionTraceMembershipProofSchema,
+});
+export const ResolvedOutputStep01PreStateRedeemerSchema =
+  faultProofStepRedeemerSchema(ResolvedOutputStep01PreStateArgsSchema);
 export const ResolvedOutputStep02DatumSchema = faultProofStepDatumSchema(
   ResolvedOutputBoundInputSchema,
 );

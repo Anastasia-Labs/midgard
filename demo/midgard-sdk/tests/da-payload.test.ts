@@ -8,11 +8,9 @@ import {
   type DaPayload as DaPayloadType,
   DaPayloadCounts,
   daPayloadEncodedSize,
-  daPayloadEncodedSizeFromEntryAggregates,
+  daPayloadEncodedSizeFromSectionBytes,
   type DaPayloadEntry,
-  daPayloadEntryEncodedSizeOfByteLengths,
-  type DaPayloadEntryField,
-  type DaPayloadEntrySizeAggregate,
+  daPayloadEntryBytesEncodedSize,
   decodeDaPayload,
   EMPTY_MERKLE_TREE_ROOT,
   encodeDaPayload,
@@ -240,47 +238,38 @@ describe("DaPayloadV1 canonical codec", () => {
     }
   });
 
-  it("sizes every entry list from its aggregate exactly", () => {
-    const fields: readonly DaPayloadEntryField[] = [
-      "withdrawals",
-      "forced_transactions",
-      "transactions",
-      "transaction_preimages",
-      "forced_transaction_preimages",
-      "deposits",
-      "transition_trace",
-      "event_to_step",
-      "validation_traces",
-    ];
+  it("sizes a payload from the byte lengths of its entries exactly", () => {
+    const sectionBytes = (entries: readonly DaPayloadEntry[]): number =>
+      entries.length === 0
+        ? 1
+        : entries.reduce(
+            (sum, [key, value]) =>
+              sum +
+              daPayloadEntryBytesEncodedSize(key.length / 2, value.length / 2),
+            2,
+          );
     for (let seed = 0; seed < 20; seed += 1) {
       const value = payload(seed);
-      const aggregates = Object.fromEntries(
-        fields.map((field) => [
-          field,
-          {
-            entryCount: value.block_body[field].length,
-            encodedTupleBytes: value.block_body[field].reduce(
-              (sum, [key, value]) =>
-                sum +
-                daPayloadEntryEncodedSizeOfByteLengths(
-                  key.length / 2,
-                  value.length / 2,
-                ),
-              0,
-            ),
-          },
-        ]),
-      ) as Record<DaPayloadEntryField, DaPayloadEntrySizeAggregate>;
-      const emptied = {
-        ...value,
-        block_body: {
-          ...value.block_body,
-          ...Object.fromEntries(fields.map((field) => [field, []])),
-        },
-      } as DaPayloadType;
-      expect(daPayloadEncodedSizeFromEntryAggregates(emptied, aggregates)).toBe(
-        encodeDaPayload(value).length,
-      );
+      const body = value.block_body;
+      expect(
+        daPayloadEncodedSizeFromSectionBytes({
+          version: value.version,
+          header_hash: body.header_hash,
+          header: body.header,
+          withdrawalsBytes: sectionBytes(body.withdrawals),
+          forcedTransactionsBytes: sectionBytes(body.forced_transactions),
+          transactionsBytes: sectionBytes(body.transactions),
+          transactionPreimagesBytes: sectionBytes(body.transaction_preimages),
+          forcedTransactionPreimagesBytes: sectionBytes(
+            body.forced_transaction_preimages,
+          ),
+          depositsBytes: sectionBytes(body.deposits),
+          transitionTraceBytes: sectionBytes(body.transition_trace),
+          eventToStepBytes: sectionBytes(body.event_to_step),
+          validationTracesBytes: sectionBytes(body.validation_traces),
+          counts: body.counts,
+        }),
+      ).toBe(encodeDaPayload(value).length);
     }
   });
 

@@ -23,6 +23,7 @@ import {
 } from "./resolved-output-non-canonical.js";
 import { buildResolvedOutputNonCanonicalStep01Accepted } from "./submit-step-01-accepted.js";
 import { buildResolvedOutputNonCanonicalStep01Forced } from "./submit-step-01-forced.js";
+import { buildResolvedOutputNonCanonicalStep01PreState } from "./submit-step-01-pre-state.js";
 import { buildResolvedOutputNonCanonicalStep02 } from "./submit-step-02.js";
 import { buildResolvedOutputNonCanonicalStep03 } from "./submit-step-03.js";
 import { buildResolvedOutputNonCanonicalStep04 } from "./submit-step-04.js";
@@ -49,6 +50,7 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
     action:
       | "submitInit"
       | "submitStep01"
+      | "submitStep01PreState"
       | "submitStep02"
       | "submitStep03"
       | "submitReconstruction"
@@ -103,7 +105,7 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
         });
         return {
           transaction: result.transaction,
-          stage: "step02" as const,
+          stage: "step01PreState" as const,
           txHash: result.transaction.txHash,
           outputReference: result.nextThreadOutRef,
         };
@@ -124,6 +126,24 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
           membership: required(stage.forcedMembership, "forced membership"),
         },
         referenceScriptUtxo: config.referenceScripts.step01,
+      });
+      return {
+        transaction: result.transaction,
+        stage: "step01PreState" as const,
+        txHash: result.transaction.txHash,
+        outputReference: result.nextThreadOutRef,
+      };
+    }
+    if (action === "submitStep01PreState") {
+      const result = await buildResolvedOutputNonCanonicalStep01PreState({
+        lucid: config.lucid,
+        contracts: config.contracts,
+        categoryId: config.binding.resolvedContracts.category.categoryId,
+        signer: config.signer,
+        threadOutRef: required(stage.threadOutRef, "pre-state thread out-ref"),
+        evidence,
+        preState: required(stage.preState, "event pre-state material"),
+        referenceScriptUtxo: config.referenceScripts.step01PreState,
       });
       return {
         transaction: result.transaction,
@@ -274,20 +294,26 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
     };
   },
   cancel: async (
-    current: "step01" | "step02" | "step03" | "reconstructing" | "step04Datum",
+    current:
+      | "step01"
+      | "step01PreState"
+      | "step02"
+      | "step03"
+      | "reconstructing"
+      | "step04Datum",
     evidence: ResolvedOutputWorkflowEvidence,
   ) => {
     const stage = await resolveStage({ action: "cancel", evidence });
-    const index =
-      current === "step01"
-        ? 0
-        : current === "step02"
-          ? 1
-          : current === "step03"
-            ? 2
-            : current === "reconstructing"
-              ? 3
-              : 4;
+    const index = (
+      [
+        "step01",
+        "step01PreState",
+        "step02",
+        "step03",
+        "reconstructing",
+        "step04Datum",
+      ] as const
+    ).indexOf(current);
     const result = await buildLinearFaultCancel({
       lucid: config.lucid,
       family: "resolved-output-non-canonical",
@@ -298,6 +324,7 @@ export const createManifestBoundResolvedOutputNonCanonicalSubmission = ({
       threadOutRef: required(stage.threadOutRef, "cancel thread out-ref"),
       referenceScriptUtxo: [
         config.referenceScripts.step01,
+        config.referenceScripts.step01PreState,
         config.referenceScripts.step02,
         config.referenceScripts.step03,
         config.referenceScripts.step04,

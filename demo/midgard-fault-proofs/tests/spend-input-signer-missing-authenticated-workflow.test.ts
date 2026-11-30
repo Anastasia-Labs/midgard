@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   bindSpendInputSignerMissingReferenceScripts,
+  SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS,
   type SpendInputSignerMissingDeploymentBinding,
   type SpendInputSignerMissingReferenceScripts,
 } from "../src/spend-input-signer-missing/authenticated-workflow.create-spend-input-signer-missing-bound-config.js";
@@ -25,6 +26,7 @@ const utxo = (byte: string, outputIndex: number): UTxO => ({
 });
 const references = (): SpendInputSignerMissingReferenceScripts => ({
   step01: utxo("1", 0),
+  step01PreState: utxo("5", 8),
   step02: utxo("2", 1),
   step03: utxo("3", 2),
   step04: utxo("4", 3),
@@ -45,6 +47,7 @@ const references = (): SpendInputSignerMissingReferenceScripts => ({
  */
 const MANIFEST_IDENTITY: Readonly<Record<string, UTxO>> = Object.freeze({
   fraudProofSpendInputSignerMissing: utxo("1", 0),
+  fraudProofSpendInputSignerMissingStep01PreState: utxo("5", 8),
   fraudProofSpendInputSignerMissingStep02: utxo("2", 1),
   fraudProofSpendInputSignerMissingStep03: utxo("3", 2),
   fraudProofSpendInputSignerMissingStep04: utxo("4", 3),
@@ -73,6 +76,9 @@ const withoutContract = (name: string): Readonly<Record<string, UTxO>> =>
   Object.fromEntries(
     Object.entries(MANIFEST_IDENTITY).filter(([key]) => key !== name),
   );
+
+/** Stands in for the subject event's openings; the resolver only relays it. */
+const PRE_STATE = { header: "pre-state source" } as never;
 
 describe("spendInputSignerMissing production workflow", () => {
   it("accepts the finalized manifest identity for every role", () => {
@@ -152,10 +158,19 @@ describe("spendInputSignerMissing production workflow", () => {
     );
   });
 
-  it("derives scanning and final stages only from authenticated raw L1", async () => {
+  it("names every role the production table exposes", () => {
+    // The refusal cases above are driven from MANIFEST_IDENTITY; this keeps
+    // that table honest about the roles the family actually binds, so a new
+    // role cannot be added to production without gaining the coverage above.
+    expect(
+      Object.values(SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS).sort(),
+    ).toEqual(Object.keys(MANIFEST_IDENTITY).sort());
+  });
+
+  it("derives pre-state, scanning and final stages only from authenticated raw L1", async () => {
     let stage = {
       kind: "step" as const,
-      step: 3,
+      step: 2,
       threadOutRef: `${"a".repeat(64)}#0`,
       stateQueueBlockOutRef: `${"b".repeat(64)}#0`,
     };
@@ -164,8 +179,24 @@ describe("spendInputSignerMissing production workflow", () => {
         binding: { definition: { headerHash: "c".repeat(56) } },
       } as never,
       l1: { observe: async () => ({ stage }) } as never,
-      source: { nativeTxCompactCbor: "aa", witnessSetCompactCbor: "bb" },
+      source: {
+        nativeTxCompactCbor: "aa",
+        witnessSetCompactCbor: "bb",
+        preState: PRE_STATE,
+      },
     });
+    await expect(
+      resolver({ action: "submitStep01PreState", evidence: {} as never }),
+    ).resolves.toEqual(
+      expect.objectContaining({
+        threadOutRef: `${"a".repeat(64)}#0`,
+        preState: PRE_STATE,
+      }),
+    );
+    await expect(
+      resolver({ action: "submitScan", evidence: {} as never }),
+    ).rejects.toThrow(/differs from authenticated raw-L1 stage/u);
+    stage = { ...stage, step: 4 };
     await expect(
       resolver({ action: "submitScan", evidence: {} as never }),
     ).resolves.toEqual(
@@ -174,7 +205,7 @@ describe("spendInputSignerMissing production workflow", () => {
         fraudulentBlockOutRef: `${"b".repeat(64)}#0`,
       }),
     );
-    stage = { ...stage, step: 4 };
+    stage = { ...stage, step: 5 };
     await expect(
       resolver({ action: "submitTerminal", evidence: {} as never }),
     ).resolves.toEqual(

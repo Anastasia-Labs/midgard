@@ -2,7 +2,15 @@ import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
 import { SqlClient } from "@effect/sql/SqlClient";
-import { Duration, Effect, Exit, Metric, Ref, SubscriptionRef } from "effect";
+import {
+  Duration,
+  Effect,
+  Exit,
+  Metric,
+  MutableRef,
+  Ref,
+  SubscriptionRef,
+} from "effect";
 
 import {
   MempoolAcceptDB,
@@ -54,6 +62,37 @@ const PEER_RETRYABLE_CODES: ReadonlySet<string> = new Set([
   RejectCodes.InputNotFound,
   RejectCodes.DependsOnRejectedTx,
 ]);
+
+const readPendingWithdrawalOutRefHexes = (globals: Globals) =>
+  Effect.gen(function* () {
+    const withdrawalsVersion = WithdrawalsDB.getPendingWithdrawalsVersion();
+    const l1HeadSequence = yield* SubscriptionRef.get(globals.L1_HEAD_SEQUENCE);
+    const gateLocal = yield* Ref.get(globals.FOLLOWER_WRITE_GATE);
+    const gateEpoch = gateLocal.epoch;
+    const gateAppliedSlot = gateLocal.applied?.slot;
+    const gateAppliedHash = gateLocal.applied?.hash;
+    const cached = MutableRef.get(globals.PENDING_WITHDRAWAL_OUTREFS);
+    if (
+      cached !== undefined &&
+      cached.withdrawalsVersion === withdrawalsVersion &&
+      cached.l1HeadSequence === l1HeadSequence &&
+      cached.gateEpoch === gateEpoch &&
+      cached.gateAppliedSlot === gateAppliedSlot &&
+      cached.gateAppliedHash === gateAppliedHash
+    ) {
+      return cached.outRefs;
+    }
+    const outRefs = yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;
+    MutableRef.set(globals.PENDING_WITHDRAWAL_OUTREFS, {
+      withdrawalsVersion,
+      l1HeadSequence,
+      gateEpoch,
+      gateAppliedSlot,
+      gateAppliedHash,
+      outRefs,
+    });
+    return outRefs;
+  });
 
 const hex = (txId: Uint8Array) => Buffer.from(txId).toString("hex");
 
@@ -197,7 +236,7 @@ export const txQueueProcessorAction: Effect.Effect<
         };
 
         const pendingWithdrawalOutRefHexes =
-          yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;
+          yield* readPendingWithdrawalOutRefHexes(globals);
         const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
           Effect.gen(function* () {
             const cachedState = yield* ledgerCache.currentState;

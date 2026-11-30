@@ -5,5 +5,6 @@ export * from "./schemas.js";
 export * from "./spend-input-signer-missing.js";
 export * from "./submit-step-01-accepted.js";
 export * from "./submit-step-01-forced.js";
+export * from "./submit-step-01-pre-state.js";
 export * from "./submit-step-02.js";
 export * from "./workflow.js";

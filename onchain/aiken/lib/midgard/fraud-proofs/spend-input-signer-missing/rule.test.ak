@@ -14,6 +14,19 @@ const prior_root =
 const witness_set_hash =
   #"0303030303030303030303030303030303030303030303030303030303030303"
 
+/// Step 01's bind followed by the pre-state step's.
+fn bound_input(
+  subject: substrate.VerdictSubjectV1,
+  input_index: Int,
+  root: ByteArray,
+  witnesses: ByteArray,
+) -> rule.BoundSpendInputV1 {
+  rule.bind_spend_input_v1(
+    rule.pend_spend_input_v1(subject, input_index, witnesses),
+    root,
+  )
+}
+
 fn accepted_subject() -> substrate.VerdictSubjectV1 {
   substrate.VerdictSubjectV1 {
     version: substrate.version,
@@ -55,7 +68,7 @@ test accepted_present_signer_is_honest() fail {
 
 test forced_present_signer_closes() {
   let subject = forced_subject(3)
-  expect _ = rule.bind_spend_input_v1(subject, 3, prior_root, witness_set_hash)
+  expect _ = bound_input(subject, 3, prior_root, witness_set_hash)
   state.terminal_v1(scan_verdict(subject, True))
 }
 
@@ -64,12 +77,7 @@ test forced_missing_signer_is_honest() fail {
 }
 
 test forced_wrong_coordinate_is_refused() fail {
-  expect _ = rule.bind_spend_input_v1(
-    forced_subject(3),
-    2,
-    prior_root,
-    witness_set_hash,
-  )
+  expect _ = bound_input(forced_subject(3), 2, prior_root, witness_set_hash)
   True
 }
 
@@ -80,7 +88,7 @@ test forced_foreign_reason_constructor_is_refused() fail {
     ..forced_subject(3),
     rejection_reason: Some(ProtectedOutputSignerMissing { output_index: 3 }),
   }
-  expect _ = rule.bind_spend_input_v1(subject, 3, prior_root, witness_set_hash)
+  expect _ = bound_input(subject, 3, prior_root, witness_set_hash)
   True
 }
 
@@ -88,7 +96,7 @@ test forced_foreign_reason_constructor_is_refused() fail {
 /// the forced rejection with no scan at all.
 test forced_no_signer_required_closes() {
   let subject = forced_subject(3)
-  let bound = rule.bind_spend_input_v1(subject, 3, prior_root, witness_set_hash)
+  let bound = bound_input(subject, 3, prior_root, witness_set_hash)
   let verdict = rule.direct_verdict_v1(bound)
   and {
     !verdict.signer_required,
@@ -100,12 +108,7 @@ test forced_no_signer_required_closes() {
 /// The direct verdict is a wrongful-rejection instrument only: an accepted
 /// subject has no fault to close on when no signer is required.
 test accepted_subject_cannot_take_the_direct_exit() fail {
-  let bound = rule.bind_spend_input_v1(
-    accepted_subject(),
-    3,
-    prior_root,
-    witness_set_hash,
-  )
+  let bound = bound_input(accepted_subject(), 3, prior_root, witness_set_hash)
   expect _ = rule.direct_verdict_v1(bound)
   True
 }
@@ -126,22 +129,12 @@ test accepted_unrequired_signer_never_closes() fail {
 /// evaluates it: a forced rejection citing one closes with no scan.
 test forced_negative_coordinate_closes() {
   let subject = forced_subject(-1)
-  let bound = rule.bind_spend_input_v1(
-    subject,
-    -1,
-    prior_root,
-    witness_set_hash,
-  )
+  let bound = bound_input(subject, -1, prior_root, witness_set_hash)
   state.terminal_v1(rule.direct_verdict_v1(bound))
 }
 
 /// An accepted subject at a negative coordinate has no fault to close on.
 test accepted_negative_coordinate_never_closes() fail {
-  let bound = rule.bind_spend_input_v1(
-    accepted_subject(),
-    -1,
-    prior_root,
-    witness_set_hash,
-  )
+  let bound = bound_input(accepted_subject(), -1, prior_root, witness_set_hash)
   state.terminal_v1(rule.direct_verdict_v1(bound))
 }

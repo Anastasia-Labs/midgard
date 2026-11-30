@@ -157,33 +157,6 @@ export const buildNativeTransitionTraceResult = ({
         memberAssembly: memberAssemblyMs,
         retainedRoots: retainedRootsMs,
       },
-      pathHydration: {
-        prefetchMs: 0,
-        uniquePaths: new Set(
-          sourceEvents.flatMap((sourceEvent) =>
-            sourceEvent.ledgerOps.map((op) => op.key.toString("hex")),
-          ),
-        ).size,
-        nodesRequested: 0,
-        hydrationHits: 0,
-        hydrationMisses: 0,
-        loadedNodes: 0,
-        maxInFlight: 0,
-        maxBatchKeys: 0,
-        maxFrontierPaths: 0,
-        retainedBytesEstimate: 0,
-        chunkCount: sourceEvents.length === 0 ? 0 : 1,
-        checkpointMs: 0,
-        authenticationMs: 0,
-        materializeMs: 0,
-        collapseMs: 0,
-        checkpointSerializedNodes: 0,
-        checkpointSerializedBytes: 0,
-        verifiedUpperNodes: 0,
-        retainedUpperNodes: 0,
-        collapsedNodes: 0,
-        peakDecodedNodes: 0,
-      },
     };
   });
 

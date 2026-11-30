@@ -1,10 +1,11 @@
 import {
+  computeHash28,
+  decodeMidgardAddressWitnessItem,
   decodeMidgardMintFieldPreimage,
   decodeMidgardNativeByteListPreimage,
   decodeMidgardVersionedScriptListPreimage,
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core/codec";
-import { CML } from "@lucid-evolution/lucid";
 
 import {
   copyBuffer,
@@ -30,14 +31,20 @@ export const decodeObserverHashes = (
     if (observerBytes.length === HASH28_LENGTH) {
       return copyBuffer(observerBytes);
     }
-    const credential = CML.Credential.from_cbor_bytes(observerBytes);
-    if (credential.kind() !== CML.CredentialKind.Script) {
-      failDecode(
-        "required observer credential must be a script credential",
-        `native.required_observers[${index}]`,
-      );
+    // Canonical Cardano Script Credential CBOR: [1, h'<28 bytes>']
+    if (
+      observerBytes.length === 4 + HASH28_LENGTH &&
+      observerBytes[0] === 0x82 &&
+      observerBytes[1] === 0x01 &&
+      observerBytes[2] === 0x58 &&
+      observerBytes[3] === HASH28_LENGTH
+    ) {
+      return copyBuffer(observerBytes.subarray(4));
     }
-    return Buffer.from(credential.as_script()!.to_raw_bytes());
+    return failDecode(
+      "required observer credential must be a script credential",
+      `native.required_observers[${index}]`,
+    );
   });
 
 export const decodeVKeyWitnesses = (
@@ -55,49 +62,24 @@ export const decodeVKeyWitnesses = (
   const seenKeyHashes = new Set<string>();
 
   for (let index = 0; index < witnessBytes.length; index += 1) {
-    const decoded = decodeVKeyWitnessWithCml(witnessBytes[index], index);
-    const keyHash = decoded.keyHash;
+    const { verificationKey, signature } = decodeMidgardAddressWitnessItem(
+      witnessBytes[index]!,
+    );
+    const keyHash = computeHash28(verificationKey);
     const keyHashHex = keyHash.toString("hex");
     if (!seenKeyHashes.has(keyHashHex)) {
       seenKeyHashes.add(keyHashHex);
       witnessKeyHashes.push(keyHash);
     }
-    vkeyWitnesses.push(decoded);
+    vkeyWitnesses.push({
+      index,
+      keyHash,
+      vkey: copyBuffer(verificationKey),
+      signature: copyBuffer(signature),
+    });
   }
 
   return { vkeyWitnesses, witnessKeyHashes };
-};
-
-const decodeVKeyWitnessWithCml = (
-  witnessBytes: Uint8Array,
-  index: number,
-): MidgardLedgerVKeyWitness => {
-  const witness = CML.Vkeywitness.from_cbor_bytes(witnessBytes);
-  try {
-    const vkey = witness.vkey();
-    try {
-      const keyHash = vkey.hash();
-      try {
-        const signature = witness.ed25519_signature();
-        try {
-          return {
-            index,
-            keyHash: Buffer.from(keyHash.to_raw_bytes()),
-            vkey: Buffer.from(vkey.to_raw_bytes()),
-            signature: Buffer.from(signature.to_raw_bytes()),
-          };
-        } finally {
-          signature.free();
-        }
-      } finally {
-        keyHash.free();
-      }
-    } finally {
-      vkey.free();
-    }
-  } finally {
-    witness.free();
-  }
 };
 
 const scriptHash = (script: MidgardLedgerScriptWitness["script"]): Buffer =>

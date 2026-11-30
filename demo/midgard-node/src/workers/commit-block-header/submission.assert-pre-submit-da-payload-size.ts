@@ -168,17 +168,13 @@ export const commitDaPayloadCbor = ({
     assembleDaPayload({ headerHash, header, counts, sections }),
   );
 
-const sectionSize = (
-  section: DaPayloadSection,
-): SDK.DaPayloadEntrySizeAggregate => {
-  let encodedTupleBytes = 0;
-  for (const [key, value] of section) {
-    encodedTupleBytes += SDK.daPayloadEntryEncodedSizeOfByteLengths(
-      key.length,
-      value.length,
-    );
-  }
-  return { entryCount: section.length, encodedTupleBytes };
+/** Encoded size of one section's entry list. */
+const sectionBytes = (section: DaPayloadSection): number => {
+  if (section.length === 0) return 1;
+  let size = 2;
+  for (const [key, value] of section)
+    size += SDK.daPayloadEntryBytesEncodedSize(key.length, value.length);
+  return size;
 };
 
 /** Exact inner DaPayloadV1 size of the block the node submits, from the byte
@@ -188,47 +184,31 @@ const commitDaPayloadInnerBytes = ({
   header,
   sections,
 }: SizedBlock): number =>
-  SDK.daPayloadEncodedSizeFromEntryAggregates(
-    {
-      version: SDK.DA_PAYLOAD_VERSION,
-      block_body: {
-        header_hash: headerHash,
-        header,
-        withdrawals: [],
-        forced_transactions: [],
-        transactions: [],
-        transaction_preimages: [],
-        forced_transaction_preimages: [],
-        deposits: [],
-        transition_trace: [],
-        event_to_step: [],
-        validation_traces: [],
-        validation_trace_witnesses: [],
-        counts: {
-          withdrawalCount: header.withdrawalCount,
-          forcedTransactionCount: header.forcedTransactionCount,
-          l2TransactionCount: header.l2TransactionCount,
-          depositCount: header.depositCount,
-          totalEventCount: header.totalEventCount,
-          transitionStepCount: header.transitionStepCount,
-          validationTraceCount: header.validationTraceCount,
-        },
-      },
+  SDK.daPayloadEncodedSizeFromSectionBytes({
+    version: SDK.DA_PAYLOAD_VERSION,
+    header_hash: headerHash,
+    header,
+    withdrawalsBytes: sectionBytes(sections.withdrawals),
+    forcedTransactionsBytes: sectionBytes(sections.forcedTransactions),
+    transactionsBytes: sectionBytes(sections.transactions),
+    transactionPreimagesBytes: sectionBytes(sections.transactionPreimages),
+    forcedTransactionPreimagesBytes: sectionBytes(
+      sections.forcedTransactionPreimages,
+    ),
+    depositsBytes: sectionBytes(sections.deposits),
+    transitionTraceBytes: sectionBytes(sections.transitionTrace),
+    eventToStepBytes: sectionBytes(sections.eventToStep),
+    validationTracesBytes: sectionBytes(sections.validationTraces),
+    counts: {
+      withdrawalCount: header.withdrawalCount,
+      forcedTransactionCount: header.forcedTransactionCount,
+      l2TransactionCount: header.l2TransactionCount,
+      depositCount: header.depositCount,
+      totalEventCount: header.totalEventCount,
+      transitionStepCount: header.transitionStepCount,
+      validationTraceCount: header.validationTraceCount,
     },
-    {
-      withdrawals: sectionSize(sections.withdrawals),
-      forced_transactions: sectionSize(sections.forcedTransactions),
-      transactions: sectionSize(sections.transactions),
-      transaction_preimages: sectionSize(sections.transactionPreimages),
-      forced_transaction_preimages: sectionSize(
-        sections.forcedTransactionPreimages,
-      ),
-      deposits: sectionSize(sections.deposits),
-      transition_trace: sectionSize(sections.transitionTrace),
-      event_to_step: sectionSize(sections.eventToStep),
-      validation_traces: sectionSize(sections.validationTraces),
-    },
-  );
+  });
 
 export const DA_FRAME_REFUSAL_MESSAGE =
   "Refusing to prepare or submit a block whose DA payload cannot fit the V1 submit frame";

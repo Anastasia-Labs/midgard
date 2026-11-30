@@ -140,6 +140,16 @@ describe("commit block planner", () => {
     expect(planned.candidateSelection.candidateTxHashes).toHaveLength(2);
   });
 
+  it("does not cap batches at 4,080 txs under default limits", () => {
+    const selection = selectCommitTxCandidates({
+      mempoolTxs: Array.from({ length: 5_000 }, (_, i) => mkTxEntry(i + 1)),
+      processedMempoolTxs: [],
+    });
+    const planned = planCommitBatchBudgets({ candidateSelection: selection });
+    expect(planned.plan.selectedTxCount).toBe(5_000);
+    expect(planned.plan.stopReason).toBe("mempool_exhausted");
+  });
+
   it("fails closed with an empty selection when the first candidate exceeds a bound", () => {
     const selection = selectCommitTxCandidates({
       mempoolTxs: [mkTxEntry(1), mkTxEntry(2)],

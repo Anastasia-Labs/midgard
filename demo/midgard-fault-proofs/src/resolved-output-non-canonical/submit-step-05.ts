@@ -41,7 +41,7 @@ export const buildResolvedOutputNonCanonicalStep05 = async ({
     throw new Error(
       "resolved-output-non-canonical: terminal state does not contradict verdict",
     );
-  const stepIndex = 5;
+  const stepIndex = 6;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,
@@ -66,7 +66,7 @@ export const buildResolvedOutputNonCanonicalStep05 = async ({
     lucid,
     family: "resolved-output-non-canonical",
     stepIndex,
-    step: contracts.steps[5],
+    step: contracts.steps[6],
     computationThread: contracts.computationThread,
     fraudProof: contracts.fraudProof,
     signer,

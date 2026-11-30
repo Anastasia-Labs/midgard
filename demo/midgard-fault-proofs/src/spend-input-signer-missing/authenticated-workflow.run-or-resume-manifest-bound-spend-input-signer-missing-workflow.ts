@@ -33,6 +33,7 @@ export const createManifestBoundSpendInputSignerMissingWorkflow = async (
       referenceScripts: {
         steps: [
           input.referenceScripts.step01,
+          input.referenceScripts.step01PreState,
           input.referenceScripts.step02,
           input.referenceScripts.step03,
           input.referenceScripts.step04,

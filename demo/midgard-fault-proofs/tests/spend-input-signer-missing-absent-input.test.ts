@@ -53,8 +53,8 @@ type NativeTx = ReturnType<typeof makeNativeTx>;
 
 /**
  * A forced block rejecting `nativeTx` with `SpendInputSignerMissing {
- * inputIndex }`, a thread bound to it through step 01 with `evidence`, and
- * the family driver.
+ * inputIndex }`, a thread bound to it through step 01 and its pre-state
+ * with `evidence`, and the family driver.
  */
 const boundThread = async ({
   nativeTx,
@@ -91,7 +91,10 @@ const boundThread = async ({
   const bound = await captureEmulatorSubmission(harness.emulator, () =>
     run.step01Forced(thread.threadOutRef, evidence, block.forcedSource),
   );
-  return { harness, block, evidence, run, bound };
+  const preStated = await captureEmulatorSubmission(harness.emulator, () =>
+    run.step01PreState(bound.result.nextThreadOutRef, evidence, block.preState),
+  );
+  return { harness, block, evidence, run, bound, preStated };
 };
 
 /** Step 02's direct route, the proof mint and the block's removal. */
@@ -100,12 +103,12 @@ const convict = async ({
   block,
   evidence,
   run,
-  bound,
+  preStated,
 }: Awaited<ReturnType<typeof boundThread>>) => {
   expect(evidence.route).toBe("coordinate_out_of_range");
   const direct = await captureEmulatorSubmission(harness.emulator, () =>
     run.step02(
-      bound.result.nextThreadOutRef,
+      preStated.result.nextThreadOutRef,
       evidence,
       block.compactCbor,
       block.witnessSetCompactCbor,
@@ -219,7 +222,7 @@ describe("spendInputSignerMissing forced rejection of a coordinate naming no inp
     await expectOnchainRefusal(
       () =>
         thread.run.step02(
-          thread.bound.result.nextThreadOutRef,
+          thread.preStated.result.nextThreadOutRef,
           {
             ...thread.evidence,
             route: "coordinate_out_of_range",
@@ -260,7 +263,12 @@ describe("spendInputSignerMissing forced rejection of a coordinate naming no inp
     });
     expect(thread.evidence.inputCarriage).toBe("Certified");
     const { direct, minted } = await convict(thread);
-    for (const { measurement } of [thread.bound, direct, minted]) {
+    for (const { measurement } of [
+      thread.bound,
+      thread.preStated,
+      direct,
+      minted,
+    ]) {
       expect(measurement.executionMemory).toBeLessThanOrEqual(
         VAN_ROSSEM_MAX_MEMORY_UNITS,
       );
@@ -269,7 +277,7 @@ describe("spendInputSignerMissing forced rejection of a coordinate naming no inp
       );
     }
     console.info(
-      `max-shape negative input coordinate (${inputs.length.toString()} inputs, ${fieldBytes.toString()} bytes): step-01 mem=${thread.bound.measurement.executionMemory.toString()} cpu=${thread.bound.measurement.executionSteps.toString()}; step-02 mem=${direct.measurement.executionMemory.toString()} cpu=${direct.measurement.executionSteps.toString()}; step-05 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
+      `max-shape negative input coordinate (${inputs.length.toString()} inputs, ${fieldBytes.toString()} bytes): step-01 mem=${thread.bound.measurement.executionMemory.toString()} cpu=${thread.bound.measurement.executionSteps.toString()}; step-01-pre-state mem=${thread.preStated.measurement.executionMemory.toString()} cpu=${thread.preStated.measurement.executionSteps.toString()}; step-02 mem=${direct.measurement.executionMemory.toString()} cpu=${direct.measurement.executionSteps.toString()}; step-05 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
     );
   }, 1_800_000);
 });

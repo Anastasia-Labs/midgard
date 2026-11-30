@@ -16,8 +16,9 @@ import {
   SignerWitnessTerminalRedeemerSchema,
 } from "./schemas.js";
 import {
-  SIGNER_WITNESS_TERMINAL_STEP_INDEX,
+  PROTECTED_OUTPUT_SIGNER_WITNESS_STEP_INDEXES,
   type SignerWitnessScanContracts,
+  type SignerWitnessStepIndexes,
 } from "./submit-scan.js";
 
 export type SignerWitnessTerminalContracts = SignerWitnessScanContracts & {
@@ -37,6 +38,7 @@ export type SignerWitnessTerminalContracts = SignerWitnessScanContracts & {
 export const buildSignerWitnessTerminal = async ({
   lucid,
   family,
+  stepIndexes = PROTECTED_OUTPUT_SIGNER_WITNESS_STEP_INDEXES,
   contracts,
   categoryId,
   signer,
@@ -47,6 +49,9 @@ export const buildSignerWitnessTerminal = async ({
 }: {
   readonly lucid: LucidEvolution;
   readonly family: string;
+  /** The family's scan and terminal positions; the protected-output
+   * chain's by default. */
+  readonly stepIndexes?: SignerWitnessStepIndexes;
   readonly contracts: SignerWitnessTerminalContracts;
   readonly categoryId: string;
   readonly signer: ResolvedProverSigner;
@@ -59,7 +64,7 @@ export const buildSignerWitnessTerminal = async ({
     throw new Error(
       `${family}: terminal verdict does not contradict the block`,
     );
-  const stepIndex = SIGNER_WITNESS_TERMINAL_STEP_INDEX;
+  const stepIndex = stepIndexes.terminal;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,

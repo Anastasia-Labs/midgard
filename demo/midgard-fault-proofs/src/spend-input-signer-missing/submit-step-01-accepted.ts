@@ -11,8 +11,8 @@ import type { SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { SpendInputSignerMissingContracts } from "./contracts.js";
 import {
+  SpendInputSignerStep01PreStateDatumSchema,
   SpendInputSignerStep01RedeemerSchema,
-  SpendInputSignerStep02DatumSchema,
 } from "./schemas.js";
 import {
   classifySpendInputSignerMissingFinding,
@@ -56,11 +56,10 @@ export const buildSpendInputSignerMissingStep01Accepted = async ({
       data: {
         subject: evidence.subject,
         input_index: evidence.inputIndex,
-        prior_root: evidence.priorRoot,
         witness_set_hash: evidence.witnessSetHashHex,
       },
     } as never,
-    SpendInputSignerStep02DatumSchema as never,
+    SpendInputSignerStep01PreStateDatumSchema as never,
   );
   return await buildNativeTxBinding({
     lucid,

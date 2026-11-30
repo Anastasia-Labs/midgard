@@ -41,6 +41,7 @@ const plutusV3Hash = hashMidgardVersionedScript({
 
 const makeProvider = (
   evaluateTx?: MidgardProvider["evaluateTx"],
+  minFeeA = 0n,
 ): MidgardProvider => ({
   getUtxos: async () => [],
   getUtxoByOutRef: async () => undefined,
@@ -52,7 +53,7 @@ const makeProvider = (
     consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
     codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    protocolFeeParameters: { minFeeA: 0n, minFeeB: 0n },
+    protocolFeeParameters: { minFeeA, minFeeB: 0n },
     submissionLimits: {
       maxSubmitTxCborBytes:
         MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
@@ -63,7 +64,7 @@ const makeProvider = (
     },
   }),
   getProtocolParameters: async () => ({
-    minFeeA: 0n,
+    minFeeA,
     minFeeB: 0n,
     networkId: 0n,
   }),
@@ -132,8 +133,29 @@ const build = async (provider: MidgardProvider) =>
     .collectFrom([scriptUtxo(0x11, 1_000_000n)], { data: redeemer })
     .pay.ToAddress(pubkeyAddress, { lovelace: 3_000_000n });
 
+const buildBalanced = async (provider: MidgardProvider) => {
+  const lucid = await LucidMidgard.new(provider, {
+    network: "Preview",
+    networkId: 0,
+  });
+  lucid.selectWallet.fromAddress(pubkeyAddress, []);
+  return lucid
+    .newTx()
+    .attach.Script({
+      kind: "plutus-v3",
+      language: "PlutusV3",
+      script: storedPlutusV3Script,
+    })
+    .collectFrom([scriptUtxo(0x22, 2_000_000n)], {
+      data: redeemer,
+      exUnits: { mem: 7n, steps: 9n },
+    })
+    .collectFrom([scriptUtxo(0x11, 2_000_000n)], { data: redeemer })
+    .pay.ToAddress(pubkeyAddress, { lovelace: 2_000_000n });
+};
+
 describe("redeemer evaluation", () => {
-  it("fills only the missing exUnits from the evaluated budgets", async () => {
+  it("fills only the missing exUnits in one round when fee and body stay unchanged", async () => {
     const drafts: Record<string, string>[] = [];
     const completed = await (
       await build(
@@ -147,40 +169,37 @@ describe("redeemer evaluation", () => {
       )
     ).complete({ fee: 0n });
 
-    expect(drafts).toEqual([
-      { "0:0": "0/0", "0:1": "7/9" },
-      { "0:0": "1200/34000", "0:1": "7/9" },
-    ]);
+    expect(drafts).toEqual([{ "0:0": "1000000/1000000000", "0:1": "7/9" }]);
     expect(declaredUnits(completed.txCbor)).toEqual({
       "0:0": "1200/34000",
       "0:1": "7/9",
     });
   });
 
-  it("re-drafts until the evaluated budgets fit the declared ones", async () => {
+  it("re-drafts when evaluated exUnits move the fee until budgets fit declared ones", async () => {
     let calls = 0;
     const completed = await (
-      await build(
+      await buildBalanced(
         makeProvider(async () => {
           calls += 1;
           const memory = calls === 1 ? 1000n : 1100n;
           return [{ tag: 0, index: 0n, memory, steps: 1n }];
-        }),
+        }, 100n),
       )
-    ).complete({ fee: 0n });
+    ).complete();
     expect(calls).toBe(3);
     expect(declaredUnits(completed.txCbor)["0:0"]).toBe("1100/1");
   });
 
   it("gives up when the budgets never settle", async () => {
     let memory = 0n;
-    const builder = await build(
+    const builder = await buildBalanced(
       makeProvider(async () => {
         memory += 10n;
         return [{ tag: 0, index: 0n, memory, steps: 1n }];
-      }),
+      }, 100n),
     );
-    await expect(builder.complete({ fee: 0n })).rejects.toBeInstanceOf(
+    await expect(builder.complete()).rejects.toBeInstanceOf(
       BuilderInvariantError,
     );
   });

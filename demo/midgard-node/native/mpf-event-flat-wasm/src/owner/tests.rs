@@ -415,12 +415,17 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
     let mut owner = RuntimeOwner::new([7u8; 16]);
     owner.cache.set_budget(1 << 20);
     owner.set_root(base_hash).unwrap();
+    let generated_bytes = arena.nodes[arena.base_count..]
+        .iter()
+        .map(encoded_node_record_len)
+        .sum();
     owner.generations.insert(
         generation_id,
         RuntimeGeneration {
             base_root: base_hash,
             arena: Some(arena),
             candidate_root: Some(candidate_hash),
+            generated_bytes,
             prepared: false,
         },
     );
@@ -430,6 +435,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             base_root: base_hash,
             arena: None,
             candidate_root: None,
+            generated_bytes: 0,
             prepared: false,
         },
     );

@@ -36,14 +36,14 @@ export const refuseDatumSeams = async (
   const honest =
     step.next.kind === "finish"
       ? {
-          nextStepIndex: 5 as const,
+          nextStepIndex: 6 as const,
           nextData: {
             subject: evidence.subject,
             output_is_non_canonical: !step.next.canonical,
           },
         }
       : {
-          nextStepIndex: 4 as const,
+          nextStepIndex: 5 as const,
           nextData: resolvedOutputDatumState(
             evidence.subject,
             state.item_commitment,
@@ -101,14 +101,14 @@ export const refuseDatumSeams = async (
   const forged =
     step.next.kind === "finish"
       ? {
-          nextStepIndex: 5 as const,
+          nextStepIndex: 6 as const,
           nextData: {
             subject: evidence.subject,
             output_is_non_canonical: step.next.canonical,
           },
         }
       : {
-          nextStepIndex: 4 as const,
+          nextStepIndex: 5 as const,
           nextData: {
             ...honest.nextData,
             cursor: BigInt(step.next.cursor) + 1n,

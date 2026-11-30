@@ -122,12 +122,6 @@ export type TransitionTraceReconstruction = {
     readonly deposits: CountedRoot;
     readonly transitionTrace: CountedRoot;
     readonly eventToStep: CountedRoot;
-    /**
-     * Derived body data, not header-committed: the header pins the
-     * validation-trace pair to the empty tree, so this trie is checked only
-     * against the body's own declared count.
-     */
-    readonly validationTraces: CountedRoot;
   };
 };
 

@@ -4,10 +4,9 @@ export {
 } from "./da-payload.da-payload-reader.js";
 export {
   daPayloadEncodedSize,
-  daPayloadEncodedSizeFromEntryAggregates,
-  daPayloadEntryEncodedSizeOfByteLengths,
-  type DaPayloadEntryField,
-  type DaPayloadEntrySizeAggregate,
+  daPayloadEncodedSizeFromSectionBytes,
+  daPayloadEntryBytesEncodedSize,
+  daPayloadEntryEncodedSize,
   encodeDaPayload,
 } from "./da-payload.encode-da-payload.js";
 export {

@@ -99,6 +99,9 @@ export const inputExistenceChronologyFixture = async (
     predecessorHeaderHash: string;
   }>,
   withdrawal?: CommittedChronologyWithdrawal,
+  /** Rejects the forced target for this reason, after the valid forced
+   * creator of `forced_creator`. */
+  rejectionReason?: SDK.RejectionReason,
 ) => {
   const seed = outRefCbor(81, 0n);
   const feeSeed = outRefCbor(82, 0n);
@@ -264,7 +267,7 @@ export const inputExistenceChronologyFixture = async (
     );
     const source = deriveMidgardForcedTxProofSource(full);
     const key: SDK.OutputReference = {
-      transactionId: "a1".repeat(32),
+      transactionId: (0xa1 + forced.length).toString(16).repeat(32),
       outputIndex: 0n,
     };
     const leaf: SDK.ForcedInclusionTxV1 = {
@@ -333,13 +336,15 @@ export const inputExistenceChronologyFixture = async (
       }
     });
   }
+  const targetRejection = rejectionReason ?? {
+    InputNotFound: { source_kind: BigInt(field), input_index: 0n },
+  };
   if (
+    rejectionReason !== undefined ||
     scenario === "prior_ledger_present_rejection" ||
     scenario === "absent_input_rejection"
   )
-    await forcedTx(target, [], [], true, true, {
-      InputNotFound: { source_kind: BigInt(field), input_index: 0n },
-    });
+    await forcedTx(target, [], [], true, true, targetRejection);
   else if (
     scenario === "forced_target" ||
     scenario === "forced_prior_deposit" ||

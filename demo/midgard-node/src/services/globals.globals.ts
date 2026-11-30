@@ -1,5 +1,5 @@
 import { TxHash } from "@lucid-evolution/lucid";
-import { Deferred, Effect, Ref, SubscriptionRef } from "effect";
+import { Deferred, Effect, MutableRef, Ref, SubscriptionRef } from "effect";
 
 import {
   type CommitWorkerHost,
@@ -43,6 +43,15 @@ import type {
   TransientBudgetExhaustedError,
   TransientExhaustion,
 } from "./transient-exhaustion.js";
+
+export type PendingWithdrawalOutRefsCacheEntry = {
+  readonly withdrawalsVersion: number;
+  readonly l1HeadSequence: number;
+  readonly gateEpoch: string | undefined;
+  readonly gateAppliedSlot: number | undefined;
+  readonly gateAppliedHash: string | undefined;
+  readonly outRefs: ReadonlySet<string>;
+};
 
 /**
  * Process-wide mutable references shared between long-running fibers.
@@ -200,6 +209,12 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     const NATIVE_MPF_OWNER = yield* Ref.make<NativeMpfOwnerService | undefined>(
       undefined,
     );
+    // Cached pending withdrawal ledger outrefs for tx-queue-processor Phase B,
+    // invalidated whenever withdrawal_utxos or the applied L1 follower view changes.
+    const PENDING_WITHDRAWAL_OUTREFS = MutableRef.make<
+      PendingWithdrawalOutRefsCacheEntry | undefined
+    >(undefined);
+
     // Worker liveness signals used by readiness checks.
     const HEARTBEAT_BLOCK_COMMITMENT = yield* Ref.make<number>(now);
     const HEARTBEAT_MERGE = yield* Ref.make<number>(now);
@@ -294,6 +309,7 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       L1_HEAD_SEQUENCE,
       L2_PEER_FORWARD_GENERATION,
       L2_PEER_HELD_TXS,
+      PENDING_WITHDRAWAL_OUTREFS,
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,
       HEARTBEAT_TX_QUEUE_PROCESSOR,

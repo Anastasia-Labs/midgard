@@ -9,6 +9,14 @@ use midgard/ledger_output_commitment_v1.{LedgerOutputCommitmentV1}
 use midgard/ledger_output_scan_v1.{LedgerOutputScanControlV1}
 use midgard/rejection_reason_v1.{InputSpentOutputNonCanonical}
 
+/// Step 01's output: the subject and coordinate, before the ledger the input
+/// resolves against is opened.
+pub type PendingInputV1 {
+  subject: substrate.VerdictSubjectV1,
+  source_kind: Int,
+  input_index: Int,
+}
+
 pub type BoundInputV1 {
   subject: substrate.VerdictSubjectV1,
   source_kind: Int,
@@ -55,13 +63,11 @@ pub type DatumStepV1 {
 /// An acceptance names one of the transaction's spend or reference inputs. A
 /// rejection binds its reason's exact coordinate, which may name no input of
 /// the transaction; step 02 then contradicts it with `absent_input_verdict_v1`.
-pub fn bind_input_v1(
+pub fn pend_input_v1(
   subject: substrate.VerdictSubjectV1,
   source_kind: Int,
   input_index: Int,
-  prior_root: ByteArray,
-) -> BoundInputV1 {
-  expect bytearray.length(prior_root) == 32
+) -> PendingInputV1 {
   expect
     if subject.direction == substrate.direction_wrongful_rejection {
       let expected = InputSpentOutputNonCanonical { source_kind, input_index }
@@ -76,11 +82,23 @@ pub fn bind_input_v1(
         input_index >= 0,
       }
     }
+  PendingInputV1 { subject, source_kind, input_index }
+}
+
+/// `prior_root` is the UTxO root before the subject's own event
+/// (`substrate.subject_event_pre_root_v1`), so an input created earlier in
+/// the same block resolves in it.
+pub fn bind_input_v1(
+  pending: PendingInputV1,
+  prior_root: ByteArray,
+) -> BoundInputV1 {
+  expect bytearray.length(prior_root) == 32
+  let PendingInputV1 { subject, source_kind, input_index } = pending
   BoundInputV1 { subject, source_kind, input_index, prior_root }
 }
 
 /// The bound coordinate names neither input field, or a negative position in
-/// one. Only a rejection binds such a coordinate (`bind_input_v1`).
+/// one. Only a rejection binds such a coordinate (`pend_input_v1`).
 pub fn outside_input_fields_v1(bound: BoundInputV1) -> Bool {
   or {
     bound.source_kind != 0 && bound.source_kind != 1,

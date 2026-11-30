@@ -129,7 +129,12 @@ const decodeNativeInputCbors = (
 ): readonly string[] =>
   decodeMidgardNativeByteListPreimage(preimageCbor, label).map(bytesHex);
 
-export const decodeTransactionMaterial = async (
+const decodedTransactionMaterialCache = new WeakMap<
+  NodeTransactionPayload,
+  Promise<DecodedTransactionMaterial>
+>();
+
+const decodeTransactionMaterialUncached = async (
   payload: NodeTransactionPayload,
 ): Promise<DecodedTransactionMaterial> => {
   const nodeTxId = parseHex(payload.nodeTxId, "nodeTxId", 32);
@@ -190,6 +195,21 @@ export const decodeTransactionMaterial = async (
     ),
     l2TransactionSourceCbor,
   };
+};
+
+export const decodeTransactionMaterial = (
+  payload: NodeTransactionPayload,
+): Promise<DecodedTransactionMaterial> => {
+  const cached = decodedTransactionMaterialCache.get(payload);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const pending = decodeTransactionMaterialUncached(payload).catch((error) => {
+    decodedTransactionMaterialCache.delete(payload);
+    throw error;
+  });
+  decodedTransactionMaterialCache.set(payload, pending);
+  return pending;
 };
 
 const outputReferenceKey = (outRef: OutputReferenceData): string =>

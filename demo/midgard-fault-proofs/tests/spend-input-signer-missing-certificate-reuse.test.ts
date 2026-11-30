@@ -15,6 +15,7 @@ import { acceptedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it } from "vitest";
 
 import { buildSignerWitnessScan } from "../src/signer-witness-scan/index.js";
+import { SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES } from "../src/spend-input-signer-missing/contracts.js";
 import { buildSpendInputSignerMissingStep02 } from "../src/spend-input-signer-missing/submit-step-02.js";
 import {
   commitAcceptedBlock,
@@ -83,11 +84,17 @@ describe("spendInputSignerMissing step 02 and the scan built turn by turn", () =
     const run = familyDriver(harness, family, references, certificateReference);
     const thread = await run.initThread(block.blockOutRef);
     const unit = thread.result.computationThreadUnit;
-    const step01 = await run.step01Accepted(
-      thread,
+    const step01 = await run.step01PreState(
+      (
+        await run.step01Accepted(
+          thread,
+          evidence,
+          block.blockOutRef,
+          block.txInclusion,
+        )
+      ).nextThreadOutRef,
       evidence,
-      block.blockOutRef,
-      block.txInclusion,
+      block.preState,
     );
     const common = {
       lucid: harness.proverLucid,
@@ -116,7 +123,7 @@ describe("spendInputSignerMissing step 02 and the scan built turn by turn", () =
         await buildSpendInputSignerMissingStep02({
           ...common,
           threadOutRef: step01.nextThreadOutRef,
-          referenceScriptUtxo: references[1]!,
+          referenceScriptUtxo: references[2]!,
           membershipReferenceScriptUtxo:
             harness.witnessReferenceScripts.phasMembershipWithdraw!,
         }),
@@ -135,8 +142,10 @@ describe("spendInputSignerMissing step 02 and the scan built turn by turn", () =
           await buildSignerWitnessScan({
             ...common,
             family: FAMILY,
+            stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
             threadOutRef,
-            referenceScriptUtxo: references[2]!,
+            referenceScriptUtxo:
+              references[SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES.scan]!,
           }),
       });
       if (scanTurn === "opening") {

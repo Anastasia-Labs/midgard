@@ -10,6 +10,8 @@ export {
 } from "./withdrawals.insert-entries.js";
 export {
   clear,
+  getPendingWithdrawalsVersion,
+  invalidatePendingWithdrawalsCache,
   markFinalizedByEventIds,
   retrievePendingLedgerOutRefHexes,
   toLedgerOutRef,

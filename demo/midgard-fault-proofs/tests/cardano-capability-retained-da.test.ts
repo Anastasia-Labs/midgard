@@ -105,8 +105,6 @@ describe("Cardano capability production retained-DA boundary", () => {
         eventToStepMapSize: reconstruction.eventToStepByFingerprint.size,
         validationTraceCount:
           reconstruction.payload.block_body.validation_traces.length,
-        validationTraceRootCount:
-          reconstruction.rootData.validationTraces.count,
       }).toEqual({
         sourceEventCount: 2,
         sourceEventMapSize: 2,
@@ -115,7 +113,6 @@ describe("Cardano capability production retained-DA boundary", () => {
         eventToStepCount: 2,
         eventToStepMapSize: 2,
         validationTraceCount: 2,
-        validationTraceRootCount: 2n,
       });
       for (const sourceEvent of reconstruction.sourceEvents) {
         const mapped = reconstruction.eventToStepByFingerprint.get(

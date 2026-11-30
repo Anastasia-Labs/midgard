@@ -6,13 +6,13 @@ use midgard/fraud_proofs/common.{
   cancel, continue, pass_native_tx_to_next_step_carried,
 }
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
-use midgard/fraud_proofs/resolved_output_non_canonical/rule.{bind_input_v1}
+use midgard/fraud_proofs/resolved_output_non_canonical/rule.{pend_input_v1}
 use midgard/fraud_proofs/resolved_output_non_canonical/step_01.{
   AcceptedSource, Args, Datum, ForcedSource, SpendRedeemer,
 }
 
 validator main(
-  step_02_hash: ScriptHash,
+  step_01_pre_state_hash: ScriptHash,
   thread_policy: PolicyId,
   hub_oracle: ScriptHash,
 ) {
@@ -37,7 +37,7 @@ validator main(
         source_kind,
         input_index,
       }) -> {
-        let _, _, _, _, next_hash, next_state, header, _, verified <- pass_native_tx_to_next_step_carried(
+        let _, _, _, _, next_hash, next_state, _, _, verified <- pass_native_tx_to_next_step_carried(
           thread_policy,
           hub_oracle,
           datum,
@@ -45,15 +45,14 @@ validator main(
           own_ref,
           tx,
         )
-        let state = bind_input_v1(
+        let state = pend_input_v1(
           substrate.open_accepted_subject_v1(verified),
           source_kind,
           input_index,
-          header.prev_utxos_root,
         )
         let expected: Data = state
         and {
-          next_hash == step_02_hash,
+          next_hash == step_01_pre_state_hash,
           next_state == expected,
         }
       }
@@ -84,15 +83,10 @@ validator main(
           header,
           membership,
         )
-        let state = bind_input_v1(
-          subject,
-          source_kind,
-          input_index,
-          header.prev_utxos_root,
-        )
+        let state = pend_input_v1(subject, source_kind, input_index)
         let expected: Data = state
         and {
-          next_hash == step_02_hash,
+          next_hash == step_01_pre_state_hash,
           next_state == expected,
         }
       }

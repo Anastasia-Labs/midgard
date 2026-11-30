@@ -4,6 +4,7 @@ pub(super) struct RuntimeGeneration {
     pub(super) base_root: Hash,
     pub(super) arena: Option<Arena>,
     pub(super) candidate_root: Option<Hash>,
+    pub(super) generated_bytes: usize,
     pub(super) prepared: bool,
 }
 
@@ -94,6 +95,7 @@ impl RuntimeOwner {
                 base_root,
                 arena: None,
                 candidate_root: None,
+                generated_bytes: 0,
                 prepared: false,
             },
         );
@@ -134,8 +136,13 @@ impl RuntimeOwner {
         let roots = roots?;
         let mutation_duration_ns = elapsed_ns(mutation_started_at, "mutation")?;
         let candidate = roots.last().copied().unwrap_or(stream.base_root);
+        let generated_bytes = arena.nodes[arena.base_count..]
+            .iter()
+            .map(encoded_node_record_len)
+            .sum();
         generation.arena = Some(arena);
         generation.candidate_root = Some(candidate);
+        generation.generated_bytes = generated_bytes;
         Ok(ApplyOutcome::Applied {
             candidate,
             roots,
@@ -204,13 +211,7 @@ impl RuntimeOwner {
         let generated_bytes = self
             .generations
             .values()
-            .filter_map(|generation| Some((generation.arena.as_ref()?, generation.candidate_root?)))
-            .map(|(arena, candidate)| {
-                generated_reachable_records(arena, candidate)
-                    .map(|records| records.iter().map(Vec::len).sum::<usize>())
-            })
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
+            .map(|generation| generation.generated_bytes)
             .sum::<usize>();
         Ok(OwnerDiagnostics {
             marker,

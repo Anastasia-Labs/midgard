@@ -1,20 +1,41 @@
-import { type UTxO } from "@lucid-evolution/lucid";
+import {
+  type Header,
+  requireInputIndex,
+  requireOwnSpendPurpose,
+  requireUniqueOutputIndex,
+} from "@al-ft/midgard-sdk/core";
+import {
+  type BuildTxWithRedeemer,
+  Data,
+  type UTxO,
+} from "@lucid-evolution/lucid";
 
 import { buildCommittedFieldShapeInit } from "../src/committed-field-shape/submit-committed-field-shape-init.js";
-import { requireLinearFaultThreadUtxo } from "../src/linear-fault-family.js";
+import {
+  requireLinearFaultReferenceScript,
+  requireLinearFaultThreadUtxo,
+} from "../src/linear-fault-family.js";
 import { buildLinearFaultFinalize } from "../src/linear-fault-finalize.js";
+import { buildLinearFaultContinue } from "../src/linear-fault-submit.js";
 import { submitRemoveFraudulentBlock } from "../src/remove-fraudulent-block.submit-remove-fraudulent-block.js";
 import { SignerWitnessTerminalRedeemerSchema } from "../src/signer-witness-scan/schemas.js";
-import {
-  buildSignerWitnessScan,
-  SIGNER_WITNESS_TERMINAL_STEP_INDEX,
-} from "../src/signer-witness-scan/submit-scan.js";
+import { buildSignerWitnessScan } from "../src/signer-witness-scan/submit-scan.js";
 import { buildSignerWitnessTerminal } from "../src/signer-witness-scan/submit-terminal.js";
+import { SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES } from "../src/spend-input-signer-missing/contracts.js";
+import {
+  SpendInputSignerStep01PreStateRedeemerSchema,
+  SpendInputSignerStep02DatumSchema,
+} from "../src/spend-input-signer-missing/schemas.js";
 import type { SpendInputSignerMissingEvidence } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import { buildSpendInputSignerMissingStep01Accepted } from "../src/spend-input-signer-missing/submit-step-01-accepted.js";
 import { buildSpendInputSignerMissingStep01Forced } from "../src/spend-input-signer-missing/submit-step-01-forced.js";
+import {
+  buildSpendInputSignerMissingStep01PreState,
+  type SpendInputSignerPreStateSource,
+} from "../src/spend-input-signer-missing/submit-step-01-pre-state.js";
 import { buildSpendInputSignerMissingStep02 } from "../src/spend-input-signer-missing/submit-step-02.js";
 import { type SubmitStep01TxInclusion } from "../src/step-support.js";
+import { computationThreadOutputPredicate } from "../src/tx-layout.js";
 import {
   FAMILY,
   type Family,
@@ -25,7 +46,14 @@ import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
-import { buildAndSubmit, submitTurns } from "./support/submit-steps.js";
+import {
+  buildAndSubmit,
+  buildAndSubmitTransaction,
+  submitTurns,
+} from "./support/submit-steps.js";
+
+const { scan: SCAN_STEP_INDEX, terminal: TERMINAL_STEP_INDEX } =
+  SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES;
 
 /** Thin step drivers over one harness, family, and reference set. */
 export const familyDriver = (
@@ -108,6 +136,110 @@ export const familyDriver = (
       forcedSource,
       referenceScriptUtxo: references[0]!,
     });
+  const step01PreState = (
+    threadOutRef: string,
+    evidence: SpendInputSignerMissingEvidence,
+    preState: SpendInputSignerPreStateSource,
+  ) =>
+    buildAndSubmit(buildSpendInputSignerMissingStep01PreState, {
+      lucid,
+      contracts,
+      categoryId,
+      signer,
+      threadOutRef,
+      evidence,
+      preState,
+      referenceScriptUtxo: references[1]!,
+    });
+  /**
+   * The pre-state step with its openings and successor prior root handed to
+   * the validator verbatim, past the builder's own pre-check; each defaults
+   * to the honest value.
+   */
+  const step01PreStateRaw = async ({
+    threadOutRef,
+    evidence,
+    preState,
+    header = preState.header,
+    eventMembership = preState.eventMembership,
+    stepMembership = preState.stepMembership,
+    priorRoot = stepMembership.value.pre_utxos_root,
+  }: {
+    readonly threadOutRef: string;
+    readonly evidence: SpendInputSignerMissingEvidence;
+    readonly preState: SpendInputSignerPreStateSource;
+    readonly header?: Header;
+    readonly eventMembership?: SpendInputSignerPreStateSource["eventMembership"];
+    readonly stepMembership?: SpendInputSignerPreStateSource["stepMembership"];
+    readonly priorRoot?: string;
+  }) => {
+    const role = `${FAMILY} raw step-01 pre-state`;
+    const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
+      lucid,
+      contracts,
+      categoryId,
+      family: FAMILY,
+      stepIndex: 1,
+      threadOutRef,
+    });
+    signer.selectWallet(lucid);
+    const nextDatum = Data.to(
+      {
+        fraud_prover: signer.paymentKeyHash,
+        data: {
+          subject: evidence.subject,
+          input_index: evidence.inputIndex,
+          prior_root: priorRoot,
+          witness_set_hash: evidence.witnessSetHashHex,
+        },
+      } as never,
+      SpendInputSignerStep02DatumSchema as never,
+    );
+    const outputMatches = computationThreadOutputPredicate({
+      address: contracts.steps[2].spendingScriptAddress,
+      datum: nextDatum,
+      unit: threadToken.unit,
+    });
+    const redeemer = ((ctx) => {
+      requireOwnSpendPurpose(ctx, threadUtxo, role);
+      return Data.to(
+        {
+          Continue: [
+            {
+              input_index: requireInputIndex(ctx, threadUtxo, role),
+              output_index: requireUniqueOutputIndex(
+                ctx.outputs,
+                outputMatches,
+                role,
+              ),
+              header,
+              event_membership: eventMembership,
+              step_membership: stepMembership,
+            },
+          ],
+        } as never,
+        SpendInputSignerStep01PreStateRedeemerSchema as never,
+      );
+    }) satisfies BuildTxWithRedeemer;
+    return buildAndSubmitTransaction(buildLinearFaultContinue, {
+      lucid,
+      signer,
+      threadUtxo,
+      threadUnit: threadToken.unit,
+      stepReference: requireLinearFaultReferenceScript({
+        utxo: references[1]!,
+        expectedScriptHash: contracts.steps[1].spendingScriptHash,
+        family: FAMILY,
+        stepIndex: 1,
+      }),
+      stepScript: contracts.steps[1].spendingScript,
+      stepRole: role,
+      nextAddress: contracts.steps[2].spendingScriptAddress,
+      nextDatum,
+      redeemer,
+      awaitConfirmation: true,
+    });
+  };
   const step02 = (
     threadOutRef: string,
     evidence: SpendInputSignerMissingEvidence,
@@ -124,7 +256,7 @@ export const familyDriver = (
       evidence,
       nativeTxCompactCbor,
       witnessSetCompactCbor,
-      referenceScriptUtxo: references[1]!,
+      referenceScriptUtxo: references[2]!,
       membershipReferenceScriptUtxo:
         harness.witnessReferenceScripts.phasMembershipWithdraw!,
       certificateReferenceScriptUtxo: certificateReference,
@@ -139,6 +271,7 @@ export const familyDriver = (
     submitTurns(buildSignerWitnessScan, {
       lucid,
       family: FAMILY,
+      stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
       contracts,
       categoryId,
       signer,
@@ -146,7 +279,7 @@ export const familyDriver = (
       evidence,
       nativeTxCompactCbor,
       witnessSetCompactCbor,
-      referenceScriptUtxo: references[2]!,
+      referenceScriptUtxo: references[SCAN_STEP_INDEX]!,
       certificateReferenceScriptUtxo: certificateReference,
     });
   const terminal = (
@@ -156,12 +289,13 @@ export const familyDriver = (
     buildAndSubmit(buildSignerWitnessTerminal, {
       lucid,
       family: FAMILY,
+      stepIndexes: SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES,
       contracts,
       categoryId,
       signer,
       threadOutRef,
       evidence,
-      referenceScriptUtxo: references[3]!,
+      referenceScriptUtxo: references[TERMINAL_STEP_INDEX]!,
       witnessReferenceScripts: harness.witnessReferenceScripts,
     });
   const cancel = (threadOutRef: string, stepIndex: number) =>
@@ -184,14 +318,14 @@ export const familyDriver = (
       contracts,
       categoryId,
       family: FAMILY,
-      stepIndex: SIGNER_WITNESS_TERMINAL_STEP_INDEX,
+      stepIndex: TERMINAL_STEP_INDEX,
       threadOutRef,
     });
     return buildAndSubmit(buildLinearFaultFinalize, {
       lucid,
       family: FAMILY,
-      stepIndex: SIGNER_WITNESS_TERMINAL_STEP_INDEX,
-      step: contracts.steps[SIGNER_WITNESS_TERMINAL_STEP_INDEX],
+      stepIndex: TERMINAL_STEP_INDEX,
+      step: contracts.steps[TERMINAL_STEP_INDEX],
       computationThread: contracts.computationThread,
       fraudProof: contracts.fraudProof,
       signer,
@@ -207,7 +341,7 @@ export const familyDriver = (
         output_index: outputIndex,
         fraud_proof_mint_redeemer_index: fraudProofMintRedeemerIndex,
       }),
-      referenceScriptUtxo: references[SIGNER_WITNESS_TERMINAL_STEP_INDEX]!,
+      referenceScriptUtxo: references[TERMINAL_STEP_INDEX]!,
       witnessReferenceScripts: harness.witnessReferenceScripts,
       awaitConfirmation: true,
     });
@@ -268,6 +402,8 @@ export const familyDriver = (
     initThread,
     step01Accepted,
     step01Forced,
+    step01PreState,
+    step01PreStateRaw,
     step02,
     scan,
     terminal,

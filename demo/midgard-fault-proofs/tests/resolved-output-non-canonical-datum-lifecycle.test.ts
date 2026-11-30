@@ -59,8 +59,12 @@ describe("resolvedOutputNonCanonical inline-datum verdict", () => {
     const stages = await makeResolvedOutputStages(context, block);
     const toDatum = async () => {
       const bound = await stages.step01Accepted(await stages.init(), evidence);
-      const opened = await stages.step02(
+      const pinned = await stages.step01PreState(
         bound.result.nextThreadOutRef,
+        evidence,
+      );
+      const opened = await stages.step02(
+        pinned.result.nextThreadOutRef,
         evidence,
       );
       const staged = await stages.step03(
@@ -82,7 +86,7 @@ describe("resolvedOutputNonCanonical inline-datum verdict", () => {
     const minted = await stages.step05(read.threadOutRef, evidence);
     expect(minted.result.fraudProofUnit).toBeTruthy();
     coverage.reason(RESOLVED_OUTPUT_REASON_ARM, "accepted_invalid");
-    await stages.cancel(await toDatum(), 4);
+    await stages.cancel(await toDatum(), 5);
     coverage.cancelled("step-04-datum");
   }, 900_000);
 
@@ -115,7 +119,11 @@ describe("resolvedOutputNonCanonical inline-datum verdict", () => {
     expect(lying.datumPlan?.canonical).toBe(true);
     const stages = await makeResolvedOutputStages(context, block);
     const bound = await stages.step01Accepted(await stages.init(), lying);
-    const opened = await stages.step02(bound.result.nextThreadOutRef, lying);
+    const pinned = await stages.step01PreState(
+      bound.result.nextThreadOutRef,
+      lying,
+    );
+    const opened = await stages.step02(pinned.result.nextThreadOutRef, lying);
     const staged = await stages.step03(opened.result.nextThreadOutRef, lying);
     const walked = await stages.reconstruct(
       staged.result.nextThreadOutRef,
@@ -165,8 +173,12 @@ describe("resolvedOutputNonCanonical inline-datum verdict", () => {
         stages.threadOf(await stages.init()),
         evidence,
       );
-      const opened = await stages.step02(
+      const pinned = await stages.step01PreState(
         bound.result.nextThreadOutRef,
+        evidence,
+      );
+      const opened = await stages.step02(
+        pinned.result.nextThreadOutRef,
         evidence,
       );
       const staged = await stages.step03(

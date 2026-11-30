@@ -1,6 +1,8 @@
 import {
+  type EventToStepMembershipProof,
   type ForcedInclusionTxV1,
   type Header,
+  type IndexedTraceProof,
   type OutputReference,
   type RootMembershipProof,
 } from "@al-ft/midgard-sdk/core";
@@ -17,6 +19,7 @@ export const RESOLVED_OUTPUT_NON_CANONICAL_WORKFLOW =
 
 export const RESOLVED_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS = Object.freeze({
   step01: "fraudProofResolvedOutputNonCanonical",
+  step01PreState: "fraudProofResolvedOutputNonCanonicalStep01PreState",
   step02: "fraudProofResolvedOutputNonCanonicalStep02",
   step03: "fraudProofResolvedOutputNonCanonicalStep03",
   step04: "fraudProofResolvedOutputNonCanonicalStep04",
@@ -30,6 +33,7 @@ export const RESOLVED_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS = Object.freeze({
 
 export type ResolvedOutputNonCanonicalReferenceScripts = Readonly<{
   step01: UTxO;
+  step01PreState: UTxO;
   step02: UTxO;
   step03: UTxO;
   step04: UTxO;
@@ -74,9 +78,9 @@ export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
   };
   const chain = localContracts.resolvedOutputNonCanonical;
   const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 6) {
+  if (chain === undefined || chain.steps.length !== 7) {
     throw new Error(
-      "resolvedOutputNonCanonical deployment changed its six-step topology",
+      "resolvedOutputNonCanonical deployment changed its seven-step topology",
     );
   }
   if (certificate === null) {
@@ -94,6 +98,7 @@ export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
         ...step,
         blueprintTitle: [
           "fraud_proofs/resolved_output_non_canonical/step_01.main.spend",
+          "fraud_proofs/resolved_output_non_canonical/step_01_pre_state.main.spend",
           "fraud_proofs/resolved_output_non_canonical/step_02.main.spend",
           "fraud_proofs/resolved_output_non_canonical/step_03.main.spend",
           "fraud_proofs/resolved_output_non_canonical/step_04.main.spend",
@@ -102,6 +107,7 @@ export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
         ][index]!,
         referenceOutRef: [
           referenceScripts.step01,
+          referenceScripts.step01PreState,
           referenceScripts.step02,
           referenceScripts.step03,
           referenceScripts.step04,
@@ -111,6 +117,7 @@ export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
           "#",
           [
             referenceScripts.step01,
+            referenceScripts.step01PreState,
             referenceScripts.step02,
             referenceScripts.step03,
             referenceScripts.step04,
@@ -140,12 +147,22 @@ export type ResolvedOutputNonCanonicalStage = Readonly<{
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
   forcedDirection?: bigint;
+  preState?: ResolvedOutputPreStateMaterial;
   nativeTxCompactCbor?: string;
   witnessSetCompactCbor?: string;
   publishedCarriageUtxos?: readonly UTxO[];
   certificateUtxo?: UTxO;
   validFrom?: bigint;
   validTo?: bigint;
+}>;
+
+/** The challenged header and the openings of the subject's own event and its
+ * transition step under that header's roots: the step's pre-state root is
+ * the ledger the selected input resolves against. */
+export type ResolvedOutputPreStateMaterial = Readonly<{
+  header: Header;
+  eventMembership: EventToStepMembershipProof;
+  stepMembership: IndexedTraceProof;
 }>;
 
 /** Derives the only admissible family evidence from L1-bound public retained DA. */
@@ -156,4 +173,5 @@ export type ResolvedOutputNonCanonicalAuthenticatedSource = Readonly<{
   forcedHeader?: Header;
   forcedMembership?: RootMembershipProof<OutputReference, ForcedInclusionTxV1>;
   forcedDirection?: bigint;
+  preState?: ResolvedOutputPreStateMaterial;
 }>;

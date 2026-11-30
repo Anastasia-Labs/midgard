@@ -13,7 +13,6 @@ import {
   decodeAddressWitnessPreimage,
   INPUT_NO_IDX_VIOLATION_ID,
   INVALID_SIGNATURE_VIOLATION_ID,
-  isWithdrawnInputViolation,
   MIN_ADA_VIOLATION_ID,
   missingSignatureVkeyHash,
   NATIVE_SCRIPT_INVALID_VIOLATION_ID,
@@ -224,6 +223,42 @@ export const detectInputSetUniqueness = async (
   return [...accepted, ...forced];
 };
 
+/** Indexes valid withdrawal leaves by their `l2_outref` (`txId#outputIndex`). */
+export const indexValidWithdrawalsByOutRef = (
+  withdrawals: CanonicalBlockEvidence["reconstruction"]["withdrawals"],
+): ReadonlyMap<
+  string,
+  readonly {
+    readonly withdrawal: CanonicalBlockEvidence["reconstruction"]["withdrawals"][number];
+    readonly withdrawalIndex: number;
+  }[]
+> => {
+  const byOutRef = new Map<
+    string,
+    {
+      readonly withdrawal: CanonicalBlockEvidence["reconstruction"]["withdrawals"][number];
+      readonly withdrawalIndex: number;
+    }[]
+  >();
+  for (
+    let withdrawalIndex = 0;
+    withdrawalIndex < withdrawals.length;
+    withdrawalIndex += 1
+  ) {
+    const withdrawal = withdrawals[withdrawalIndex]!;
+    if (withdrawal.value.validity !== "WithdrawalIsValid") continue;
+    const outRef = withdrawal.value.body.l2_outref;
+    const key = `${outRef.transactionId}#${outRef.outputIndex.toString()}`;
+    const bucket = byOutRef.get(key);
+    if (bucket === undefined) {
+      byOutRef.set(key, [{ withdrawal, withdrawalIndex }]);
+    } else {
+      bucket.push({ withdrawal, withdrawalIndex });
+    }
+  }
+  return byOutRef;
+};
+
 /**
  * Complete same-block scan of every accepted spend input against every
  * authenticated withdrawal leaf. Both roots are reconstructed from the one
@@ -232,37 +267,42 @@ export const detectInputSetUniqueness = async (
 export const detectWithdrawnInputs = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
+  const validWithdrawalsByOutRef = indexValidWithdrawalsByOutRef(
+    evidence.reconstruction.withdrawals,
+  );
+  if (validWithdrawalsByOutRef.size === 0) return [];
   const transactions = await Promise.all(
     evidence.transactions.map(decodeTransactionMaterial),
   );
-  return transactions.flatMap((transaction, transactionIndex) => {
-    if (transaction.nativeTxCompact.validity_code !== 0n) return [];
-    return transaction.inputs.flatMap((input, inputIndex) =>
-      evidence.reconstruction.withdrawals.flatMap(
-        (withdrawal, withdrawalIndex) => {
-          if (
-            !isWithdrawnInputViolation({
-              input: {
-                tx_id: input.transactionId,
-                output_index: input.outputIndex,
-              },
-              withdrawal: withdrawal.value,
-            })
-          ) {
-            return [];
-          }
-          return [
-            {
-              ...acceptedTransactionSubject(transaction.nodeTxId),
-              detectionId: `${WITHDRAWN_INPUT_VIOLATION_ID}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
-              headerHash: evidence.headerHash,
-              violationId: WITHDRAWN_INPUT_VIOLATION_ID,
-              position: BigInt(transactionIndex),
-              diagnostic: `accepted transaction ${transaction.nodeTxId} spend input ${inputIndex.toString()} consumes the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
-            },
-          ];
-        },
-      ),
-    );
-  });
+  const detections: CanonicalViolationDetection[] = [];
+  for (
+    let transactionIndex = 0;
+    transactionIndex < transactions.length;
+    transactionIndex += 1
+  ) {
+    const transaction = transactions[transactionIndex]!;
+    if (transaction.nativeTxCompact.validity_code !== 0n) continue;
+    for (
+      let inputIndex = 0;
+      inputIndex < transaction.inputs.length;
+      inputIndex += 1
+    ) {
+      const input = transaction.inputs[inputIndex]!;
+      const matches = validWithdrawalsByOutRef.get(
+        `${input.transactionId}#${input.outputIndex.toString()}`,
+      );
+      if (matches === undefined) continue;
+      for (const { withdrawal, withdrawalIndex } of matches) {
+        detections.push({
+          ...acceptedTransactionSubject(transaction.nodeTxId),
+          detectionId: `${WITHDRAWN_INPUT_VIOLATION_ID}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
+          headerHash: evidence.headerHash,
+          violationId: WITHDRAWN_INPUT_VIOLATION_ID,
+          position: BigInt(transactionIndex),
+          diagnostic: `accepted transaction ${transaction.nodeTxId} spend input ${inputIndex.toString()} consumes the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
+        });
+      }
+    }
+  }
+  return detections;
 };

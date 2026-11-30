@@ -6,13 +6,13 @@ use midgard/fraud_proofs/common.{
   cancel, continue, pass_native_tx_to_next_step_carried,
 }
 use midgard/fraud_proofs/proof_thread_substrate_v1 as substrate
-use midgard/fraud_proofs/spend_input_signer_missing/rule.{bind_spend_input_v1}
+use midgard/fraud_proofs/spend_input_signer_missing/rule.{pend_spend_input_v1}
 use midgard/fraud_proofs/spend_input_signer_missing/step_01.{
   AcceptedSource, Args, Datum, ForcedSource, SpendRedeemer,
 }
 
 validator main(
-  step_02_hash: ScriptHash,
+  step_01_pre_state_hash: ScriptHash,
   thread_policy: PolicyId,
   hub_oracle: ScriptHash,
 ) {
@@ -33,7 +33,7 @@ validator main(
           tx,
         )
       ct.Continue(Args { source: AcceptedSource { inclusion }, input_index }) -> {
-        let _, _, _, _, next_hash, next_state, header, _, verified <- pass_native_tx_to_next_step_carried(
+        let _, _, _, _, next_hash, next_state, _, _, verified <- pass_native_tx_to_next_step_carried(
           thread_policy,
           hub_oracle,
           datum,
@@ -41,15 +41,14 @@ validator main(
           own_ref,
           tx,
         )
-        let state = bind_spend_input_v1(
+        let state = pend_spend_input_v1(
           substrate.open_accepted_subject_v1(verified),
           input_index,
-          header.prev_utxos_root,
           verified.tx_compact.witness_set_hash,
         )
         let expected: Data = state
         and {
-          next_hash == step_02_hash,
+          next_hash == step_01_pre_state_hash,
           next_state == expected,
         }
       }
@@ -79,15 +78,14 @@ validator main(
           header,
           membership,
         )
-        let state = bind_spend_input_v1(
+        let state = pend_spend_input_v1(
           subject,
           input_index,
-          header.prev_utxos_root,
           verified.tx_compact.witness_set_hash,
         )
         let expected: Data = state
         and {
-          next_hash == step_02_hash,
+          next_hash == step_01_pre_state_hash,
           next_state == expected,
         }
       }

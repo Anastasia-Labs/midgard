@@ -1,6 +1,10 @@
 export {
   detectResolvedOutputNonCanonicalCompleteReplay,
-  readResolvedOutputPriorLedger,
+  detectResolvedOutputNonCanonicalEvent,
+  resolvedOutputEventStep,
+  type ResolvedOutputReplayEvent,
+  resolvedOutputReplayEvents,
+  resolvedOutputSubjectEventKey,
 } from "./resolved-output-non-canonical.detect-resolved-output-non-canonical-complete-replay.js";
 export {
   type AuthenticatedPriorLedgerOutput,
@@ -17,7 +21,6 @@ export {
   resolvedOutputEvidenceIsAbsent,
   type ResolvedOutputNonCanonicalEvidence,
   resolvedOutputOpenedField,
-  type ResolvedOutputPriorLedgerReplay,
   resolvedOutputScanControlData,
   type ResolvedOutputWorkflowEvidence,
 } from "./resolved-output-non-canonical.prepare-resolved-output-non-canonical-evidence.js";

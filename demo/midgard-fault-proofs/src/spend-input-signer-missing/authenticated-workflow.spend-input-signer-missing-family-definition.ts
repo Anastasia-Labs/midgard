@@ -41,7 +41,10 @@ import {
   spendInputSignerStageFromL1,
 } from "./authenticated-workflow.derive-spend-input-signer-missing-authenticated-source.js";
 import { planSpendInputSignerInputOpening } from "./field-plans.js";
-import { SpendInputSignerStep02DatumSchema } from "./schemas.js";
+import {
+  SpendInputSignerStep01PreStateDatumSchema,
+  SpendInputSignerStep02DatumSchema,
+} from "./schemas.js";
 import { SPEND_INPUT_SIGNER_MISSING_CURSOR_SPEC } from "./workflow-spec.js";
 
 export type ManifestBoundSpendInputSignerMissingWorkflowConfig =
@@ -60,7 +63,7 @@ export type ManifestBoundSpendInputSignerMissingInstallation = Readonly<{
     "spendInputSignerMissing",
     "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
     true,
-    4
+    5
   >;
   workflowVersion: typeof SPEND_INPUT_SIGNER_MISSING_WORKFLOW;
   config: ManifestBoundSpendInputSignerMissingConfig;
@@ -75,12 +78,13 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
   "spendInputSignerMissing",
   "computationThreadMint" | "fraudProofMint" | "phasMembershipWithdraw",
   true,
-  4,
+  5,
   SpendInputSignerMissingAssemblyRuntime
 >({
   category: "spendInputSignerMissing",
   stepDatumSchemas: [
     FraudProofComputationThreadStepDatum,
+    SpendInputSignerStep01PreStateDatumSchema,
     SpendInputSignerStep02DatumSchema,
     SignerWitnessScanDatumSchema,
     SignerWitnessTerminalDatumSchema,
@@ -124,9 +128,10 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
           const actions = {
             init: "submitInit",
             step_01: "submitStep01",
-            step_02: "submitStep02",
-            step_03: "submitScan",
-            step_04: "submitTerminal",
+            step_02: "submitStep01PreState",
+            step_03: "submitStep02",
+            step_04: "submitScan",
+            step_05: "submitTerminal",
           } as const;
           const familyAction = actions[input.stage as keyof typeof actions];
           if (familyAction === undefined)
@@ -180,8 +185,8 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
         const { config, material } = context.runtime;
         const { binding } = context;
         if (
-          action.input.stage !== "step_02" &&
-          action.input.stage !== "step_03"
+          action.input.stage !== "step_03" &&
+          action.input.stage !== "step_04"
         )
           return null;
         const { evidence, source } = material.require(artifact);
@@ -190,7 +195,7 @@ export const SPEND_INPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
           throw new Error(`${category} omitted field certificate authority`);
         return {
           planned:
-            action.input.stage === "step_02"
+            action.input.stage === "step_03"
               ? planSpendInputSignerInputOpening({
                   evidence,
                   nativeTxCompactCbor: source.nativeTxCompactCbor,

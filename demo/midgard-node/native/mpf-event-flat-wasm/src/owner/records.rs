@@ -1,5 +1,16 @@
 use super::*;
 
+pub(super) fn encoded_node_record_len(node: &Node) -> usize {
+    match node {
+        Node::Leaf {
+            prefix, key, value, ..
+        } => 40 + prefix.len() + key.len() + value.len(),
+        Node::Branch {
+            prefix, children, ..
+        } => 44 + prefix.len() + children.iter().flatten().count() * 32,
+    }
+}
+
 pub(super) fn encode_node_record(node: &Node) -> Result<Vec<u8>, String> {
     let prefix = node.prefix();
     let prefix_length = u8::try_from(prefix.len())

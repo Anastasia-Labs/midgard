@@ -66,7 +66,7 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
   readonly referenceScriptUtxo: UTxO;
   readonly witnessReferenceScripts?: FaultProofWitnessReferenceScripts;
 }) => {
-  const stepIndex = 2;
+  const stepIndex = 3;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,
@@ -100,7 +100,7 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
     );
   const stepReference = requireLinearFaultReferenceScript({
     utxo: referenceScriptUtxo,
-    expectedScriptHash: contracts.steps[2].spendingScriptHash,
+    expectedScriptHash: contracts.steps[3].spendingScriptHash,
     family: "resolved-output-non-canonical",
     stepIndex,
   });
@@ -135,7 +135,7 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
     ResolvedOutputStep04DatumSchema as never,
   );
   const outputMatches = computationThreadOutputPredicate({
-    address: contracts.steps[3].spendingScriptAddress,
+    address: contracts.steps[4].spendingScriptAddress,
     datum: nextDatum,
     unit: threadToken.unit,
   });
@@ -201,7 +201,7 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
           }),
         )
         .pay.ToContract(
-          contracts.steps[3].spendingScriptAddress,
+          contracts.steps[4].spendingScriptAddress,
           { kind: "inline", value: nextDatum },
           {
             lovelace: threadUtxo.assets.lovelace ?? 0n,
@@ -218,7 +218,7 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
       workflowReferenceScript({
         role: "resolved-output-non-canonical-step-03",
         utxo: stepReference,
-        expectedScript: contracts.steps[2].spendingScript,
+        expectedScript: contracts.steps[3].spendingScript,
       }),
       workflowReferenceScript({
         role: "resolved-output-non-canonical-membership",

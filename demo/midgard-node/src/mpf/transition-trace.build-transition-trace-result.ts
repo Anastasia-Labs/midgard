@@ -41,7 +41,12 @@ export const buildTransitionTraceResult = ({
   readonly l2TransactionCount: number;
   readonly depositCount: number;
   readonly expectedTotalEventCount?: number;
-}): Effect.Effect<TransitionTraceBuildResult, MpfError> =>
+}): Effect.Effect<
+  TransitionTraceBuildResult & {
+    readonly pathHydration: MpfPathHydrationDiagnostics;
+  },
+  MpfError
+> =>
   Effect.gen(function* () {
     const { totalEventCount, eventKeyCbors } =
       yield* validateTransitionTraceSourceEvents({

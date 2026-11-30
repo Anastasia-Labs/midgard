@@ -9,12 +9,19 @@ import {
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import type { SignerWitnessStepIndexes } from "../signer-witness-scan/submit-scan.js";
+
 export const SPEND_INPUT_SIGNER_MISSING_BLUEPRINT_TITLES = [
   "fraud_proofs/spend_input_signer_missing/step_01.main.spend",
+  "fraud_proofs/spend_input_signer_missing/step_01_pre_state.main.spend",
   "fraud_proofs/spend_input_signer_missing/step_02.main.spend",
   SIGNER_WITNESS_SCAN_TITLES.scan,
   SIGNER_WITNESS_SCAN_TITLES.terminal,
 ] as const;
+
+/** The shared scan and terminal follow step 02 in this chain. */
+export const SPEND_INPUT_SIGNER_WITNESS_STEP_INDEXES: SignerWitnessStepIndexes =
+  Object.freeze({ scan: 3, terminal: 4 });
 
 export type SpendInputSignerMissingAppliedStep = Readonly<{
   blueprintTitle: string;
@@ -26,6 +33,7 @@ export type SpendInputSignerMissingAppliedStep = Readonly<{
 
 export type SpendInputSignerMissingContracts = Readonly<{
   steps: readonly [
+    SpendInputSignerMissingAppliedStep,
     SpendInputSignerMissingAppliedStep,
     SpendInputSignerMissingAppliedStep,
     SpendInputSignerMissingAppliedStep,
@@ -96,5 +104,6 @@ export const applySpendInputSignerMissingScripts = ({
     adapt(steps[1], 1),
     adapt(steps[2], 2),
     adapt(steps[3], 3),
+    adapt(steps[4], 4),
   ];
 };

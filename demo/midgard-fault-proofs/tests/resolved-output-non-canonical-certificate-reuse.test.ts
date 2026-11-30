@@ -46,7 +46,11 @@ describe("resolvedOutputNonCanonical step 02 built turn by turn", () => {
     expect(evidence.carriage).toBe("Certified");
     const stages = await makeResolvedOutputStages(context, block);
     const bound = await stages.step01Accepted(await stages.init(), evidence);
-    const threadOutRef = bound.result.nextThreadOutRef;
+    const pinned = await stages.step01PreState(
+      bound.result.nextThreadOutRef,
+      evidence,
+    );
+    const threadOutRef = pinned.result.nextThreadOutRef;
     const { harness, contracts, category } = context;
     const drive = await driveCapturedStep({
       emulator: harness.emulator,
@@ -59,7 +63,7 @@ describe("resolvedOutputNonCanonical step 02 built turn by turn", () => {
           categoryId: category.categoryId,
           signer: harness.proverSigner,
           threadOutRef,
-          referenceScriptUtxo: stages.references[1]!,
+          referenceScriptUtxo: stages.references[2]!,
           evidence,
           nativeTxCompactCbor: block.compactCborHex,
           witnessSetCompactCbor: block.witnessSetCompactCborHex,

@@ -81,6 +81,10 @@ export const HONEST_ACCEPTED_WITNESSES = 160;
 
 export const AUTHENTICATION_SEAMS = [
   "tx_membership",
+  "prior_root",
+  "pre_state_step",
+  "pre_state_event",
+  "pre_state_header",
   "prior_output_membership",
   "field_certificate",
   "forced_leaf",
@@ -89,6 +93,7 @@ export const AUTHENTICATION_SEAMS = [
 
 export const PHYSICAL_STEPS = [
   "step-01",
+  "step-01-pre-state",
   "step-02",
   "step-03",
   "step-04",
@@ -139,6 +144,19 @@ export const recordMeasurements = (name: string, captured: Captured): void => {
     expect(measurement.l1ByteMargin, measurementName).toBeGreaterThan(0);
   });
 };
+
+/** Submits `operation` on `harness`'s emulator and records the L1 byte
+ * margin of every transaction it submits. */
+export const measuredOn =
+  (harness: Harness) =>
+  async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
+    const captured = await captureEmulatorSubmission(
+      harness.emulator,
+      operation,
+    );
+    recordMeasurements(name, captured);
+    return captured.result;
+  };
 
 export const ed25519Keypair = (seedByte: number) => {
   const privateKey = createPrivateKey({

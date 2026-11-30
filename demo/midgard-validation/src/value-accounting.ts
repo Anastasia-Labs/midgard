@@ -31,46 +31,75 @@ const addAssetDelta = (
   }
 };
 
+const EMPTY_ORDERED_ASSETS: ReadonlyMap<
+  string,
+  ReadonlyMap<string, bigint>
+> = new Map();
+
 const orderedAssets = (
   assets: MutableAssets,
 ): ReadonlyMap<string, ReadonlyMap<string, bigint>> =>
-  new Map(
-    [...assets.entries()]
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([policyId, policyAssets]) => [
-        policyId,
-        new Map(
-          [...policyAssets.entries()].sort(([left], [right]) =>
-            left < right ? -1 : left > right ? 1 : 0,
-          ),
-        ),
-      ]),
-  );
+  assets.size === 0
+    ? EMPTY_ORDERED_ASSETS
+    : new Map(
+        [...assets.entries()]
+          .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+          .map(([policyId, policyAssets]) => [
+            policyId,
+            new Map(
+              [...policyAssets.entries()].sort(([left], [right]) =>
+                left < right ? -1 : left > right ? 1 : 0,
+              ),
+            ),
+          ]),
+      );
 
 const addValueInto = (
-  assets: MutableAssets,
+  assets: MutableAssets | undefined,
   value: MidgardValue,
   multiplier: bigint,
-): bigint => {
-  for (const [policyId, policyAssets] of value.assets.entries()) {
-    for (const [assetName, quantity] of policyAssets.entries()) {
-      addAssetDelta(assets, policyId, assetName, quantity * multiplier);
+): {
+  readonly lovelace: bigint;
+  readonly assets: MutableAssets | undefined;
+} => {
+  if (value.assets.size > 0) {
+    const target = assets ?? new Map<string, Map<string, bigint>>();
+    for (const [policyId, policyAssets] of value.assets.entries()) {
+      for (const [assetName, quantity] of policyAssets.entries()) {
+        addAssetDelta(target, policyId, assetName, quantity * multiplier);
+      }
     }
+    return { lovelace: value.lovelace * multiplier, assets: target };
   }
-  return value.lovelace * multiplier;
+  return { lovelace: value.lovelace * multiplier, assets };
 };
 
 const addDeltaInto = (
-  assets: MutableAssets,
+  assets: MutableAssets | undefined,
   delta: MidgardValueDelta,
   multiplier: bigint,
-): bigint => {
-  for (const [policyId, policyAssets] of delta.assets.entries()) {
-    for (const [assetName, quantity] of policyAssets.entries()) {
-      addAssetDelta(assets, policyId, assetName, quantity * multiplier);
+): {
+  readonly lovelace: bigint;
+  readonly assets: MutableAssets | undefined;
+} => {
+  if (delta.assets.size > 0) {
+    const target = assets ?? new Map<string, Map<string, bigint>>();
+    for (const [policyId, policyAssets] of delta.assets.entries()) {
+      for (const [assetName, quantity] of policyAssets.entries()) {
+        addAssetDelta(target, policyId, assetName, quantity * multiplier);
+      }
     }
+    return { lovelace: delta.lovelace * multiplier, assets: target };
   }
-  return delta.lovelace * multiplier;
+  return { lovelace: delta.lovelace * multiplier, assets };
+};
+
+export const countMidgardValueAssets = (value: MidgardValue): number => {
+  let count = 0;
+  for (const policyAssets of value.assets.values()) {
+    count += policyAssets.size;
+  }
+  return count;
 };
 
 export const midgardValueAssets = (
@@ -87,20 +116,25 @@ export const midgardValueAssets = (
 export const sumMidgardValues = (
   values: readonly MidgardValue[],
 ): MidgardValue => {
-  const assets: MutableAssets = new Map();
+  let assets: MutableAssets | undefined;
   let lovelace = 0n;
-  for (const value of values) {
-    lovelace += addValueInto(assets, value, 1n);
+  for (let index = 0; index < values.length; index += 1) {
+    const step = addValueInto(assets, values[index]!, 1n);
+    lovelace += step.lovelace;
+    assets = step.assets;
   }
   return {
     lovelace,
-    assets: orderedAssets(assets),
+    assets: assets === undefined ? EMPTY_ORDERED_ASSETS : orderedAssets(assets),
   };
 };
 
 export const mintToValueDelta = (
   mint: MidgardLedgerMint,
 ): MidgardValueDelta => {
+  if (mint.assets.length === 0) {
+    return { lovelace: 0n, assets: EMPTY_ORDERED_ASSETS };
+  }
   const assets: MutableAssets = new Map();
   for (const entry of mint.assets) {
     addAssetDelta(
@@ -116,29 +150,53 @@ export const mintToValueDelta = (
   };
 };
 
+export const valuePreservationDeltaFromSpent = (
+  spent: readonly { readonly output: { readonly value: MidgardValue } }[],
+  fee: bigint,
+  mintDelta: MidgardValueDelta,
+  outputSum: MidgardValue,
+): MidgardValueDelta => {
+  let assets: MutableAssets | undefined;
+  let lovelace = -fee;
+  for (let index = 0; index < spent.length; index += 1) {
+    const step = addValueInto(assets, spent[index]!.output.value, 1n);
+    lovelace += step.lovelace;
+    assets = step.assets;
+  }
+  const mintStep = addDeltaInto(assets, mintDelta, 1n);
+  lovelace += mintStep.lovelace;
+  assets = mintStep.assets;
+  const outputStep = addValueInto(assets, outputSum, -1n);
+  lovelace += outputStep.lovelace;
+  assets = outputStep.assets;
+  return {
+    lovelace,
+    assets: assets === undefined ? EMPTY_ORDERED_ASSETS : orderedAssets(assets),
+  };
+};
+
 export const valuePreservationDelta = (
   inputSum: MidgardValue,
   fee: bigint,
   mintDelta: MidgardValueDelta,
   outputSum: MidgardValue,
-): MidgardValueDelta => {
-  const assets: MutableAssets = new Map();
-  const lovelace =
-    addValueInto(assets, inputSum, 1n) -
-    fee +
-    addDeltaInto(assets, mintDelta, 1n) +
-    addValueInto(assets, outputSum, -1n);
-  return {
-    lovelace,
-    assets: orderedAssets(assets),
-  };
-};
-
-export const isZeroValueDelta = (delta: MidgardValueDelta): boolean =>
-  delta.lovelace === 0n &&
-  [...delta.assets.values()].every((assets) =>
-    [...assets.values()].every((quantity) => quantity === 0n),
+): MidgardValueDelta =>
+  valuePreservationDeltaFromSpent(
+    [{ output: { value: inputSum } }],
+    fee,
+    mintDelta,
+    outputSum,
   );
+
+export const isZeroValueDelta = (delta: MidgardValueDelta): boolean => {
+  if (delta.lovelace !== 0n) return false;
+  for (const assets of delta.assets.values()) {
+    for (const quantity of assets.values()) {
+      if (quantity !== 0n) return false;
+    }
+  }
+  return true;
+};
 
 export const describeValueDelta = (delta: MidgardValueDelta): string => {
   const assets = [...delta.assets.entries()]

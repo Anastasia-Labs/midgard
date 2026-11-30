@@ -22,6 +22,19 @@ const h32 = #"2222222222222222222222222222222222222222222222222222222222222222"
 const canonical_output =
   #"a200581d601111111111111111111111111111111111111111111111111111111101821a004c4b40a0"
 
+/// Step 01's bind followed by the pre-state step's.
+fn bound_input(
+  subject: substrate.VerdictSubjectV1,
+  source_kind: Int,
+  input_index: Int,
+  root: ByteArray,
+) -> rule.BoundInputV1 {
+  rule.bind_input_v1(
+    rule.pend_input_v1(subject, source_kind, input_index),
+    root,
+  )
+}
+
 fn accepted() -> substrate.VerdictSubjectV1 {
   substrate.VerdictSubjectV1 {
     version: substrate.version,
@@ -165,7 +178,7 @@ test resolved_output_non_canonical_refuses_honest_rejection() fail {
 }
 
 test resolved_output_non_canonical_binds_exact_reason_coordinate() {
-  let bound = rule.bind_input_v1(rejected(1, 4), 1, 4, prior_root)
+  let bound = bound_input(rejected(1, 4), 1, 4, prior_root)
   and {
     bound.source_kind == 1,
     bound.input_index == 4,
@@ -174,23 +187,23 @@ test resolved_output_non_canonical_binds_exact_reason_coordinate() {
 }
 
 test resolved_output_non_canonical_binds_spend_source_reason() {
-  rule.bind_input_v1(rejected(0, 0), 0, 0, prior_root).source_kind == 0
+  bound_input(rejected(0, 0), 0, 0, prior_root).source_kind == 0
 }
 
 test resolved_output_non_canonical_refuses_source_substitution() fail {
-  rule.bind_input_v1(rejected(1, 4), 0, 4, prior_root).source_kind == 0
+  bound_input(rejected(1, 4), 0, 4, prior_root).source_kind == 0
 }
 
 test resolved_output_non_canonical_refuses_index_substitution() fail {
-  rule.bind_input_v1(rejected(1, 4), 1, 3, prior_root).input_index == 3
+  bound_input(rejected(1, 4), 1, 3, prior_root).input_index == 3
 }
 
 test resolved_output_non_canonical_refuses_out_of_range_source() fail {
-  rule.bind_input_v1(accepted(), 2, 0, prior_root).source_kind == 2
+  bound_input(accepted(), 2, 0, prior_root).source_kind == 2
 }
 
 test resolved_output_non_canonical_refuses_negative_index() fail {
-  rule.bind_input_v1(accepted(), 0, -1, prior_root).input_index == -1
+  bound_input(accepted(), 0, -1, prior_root).input_index == -1
 }
 
 test resolved_output_non_canonical_refuses_other_reason() fail {
@@ -198,14 +211,14 @@ test resolved_output_non_canonical_refuses_other_reason() fail {
     ..rejected(1, 4),
     rejection_reason: Some(InputNotFound { source_kind: 1, input_index: 4 }),
   }
-  rule.bind_input_v1(subject, 1, 4, prior_root).input_index == 4
+  bound_input(subject, 1, 4, prior_root).input_index == 4
 }
 
 // A forced rejection naming no input of the transaction: the bind accepts its
 // exact coordinate, and the direct verdict contradicts it.
 
 fn absent_input_convicts(source_kind: Int, input_index: Int) -> Bool {
-  let bound = rule.bind_input_v1(
+  let bound = bound_input(
     rejected(source_kind, input_index),
     source_kind,
     input_index,
@@ -232,7 +245,7 @@ test resolved_output_non_canonical_forced_negative_index_convicts() {
 // An index at or past the field's count is in the fields' domain; the step
 // compares it with the authenticated count before writing the direct verdict.
 test resolved_output_non_canonical_forced_index_at_count_binds_in_domain() {
-  let bound = rule.bind_input_v1(rejected(0, 2), 0, 2, prior_root)
+  let bound = bound_input(rejected(0, 2), 0, 2, prior_root)
   and {
     !rule.outside_input_fields_v1(bound),
     rule.terminal_contradiction_v1(rule.absent_input_verdict_v1(bound)),
@@ -240,20 +253,20 @@ test resolved_output_non_canonical_forced_index_at_count_binds_in_domain() {
 }
 
 test resolved_output_non_canonical_absent_verdict_refuses_acceptance() fail {
-  let bound = rule.bind_input_v1(accepted(), 0, 0, prior_root)
+  let bound = bound_input(accepted(), 0, 0, prior_root)
   rule.terminal_contradiction_v1(rule.absent_input_verdict_v1(bound))
 }
 
 test resolved_output_non_canonical_forced_kind_two_refuses_substitution() fail {
-  rule.bind_input_v1(rejected(2, 0), 3, 0, prior_root).source_kind == 3
+  bound_input(rejected(2, 0), 3, 0, prior_root).source_kind == 3
 }
 
 test resolved_output_non_canonical_refuses_prior_root_substitution() fail {
-  rule.bind_input_v1(accepted(), 0, 0, #"00").input_index == 0
+  bound_input(accepted(), 0, 0, #"00").input_index == 0
 }
 
 test resolved_output_non_canonical_authenticates_exact_out_ref() {
-  let bound = rule.bind_input_v1(accepted(), 0, 0, prior_root)
+  let bound = bound_input(accepted(), 0, 0, prior_root)
   let out_ref = OutputReference { transaction_id: tx_id, output_index: 7 }
   rule.authenticate_out_ref_v1(bound, out_ref).out_ref == out_ref
 }

@@ -18,6 +18,16 @@ import {
   Validity,
 } from "./withdrawals.insert-entries.js";
 
+let pendingWithdrawalsVersion = 0;
+
+/** Monotone process-local counter bumped on every withdrawal table mutation. */
+export const getPendingWithdrawalsVersion = (): number =>
+  pendingWithdrawalsVersion;
+
+export const invalidatePendingWithdrawalsCache = (): void => {
+  pendingWithdrawalsVersion += 1;
+};
+
 export const markFinalizedByEventIds = (
   ids: readonly Buffer[],
   projectedHeaderHash: Buffer,
@@ -47,6 +57,7 @@ export const markFinalizedByEventIds = (
     }
   }).pipe(
     withFollowerWrite,
+    Effect.tap(() => Effect.sync(invalidatePendingWithdrawalsCache)),
     Effect.withLogSpan(`markFinalizedByEventIds ${tableName}`),
     sqlErrorToDatabaseError(tableName, "Failed to mark withdrawals finalized"),
   );
@@ -127,4 +138,6 @@ export const retrievePendingLedgerOutRefHexes: Effect.Effect<
   ),
 );
 
-export const clear = clearTable(tableName);
+export const clear = clearTable(tableName).pipe(
+  Effect.tap(() => Effect.sync(invalidatePendingWithdrawalsCache)),
+);

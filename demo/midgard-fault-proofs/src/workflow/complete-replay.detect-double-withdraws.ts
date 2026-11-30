@@ -27,6 +27,7 @@ import {
   detectMissingSignatures,
   detectZeroInputs,
 } from "./complete-replay.detect-accepted-transaction-faults.js";
+import { indexValidWithdrawalsByOutRef } from "./complete-replay.detect-min-ada.js";
 import {
   admittedDecisions,
   admittedReplayers,
@@ -45,36 +46,44 @@ import {
 export const detectWithdrawnReferenceInputs = async (
   evidence: CanonicalBlockEvidence,
 ): Promise<readonly CanonicalViolationDetection[]> => {
+  const validWithdrawalsByOutRef = indexValidWithdrawalsByOutRef(
+    evidence.reconstruction.withdrawals,
+  );
+  if (validWithdrawalsByOutRef.size === 0) return [];
   const transactions = await Promise.all(
     evidence.transactions.map(decodeTransactionMaterial),
   );
-  return transactions.flatMap((transaction, transactionIndex) => {
-    if (transaction.nativeTxCompact.validity_code !== 0n) return [];
-    return transaction.referenceInputs.flatMap((input, inputIndex) =>
-      evidence.reconstruction.withdrawals.flatMap(
-        (withdrawal, withdrawalIndex) => {
-          const outRef = withdrawal.value.body.l2_outref;
-          if (
-            withdrawal.value.validity !== "WithdrawalIsValid" ||
-            input.transactionId !== outRef.transactionId ||
-            input.outputIndex !== outRef.outputIndex
-          ) {
-            return [];
-          }
-          return [
-            {
-              ...acceptedTransactionSubject(transaction.nodeTxId),
-              detectionId: `${WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
-              headerHash: evidence.headerHash,
-              violationId: WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID,
-              position: BigInt(transactionIndex),
-              diagnostic: `accepted transaction ${transaction.nodeTxId} reference input ${inputIndex.toString()} names the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
-            },
-          ];
-        },
-      ),
-    );
-  });
+  const detections: CanonicalViolationDetection[] = [];
+  for (
+    let transactionIndex = 0;
+    transactionIndex < transactions.length;
+    transactionIndex += 1
+  ) {
+    const transaction = transactions[transactionIndex]!;
+    if (transaction.nativeTxCompact.validity_code !== 0n) continue;
+    for (
+      let inputIndex = 0;
+      inputIndex < transaction.referenceInputs.length;
+      inputIndex += 1
+    ) {
+      const input = transaction.referenceInputs[inputIndex]!;
+      const matches = validWithdrawalsByOutRef.get(
+        `${input.transactionId}#${input.outputIndex.toString()}`,
+      );
+      if (matches === undefined) continue;
+      for (const { withdrawal, withdrawalIndex } of matches) {
+        detections.push({
+          ...acceptedTransactionSubject(transaction.nodeTxId),
+          detectionId: `${WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
+          headerHash: evidence.headerHash,
+          violationId: WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID,
+          position: BigInt(transactionIndex),
+          diagnostic: `accepted transaction ${transaction.nodeTxId} reference input ${inputIndex.toString()} names the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
+        });
+      }
+    }
+  }
+  return detections;
 };
 
 export const detectReferenceInputNoIdxViolations = (
@@ -113,39 +122,60 @@ export const detectDoubleWithdraws = (
   evidence: CanonicalBlockEvidence,
 ): readonly CanonicalViolationDetection[] => {
   const withdrawals = evidence.reconstruction.withdrawals;
-  const detections: CanonicalViolationDetection[] = [];
-  for (let firstIndex = 0; firstIndex < withdrawals.length; firstIndex += 1) {
-    const first = withdrawals[firstIndex]!;
-    if (!isPayableWithdrawalLeaf(first.value)) continue;
-    for (
-      let secondIndex = firstIndex + 1;
-      secondIndex < withdrawals.length;
-      secondIndex += 1
-    ) {
-      const second = withdrawals[secondIndex]!;
-      if (
-        !isPayableWithdrawalLeaf(second.value) ||
-        sameOutputReference(first.key, second.key) ||
-        !sameOutputReference(
-          first.value.body.l2_outref,
-          second.value.body.l2_outref,
-        )
-      ) {
-        continue;
-      }
-      const firstKey = committedWithdrawalKeyBytes(first.key);
-      const secondKey = committedWithdrawalKeyBytes(second.key);
-      detections.push({
-        ...withdrawalSubject(first.key, second.key),
-        detectionId: `${DOUBLE_WITHDRAW_VIOLATION_ID}:${firstIndex.toString()}:${secondIndex.toString()}:${firstKey}:${secondKey}`,
-        headerHash: evidence.headerHash,
-        violationId: DOUBLE_WITHDRAW_VIOLATION_ID,
-        position: BigInt(secondIndex),
-        diagnostic: `withdrawal leaves ${firstIndex.toString()} and ${secondIndex.toString()} are both payable for the same L2 output`,
-      });
+  const byOutRef = new Map<
+    string,
+    {
+      readonly withdrawal: (typeof withdrawals)[number];
+      readonly index: number;
+    }[]
+  >();
+  for (let index = 0; index < withdrawals.length; index += 1) {
+    const withdrawal = withdrawals[index]!;
+    if (!isPayableWithdrawalLeaf(withdrawal.value)) continue;
+    const outRef = withdrawal.value.body.l2_outref;
+    const key = `${outRef.transactionId.toLowerCase()}#${outRef.outputIndex.toString()}`;
+    const bucket = byOutRef.get(key);
+    if (bucket === undefined) {
+      byOutRef.set(key, [{ withdrawal, index }]);
+    } else {
+      bucket.push({ withdrawal, index });
     }
   }
-  return detections;
+  const detections: {
+    readonly firstIndex: number;
+    readonly secondIndex: number;
+    readonly detection: CanonicalViolationDetection;
+  }[] = [];
+  for (const bucket of byOutRef.values()) {
+    if (bucket.length < 2) continue;
+    for (let i = 0; i < bucket.length; i += 1) {
+      const { withdrawal: first, index: firstIndex } = bucket[i]!;
+      const firstKey = committedWithdrawalKeyBytes(first.key);
+      for (let j = i + 1; j < bucket.length; j += 1) {
+        const { withdrawal: second, index: secondIndex } = bucket[j]!;
+        if (sameOutputReference(first.key, second.key)) continue;
+        const secondKey = committedWithdrawalKeyBytes(second.key);
+        detections.push({
+          firstIndex,
+          secondIndex,
+          detection: {
+            ...withdrawalSubject(first.key, second.key),
+            detectionId: `${DOUBLE_WITHDRAW_VIOLATION_ID}:${firstIndex.toString()}:${secondIndex.toString()}:${firstKey}:${secondKey}`,
+            headerHash: evidence.headerHash,
+            violationId: DOUBLE_WITHDRAW_VIOLATION_ID,
+            position: BigInt(secondIndex),
+            diagnostic: `withdrawal leaves ${firstIndex.toString()} and ${secondIndex.toString()} are both payable for the same L2 output`,
+          },
+        });
+      }
+    }
+  }
+  if (detections.length > 1) {
+    detections.sort(
+      (a, b) => a.firstIndex - b.firstIndex || a.secondIndex - b.secondIndex,
+    );
+  }
+  return detections.map(({ detection }) => detection);
 };
 
 export const completeReplayer = (

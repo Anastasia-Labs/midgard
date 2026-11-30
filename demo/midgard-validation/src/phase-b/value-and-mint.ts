@@ -4,13 +4,12 @@ import { LedgerColumns } from "../ledger.js";
 import { type RejectSubject } from "../reject-subject.js";
 import { PhaseAValidatedTx, RejectCode, RejectCodes } from "../types.js";
 import {
+  countMidgardValueAssets,
   describeValueDelta,
   isZeroValueDelta,
-  midgardValueAssets,
   outputCborMeetsMinAda,
   outputCborMinAdaLovelace,
-  sumMidgardValues,
-  valuePreservationDelta,
+  valuePreservationDeltaFromSpent,
 } from "../value-accounting.js";
 import { type ResolvedCandidateInputs } from "./input-resolution.js";
 
@@ -79,7 +78,7 @@ export const checkValueAndMint = (input: {
     if (schedule[index]!.sourceKind !== "spend") continue;
     const { value } = spent[spendCursor]!.output;
     spendCursor += 1;
-    const assetCount = midgardValueAssets(value).length;
+    const assetCount = countMidgardValueAssets(value);
     for (let assetIndex = 0; assetIndex < assetCount; assetIndex += 1) {
       if (crosses()) {
         return {
@@ -114,7 +113,7 @@ export const checkValueAndMint = (input: {
         subject: { arm: "OutputBelowMinAda", index: BigInt(index) },
       };
     }
-    const assetCount = midgardValueAssets(value).length;
+    const assetCount = countMidgardValueAssets(value);
     for (let assetIndex = 0; assetIndex < assetCount; assetIndex += 1) {
       if (crosses()) {
         return {
@@ -143,8 +142,8 @@ export const checkValueAndMint = (input: {
     }
   }
 
-  const delta = valuePreservationDelta(
-    sumMidgardValues(spent.map(({ output }) => output.value)),
+  const delta = valuePreservationDeltaFromSpent(
+    spent,
     candidate.ledgerTx.fee,
     candidate.derived.mintDelta,
     candidate.derived.outputSum,

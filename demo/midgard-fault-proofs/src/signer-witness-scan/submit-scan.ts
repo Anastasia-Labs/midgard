@@ -37,9 +37,22 @@ import {
 } from "./schemas.js";
 import { planSignerWitnessScanTurn } from "./signer-witness-scan.js";
 
-/** The scan sits at step index 2 and the terminal at 3 in both families. */
+/** The scan sits at step index 2 and the terminal at 3 in the
+ * protected-output chain. */
 export const SIGNER_WITNESS_SCAN_STEP_INDEX = 2;
 export const SIGNER_WITNESS_TERMINAL_STEP_INDEX = 3;
+
+/** Where a family's chain places the shared scan and its terminal. */
+export type SignerWitnessStepIndexes = Readonly<{
+  scan: number;
+  terminal: number;
+}>;
+
+export const PROTECTED_OUTPUT_SIGNER_WITNESS_STEP_INDEXES: SignerWitnessStepIndexes =
+  Object.freeze({
+    scan: SIGNER_WITNESS_SCAN_STEP_INDEX,
+    terminal: SIGNER_WITNESS_TERMINAL_STEP_INDEX,
+  });
 
 export type SignerWitnessScanContracts = LinearFaultContracts & {
   readonly fieldPreimageCertificatePolicyId: string;
@@ -62,6 +75,7 @@ type ScanState = {
 export const buildSignerWitnessScan = async ({
   lucid,
   family,
+  stepIndexes = PROTECTED_OUTPUT_SIGNER_WITNESS_STEP_INDEXES,
   contracts,
   categoryId,
   signer,
@@ -79,6 +93,9 @@ export const buildSignerWitnessScan = async ({
   readonly lucid: LucidEvolution;
   /** The family name used in labels and errors. */
   readonly family: string;
+  /** The family's scan and terminal positions; the protected-output
+   * chain's by default. */
+  readonly stepIndexes?: SignerWitnessStepIndexes;
   readonly contracts: SignerWitnessScanContracts;
   readonly categoryId: string;
   readonly signer: ResolvedProverSigner;
@@ -96,7 +113,7 @@ export const buildSignerWitnessScan = async ({
   /** The workflow's view of its proof-materials address, on a workflow. */
   readonly materials?: ProofMaterialsAccess;
 }) => {
-  const stepIndex = SIGNER_WITNESS_SCAN_STEP_INDEX;
+  const stepIndex = stepIndexes.scan;
   const { threadUtxo, threadToken } = await requireLinearFaultThreadUtxo({
     lucid,
     contracts,
@@ -172,9 +189,7 @@ export const buildSignerWitnessScan = async ({
     stepIndex,
   });
   const nextStep =
-    contracts.steps[
-      turn.terminal ? SIGNER_WITNESS_TERMINAL_STEP_INDEX : stepIndex
-    ]!;
+    contracts.steps[turn.terminal ? stepIndexes.terminal : stepIndex]!;
   const nextDatum = turn.terminal
     ? Data.to(
         {

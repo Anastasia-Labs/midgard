@@ -24,7 +24,6 @@ import type { View } from "@al-ft/midgard-l1-follower";
 import { SqlClient } from "@effect/sql";
 import { Context, Data, Deferred, Effect, Option, Ref } from "effect";
 
-import { followerViewValid } from "../database/follower-schema.js";
 import { DatabaseError } from "../database/utils/common.js";
 import type { Database } from "./database.js";
 import {
@@ -200,24 +199,49 @@ export const readFollowerWriteGate = readGate(false).pipe(
   ),
 );
 
-const checkView = (view: View) =>
-  followerViewValid(view).pipe(
-    Effect.flatMap((valid) =>
-      valid
-        ? Effect.void
-        : Effect.fail(
-            held(
-              FOLLOWER_VIEW_STALE,
-              `the follower left the view at ${view.point.slot.toString()}.${Buffer.from(view.point.hash).toString("hex")} (generation ${view.generation.toString()})`,
-            ),
-          ),
-    ),
-  );
+const checkViewAndLockGate = (view: View) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<
+      GateRow & { readonly view_valid: boolean | null }
+    >`WITH view_check AS MATERIALIZED (
+        SELECT (c.generation = ${view.generation} OR EXISTS (
+          SELECT 1 FROM l1_blocks b
+          WHERE b.hash = ${Buffer.from(view.point.hash)} AND b.slot = ${view.point.slot}
+        )) AS valid
+        FROM l1_follower_cursor c
+        FOR SHARE
+      )
+      SELECT
+        (SELECT valid FROM view_check LIMIT 1) AS view_valid,
+        g.epoch::text AS epoch,
+        g.applied_generation::text AS applied_generation,
+        g.applied_slot::text AS applied_slot,
+        g.applied_hash,
+        g.applied_height::text AS applied_height,
+        g.pending_reason,
+        g.pending_detail
+      FROM node_follower_write_gate g
+      WHERE g.singleton
+      FOR UPDATE OF g`;
+    const row = rows[0];
+    if (row === undefined)
+      return yield* Effect.fail(
+        unavailable("The follower write gate row is missing"),
+      );
+    if (row.view_valid !== true)
+      return yield* Effect.fail(
+        held(
+          FOLLOWER_VIEW_STALE,
+          `the follower left the view at ${view.point.slot.toString()}.${Buffer.from(view.point.hash).toString("hex")} (generation ${view.generation.toString()})`,
+        ),
+      );
+    return stateOf(row);
+  });
 
 const checkPermit = (permit: FollowerWritePermit) =>
   Effect.gen(function* () {
-    yield* checkView(followerViewOf(permit.view));
-    const gate = yield* readGate(true);
+    const gate = yield* checkViewAndLockGate(followerViewOf(permit.view));
     if (gate.pending !== undefined)
       return yield* Effect.fail(
         held(DRIVER_RECOMPUTE_PENDING, gate.pending.detail),
@@ -240,8 +264,7 @@ const checkDriver = (driver: FollowerDriverPermit) =>
           "this node's follower driver has taken no epoch yet",
         ),
       );
-    yield* checkView(driver.view);
-    const gate = yield* readGate(true);
+    const gate = yield* checkViewAndLockGate(driver.view);
     if (gate.epoch !== driver.epoch)
       return yield* Effect.fail(
         held(
@@ -365,10 +388,14 @@ export const followerWriteQuiet = Effect.map(
 /**
  * Runs a producer's whole lifetime under a permit at the view the driver
  * last applied. Refused (a named hold, `isFollowerWriteHeld`) while this
- * process's driver has applied no view, while a recompute is pending, or
- * when another process's driver holds the gate. Every write inside still
- * goes through `withFollowerWrite`; the work's own failures keep their type.
+ * process's driver has applied no view or while a recompute is pending;
+ * uses the driver's cached applied view on the hot path so every write
+ * inside enforces the DB epoch/view/pending fence once in `withFollowerWrite`.
  */
+type RegisteredGate =
+  | { readonly epoch: string; readonly applied: GateView | undefined }
+  | FollowerWriteHeld;
+
 export const runAtFollowerView = <A, E, R>(
   work: Effect.Effect<A, E, R>,
 ): Effect.Effect<
@@ -381,7 +408,7 @@ export const runAtFollowerView = <A, E, R>(
     const done = yield* Deferred.make<void>();
     const registered = yield* Ref.modify(
       globals.FOLLOWER_WRITE_GATE,
-      (local): readonly [string | FollowerWriteHeld, FollowerWriteGateLocal] =>
+      (local): readonly [RegisteredGate, FollowerWriteGateLocal] =>
         local.recomputing
           ? [
               new FollowerWriteHeld({
@@ -398,30 +425,41 @@ export const runAtFollowerView = <A, E, R>(
                 }),
                 local,
               ]
-            : [local.epoch, { ...local, producers: local.producers.add(done) }],
+            : [
+                { epoch: local.epoch, applied: local.applied },
+                { ...local, producers: local.producers.add(done) },
+              ],
     );
     if (registered instanceof FollowerWriteHeld)
       return yield* Effect.fail(held(registered.reason, registered.detail));
     return yield* Effect.gen(function* () {
-      const gate = yield* readFollowerWriteGate;
-      if (gate.pending !== undefined)
-        return yield* Effect.fail(
-          held(DRIVER_RECOMPUTE_PENDING, gate.pending.detail),
-        );
-      if (gate.epoch !== registered)
-        return yield* Effect.fail(
-          held(
-            FOLLOWER_VIEW_STALE,
-            `the gate's epoch ${gate.epoch} is not this driver's ${registered}`,
-          ),
-        );
-      if (gate.applied === undefined)
-        return yield* Effect.fail(
-          held(FOLLOWER_VIEW_UNAPPLIED, "the gate holds no applied view"),
-        );
+      let applied = registered.applied;
+      if (applied === undefined) {
+        const gate = yield* readFollowerWriteGate;
+        if (gate.pending !== undefined)
+          return yield* Effect.fail(
+            held(DRIVER_RECOMPUTE_PENDING, gate.pending.detail),
+          );
+        if (gate.epoch !== registered.epoch)
+          return yield* Effect.fail(
+            held(
+              FOLLOWER_VIEW_STALE,
+              `the gate's epoch ${gate.epoch} is not this driver's ${registered.epoch}`,
+            ),
+          );
+        if (gate.applied === undefined)
+          return yield* Effect.fail(
+            held(FOLLOWER_VIEW_UNAPPLIED, "the gate holds no applied view"),
+          );
+        applied = gate.applied;
+        yield* Ref.update(globals.FOLLOWER_WRITE_GATE, (local) => {
+          if (local.epoch === gate.epoch) local.applied = applied;
+          return local;
+        });
+      }
       return yield* Effect.provideService(work, FollowerWrite, {
-        view: gate.applied,
-        epoch: gate.epoch,
+        view: applied,
+        epoch: registered.epoch,
       });
     }).pipe(
       Effect.ensuring(

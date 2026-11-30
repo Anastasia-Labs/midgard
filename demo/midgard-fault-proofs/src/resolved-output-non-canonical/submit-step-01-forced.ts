@@ -34,8 +34,8 @@ import {
   resolvedOutputEvidenceIsAbsent,
 } from "./resolved-output-non-canonical.js";
 import {
+  ResolvedOutputStep01PreStateDatumSchema,
   ResolvedOutputStep01RedeemerSchema,
-  ResolvedOutputStep02DatumSchema,
 } from "./schemas.js";
 
 /**
@@ -77,8 +77,6 @@ export const requireResolvedOutputForcedSource = (
       Data.to(finding.subject.rejection_reason, RejectionReason)
   )
     return fail("forced leaf reason differs from the bound subject");
-  if (source.header.prevUtxosRoot !== finding.resolved.priorRoot)
-    return fail("challenged header prior root differs from the evidence");
   return source;
 };
 
@@ -131,10 +129,9 @@ export const buildResolvedOutputNonCanonicalStep01Forced = async ({
         subject: finding.subject,
         source_kind: BigInt(finding.coordinate.sourceKind),
         input_index: BigInt(finding.coordinate.inputIndex),
-        prior_root: finding.resolved.priorRoot,
       },
     } as never,
-    ResolvedOutputStep02DatumSchema as never,
+    ResolvedOutputStep01PreStateDatumSchema as never,
   );
   const outputMatches = computationThreadOutputPredicate({
     address: contracts.steps[1].spendingScriptAddress,

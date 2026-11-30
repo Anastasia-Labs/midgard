@@ -1,31 +1,8 @@
 /**
- * The submit check pool: `worker_threads` that run the
- * `/submit` body check, and the same check of a peer's bare transactions
- * (`commands/http/submission-check.ts`), off the main thread, separate from
- * the block-validation pool.
- *
- * A request reserves a slot before its body is read; the slot holds the
- * body's bytes until the worker's verdict comes back. The pool holds at most
- * `maxQueued` slots and `maxQueuedBytes` bytes, so a full pool refuses at
- * once and nothing waits unbounded. A peer's transactions
- * (`checkTransactions`) hold no slot: the peer route's own ingress permit
- * bounds them.
- *
- * Bodies are sent in groups, their buffers transferred: a group goes out
- * once `FLUSH_AT_ONCE_BODIES` bodies wait, or `FLUSH_DELAY_MS` after the
- * first of them was posted. A group smaller than two chunks of
- * `MIN_CHUNK_BODIES` goes whole to the worker holding the fewest bodies; a
- * larger one is split into such chunks across the workers holding the
- * fewest. One message per body would cost the main thread more than the
- * request itself at a few thousand requests a second.
- *
- * A worker takes bodies once it has loaded the check and said so. Bodies
- * posted while every running worker is still loading wait for the first
- * one; a worker not loaded within `startTimeoutMs` is stopped. A worker
- * that stops (an uncaught error, an exit, a batch past `batchTimeoutMs`,
- * a start past `startTimeoutMs`) answers each body it held as
- * `unavailable` and is replaced after a short backoff; while no worker is
- * running, bodies are answered `unavailable` at once.
+ * The submit check pool: `worker_threads` that run `/submit` and `/peer/txs`
+ * stateless checks off the main thread, separate from the block-validation pool.
+ * Requests reserve bounded slot/byte capacity; bodies transfer in coalesced
+ * groups (byte- and idle-worker-aware) and failing workers respawn with backoff.
  */
 import { Worker } from "node:worker_threads";
 
@@ -38,6 +15,7 @@ import type {
 } from "../workers/utils/submit-check-protocol.js";
 import {
   outcomeOf,
+  selectDispatchTargets,
   type SubmitCheckOutcome,
 } from "./submit-check-pool.submit-check-outcome.js";
 import { BUNDLED_WORKER_EXEC_ARGV } from "./validation-pool.bundled-worker-exec-argv.js";
@@ -113,8 +91,10 @@ export type SubmitCheckPoolOptions = {
 const FLUSH_AT_ONCE_BODIES = 32;
 /** The longest a posted body waits for others to share its message. */
 const FLUSH_DELAY_MS = 1;
-/** The fewest bodies a group is split into per worker. */
+/** The fewest bodies a group is split into per worker when bodies are small. */
 const MIN_CHUNK_BODIES = 32;
+/** Total payload bytes at which a burst splits across workers even below 2 * MIN_CHUNK_BODIES. */
+const MIN_CHUNK_BYTES = 16_384;
 const DEFAULT_BATCH_TIMEOUT_MS = 10_000;
 export const DEFAULT_START_TIMEOUT_MS = 30_000;
 const RESPAWN_BASE_DELAY_MS = 50;
@@ -129,6 +109,7 @@ type Posted = {
 
 type InFlight = {
   readonly items: readonly Posted[];
+  readonly bytes: number;
   readonly timer: NodeJS.Timeout;
 };
 
@@ -140,6 +121,8 @@ type Slot = {
   startTimer: NodeJS.Timeout | null;
   /** Bodies sent to this worker and not yet answered. */
   inFlightBodies: number;
+  /** Payload bytes sent to this worker and not yet answered. */
+  inFlightBytes: number;
   readonly batches: Map<number, InFlight>;
   failures: number;
 };
@@ -165,6 +148,7 @@ export const createSubmitCheckPool = ({
     ready: false,
     startTimer: null,
     inFlightBodies: 0,
+    inFlightBytes: 0,
     batches: new Map(),
     failures: 0,
   }));
@@ -200,6 +184,7 @@ export const createSubmitCheckPool = ({
     if (slot.startTimer !== null) clearTimeout(slot.startTimer);
     slot.startTimer = null;
     slot.inFlightBodies = 0;
+    slot.inFlightBytes = 0;
     const lost = [...slot.batches.values()];
     slot.batches.clear();
     for (const batch of lost) {
@@ -261,6 +246,7 @@ export const createSubmitCheckPool = ({
       slot.batches.delete(batch);
       clearTimeout(inFlight.timer);
       slot.inFlightBodies -= inFlight.items.length;
+      slot.inFlightBytes -= inFlight.bytes;
       slot.failures = 0;
       inFlight.items.forEach((item, index) => {
         const result = results[index];
@@ -304,21 +290,29 @@ export const createSubmitCheckPool = ({
       batchTimeoutMs,
     );
     timer.unref();
-    slot.batches.set(batch, { items, timer });
+    let bytes = 0;
+    const bodies = items.map((item) => {
+      bytes += item.buffer.byteLength;
+      return item.buffer;
+    });
+    slot.batches.set(batch, { items, bytes, timer });
     slot.inFlightBodies += items.length;
-    const bodies = items.map((item) => item.buffer);
+    slot.inFlightBytes += bytes;
     const message: SubmitCheckBatch = { batch, raw, bodies };
     worker.postMessage(message, bodies);
   };
 
-  /** Sends `items`, all of one kind, to the ready workers `live`. */
   const dispatch = (live: readonly Slot[], raw: boolean, items: Posted[]) => {
     if (items.length === 0) return;
-    // The workers holding the fewest bodies take the group: whole when it
-    // is small, else in equal chunks of at least `MIN_CHUNK_BODIES`.
-    const targets = [...live]
-      .sort((a, b) => a.inFlightBodies - b.inFlightBodies)
-      .slice(0, Math.max(1, Math.floor(items.length / MIN_CHUNK_BODIES)));
+    let totalBytes = 0;
+    for (const item of items) totalBytes += item.buffer.byteLength;
+    const targets = selectDispatchTargets(
+      live,
+      items.length,
+      totalBytes,
+      MIN_CHUNK_BODIES,
+      MIN_CHUNK_BYTES,
+    );
     let start = 0;
     targets.forEach((slot, index) => {
       const end = Math.round(((index + 1) * items.length) / targets.length);
