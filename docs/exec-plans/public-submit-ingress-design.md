@@ -191,7 +191,11 @@ choice and its reason.
 - **Worker threads in one process.** The submit check runs on a pool of
   worker threads (`services/submit-check-pool.ts`,
   `SUBMIT_INGRESS_WORKER_POOL_SIZE`), which groups bodies into batches and
-  refuses with 503 past its queue instead of waiting. Prototypes of seven
+  refuses with 503 past its queue instead of waiting. A body waits up to
+  1 ms for others to share its message. Posting each body at once to an idle
+  worker halves the latency of a 202 at light load (1.2 ms against 2.0 ms
+  at 500 a second), but at saturation the per-body messages crowd validation
+  off the main thread: 4,600 accepted per second against 5,600. Prototypes of seven
   hand-off models (threads or processes; `postMessage`, shared-memory rings
   or Unix sockets; HTTP on the main thread or in the workers) showed that
   separate processes buy no throughput over threads and cost about 0.7 GB
@@ -249,18 +253,19 @@ input and two outputs that do not depend on each other. They size the
 design; they are not the release gates below. The comparison with the
 admission tables is on #966.
 
-- **`/submit` to the accepted mempool:** 5,600 accepted per second at 6,000
-  offered (p99 71 ms), bound by the main thread, whose event loop is 0.95
-  busy there. Past that rate the node refuses the excess with 503 and keeps
-  accepting 4,500 to 5,200 per second up to 10,000 offered. Eight check
-  workers instead of four change nothing.
-- **Queue drain:** 13,200 transactions per second from a pool holding
-  20,000; 70 µs of main thread and 42 µs of Postgres CPU per transaction.
-- **Submit check:** about 740 µs per transaction on a check worker, of
-  which the commit material is about 570 µs (#978).
-- **One own block of 10,000 transactions:** commit 11.2 s, landing 3.7 s,
+- **`/submit` to the accepted mempool:** 5,500 to 5,600 accepted per second
+  at 6,000 offered (p99 60 to 80 ms), bound by the main thread, whose event
+  loop is 0.96 busy there. Past that rate the node refuses the excess with
+  503 and keeps accepting 4,100 to 4,900 per second up to 10,000 offered.
+  Four check workers accept the same as eight.
+- **Queue drain:** 13,100 transactions per second from a pool holding
+  20,000; 69 µs of main thread and 41 µs of Postgres CPU per transaction.
+- **Submit check:** about 760 µs per transaction on a check worker, of
+  which the commit material is about 590 µs (#978). With 4 inputs and 4
+  outputs: 1.4 ms, of which 1.0 ms.
+- **One own block of 10,000 transactions:** commit 9.2 s, landing 3.9 s,
   and the commit finds the material of every transaction. At 4,080
-  transactions: 4.2 s and 1.5 s.
+  transactions: 3.1 s and 1.2 s.
 
 A full block's commit and landing fit in one 20 s L1 block interval, so the
 node's bound is the cadence of one own block per L1 block: about 500
