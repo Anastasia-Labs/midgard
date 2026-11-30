@@ -31,9 +31,9 @@ import {
   TEST_SIGNER_HASH,
 } from "../../midgard-validation/tests/validation-fixtures.js";
 import { buildLoadTxShape } from "../scripts/submit-ingress-load.tx.mjs";
-import { decodeCheckedCandidate } from "../src/commands/http/checked-candidate.js";
 import type { SubmissionCheckConfig } from "../src/commands/http/submission-check.js";
 import { checkSubmittedTransaction } from "../src/commands/http/transaction-admission.js";
+import { candidateOfEncodedMaterial } from "../src/mpf/commit-material.js";
 import { UNKNOWN_SPENDABLE_VIEW } from "../src/services/admission-input-claims.js";
 import {
   DEFAULT_PENDING_POOL_MAX_BYTES,
@@ -102,7 +102,7 @@ const throughIngress = async (txs: readonly Buffer[]) => {
       txFullHash: checked.txFullHash,
       spentOutRefs: checked.spentOutRefs,
       producedOutRefs: checked.producedOutRefs,
-      candidate: checked.candidate,
+      material: checked.material,
     })),
     // A peer's txs are taken whatever inputs they spend.
     "peer",
@@ -111,6 +111,14 @@ const throughIngress = async (txs: readonly Buffer[]) => {
   expect(admitted.every(Either.isRight)).toBe(true);
   return { refused, taken: pool.take(passed.length, Date.now()) };
 };
+
+/** The candidate the tx-queue processor reads from a taken tx. */
+const candidateOf = (tx: PendingTx): PhaseAValidatedTx =>
+  candidateOfEncodedMaterial(tx.material, {
+    txCbor: tx.txCbor,
+    arrivalSeq: BigInt(tx.seq),
+    createdAt: new Date(tx.admittedAtMs),
+  });
 
 /** Phase A on the tx's original bytes, at its admission order and time. The
  * encoded candidate carries no vkey witnesses: Phase A alone reads them. */
@@ -229,9 +237,7 @@ describe("a checked tx's Phase A candidate", () => {
       Object.values(corpus).map((fixture) => fixture.txId.toString("hex")),
     );
     taken.forEach((tx, index) => {
-      expect(decodeCheckedCandidate(tx)).toStrictEqual(
-        phaseAOf(tx, txs[index]!),
-      );
+      expect(candidateOf(tx)).toStrictEqual(phaseAOf(tx, txs[index]!));
     });
   });
 
@@ -265,7 +271,7 @@ describe("a checked tx's Phase A candidate", () => {
         queued.txCbor,
       ]),
     );
-    const decoded = taken.map(decodeCheckedCandidate);
+    const decoded = taken.map(candidateOf);
     const reference = taken.map((tx) => phaseAOf(tx, byId.get(tx.txIdHex)!));
     const verdict = normalizeVerdict(
       { accepted: decoded, rejected: [] },
@@ -293,10 +299,10 @@ describe("a checked tx's Phase A candidate", () => {
     if (!check.ok) throw new Error(JSON.stringify(check.body));
     const { normalized } = check;
     // The default byte bound gives each tx of the default tx bound this much
-    // for its bytes and its candidate together.
+    // for its bytes and its commit material together.
     const perTx = DEFAULT_PENDING_POOL_MAX_BYTES / DEFAULT_PENDING_POOL_MAX_TXS;
     expect(
-      normalized.txCanonicalCbor.length + normalized.candidate.length,
+      normalized.txCanonicalCbor.length + normalized.material.length,
     ).toBeLessThanOrEqual(perTx);
   });
 });

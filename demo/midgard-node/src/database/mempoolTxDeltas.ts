@@ -136,8 +136,9 @@ export const upsertMany = (
     sqlErrorToDatabaseError(tableName, "Failed to upsert tx deltas"),
   );
 
-export const retrieveByTxIds = (
+const retrieve = (
   txIds: readonly Buffer[],
+  material: boolean,
 ): Effect.Effect<ReadonlyMap<string, TxDelta>, DatabaseError, Database> =>
   Effect.gen(function* () {
     if (txIds.length === 0) {
@@ -146,9 +147,9 @@ export const retrieveByTxIds = (
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<Entry>`SELECT ${sql(
       Columns.TX_ID,
-    )}, ${sql(Columns.SPENT_CBOR)}, ${sql(Columns.PRODUCED_CBOR)}, ${sql(
-      Columns.MATERIAL,
-    )}
+    )}, ${sql(Columns.SPENT_CBOR)}, ${sql(Columns.PRODUCED_CBOR)}, ${
+      material ? sql(Columns.MATERIAL) : sql`NULL`
+    } AS ${sql(Columns.MATERIAL)}
       FROM ${sql(tableName)}
       WHERE ${sql(Columns.TX_ID)} = ANY(${byteaArray(sql, txIds)}::bytea[])`;
 
@@ -172,6 +173,16 @@ export const retrieveByTxIds = (
     ),
     sqlErrorToDatabaseError(tableName, "Failed to retrieve tx deltas"),
   );
+
+/** The stored deltas of `txIds` by transaction id hex, without their
+ * material. */
+export const retrieveByTxIds = (txIds: readonly Buffer[]) =>
+  retrieve(txIds, false);
+
+/** The stored deltas of `txIds` by transaction id hex, each with the
+ * material it holds. */
+export const retrieveWithMaterial = (txIds: readonly Buffer[]) =>
+  retrieve(txIds, true);
 
 export const clearTxs = (
   txIds: readonly Buffer[],

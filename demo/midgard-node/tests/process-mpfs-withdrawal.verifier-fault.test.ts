@@ -184,6 +184,7 @@ const build = (baseRoot: string) =>
   Effect.gen(function* () {
     const produced = yield* Effect.either(
       processMpfs([], {
+        txDeltas: { deltas: new Map(), material: new Map() },
         currentBlockStartTime: at(0),
         fixedBlockEndTime: at(10),
         baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),

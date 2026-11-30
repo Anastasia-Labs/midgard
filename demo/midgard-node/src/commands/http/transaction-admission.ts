@@ -2,12 +2,15 @@
  * The checks every transaction passes before admission, whoever sent
  * it: a user through `/submit` or another operator through `/peer/txs`. Both
  * routes run exactly these. Phase A runs here, once per tx: its candidate
- * travels with the admitted bytes, and the tx-queue processor judges it
- * against this node's own ledger.
+ * travels with the admitted bytes, inside the tx's commit material, and the
+ * tx-queue processor judges it against this node's own ledger.
  */
 import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
+import {
+  MIDGARD_CONSENSUS_LIMITS,
+  MIDGARD_CONSENSUS_PROFILE,
+} from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
@@ -19,6 +22,10 @@ import type { SlotConfig } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { canonicalSlotConfigForLucid } from "../../lucid-time.js";
+import {
+  deriveCommitMaterial,
+  encodeCommitMaterial,
+} from "../../mpf/commit-material.js";
 import { NodeConfig } from "../../services/index.js";
 import { wallSlotAt } from "../../services/l1-ledger-tip.js";
 import { Lucid } from "../../services/lucid.js";
@@ -27,7 +34,6 @@ import {
   decodeSubmitTxCanonicalCbor,
   validateSubmitTxCanonicalCbor,
 } from "../listen-utils.js";
-import { encodeCheckedCandidate } from "./checked-candidate.js";
 
 /**
  * Everything later stages need about a checked tx, so none of them decodes it
@@ -47,8 +53,9 @@ export type CheckedSubmittedTx = {
   readonly fee: bigint;
   readonly byteLength: number;
   readonly source: "native";
-  /** The tx's Phase A candidate, encoded by `encodeCheckedCandidate`. */
-  readonly candidate: Uint8Array;
+  /** The tx's commit material (`encodeCommitMaterial`), which holds its
+   * Phase A candidate. */
+  readonly material: Buffer;
 };
 
 export type SubmittedTxCheck =
@@ -245,7 +252,9 @@ export const checkSubmittedTransaction = (
       fee: ledgerTx.fee,
       byteLength: validation.byteLength,
       source: "native",
-      candidate: encodeCheckedCandidate(candidate),
+      material: encodeCommitMaterial(
+        deriveCommitMaterial(candidate, MIDGARD_CONSENSUS_PROFILE),
+      ),
     },
   };
 };

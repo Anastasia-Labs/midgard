@@ -15,12 +15,12 @@ export type SubmitCheckOutcome =
   /** The check threw on it. */
   | { readonly kind: "failed"; readonly detail: string };
 
-/** The canonical bytes and candidate of a result, viewed without a copy. */
+/** The canonical bytes and material of a result, viewed without a copy. */
 const checkedTx = (
   result: Extract<SubmitCheckWireResult, { readonly ok: true }>,
 ): CheckedSubmittedTx => {
   const bytes = Buffer.from(result.bytes);
-  const candidateStart = SUBMIT_CHECK_FULL_HASH_END + result.byteLength;
+  const materialStart = SUBMIT_CHECK_FULL_HASH_END + result.byteLength;
   return {
     txId: bytes.subarray(0, SUBMIT_CHECK_TX_ID_BYTES),
     txIdHex: result.txIdHex,
@@ -28,13 +28,13 @@ const checkedTx = (
       SUBMIT_CHECK_TX_ID_BYTES,
       SUBMIT_CHECK_FULL_HASH_END,
     ),
-    txCanonicalCbor: bytes.subarray(SUBMIT_CHECK_FULL_HASH_END, candidateStart),
+    txCanonicalCbor: bytes.subarray(SUBMIT_CHECK_FULL_HASH_END, materialStart),
     spentOutRefs: result.spentOutRefs,
     producedOutRefs: result.producedOutRefs,
     fee: result.fee,
     byteLength: result.byteLength,
     source: "native",
-    candidate: bytes.subarray(candidateStart),
+    material: bytes.subarray(materialStart),
   };
 };
 

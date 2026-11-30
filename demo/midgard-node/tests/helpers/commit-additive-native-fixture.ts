@@ -225,6 +225,7 @@ export const openNativeFrameFixture = async (
     };
     const processed = await runNativeFrameDatabase(
       processMpfs([entry(tx)], {
+        txDeltas: { deltas: new Map(), material: new Map() },
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         currentBlockStartTime: new Date(time - 1_000),
         fixedBlockEndTime: new Date(time),

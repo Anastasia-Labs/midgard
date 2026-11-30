@@ -77,8 +77,8 @@ export type AdmissionRequest = {
   /** The outref items (hex) the tx spends and produces: its input claims. */
   readonly spentOutRefs: readonly string[];
   readonly producedOutRefs: readonly string[];
-  /** The tx's encoded Phase A candidate (`encodeCheckedCandidate`). */
-  readonly candidate: Uint8Array;
+  /** The tx's commit material (`encodeCommitMaterial`). */
+  readonly material: Buffer;
 };
 
 /** What the pool answers for a tx it took or already knows. */
@@ -100,8 +100,8 @@ export type PendingTx = {
   readonly txIdHex: string;
   readonly txFullHash: Buffer;
   readonly txCbor: Buffer;
-  /** The tx's encoded Phase A candidate (`encodeCheckedCandidate`). */
-  readonly candidate: Uint8Array;
+  /** The tx's commit material (`encodeCommitMaterial`). */
+  readonly material: Buffer;
   readonly submitSource: SubmitSource;
   /** Admission order: a tx is taken before every tx admitted after it. */
   readonly seq: number;
@@ -291,7 +291,7 @@ export const makePendingPool = (
     if (answer !== undefined) return answer;
     const { maxRows, maxBytes } = limits[submitSource];
     if (byId.size >= maxRows) return full("rows", byId.size, maxRows);
-    const size = request.txCbor.length + request.candidate.length;
+    const size = request.txCbor.length + request.material.length;
     if (bytes + size > maxBytes) return full("bytes", bytes, maxBytes);
     const claimed = claims.take({
       txIdHex: request.txIdHex,
@@ -306,7 +306,7 @@ export const makePendingPool = (
       txIdHex: request.txIdHex,
       txFullHash: request.txFullHash,
       txCbor: request.txCbor,
-      candidate: request.candidate,
+      material: request.material,
       submitSource,
       seq: nextSeq,
       admittedAtMs: nowMs,
@@ -335,7 +335,7 @@ export const makePendingPool = (
       if (slot === undefined || slot !== tx || slot.state !== "validating")
         continue;
       byId.delete(slot.txIdHex);
-      bytes -= slot.txCbor.length + slot.candidate.length;
+      bytes -= slot.txCbor.length + slot.material.length;
       validating -= 1;
       claims.release(slot.txIdHex);
       removed.push(slot);
@@ -441,7 +441,7 @@ export const makePendingPool = (
 
 export const pendingPoolBytesGauge = Metric.gauge("pending_pool_bytes", {
   description:
-    "Bytes of the txs in the pending pool and of their Phase A candidates",
+    "Bytes of the txs in the pending pool and of their commit material",
   bigint: true,
 });
 

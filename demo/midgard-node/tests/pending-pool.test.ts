@@ -25,8 +25,8 @@ const request = (
   label: string,
   options: {
     readonly bytes?: number;
-    /** The length of its encoded Phase A candidate. */
-    readonly candidateBytes?: number;
+    /** The length of its encoded commit material. */
+    readonly materialBytes?: number;
     readonly witnesses?: string;
     readonly spends?: readonly string[];
     readonly produces?: readonly string[];
@@ -40,7 +40,7 @@ const request = (
     txFullHash: sha(`full:${label}:${options.witnesses ?? ""}`),
     spentOutRefs: options.spends ?? [],
     producedOutRefs: options.produces ?? [],
-    candidate: Buffer.alloc(options.candidateBytes ?? 0, 2),
+    material: Buffer.alloc(options.materialBytes ?? 0, 2),
   };
 };
 
@@ -114,10 +114,10 @@ describe("the pending pool", () => {
       { left: { backlog: 5, maxBacklog: 5, unit: "rows" } },
     ]);
 
-    // A tx's bytes and its candidate's count together.
+    // A tx's bytes and its material's count together.
     const bytes = poolOf(100, 1_000);
     const big = (label: string) =>
-      request(label, { bytes: 200, candidateBytes: 100 });
+      request(label, { bytes: 200, materialBytes: 100 });
     expect(admit(bytes, [big("a"), big("b"), big("c")])).toMatchObject([
       { right: { kind: "new" } },
       { right: { kind: "new" } },
@@ -184,7 +184,7 @@ describe("the pending pool", () => {
   it("frees a judged or forgotten tx's inputs, bytes and row", () => {
     const pool = poolOf(10);
     const spender = (label: string) =>
-      request(label, { spends: ["in"], candidateBytes: 50 });
+      request(label, { spends: ["in"], materialBytes: 50 });
     admit(pool, [spender("a")]);
     expect(admit(pool, [spender("b")]).map(outcome)).toEqual([
       "AdmissionInputSpentError",

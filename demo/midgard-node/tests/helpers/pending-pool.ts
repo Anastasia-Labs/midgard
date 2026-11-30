@@ -2,12 +2,16 @@
  * Test access to the pending pool, and to the verdicts the tx-queue
  * processor stores for the txs it took from it.
  */
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import { encodeCheckedCandidate } from "../../src/commands/http/checked-candidate.js";
 import { admitCheckedTransactions } from "../../src/commands/http/checked-transaction-admission.js";
+import {
+  deriveCommitMaterial,
+  encodeCommitMaterial,
+} from "../../src/mpf/commit-material.js";
 import { NodeConfig } from "../../src/services/config.js";
 import {
   PendingPool,
@@ -15,8 +19,8 @@ import {
 } from "../../src/services/pending-pool.js";
 
 /**
- * Admits signed txs into the pending pool, in order, with the Phase A
- * candidate `/submit`'s checks would carry, under the node's network and fee
+ * Admits signed txs into the pending pool, in order, with the commit
+ * material `/submit`'s checks would carry, under the node's network and fee
  * rules; fails with the first refusal. A tx Phase A rejects is a defect: the
  * node refuses it at ingress. The txs take no input claims.
  */
@@ -48,7 +52,9 @@ export const admitToPool = (
             txCanonicalCbor: txCbor,
             spentOutRefs: [],
             producedOutRefs: [],
-            candidate: encodeCheckedCandidate(verdict),
+            material: encodeCommitMaterial(
+              deriveCommitMaterial(verdict, MIDGARD_CONSENSUS_PROFILE),
+            ),
           });
     });
     const results = yield* admitCheckedTransactions({

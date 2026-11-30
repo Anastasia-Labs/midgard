@@ -6,7 +6,7 @@ export const DEFAULT_PENDING_POOL_MAX_TXS = 300_000;
 
 /**
  * Default `PENDING_POOL_MAX_BYTES`: the default tx bound at 4 KiB per tx.
- * A pending tx counts its bytes plus its encoded Phase A candidate, so txs
+ * A pending tx counts its bytes plus its commit material, so txs
  * averaging up to 4 KiB of both reach the tx bound first. Provisional with
  * the tx bound.
  */

@@ -134,6 +134,7 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
     };
     const processed = await runNativeFrameDatabase(
       processMpfs([], {
+        txDeltas: { deltas: new Map(), material: new Map() },
         currentBlockStartTime: new Date(h.time - 1_000),
         fixedBlockEndTime: new Date(clock),
         fixedBlockTime: new Date(clock),

@@ -29,7 +29,7 @@ export type SubmitCheckBatch = {
 /**
  * An accepted result's `bytes`, in order: the tx id (bytes 0–31), the tx's
  * full hash (bytes 32–63), its canonical bytes (`byteLength` of them), then
- * its encoded Phase A candidate (`encodeCheckedCandidate`) to the end.
+ * its commit material (`encodeCommitMaterial`) to the end.
  */
 export const SUBMIT_CHECK_TX_ID_BYTES = 32;
 /** Where the full hash ends and the canonical tx bytes begin. */
@@ -40,7 +40,7 @@ export type SubmitCheckWireResult =
   | {
       readonly ok: true;
       /**
-       * Tx id, full hash, canonical tx bytes, then the encoded candidate;
+       * Tx id, full hash, canonical tx bytes, then the commit material;
        * transferred.
        */
       readonly bytes: ArrayBuffer;

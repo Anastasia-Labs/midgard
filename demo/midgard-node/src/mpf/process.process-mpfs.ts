@@ -18,7 +18,6 @@ import * as DepositsDB from "../database/deposits.js";
 import * as ForcedTransactionsDB from "../database/forcedTransactions.js";
 import * as MempoolDB from "../database/mempool.js";
 import * as MempoolLedgerDB from "../database/mempoolLedger.js";
-import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
 import * as TxRejectionsDB from "../database/txRejections.js";
 import { DatabaseError } from "../database/utils/common.js";
 import * as Ledger from "../database/utils/ledger.js";
@@ -30,11 +29,7 @@ import {
   type ClassifiedWithdrawal,
   classifyWithdrawalsInOrder,
 } from "../workers/utils/mpf/withdrawal-classification.js";
-import {
-  admittedPhaseACandidate,
-  type CommitMaterial,
-  decodeCommitMaterial,
-} from "./commit-material.js";
+import { decodeCheckedCandidate } from "./checked-candidate.js";
 import {
   attempt,
   causeError,
@@ -98,10 +93,7 @@ import {
   type TransitionTraceSourceEvent,
   withdrawalTraceEventKey,
 } from "./trace-events.js";
-import {
-  rememberTransactionRootValue,
-  transactionRootValue,
-} from "./transaction-root-value.js";
+import { transactionRootValue } from "./transaction-root-value.js";
 import {
   buildTransactionsSourceRoot,
   countedRootFromEncodedEntries,
@@ -168,14 +160,11 @@ export const processMpfs = (
     const decodedMempoolTxs: DecodedMempoolTxForCommit[] = [];
     let txDeltaCacheHitCount = 0;
     let txDeltaFallbackDecodedCount = 0;
-    // Commit material stored with a delta, by transaction id hex; a row
-    // whose material does not frame is derived as if it had none.
-    const materialByTxHash = new Map<string, CommitMaterial>();
+    const { deltas: txDeltasByTxHash, material: materialByTxHash } =
+      config.txDeltas;
+    let materialHitCount = 0;
     let sizeOfProcessedTxs = 0;
     const txDeltaResolutionStartedAtMs = Date.now();
-    const txDeltasByTxHash = yield* MempoolTxDeltasDB.retrieveByTxIds(
-      mempoolTxs.map((entry) => entry[Tx.Columns.TX_ID]),
-    );
     yield* Effect.logInfo("🔹 Going through mempool txs and finding roots...");
     yield* Effect.forEach(mempoolTxs, (entry: Tx.EntryWithTimeStamp) =>
       Effect.gen(function* () {
@@ -200,11 +189,7 @@ export const processMpfs = (
         } else {
           txDeltaCacheHitCount += 1;
         }
-        const material =
-          existingDelta?.material === undefined
-            ? undefined
-            : decodeCommitMaterial(existingDelta.material);
-        if (material !== undefined) materialByTxHash.set(txHashHex, material);
+        if (materialByTxHash.has(txHashHex)) materialHitCount += 1;
         const { spent, produced } = resolved;
         decodedMempoolTxs.push({
           entry,
@@ -232,8 +217,8 @@ export const processMpfs = (
         cache_hit_tx_count: txDeltaCacheHitCount,
         fallback_decoded_tx_count: txDeltaFallbackDecodedCount,
         rejected_tx_count: rejectedTxHashes.length,
-        material_hit_count: materialByTxHash.size,
-        material_miss_count: decodedMempoolTxs.length - materialByTxHash.size,
+        material_hit_count: materialHitCount,
+        material_miss_count: decodedMempoolTxs.length - materialHitCount,
       },
     );
 
@@ -626,14 +611,7 @@ export const processMpfs = (
         // transaction alone; one that cannot be derived leaves the block
         // here. Its validation descriptor commits to the transaction's
         // hashes only, so it fails only on a node fault, which holds the
-        // build where the block derives it. Stored material carries it.
-        const material = materialByTxHash.get(txHashHex);
-        if (material !== undefined)
-          rememberTransactionRootValue(
-            decoded.txCbor,
-            consensusProfile,
-            material.rootValue,
-          );
+        // build where the block derives it.
         const rootValue = () =>
           Effect.try(() =>
             transactionRootValue(decoded.txCbor, consensusProfile),
@@ -712,17 +690,17 @@ export const processMpfs = (
         rejected: { txId: Uint8Array; code: string; detail: string | null }[];
       } = { accepted: [], rejected: [] };
       for (const [index, entry] of phaseAInputs.entries()) {
-        // A transaction stored with material passed Phase A in this process.
-        const admitted = materialByTxHash.has(hexOf(entry[Tx.Columns.TX_ID]))
-          ? admittedPhaseACandidate({
+        // A transaction stored with material passed Phase A in this process,
+        // and the material holds the candidate that check made.
+        const material = materialByTxHash.get(hexOf(entry[Tx.Columns.TX_ID]));
+        if (material !== undefined) {
+          proofPhaseA.accepted.push(
+            decodeCheckedCandidate(material.candidate, {
               txCbor: entry[Tx.Columns.TX],
               arrivalSeq: BigInt(index),
               createdAt: entry[Tx.Columns.TIMESTAMPTZ],
-              expectedNetworkId: validation.expectedNetworkId,
-            })
-          : undefined;
-        if (admitted !== undefined) {
-          proofPhaseA.accepted.push(admitted);
+            }),
+          );
           continue;
         }
         const validate = () =>

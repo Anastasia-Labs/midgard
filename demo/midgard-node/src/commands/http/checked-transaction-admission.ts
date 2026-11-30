@@ -32,8 +32,8 @@ export type AdmissionCandidate = {
   /** The outref items (hex) the tx spends and produces: its input claims. */
   readonly spentOutRefs: readonly string[];
   readonly producedOutRefs: readonly string[];
-  /** The tx's encoded Phase A candidate (`encodeCheckedCandidate`). */
-  readonly candidate: Uint8Array;
+  /** The tx's commit material (`encodeCommitMaterial`). */
+  readonly material: Buffer;
 };
 
 /** Admits checked transactions under one submit source, in order; see below. */
@@ -85,7 +85,7 @@ export const makeCheckedTransactionsAdmitter = <R>(
             ),
           spentOutRefs: candidate.spentOutRefs,
           producedOutRefs: candidate.producedOutRefs,
-          candidate: candidate.candidate,
+          material: candidate.material,
         })),
         submitSource,
         Option.isSome(cache)

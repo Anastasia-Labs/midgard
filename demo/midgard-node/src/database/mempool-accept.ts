@@ -25,6 +25,9 @@ export type AcceptedTx = {
   readonly tx: ProcessedTx;
   /** `peer` for a tx another operator forwarded. */
   readonly submitSource: "native" | "peer";
+  /** The tx's commit material (`mpf/commit-material.ts`), kept with its
+   * delta for the block commit. */
+  readonly material?: Buffer;
 };
 
 type AcceptCounts = {
@@ -167,7 +170,10 @@ export const acceptTxs = (
         }),
       ),
     );
-    yield* MempoolDB.enqueueAcceptedWriteBehind(processedTxs);
+    yield* MempoolDB.enqueueAcceptedWriteBehind(
+      processedTxs,
+      (index) => accepted[index]!.material,
+    );
     yield* mempoolAcceptDurationTimer(
       Effect.succeed(Duration.millis(Date.now() - startedAt)),
     );

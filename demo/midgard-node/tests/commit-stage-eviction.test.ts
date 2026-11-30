@@ -1,3 +1,4 @@
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { MidgardUplcCapabilityError } from "@al-ft/midgard-validation/plutus-script-evaluator.capability-error";
 import { SqlClient } from "@effect/sql";
@@ -22,6 +23,7 @@ import {
   COMMIT_REJECT_CODE_SPENDS_REJECTED_OUTPUT,
   COMMIT_REJECT_CODE_TRACE_UNAVAILABLE,
 } from "../src/mpf/commit-rejection.js";
+import { readCommitTxDeltas } from "../src/mpf/commit-tx-deltas.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
 import { forcedProjectionEntry } from "./helpers/commit-da-frame-forced-projection.js";
 import {
@@ -262,6 +264,7 @@ const attemptBuild = (count: number, overrides: object = {}) =>
     );
     return yield* processMpfs(page, {
       ...config(),
+      txDeltas: yield* readCommitTxDeltas(page, MIDGARD_CONSENSUS_PROFILE),
       baseLedger: yield* Effect.promise(() => BASE_LEDGER),
       ...overrides,
     } as never).pipe(Effect.flip);
@@ -611,6 +614,7 @@ describe("commit-stage eviction of normal transactions", () => {
         const page = (yield* mempoolPage).slice(0, SELECTION);
         const failure = yield* processMpfs(page, {
           ...config(),
+          txDeltas: yield* readCommitTxDeltas(page, MIDGARD_CONSENSUS_PROFILE),
           baseLedger: yield* Effect.promise(() => BASE_LEDGER),
         } as never).pipe(Effect.flip);
         return {

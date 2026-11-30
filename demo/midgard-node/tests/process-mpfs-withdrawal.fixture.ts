@@ -119,6 +119,7 @@ export const build = (
     yield* resetApplicationTables;
     yield* insertWithdrawals([...orders]);
     const produced = yield* processMpfs([], {
+      txDeltas: { deltas: new Map(), material: new Map() },
       currentBlockStartTime: at(0),
       fixedBlockEndTime: at(10),
       baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),

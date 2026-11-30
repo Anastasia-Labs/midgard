@@ -227,7 +227,7 @@ describe("checkSubmittedTransaction", () => {
         fee: valid.fee,
         byteLength: valid.txCbor.length,
         source: "native",
-        candidate: expect.any(Uint8Array),
+        material: expect.any(Uint8Array),
       },
     });
   });

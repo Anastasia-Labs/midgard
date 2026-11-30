@@ -8,6 +8,7 @@ import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-confi
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { encodeMidgardCekCardanoFlatProgram } from "@al-ft/midgard-validation/cek-program";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
+import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import {
   FUNDED_OUTPUT_LOVELACE,
   hashScriptWitness,
@@ -43,6 +44,7 @@ import {
   deriveCommitMaterial,
   encodeCommitMaterial,
 } from "../src/mpf/commit-material.js";
+import { readCommitTxDeltas } from "../src/mpf/commit-tx-deltas.js";
 import { ledgerOutputToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import { processMpfs } from "../src/mpf/process.process-mpfs.js";
 import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
@@ -64,8 +66,9 @@ import { at, order, run, U, V } from "./process-mpfs-withdrawal.fixture.js";
 import { resetApplicationTables } from "./utils.js";
 
 /**
- * A block built from transactions whose deltas carry commit material is the
- * block built from the same transactions without it, and a row whose material
+ * A block built from transactions whose deltas carry commit material, their
+ * Phase A candidates in it, is the block built from the same transactions
+ * without it, and a row whose material
  * is malformed or does not fit its outputs builds the same block too. Real
  * Phase A/B over Postgres and the production native MPF owner.
  */
@@ -224,6 +227,23 @@ const carried = (
   return carry === "malformed" ? bytes.subarray(0, bytes.length - 1) : bytes;
 };
 
+/** The Phase A candidate the submit check makes of `tx`. */
+const checked = (tx: Signed) => {
+  const verdict = validatePhaseASingle(
+    { ...tx, arrivalSeq: 0n, createdAt: at(5) },
+    {
+      expectedNetworkId: 0n,
+      minFeeA: 0n,
+      minFeeB: 0n,
+      concurrency: 1,
+      strictnessProfile: "phase1_midgard",
+    },
+  );
+  if ("code" in verdict)
+    throw new Error(`Phase A rejects ${hex(tx.txId)}: ${verdict.code}`);
+  return verdict;
+};
+
 /** The block `rows` build, every output in hex, with each row's delta
  * stored as `carry` says. */
 const block = (
@@ -248,12 +268,7 @@ const block = (
             ? {}
             : {
                 material: carried(
-                  deriveCommitMaterial({
-                    txId: tx.txId,
-                    txCbor: tx.txCbor,
-                    produced: delta.produced,
-                    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-                  }),
+                  deriveCommitMaterial(checked(tx), MIDGARD_CONSENSUS_PROFILE),
                   carry,
                 ),
               }),
@@ -261,41 +276,43 @@ const block = (
       );
       yield* MempoolTxDeltasDB.upsertMany(deltas);
       const handle = yield* Effect.promise(() => native.fork(baseRoot));
-      const processed = yield* processMpfs(
-        rows.map(({ tx }) => ({
-          [Tx.Columns.TX_ID]: tx.txId,
-          [Tx.Columns.TX]: tx.txCbor,
-          [Tx.Columns.TIMESTAMPTZ]: at(5),
-        })),
-        {
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-          currentBlockStartTime: at(0),
-          fixedBlockEndTime: at(10),
-          fixedBlockTime: at(10),
-          baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),
-          nativeMpf: {
-            client: {
-              applyEvents: native.applyEvents.bind(native),
-              fork: native.fork.bind(native),
-              discard: native.discard.bind(native),
-            },
-            handle,
-            ownerBinarySha256: nativeOwnerBinarySha256(),
-          } as never,
-          forcedValidation: {
-            expectedNetworkId: 0n,
-            minFeeA: 0n,
-            minFeeB: 0n,
-            bucketConcurrency: 1,
-            l1SlotConfig: slotConfig,
-            slotForUnixTime: (ms: number) =>
-              BigInt(
-                Math.floor((ms - slotConfig.zeroTime) / slotConfig.slotLength) +
-                  slotConfig.zeroSlot,
-              ),
+      const candidates = rows.map(({ tx }) => ({
+        [Tx.Columns.TX_ID]: tx.txId,
+        [Tx.Columns.TX]: tx.txCbor,
+        [Tx.Columns.TIMESTAMPTZ]: at(5),
+      }));
+      const processed = yield* processMpfs(candidates, {
+        txDeltas: yield* readCommitTxDeltas(
+          candidates,
+          MIDGARD_CONSENSUS_PROFILE,
+        ),
+        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
+        currentBlockStartTime: at(0),
+        fixedBlockEndTime: at(10),
+        fixedBlockTime: at(10),
+        baseLedger: yield* Effect.promise(() => ledgerOf(BASE)),
+        nativeMpf: {
+          client: {
+            applyEvents: native.applyEvents.bind(native),
+            fork: native.fork.bind(native),
+            discard: native.discard.bind(native),
           },
+          handle,
+          ownerBinarySha256: nativeOwnerBinarySha256(),
+        } as never,
+        forcedValidation: {
+          expectedNetworkId: 0n,
+          minFeeA: 0n,
+          minFeeB: 0n,
+          bucketConcurrency: 1,
+          l1SlotConfig: slotConfig,
+          slotForUnixTime: (ms: number) =>
+            BigInt(
+              Math.floor((ms - slotConfig.zeroTime) / slotConfig.slotLength) +
+                slotConfig.zeroSlot,
+            ),
         },
-      );
+      });
       yield* Effect.promise(() => native.discard(handle));
       return {
         utxoRoot: processed.utxoRoot,
@@ -422,6 +439,7 @@ describe("commit material bytes", () => {
   const material: CommitMaterial = {
     rootValue: Buffer.from("a1b2", "hex"),
     traceValue: Buffer.alloc(300, 7),
+    candidate: Buffer.alloc(40, 9),
     leaves: [Buffer.from("c3", "hex"), Buffer.alloc(0)],
   };
 
@@ -439,6 +457,8 @@ describe("commit material bytes", () => {
     const bytes = encodeCommitMaterial(material);
     for (const malformed of [
       Buffer.alloc(0),
+      // Two parts: a root value and a trace value, no candidate.
+      Buffer.from([1, 0, 0, 0, 0xa1, 1, 0, 0, 0, 0xb2]),
       encodeCommitMaterial({ ...material, leaves: [] }).subarray(0, 6),
       bytes.subarray(0, bytes.length - 1),
       Buffer.concat([bytes, Buffer.from([1, 0, 0])]),

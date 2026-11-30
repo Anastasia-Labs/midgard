@@ -93,7 +93,7 @@ const pooledBytes = (node: PeerNode, tx: { readonly txCbor: Uint8Array }) => {
   );
   if (!check.ok) throw new Error(JSON.stringify(check.body));
   return (
-    check.normalized.txCanonicalCbor.length + check.normalized.candidate.length
+    check.normalized.txCanonicalCbor.length + check.normalized.material.length
   );
 };
 

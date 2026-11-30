@@ -7,6 +7,7 @@ import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.js";
+import type { CommitTxDeltas } from "./commit-tx-deltas.js";
 import { type NativeMpfBuildContext } from "./transition-trace.js";
 
 export type ProcessMpfsConfig = {
@@ -51,6 +52,9 @@ export type ProcessMpfsConfig = {
     string,
     { readonly code: string; readonly detail: string }
   >;
+  /** What the mempool stored with the candidate transactions
+   * (`readCommitTxDeltas`). */
+  readonly txDeltas: CommitTxDeltas;
   /** The block's base ledger: the ledger at the native generation's base
    * root, which every phase reads by key. */
   readonly baseLedger: Ledger;

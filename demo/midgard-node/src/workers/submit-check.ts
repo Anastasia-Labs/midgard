@@ -3,7 +3,7 @@
  * `checkTransactionBytes` (a peer's bare transaction), from the module the
  * HTTP handlers import, on each body of a batch and answers the verdicts in
  * body order. An accepted tx comes back as one transferred buffer holding
- * its tx id, full hash, canonical bytes and encoded Phase A candidate, so
+ * its tx id, full hash, canonical bytes and commit material, so
  * the main thread neither decodes, hashes nor validates it.
  */
 import { parentPort, workerData } from "node:worker_threads";
@@ -48,14 +48,14 @@ const checkOne = (
         log: checked.log,
       };
     const tx = checked.normalized;
-    const candidateStart =
+    const materialStart =
       SUBMIT_CHECK_FULL_HASH_END + tx.txCanonicalCbor.length;
-    const bytes = new ArrayBuffer(candidateStart + tx.candidate.length);
+    const bytes = new ArrayBuffer(materialStart + tx.material.length);
     const view = new Uint8Array(bytes);
     view.set(tx.txId, 0);
     view.set(tx.txFullHash, SUBMIT_CHECK_TX_ID_BYTES);
     view.set(tx.txCanonicalCbor, SUBMIT_CHECK_FULL_HASH_END);
-    view.set(tx.candidate, candidateStart);
+    view.set(tx.material, materialStart);
     transfer.push(bytes);
     return {
       ok: true,

@@ -119,15 +119,25 @@ export const compactLedgerEffects = (
   };
 };
 
+/** Queues the deltas and address history of accepted txs; `materialOf`
+ * gives the commit material a tx's delta keeps, when the tx has any. */
 export const enqueueAcceptedWriteBehind = (
   processedTxs: readonly ProcessedTx[],
+  materialOf: (index: number) => Buffer | undefined = () => undefined,
 ): Effect.Effect<void, DatabaseError, WriteBehind> =>
   Effect.gen(function* () {
     if (processedTxs.length === 0) {
       return;
     }
     const writeBehind = yield* WriteBehind;
-    yield* writeBehind.enqueueTxDeltas(processedTxs.map(toTxDelta));
+    yield* writeBehind.enqueueTxDeltas(
+      processedTxs.map((tx, index) => {
+        const material = materialOf(index);
+        return material === undefined
+          ? toTxDelta(tx)
+          : { ...toTxDelta(tx), material };
+      }),
+    );
     yield* writeBehind.enqueueAddressHistory(
       toAddressHistoryEntries(processedTxs),
     );

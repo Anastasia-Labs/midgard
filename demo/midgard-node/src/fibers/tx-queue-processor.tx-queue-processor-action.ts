@@ -3,7 +3,6 @@ import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation
 import { SqlClient } from "@effect/sql/SqlClient";
 import { Duration, Effect, Exit, Metric, Ref, SubscriptionRef } from "effect";
 
-import { decodeCheckedCandidate } from "../commands/http/checked-candidate.js";
 import {
   MempoolAcceptDB,
   TxRejectionsDB,
@@ -12,6 +11,7 @@ import {
 import { DatabaseError } from "../database/utils/common.js";
 import { l1SlotNow } from "../l1-heads.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
+import { candidateOfEncodedMaterial } from "../mpf/commit-material.js";
 import { runAtFollowerView } from "../services/follower-write-gate.js";
 import { Globals } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
@@ -189,7 +189,13 @@ export const txQueueProcessorAction: Effect.Effect<
 
         // Phase A ran when each tx was checked; its candidate came with it.
         const phaseA = {
-          accepted: batch.map(decodeCheckedCandidate),
+          accepted: batch.map((tx) =>
+            candidateOfEncodedMaterial(tx.material, {
+              txCbor: tx.txCbor,
+              arrivalSeq: BigInt(tx.seq),
+              createdAt: new Date(tx.admittedAtMs),
+            }),
+          ),
           rejected: [],
         };
 
@@ -301,6 +307,7 @@ export const txQueueProcessorAction: Effect.Effect<
                 accepted.map(({ pending, tx }) => ({
                   tx,
                   submitSource: pending.submitSource,
+                  material: pending.material,
                 })),
               );
               pool.settle(

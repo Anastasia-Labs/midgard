@@ -9,8 +9,8 @@ import { makeOutRefCbor } from "./midgard-output-helpers.js";
 import { hex, run } from "./process-mpfs-withdrawal.fixture.js";
 import { resetApplicationTables } from "./utils.js";
 
-/** A transaction delta stores the commit material it is written with, and
- * node start drops all of it. */
+/** A transaction delta stores the commit material it is written with, the
+ * read that asks for it returns it, and node start drops all of it. */
 describe("tx-delta material", () => {
   const withMaterial = {
     txId: Buffer.alloc(32, 0xe1),
@@ -26,7 +26,7 @@ describe("tx-delta material", () => {
   const without = { ...withMaterial, txId: Buffer.alloc(32, 0xe3) };
   delete (without as { material?: Buffer }).material;
   const stored = () =>
-    MempoolTxDeltasDB.retrieveByTxIds([withMaterial.txId, without.txId]);
+    MempoolTxDeltasDB.retrieveWithMaterial([withMaterial.txId, without.txId]);
 
   it("stores a delta's material and returns it", async () => {
     const found = await run(
@@ -34,15 +34,23 @@ describe("tx-delta material", () => {
         yield* resetApplicationTables;
         yield* MempoolTxDeltasDB.upsertMany([withMaterial, without]);
         const first = yield* stored();
+        const plain = yield* MempoolTxDeltasDB.retrieveByTxIds([
+          withMaterial.txId,
+        ]);
         // A rewrite without material drops it.
         yield* MempoolTxDeltasDB.upsertMany([
           { ...without, txId: withMaterial.txId },
         ]);
-        return { first, second: yield* stored() };
+        return { first, plain, second: yield* stored() };
       }),
     );
     expect(found.first.get(hex(withMaterial.txId))).toEqual(withMaterial);
     expect(found.first.get(hex(without.txId))).toEqual(without);
+    // The plain read leaves the material in the database.
+    expect(found.plain.get(hex(withMaterial.txId))).toEqual({
+      ...without,
+      txId: withMaterial.txId,
+    });
     expect(found.second.get(hex(withMaterial.txId))).toEqual({
       ...without,
       txId: withMaterial.txId,

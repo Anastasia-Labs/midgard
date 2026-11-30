@@ -13,6 +13,7 @@ import {
   type EntryWithTimeStamp,
 } from "../database/utils/tx.js";
 import { unixTimeToSlotForConfig } from "../lucid-time.js";
+import { readCommitTxDeltas } from "../mpf/commit-tx-deltas.js";
 import { configureCommitMpfRuntime, processMpfs } from "../mpf/index.js";
 import type { NativeMpfBuildContext } from "../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { NodeConfig } from "../services/config.make-config.js";
@@ -474,6 +475,12 @@ export const buildOnVerifiedCommitBaseProgram = (
       limits: commitBatchBudgetLimits,
     });
     yield* DaPrefix.logDaPrefixPreselection(daFramePlan);
+    // Read before planning: planning sizes every candidate by its transaction
+    // root value, which stored material carries.
+    const txDeltas = yield* readCommitTxDeltas(
+      daFramePlan.candidateSelection.candidateTxs,
+      deploymentIdentity.consensusProfile,
+    );
     const additivePlan = yield* planAdditiveCommitDa({
       window: eventPlan.window,
       candidates: daFramePlan.candidateSelection.candidateTxs,
@@ -545,6 +552,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       depositOnlyEndTime: canBuildOnConfirmedBlock
         ? effectiveUserEventOnlyEndTime
         : undefined,
+      txDeltas,
       baseLedger: commitBase.ledger,
       consensusProfile: deploymentIdentity.consensusProfile,
       forcedValidation: {
