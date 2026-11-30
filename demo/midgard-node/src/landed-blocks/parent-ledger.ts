@@ -39,7 +39,7 @@ type RetainedLedgers<R> = Readonly<{
 
 /** The retained ledger at `root`, or `undefined` when the store does not
  * retain it. */
-const retained = <R>(ports: RetainedLedgers<R>, root: string) =>
+export const retained = <R>(ports: RetainedLedgers<R>, root: string) =>
   ports.retainedLedger(root).pipe(
     Effect.map((ledger): Ledger | undefined => ledger),
     Effect.catchIf(

@@ -4,14 +4,14 @@
  * never replayed, exactly once across runs, unapplied, as a foreign block
  * is, and the rebase is asked to apply it (the rebase applies own and
  * foreign blocks alike; an abandoned journal's block is revived by that
- * rebase, with nothing held after it); a journal that does not describe the
- * landed block, or whose delta misses its header's root or does not apply
- * to the parent's ledger in the ledger store, holds the local fault by name
- * and records nothing; a merged own block folds into
- * `confirmed_ledger` once the rebase applied it, once, whether the
- * merge fiber folded it first or not, and waits for that rebase until then;
- * a foreign block after it replays on the journal's post-state, and one
- * that misses its header's root is never adopted.
+ * rebase, with nothing held after it), with the ledger the store holds at
+ * its header's root when it holds one, the parent's ledger unread; a journal
+ * that does not describe the landed block, or, where the store does not hold
+ * the block's post-state, whose delta misses its header's root or does not
+ * apply to the parent's ledger in the ledger store, holds the local fault by
+ * name and records nothing; a foreign block after it replays on the
+ * journal's post-state, and one that misses its header's root is never
+ * adopted. A merged own block is in `landed-blocks-own-merged.test.ts`.
  * The holds by retry class: the waits (DA peers, the follower's facts) and
  * a foreign import's local failures are retried on the driver's backoff,
  * the local failures with the `landed_block_local_fault` alarm; a verdict
@@ -21,7 +21,6 @@
  */
 
 import * as SDK from "@al-ft/midgard-sdk/core";
-import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -30,10 +29,6 @@ import {
   isRetriedHold,
   notRetried,
 } from "../src/l1-events/driver.js";
-import {
-  foldMerge,
-  retrieveMergeLinks,
-} from "../src/landed-blocks/confirmed-merges.js";
 import {
   combineHolds,
   LANDED_BLOCK_AWAITING_DA,
@@ -53,19 +48,14 @@ import { processedChain } from "../src/landed-blocks/ledger.js";
 import { processLandedQueue } from "../src/landed-blocks/process.js";
 import { blockedRebaseHold } from "../src/landed-blocks/rebase-target.js";
 import type { ReplayOutcome } from "../src/landed-blocks/replay.js";
-import {
-  Frontier,
-  markApplied,
-  retrieveRows,
-} from "../src/landed-blocks/store.js";
-import { withFollowerWrite } from "../src/services/follower-write-gate.js";
+import { markApplied, retrieveRows } from "../src/landed-blocks/store.js";
 import { simDigest } from "./helpers/landed-blocks-sim.universe.js";
 import {
   A1,
+  admitLedger,
   AFTER_A,
   AFTER_F,
   type Block,
-  confirmedAt,
   confirmedKeys,
   entry,
   fixture,
@@ -153,6 +143,43 @@ describe("own landed blocks", () => {
     );
   }, 120_000);
 
+  it("adopts an own block whose post-state the ledger store holds without its parent's ledger", async () => {
+    const { a, f, genesisState, journalA } = await fixture();
+    const state = harness();
+    state.journals.set(a.hash, journalA);
+    await inInstalledNode(state)(
+      Effect.gen(function* () {
+        // The node built A: its store holds A's ledger. The parent's is gone.
+        yield* Effect.promise(async () => {
+          const store = await state.ledgers;
+          await admitLedger(store, AFTER_A);
+          await store.retain(new Set([a.header.utxosRoot]));
+        });
+        expect(yield* opening(state, genesisState.utxoRoot)).toBe(
+          "LedgerNotRetained",
+        );
+        const held = yield* processLandedQueue(
+          ports(state),
+          queueOf(genesisState, [a, f]),
+        );
+        expect(held?.reason).toBe(LANDED_BLOCK_REBASE_PENDING);
+        const rows = yield* landedRows;
+        expect(
+          rows.map((row) => [row.headerHash, row.kind, row.utxosRoot]),
+        ).toEqual([
+          [a.hash, "own", a.header.utxosRoot],
+          [f.hash, "foreign", f.header.utxosRoot],
+        ]);
+        expect(rows[0]!.spent.map(hex)).toEqual([hex(G0.outref)]);
+        expect(sortedKeys(rows[0]!.produced)).toEqual(sortedKeys([A1]));
+        // F replayed on the held ledger.
+        expect(state.replays.map((input) => input.parent.root)).toEqual([
+          a.header.utxosRoot,
+        ]);
+      }),
+    );
+  }, 120_000);
+
   it("writes nothing when the follower left the run's view before its write", async () => {
     const { a, f, genesisState, journalA } = await fixture();
     const state = harness();
@@ -216,7 +243,7 @@ describe("own landed blocks", () => {
     );
   }, 120_000);
 
-  it("recomputes an own block's root from its journal delta: a delta that misses the header's root holds a local fault, never landed_block_invalid", async () => {
+  it("recomputes an own block's root from its journal delta when the store does not hold its post-state: a delta that misses the header's root holds a local fault, never landed_block_invalid", async () => {
     const { a, f, genesisState, journalA } = await fixture();
     const state = harness();
     // The journal names the right base and root, but its delta keeps G0.
@@ -418,71 +445,4 @@ describe("own landed blocks", () => {
     expect(isRetriedHold(combineHolds([verdict(), verdict()])!)).toBe(false);
     expect(isRetriedHold(combineHolds([verdict()])!)).toBe(false);
   });
-
-  it("folds a merged own block into confirmed_ledger once the rebase applied it, and not before", async () => {
-    const { a, genesisState, journalA } = await fixture();
-    const state = harness();
-    state.journals.set(a.hash, journalA);
-    const merged = queueOf(confirmedAt(a, ""), []);
-    await inInstalledNode(state)(
-      Effect.gen(function* () {
-        yield* processLandedQueue(ports(state), queueOf(genesisState, [a]));
-        // Merged, but not applied by the rebase yet: the fold waits for it.
-        const pending = yield* processLandedQueue(ports(state), merged);
-        expect(pending?.reason).toBe(LANDED_BLOCK_REBASE_PENDING);
-        expect((yield* Frontier.retrieve)?.headerHash).toBe(
-          SDK.GENESIS_HEADER_HASH,
-        );
-        expect(yield* confirmedKeys).toEqual(sortedKeys(GENESIS));
-        expect((yield* retrieveMergeLinks).size).toBe(0);
-
-        // What the rebase marks once it applied `a` (the fixture's never runs).
-        yield* markApplied([a.hash]);
-        expect(yield* processLandedQueue(ports(state), merged)).toBeUndefined();
-        expect(yield* Frontier.retrieve).toEqual({
-          headerHash: a.hash,
-          utxosRoot: a.header.utxosRoot,
-        });
-        expect(yield* confirmedKeys).toEqual(sortedKeys(AFTER_A));
-        expect(yield* retrieveRows).toHaveLength(0);
-        expect(state.replays).toHaveLength(0);
-        // The fold is retained, with the merge that made `a` the root.
-        expect((yield* retrieveMergeLinks).get(a.hash)?.merge).toEqual({
-          slot: 0,
-          outRef: merged.root!.outRef,
-        });
-      }),
-    );
-  }, 120_000);
-
-  it("passes a merged own block the merge fiber already folded without folding it again", async () => {
-    const { a, genesisState, journalA } = await fixture();
-    const state = harness();
-    state.journals.set(a.hash, journalA);
-    const merged = queueOf(confirmedAt(a, ""), []);
-    await inInstalledNode(state)(
-      Effect.gen(function* () {
-        yield* processLandedQueue(ports(state), queueOf(genesisState, [a]));
-        yield* markApplied([a.hash]);
-        // The merge fiber folded it first, through the same fold, with no
-        // merge point (it reads no queue history).
-        const [row] = yield* retrieveRows;
-        yield* withFollowerWrite(
-          Effect.gen(function* () {
-            const sql = yield* SqlClient.SqlClient;
-            yield* sql.withTransaction(foldMerge(row!, null));
-          }),
-        );
-        expect((yield* retrieveMergeLinks).get(a.hash)?.merge).toBeNull();
-        expect(yield* processLandedQueue(ports(state), merged)).toBeUndefined();
-        expect((yield* Frontier.retrieve)?.headerHash).toBe(a.hash);
-        expect(yield* confirmedKeys).toEqual(sortedKeys(AFTER_A));
-        // Landed processing fills in its merge point.
-        expect((yield* retrieveMergeLinks).get(a.hash)?.merge).toEqual({
-          slot: 0,
-          outRef: merged.root!.outRef,
-        });
-      }),
-    );
-  }, 120_000);
 });

@@ -1,12 +1,15 @@
 /**
  * The check an own landed block passes before processing adopts it from
- * this node's journal: the journal must describe the block (its base and
- * expected root), and its delta must reach the header's root on the
- * parent's ledger, which the node's ledger store holds by the parent's root
- * (`parent-ledger.ts`). The store's ledgers are this node's own, so a parent
- * ledger read from it is trusted and never checked again. A journal that
- * fails is a local fault on the view (`landed_block_own_journal_mismatch`),
- * never the block's.
+ * this node's journal. The journal must describe the block (its base and
+ * expected root). The node built the block, so its ledger store normally
+ * holds the block's post-state already, by the header's root: that ledger is
+ * the one after the block and is adopted as held, with nothing applied. A
+ * store that does not hold it (local state loss) gets it again from the
+ * journal's delta on the parent's ledger, which the store holds by the
+ * parent's root (`parent-ledger.ts`), and the delta must reach the header's
+ * root. The store's ledgers are this node's own, so one read from it is
+ * trusted and never checked again. A journal that fails is a local fault on
+ * the view (`landed_block_own_journal_mismatch`), never the block's.
  */
 import {
   type Ledger,
@@ -18,7 +21,7 @@ import { Effect } from "effect";
 import { type DriverHold, notRetried } from "../l1-events/driver.js";
 import type { LandedNode } from "./history.js";
 import { LANDED_BLOCK_OWN_JOURNAL_MISMATCH } from "./holds.js";
-import { parentLedger } from "./parent-ledger.js";
+import { parentLedger, retained } from "./parent-ledger.js";
 import type { LandedBlockPorts, OwnJournal } from "./ports.js";
 import type { LandedBlockRow } from "./store.js";
 
@@ -63,8 +66,9 @@ export type OwnBlock =
 
 /**
  * Own block `node` on `parent`, whose journal is `journal`: the hold that
- * stops processing at it, or the ledger after it on the parent's ledger
- * (`lineage`: the processed chain to `parent`, `parent-ledger.ts`).
+ * stops processing at it, or the ledger after it (`lineage`: the processed
+ * chain to `parent`, read only when the store does not hold the block's
+ * post-state, `parent-ledger.ts`).
  */
 export const ownBlock = <R>(
   ports: LandedBlockPorts<R>,
@@ -85,6 +89,9 @@ export const ownBlock = <R>(
           `own block ${node.headerHash}'s journal does not describe the landed block (base ${journal.baseTailHeaderHash}/${journal.baseUtxosRoot}, expected ${journal.expectedUtxosRoot})`,
         ),
       );
+    const postState = yield* retained(ports, node.header.utxosRoot);
+    if (postState !== undefined)
+      return { kind: "after", after: postState } satisfies OwnBlock;
     const base = yield* parentLedger(ports, node, parent, lineage);
     if (base.kind === "held") return base;
     const applied = yield* journalAfter(base.ledger, journal);
