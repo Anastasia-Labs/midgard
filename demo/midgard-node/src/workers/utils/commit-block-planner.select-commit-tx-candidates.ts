@@ -1,4 +1,3 @@
-export { commitDaFrameStepDownPassBound } from "./commit-block-planner.da-frame-decision.js";
 import { canonicalCborArgumentSize } from "@al-ft/midgard-core/da-payload-sizing";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
