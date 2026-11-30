@@ -8,6 +8,7 @@ import {
   FOLLOWER_VIEW_STALE,
   followerWriteHoldOf,
   runAtFollowerView,
+  withFollowerWrite,
 } from "../src/services/follower-write-gate.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../src/services/history-commit-window.js";
@@ -238,10 +239,10 @@ it("recreates production services after accepted response loss, preserves the in
     await expect(initial.synchronize()).rejects.toThrow(
       "runtime generation is closed",
     );
-    // The stopped generation's producers are refused: the next generation's
-    // driver took a new gate epoch.
+    // A write of the stopped generation's producer is refused: the next
+    // generation's driver took a new gate epoch.
     const oldProducer = await Effect.runPromise(
-      runAtFollowerView(Effect.succeed(true)).pipe(
+      runAtFollowerView(withFollowerWrite(Effect.succeed(true))).pipe(
         Effect.either,
         Effect.provideService(Globals, initial.globals),
         Effect.provide(Database.layer),
