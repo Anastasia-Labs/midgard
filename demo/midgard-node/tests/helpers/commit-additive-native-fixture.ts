@@ -9,6 +9,7 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { encodeMidgardCekCardanoFlatProgram } from "@al-ft/midgard-validation/cek-program";
@@ -37,7 +38,6 @@ import {
 } from "../../src/database/utils/tx.js";
 import { processMpfs } from "../../src/mpf/process.process-mpfs.js";
 import type { Lucid } from "../../src/services/index.js";
-import { encodeNativeMpfEventLog } from "../../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { assertExactCommitRescueDaFrame } from "../../src/workers/commit-block-header.assert-rescue-frame.js";
 import {
   buildNativeTx,

@@ -5,13 +5,12 @@
  * failure no restart repairs (the binary is not the pinned one) holds at
  * once.
  */
-import { describe, expect, it } from "vitest";
-
 import {
   NativeOwnerBinaryPinMismatchError,
   nativeOwnerFailureKey,
   NativeOwnerRestartPolicy,
-} from "../src/services/mpf-native-owner/service.restart-policy.js";
+} from "@al-ft/midgard-mpf-native";
+import { describe, expect, it } from "vitest";
 
 const WINDOW_MS = 60_000;
 const BASE_MS = 1_000;

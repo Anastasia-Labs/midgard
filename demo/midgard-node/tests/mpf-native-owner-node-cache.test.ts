@@ -9,11 +9,11 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import { Level } from "level";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { NativeMpfClosureIncomplete } from "../src/services/mpf-native-owner/protocol.js";
-import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import {

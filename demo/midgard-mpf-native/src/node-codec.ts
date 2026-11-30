@@ -110,38 +110,45 @@ const decodeNodeAfterKind = (
   throw new Error(`Unknown ${label} kind ${kind.toString()}`);
 };
 
+const writeHex = (
+  output: Buffer,
+  hex: string,
+  offset: number,
+  expectedBytes: number,
+  field: string,
+): number => {
+  if (
+    hex.length !== expectedBytes * 2 ||
+    output.write(hex, offset, expectedBytes, "hex") !== expectedBytes
+  ) {
+    throw new Error(`MPF node has invalid ${field} hex`);
+  }
+  return offset + expectedBytes;
+};
+
 const encodeNodeInto = (
   node: StoredNode,
-  hashBytes: Buffer | undefined,
+  hashHex: NodeHash | undefined,
 ): Buffer => {
-  const hashLen = hashBytes === undefined ? 0 : HASH_BYTES;
+  const hashLen = hashHex === undefined ? 0 : HASH_BYTES;
   if (node.__kind === "Leaf") {
-    const key = Buffer.from(node.key, "hex");
-    const leafValue = Buffer.from(node.value, "hex");
+    const keyBytes = node.key.length >>> 1;
+    const valueBytes = node.value.length >>> 1;
     const output = Buffer.allocUnsafe(
-      1 +
-        hashLen +
-        1 +
-        node.prefix.length +
-        2 +
-        4 +
-        key.length +
-        leafValue.length,
+      1 + hashLen + 1 + node.prefix.length + 2 + 4 + keyBytes + valueBytes,
     );
     let offset = 0;
     output[offset++] = KIND_LEAF;
-    if (hashBytes !== undefined) {
-      hashBytes.copy(output, offset);
-      offset += HASH_BYTES;
+    if (hashHex !== undefined) {
+      offset = writeHex(output, hashHex, offset, HASH_BYTES, "hash");
     }
     offset = encodePrefixNibbles(node.prefix, output, offset);
-    output.writeUInt16LE(key.length, offset);
+    output.writeUInt16LE(keyBytes, offset);
     offset += 2;
-    output.writeUInt32LE(leafValue.length, offset);
+    output.writeUInt32LE(valueBytes, offset);
     offset += 4;
-    key.copy(output, offset);
-    offset += key.length;
-    leafValue.copy(output, offset);
+    offset = writeHex(output, node.key, offset, keyBytes, "leaf key");
+    writeHex(output, node.value, offset, valueBytes, "leaf value");
     return output;
   }
 
@@ -158,9 +165,8 @@ const encodeNodeInto = (
   );
   let offset = 0;
   output[offset++] = KIND_BRANCH;
-  if (hashBytes !== undefined) {
-    hashBytes.copy(output, offset);
-    offset += HASH_BYTES;
+  if (hashHex !== undefined) {
+    offset = writeHex(output, hashHex, offset, HASH_BYTES, "hash");
   }
   offset = encodePrefixNibbles(node.prefix, output, offset);
   output.writeBigUInt64LE(BigInt(node.size), offset);
@@ -170,8 +176,7 @@ const encodeNodeInto = (
   for (let index = 0; index < 16; index += 1) {
     const child = node.children[index];
     if (child !== null && child !== undefined) {
-      Buffer.from(child, "hex").copy(output, offset);
-      offset += HASH_BYTES;
+      offset = writeHex(output, child, offset, HASH_BYTES, "child hash");
     }
   }
   return output;
@@ -252,38 +257,58 @@ const assertStoredNode = (value: unknown, hashHex: string): StoredNode => {
 export const encodeTrustedStoredNodeRecord = (
   hashHex: NodeHash,
   node: StoredNode,
-): Buffer => encodeNodeInto(node, Buffer.from(hashHex, "hex"));
+): Buffer => encodeNodeInto(node, hashHex);
 
 /** Validates an untrusted value and encodes it in the `architecture-g-owner` wire record format. */
 export const encodeStoredNodeRecord = (
   hashHex: NodeHash,
   value: unknown,
-): Buffer => {
-  const node = assertStoredNode(value, hashHex);
-  return encodeNodeInto(node, Buffer.from(hashHex, "hex"));
-};
+): Buffer => encodeNodeInto(assertStoredNode(value, hashHex), hashHex);
 
-/** Parses concatenated `architecture-g-owner` promotion/node records. */
-export const parsePromotionRecords = (
-  bytes: Buffer,
-): DecodedPromotionRecord[] => {
-  const records: DecodedPromotionRecord[] = [];
+const walkPromotionRecords = (
+  bytes: Uint8Array,
+  visit: (hashHex: NodeHash, stored: StoredNode) => void,
+): void => {
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 0;
-  while (offset < bytes.length) {
-    if (bytes.length - offset < 34) {
+  while (offset < buf.length) {
+    if (buf.length - offset < 34) {
       throw new Error("Native MPF promotion record is truncated");
     }
-    const kind = bytes.readUInt8(offset++);
-    const hashHex = bytes.subarray(offset, offset + HASH_BYTES).toString("hex");
+    const kind = buf.readUInt8(offset++);
+    const hashHex = buf.subarray(offset, offset + HASH_BYTES).toString("hex");
     offset += HASH_BYTES;
     const { stored, nextOffset } = decodeNodeAfterKind(
       kind,
-      bytes,
+      buf,
       offset,
       "Native MPF promotion",
     );
     offset = nextOffset;
-    records.push({ hashHex, stored });
+    visit(hashHex, stored);
   }
+};
+
+/** Parses concatenated `architecture-g-owner` promotion/node records. */
+export const parsePromotionRecords = (
+  bytes: Uint8Array,
+): DecodedPromotionRecord[] => {
+  const records: DecodedPromotionRecord[] = [];
+  walkPromotionRecords(bytes, (hashHex, stored) => {
+    records.push({ hashHex, stored });
+  });
   return records;
+};
+
+/** Parses concatenated `architecture-g-owner` promotion records directly into a hash map. */
+export const parsePromotionRecordsMap = (
+  bytes: Uint8Array,
+): Map<NodeHash, StoredNode> => {
+  const nodes = new Map<NodeHash, StoredNode>();
+  walkPromotionRecords(bytes, (hashHex, stored) => {
+    nodes.set(hashHex, stored);
+  });
+  return nodes;
 };

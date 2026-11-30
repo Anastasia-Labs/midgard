@@ -15,10 +15,10 @@ import {
   EMPTY_LEDGER_ROOT,
   type StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { NativeMpfWorkerPortClient } from "../src/services/mpf-native-owner/client.js";
-import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import type { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { workerLedger } from "../src/services/mpf-native-owner/worker-ledger.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";

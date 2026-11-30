@@ -13,11 +13,18 @@ const LENGTH_BYTES = 4;
 const HEADER_BYTES = 36;
 const DIGEST_BYTES = 32;
 const MIN_FRAME_BYTES = HEADER_BYTES + DIGEST_BYTES;
+const EMPTY_BUFFER = Buffer.alloc(0);
+const RPC_DIGEST_DOMAIN_BYTES = Buffer.from(NATIVE_MPF_RPC_DIGEST_DOMAIN);
 
 export type NativeMpfRpcDigest = (chunks: readonly Uint8Array[]) => Uint8Array;
 
+export const toBufferView = (value: Uint8Array): Buffer =>
+  Buffer.isBuffer(value)
+    ? value
+    : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+
 const assertDigest = (value: Uint8Array): Buffer => {
-  const digest = Buffer.from(value);
+  const digest = toBufferView(value);
   if (digest.byteLength !== DIGEST_BYTES) {
     throw new Error("Native MPF RPC digest must contain exactly 32 bytes");
   }
@@ -41,7 +48,7 @@ const assertKind: (value: number) => asserts value is NativeMpfRpcKind = (
 };
 
 const assertEpoch = (value: Uint8Array): Buffer => {
-  const epoch = Buffer.from(value);
+  const epoch = toBufferView(value);
   if (epoch.byteLength !== 16) {
     throw new Error("Native MPF RPC owner epoch must contain exactly 16 bytes");
   }
@@ -55,7 +62,7 @@ export const encodeNativeMpfRpcFrame = (
 ): Buffer => {
   assertKind(frame.kind);
   const epoch = assertEpoch(frame.ownerEpoch);
-  const payload = Buffer.from(frame.payload);
+  const payload = toBufferView(frame.payload);
   const frameBytes = HEADER_BYTES + payload.byteLength + DIGEST_BYTES;
   if (frameBytes > maxFrameBytes) {
     throw new Error(
@@ -73,16 +80,13 @@ export const encodeNativeMpfRpcFrame = (
   payload.copy(output, 40);
   const bodyEnd = LENGTH_BYTES + HEADER_BYTES + payload.byteLength;
   assertDigest(
-    digest([
-      Buffer.from(NATIVE_MPF_RPC_DIGEST_DOMAIN),
-      output.subarray(LENGTH_BYTES, bodyEnd),
-    ]),
+    digest([RPC_DIGEST_DOMAIN_BYTES, output.subarray(LENGTH_BYTES, bodyEnd)]),
   ).copy(output, bodyEnd);
   return output;
 };
 
 export class NativeMpfRpcFrameDecoder {
-  private buffered = Buffer.alloc(0);
+  private buffered: Buffer = EMPTY_BUFFER;
 
   public constructor(
     private readonly digest: NativeMpfRpcDigest,
@@ -91,19 +95,23 @@ export class NativeMpfRpcFrameDecoder {
 
   public push(chunk: Uint8Array): readonly NativeMpfRpcFrame[] {
     if (chunk.byteLength === 0) return [];
-    this.buffered = Buffer.concat([this.buffered, Buffer.from(chunk)]);
+    const chunkView = toBufferView(chunk);
+    const viewOnly = this.buffered.byteLength === 0;
+    const active = viewOnly
+      ? chunkView
+      : Buffer.concat([this.buffered, chunkView]);
     const frames: NativeMpfRpcFrame[] = [];
     let offset = 0;
-    while (this.buffered.byteLength - offset >= LENGTH_BYTES) {
-      const frameBytes = this.buffered.readUInt32LE(offset);
+    while (active.byteLength - offset >= LENGTH_BYTES) {
+      const frameBytes = active.readUInt32LE(offset);
       if (frameBytes < MIN_FRAME_BYTES || frameBytes > this.maxFrameBytes) {
         throw new Error(
           `Invalid native MPF RPC frame length ${frameBytes.toString()}`,
         );
       }
       const end = offset + LENGTH_BYTES + frameBytes;
-      if (end > this.buffered.byteLength) break;
-      const body = this.buffered.subarray(offset + LENGTH_BYTES, end);
+      if (end > active.byteLength) break;
+      const body = active.subarray(offset + LENGTH_BYTES, end);
       if (body.subarray(0, 4).toString("ascii") !== NATIVE_MPF_RPC_MAGIC) {
         throw new Error("Invalid native MPF RPC frame magic");
       }
@@ -118,10 +126,7 @@ export class NativeMpfRpcFrameDecoder {
       }
       const digestOffset = HEADER_BYTES + payloadBytes;
       const expected = assertDigest(
-        this.digest([
-          Buffer.from(NATIVE_MPF_RPC_DIGEST_DOMAIN),
-          body.subarray(0, digestOffset),
-        ]),
+        this.digest([RPC_DIGEST_DOMAIN_BYTES, body.subarray(0, digestOffset)]),
       );
       const actual = body.subarray(digestOffset);
       if (!timingSafeEqual(actual, expected)) {
@@ -136,7 +141,13 @@ export class NativeMpfRpcFrameDecoder {
       });
       offset = end;
     }
-    if (offset > 0) this.buffered = this.buffered.subarray(offset);
+    if (offset === active.byteLength) {
+      this.buffered = EMPTY_BUFFER;
+    } else if (viewOnly || offset > 0) {
+      this.buffered = Buffer.from(active.subarray(offset));
+    } else {
+      this.buffered = active;
+    }
     if (this.buffered.byteLength > this.maxFrameBytes + LENGTH_BYTES) {
       throw new Error("Native MPF RPC buffered partial frame exceeds cap");
     }

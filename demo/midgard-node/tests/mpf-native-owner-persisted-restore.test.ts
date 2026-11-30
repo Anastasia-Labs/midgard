@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Runtime } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -20,7 +21,6 @@ import { readLedgerOutputs } from "../src/landed-blocks/ledger-outputs.js";
 import { ledgerOutputToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import type { Database } from "../src/services/database.js";
 import { openNativeOwnerLedger } from "../src/services/mpf-native-owner/service.open-ledger.js";
-import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import { simDigest, simOutput } from "./helpers/landed-blocks-sim.universe.js";

@@ -2,10 +2,28 @@ import { timingSafeEqual } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
 import { MessageChannel, type MessagePort } from "node:worker_threads";
 
-import type {
-  Ledger,
-  LedgerStore,
+import {
+  type Ledger,
+  LedgerNotRetained,
+  type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
+import {
+  assertPinnedOwnerBinary,
+  decodeDiagnostics,
+  decodeNeedNodes,
+  decodeNodesProvided,
+  encodeProvideNodes,
+  encodeStoredNodeRecord,
+  NativeChildRpc,
+  NativeMpfRestoreReadFailed,
+  NativeMpfRootNotRetained,
+  type NativeOwnerRestartHealth,
+  NativeOwnerRestartPolicy,
+  parsePromotionRecords,
+  setChildRoot,
+  startNativeChild,
+  validateEventLog,
+} from "@al-ft/midgard-mpf-native";
 import type { Level } from "level";
 
 import {
@@ -27,15 +45,10 @@ import {
   NativeMpfRpcKind,
   type PersistedNativeMpfReplay,
 } from "./protocol.js";
-import { encodeStoredNode } from "./service.encode-stored-node.js";
 import {
   createOwnerLedgerLock,
   type LedgerRetention,
 } from "./service.ledger-lock.js";
-import {
-  assertPinnedOwnerBinary,
-  NativeChildRpc,
-} from "./service.native-child-rpc.js";
 import {
   assertNativeOwnerRuntimeMemoryBudget,
   assertStoredHash,
@@ -51,26 +64,7 @@ import {
   type WorkerGenerationLease,
 } from "./service.normalize-owner-options.js";
 import type { NativeOwnerLedger } from "./service.open-ledger.js";
-import {
-  parsePromotionRecords,
-  restoreRefusal,
-} from "./service.parse-promotion-records.js";
 import { readWorkerNodes } from "./service.read-worker-nodes.js";
-import {
-  type NativeOwnerRestartHealth,
-  NativeOwnerRestartPolicy,
-} from "./service.restart-policy.js";
-import {
-  decodeDiagnostics,
-  decodeNeedNodes,
-  decodeNodesProvided,
-  encodeProvideNodes,
-} from "./service.rpc-payloads.js";
-import {
-  setChildRoot,
-  startNativeChild,
-} from "./service.start-native-child.js";
-import { validateEventLog } from "./service.validate-event-log.js";
 
 export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private readonly workerPorts = new Set<MessagePort>();
@@ -266,7 +260,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
         throw new NativeMpfClosureIncomplete(handle.baseRoot, missing);
       }
       const records = hashes.map((hash, index) =>
-        encodeStoredNode(hash, nodes[index]),
+        encodeStoredNodeRecord(hash, nodes[index]),
       );
       for (const { payload, count } of encodeProvideNodes(
         records,
@@ -557,7 +551,9 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     // A root `retain` dropped is refused even while its nodes are still
     // queued for deletion: the marker never names a root the store may delete.
     await this.store.at(plan.targetRoot).catch((cause: unknown) => {
-      throw restoreRefusal(plan.targetRoot, cause);
+      throw cause instanceof LedgerNotRetained
+        ? new NativeMpfRootNotRetained(plan.targetRoot, { cause })
+        : new NativeMpfRestoreReadFailed(plan.targetRoot, { cause });
     });
     const diagnostics = await rpc.request(
       NativeMpfRpcKind.Diagnostics,

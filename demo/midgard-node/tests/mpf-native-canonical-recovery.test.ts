@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { LedgerNotRetained } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Level } from "level";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -13,7 +14,6 @@ import {
   NativeMpfRootNotRetained,
 } from "../src/services/mpf-native-owner/protocol.js";
 import type { NativeMpfOwnerServiceOptions } from "../src/services/mpf-native-owner/service.js";
-import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import { nativeOwnerBinaryPath } from "./helpers/native-owner-binary.js";

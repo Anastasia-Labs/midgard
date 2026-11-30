@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -22,7 +23,6 @@ import {
   parseNativeOwnerCgroupMemoryLimit,
 } from "../src/services/mpf-native-owner/service.normalize-owner-options.js";
 import { openNativeOwnerLedger } from "../src/services/mpf-native-owner/service.open-ledger.js";
-import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import {
   nativeOwnerBinaryPath,

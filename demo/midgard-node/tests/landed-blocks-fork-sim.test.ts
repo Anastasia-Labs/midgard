@@ -59,6 +59,7 @@ import {
   openSqlite,
   runForkScenario,
 } from "@al-ft/midgard-l1-follower/testing";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Metric, Runtime } from "effect";
 import fc from "fast-check";
@@ -72,7 +73,6 @@ import { readLedgerOutputs } from "../src/landed-blocks/ledger-outputs.js";
 import { ledgerOutputToInsertBatchOp } from "../src/mpf/ledger-delta.js";
 import type { NodeConfig } from "../src/services/config.js";
 import type { Database } from "../src/services/database.js";
-import { encodeNativeMpfEventLog } from "../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
 import { insertDeposits } from "./helpers/event-rows.js";
 import { testDatabases } from "./helpers/l1-events-store.js";

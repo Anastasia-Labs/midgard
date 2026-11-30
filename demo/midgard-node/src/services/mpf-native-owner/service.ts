@@ -9,5 +9,5 @@ export {
   type NativeOwnerLedger,
   openNativeOwnerLedger,
 } from "./service.open-ledger.js";
-export { encodeNativeMpfEventLog } from "./service.parse-promotion-records.js";
 export { ProductionNativeMpfOwnerService } from "./service.production-native-mpf-owner-service.js";
+export { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";

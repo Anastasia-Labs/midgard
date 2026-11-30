@@ -30,7 +30,9 @@ export {
   decodeStoredNodeBody,
   encodeStoredNodeBody,
   encodeStoredNodeRecord,
+  encodeTrustedStoredNodeRecord,
   parsePromotionRecords,
+  parsePromotionRecordsMap,
 } from "./node-codec.js";
 export {
   assertBufferLength,

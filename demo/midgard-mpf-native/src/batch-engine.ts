@@ -1,7 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
-
 import {
   computeBinarySha256,
   defaultNativeMpfOwnerBinaryPath,
@@ -9,17 +7,13 @@ import {
   setChildRoot,
   startNativeChild,
 } from "./child-rpc.js";
-import {
-  encodeNativeMpfEventLog,
-  EVENT_LOG_DIGEST_DOMAIN,
-  PROMOTION_DIGEST_DOMAIN,
-} from "./event-log.js";
+import { toBufferView } from "./codec.js";
+import { encodeNativeMpfEventLog } from "./event-log.js";
 import {
   encodeTrustedStoredNodeRecord,
-  parsePromotionRecords,
+  parsePromotionRecordsMap,
 } from "./node-codec.js";
 import {
-  assertNativeMpfHashHex,
   HASH_BYTES,
   NATIVE_MPF_APPLY_MAX_NODE_ROUNDS,
   NATIVE_MPF_EMPTY_ROOT,
@@ -38,6 +32,10 @@ import type { NativeMpfEventOp, NodeHash, StoredNode } from "./types.js";
 
 const KEY_EXISTS_PREFIX = "Architecture F key already exists: ";
 const KEY_ABSENT_PREFIX = "Architecture F key is absent: ";
+const EXPECTED_APPLIED_OR_NEED_NODES: ReadonlySet<NativeMpfRpcKind> = new Set([
+  NativeMpfRpcKind.Applied,
+  NativeMpfRpcKind.NeedNodes,
+]);
 
 export type NativeMpfBatchEngineOptions = {
   /** Path to `architecture-g-owner`; defaults to this package's release binary. */
@@ -91,31 +89,21 @@ const classifyApplyError = (error: unknown): unknown => {
   return error;
 };
 
-const verifyPromotionEnd = (
+const assertPromotionEndMetadata = (
   payload: Buffer,
   generationId: Uint8Array,
   baseRoot: string,
   candidateRoot: string,
-  recordBytes: Buffer,
   recordCount: number,
 ): void => {
   if (
     payload.byteLength !== 116 ||
-    !timingSafeEqual(payload.subarray(0, 16), Buffer.from(generationId)) ||
+    !timingSafeEqual(payload.subarray(0, 16), generationId) ||
     payload.subarray(16, 48).toString("hex") !== baseRoot ||
     payload.subarray(48, 80).toString("hex") !== candidateRoot ||
     payload.readUInt32LE(80) !== recordCount
   ) {
     throw new Error("Native MPF PromotionEnd metadata mismatch");
-  }
-  const expectedDigest = midgardBlake2b256([
-    PROMOTION_DIGEST_DOMAIN,
-    Buffer.from(baseRoot, "hex"),
-    Buffer.from(candidateRoot, "hex"),
-    recordBytes,
-  ]);
-  if (!timingSafeEqual(payload.subarray(84, 116), expectedDigest)) {
-    throw new Error("Native MPF PromotionEnd digest mismatch");
   }
 };
 
@@ -181,37 +169,39 @@ export const createNativeMpfBatchEngine = (
       hashes: readonly NodeHash[],
     ) => Promise<(StoredNode | undefined)[]>,
   ): Promise<NativeMpfBatchApplyResult> => {
-    assertNativeMpfHashHex(baseRoot, "baseRoot");
     if (ops.length === 0) return { root: baseRoot, nodes: new Map() };
     const child = await ensureChild(baseRoot);
     const forked = await child.request(
       NativeMpfRpcKind.Fork,
       Buffer.from(baseRoot, "hex"),
-      new Set([NativeMpfRpcKind.Forked]),
+      NativeMpfRpcKind.Forked,
     );
-    const forkPayload = Buffer.from(forked.payload);
+    const forkPayload = toBufferView(forked.payload);
     if (
       forkPayload.length !== 48 ||
       forkPayload.subarray(16).toString("hex") !== baseRoot
     ) {
       throw new Error("Native MPF Forked payload is invalid");
     }
-    const generationId = Buffer.from(forkPayload.subarray(0, 16));
+    const generationId = forkPayload.subarray(0, 16);
     let completed = false;
     try {
-      const log = encodeNativeMpfEventLog(baseRoot, [ops]);
-      const applyRequest = Buffer.concat([generationId, log]);
+      const applyRequest = encodeNativeMpfEventLog(
+        baseRoot,
+        [ops],
+        generationId,
+      );
       let appliedPayload: Buffer | undefined;
       for (let round = 0; ; round += 1) {
         const response = await child.request(
           NativeMpfRpcKind.ApplyEvents,
           applyRequest,
-          new Set([NativeMpfRpcKind.Applied, NativeMpfRpcKind.NeedNodes]),
+          EXPECTED_APPLIED_OR_NEED_NODES,
           false,
           NATIVE_MPF_OWNER_DEFAULT_CAPS.applyTimeoutMs,
         );
         if (response.kind === NativeMpfRpcKind.Applied) {
-          appliedPayload = Buffer.from(response.payload);
+          appliedPayload = toBufferView(response.payload);
           break;
         }
         if (round === NATIVE_MPF_APPLY_MAX_NODE_ROUNDS) {
@@ -232,7 +222,7 @@ export const createNativeMpfBatchEngine = (
           const ack = await child.request(
             NativeMpfRpcKind.ProvideNodes,
             frame.payload,
-            new Set([NativeMpfRpcKind.NodesProvided]),
+            NativeMpfRpcKind.NodesProvided,
           );
           if (decodeNodesProvided(ack.payload) !== frame.count) {
             throw new Error("Native MPF NodesProvided count mismatch");
@@ -248,41 +238,30 @@ export const createNativeMpfBatchEngine = (
         throw new Error("Native MPF Applied payload is invalid");
       }
       const candidateRoot = appliedPayload.subarray(16, 48).toString("hex");
-      assertNativeMpfHashHex(candidateRoot, "candidateRoot");
-      const expectedDigest = midgardBlake2b256([EVENT_LOG_DIGEST_DOMAIN, log]);
-      if (!timingSafeEqual(appliedPayload.subarray(48, 80), expectedDigest)) {
-        throw new Error("Native MPF Applied event-log digest mismatch");
-      }
 
       const { frame: endFrame, bytes: recordBytes } = await child.promotion(
         generationId,
         NATIVE_MPF_OWNER_DEFAULT_CAPS.promotionTimeoutMs,
       );
-      const records = parsePromotionRecords(recordBytes);
-      verifyPromotionEnd(
-        Buffer.from(endFrame.payload),
+      const nodes = parsePromotionRecordsMap(recordBytes);
+      assertPromotionEndMetadata(
+        toBufferView(endFrame.payload),
         generationId,
         baseRoot,
         candidateRoot,
-        recordBytes,
-        records.length,
+        nodes.size,
       );
 
       const committed = await child.request(
         NativeMpfRpcKind.PromotionCommitted,
         generationId,
-        new Set([NativeMpfRpcKind.PromotionCommitted]),
+        NativeMpfRpcKind.PromotionCommitted,
       );
-      if (Buffer.from(committed.payload).toString("hex") !== candidateRoot) {
+      if (toBufferView(committed.payload).toString("hex") !== candidateRoot) {
         throw new Error("Native MPF PromotionCommitted root mismatch");
       }
       currentRoot = candidateRoot;
       completed = true;
-
-      const nodes = new Map<NodeHash, StoredNode>();
-      for (const record of records) {
-        nodes.set(record.hashHex, record.stored);
-      }
       return { root: candidateRoot, nodes };
     } catch (error) {
       if (!completed && !child.isClosed) {
@@ -290,7 +269,7 @@ export const createNativeMpfBatchEngine = (
           .request(
             NativeMpfRpcKind.Discard,
             generationId,
-            new Set([NativeMpfRpcKind.Discarded]),
+            NativeMpfRpcKind.Discarded,
           )
           .catch(() => undefined);
       }

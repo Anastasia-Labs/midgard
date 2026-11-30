@@ -5,10 +5,9 @@ Status: Active
 Last reviewed: 2026-11-24 (owner node cache and RPC schema 2; one-shot WASM
 path removed).
 
-This Rust crate supplies the native `architecture-g-owner` binary used by the
-node's MPF service. Runtime integration lives in
-`../../src/services/mpf-native-owner/`; the commit path uses it through
-`../../src/mpf/transition-trace.ts`.
+This Rust crate supplies the native `architecture-g-owner` binary shared across
+`mg-sequencer` (`midgard-node`), `mg-node`, and `mg-challenger` via
+`@al-ft/midgard-mpf-native` (`../src/`).
 
 From this directory:
 
@@ -16,11 +15,10 @@ From this directory:
 make check
 ```
 
-The Makefile uses locked Cargo dependencies. From `demo/midgard-node`, build
-the runtime binary with `pnpm run native:mpf-owner:build`, and replay the
-adversarial corpus against it with `pnpm run test:mpf:differential`. The
-configured owner path is defined in `src/services/config.mpf.ts`;
-package/release verification must bind the binary and ABI to the deployed node.
+The Makefile uses locked Cargo dependencies. From `demo/midgard-mpf-native`, build
+the runtime binary with `pnpm run native:build` (or from `demo/midgard-node`
+with `pnpm run native:mpf-owner:build`), and replay the adversarial corpus against
+it with `pnpm --dir ../midgard-node run test:mpf:differential`.
 
 The binary runs only as the node's child, `architecture-g-owner --rpc`, and
 speaks the RPC below on stdin/stdout.

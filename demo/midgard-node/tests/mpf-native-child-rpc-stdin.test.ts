@@ -10,9 +10,8 @@ import { access, chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { NativeChildRpc } from "@al-ft/midgard-mpf-native";
 import { afterEach, describe, expect, it } from "vitest";
-
-import { NativeChildRpc } from "../src/services/mpf-native-owner/service.native-child-rpc.js";
 
 const dirs: string[] = [];
 const pids: number[] = [];

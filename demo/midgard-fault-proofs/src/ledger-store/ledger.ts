@@ -311,18 +311,13 @@ export class LedgerValue implements Ledger {
     const ops: NativeMpfEventOp[] = [];
     const outputs = new Map<OutRefHex, Buffer>();
     for (const mutation of mutations) {
-      const key = Buffer.from(mutation.outRef);
       if (mutation.type === "delete") {
-        ops.push({ type: "delete", key });
+        ops.push({ type: "delete", key: mutation.outRef });
         continue;
       }
-      const { entry, leaf } = storedEntryLeaf({
-        outRef: key,
-        output: mutation.output,
-        descriptor: mutation.descriptor,
-      });
-      ops.push({ type: "insert", key, value: leaf });
-      outputs.set(key.toString("hex"), Buffer.from(entry.output));
+      const { entry, leaf } = storedEntryLeaf(mutation);
+      ops.push({ type: "insert", key: mutation.outRef, value: leaf });
+      outputs.set(mutation.outRef.toString("hex"), Buffer.from(entry.output));
     }
     try {
       const result = await engine.apply(this.root, ops, this.readNodes);

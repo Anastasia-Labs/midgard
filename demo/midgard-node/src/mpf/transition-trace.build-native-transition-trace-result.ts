@@ -4,10 +4,10 @@ import {
   encodeTransitionIntegerCbor,
   encodeTransitionStepCbor,
 } from "@al-ft/midgard-fault-proofs/block-replay";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
-import { encodeNativeMpfEventLog } from "../services/mpf-native-owner/service.parse-promotion-records.js";
 import { MpfError } from "./errors.js";
 import {
   type RetainedEventToStepMember,

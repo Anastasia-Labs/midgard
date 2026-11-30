@@ -1,3 +1,4 @@
+import type { NativeOwnerRestartHealth } from "@al-ft/midgard-mpf-native";
 import { Effect, Exit, Metric, Ref, Schedule } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +11,6 @@ import {
 } from "../src/fibers/native-mpf-owner-supervisor.js";
 import { Globals } from "../src/services/globals.globals.js";
 import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/protocol.js";
-import type { NativeOwnerRestartHealth } from "../src/services/mpf-native-owner/service.restart-policy.js";
 
 const health = (
   overrides: Partial<NativeOwnerRestartHealth> = {},

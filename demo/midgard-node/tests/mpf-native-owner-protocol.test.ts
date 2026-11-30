@@ -1,26 +1,20 @@
-import { describe, expect, it } from "vitest";
-
-import {
-  encodeNativeMpfRpcFrame,
-  NativeMpfRpcFrameDecoder,
-} from "../src/services/mpf-native-owner/codec.js";
-import {
-  NATIVE_MPF_OWNER_DEFAULT_CAPS,
-  NATIVE_MPF_RPC_SCHEMA,
-  NativeMpfRpcKind,
-} from "../src/services/mpf-native-owner/protocol.js";
-import {
-  digest as ownerDigest,
-  SELF_TEST_DOMAIN,
-} from "../src/services/mpf-native-owner/service.normalize-owner-options.js";
 import {
   assertHelloAck,
   assertReady,
   decodeDiagnostics,
   decodeNeedNodes,
   decodeNodesProvided,
+  encodeNativeMpfRpcFrame,
   encodeProvideNodes,
-} from "../src/services/mpf-native-owner/service.rpc-payloads.js";
+  NATIVE_MPF_OWNER_DEFAULT_CAPS,
+  NATIVE_MPF_RPC_SCHEMA,
+  NativeMpfRpcFrameDecoder,
+  NativeMpfRpcKind,
+  SELF_TEST_DOMAIN,
+} from "@al-ft/midgard-mpf-native";
+import { describe, expect, it } from "vitest";
+
+import { digest as ownerDigest } from "../src/services/mpf-native-owner/service.normalize-owner-options.js";
 import {
   createEventFlatDigest,
   prepareEventFlatDigest,

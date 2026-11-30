@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
+import { toBufferView } from "./codec.js";
 import {
   HASH_BYTES,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
@@ -23,8 +24,8 @@ const readSafeU64 = (payload: Buffer, offset: number, field: string) => {
 };
 
 export const encodeHello = (binarySha256: string, cacheBytes: number) => {
-  const payload = Buffer.alloc(HASH_BYTES + 8);
-  Buffer.from(binarySha256, "hex").copy(payload, 0);
+  const payload = Buffer.allocUnsafe(HASH_BYTES + 8);
+  payload.write(binarySha256, 0, HASH_BYTES, "hex");
   payload.writeBigUInt64LE(BigInt(cacheBytes), HASH_BYTES);
   return payload;
 };
@@ -34,7 +35,7 @@ export const assertHelloAck = (
   binarySha256: string,
   cacheBytes: number,
 ): void => {
-  const payload = Buffer.from(response);
+  const payload = toBufferView(response);
   if (payload.byteLength !== 86) {
     throw new Error("Native MPF HelloAck payload length is invalid");
   }
@@ -58,7 +59,7 @@ export const assertHelloAck = (
 export const encodeSetRoot = (root: string) => Buffer.from(root, "hex");
 
 export const assertReady = (response: Uint8Array, root: string): void => {
-  if (Buffer.from(response).toString("hex") !== root) {
+  if (toBufferView(response).toString("hex") !== root) {
     throw new Error("Native MPF Ready root is invalid");
   }
 };
@@ -67,14 +68,12 @@ export const decodeNeedNodes = (
   response: Uint8Array,
   generationId: Uint8Array,
 ): string[] => {
-  const payload = Buffer.from(response);
+  const payload = toBufferView(response);
   const headerBytes = GENERATION_ID_BYTES + 4;
   if (
     payload.byteLength < headerBytes ||
-    !timingSafeEqual(
-      payload.subarray(0, GENERATION_ID_BYTES),
-      Buffer.from(generationId),
-    )
+    generationId.byteLength !== GENERATION_ID_BYTES ||
+    !timingSafeEqual(payload.subarray(0, GENERATION_ID_BYTES), generationId)
   ) {
     throw new Error("Native MPF NeedNodes handle is invalid");
   }
@@ -109,7 +108,10 @@ export const encodeProvideNodes = (
   const flush = () => {
     if (pending.length === 0) return;
     frames.push({
-      payload: Buffer.concat(pending, pendingBytes),
+      payload:
+        pending.length === 1
+          ? pending[0]!
+          : Buffer.concat(pending, pendingBytes),
       count: pending.length,
     });
     pending = [];
@@ -130,7 +132,7 @@ export const encodeProvideNodes = (
 };
 
 export const decodeNodesProvided = (response: Uint8Array): number => {
-  const payload = Buffer.from(response);
+  const payload = toBufferView(response);
   if (payload.byteLength !== 4) {
     throw new Error("Native MPF NodesProvided payload length is invalid");
   }
@@ -138,7 +140,7 @@ export const decodeNodesProvided = (response: Uint8Array): number => {
 };
 
 export const decodeDiagnostics = (response: Uint8Array) => {
-  const payload = Buffer.from(response);
+  const payload = toBufferView(response);
   if (payload.byteLength !== HASH_BYTES + 7 * 8) {
     throw new Error("Native MPF diagnostics payload length is invalid");
   }

@@ -38,6 +38,7 @@
  * landed, or whose journal is dead, is no longer awaiting confirmation.
  */
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import { Effect, Ref } from "effect";
 
 import * as ImportChecksDB from "../database/importChecks.js";
@@ -47,7 +48,6 @@ import {
   type NativeMpfOwnerService,
   NativeMpfRootNotRetained,
 } from "../services/mpf-native-owner/protocol.js";
-import { encodeNativeMpfEventLog } from "../services/mpf-native-owner/service.parse-promotion-records.js";
 import { admittedTxKeys } from "../services/working-ledger-recompute.pending-txs.js";
 import {
   rebuildWorkingLedger,

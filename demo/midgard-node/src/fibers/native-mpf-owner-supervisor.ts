@@ -1,3 +1,4 @@
+import type { NativeOwnerRestartHealth } from "@al-ft/midgard-mpf-native";
 import { Effect, Metric, Ref, Schedule } from "effect";
 
 import { Globals } from "../services/globals.globals.js";
@@ -6,7 +7,6 @@ import {
   raiseLivenessIncident,
 } from "../services/liveness-halt.js";
 import type { NativeMpfOwnerService } from "../services/mpf-native-owner/protocol.js";
-import type { NativeOwnerRestartHealth } from "../services/mpf-native-owner/service.restart-policy.js";
 
 export const NATIVE_MPF_OWNER_SUPERVISOR_SOURCE = "native_mpf_owner";
 

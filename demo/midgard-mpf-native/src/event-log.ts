@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
+import { toBufferView } from "./codec.js";
 import {
   assertNativeMpfHashHex,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
@@ -24,69 +25,80 @@ export const PROMOTION_DIGEST_DOMAIN = Buffer.from(
 export const encodeNativeMpfEventLog = (
   baseRoot: string,
   events: readonly (readonly NativeMpfEventOp[])[],
+  prefix?: Uint8Array,
 ): Buffer => {
   assertNativeMpfHashHex(baseRoot, "baseRoot");
-  const opCount = events.reduce((total, event) => total + event.length, 0);
   if (events.length > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents) {
     throw new Error("Native MPF event count exceeds cap");
+  }
+  let opCount = 0;
+  let bodyBytes = 0;
+  for (const event of events) {
+    opCount += event.length;
+    bodyBytes += 4;
+    for (const op of event) {
+      bodyBytes +=
+        7 +
+        op.key.byteLength +
+        (op.type === "insert" ? op.value.byteLength : 0);
+    }
   }
   if (opCount > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps) {
     throw new Error("Native MPF operation count exceeds cap");
   }
-  const bodyBytes = events.reduce(
-    (total, event) =>
-      total +
-      4 +
-      event.reduce(
-        (eventTotal, op) =>
-          eventTotal +
-          7 +
-          op.key.byteLength +
-          (op.type === "insert" ? op.value.byteLength : 0),
-        0,
-      ),
-    0,
+  const prefixBytes = prefix?.byteLength ?? 0;
+  const output = Buffer.allocUnsafe(
+    prefixBytes + EVENT_LOG_HEADER_BYTES + bodyBytes,
   );
-  const output = Buffer.allocUnsafe(EVENT_LOG_HEADER_BYTES + bodyBytes);
-  output.write("MEGO", 0, "ascii");
-  output.writeUInt16LE(1, 4);
-  output.writeUInt16LE(0, 6);
-  output.writeUInt32LE(events.length, 8);
-  output.writeUInt32LE(opCount, 12);
-  output.writeUInt32LE(NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents, 16);
-  output.writeUInt32LE(NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps, 20);
-  output.writeUInt32LE(EVENT_LOG_MAX_BYTES, 24);
-  Buffer.from(baseRoot, "hex").copy(output, 28);
-  output.fill(0, 60, EVENT_LOG_HEADER_BYTES);
-  let offset = EVENT_LOG_HEADER_BYTES;
+  if (prefix !== undefined && prefixBytes > 0) {
+    output.set(prefix, 0);
+  }
+  const headerStart = prefixBytes;
+  output.write("MEGO", headerStart, "ascii");
+  output.writeUInt16LE(1, headerStart + 4);
+  output.writeUInt16LE(0, headerStart + 6);
+  output.writeUInt32LE(events.length, headerStart + 8);
+  output.writeUInt32LE(opCount, headerStart + 12);
+  output.writeUInt32LE(
+    NATIVE_MPF_OWNER_DEFAULT_CAPS.maxEvents,
+    headerStart + 16,
+  );
+  output.writeUInt32LE(NATIVE_MPF_OWNER_DEFAULT_CAPS.maxOps, headerStart + 20);
+  output.writeUInt32LE(EVENT_LOG_MAX_BYTES, headerStart + 24);
+  output.write(baseRoot, headerStart + 28, 32, "hex");
+  let offset = headerStart + EVENT_LOG_HEADER_BYTES;
   for (const event of events) {
     output.writeUInt32LE(event.length, offset);
     offset += 4;
     for (const op of event) {
-      const key = Buffer.from(op.key);
-      const value =
-        op.type === "insert" ? Buffer.from(op.value) : Buffer.alloc(0);
-      output.writeUInt8(op.type === "insert" ? 1 : 2, offset++);
-      output.writeUInt16LE(key.length, offset);
+      const valueBytes = op.type === "insert" ? op.value.byteLength : 0;
+      output[offset++] = op.type === "insert" ? 1 : 2;
+      output.writeUInt16LE(op.key.byteLength, offset);
       offset += 2;
-      output.writeUInt32LE(value.length, offset);
+      output.writeUInt32LE(valueBytes, offset);
       offset += 4;
-      key.copy(output, offset);
-      offset += key.length;
-      value.copy(output, offset);
-      offset += value.length;
+      output.set(op.key, offset);
+      offset += op.key.byteLength;
+      if (op.type === "insert" && valueBytes > 0) {
+        output.set(op.value, offset);
+        offset += valueBytes;
+      }
     }
   }
   midgardBlake2b256([
     EVENT_STREAM_DIGEST_DOMAIN,
-    output.subarray(8, 28),
-    output.subarray(28, 60),
-    output.subarray(EVENT_LOG_HEADER_BYTES),
-  ]).copy(output, 60);
+    output.subarray(headerStart + 8, headerStart + 28),
+    output.subarray(headerStart + 28, headerStart + 60),
+    output.subarray(headerStart + EVENT_LOG_HEADER_BYTES),
+  ]).copy(output, headerStart + 60);
   return output;
 };
 
-export const validateEventLog = (baseRoot: string, log: Buffer): number => {
+export const validateEventLog = (
+  baseRoot: string,
+  rawLog: Uint8Array,
+): number => {
+  const log = toBufferView(rawLog);
   if (
     log.length < EVENT_LOG_HEADER_BYTES ||
     log.subarray(0, 4).toString("ascii") !== "MEGO" ||

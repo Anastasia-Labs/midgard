@@ -15,12 +15,12 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import type { NativeMpfEventOp } from "../../src/services/mpf-native-owner/service.normalize-owner-options.js";
 import { openNativeOwnerLedger } from "../../src/services/mpf-native-owner/service.open-ledger.js";
-import { encodeNativeMpfEventLog } from "../../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import { ProductionNativeMpfOwnerService } from "../../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../../src/workers/utils/mpf-event-flat-digest.js";
 import {

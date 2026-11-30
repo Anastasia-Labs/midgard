@@ -65,7 +65,11 @@ const SCHEMA = `
 `;
 
 const bytes = (hex: string): Buffer => Buffer.from(hex, "hex");
-const hex = (value: Uint8Array): string => Buffer.from(value).toString("hex");
+const bufferView = (value: Uint8Array): Buffer =>
+  Buffer.isBuffer(value)
+    ? value
+    : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+const hex = (value: Uint8Array): string => bufferView(value).toString("hex");
 
 /**
  * Opens (creating when absent) the ledger database at `path`. The process
@@ -199,7 +203,7 @@ export const openSqliteLedgerStorage = (path: string): SqliteLedgerStorage => {
         const row = statement.output.get(bytes(outRef)) as
           | { output: Uint8Array }
           | undefined;
-        return row === undefined ? undefined : Buffer.from(row.output);
+        return row === undefined ? undefined : bufferView(row.output);
       }),
     nodeRefs: async (hashes) => refsOf(statement.nodeRefs, hashes),
     outputRefs: async (outRefs) => refsOf(statement.outputRefs, outRefs),

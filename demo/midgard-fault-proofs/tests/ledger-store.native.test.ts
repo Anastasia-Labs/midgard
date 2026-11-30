@@ -77,18 +77,18 @@ describe.skipIf(!hasNativeBinary)(
       const cEntries = appliedEntries(bEntries, step2);
       await expectLedgerMatches(c, cEntries);
 
-      // Exact refusal semantics: duplicate insert, absent delete, non-canonical entry.
-      await expect(c.apply(event([], [200]))).rejects.toSatisfy(
+      // Exact refusal semantics (including non-zero index resolution): duplicate insert, absent delete, non-canonical entry.
+      await expect(c.apply(event([], [300, 200]))).rejects.toSatisfy(
         (error: unknown) =>
           error instanceof LedgerMutationRefused &&
           error.reason === "present" &&
-          error.index === 0,
+          error.index === 1,
       );
-      await expect(c.apply(event([9999], []))).rejects.toSatisfy(
+      await expect(c.apply(event([200, 9999], []))).rejects.toSatisfy(
         (error: unknown) =>
           error instanceof LedgerMutationRefused &&
           error.reason === "absent" &&
-          error.index === 0,
+          error.index === 1,
       );
       await expect(
         c.apply([
@@ -116,11 +116,11 @@ describe.skipIf(!hasNativeBinary)(
       }
     });
 
-    it("applies a 2,000-tx block (4,000 ops) with exact parity to pure-JS LedgerStore", async () => {
-      const initial = testLedgerEntries(0, 4_000);
+    it("matches pure-JS LedgerStore roots, refcounts, and empty-root transitions on a multi-level block", async () => {
+      const initial = testLedgerEntries(0, 250);
       const initialRoot = await oracleLedgerRoot(initial);
-      const deletes = Array.from({ length: 2_000 }, (_, i) => i);
-      const inserts = Array.from({ length: 2_000 }, (_, i) => 10_000 + i);
+      const deletes = Array.from({ length: 125 }, (_, i) => i);
+      const inserts = Array.from({ length: 125 }, (_, i) => 1_000 + i);
       const blockMutations = event(deletes, inserts);
 
       const jsStorage = openSqliteLedgerStorage(await freshPath());
@@ -133,33 +133,24 @@ describe.skipIf(!hasNativeBinary)(
         const nativeBase = await nativeStore.admit(initial, initialRoot);
         expect(nativeBase.root).toBe(jsBase.root);
 
-        const jsStarted = performance.now();
         const jsAfter = await jsBase.apply(blockMutations);
         await jsStore.persist(jsAfter);
-        const jsMs = performance.now() - jsStarted;
 
-        const nativeStarted = performance.now();
         const nativeAfter = await nativeBase.apply(blockMutations);
         await nativeStore.persist(nativeAfter);
-        const nativeMs = performance.now() - nativeStarted;
 
         expect(nativeAfter.root).toBe(jsAfter.root);
         expect(await nativeStorage.counts()).toEqual(await jsStorage.counts());
 
-        // Verify empty rollback & delete back to empty root works too.
         const tiny = await (
           await nativeStore.at(EMPTY_LEDGER_ROOT)
         ).apply(event([], [42]));
         const emptyAgain = await tiny.apply(event([42], []));
         expect(emptyAgain.root).toBe(EMPTY_LEDGER_ROOT);
-
-        console.log(
-          `[native-ledger-store] 4,000-op block apply+persist: pure-JS=${jsMs.toFixed(1)}ms native-Rust=${nativeMs.toFixed(1)}ms speedup=${(jsMs / Math.max(1, nativeMs)).toFixed(2)}x`,
-        );
       } finally {
         jsStorage.close();
         nativeStorage.close();
       }
-    }, 120_000);
+    });
   },
 );

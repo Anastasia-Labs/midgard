@@ -5,7 +5,11 @@ import { fileURLToPath } from "node:url";
 
 import { midgardBlake2b256 } from "@al-ft/midgard-core/codec/hash";
 
-import { encodeNativeMpfRpcFrame, NativeMpfRpcFrameDecoder } from "./codec.js";
+import {
+  encodeNativeMpfRpcFrame,
+  NativeMpfRpcFrameDecoder,
+  toBufferView,
+} from "./codec.js";
 import {
   assertBufferLength,
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
@@ -22,8 +26,18 @@ import {
   encodeSetRoot,
 } from "./rpc-payloads.js";
 
+const EMPTY_BUFFER = Buffer.alloc(0);
+
+type ExpectedRpcKinds = NativeMpfRpcKind | ReadonlySet<NativeMpfRpcKind>;
+
+const matchesExpected = (
+  expected: ExpectedRpcKinds,
+  kind: NativeMpfRpcKind,
+): boolean =>
+  typeof expected === "number" ? expected === kind : expected.has(kind);
+
 type PendingRequest = {
-  readonly expected: ReadonlySet<NativeMpfRpcKind>;
+  readonly expected: ExpectedRpcKinds;
   readonly resolve: (frame: NativeMpfRpcFrame) => void;
   readonly reject: (error: Error) => void;
   readonly timer: NodeJS.Timeout;
@@ -31,6 +45,7 @@ type PendingRequest = {
 
 type PendingPromotion = {
   readonly chunks: Buffer[];
+  totalBytes: number;
   readonly resolve: (value: {
     frame: NativeMpfRpcFrame;
     bytes: Buffer;
@@ -83,7 +98,7 @@ export class NativeChildRpc {
     onChildSpawnForTests?: (pid: number) => void,
   ) {
     this.decoder = new NativeMpfRpcFrameDecoder(
-      (chunks) => midgardBlake2b256(chunks),
+      midgardBlake2b256,
       maxFrameBytes,
     );
     this.child = spawn(binaryPath, ["--rpc"], {
@@ -117,7 +132,7 @@ export class NativeChildRpc {
     const response = await this.request(
       NativeMpfRpcKind.Hello,
       encodeHello(this.binarySha256, cacheBytes),
-      new Set([NativeMpfRpcKind.HelloAck]),
+      NativeMpfRpcKind.HelloAck,
       true,
       NATIVE_MPF_OWNER_DEFAULT_CAPS.handshakeTimeoutMs,
     );
@@ -140,7 +155,7 @@ export class NativeChildRpc {
   public request(
     kind: NativeMpfRpcKind,
     payload: Uint8Array,
-    expected: ReadonlySet<NativeMpfRpcKind>,
+    expected: ExpectedRpcKinds,
     zeroEpoch = false,
     timeoutMs = this.timeoutMs,
   ): Promise<NativeMpfRpcFrame> {
@@ -166,7 +181,7 @@ export class NativeChildRpc {
               ownerEpoch: zeroEpoch ? ZERO_EPOCH : this.ownerEpoch,
               payload,
             },
-            (chunks) => midgardBlake2b256(chunks),
+            midgardBlake2b256,
             this.maxFrameBytes,
           ),
         );
@@ -191,7 +206,13 @@ export class NativeChildRpc {
         this.child.kill("SIGKILL");
         this.failAll(error);
       }, timeoutMs);
-      this.promotions.set(requestId, { chunks: [], resolve, reject, timer });
+      this.promotions.set(requestId, {
+        chunks: [],
+        totalBytes: 0,
+        resolve,
+        reject,
+        timer,
+      });
       try {
         this.child.stdin.write(
           encodeNativeMpfRpcFrame(
@@ -202,7 +223,7 @@ export class NativeChildRpc {
               ownerEpoch: this.ownerEpoch,
               payload: generationId,
             },
-            (chunks) => midgardBlake2b256(chunks),
+            midgardBlake2b256,
             this.maxFrameBytes,
           ),
         );
@@ -224,7 +245,7 @@ export class NativeChildRpc {
   }
 
   private dispatch(frame: NativeMpfRpcFrame): void {
-    if (!timingSafeEqual(Buffer.from(frame.ownerEpoch), this.ownerEpoch)) {
+    if (!timingSafeEqual(frame.ownerEpoch, this.ownerEpoch)) {
       if (
         !(
           this.ownerEpoch.equals(ZERO_EPOCH) &&
@@ -237,26 +258,21 @@ export class NativeChildRpc {
     const promotion = this.promotions.get(frame.requestId);
     if (promotion !== undefined) {
       if (frame.kind === NativeMpfRpcKind.PromotionChunk) {
-        const total = promotion.chunks.reduce(
-          (sum, value) => sum + value.length,
-          0,
-        );
-        if (
-          total + frame.payload.byteLength >
-          NATIVE_MPF_OWNER_DEFAULT_CAPS.maxGeneratedBytes
-        ) {
+        const nextTotal = promotion.totalBytes + frame.payload.byteLength;
+        if (nextTotal > NATIVE_MPF_OWNER_DEFAULT_CAPS.maxGeneratedBytes) {
           throw new Error(
             "Native MPF promotion stream exceeds generated-byte cap",
           );
         }
-        promotion.chunks.push(Buffer.from(frame.payload));
+        promotion.chunks.push(toBufferView(frame.payload));
+        promotion.totalBytes = nextTotal;
         return;
       }
       clearTimeout(promotion.timer);
       this.promotions.delete(frame.requestId);
       if (frame.kind === NativeMpfRpcKind.Error) {
         promotion.reject(
-          new Error(Buffer.from(frame.payload).toString("utf8")),
+          new Error(toBufferView(frame.payload).toString("utf8")),
         );
       } else if (frame.kind !== NativeMpfRpcKind.PromotionEnd) {
         promotion.reject(
@@ -265,7 +281,13 @@ export class NativeChildRpc {
           ),
         );
       } else {
-        promotion.resolve({ frame, bytes: Buffer.concat(promotion.chunks) });
+        const bytes =
+          promotion.chunks.length === 0
+            ? EMPTY_BUFFER
+            : promotion.chunks.length === 1
+              ? promotion.chunks[0]!
+              : Buffer.concat(promotion.chunks, promotion.totalBytes);
+        promotion.resolve({ frame, bytes });
       }
       return;
     }
@@ -278,8 +300,8 @@ export class NativeChildRpc {
     clearTimeout(pending.timer);
     this.pending.delete(frame.requestId);
     if (frame.kind === NativeMpfRpcKind.Error) {
-      pending.reject(new Error(Buffer.from(frame.payload).toString("utf8")));
-    } else if (!pending.expected.has(frame.kind)) {
+      pending.reject(new Error(toBufferView(frame.payload).toString("utf8")));
+    } else if (!matchesExpected(pending.expected, frame.kind)) {
       pending.reject(
         new Error(
           `Unexpected native MPF RPC response kind ${frame.kind.toString()}`,
@@ -310,8 +332,8 @@ export class NativeChildRpc {
     if (this.closed) return;
     await this.request(
       NativeMpfRpcKind.Shutdown,
-      Buffer.alloc(0),
-      new Set([NativeMpfRpcKind.ShutdownAck]),
+      EMPTY_BUFFER,
+      NativeMpfRpcKind.ShutdownAck,
       false,
       NATIVE_MPF_OWNER_DEFAULT_CAPS.shutdownTimeoutMs,
     );
@@ -327,7 +349,7 @@ export const setChildRoot = async (
   const ready = await rpc.request(
     NativeMpfRpcKind.SetRoot,
     encodeSetRoot(root),
-    new Set([NativeMpfRpcKind.Ready]),
+    NativeMpfRpcKind.Ready,
   );
   assertReady(ready.payload, root);
 };

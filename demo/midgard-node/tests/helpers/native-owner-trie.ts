@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 
+import { encodeNativeMpfEventLog } from "@al-ft/midgard-mpf-native";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
@@ -15,7 +16,6 @@ import type {
   NativeMpfOwnerServiceOptions,
 } from "../../src/services/mpf-native-owner/service.normalize-owner-options.js";
 import { openNativeOwnerLedger } from "../../src/services/mpf-native-owner/service.open-ledger.js";
-import { encodeNativeMpfEventLog } from "../../src/services/mpf-native-owner/service.parse-promotion-records.js";
 import type { ProductionNativeMpfOwnerService } from "../../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import {
   createOwnerService,

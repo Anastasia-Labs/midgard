@@ -8,8 +8,6 @@ import {
   NATIVE_MPF_OWNER_DEFAULT_CAPS,
   NATIVE_MPF_OWNER_NODE_CACHE_BYTES,
   type NativeMpfGenerationHandle,
-  type NativeMpfRpcFrame,
-  NativeMpfRpcKind,
   type StoredNode,
 } from "@al-ft/midgard-mpf-native";
 
@@ -35,23 +33,6 @@ export {
 const NATIVE_OWNER_MIN_RUNTIME_HEADROOM_BYTES = 1024 * 1024 * 1024;
 
 export type StoredValue = StoredNode | string;
-
-export type PendingRequest = {
-  readonly expected: ReadonlySet<NativeMpfRpcKind>;
-  readonly resolve: (frame: NativeMpfRpcFrame) => void;
-  readonly reject: (error: Error) => void;
-  readonly timer: NodeJS.Timeout;
-};
-
-export type PendingPromotion = {
-  readonly chunks: Buffer[];
-  readonly resolve: (value: {
-    frame: NativeMpfRpcFrame;
-    bytes: Buffer;
-  }) => void;
-  readonly reject: (error: Error) => void;
-  readonly timer: NodeJS.Timeout;
-};
 
 export type WorkerGenerationLease = {
   readonly port: MessagePort;
