@@ -127,6 +127,54 @@ export type ReplicaTrackedTip = Readonly<{
   headLevel: ReplicaHeadLevel;
 }>;
 
+export type EagerLandedTipHandlers = Readonly<{
+  onSnapshotBootstrapped?: (
+    event: ReplicaSnapshotBootstrapEvent,
+  ) => void | Promise<void>;
+  onBlockApplied?: (block: ReplicaAppliedBlock) => void | Promise<void>;
+  onRollback?: (event: ReplicaRollbackEvent) => void | Promise<void>;
+  onHeadLevelsChanged?: (
+    changes: readonly ReplicaHeadLevelChange[],
+  ) => void | Promise<void>;
+  onBlockRefused?: (refusal: ReplayedLedgerRefusal) => void | Promise<void>;
+}>;
+
+export type EagerLandedTipSyncResult =
+  | Readonly<{ status: "unready" }>
+  | Readonly<{ status: "rewound" }>
+  | Readonly<{
+      status: "pending";
+      waitingForHeaderHash: string;
+      tip?: ReplicaTrackedTip;
+    }>
+  | Readonly<{
+      status: "refused";
+      refusal: ReplayedLedgerRefusal;
+      tip?: ReplicaTrackedTip;
+    }>
+  | Readonly<{
+      status: "synced";
+      tip: ReplicaTrackedTip;
+      appliedCount: number;
+      rolledBackCount: number;
+    }>;
+
+export type EagerLandedTipDriver = Readonly<{
+  /** Reconciles against the latest canonical L1 state queue and eagerly replays all available blocks. */
+  sync(): Promise<EagerLandedTipSyncResult>;
+  /** Current tracked landed tip, or `undefined` before initial sync completes. */
+  tip(): ReplicaTrackedTip | undefined;
+  /** Tracked chain from latest final/anchor block through current tip (ordered oldest to newest). */
+  chain(): readonly ReplicaTrackedTip[];
+}>;
+
+export const HEAD_RANK: Readonly<Record<ReplicaHeadLevel, number>> = {
+  landed: 0,
+  safe: 1,
+  merged: 2,
+  final: 3,
+};
+
 export type ReplayOneBlockOutcome =
   | { readonly kind: "applied"; readonly applied: ReplicaAppliedBlock }
   | { readonly kind: "pending" }

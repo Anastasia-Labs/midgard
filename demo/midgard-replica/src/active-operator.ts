@@ -11,6 +11,8 @@ export type ActiveOperatorSchedule = Readonly<{
   slot: number;
 }>;
 
+const SCHEDULER_ASSET_NAME_BYTES = Buffer.from(SCHEDULER_ASSET_NAME, "hex");
+
 /**
  * Reads the currently scheduled active operator directly from the L1 follower's
  * live scheduler UTxO (`SchedulerDatum`). Used by `mg-node` for active-operator
@@ -26,7 +28,7 @@ export const readActiveOperatorSchedule = async (
     {
       by: "unit",
       policyId: Buffer.from(schedulerPolicyId, "hex"),
-      assetName: Buffer.from(SCHEDULER_ASSET_NAME, "hex"),
+      assetName: SCHEDULER_ASSET_NAME_BYTES,
     },
     cursor.point,
   );

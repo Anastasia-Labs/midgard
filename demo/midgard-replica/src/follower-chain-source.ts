@@ -22,10 +22,16 @@ import type {
   ReplicaCanonicalChainState,
   ReplicaChainSource,
   ReplicaQueuedBlock,
-} from "./landed-tip-driver.js";
+} from "./landed-tip-replay.js";
 
-const toHex = (value: unknown): string =>
-  Buffer.from(value as Uint8Array).toString("hex");
+const toHex = (value: unknown): string => {
+  const bytes = value as Uint8Array;
+  return (
+    Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  ).toString("hex");
+};
 
 /**
  * Concrete `ReplicaChainSource` backed by the shared keyless L1 follower
@@ -47,10 +53,12 @@ export const createFollowerReplicaChainSource = (
   }>,
 ): ReplicaChainSource => {
   const releases: RetainedPayloadReleases = new Map();
-  const bindings = new Map<
-    string,
-    ReturnType<typeof retainedPayloadReplaySource>["binding"]
-  >();
+  let activeBinding:
+    | Readonly<{
+        headerHash: string;
+        binding: ReturnType<typeof retainedPayloadReplaySource>["binding"];
+      }>
+    | undefined;
 
   const makeRetained = () =>
     retainedPayloadReplaySource({
@@ -138,17 +146,20 @@ export const createFollowerReplicaChainSource = (
     headerAt: input.replaySource.headerAt,
     payloadAt: (headerHash) => {
       const retained = makeRetained();
-      bindings.set(headerHash, retained.binding);
+      activeBinding = { headerHash, binding: retained.binding };
       return retained.payloadAt(headerHash);
     },
     materialFor: input.replaySource.materialFor,
     l1SlotConfig: input.l1SlotConfig,
     binding: {
       unbound: (headerHash) =>
-        bindings.get(headerHash)?.unbound(headerHash) === true,
+        activeBinding?.headerHash === headerHash &&
+        activeBinding.binding.unbound(headerHash),
       release: (headerHash) => {
-        bindings.get(headerHash)?.release(headerHash);
-        bindings.delete(headerHash);
+        if (activeBinding?.headerHash === headerHash) {
+          activeBinding.binding.release(headerHash);
+          activeBinding = undefined;
+        }
       },
     },
     ...(input.snapshotPeers === undefined

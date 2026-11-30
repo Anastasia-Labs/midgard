@@ -193,9 +193,21 @@ describe("createEagerLandedTipDriver + openReplicaLedgerStore", () => {
         ],
         [{ headerHash: b1.headerHash, headLevel: "final" }],
       ]);
+      // Once B1 reaches final, tracked history trims below B1 and LedgerStore
+      // retains only active roots (B1 + B2).
+      expect(fullDriver.chain().map((b) => b.headerHash)).toEqual([
+        b1.headerHash,
+        b2.headerHash,
+      ]);
+      expect((await fullStore.storage.counts()).roots).toBe(2);
 
+      // Optimistic mode syncing directly to the same final state matches byte-for-byte
+      // (including catch-up replay through merged B1 -> queued B2).
       const optRes = await optDriver.sync();
       expect(optRes.status).toBe("synced");
+      if (optRes.status === "synced") {
+        expect(optRes.rolledBackCount).toBe(0);
+      }
       expect(optDriver.tip()?.utxosRoot).toBe(fullDriver.tip()?.utxosRoot);
       expect(sortedHexMap(optProj.liveUtxos)).toEqual(
         sortedHexMap(fullProj.liveUtxos),

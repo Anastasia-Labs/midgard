@@ -33,23 +33,23 @@ export {
   retryWatcherL1Transient,
   WatcherL1UnavailableError,
 } from "./l1/index.js";
-export {
-  createEagerLandedTipDriver,
-  type EagerLandedTipDriver,
-  type EagerLandedTipHandlers,
-  type EagerLandedTipSyncResult,
-  type ReplicaAppliedBlock,
-  type ReplicaCanonicalChainState,
-  type ReplicaChainSource,
-  type ReplicaConfirmedAnchor,
-  type ReplicaHeadLevel,
-  type ReplicaHeadLevelChange,
-  type ReplicaQueuedBlock,
-  type ReplicaRollbackEvent,
-  type ReplicaScriptVerificationMode,
-  type ReplicaSnapshotBootstrapEvent,
-  type ReplicaTrackedTip,
-} from "./landed-tip-driver.js";
+export { createEagerLandedTipDriver } from "./landed-tip-driver.js";
+export type {
+  EagerLandedTipDriver,
+  EagerLandedTipHandlers,
+  EagerLandedTipSyncResult,
+  ReplicaAppliedBlock,
+  ReplicaCanonicalChainState,
+  ReplicaChainSource,
+  ReplicaConfirmedAnchor,
+  ReplicaHeadLevel,
+  ReplicaHeadLevelChange,
+  ReplicaQueuedBlock,
+  ReplicaRollbackEvent,
+  ReplicaScriptVerificationMode,
+  ReplicaSnapshotBootstrapEvent,
+  ReplicaTrackedTip,
+} from "./landed-tip-replay.js";
 export {
   openReplicaLedgerStore,
   type OpenReplicaLedgerStoreOptions,
