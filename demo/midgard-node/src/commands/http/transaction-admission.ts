@@ -7,10 +7,7 @@
  */
 import { LedgerSignatureVerifierUnavailableError } from "@al-ft/midgard-core";
 import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTx } from "@al-ft/midgard-core/consensus-validation";
 import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
 import { validatePhaseASingleDecoded } from "@al-ft/midgard-validation/phase-a";
@@ -253,7 +250,7 @@ export const checkSubmittedTransaction = (
       byteLength: validation.byteLength,
       source: "native",
       material: encodeCommitMaterial(
-        deriveCommitMaterial(candidate, MIDGARD_CONSENSUS_PROFILE),
+        deriveCommitMaterial(candidate, decoded.nativeTx),
       ),
     },
   };

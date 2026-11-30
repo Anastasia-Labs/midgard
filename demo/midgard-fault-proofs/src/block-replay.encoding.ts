@@ -12,6 +12,7 @@ import {
   encodeCborBytes,
   encodeCborInteger,
   encodeCborTagRaw,
+  type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
 import {
   isMidgardConsensusProfile,
@@ -155,20 +156,14 @@ export const transitionPhaseRank = (phase: SDK.TransitionPhase): number => {
   }
 };
 
-export const encodeTransactionRootValue = (
-  txCanonicalCbor: Buffer,
-  consensusProfile: MidgardConsensusProfile = MIDGARD_CONSENSUS_PROFILE,
+/**
+ * The transaction-root value of `tx`, which must be the canonical decode of
+ * transaction bytes that `validateMidgardConsensusTx` accepted under the V1
+ * profile; `encodeTransactionRootValue` is that path from the bytes.
+ */
+export const encodeValidatedTransactionRootValue = (
+  tx: MidgardNativeTxFull,
 ): Buffer => {
-  if (!isMidgardConsensusProfile(consensusProfile)) {
-    throw new Error("Refusing transaction under a non-V1 consensus profile");
-  }
-  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
-  const violation = validateMidgardConsensusTx(tx, txCanonicalCbor.length);
-  if (violation !== null) {
-    throw new Error(
-      `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
-    );
-  }
   const source = deriveMidgardNativeTxProofSource(tx);
   const transactionId = computeMidgardNativeTxId(tx);
   const value: SDK.L2TransactionSource = {
@@ -184,4 +179,21 @@ export const encodeTransactionRootValue = (
     aikenSerialisedPlutusDataCbor(LucidData.to(value, SDK.L2TransactionSource)),
     "hex",
   );
+};
+
+export const encodeTransactionRootValue = (
+  txCanonicalCbor: Buffer,
+  consensusProfile: MidgardConsensusProfile = MIDGARD_CONSENSUS_PROFILE,
+): Buffer => {
+  if (!isMidgardConsensusProfile(consensusProfile)) {
+    throw new Error("Refusing transaction under a non-V1 consensus profile");
+  }
+  const tx = decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor);
+  const violation = validateMidgardConsensusTx(tx, txCanonicalCbor.length);
+  if (violation !== null) {
+    throw new Error(
+      `Refusing transaction outside the exact canonical V1 consensus profile: ${violation.code} ${violation.featureId} ${violation.detail}`,
+    );
+  }
+  return encodeValidatedTransactionRootValue(tx);
 };

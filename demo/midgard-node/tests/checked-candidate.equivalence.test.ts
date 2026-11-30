@@ -33,7 +33,11 @@ import {
 import { buildLoadTxShape } from "../scripts/submit-ingress-load.tx.mjs";
 import type { SubmissionCheckConfig } from "../src/commands/http/submission-check.js";
 import { checkSubmittedTransaction } from "../src/commands/http/transaction-admission.js";
-import { candidateOfEncodedMaterial } from "../src/mpf/commit-material.js";
+import {
+  candidateOfEncodedMaterial,
+  decodeCommitMaterial,
+} from "../src/mpf/commit-material.js";
+import { encodeTransactionRootValue } from "../src/mpf/ledger-hydration.js";
 import { UNKNOWN_SPENDABLE_VIEW } from "../src/services/admission-input-claims.js";
 import {
   DEFAULT_PENDING_POOL_MAX_BYTES,
@@ -237,6 +241,10 @@ describe("a checked tx's Phase A candidate", () => {
     );
     taken.forEach((tx, index) => {
       expect(candidateOf(tx)).toStrictEqual(phaseAOf(tx, txs[index]!));
+      // The root value taken from the checked decode is the one its bytes give.
+      expect(decodeCommitMaterial(tx.material)?.rootValue).toEqual(
+        encodeTransactionRootValue(txs[index]!),
+      );
     });
   });
 

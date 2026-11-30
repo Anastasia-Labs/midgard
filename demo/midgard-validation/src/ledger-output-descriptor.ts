@@ -22,11 +22,14 @@ import {
   MidgardVersionedScriptTags,
 } from "@al-ft/midgard-core/codec";
 
-import { commitMidgardCekDataTree } from "./cek-data-tree.js";
+import {
+  type MidgardCekDataSummaryMemo,
+  summarizeMidgardCekDataTree,
+} from "./cek-data-tree.js";
 import { decodeMidgardOutRefBytes } from "./ledger-tx/codec.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
-import { commitMidgardScriptContextTxOut } from "./script-context-proof.js";
-import { DataConstr } from "./uplc-data.js";
+import { scriptContextTxOutDataByEncoding } from "./script-context.tx-out.js";
+import { type Data, DataConstr } from "./uplc-data.js";
 
 const MAX_LEDGER_OUTPUT_INDEX = 65_535n;
 
@@ -55,26 +58,39 @@ const exactSummary = ({
   memory,
 });
 
-const contextTxOutSummary = (
+/**
+ * The three Data summaries the descriptor carries. The two `TxOut` trees and
+ * the spend datum share their Data objects and one memo, so value, datum and
+ * reference-script option are committed once.
+ */
+const dataSummaries = (
   output: MidgardTxOutput,
-  encoding: "cardano" | "midgard",
   referenceScriptHash: string | undefined,
-): MidgardLedgerOutputDataSummary =>
-  exactSummary(
-    commitMidgardScriptContextTxOut(output, encoding, referenceScriptHash),
+): Pick<
+  MidgardLedgerOutputMaterial["descriptor"],
+  "cardanoTxOut" | "midgardTxOut" | "cardanoSpendDatum"
+> => {
+  const datum =
+    output.datum === undefined
+      ? undefined
+      : plutusDataFromCborIterative(output.datum.cbor);
+  const txOut = scriptContextTxOutDataByEncoding(
+    output,
+    referenceScriptHash,
+    datum,
   );
-
-const cardanoSpendDatumSummary = (
-  output: MidgardTxOutput,
-): MidgardLedgerOutputDataSummary => {
-  const datum = output.datum;
-  return exactSummary(
-    commitMidgardCekDataTree(
+  const memo: MidgardCekDataSummaryMemo = new Map();
+  const summary = (value: Data) =>
+    exactSummary(summarizeMidgardCekDataTree(value, memo));
+  return {
+    cardanoTxOut: summary(txOut.cardano),
+    midgardTxOut: summary(txOut.midgard),
+    cardanoSpendDatum: summary(
       datum === undefined
         ? new DataConstr(1n, [])
-        : new DataConstr(0n, [plutusDataFromCborIterative(datum.cbor)]),
+        : new DataConstr(0n, [datum]),
     ),
-  );
+  };
 };
 
 const flattenedAssets = (output: MidgardTxOutput) =>
@@ -127,17 +143,7 @@ const ledgerOutputMaterial = ({
       referenceScriptHash: Buffer.from(referenceScript?.hash ?? "", "hex"),
       referenceScriptTotalLength: scriptItem?.bytes.length ?? 0,
       referenceScriptItemCommitment: scriptItem?.commitment ?? Buffer.alloc(0),
-      cardanoTxOut: contextTxOutSummary(
-        output,
-        "cardano",
-        referenceScript?.hash,
-      ),
-      midgardTxOut: contextTxOutSummary(
-        output,
-        "midgard",
-        referenceScript?.hash,
-      ),
-      cardanoSpendDatum: cardanoSpendDatumSummary(output),
+      ...dataSummaries(output, referenceScript?.hash),
     },
   });
 };

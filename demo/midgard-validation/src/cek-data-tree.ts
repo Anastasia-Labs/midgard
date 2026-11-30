@@ -3,9 +3,11 @@ import {
   encodeMidgardCekDataListNode,
   encodeMidgardCekDataNode,
   encodeMidgardCekDataPairNode,
-  hashMidgardCekDataListNode,
-  hashMidgardCekDataNode,
-  hashMidgardCekDataPairNode,
+  hashMidgardCekBlobChunk,
+  hashMidgardCekDataListNodePreimage,
+  hashMidgardCekDataNodePreimage,
+  hashMidgardCekDataPairNodePreimage,
+  MIDGARD_CEK_BLOB_CHUNK_BYTES,
   MIDGARD_CEK_EMPTY_DATA_LIST_ROOT,
   MIDGARD_CEK_EMPTY_DATA_PAIR_ROOT,
   midgardCekDataBytesCborLength,
@@ -28,6 +30,11 @@ type HashedMaterial<Node> = {
   readonly preimage: Buffer;
 };
 
+type BlobMaterial = {
+  readonly kind: "chunk" | "branch";
+  readonly preimage: Buffer;
+};
+
 export type MidgardCekDataTreeCommitment = {
   readonly root: Uint8Array;
   readonly cborLength: bigint;
@@ -41,13 +48,7 @@ export type MidgardCekDataTreeCommitment = {
     string,
     HashedMaterial<MidgardCekDataPairNode>
   >;
-  readonly blobNodes: ReadonlyMap<
-    string,
-    {
-      readonly kind: "chunk" | "branch";
-      readonly preimage: Buffer;
-    }
-  >;
+  readonly blobNodes: ReadonlyMap<string, BlobMaterial>;
 };
 
 type DataSummary = {
@@ -251,31 +252,35 @@ const addExact = <Node>(
   entries.set(key, material);
 };
 
-/**
- * Builds the semantic commitment consumed by the incremental script-context
- * and CEK builtin proofs. No complete-value proof bound is imposed: leaf
- * bytes and large integer encodings use the canonical 4,095-byte CEK blob
- * chunks, while every structural node remains a small fixed preimage.
- */
-export const commitMidgardCekDataTree = (
-  value: Data,
-  summaries: MidgardCekDataSummaryMemo = new Map(),
-): MidgardCekDataTreeCommitment => {
-  const dataNodes = new Map<string, HashedMaterial<MidgardCekDataNode>>();
-  const listNodes = new Map<string, HashedMaterial<MidgardCekDataListNode>>();
-  const pairNodes = new Map<string, HashedMaterial<MidgardCekDataPairNode>>();
-  const blobNodes = new Map<
-    string,
-    {
-      readonly kind: "chunk" | "branch";
-      readonly preimage: Buffer;
-    }
-  >();
+/** The node preimages a material-retaining fold records, by root. */
+type TreeMaterial = {
+  readonly dataNodes: Map<string, HashedMaterial<MidgardCekDataNode>>;
+  readonly listNodes: Map<string, HashedMaterial<MidgardCekDataListNode>>;
+  readonly pairNodes: Map<string, HashedMaterial<MidgardCekDataPairNode>>;
+  readonly blobNodes: Map<string, BlobMaterial>;
+};
 
+/** The root `commitMidgardCekBlob` gives `bytes`, without its node map. */
+const blobRoot = (bytes: Uint8Array): Uint8Array =>
+  bytes.length <= MIDGARD_CEK_BLOB_CHUNK_BYTES
+    ? hashMidgardCekBlobChunk(bytes)
+    : commitMidgardCekBlob(bytes).root;
+
+/**
+ * The one post-order fold behind both entry points: each node is encoded
+ * once and hashed from that preimage. With `material` it also records every
+ * node preimage by root; without it it keeps only `summaries`.
+ */
+const foldMidgardCekDataTree = (
+  value: Data,
+  summaries: MidgardCekDataSummaryMemo,
+  material: TreeMaterial | undefined,
+): DataSummary => {
   const addBlob = (bytes: Uint8Array): Uint8Array => {
+    if (material === undefined) return blobRoot(bytes);
     const committed = commitMidgardCekBlob(bytes);
     for (const [key, node] of committed.nodes) {
-      const existing = blobNodes.get(key);
+      const existing = material.blobNodes.get(key);
       if (
         existing !== undefined &&
         (existing.kind !== node.kind ||
@@ -283,7 +288,7 @@ export const commitMidgardCekDataTree = (
       ) {
         throw new Error("CEK semantic blob material hash collision");
       }
-      blobNodes.set(key, node);
+      material.blobNodes.set(key, node);
     }
     return committed.root;
   };
@@ -306,8 +311,9 @@ export const commitMidgardCekDataTree = (
     }
     const node = buildMidgardCekDataListLink(head, list.summary);
     const preimage = encodeMidgardCekDataListNode(node);
-    const root = hashMidgardCekDataListNode(node);
-    addExact(listNodes, root, { node, preimage });
+    const root = hashMidgardCekDataListNodePreimage(preimage);
+    if (material !== undefined)
+      addExact(material.listNodes, root, { node, preimage });
     list.summary = midgardCekDataSequenceSummary(root, node);
   };
 
@@ -323,32 +329,38 @@ export const commitMidgardCekDataTree = (
     }
     const node = buildMidgardCekDataPairLink(key, mapped, list.summary);
     const preimage = encodeMidgardCekDataPairNode(node);
-    const root = hashMidgardCekDataPairNode(node);
-    addExact(pairNodes, root, { node, preimage });
+    const root = hashMidgardCekDataPairNodePreimage(preimage);
+    if (material !== undefined)
+      addExact(material.pairNodes, root, { node, preimage });
     list.summary = midgardCekDataSequenceSummary(root, node);
   };
 
-  const finishData = (data: Data, children: ListWork): void => {
-    const sequence = children.summary;
-    let node: MidgardCekDataNode;
-    if (data instanceof DataConstr) {
-      node = buildMidgardCekDataConstrNode(data.constr, sequence, addBlob);
-    } else if (isPlutusDataMap(data)) {
-      node = buildMidgardCekDataMapNode(sequence);
-    } else if (data instanceof DataList) {
-      node = buildMidgardCekDataListNode(sequence);
-    } else {
-      throw new Error("V1 semantic tree contains unknown Plutus Data");
-    }
-
+  const finishNode = (data: Data, node: MidgardCekDataNode): void => {
     const preimage = encodeMidgardCekDataNode(node);
-    const root = hashMidgardCekDataNode(node);
-    addExact(dataNodes, root, { node, preimage });
+    const root = hashMidgardCekDataNodePreimage(preimage);
+    if (material !== undefined)
+      addExact(material.dataNodes, root, { node, preimage });
     summaries.set(data, {
       root,
       cborLength: node.cborLength,
       memory: node.memory,
     });
+  };
+
+  const finishData = (data: Data, children: ListWork): void => {
+    const sequence = children.summary;
+    if (data instanceof DataConstr) {
+      finishNode(
+        data,
+        buildMidgardCekDataConstrNode(data.constr, sequence, addBlob),
+      );
+    } else if (isPlutusDataMap(data)) {
+      finishNode(data, buildMidgardCekDataMapNode(sequence));
+    } else if (data instanceof DataList) {
+      finishNode(data, buildMidgardCekDataListNode(sequence));
+    } else {
+      throw new Error("V1 semantic tree contains unknown Plutus Data");
+    }
   };
 
   while (operations.length > 0) {
@@ -420,23 +432,19 @@ export const commitMidgardCekDataTree = (
         continue;
       }
 
-      let node: MidgardCekDataNode;
       if (operation.data instanceof DataI) {
-        node = buildMidgardCekDataIntegerNode(operation.data.int, addBlob);
+        finishNode(
+          operation.data,
+          buildMidgardCekDataIntegerNode(operation.data.int, addBlob),
+        );
       } else if (operation.data instanceof DataB) {
-        node = buildMidgardCekDataBytesNode(operation.data.bytes, addBlob);
+        finishNode(
+          operation.data,
+          buildMidgardCekDataBytesNode(operation.data.bytes, addBlob),
+        );
       } else {
         throw new Error("V1 semantic tree contains unknown Plutus Data");
       }
-
-      const preimage = encodeMidgardCekDataNode(node);
-      const root = hashMidgardCekDataNode(node);
-      addExact(dataNodes, root, { node, preimage });
-      summaries.set(operation.data, {
-        root,
-        cborLength: node.cborLength,
-        memory: node.memory,
-      });
       continue;
     }
     if (operation.kind === "finishListItem") {
@@ -454,11 +462,37 @@ export const commitMidgardCekDataTree = (
   if (committed === undefined) {
     throw new Error("V1 semantic tree lost its root summary");
   }
+  return committed;
+};
+
+/**
+ * Builds the semantic commitment consumed by the incremental script-context
+ * and CEK builtin proofs. No complete-value proof bound is imposed: leaf
+ * bytes and large integer encodings use the canonical 4,095-byte CEK blob
+ * chunks, while every structural node remains a small fixed preimage.
+ */
+export const commitMidgardCekDataTree = (
+  value: Data,
+  summaries: MidgardCekDataSummaryMemo = new Map(),
+): MidgardCekDataTreeCommitment => {
+  const material: TreeMaterial = {
+    dataNodes: new Map(),
+    listNodes: new Map(),
+    pairNodes: new Map(),
+    blobNodes: new Map(),
+  };
   return Object.freeze({
-    ...committed,
-    dataNodes,
-    listNodes,
-    pairNodes,
-    blobNodes,
+    ...foldMidgardCekDataTree(value, summaries, material),
+    ...material,
   });
 };
+
+/**
+ * The root, CBOR length and memory `commitMidgardCekDataTree` gives `value`,
+ * without retaining any node material.
+ */
+export const summarizeMidgardCekDataTree = (
+  value: Data,
+  summaries: MidgardCekDataSummaryMemo,
+): MidgardCekDataNodeSummary =>
+  foldMidgardCekDataTree(value, summaries, undefined);

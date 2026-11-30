@@ -2,7 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { encodeCbor } from "@al-ft/midgard-core/codec";
+import {
+  decodeMidgardNativeTxFullFromCanonicalCbor,
+  encodeCbor,
+} from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -267,7 +270,10 @@ const block = (
             ? {}
             : {
                 material: carried(
-                  deriveCommitMaterial(checked(tx), MIDGARD_CONSENSUS_PROFILE),
+                  deriveCommitMaterial(
+                    checked(tx),
+                    decodeMidgardNativeTxFullFromCanonicalCbor(tx.txCbor),
+                  ),
                   carry,
                 ),
               }),

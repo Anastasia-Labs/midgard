@@ -5,10 +5,9 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { describe, expect, it } from "vitest";
 
-import {
-  commitMidgardScriptContextTxInInfo,
-  commitMidgardScriptContextTxOut,
-} from "../src/script-context-proof.js";
+import { commitMidgardCekDataTree } from "../src/cek-data-tree.js";
+import { scriptContextTxOutData } from "../src/script-context.js";
+import { commitMidgardScriptContextTxInInfo } from "../src/script-context-proof.js";
 
 const OUTPUT_CBOR =
   "a400581d68aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" +
@@ -23,8 +22,12 @@ describe("V1 script-context output commitments", () => {
     const output = decodeMidgardTxOutput(Buffer.from(OUTPUT_CBOR, "hex"));
     expect(encodeMidgardTxOutput(output).toString("hex")).toBe(OUTPUT_CBOR);
 
-    const cardano = commitMidgardScriptContextTxOut(output, "cardano");
-    const midgard = commitMidgardScriptContextTxOut(output, "midgard");
+    const cardano = commitMidgardCekDataTree(
+      scriptContextTxOutData(output, "cardano"),
+    );
+    const midgard = commitMidgardCekDataTree(
+      scriptContextTxOutData(output, "midgard"),
+    );
     expect(Buffer.from(cardano.root).toString("hex")).toBe(
       "9a798cedaf0cebe75f5254e541a33d035eb24d281a387c878b60bdbc41c53c98",
     );
@@ -58,7 +61,9 @@ describe("V1 script-context output commitments", () => {
     const outputCbor = encodeMidgardTxOutput(output);
     expect(outputCbor.length).toBeLessThanOrEqual(4_095);
 
-    const commitment = commitMidgardScriptContextTxOut(output, "cardano");
+    const commitment = commitMidgardCekDataTree(
+      scriptContextTxOutData(output, "cardano"),
+    );
     const maximumStructuralPreimage = Math.max(
       ...[...commitment.dataNodes.values()].map(
         ({ preimage }) => preimage.length,

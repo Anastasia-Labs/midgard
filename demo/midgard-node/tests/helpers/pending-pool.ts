@@ -2,7 +2,7 @@
  * Test access to the pending pool, and to the verdicts the tx-queue
  * processor stores for the txs it took from it.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
+import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
@@ -52,7 +52,10 @@ export const admitToPool = (
             spentOutRefs: [],
             producedOutRefs: [],
             material: encodeCommitMaterial(
-              deriveCommitMaterial(verdict, MIDGARD_CONSENSUS_PROFILE),
+              deriveCommitMaterial(
+                verdict,
+                decodeMidgardNativeTxFullFromCanonicalCbor(txCbor),
+              ),
             ),
           });
     });

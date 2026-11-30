@@ -15,8 +15,9 @@ import {
 } from "@al-ft/midgard-core/codec/forced";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import { commitMidgardCekDataTree } from "@al-ft/midgard-validation/cek-data-tree";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
-import { commitMidgardScriptContextTxOut } from "@al-ft/midgard-validation/script-context-proof";
+import { scriptContextTxOutData } from "@al-ft/midgard-validation/script-context";
 import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
@@ -109,10 +110,12 @@ export const nativeDecodingFixture = async ({
   // The TxOut summaries carry the reference script hash, as the on-chain
   // terminal descriptor derives them.
   const txOutSummary = (encoding: "cardano" | "midgard") => {
-    const { root, cborLength, memory } = commitMidgardScriptContextTxOut(
-      decodeMidgardTxOutput(plainOutput),
-      encoding,
-      referenceScriptHash.toString("hex"),
+    const { root, cborLength, memory } = commitMidgardCekDataTree(
+      scriptContextTxOutData(
+        decodeMidgardTxOutput(plainOutput),
+        encoding,
+        referenceScriptHash.toString("hex"),
+      ),
     );
     return { root: Buffer.from(root), cborLength, memory };
   };

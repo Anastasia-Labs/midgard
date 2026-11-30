@@ -10,10 +10,10 @@
  * for the process that wrote it: node start clears it
  * (`MempoolTxDeltasDB.clearMaterial`).
  */
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import type { MidgardNativeTxFull } from "@al-ft/midgard-core/codec";
 import {
-  encodeTransactionRootValue,
   encodeTransitionEventKeyCbor,
+  encodeValidatedTransactionRootValue,
 } from "@al-ft/midgard-fault-proofs/block-replay";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 
@@ -37,14 +37,17 @@ export type CommitMaterial = {
   readonly leaves: readonly Buffer[];
 };
 
-/** The material of a transaction that passed Phase A as `candidate`. */
+/**
+ * The material of a transaction that passed Phase A as `candidate`; `nativeTx`
+ * is the canonical decode of its bytes that passed the consensus check.
+ */
 export const deriveCommitMaterial = (
   candidate: PhaseAValidatedTx,
-  consensusProfile: MidgardConsensusProfile,
+  nativeTx: MidgardNativeTxFull,
 ): CommitMaterial => {
   const txCbor = candidate.submission.txCbor;
   return {
-    rootValue: encodeTransactionRootValue(txCbor, consensusProfile),
+    rootValue: encodeValidatedTransactionRootValue(nativeTx),
     traceValue: validationTraceValueCbor({
       eventKeyCbor: encodeTransitionEventKeyCbor(
         l2TransactionTraceEventKey(candidate.ledgerTx.txId),

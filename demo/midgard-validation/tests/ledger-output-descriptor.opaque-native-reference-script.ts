@@ -12,11 +12,12 @@ import {
 import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
+import { commitMidgardCekDataTree } from "../src/cek-data-tree.js";
 import {
   buildCanonicalMidgardLedgerOutputMaterial,
   buildOpaqueNativeReferenceScriptLedgerOutputMaterial,
 } from "../src/ledger-output-descriptor.js";
-import { commitMidgardScriptContextTxOut } from "../src/script-context-proof.js";
+import { scriptContextTxOutData } from "../src/script-context.js";
 import { outputFixture } from "./ledger-output-descriptor.output-fixture.js";
 
 const withoutScript = (withDatum: boolean): MidgardTxOutput => {
@@ -91,10 +92,8 @@ describe("opaque native reference script ledger descriptor", () => {
       }).descriptorCbor,
     );
     const summary = (encoding: "cardano" | "midgard") => {
-      const { root, cborLength, memory } = commitMidgardScriptContextTxOut(
-        rest,
-        encoding,
-        hash.toString("hex"),
+      const { root, cborLength, memory } = commitMidgardCekDataTree(
+        scriptContextTxOutData(rest, encoding, hash.toString("hex")),
       );
       return { root: Buffer.from(root), cborLength, memory };
     };

@@ -65,6 +65,7 @@ export {
   encodeTransitionIntegerCbor,
   encodeTransitionPhaseCbor,
   encodeTransitionStepCbor,
+  encodeValidatedTransactionRootValue,
   transitionPhaseRank,
 } from "./block-replay.encoding.js";
 export {
