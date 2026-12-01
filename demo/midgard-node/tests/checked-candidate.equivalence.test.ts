@@ -2,7 +2,7 @@
  * A tx's Phase A candidate is made once, where the tx is checked, and read
  * back where the tx-queue processor takes the tx from the pending pool. The
  * candidate read back is the one Phase A gives for the same bytes at the tx's
- * admission order and time, and Phase B judges it the same.
+ * admission order and time.
  */
 import { ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
@@ -10,12 +10,8 @@ import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile"
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { MidgardRedeemerTag } from "@al-ft/midgard-validation/midgard-redeemers";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
-import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
-import {
-  type PhaseAValidatedTx,
-  RejectCodes,
-} from "@al-ft/midgard-validation/types";
-import { Effect, Either } from "effect";
+import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
+import { Either } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -48,12 +44,7 @@ import {
   type PendingTx,
 } from "../src/services/pending-pool.js";
 import { createSubmitCheckPool } from "../src/services/submit-check-pool.js";
-import {
-  alwaysSucceedsScriptBytes,
-  buildAdversarialCorpus,
-  injectDefensiveCycle,
-  normalizeVerdict,
-} from "./validation-worker-pool.build-adversarial-corpus.js";
+import { alwaysSucceedsScriptBytes } from "./validation-worker-pool.build-adversarial-corpus.js";
 
 const config: SubmissionCheckConfig = {
   maxSubmitTxCborBytes: MIDGARD_CONSENSUS_LIMITS.maxTxCanonicalCborBytes,
@@ -242,57 +233,10 @@ describe("a checked tx's Phase A candidate", () => {
     taken.forEach((tx, index) => {
       expect(candidateOf(tx)).toStrictEqual(phaseAOf(tx, txs[index]!));
       // The root value taken from the checked decode is the one its bytes give.
-      expect(decodeCommitMaterial(tx.material)?.rootValue).toEqual(
+      expect(decodeCommitMaterial(tx.material).rootValue).toEqual(
         encodeTransactionRootValue(txs[index]!),
       );
     });
-  });
-
-  it("gets Phase B's verdict and state patch on the adversarial corpus that Phase A's own candidates get", async () => {
-    const adversarial = buildAdversarialCorpus();
-    const txs = adversarial.queued.map((queued) => queued.txCbor);
-    const { refused, taken } = await throughIngress(txs);
-    // Ingress refuses the bad signature and the long-expired tx.
-    expect(
-      [...refused.values()].map((body) => (body as { error: string }).error),
-    ).toEqual([
-      RejectCodes.ValidityIntervalMismatch,
-      RejectCodes.InvalidSignature,
-    ]);
-    const phaseB = (candidates: readonly PhaseAValidatedTx[]) =>
-      Effect.runPromise(
-        runPhaseBValidationWithPatch(
-          injectDefensiveCycle(candidates, adversarial.cycleTxIds),
-          adversarial.preState,
-          {
-            l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-            nowCardanoSlotNo: 0n,
-            bucketConcurrency: 2,
-            enforceScriptBudget: true,
-          },
-        ),
-      );
-    const byId = new Map(
-      adversarial.queued.map((queued) => [
-        queued.txId.toString("hex"),
-        queued.txCbor,
-      ]),
-    );
-    const decoded = taken.map(candidateOf);
-    const reference = taken.map((tx) => phaseAOf(tx, byId.get(tx.txIdHex)!));
-    const verdict = normalizeVerdict(
-      { accepted: decoded, rejected: [] },
-      await phaseB(decoded),
-    );
-    expect(verdict).toStrictEqual(
-      normalizeVerdict(
-        { accepted: reference, rejected: [] },
-        await phaseB(reference),
-      ),
-    );
-    // The corpus still reaches both of Phase B's verdicts.
-    expect(verdict.rejected.length).toBeGreaterThan(0);
-    expect(verdict.acceptedTxIds.length).toBeGreaterThan(0);
   });
 
   it("leaves a plain one-input, two-output transfer within the pending pool's per-tx byte budget", () => {

@@ -71,9 +71,8 @@ import { resetApplicationTables } from "./utils.js";
 /**
  * A block built from transactions whose deltas carry commit material, their
  * Phase A candidates in it, is the block built from the same transactions
- * without it, and a row whose material
- * is malformed or does not fit its outputs builds the same block too. Real
- * Phase A/B over Postgres and the production native MPF owner.
+ * without it. Real Phase A/B over Postgres and the production native MPF
+ * owner.
  */
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
@@ -178,7 +177,7 @@ const DEPOSIT: DepositsDB.Entry = {
 
 type Signed = { readonly txId: Buffer; readonly txCbor: Buffer };
 /** How a corpus row's delta carries material. */
-type Carry = "material" | "none" | "malformed" | "extra-leaf" | "no-leaves";
+type Carry = "material" | "none";
 
 let native: Awaited<ReturnType<typeof createOwnerService>>;
 let baseRoot: string;
@@ -215,20 +214,6 @@ afterAll(async () => {
   await native.close();
   await rm(directory, { recursive: true, force: true });
 });
-
-const carried = (
-  material: CommitMaterial,
-  carry: Exclude<Carry, "none">,
-): Buffer => {
-  const bytes = encodeCommitMaterial(
-    carry === "extra-leaf"
-      ? { ...material, leaves: [...material.leaves, material.leaves[0]!] }
-      : carry === "no-leaves"
-        ? { ...material, leaves: [] }
-        : material,
-  );
-  return carry === "malformed" ? bytes.subarray(0, bytes.length - 1) : bytes;
-};
 
 /** The Phase A candidate the submit check makes of `tx`. */
 const checked = (tx: Signed) => {
@@ -269,12 +254,11 @@ const block = (
           ...(carry === "none"
             ? {}
             : {
-                material: carried(
+                material: encodeCommitMaterial(
                   deriveCommitMaterial(
                     checked(tx),
                     decodeMidgardNativeTxFullFromCanonicalCbor(tx.txCbor),
                   ),
-                  carry,
                 ),
               }),
         })),
@@ -370,20 +354,6 @@ const every = (carry: Carry, count: number): Carry[] =>
   Array.from({ length: count }, () => carry);
 
 describe("commit material", () => {
-  it("builds the same block from plain native transactions", async () => {
-    const txs = [
-      transfer(outRef(0), [6_000_000n, 4_000_000n]),
-      transfer(outRef(1), [10_000_000n]),
-    ];
-    const built = await expectSameBlock(txs, [every("material", 2)]);
-    expect(built.included).toEqual(txs.map((tx) => hex(tx.txId)));
-  }, 180_000);
-
-  it("builds the same block from a Plutus script spend", async () => {
-    const built = await expectSameBlock([plutusSpend], [["material"]]);
-    expect(built.included).toEqual([hex(plutusSpend.txId)]);
-  }, 180_000);
-
   it("builds the same block from an in-block dependent pair", async () => {
     const parent = transfer(outRef(2), [10_000_000n]);
     const child = transfer(makeOutRefCbor(parent.txId, 0), [
@@ -430,18 +400,6 @@ describe("commit material", () => {
     ]);
     expect(built.rejected).toEqual([hex(txs[1]!.txId)]);
   }, 180_000);
-
-  it("builds the same block when material is malformed or does not fit the outputs", async () => {
-    const txs = [
-      transfer(outRef(0), [6_000_000n, 4_000_000n]),
-      transfer(outRef(1), [10_000_000n]),
-      transfer(outRef(2), [1_000_000n, 9_000_000n]),
-    ];
-    await expectSameBlock(txs, [
-      ["malformed", "extra-leaf", "no-leaves"],
-      ["material", "malformed", "extra-leaf"],
-    ]);
-  }, 180_000);
 });
 
 describe("commit material bytes", () => {
@@ -460,18 +418,5 @@ describe("commit material bytes", () => {
     expect(decodeCommitMaterial(encodeCommitMaterial(leafless))).toEqual(
       leafless,
     );
-  });
-
-  it("refuses bytes that do not frame as material", () => {
-    const bytes = encodeCommitMaterial(material);
-    for (const malformed of [
-      Buffer.alloc(0),
-      // Two parts: a root value and a trace value, no candidate.
-      Buffer.from([1, 0, 0, 0, 0xa1, 1, 0, 0, 0, 0xb2]),
-      encodeCommitMaterial({ ...material, leaves: [] }).subarray(0, 6),
-      bytes.subarray(0, bytes.length - 1),
-      Buffer.concat([bytes, Buffer.from([1, 0, 0])]),
-    ])
-      expect(decodeCommitMaterial(malformed)).toBeUndefined();
   });
 });

@@ -22,7 +22,6 @@ import {
   PendingBlockFinalizationsDB,
 } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
-import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import {
   encodedTransaction,
   forcedEntry,
@@ -32,6 +31,7 @@ import {
   TEST_ADDRESS,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOf, ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 describe("V1 forced transaction material", () => {

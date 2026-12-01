@@ -107,8 +107,6 @@ export {
   type UtxoPayloadEntry,
 } from "./types.js";
 export {
-  buildPlaceholderValidationTraceMembers,
   type RetainedValidationTraceMember,
-  type ValidationTraceBuildInput,
   type ValidationTraceBuildResult,
 } from "./validation-trace.js";

@@ -69,8 +69,6 @@ export type InputClaimRequest = {
 export type InputClaimOutcome =
   /** The claims were taken now. */
   | { readonly _tag: "Claimed" }
-  /** This tx id already holds its claims: it is pending. */
-  | { readonly _tag: "Held" }
   | { readonly _tag: "Refused"; readonly error: AdmissionInputSpentError };
 
 export type AdmissionInputClaimStats = {
@@ -132,7 +130,6 @@ export const makeAdmissionInputClaims = (): AdmissionInputClaims => {
 
   return {
     take: ({ txIdHex, spentOutRefs, producedOutRefs, check, spendable }) => {
-      if (held.has(txIdHex)) return { _tag: "Held" };
       if (check) {
         for (const outRefHex of spentOutRefs) {
           const owner = claimant.get(outRefHex);

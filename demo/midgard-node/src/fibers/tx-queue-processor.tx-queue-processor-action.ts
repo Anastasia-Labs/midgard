@@ -224,16 +224,13 @@ export const txQueueProcessorAction: Effect.Effect<
         };
 
         // Phase A ran when each tx was checked; its candidate came with it.
-        const phaseA = {
-          accepted: batch.map((tx) =>
-            candidateOfEncodedMaterial(tx.material, {
-              txCbor: tx.txCbor,
-              arrivalSeq: BigInt(tx.seq),
-              createdAt: new Date(tx.admittedAtMs),
-            }),
-          ),
-          rejected: [],
-        };
+        const candidates = batch.map((tx) =>
+          candidateOfEncodedMaterial(tx.material, {
+            txCbor: tx.txCbor,
+            arrivalSeq: BigInt(tx.seq),
+            createdAt: new Date(tx.admittedAtMs),
+          }),
+        );
 
         const pendingWithdrawalOutRefHexes =
           yield* readPendingWithdrawalOutRefHexes(globals);
@@ -242,7 +239,7 @@ export const txQueueProcessorAction: Effect.Effect<
             const cachedState = yield* ledgerCache.currentState;
             const phaseBStart = Date.now();
             const { phaseB, allRejected } = yield* decideAdmissionBatch({
-              phaseA,
+              candidates,
               pendingWithdrawalOutRefHexes,
               ledgerState: cachedState,
               phaseBConfig: {

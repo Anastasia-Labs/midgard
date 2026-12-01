@@ -92,20 +92,14 @@ export const encodeCommitMaterial = (material: CommitMaterial): Buffer => {
   return out;
 };
 
-/** The material in `bytes`, or undefined when they do not frame as material. */
-export const decodeCommitMaterial = (
-  bytes: Buffer,
-): CommitMaterial | undefined => {
+/** The material `encodeCommitMaterial` wrote as `bytes`. */
+export const decodeCommitMaterial = (bytes: Buffer): CommitMaterial => {
   const parts: Buffer[] = [];
-  let at = 0;
-  while (at < bytes.length) {
-    if (bytes.length - at < 4) return undefined;
+  for (let at = 0; at < bytes.length; ) {
     const end = at + 4 + bytes.readUInt32LE(at);
-    if (end > bytes.length) return undefined;
     parts.push(bytes.subarray(at + 4, end));
     at = end;
   }
-  if (parts.length < 3) return undefined;
   const [rootValue, traceValue, candidate, ...leaves] = parts;
   return {
     rootValue: rootValue!,

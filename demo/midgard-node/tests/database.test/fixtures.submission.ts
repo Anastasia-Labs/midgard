@@ -6,7 +6,6 @@ import {
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  EMPTY_CBOR_LIST,
   encodeMidgardNativeTxCanonical,
   encodeMidgardVersionedScriptListPreimage,
   materializeMidgardNativeTxFromCanonical,
@@ -42,8 +41,6 @@ import {
 import { ValidationPool } from "../../src/services/validation-pool.bundled-worker-exec-argv.js";
 import { WriteBehind } from "../../src/services/write-behind.summarize-write-behind-telemetry.js";
 import { makeCardanoSignedMapOutputTxBytes } from "../helpers/cardano-native-fixtures.js";
-import { makeOutRefCbor } from "../midgard-output-helpers.js";
-import { databaseTxHash } from "./fixtures.bytes.js";
 
 type SubmitHttpResult = {
   readonly status: number;
@@ -318,46 +315,6 @@ export const makeScriptProofSubmitTx = (
  */
 export const signedByAnotherKey = (txCanonicalCbor: Buffer): Buffer =>
   signedOverMidgardId(txCanonicalCbor, OTHER_SIGNING_KEY);
-
-export const makeReferenceScriptProofSubmitTx = (nonce: number) => {
-  const attached = makeScriptProofSubmitTx(nonce);
-  const referenceOutRef = makeOutRefCbor(
-    databaseTxHash(`accepted-reference-script-${nonce.toString()}`),
-    0,
-  );
-  const attachedCanonical = decodeMidgardNativeTxFullFromCanonicalCbor(
-    attached.txCanonicalCbor,
-  );
-  const canonical: MidgardNativeTxCanonical = {
-    ...attachedCanonical,
-    body: {
-      ...attachedCanonical.body,
-      referenceInputsPreimageCbor: encodeCbor([referenceOutRef]),
-    },
-    witnessSet: {
-      ...attachedCanonical.witnessSet,
-      scriptTxWitsPreimageCbor: EMPTY_CBOR_LIST,
-    },
-  };
-  const txCanonicalCbor = signedOverMidgardId(
-    encodeMidgardNativeTxCanonical(
-      materializeMidgardNativeTxFromCanonical(canonical),
-    ),
-  );
-  const txId = computeMidgardNativeTxId(
-    decodeMidgardNativeTxFullFromCanonicalCbor(txCanonicalCbor),
-  );
-  return {
-    ...attached,
-    txId,
-    txIdHex: txId.toString("hex"),
-    txCanonicalCbor,
-    referenceOutRef,
-    proofEnvelope: encodeMidgardProofSubmission({
-      transactionCbor: txCanonicalCbor,
-    }),
-  };
-};
 
 export const expectSubmitBody = (
   result: SubmitHttpResult,

@@ -26,10 +26,7 @@ const admit = (spends: readonly ProgramSpend[]) =>
   Effect.runPromise(
     Effect.either(
       decideAdmissionBatch({
-        phaseA: {
-          accepted: spends.map((spend) => spend.candidate),
-          rejected: [],
-        },
+        candidates: spends.map((spend) => spend.candidate),
         pendingWithdrawalOutRefHexes: new Set(),
         ledgerState: new Map(
           spends.flatMap((spend) => [...spend.preState.entries()]),

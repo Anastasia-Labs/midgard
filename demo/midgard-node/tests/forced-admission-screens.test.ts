@@ -30,7 +30,6 @@ import { describe, expect, it } from "vitest";
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
 import { computeLedgerMpfRootFromLedgerEntries } from "../src/mpf/ledger-hydration.js";
-import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import {
   canonicalTransaction,
   forcedEntry,
@@ -40,6 +39,7 @@ import {
   outputReferenceFromHash,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 const time = new Date("2026-07-23T12:01:00.000Z");
 const validation = {

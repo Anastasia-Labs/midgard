@@ -11,9 +11,9 @@ import { expect, it } from "vitest";
 
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
-import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import { forcedEntry } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { validationTraceDescriptor } from "./helpers/validation-trace-descriptor.js";
 
 it.each([

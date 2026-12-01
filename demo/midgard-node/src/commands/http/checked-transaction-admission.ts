@@ -3,7 +3,6 @@
  * `/peer/txs` both admit through it once `transaction-admission.ts`'s checks
  * passed.
  */
-import { computeMidgardNativeTxFullHashFromCanonicalCbor } from "@al-ft/midgard-core/codec";
 import { Effect, Either, Option, Runtime } from "effect";
 
 import { UNKNOWN_SPENDABLE_VIEW } from "../../services/admission-input-claims.js";
@@ -22,13 +21,13 @@ export type {
 /**
  * The part of a checked transaction admission needs. Both the checked value
  * `checkSubmittedTransaction` returns and a peer-forwarded tx that passed
- * the same checks fit it; `txFullHash` is recomputed only when absent.
+ * the same checks fit it.
  */
 export type AdmissionCandidate = {
   readonly txId: Buffer;
   readonly txIdHex: string;
   readonly txCanonicalCbor: Buffer;
-  readonly txFullHash?: Buffer;
+  readonly txFullHash: Buffer;
   /** The outref items (hex) the tx spends and produces: its input claims. */
   readonly spentOutRefs: readonly string[];
   readonly producedOutRefs: readonly string[];
@@ -78,11 +77,7 @@ export const makeCheckedTransactionsAdmitter = <R>(
           txId: candidate.txId,
           txIdHex: candidate.txIdHex,
           txCbor: candidate.txCanonicalCbor,
-          txFullHash:
-            candidate.txFullHash ??
-            computeMidgardNativeTxFullHashFromCanonicalCbor(
-              candidate.txCanonicalCbor,
-            ),
+          txFullHash: candidate.txFullHash,
           spentOutRefs: candidate.spentOutRefs,
           producedOutRefs: candidate.producedOutRefs,
           material: candidate.material,

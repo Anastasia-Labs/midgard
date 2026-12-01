@@ -131,7 +131,6 @@ export type PendingPoolOptions = {
    * each attempt up to `retryMaxMs`. */
   readonly retryBaseMs: number;
   readonly retryMaxMs: number;
-  readonly recentTxIdCapacity?: number;
 };
 
 export type PendingPoolService = {
@@ -210,9 +209,7 @@ export const makePendingPool = (
     peer: admissionBacklogLimitsFor("peer", options.maxTxs, options.maxBytes),
   };
   const claims = makeAdmissionInputClaims();
-  const recent = makeRecentTxIds(
-    options.recentTxIdCapacity ?? ADMISSION_RECENT_TX_ID_CAPACITY,
-  );
+  const recent = makeRecentTxIds(ADMISSION_RECENT_TX_ID_CAPACITY);
   const byId = new Map<string, Slot>();
   /** The queue: slots from `head` on wait to be taken, in admission order. */
   let queue: (Slot | undefined)[] = [];

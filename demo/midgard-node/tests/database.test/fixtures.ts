@@ -35,7 +35,6 @@ export {
 export {
   expectSubmitBody,
   makeNativeSubmitTx,
-  makeReferenceScriptProofSubmitTx,
   makeScriptProofSubmitTx,
   retrieveAllMempool,
   submitThroughRouter,

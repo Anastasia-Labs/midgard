@@ -850,13 +850,8 @@ export const processMpfs = (
             }),
           );
         }
-        // Stored leaves are the produced outputs' leaf values by output
-        // index; leaves that do not match the outputs one for one are unused.
-        const leaves = materialByTxHash.get(txIdHex)?.leaves;
-        const storedLeaves =
-          leaves?.length === accepted.graph.produced.length
-            ? leaves
-            : undefined;
+        // Stored leaves are the produced outputs' leaf values by output index.
+        const storedLeaves = materialByTxHash.get(txIdHex)?.leaves;
         const ledgerOps: readonly MpfBatchOp[] = [
           ...accepted.graph.spentOutRefHexes.map((outRef) => ({
             type: "delete" as const,

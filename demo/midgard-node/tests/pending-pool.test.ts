@@ -73,7 +73,13 @@ describe("the pending pool", () => {
     expect(
       admit(pool, [tx, request("a", { witnesses: "other" })]),
     ).toMatchObject([
-      { right: { kind: "duplicate", status: "queued" } },
+      {
+        right: {
+          kind: "duplicate",
+          status: "queued",
+          firstSeenAt: Either.getOrThrow(first!).firstSeenAt,
+        },
+      },
       { left: { _tag: "TxAdmissionConflictError", txIdHex: tx.txIdHex } },
     ]);
     expect(pool.size()).toEqual({ txs: 1, bytes: 100, queued: 1 });
@@ -113,6 +119,8 @@ describe("the pending pool", () => {
       { left: { backlog: 5, maxBacklog: 5, unit: "rows" } },
       { left: { backlog: 5, maxBacklog: 5, unit: "rows" } },
     ]);
+    // A full pool still answers a tx it holds.
+    expect(admit(rows, offers.slice(0, 1)).map(outcome)).toEqual(["duplicate"]);
 
     // A tx's bytes and its material's count together.
     const bytes = poolOf(100, 1_000);
@@ -186,11 +194,13 @@ describe("the pending pool", () => {
     const spender = (label: string) =>
       request(label, { spends: ["in"], materialBytes: 50 });
     admit(pool, [spender("a")]);
+    // A tx validation gave back is still pending, so its input stays claimed.
+    pool.giveBack(pool.take(10, 0), 0);
     expect(admit(pool, [spender("b")]).map(outcome)).toEqual([
       "AdmissionInputSpentError",
     ]);
 
-    pool.settle(pool.take(10, 0), "rejected");
+    pool.settle(pool.take(10, 1_000), "rejected");
     expect(pool.size()).toEqual({ txs: 0, bytes: 0, queued: 0 });
     expect(admit(pool, [spender("b")]).map(outcome)).toEqual(["new"]);
 
@@ -294,26 +304,6 @@ describe("the pending pool", () => {
       { right: { kind: "new", status: "queued" } },
     ]);
     expect(pool.size()).toMatchObject({ txs: 1 });
-  });
-
-  it("forgets the oldest verdicts past its memory, and then takes the tx as new", () => {
-    const pool = makePendingPool({
-      maxTxs: 10,
-      maxBytes: 1 << 30,
-      retryBaseMs: 1,
-      retryMaxMs: 1,
-      recentTxIdCapacity: 2,
-    });
-    const offers = ["a", "b", "c"].map((l) => request(l));
-    admit(pool, offers);
-    pool.settle(pool.take(10, 0), "accepted");
-
-    expect(pool.knows(offers[0]!.txId)).toBe(false);
-    expect(admit(pool, offers).map(outcome)).toEqual([
-      "new",
-      "duplicate",
-      "duplicate",
-    ]);
   });
 
   it("reports the age of the oldest tx still waiting", () => {

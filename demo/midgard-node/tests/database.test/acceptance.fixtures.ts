@@ -1,9 +1,8 @@
 /**
  * Shared setup of the acceptance tests: the accept write as the tx-queue
- * processor calls it, and a bounded pending pool.
+ * processor calls it.
  */
 import * as MempoolAcceptDB from "../../src/database/mempool-accept.js";
-import { makePendingPool } from "../../src/services/pending-pool.js";
 import { ProcessedTx } from "../../src/utils.js";
 
 /** Accepts `txs` as the tx-queue processor accepts a validated batch. */
@@ -22,8 +21,3 @@ export const withoutEffects = (tx: {
   spent: [],
   produced: [],
 });
-
-/** A pool bounded at `maxTxs` and `maxBytes`; `/submit` may fill 80 % of
- * each. */
-export const poolOf = (maxTxs: number, maxBytes = 1 << 30) =>
-  makePendingPool({ maxTxs, maxBytes, retryBaseMs: 1, retryMaxMs: 1 });

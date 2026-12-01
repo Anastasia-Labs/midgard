@@ -51,10 +51,10 @@ import { CML, Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { encodeTransactionRootValue } from "../src/mpf/ledger-hydration.js";
-import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { rebind, verdict } from "./foreign-block-import.fixture.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
+import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 
 /** A script body: accepts (returns unit), fails, loops until its budget is
  * spent, or accepts carrying `LARGE_SCRIPT_BYTES` of unused constants. */

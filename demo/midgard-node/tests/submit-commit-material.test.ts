@@ -60,7 +60,7 @@ it("stores a submitted tx's commit material with its delta once it is accepted",
     }),
   );
   const material = decodeCommitMaterial(stored!.material!);
-  expect(material?.rootValue).toEqual(
+  expect(material.rootValue).toEqual(
     encodeTransactionRootValue(transfer.txCbor, MIDGARD_CONSENSUS_PROFILE),
   );
   expect(
@@ -70,5 +70,5 @@ it("stores a submitted tx's commit material with its delta once it is accepted",
       createdAt: new Date(0),
     }).ledgerTx.txId,
   ).toEqual(transfer.txId);
-  expect(material?.leaves).toHaveLength(stored!.produced.length);
+  expect(material.leaves).toHaveLength(stored!.produced.length);
 });

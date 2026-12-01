@@ -1,8 +1,5 @@
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
-import type {
-  PhaseAResult,
-  PhaseAValidatedTx,
-} from "@al-ft/midgard-validation/types";
+import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 import { Effect, Metric } from "effect";
 
 /**
@@ -143,11 +140,6 @@ export const validationDrainLoopsActiveGauge = Metric.gauge(
 export const ADMISSION_REJECT_CODE_PENDING_WITHDRAWAL_INPUT =
   "E_ADMISSION_PENDING_WITHDRAWAL_INPUT";
 
-/**
- * Refuses Phase-A survivors that spend an outref named by a pending
- * withdrawal. The commit stage rejects such a spend, and by then its effects
- * would already be in mempool_ledger.
- */
 /** A tx an admission batch rejected, as `tx_rejections` stores it. */
 export type AdmissionRejection = {
   readonly txId: Buffer;
@@ -155,6 +147,11 @@ export type AdmissionRejection = {
   readonly detail: string | null;
 };
 
+/**
+ * Refuses Phase-A survivors that spend an outref named by a pending
+ * withdrawal. The commit stage rejects such a spend, and by then its effects
+ * would already be in mempool_ledger.
+ */
 export const refusePendingWithdrawalInputs = (
   candidates: readonly PhaseAValidatedTx[],
   pendingWithdrawalOutRefHexes: ReadonlySet<string>,
@@ -185,19 +182,19 @@ export const refusePendingWithdrawalInputs = (
  * run Phase B. Returns Phase B's result and every rejection of the batch.
  */
 export const decideAdmissionBatch = ({
-  phaseA,
+  candidates,
   pendingWithdrawalOutRefHexes,
   ledgerState,
   phaseBConfig,
 }: {
-  readonly phaseA: PhaseAResult;
+  readonly candidates: readonly PhaseAValidatedTx[];
   readonly pendingWithdrawalOutRefHexes: ReadonlySet<string>;
   readonly ledgerState: Parameters<typeof runPhaseBValidationWithPatch>[1];
   readonly phaseBConfig: Parameters<typeof runPhaseBValidationWithPatch>[2];
 }) =>
   Effect.gen(function* () {
     const admissible = refusePendingWithdrawalInputs(
-      phaseA.accepted,
+      candidates,
       pendingWithdrawalOutRefHexes,
     );
     const phaseB = yield* runPhaseBValidationWithPatch(
@@ -206,7 +203,6 @@ export const decideAdmissionBatch = ({
       phaseBConfig,
     );
     const allRejected: readonly AdmissionRejection[] = [
-      ...phaseA.rejected,
       ...admissible.rejected,
       ...phaseB.rejected,
     ];

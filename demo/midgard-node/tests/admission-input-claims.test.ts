@@ -3,8 +3,7 @@
  * production pending pool and tx-queue processor: a second `/submit` tx
  * spending an input a pending tx claimed is refused with 409 and the first
  * is untouched; the claims go when the first tx's verdict lands or the
- * processor forgets it, and stay while the tx is given back; a restarted
- * node holds none; and the check answers while Phase B holds its lock.
+ * processor forgets it; and the check answers while Phase B holds its lock.
  */
 
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
@@ -20,7 +19,6 @@ import {
   operatorFromSeed,
   type PeerNode,
   signedPeerPost,
-  startPeerNode,
   startShardNode,
   submitTx,
 } from "./helpers/l2-peer-node.js";
@@ -284,50 +282,6 @@ describe("first-seen input claims", () => {
       duplicates: 0,
       refused: 0,
     });
-
-    await node.drain();
-    expect(await statusOf(node, first.txId)).toBe("accepted");
-    await expectNoClaims(node);
-  });
-
-  it("keeps a given-back tx's claims until its verdict", async () => {
-    const node = await startNode();
-    const { first, second } = await doubleSpend(node);
-
-    expect((await submit(node, first.txCbor)).status).toBe(202);
-    // A validation that took the tx failed and gave it back.
-    const pool = await node.run(PendingPool);
-    const taken = pool.take(16, Date.now());
-    expect(taken.map((tx) => tx.txIdHex)).toEqual([first.txIdHex]);
-    pool.giveBack(taken, Date.now());
-
-    // Still pending, so still claimed.
-    await expectSpent(node, second, {
-      reason: "claimed",
-      spentBy: first.txIdHex,
-    });
-    await node.drain();
-    expect(await statusOf(node, first.txId)).toBe("accepted");
-    await expectSpent(node, second, { reason: "not_in_ledger" });
-    await expectNoClaims(node);
-  });
-
-  it("holds nothing after a restart: the pending tx is gone and is admitted again", async () => {
-    const before = await startNode();
-    const { first } = await doubleSpend(before);
-    expect((await submit(before, first.txCbor)).status).toBe(202);
-    expect(await statusOf(before, first.txId)).toBe("queued");
-    nodes.splice(nodes.indexOf(before), 1);
-    await before.close();
-
-    // The same database, not emptied.
-    const node = await startPeerNode(nodeOptions());
-    nodes.push(node);
-    expect(await statusOf(node, first.txId)).toBeUndefined();
-    await expectNoClaims(node);
-    const again = await submit(node, first.txCbor);
-    expect(again.status).toBe(202);
-    expect(again.body).toMatchObject({ duplicate: false });
 
     await node.drain();
     expect(await statusOf(node, first.txId)).toBe("accepted");

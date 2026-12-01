@@ -23,12 +23,12 @@ import { describe, expect, it } from "vitest";
 import { FUNDED_OUTPUT_LOVELACE } from "../../midgard-validation/tests/validation-fixtures.js";
 import { ForcedTransactionsDB } from "../src/database/index.js";
 import { classifyForcedTransactions } from "../src/mpf/event-window.classify-forced-transactions.js";
-import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import {
   makeOutput,
   TEST_ADDRESS,
 } from "./forced-transactions.make-signed-effectful-transaction.js";
 import { ledgerOfOutputs } from "./helpers/ledger-of.js";
+import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 
 /**
  * Forced verdict totality: every order the tx-order mint admits gets a forced

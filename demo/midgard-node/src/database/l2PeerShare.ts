@@ -3,7 +3,6 @@
  * Pending means accepted and not yet marked included by a landed block.
  */
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import { Database } from "../services/database.js";
@@ -129,11 +128,8 @@ export const unjudgedIds = (
     if (txIds.length === 0) return [];
     const sql = yield* SqlClient.SqlClient;
     const [first, second] = PENDING_TABLES;
-    const ids = (sql as PgClient).array(
-      txIds.map((id) => `\\x${id.toString("hex")}`),
-    );
     const rows = yield* sql<{ tx_id: Buffer }>`
-      SELECT offered.tx_id FROM unnest(${ids}::bytea[]) AS offered(tx_id)
+      SELECT offered.tx_id FROM unnest(${byteaArray(sql, txIds)}::bytea[]) AS offered(tx_id)
       WHERE EXISTS (SELECT 1 FROM ${sql(first)} t WHERE t.tx_id = offered.tx_id)
         OR EXISTS (SELECT 1 FROM ${sql(second)} t WHERE t.tx_id = offered.tx_id)
         OR EXISTS (SELECT 1 FROM immutable t WHERE t.tx_id = offered.tx_id)

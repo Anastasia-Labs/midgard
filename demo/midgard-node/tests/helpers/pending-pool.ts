@@ -2,7 +2,10 @@
  * Test access to the pending pool, and to the verdicts the tx-queue
  * processor stores for the txs it took from it.
  */
-import { decodeMidgardNativeTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
+import {
+  computeMidgardNativeTxFullHashFromCanonicalCbor,
+  decodeMidgardNativeTxFullFromCanonicalCbor,
+} from "@al-ft/midgard-core/codec";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
@@ -49,6 +52,7 @@ export const admitToPool = (
             txId: tx.txId,
             txIdHex: tx.txId.toString("hex"),
             txCanonicalCbor: txCbor,
+            txFullHash: computeMidgardNativeTxFullHashFromCanonicalCbor(txCbor),
             spentOutRefs: [],
             producedOutRefs: [],
             material: encodeCommitMaterial(

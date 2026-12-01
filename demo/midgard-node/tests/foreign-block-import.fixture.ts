@@ -15,11 +15,11 @@ import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { buildPlaceholderValidationTraceMembers } from "../src/mpf/validation-trace.js";
 import { verifyAndImportBlock } from "../src/mpf/verified-block-import.js";
 import { computeDaPayloadRoots } from "../src/workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 import { countsFromLengths, headerFor } from "./da-payload.record.js";
 import { ledgerOf } from "./helpers/ledger-of.js";
+import { buildPlaceholderValidationTraceMembers } from "./helpers/placeholder-validation-trace.js";
 import { buildNativeTx } from "./native-transaction-integration.build-native-tx.js";
 import { ALWAYS_SUCCEEDS_SPEND_SCRIPT_HEX } from "./native-transaction-integration.script-witness-item-to-versioned.js";
 

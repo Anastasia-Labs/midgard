@@ -31,7 +31,6 @@ export type AcceptedTx = {
 };
 
 type AcceptCounts = {
-  readonly accepted_count: string;
   readonly spent_count: string;
   readonly consumed_deposit_count: string;
   readonly updated_deposit_count: string;
@@ -54,125 +53,103 @@ export const acceptTxs = (
     const sql = yield* SqlClient.SqlClient;
     const pg = sql as PgClient;
     const { produced, spent } = MempoolDB.compactLedgerEffects(processedTxs);
-    const acceptedRows = sql`
-      SELECT accepted.tx_id, accepted.tx, accepted.submit_source
-      FROM unnest(
-        ${byteaArray(
-          sql,
-          processedTxs.map((tx) => tx.txId),
-        )}::bytea[],
-        ${byteaArray(
-          sql,
-          processedTxs.map((tx) => tx.txCbor),
-        )}::bytea[],
-        ${pg.array(accepted.map(({ submitSource }) => submitSource))}::text[]
-      ) WITH ORDINALITY AS accepted(tx_id, tx, submit_source, ordinal)
-      ORDER BY accepted.ordinal`;
     yield* withFollowerWrite(
-      sql.withTransaction(
-        Effect.gen(function* () {
-          if (produced.length === 0 || spent.length === 0) {
-            yield* sql`INSERT INTO ${sql(MempoolDB.tableName)}
-              (tx_id, tx, submit_source) ${acceptedRows}`;
-            yield* MempoolDB.applyLedgerEffectsCore(processedTxs);
-            return;
-          }
-          const [counts] = yield* sql<AcceptCounts>`
-            WITH mempool_insert AS (
-              INSERT INTO ${sql(MempoolDB.tableName)}
-                (tx_id, tx, submit_source) ${acceptedRows}
-              RETURNING 1
-            ),
-            produced_insert AS (
-              INSERT INTO ${sql(MempoolLedgerDB.tableName)} (
-                ${sql(MempoolLedgerDB.Columns.TX_ID)},
-                ${sql(MempoolLedgerDB.Columns.OUTREF)},
-                ${sql(MempoolLedgerDB.Columns.OUTPUT)},
-                ${sql(MempoolLedgerDB.Columns.ADDRESS)},
-                ${sql(MempoolLedgerDB.Columns.TIMESTAMPTZ)}
-              )
-              SELECT
-                produced_input.tx_id,
-                produced_input.outref,
-                produced_input.output,
-                produced_input.address,
-                COALESCE(produced_input.time_stamp_tz, NOW())
-              FROM unnest(
-                ${byteaArray(
-                  sql,
-                  produced.map((entry) => entry[MempoolLedgerDB.Columns.TX_ID]),
-                )}::bytea[],
-                ${byteaArray(
-                  sql,
-                  produced.map(
-                    (entry) => entry[MempoolLedgerDB.Columns.OUTREF],
-                  ),
-                )}::bytea[],
-                ${byteaArray(
-                  sql,
-                  produced.map(
-                    (entry) => entry[MempoolLedgerDB.Columns.OUTPUT],
-                  ),
-                )}::bytea[],
-                ${pg.array(
-                  produced.map(
-                    (entry) => entry[MempoolLedgerDB.Columns.ADDRESS],
-                  ),
-                )}::text[],
-                ${pg.array(
-                  produced.map((entry) =>
-                    "time_stamp_tz" in entry
-                      ? entry.time_stamp_tz.toISOString()
-                      : null,
-                  ),
-                )}::timestamptz[]
-              ) AS produced_input(tx_id, outref, output, address, time_stamp_tz)
-            ),
-            spent_delete AS (
-              DELETE FROM ${sql(MempoolLedgerDB.tableName)}
-              WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} =
-                ANY(${byteaArray(sql, spent)}::bytea[])
-              RETURNING ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
-            ),
-            deposit_update AS (
-              UPDATE ${sql(DepositsDB.tableName)} deposits
-              SET ${sql(DepositsDB.Columns.STATUS)} = ${DepositsDB.Status.Consumed}
-              FROM spent_delete
-              WHERE spent_delete.${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
-                  IS NOT NULL
-                AND deposits.${sql(DepositsDB.Columns.ID)} =
-                  spent_delete.${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
-                AND deposits.${sql(DepositsDB.Columns.STATUS)}
-                  IN (${DepositsDB.Status.Projected}, ${DepositsDB.Status.Consumed})
-              RETURNING 1
+      Effect.gen(function* () {
+        const [counts] = yield* sql<AcceptCounts>`
+          WITH mempool_insert AS (
+            INSERT INTO ${sql(MempoolDB.tableName)} (tx_id, tx, submit_source)
+            SELECT accepted.tx_id, accepted.tx, accepted.submit_source
+            FROM unnest(
+              ${byteaArray(
+                sql,
+                processedTxs.map((tx) => tx.txId),
+              )}::bytea[],
+              ${byteaArray(
+                sql,
+                processedTxs.map((tx) => tx.txCbor),
+              )}::bytea[],
+              ${pg.array(accepted.map(({ submitSource }) => submitSource))}::text[]
+            ) WITH ORDINALITY AS accepted(tx_id, tx, submit_source, ordinal)
+            ORDER BY accepted.ordinal
+          ),
+          produced_insert AS (
+            INSERT INTO ${sql(MempoolLedgerDB.tableName)} (
+              ${sql(MempoolLedgerDB.Columns.TX_ID)},
+              ${sql(MempoolLedgerDB.Columns.OUTREF)},
+              ${sql(MempoolLedgerDB.Columns.OUTPUT)},
+              ${sql(MempoolLedgerDB.Columns.ADDRESS)}
             )
             SELECT
-              (SELECT COUNT(*)::bigint FROM mempool_insert) AS accepted_count,
-              (SELECT COUNT(*)::bigint FROM spent_delete) AS spent_count,
-              (SELECT COUNT(*)::bigint FROM spent_delete
-                WHERE ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)} IS NOT NULL)
-                AS consumed_deposit_count,
-              (SELECT COUNT(*)::bigint FROM deposit_update)
-                AS updated_deposit_count`;
-          if (
-            Number(counts?.accepted_count ?? -1) !== accepted.length ||
-            Number(counts?.spent_count ?? -1) !== spent.length ||
-            counts?.consumed_deposit_count !== counts?.updated_deposit_count
+              produced_input.tx_id,
+              produced_input.outref,
+              produced_input.output,
+              produced_input.address
+            FROM unnest(
+              ${byteaArray(
+                sql,
+                produced.map((entry) => entry[MempoolLedgerDB.Columns.TX_ID]),
+              )}::bytea[],
+              ${byteaArray(
+                sql,
+                produced.map((entry) => entry[MempoolLedgerDB.Columns.OUTREF]),
+              )}::bytea[],
+              ${byteaArray(
+                sql,
+                produced.map((entry) => entry[MempoolLedgerDB.Columns.OUTPUT]),
+              )}::bytea[],
+              ${pg.array(
+                produced.map((entry) => entry[MempoolLedgerDB.Columns.ADDRESS]),
+              )}::text[]
+            ) AS produced_input(tx_id, outref, output, address)
+          ),
+          spent_delete AS (
+            DELETE FROM ${sql(MempoolLedgerDB.tableName)}
+            WHERE ${sql(MempoolLedgerDB.Columns.OUTREF)} =
+              ANY(${byteaArray(sql, spent)}::bytea[])
+            RETURNING ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
+          ),
+          deposit_update AS (
+            UPDATE ${sql(DepositsDB.tableName)} deposits
+            SET ${sql(DepositsDB.Columns.STATUS)} = ${DepositsDB.Status.Consumed}
+            FROM spent_delete
+            WHERE spent_delete.${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
+                IS NOT NULL
+              AND deposits.${sql(DepositsDB.Columns.ID)} =
+                spent_delete.${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)}
+              AND deposits.${sql(DepositsDB.Columns.STATUS)}
+                IN (${DepositsDB.Status.Projected}, ${DepositsDB.Status.Consumed})
+            RETURNING 1
           )
-            return yield* Effect.fail(
-              new DatabaseError({
-                table: MempoolDB.tableName,
-                message:
-                  "Failed to accept a validated batch: its ledger effects do not match the stored ledger",
-                cause: `accepted=${accepted.length.toString()},spent=${spent.length.toString()},actual=${JSON.stringify(counts)}`,
-              }),
-            );
-        }),
-      ),
+          SELECT
+            (SELECT COUNT(*)::bigint FROM spent_delete) AS spent_count,
+            (SELECT COUNT(*)::bigint FROM spent_delete
+              WHERE ${sql(MempoolLedgerDB.Columns.SOURCE_EVENT_ID)} IS NOT NULL)
+              AS consumed_deposit_count,
+            (SELECT COUNT(*)::bigint FROM deposit_update)
+              AS updated_deposit_count`;
+        if (
+          Number(counts?.spent_count ?? -1) !== spent.length ||
+          counts?.consumed_deposit_count !== counts?.updated_deposit_count
+        )
+          return yield* Effect.fail(
+            new DatabaseError({
+              table: MempoolDB.tableName,
+              message:
+                "Failed to accept a validated batch: its ledger effects do not match the stored ledger",
+              cause: `spent=${spent.length.toString()},actual=${JSON.stringify(counts)}`,
+            }),
+          );
+      }),
     );
-    yield* MempoolDB.enqueueAcceptedWriteBehind(
-      processedTxs,
-      (index) => accepted[index]!.material,
+    const writeBehind = yield* WriteBehind;
+    yield* writeBehind.enqueueTxDeltas(
+      accepted.map(({ tx, material }) => ({
+        ...MempoolDB.toTxDelta(tx),
+        material,
+      })),
+    );
+    yield* writeBehind.enqueueAddressHistory(
+      MempoolDB.toAddressHistoryEntries(processedTxs),
     );
     yield* mempoolAcceptDurationTimer(
       Effect.succeed(Duration.millis(Date.now() - startedAt)),

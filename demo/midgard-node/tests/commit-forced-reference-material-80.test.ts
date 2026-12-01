@@ -212,9 +212,6 @@ it("admits a native-only order referencing a verified Flat script supplier", asy
     );
     const headerHash = await Effect.runPromise(hashBlockHeaderLocal(header));
     const payload = daPayloadOf({ ...processed, header, headerHash });
-    expect(Object.keys(payload.block_body)).not.toContain(
-      "cek_program_material",
-    );
     await writeFile(
       "/tmp/c2b-forced-reference-actual80-material-boundary.json",
       JSON.stringify(

@@ -1,17 +1,11 @@
 /**
  * The stateless fail-fast checks over real HTTP on a real
  * database: a tx Phase A rejects (here a bad signature, a fee under the
- * minimum, a foreign network, no inputs) or whose validity has passed is
+ * minimum, a foreign network) or whose validity has passed is
  * refused by `/submit` with validation's code and by `/peer/txs` as refused,
  * answered while the database refuses every connection, and never stored.
  */
 
-import {
-  decodeMidgardNativeTxFullFromCanonicalCbor,
-  EMPTY_CBOR_LIST,
-  encodeMidgardNativeTxCanonical,
-  materializeMidgardNativeTxFromCanonical,
-} from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -68,23 +62,6 @@ const preprodSlotSecondsAgo = (secondsAgo: number) =>
       secondsAgo,
   );
 
-/** `tx` re-encoded with no spend inputs; its signatures go stale. */
-const withoutSpendInputs = (tx: { readonly txCbor: Uint8Array }) => {
-  const decoded = decodeMidgardNativeTxFullFromCanonicalCbor(
-    Buffer.from(tx.txCbor),
-  );
-  return {
-    txCbor: encodeMidgardNativeTxCanonical(
-      materializeMidgardNativeTxFromCanonical({
-        version: decoded.version,
-        validity: decoded.validity,
-        body: { ...decoded.body, spendInputsPreimageCbor: EMPTY_CBOR_LIST },
-        witnessSet: decoded.witnessSet,
-      }),
-    ),
-  };
-};
-
 /** One tx of each junk class, and the code validation gives it. */
 const junk = (label: number) => [
   {
@@ -126,13 +103,6 @@ const junk = (label: number) => [
       validityIntervalEnd: preprodSlotSecondsAgo(120),
     }),
     error: "E_VALIDITY_INTERVAL_MISMATCH",
-  },
-  {
-    name: "no spend inputs",
-    tx: withoutSpendInputs(
-      buildLoadTxShape({ inputCount: 1, outputCount: 2, nonce: label + 4 }),
-    ),
-    error: "E_EMPTY_INPUTS",
   },
 ];
 

@@ -18,8 +18,7 @@ import {
 export type CommitTxDeltas = {
   /** Stored deltas by transaction id hex. */
   readonly deltas: ReadonlyMap<string, MempoolTxDeltasDB.TxDelta>;
-  /** Stored material by transaction id hex; a row whose material does not
-   * frame is derived as if it had none. */
+  /** Stored material by transaction id hex. */
   readonly material: ReadonlyMap<string, CommitMaterial>;
 };
 
@@ -35,10 +34,8 @@ export const readCommitTxDeltas = (
     for (const entry of candidates) {
       const txIdHex = entry[Tx.Columns.TX_ID].toString("hex");
       const stored = deltas.get(txIdHex)?.material;
-      if (stored === undefined) continue;
-      const decoded = decodeCommitMaterial(stored);
-      if (decoded === undefined) continue;
-      material.set(txIdHex, decoded);
+      if (stored !== undefined)
+        material.set(txIdHex, decodeCommitMaterial(stored));
     }
     return { deltas, material };
   });

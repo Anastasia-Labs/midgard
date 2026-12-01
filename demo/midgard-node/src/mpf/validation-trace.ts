@@ -12,19 +12,10 @@ import {
   validationTransactionCommitmentV1,
 } from "@al-ft/midgard-validation/validation-machine";
 import { Data as LucidData } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
 
 import * as PendingBlockFinalizationsDB from "../database/pendingBlockFinalizations.js";
 import { DatabaseError } from "../database/utils/common.js";
-import { MpfError } from "./errors.js";
-import {
-  eventKeyCbor,
-  type ValidationTraceTransactionInput,
-} from "./trace-events.js";
-
-export type ValidationTraceBuildInput = {
-  readonly transactions: readonly ValidationTraceTransactionInput[];
-};
+import { type ValidationTraceTransactionInput } from "./trace-events.js";
 
 export type RetainedValidationTraceMember = {
   readonly eventKey: SDK.EventKey;
@@ -74,21 +65,3 @@ export const validationTraceDescriptorError = (cause: unknown) =>
     message: "Failed to derive a placeholder validation descriptor",
     cause,
   });
-
-export const buildPlaceholderValidationTraceMembers = (
-  input: ValidationTraceBuildInput,
-): Effect.Effect<
-  readonly RetainedValidationTraceMember[],
-  DatabaseError | MpfError
-> =>
-  Effect.forEach(input.transactions, (transaction) =>
-    Effect.gen(function* () {
-      const keyCbor = yield* eventKeyCbor(transaction.eventKey);
-      const valueCbor = yield* Effect.try({
-        try: () =>
-          validationTraceValueCbor({ ...transaction, eventKeyCbor: keyCbor }),
-        catch: validationTraceDescriptorError,
-      });
-      return { eventKey: transaction.eventKey, keyCbor, valueCbor };
-    }),
-  );

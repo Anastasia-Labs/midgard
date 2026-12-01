@@ -37,21 +37,13 @@ describe("tx-delta material", () => {
         const plain = yield* MempoolTxDeltasDB.retrieveByTxIds([
           withMaterial.txId,
         ]);
-        // A rewrite without material drops it.
-        yield* MempoolTxDeltasDB.upsertMany([
-          { ...without, txId: withMaterial.txId },
-        ]);
-        return { first, plain, second: yield* stored() };
+        return { first, plain };
       }),
     );
     expect(found.first.get(hex(withMaterial.txId))).toEqual(withMaterial);
     expect(found.first.get(hex(without.txId))).toEqual(without);
     // The plain read leaves the material in the database.
     expect(found.plain.get(hex(withMaterial.txId))).toEqual({
-      ...without,
-      txId: withMaterial.txId,
-    });
-    expect(found.second.get(hex(withMaterial.txId))).toEqual({
       ...without,
       txId: withMaterial.txId,
     });

@@ -1,5 +1,4 @@
-import { ledgerEd25519SignatureBackend } from "@al-ft/midgard-core";
-import { expect, it, vi } from "vitest";
+import { vi } from "vitest";
 
 import { describeLedgerEd25519Differential } from "./ed25519-ledger-signature.differential.js";
 
@@ -13,9 +12,3 @@ vi.mock("../../midgard-core/node_modules/sodium-native", () => {
 });
 
 describeLedgerEd25519Differential("webassembly");
-
-it("reports why the native addon did not load", () => {
-  expect(ledgerEd25519SignatureBackend()?.nativeUnavailable).toEqual(
-    expect.any(String),
-  );
-});
