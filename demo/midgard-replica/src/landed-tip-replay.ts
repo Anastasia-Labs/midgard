@@ -67,6 +67,8 @@ export type ReplicaChainSource = Readonly<{
   headerAt(headerHash: string): Promise<SDK.Header | undefined>;
   /** Retained DA payload lookup for `headerHash`; `undefined` when unavailable. */
   payloadAt(headerHash: string): Promise<SDKDa.DaPayload | undefined>;
+  /** Exact wire-format DA payload envelope bytes for the last `payloadAt(headerHash)` fetch. */
+  payloadEnvelopeAt?(headerHash: string): Buffer | undefined;
   /** Authenticated L1 material for replaying `payload`. */
   materialFor(payload: SDKDa.DaPayload): Promise<BlockReplayMaterial>;
   l1SlotConfig: L1SlotConfig;
@@ -94,6 +96,8 @@ export type ReplicaAppliedBlock = Readonly<{
   transactions: readonly (readonly [string, string])[];
   /** Retained DA payload replayed for this block. */
   payload: SDKDa.DaPayload;
+  /** Exact wire-format DA payload envelope bytes committed on-chain, when fetched over DA transport. */
+  payloadEnvelopeCbor?: Buffer;
   /** Deposit event ids included in this block. */
   depositIds: readonly string[];
   /** Withdrawal event ids included in this block. */
@@ -270,6 +274,7 @@ export const replayCanonicalBlock = async (
     throw error;
   }
   if (payload === undefined) return { kind: "pending" };
+  const payloadEnvelopeCbor = source.payloadEnvelopeAt?.(block.headerHash);
   const payloadHash = await hashBlockHeader(payload.block_body.header);
   if (
     payloadHash !== block.headerHash ||
@@ -370,6 +375,7 @@ export const replayCanonicalBlock = async (
       txIds: body.transactions.map(([txId]) => txId),
       transactions: body.transaction_preimages,
       payload,
+      ...(payloadEnvelopeCbor === undefined ? {} : { payloadEnvelopeCbor }),
       depositIds: body.deposits.map(([id]) => id),
       withdrawalIds: body.withdrawals.map(([id]) => id),
       forcedTxIds: body.forced_transactions.map(([id]) => id),

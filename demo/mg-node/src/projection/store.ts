@@ -187,7 +187,8 @@ export class MgNodeProjectionStore {
     }
     const retainedPayload = this.retainDaPayloads
       ? (() => {
-          const payloadCbor = SDKDa.encodeDaPayload(block.payload);
+          const payloadCbor =
+            block.payloadEnvelopeCbor ?? SDKDa.encodeDaPayload(block.payload);
           return {
             payloadCbor,
             payloadSha256: computeDaSha256Hash(payloadCbor),

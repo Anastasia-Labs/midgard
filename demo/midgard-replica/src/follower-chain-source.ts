@@ -47,6 +47,9 @@ export const createFollowerReplicaChainSource = (
     | Readonly<{
         headerHash: string;
         binding: ReturnType<typeof retainedPayloadReplaySource>["binding"];
+        envelopeAt: ReturnType<
+          typeof retainedPayloadReplaySource
+        >["envelopeAt"];
       }>
     | undefined;
 
@@ -129,9 +132,17 @@ export const createFollowerReplicaChainSource = (
     headerAt: input.replaySource.headerAt,
     payloadAt: (headerHash) => {
       const retained = makeRetained();
-      activeBinding = { headerHash, binding: retained.binding };
+      activeBinding = {
+        headerHash,
+        binding: retained.binding,
+        envelopeAt: retained.envelopeAt,
+      };
       return retained.payloadAt(headerHash);
     },
+    payloadEnvelopeAt: (headerHash) =>
+      activeBinding?.headerHash === headerHash
+        ? activeBinding.envelopeAt(headerHash)
+        : undefined,
     materialFor: input.replaySource.materialFor,
     l1SlotConfig: input.l1SlotConfig,
     binding: {

@@ -198,7 +198,7 @@ describe("a further node's environment", () => {
       ),
     );
     expect(parsed.map((peer) => peer.multiaddr)).toEqual(peers);
-    expect(env.L2_TX_PEERS).toBe("http://127.0.0.1:3000,http://127.0.0.1:3002");
+    expect(env.L2_TX_PEERS).toBe(peers.join(","));
   });
 
   it("gives every node of the run the others as transaction peers", () => {
