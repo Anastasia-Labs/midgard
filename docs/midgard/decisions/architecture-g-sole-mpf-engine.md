@@ -43,7 +43,7 @@ LevelDB format are unchanged. The message layouts are in
 [the crate README](../../../demo/midgard-mpf-native/native/README.md).
 
 Measured once on each ledger, before and after, with
-`demo/midgard-node/tests/benchmarks/native-owner-node-cache.bench.ts` (blocks
+`demo/mg-sequencer/tests/benchmarks/native-owner-node-cache.bench.ts` (blocks
 of half spends and half new outputs, 64-byte values):
 
 | 1,000,000 UTxOs                               | Resident trie       | Node cache                |

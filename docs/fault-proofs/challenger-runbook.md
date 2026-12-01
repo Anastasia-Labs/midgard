@@ -31,7 +31,7 @@ check the required reference scripts, and proof execution checks them again.
 
 Start the DA committee and watcher from their signed manifests. Follow
 `demo/da-committee-node/docs/da-committee-node-architecture.md` and
-`demo/midgard-watcher/README.md` for configuration rather than copying
+`demo/mg-challenger/README.md` for configuration rather than copying
 environment variables here.
 
 The production process launcher admits only the `acceptance` mode on Preprod

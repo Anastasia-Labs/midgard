@@ -43,7 +43,7 @@ every stale site and adds none (`--check` only reports).
   [eslint: midgard/local-uplc-eval]
 - **Never attach a script inline in a fault-proof source tree**
   (`demo/midgard-fault-proofs/src/`, `demo/midgard-sdk/src/fraud-proof/`,
-  `demo/midgard-watcher/src/fault-proofs/`): fault proofs deploy as reference
+  `demo/mg-challenger/src/fault-proofs/`): fault proofs deploy as reference
   scripts. Blind spot: it flags `x.attach.<Kind>(...)`
   calls in those trees only, not a witness added another way or a builder
   outside them. [eslint: midgard/fault-proof-reference-scripts-only]
@@ -77,7 +77,7 @@ every stale site and adds none (`--check` only reports).
   followed, and `Math.max(bound, now - backoff)` shape is not checked.
   [eslint: midgard/valid-from-wall-clock-margin]
 - **Do not register test, demo, bench, e2e or acceptance commands in the
-  operator binary** (`demo/midgard-node/src/index.ts`); they belong to
+  operator binary** (`demo/mg-sequencer/src/index.ts`); they belong to
   `demo/midgard-node-tools`. Blind spot: it reads command names, so a
   test command with an operator-sounding name, or one registered from another
   module, passes. [eslint: midgard/node-cli-operator-commands-only]

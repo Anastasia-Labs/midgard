@@ -19,7 +19,7 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 - **Fix:** build every Lucid instance for a scenario before advancing time, or
   derive bounds from the instance you build with and clamp the lower bound at
   its `zeroSlot`, as `exitValidityWindow` does
-  (`demo/midgard-node/src/transactions/operators/exit.resolve-operator-script-refs-program.ts`).
+  (`demo/mg-sequencer/src/transactions/operators/exit.resolve-operator-script-refs-program.ts`).
   `[review]`
 
 ### Wall-clock time in an emulator test
@@ -63,13 +63,13 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
   server. The prefix is `MIDGARD_TEST_DATABASE_PREFIX` when set, otherwise
   `midgard_test` in the main checkout and `midgard_test_<hash>` in a linked
   worktree (`defaultTestDatabasePrefix` in
-  `demo/midgard-node/tests/test-env.ts`). `midgard-node-tools` uses the
+  `demo/mg-sequencer/tests/test-env.ts`). `midgard-node-tools` uses the
   `midgard_tools_test` family the same way
   (`demo/midgard-node-tools/vitest.config.ts`). The scheme keeps files of one
   run and different checkouts apart; nothing keeps two runs in one checkout
   apart. Global setup recreates a shard created by a different schema with a
   plain `DROP` (`dropShard` in
-  `demo/midgard-node/tests/global-setup.ts`), which fails loudly if the other
+  `demo/mg-sequencer/tests/global-setup.ts`), which fails loudly if the other
   run is connected and succeeds under it if it is between files.
 - **Fix:** run suites through `node scripts/contrib.mjs test`, which gives
   every invocation its own family, `midgard_contrib_<checkout hash>_<random>`,
@@ -80,21 +80,21 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 ### `synchronous_commit` is an environment difference, not a flake
 
 - **Symptom:** a `SHOW synchronous_commit` assertion reads `off`
-  (`demo/midgard-node/tests/database.test/ledger.ts`,
-  `demo/midgard-node/tests/tx-admissions-claim-load.test.ts`). It is red on
+  (`demo/mg-sequencer/tests/database.test/ledger.ts`,
+  `demo/mg-sequencer/tests/tx-admissions-claim-load.test.ts`). It is red on
   every run on one server and green in CI.
 - **Mechanism:** the assertion proves the write-behind's
   `SET LOCAL synchronous_commit = off`
-  (`demo/midgard-node/src/database/txAdmissions.admit-reserved-batch.ts`)
+  (`demo/mg-sequencer/src/database/txAdmissions.admit-reserved-batch.ts`)
   stays transaction-local. It needs the session default to be `on`. Global
   setup sets it per shard (`createShard` in
-  `demo/midgard-node/tests/global-setup.ts`) and
+  `demo/mg-sequencer/tests/global-setup.ts`) and
   `scripts/start-test-postgres.sh` starts the server with it on; a database
   that skipped global setup takes the server's default.
 - **Fix:** run through global setup, or start the server with
   `scripts/start-test-postgres.sh`, which leaves an existing server on the
   port untouched (the script's header). Do not change the
-  assertion. `[runtime: createShard in demo/midgard-node/tests/global-setup.ts]`
+  assertion. `[runtime: createShard in demo/mg-sequencer/tests/global-setup.ts]`
 
 ## Resources
 
@@ -122,7 +122,7 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 - **Easy to miss** when the budget is a small multiple of the local cost: a
   ~22 s local cost against a 60 s budget is not enough margin for CI under
   contention. The watcher config's comment on worker RPC starvation
-  (`demo/midgard-watcher/vitest.config.ts`) is the same mechanism.
+  (`demo/mg-challenger/vitest.config.ts`) is the same mechanism.
 - **Fix:** record the load with every measurement (`uptime`, `nproc`,
   `ps -eo pid,ni,pcpu,etime,args --sort=-pcpu | head`). A failure that only
   appears at a load average above the core count is a budget question; see
@@ -132,8 +132,8 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 
 - **Symptom:** `EADDRINUSE`, or a test talking to a service it never started.
 - **Evidence:** test servers bind port 0 and read the assigned port
-  (`demo/midgard-node/tests/settlement-worker-heap.test.ts`,
-  `demo/midgard-watcher/tests/fault-proofs/watcher-installed-journey.test.ts`).
+  (`demo/mg-sequencer/tests/settlement-worker-heap.test.ts`,
+  `demo/mg-challenger/tests/fault-proofs/watcher-installed-journey.test.ts`).
 - **Fix:** bind port 0; never pick a "free" port and bind it later. A test
   that must not reach L1 gets a double or an unroutable URL. `[review]`
 
@@ -141,10 +141,10 @@ against the tree on 2026-11-23. Mistakes that make a test _wrong_ rather than in
 
 - **Symptom:** a file passes alone and fails in the full run, or passes with
   `MIDGARD_NODE_TEST_FORKS=1` and fails with the default of 4
-  (`demo/midgard-node/tests/test-env.ts`).
+  (`demo/mg-sequencer/tests/test-env.ts`).
 - **Mechanism:** files run in parallel forks. Files that clear whole tables
   are safe only because each fork has its own shard, which the `setupFiles`
-  entry `demo/midgard-node/tests/pin-database-shard.ts` assigns to every file;
+  entry `demo/mg-sequencer/tests/pin-database-shard.ts` assigns to every file;
   there is no list to maintain. A new file that picks its own database, a
   fixed port, a shared temp path or a module-level singleton outside the
   process breaks that.

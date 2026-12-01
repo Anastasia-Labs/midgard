@@ -102,18 +102,18 @@ artifacts are described in
 
 ## Demo-node Docker stack
 
-`demo/midgard-node/docker-compose.yaml` (node, Postgres,
+`demo/mg-sequencer/docker-compose.yaml` (node, Postgres,
 Prometheus, Loki, Promtail, cAdvisor, Grafana, Tempo) plus
 `docker-compose.kupmios.yaml` (Mithril bootstrap, cardano-node, Ogmios, Kupo).
 It follows the network named by `NETWORK`, restored from a Mithril snapshot;
 it is not a private chain. The bring-up order is in
-[`demo/midgard-node/README.md`](../../../../demo/midgard-node/README.md),
+[`demo/mg-sequencer/README.md`](../../../../demo/mg-sequencer/README.md),
 "With Docker"; the Preprod acceptance runbook on top of it is
 [midgard-e2e-acceptance](../../midgard-e2e-acceptance/SKILL.md).
 
-From `demo/midgard-node`, with `F="-f docker-compose.yaml -f docker-compose.kupmios.yaml"`.
+From `demo/mg-sequencer`, with `F="-f docker-compose.yaml -f docker-compose.kupmios.yaml"`.
 In a linked git worktree, replace `docker compose` with
-`demo/midgard-node/scripts/operator-compose.sh`: the main checkout's stack is project
+`demo/mg-sequencer/scripts/operator-compose.sh`: the main checkout's stack is project
 `midgard-node` with fixed container names (`prometheus`, `loki`, `promtail`,
 `grafana`) and fixed host ports, and bare compose in a worktree would take
 them over. The wrapper gives the worktree project `midgard-node-<path hash>`,
@@ -143,7 +143,7 @@ port or `COMPOSE_PROJECT_NAME` already set in the environment or `.env` wins.
   deployment; the e2e skill forbids deleting them for a Midgard reset.
 
 Without Docker, the node runs as `node dist/index.js listen` from
-`demo/midgard-node` after `pnpm build` (README, "Without Docker").
+`demo/mg-sequencer` after `pnpm build` (README, "Without Docker").
 
 ## DA committee node
 

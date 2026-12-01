@@ -12,7 +12,7 @@ Use this skill from the repository root for cleanup passes whose goal is to redu
 - Read root `AGENTS.md` first and follow the production-grade L2 directive. [review]
 - Treat correctness, safety, liveness, and auditability as stronger than LOC reduction. [review]
 - Do not remove validation at external, persistence, API, CLI, database, Cardano, serialization, or trust boundaries unless an equivalent canonical validation remains closer to the boundary and tests prove it. [review]
-- For `demo/midgard-node`, do not preserve or introduce legacy compatibility, alias IDs, fallback formats, or migration shims for abandoned pre-launch shapes. [review]
+- For `demo/mg-sequencer`, do not preserve or introduce legacy compatibility, alias IDs, fallback formats, or migration shims for abandoned pre-launch shapes. [review]
 - Do not remove useful comments unless the code they describe is removed. [review]
 - In multi-worker runs, only edit the assigned ownership scope. You are not alone in the codebase; do not revert or overwrite edits made by others. [review]
 

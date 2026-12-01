@@ -298,6 +298,6 @@ three hub-datum policies
 `..._active_operators_mint` and `..._retired_operators_mint`;
 accepted: `timeout_accepts_mint_outside_the_operator_directories`. Each refusal goes green, that is accepted, with its own policy
 dropped from the condition. In the emulator,
-`demo/midgard-node/tests/availability-challenge-timeout-operator-directory.test.ts`
+`demo/mg-sequencer/tests/availability-challenge-timeout-operator-directory.test.ts`
 composes a forced retirement into a timeout; the timeout withdrawal refuses
 it, and the same two as separate transactions land in one block.

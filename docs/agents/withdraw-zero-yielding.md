@@ -138,7 +138,7 @@ handshake's requirements. [review]
   validators invoked through withdraw-zero purposes.
 - `onchain/aiken/lib/midgard/script-context-v1.ak`:
   Cardano observer representation as zero-valued script withdrawals.
-- `demo/midgard-node/src/transactions/initialization.ts`:
+- `demo/mg-sequencer/src/transactions/initialization.ts`:
   PHAS reward-account registration and initialization completeness checks.
 
 Review is complete only when target authentication, invocation, transition

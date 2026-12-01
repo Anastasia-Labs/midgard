@@ -9,14 +9,14 @@ boundary; it does not change the protocol, bonds, deadlines, or reference roles.
 
 The SDK exports all seven transaction builders, authenticated live snapshots,
 payload reconstruction, exact opening-funding preparation and the shared signed
-operation executor. The [CLI guide](../../demo/midgard-node/docs/availability-challenge-commands.md)
+operation executor. The [CLI guide](../../demo/mg-sequencer/docs/availability-challenge-commands.md)
 describes the command group; the [committee guide](../../demo/da-committee-node/docs/availability-responder.md)
 describes dedicated responder keys and durable storage. The watcher drives its
 independent actor from public retrieval failure and finalized native observations.
 It can recover publication bytes from authenticated L1 history.
 
 A lost challenge slashes the pooled DA bond, which backs every attestation of
-the committee. The [DA bond pool guide](../../demo/midgard-node/docs/da-bond-commands.md)
+the committee. The [DA bond pool guide](../../demo/mg-sequencer/docs/da-bond-commands.md)
 covers how `init` first funds the pool, the permissionless top-up, the owner
 quorum's two-step withdrawal through the offline multi-signer flow, and the
 watcher alerts and committee readiness reasons raised while the pool is short
@@ -127,13 +127,13 @@ it is not subtracted again from a fully signed response transaction.
 Primary emulator checks, from the repository root with the declared toolchain:
 
 ```sh
-MIDGARD_SKIP_DB_TESTS=1 NODE_ENV=emulator pnpm --dir demo/midgard-node exec vitest run \
+MIDGARD_SKIP_DB_TESTS=1 NODE_ENV=emulator pnpm --dir demo/mg-sequencer exec vitest run \
   tests/availability-challenge-operation.test.ts \
   tests/availability-challenge-sdk-lifecycle.test.ts \
   tests/availability-challenge-responder-lifecycle.test.ts \
   tests/availability-challenge-lifecycle.test.ts
 pnpm --dir demo/midgard-core exec vitest run tests/availability-operation-journal.test.ts
-MIDGARD_SKIP_DB_TESTS=1 NODE_ENV=emulator pnpm --dir demo/midgard-node exec vitest run \
+MIDGARD_SKIP_DB_TESTS=1 NODE_ENV=emulator pnpm --dir demo/mg-sequencer exec vitest run \
   tests/availability-challenge-publication-admission.test.ts \
   tests/availability-challenge-readiness.test.ts \
   tests/mainnet-protocol-parameters.test.ts \
@@ -153,7 +153,7 @@ pnpm --dir demo deployment:build preprod-public
 # rebuild midgard-core, lucid-midgard, midgard-sdk and midgard-node, then:
 NODE_ENV=emulator MIDGARD_DEPLOYMENT_PROFILE=preprod-public \
   MIDGARD_REAL_BLUEPRINT_PATH="$PWD/onchain/aiken/plutus.json" \
-  pnpm --dir demo/midgard-node exec vitest run \
+  pnpm --dir demo/mg-sequencer exec vitest run \
   tests/availability-challenge-lifecycle.test.ts
 pnpm --dir demo deployment:build preprod-testing   # restore the selection
 ```

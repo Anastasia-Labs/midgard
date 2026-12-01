@@ -112,7 +112,7 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
 
   Several node emulator files also touch Postgres (level 5 prerequisites
   apply). The named node lanes (`test:operator-exit:emulator`,
-  `test:tx-prep:emulator`, ...) are in `demo/midgard-node/package.json`.
+  `test:tx-prep:emulator`, ...) are in `demo/mg-sequencer/package.json`.
 
 - **Cost:** the whole fault-proof suite took 20.5 minutes at eight forks on a
   32-CPU host on 2026-09-21 (`demo/midgard-fault-proofs/vitest.config.ts`).
@@ -128,12 +128,12 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
 
 ## 5. Postgres-backed node suite
 
-- **Where:** `demo/midgard-node/tests` (and `demo/midgard-node-tools/tests`,
+- **Where:** `demo/mg-sequencer/tests` (and `demo/midgard-node-tools/tests`,
   which reuses the shard scheme under its own prefix). Every worker has its
   own database shard: the `setupFiles` entry `tests/pin-database-shard.ts`
   pins each file to it whatever the file imports, so there is no list of
   database files to maintain.
-  `[script: demo/midgard-node/tests/database-shard-pin.test.ts]`
+  `[script: demo/mg-sequencer/tests/database-shard-pin.test.ts]`
 - **Prerequisites:**
   - A server on `127.0.0.1:5433` with `synchronous_commit=on`.
     `scripts/start-test-postgres.sh status` reports whether one is

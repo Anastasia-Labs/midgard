@@ -25,7 +25,7 @@ Before any state-changing command, read:
 - `docs/agents/production-l2.md`;
 - `docs/agents/state-reset.md`;
 - `docs/agents/transaction-finalization.md`;
-- `demo/midgard-node/AGENTS.md`; and
+- `demo/mg-sequencer/AGENTS.md`; and
 - `demo/midgard-node-tools/docs/PREPROD_STACK.md` (configuration, secrets,
   ports, funding and the saved-record model).
 
@@ -90,7 +90,7 @@ by `docs/agents/state-reset.md`. [review]
   [runtime: loadStackConfig]
 - Never wipe local durable state, the run directory or service volumes under a
   deployment. [review]
-- Do not delete `demo/midgard-node/cardano/db` or `cardano/kupo`; they are the
+- Do not delete `demo/mg-sequencer/cardano/db` or `cardano/kupo`; they are the
   local Preprod provider state, not a deployment reset target. [review]
 - Never pass `--fresh-redeploy` to the node yourself unless
   [references/recovery.md](references/recovery.md) routes a dead signed nonce

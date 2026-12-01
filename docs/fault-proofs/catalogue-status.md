@@ -21,7 +21,7 @@ re-exported by the SDK
 from array position. Installation comes from the
 [family application registry](../../demo/midgard-fault-proofs/src/workflow/family-application-registry.ts):
 its keys are the installed set, and the
-[watcher production dependencies](../../demo/midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts)
+[watcher production dependencies](../../demo/mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts)
 derive `WATCHER_INSTALLED_WORKFLOW_CATEGORIES` from them in catalogue order.
 This table is not machine-checked against those sources; verify it by reading
 them when you edit it.

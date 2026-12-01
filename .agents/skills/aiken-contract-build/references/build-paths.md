@@ -39,7 +39,7 @@ The node's real-blueprint loader reads `<blueprint>.deployment.json` next to
 the blueprint, checks its profile and digest against
 `SELECTED_DEPLOYMENT_PROFILE`, and refuses the blueprint unless the recorded
 `blueprintHash` equals the SHA-256 of the file it loaded
-(`demo/midgard-node/src/services/midgard-contracts.load-reference-script-auth-validator.ts`,
+(`demo/mg-sequencer/src/services/midgard-contracts.load-reference-script-auth-validator.ts`,
 used by `loadRealBlueprintSha256` and `loadRealBlueprint`). Consequences:
 
 - A blueprint from a plain `aiken build` has no build record, so node code

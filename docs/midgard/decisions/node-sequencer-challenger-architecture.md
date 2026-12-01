@@ -42,6 +42,7 @@ Midgard's fault-proof workflows require atomic L1 rollback generation fencing (`
 
 Pure-JS MPF + SQLite `JSON.stringify` trie storage stalls the event loop on multi-thousand-tx blocks and cannot keep pace with high-TPS L2 traffic.
 
+<!-- doc-links:historical -->
 - Extract `demo/midgard-node/native/mpf-event-flat-wasm` and its client into `@al-ft/midgard-mpf-native`.
 - Wire a native-backed batch `apply` + `adopt` adapter into `@al-ft/midgard-fault-proofs/ledger-store` using the existing `NeedNodes` / `ProvideNodes` / `PromotionChunk` protocol so MPF verification runs in Rust off the JS event loop.
 - Replace JSON trie node encoding in `SqliteLedgerStorage` with compact binary encoding while keeping `witness.ts` inclusion/non-inclusion proofs unchanged.
@@ -85,8 +86,11 @@ Pure-JS MPF + SQLite `JSON.stringify` trie storage stalls the event loop on mult
 
 Once `mg-node` and libp2p operator gossip are in place (#1004, #1006, #1007), the following are deleted from `midgard-node` as part of renaming it to `mg-sequencer` (#1008):
 
+<!-- doc-links:historical -->
 - Public read/evaluate HTTP routes: `GET /utxos`, `GET /utxo`, `POST /utxos`, `GET /txs`, `GET /tx`, `GET /block`, `GET /blocks`, `GET /deposit-status`, `POST /tx/evaluate`, `GET /tx-status`, `POST /tx-status`.
+<!-- doc-links:historical -->
 - Explorer/read storage & plumbing: `address_history` table and write-behind path, `HttpReadSql` pool, `database/http-read-pages.ts`, `database/http-read-lookups.ts`, `database/http-tx-status-facts.ts`, `commands/http/utxo-reads.ts`, `commands/http/evaluate.ts`, and `commands/http/transaction-status.ts`.
+<!-- doc-links:historical -->
 - HTTP peer gossip routes: `POST /peer/txs`, `POST /peer/inventory`, `commands/http/peer-routes.ts`, and peer HTTP ingress permit/rate-limit classes.
 - `merge-to-confirmed-state`'s dependency on `BlocksDB`/`ImmutableDB` (replaced with retained `da_payloads` lookup).
 

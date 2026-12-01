@@ -40,8 +40,8 @@ git grep -n -F -e '<package>/src/<old-path-without-.ts>' -e '<old-basename>'
 - **Build entries.** Packages list `tsup` entries in their `build` script;
   a moved entry file moves there too.
 - **Tests and scripts that read source as text.**
-  `demo/midgard-node/tests/da-payload-libp2p-producer.test.ts` reads every
-  module under `demo/midgard-node/src/commands/http/` and asserts what they do
+  `demo/mg-sequencer/tests/da-payload-libp2p-producer.test.ts` reads every
+  module under `demo/mg-sequencer/src/commands/http/` and asserts what they do
   _not_ contain; `demo/da-committee-node/scripts/check-no-http-da-transport.mjs`
   lists its source files and directories by path. When the named file is deleted they fail loudly;
   when it survives holding less code, they pass while checking less. Point
@@ -62,8 +62,8 @@ git grep -n -F -e '<package>/src/<old-path-without-.ts>' -e '<old-basename>'
 
 ```bash
 node .agents/skills/splitting-oversized-modules/scripts/verify-pure-move.mjs \
-  --before HEAD:demo/midgard-watcher/src/l1/rollback-engine.ts \
-  --after demo/midgard-watcher/src/l1/rollback-engine
+  --before HEAD:demo/mg-challenger/src/l1/rollback-engine.ts \
+  --after demo/mg-challenger/src/l1/rollback-engine
 ```
 
 - `--before <ref>:<path>`, repeatable. Read with `git show`; a plain file

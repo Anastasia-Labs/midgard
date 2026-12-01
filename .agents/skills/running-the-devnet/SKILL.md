@@ -26,7 +26,7 @@ not repeat its runbook here. [review]
 | ---------------------- | --------------------------------------- | ----------------------------------------------------------------------- |
 | Isolated-chain devnet  | Private `Custom` chain, one pool        | `demo/midgard-node-tools/devnet/isolated-chain/scripts/*.sh`            |
 | Watcher-journey devnet | Same generator, host paths for watcher  | `demo/midgard-node-tools/devnet/watcher-journeys/scripts/generate.sh`   |
-| Demo-node Docker stack | Follows `NETWORK` (Preprod) via Mithril | `demo/midgard-node/docker-compose.yaml` + `docker-compose.kupmios.yaml` |
+| Demo-node Docker stack | Follows `NETWORK` (Preprod) via Mithril | `demo/mg-sequencer/docker-compose.yaml` + `docker-compose.kupmios.yaml` |
 
 Commands, relaunch and reset for each are in
 [references/stacks.md](references/stacks.md). Read it before you start, stop
@@ -54,10 +54,10 @@ probe.
    offset, and it prints both. Two runs in one checkout still collide: set
    `MIDGARD_ISOLATED_CHAIN_RUN_ID` and all three `MIDGARD_ISOLATED_CHAIN_*_PORT` variables. [review]
 3. **The demo-node stack binds host port 5433 for Postgres in the main
-   checkout** (`demo/midgard-node/docker-compose.yaml`), the same port as the
+   checkout** (`demo/mg-sequencer/docker-compose.yaml`), the same port as the
    test Postgres from `scripts/start-test-postgres.sh`; only one of them can
    run there. In a linked worktree, run the stack through
-   `demo/midgard-node/scripts/operator-compose.sh`, which gives it its own
+   `demo/mg-sequencer/scripts/operator-compose.sh`, which gives it its own
    project, container names and host ports; bare `docker compose` there takes
    the main checkout's. [review]
 4. **Wiping local state means a full on-chain redeploy.** Never delete a

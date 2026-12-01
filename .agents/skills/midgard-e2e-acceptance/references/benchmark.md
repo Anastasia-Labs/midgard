@@ -29,7 +29,7 @@ State the class before any rate or latency number. Never headline
 
 Treat the package scripts as the source of truth rather than copying an old
 local command: run `stress:valid` or the matching `bench:l2:*` script from
-`demo/midgard-node/package.json`. Do not substitute an ad hoc smoke for a named
+`demo/mg-sequencer/package.json`. Do not substitute an ad hoc smoke for a named
 run. Never cite ignored or missing local `logs/` paths as durable repository
 evidence.
 
@@ -78,7 +78,7 @@ Use `e2e-stress-l2-throughput` for the bounded harness. Keep defaults explicit:
 - adaptive polling unless a scenario specifies a fixed interval.
 
 For open-loop work, use `stress-corpus-generate`, `stress-corpus-verify`, and
-the canonical engine scripts in `demo/midgard-node/scripts`. Match corpus
+the canonical engine scripts in `demo/mg-sequencer/scripts`. Match corpus
 network, fee parameters, maximum submit size, and manifest to the live node.
 Fund from the planner's per-wallet requirement; do not estimate it from the
 transfer amount alone.

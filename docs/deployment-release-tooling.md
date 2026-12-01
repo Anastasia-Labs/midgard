@@ -60,9 +60,9 @@ source archives, profile identities, raw logs and a receipt.
 A readiness-cache copy is not an independent compiler run. An existing evidence
 destination is refused rather than overwritten.
 
-The sequencer (`demo/midgard-node/Dockerfile`, target `mg-sequencer`),
+The sequencer (`demo/mg-sequencer/Dockerfile`, target `mg-sequencer`),
 read/RPC replica (`demo/mg-node/Dockerfile`, target `mg-node`), challenger
-(`demo/midgard-watcher/Dockerfile`, binary `mg-challenger`), and DA committee
+(`demo/mg-challenger/Dockerfile`, binary `mg-challenger`), and DA committee
 (`demo/da-committee-node/Dockerfile`) build as four independent role images.
 The node, watcher and DA Docker recipes expose `public-final` targets. Build
 from the frozen archive's `demo` context with named `release-source` pointing to

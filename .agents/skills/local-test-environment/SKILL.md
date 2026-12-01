@@ -53,7 +53,7 @@ runs `initdb` once into `~/.midgard-pg/5433` and starts the server with
   `POSTGRES_PORT` differs from 5433 and refuses to probe 55433. Blind spot:
   vitest itself does not look. [runtime: probePostgres]
 - In the main checkout the operator compose stack
-  (`demo/midgard-node/docker-compose.yaml`) also publishes Postgres on 5433, so
+  (`demo/mg-sequencer/docker-compose.yaml`) also publishes Postgres on 5433, so
   only one of the two runs there. A linked worktree's operator stack moves off
   5433 (below).
 
@@ -122,8 +122,8 @@ suites, and before a run longer than one tool call.
 
 ## Parallel operator stacks
 
-In a linked worktree, run the `demo/midgard-node` compose stack through
-`demo/midgard-node/scripts/operator-compose.sh` (same arguments as
+In a linked worktree, run the `demo/mg-sequencer` compose stack through
+`demo/mg-sequencer/scripts/operator-compose.sh` (same arguments as
 `docker compose`). It gives the worktree project `midgard-node-<path hash>`,
 prefixed container names and its own block of host ports; in the main checkout
 it adds nothing. `--print-env` shows the values.
@@ -132,7 +132,7 @@ it adds nothing. `--print-env` shows the values.
   worktree.** It takes the main checkout's project name and ports and replaces
   or collides with that stack. Compose cannot tell the checkouts apart, so
   only the wrapper derives the values; its test
-  (`demo/midgard-node/scripts/operator-compose.test.mjs`) proves the values,
+  (`demo/mg-sequencer/scripts/operator-compose.test.mjs`) proves the values,
   not that anyone used it. [review]
 
 The process devnet derives its own names and ports the same way; see

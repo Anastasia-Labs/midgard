@@ -4,13 +4,13 @@
 the P1–P3 release gates are outstanding.
 
 **Last reviewed:** 2026-11-23 (outstanding gates and measurements, against
-issues #870, #877, #884 and #889 and `demo/midgard-node`).
+issues #870, #877, #884 and #889 and `demo/mg-sequencer`).
 
 **Related:**
 
-- [`demo/midgard-node/PUBLIC_HTTP.md`](../../demo/midgard-node/PUBLIC_HTTP.md):
+- [`demo/mg-sequencer/PUBLIC_HTTP.md`](../../demo/mg-sequencer/PUBLIC_HTTP.md):
   the current `/submit` behaviour, bounds and refusals.
-- [`demo/midgard-node/README.md`](../../demo/midgard-node/README.md), "Submit
+- [`demo/mg-sequencer/README.md`](../../demo/mg-sequencer/README.md), "Submit
   Ingress Load Harness": `pnpm load:submit-ingress`, the drain stub and the benches.
 - [`docs/research/l2-tx-ingress-throughput.md`](../research/l2-tx-ingress-throughput.md):
   how Base, OP Mainnet and Arbitrum take transactions, with primary-source
@@ -87,7 +87,7 @@ choice and its reason.
 
 The minimum fee schedule of this design (`MIN_FEE_A` = 1 lovelace
 per byte, `MIN_FEE_B` = 2,000 lovelace) is set in
-`demo/midgard-node/config.preprod-public.example.yaml`; it is committed in
+`demo/mg-sequencer/config.preprod-public.example.yaml`; it is committed in
 every block header and must match across operators.
 
 ## Outstanding gates
