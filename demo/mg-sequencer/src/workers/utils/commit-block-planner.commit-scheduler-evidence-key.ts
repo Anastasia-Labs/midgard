@@ -205,7 +205,7 @@ export type CommitSchedulerStateQueueEvidence = {
   readonly rootOutRef?: string;
 };
 
-export type EarliestCommitSchedulerPlan =
+export type EarliestCommitSchedulerPlan = (
   | {
       readonly status: "proceed";
       readonly reason: string;
@@ -221,7 +221,10 @@ export type EarliestCommitSchedulerPlan =
   | {
       readonly status: "ambiguous";
       readonly reason: string;
-    };
+    }
+) & {
+  readonly currentOperatorWindow?: CurrentOperatorSchedulerWindow;
+};
 
 export const EARLIEST_COMMIT_SCHEDULER_PLANNER_VERSION =
   "earliest_commit_scheduler_v1";

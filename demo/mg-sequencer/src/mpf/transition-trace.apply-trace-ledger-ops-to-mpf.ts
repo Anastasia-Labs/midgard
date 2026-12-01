@@ -7,10 +7,6 @@ import {
   type NativeMpfOwnerClient,
 } from "../services/mpf-native-owner/index.js";
 import { keyValuePhasRootWithCount } from "../workers/utils/mpf/phas.key-value-phas-non-membership-proof.js";
-import {
-  buildAuthenticatedMpfRootInWorker,
-  shouldBuildMpfRootInWorker,
-} from "../workers/utils/mpf-root-pool.js";
 import { type MpfPathHydrationDiagnostics } from "./engine-config.js";
 import { MpfError } from "./errors.js";
 import { MidgardMpf } from "./store.js";
@@ -70,25 +66,32 @@ export type TransitionTraceBuildResult = {
 export const countedRootFromEncodedEntries = (
   domain: SDK.RootDomain,
   entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
+  nativeClient?: NativeMpfOwnerClient,
 ): Effect.Effect<string, MpfError> =>
   Effect.gen(function* () {
-    if (shouldBuildMpfRootInWorker(entries.length)) {
-      return yield* Effect.tryPromise({
-        try: () =>
-          buildAuthenticatedMpfRootInWorker(domain, entries).then(
-            (r) => r.rootHex,
-          ),
-        catch: (cause) => MpfError.rootBuild("parallel counted root", cause),
+    let phasRoot: string;
+    let count: bigint;
+    if (entries.length === 0) {
+      phasRoot = SDK.EMPTY_MERKLE_TREE_ROOT;
+      count = 0n;
+    } else if (nativeClient?.buildScratchRoot !== undefined) {
+      phasRoot = yield* Effect.tryPromise({
+        try: () => nativeClient.buildScratchRoot!(entries),
+        catch: (cause) => MpfError.rootBuild("native scratch root", cause),
       });
+      count = BigInt(entries.length);
+    } else {
+      const phas = yield* keyValuePhasRootWithCount(
+        entries.map((entry) => entry.key),
+        entries.map((entry) => entry.value),
+      );
+      phasRoot = phas.root;
+      count = phas.count;
     }
-    const phas = yield* keyValuePhasRootWithCount(
-      entries.map((entry) => entry.key),
-      entries.map((entry) => entry.value),
-    );
     return yield* SDK.commitCountedRootProgram({
       domain,
-      phasRoot: phas.root,
-      count: phas.count,
+      phasRoot,
+      count,
     }).pipe(
       Effect.mapError((cause) =>
         MpfError.rootBuild(
@@ -102,8 +105,9 @@ export const countedRootFromEncodedEntries = (
 export const buildTransactionsSourceRoot = (
   entries: readonly MpfInsertBatchOp[],
   domain: SDK.RootDomain = SDK.ROOT_DOMAINS.transactionsV1,
+  nativeClient?: NativeMpfOwnerClient,
 ): Effect.Effect<string, MpfError> =>
-  countedRootFromEncodedEntries(domain, entries);
+  countedRootFromEncodedEntries(domain, entries, nativeClient);
 
 export const assertUniqueTransitionSourceEvents = (
   sourceEvents: readonly TransitionTraceSourceEvent[],

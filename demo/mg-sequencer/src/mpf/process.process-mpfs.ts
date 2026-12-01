@@ -32,6 +32,11 @@ import {
   type ClassifiedWithdrawal,
   classifyWithdrawalsInOrder,
 } from "../workers/utils/mpf/withdrawal-classification.js";
+import {
+  acceptCertifiedNormalPrefix,
+  admissionCertRulesKey,
+  admissionRulesKey,
+} from "./admission-validation-cert.js";
 import { decodeCheckedCandidate } from "./checked-candidate.js";
 import {
   attempt,
@@ -78,6 +83,7 @@ import {
   refuseMalformedMempoolCandidates,
 } from "./mempool-order.js";
 import { materializeUtxoPayloadEntries } from "./payload-size.js";
+import { buildValidationTraces } from "./process.build-validation-traces.js";
 import { resolveMpfBlockTime } from "./process.commit-clock.js";
 import { evaluateNormalBlockCandidates } from "./process.evaluate-normal-block-candidates.js";
 import {
@@ -107,12 +113,7 @@ import {
 } from "./transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import { buildNativeTransitionTraceResult } from "./transition-trace.js";
 import { type MpfBatchOp, type MpfInsertBatchOp } from "./types.js";
-import {
-  type RetainedValidationTraceMember,
-  type ValidationTraceBuildResult,
-  validationTraceDescriptorError,
-  validationTraceValueCbor,
-} from "./validation-trace.js";
+import { type RetainedValidationTraceMember } from "./validation-trace.js";
 
 export const processMpfs = (
   mempoolTxs: readonly Tx.EntryWithTimeStamp[],
@@ -649,6 +650,8 @@ export const processMpfs = (
       config.baseLedger,
       MempoolLedgerDB.tableName,
     );
+    const fastAcceptedOutputs = new Map<string, Buffer>();
+    const fastAcceptedSpentOutRefHexes = new Set<string>();
     // A commit-stage rejection's inputs resolve against this block's
     // post-state: its revert restores exactly the inputs the block leaves
     // unspent. A block member the rejection closure reaches leaves the block.
@@ -657,6 +660,7 @@ export const processMpfs = (
         readBase: (outRefHexes) => baseState.read(outRefHexes),
         insertedOutputs: new Map([
           ...rawInsertedLedgerOutputsByOutRef,
+          ...fastAcceptedOutputs,
           ...accepted.flatMap(({ graph }) =>
             graph.produced.map(
               (row) =>
@@ -670,6 +674,7 @@ export const processMpfs = (
         spentOutRefHexes: new Set([
           ...withdrawnOutRefHexes,
           ...forcedSpentOutRefHexes,
+          ...fastAcceptedSpentOutRefHexes,
           ...accepted.flatMap(({ graph }) => graph.spentOutRefHexes),
         ]),
       });
@@ -682,7 +687,9 @@ export const processMpfs = (
     );
     if (processedMempoolTxs.length > 0) {
       const validation = config!.forcedValidation!;
-      const phaseAInputs = processedMempoolTxs;
+      const blockSlot = validation.slotForUnixTime(
+        effectiveBlockTime!.getTime(),
+      );
       // The normal phase's ledger: the base after the block's withdrawals
       // and forced transactions.
       const normalState = ledgerPointState(
@@ -698,146 +705,225 @@ export const processMpfs = (
         }
       }
 
-      // Phase A checks every carried Flat program on the canonical transaction.
-      // Phase B below resolves script sources against the evolving pre-state
-      // and evaluates those exact stored bytes, as foreign replay does.
-      // A node capability failure must hold the build, never reject its tx.
-      const phaseAConfig = {
-        expectedNetworkId: validation.expectedNetworkId,
-        minFeeA: validation.minFeeA,
-        minFeeB: validation.minFeeB,
-        concurrency: validation.bucketConcurrency,
-        consensusProfile,
-      };
-      const proofPhaseA: {
-        accepted: PhaseAValidatedTx[];
-        rejected: { txId: Uint8Array; code: string; detail: string | null }[];
-      } = { accepted: [], rejected: [] };
-      // A transaction stored with material passed Phase A in this process,
-      // and the material holds the candidate that check made. The rest are
-      // validated here as one batch.
-      const queuedPhaseA: QueuedTx[] = [];
-      for (const [index, entry] of phaseAInputs.entries()) {
-        const queued = {
-          txId: entry[Tx.Columns.TX_ID],
-          txCbor: entry[Tx.Columns.TX],
-          arrivalSeq: BigInt(index),
-          createdAt: entry[Tx.Columns.TIMESTAMPTZ],
-        };
-        const material = materialByTxHash.get(hexOf(queued.txId));
-        if (material === undefined) queuedPhaseA.push(queued);
-        else
-          proofPhaseA.accepted.push(
-            decodeCheckedCandidate(material.candidate, queued),
-          );
-      }
-      if (queuedPhaseA.length > 0) {
-        const batchPhaseA = yield* attempt(
-          runPhaseAValidation(queuedPhaseA, phaseAConfig),
-        );
-        if (batchPhaseA.ok) {
-          proofPhaseA.accepted.push(...batchPhaseA.value.accepted);
-          proofPhaseA.rejected.push(...batchPhaseA.value.rejected);
-        } else {
-          if (isNodeFault(batchPhaseA.cause)) {
-            return yield* holdBuild("Phase A", batchPhaseA.cause);
-          }
-          let isolatedFailure = false;
-          const singlePhaseAConfig = { ...phaseAConfig, concurrency: 1 };
-          for (const candidate of queuedPhaseA) {
-            const validate = () =>
-              runPhaseAValidation([candidate], singlePhaseAConfig);
-            const validated = yield* attempt(validate());
-            if (!validated.ok) {
-              isolatedFailure = true;
-              yield* rejectOwnFailure(
-                candidate.txId,
-                "Phase A",
-                validated.cause,
-                validate(),
-              );
-              continue;
-            }
-            proofPhaseA.accepted.push(...validated.value.accepted);
-            proofPhaseA.rejected.push(...validated.value.rejected);
-          }
-          if (!isolatedFailure) {
-            return yield* holdBuild("Phase A", batchPhaseA.cause);
-          }
-        }
-        // Phase B takes the candidates in block order.
-        proofPhaseA.accepted.sort((left, right) =>
-          Number(left.submission.arrivalSeq - right.submission.arrivalSeq),
-        );
-      }
-      for (const rejected of proofPhaseA.rejected) {
-        rejectedTxHashes.push(Buffer.from(rejected.txId));
-        rejectionEntries.push({
-          [TxRejectionsDB.Columns.TX_ID]: Buffer.from(rejected.txId),
-          [TxRejectionsDB.Columns.REJECT_CODE]: rejected.code,
-          [TxRejectionsDB.Columns.REJECT_DETAIL]: rejected.detail,
-        });
-      }
-      // A transaction the breaker left pending takes its in-block
-      // descendants with it.
-      const leftPending = inBlockDescendants(
-        decodedMempoolTxs.flatMap((decoded) =>
-          breakerDeferredTxIds.has(decoded.txHash.toString("hex"))
-            ? decoded.produced.map((row) => hexOf(row[Ledger.Columns.OUTREF]))
-            : [],
+      const fastAccepted = yield* acceptCertifiedNormalPrefix({
+        entries: processedMempoolTxs,
+        decodedByTxHash,
+        certs: config.admittedValidationCerts,
+        rulesKey: admissionCertRulesKey(
+          admissionRulesKey(validation),
+          validation.l1SlotConfig,
         ),
-        proofPhaseA.accepted,
-      );
-      if (breakerDeferredTxIds.size > 0)
-        yield* Effect.logWarning(
-          `Leaving ${(breakerDeferredTxIds.size + leftPending.size).toString()} normal transaction(s) pending for a later block: past the commit-stage rejection limit.`,
-        );
-      // Phase B resolves exactly the candidates' spent and reference inputs.
-      const proofPreState = yield* normalState.read(
-        proofPhaseA.accepted.flatMap(({ graph }) => [
-          ...graph.spentOutRefHexes,
-          ...graph.referenceOutRefHexes,
-        ]),
-      );
-      const proofPhaseB = yield* settleCommitStageRejections({
-        candidates: proofPhaseA.accepted.filter(
-          (accepted) => !leftPending.has(accepted),
-        ),
-        evaluate: (candidates) =>
-          evaluateEvictingUncommittable({
-            candidates,
-            stage: "Phase B",
-            breaker: commitStageBreaker,
-            evaluate: (evaluated) =>
-              evaluateNormalBlockCandidates({
-                candidates: evaluated,
-                state: proofPreState,
-                blockSlot: validation.slotForUnixTime(
-                  effectiveBlockTime!.getTime(),
-                ),
-                l1SlotConfig: validation.l1SlotConfig,
-                bucketConcurrency: validation.bucketConcurrency,
-                consensusProfile,
-              }),
-          }),
-        rejectionEntries,
-        resolveInputPostState: commitPostState,
-        onLedgerReverted: config.onMempoolLedgerReverted,
+        blockSlot,
+        normalState,
       });
-      commitStageRejectionsSettled = true;
-      for (const entry of proofPhaseB.rejectionEntries) {
-        rejectedTxHashes.push(entry[TxRejectionsDB.Columns.TX_ID]);
-        rejectionEntries.push(entry);
+      for (const { cert, decoded } of fastAccepted) {
+        for (const outRefHex of cert.spentOutRefHexes) {
+          fastAcceptedSpentOutRefHexes.add(outRefHex);
+        }
+        for (const produced of decoded.produced) {
+          fastAcceptedOutputs.set(
+            hexOf(produced[Ledger.Columns.OUTREF]),
+            Buffer.from(produced[Ledger.Columns.OUTPUT]),
+          );
+        }
+      }
+
+      const phaseAInputs =
+        fastAccepted.length === 0
+          ? processedMempoolTxs
+          : processedMempoolTxs.slice(fastAccepted.length);
+      let phaseBAccepted: readonly PhaseAValidatedTx[] = [];
+      if (phaseAInputs.length > 0) {
+        // Phase A checks every carried Flat program on the canonical transaction.
+        // Phase B below resolves script sources against the evolving pre-state
+        // and evaluates those exact stored bytes, as foreign replay does.
+        // A node capability failure must hold the build, never reject its tx.
+        const phaseAConfig = {
+          expectedNetworkId: validation.expectedNetworkId,
+          minFeeA: validation.minFeeA,
+          minFeeB: validation.minFeeB,
+          concurrency: validation.bucketConcurrency,
+          consensusProfile,
+        };
+        const proofPhaseA: {
+          accepted: PhaseAValidatedTx[];
+          rejected: { txId: Uint8Array; code: string; detail: string | null }[];
+        } = { accepted: [], rejected: [] };
+        // A transaction stored with material passed Phase A in this process,
+        // and the material holds the candidate that check made. The rest are
+        // validated here as one batch.
+        const queuedPhaseA: QueuedTx[] = [];
+        for (const [index, entry] of phaseAInputs.entries()) {
+          const queued = {
+            txId: entry[Tx.Columns.TX_ID],
+            txCbor: entry[Tx.Columns.TX],
+            arrivalSeq: BigInt(index),
+            createdAt: entry[Tx.Columns.TIMESTAMPTZ],
+          };
+          const material = materialByTxHash.get(hexOf(queued.txId));
+          if (material === undefined) queuedPhaseA.push(queued);
+          else
+            proofPhaseA.accepted.push(
+              decodeCheckedCandidate(material.candidate, queued),
+            );
+        }
+        if (queuedPhaseA.length > 0) {
+          const batchPhaseA = yield* attempt(
+            runPhaseAValidation(queuedPhaseA, phaseAConfig),
+          );
+          if (batchPhaseA.ok) {
+            proofPhaseA.accepted.push(...batchPhaseA.value.accepted);
+            proofPhaseA.rejected.push(...batchPhaseA.value.rejected);
+          } else {
+            if (isNodeFault(batchPhaseA.cause)) {
+              return yield* holdBuild("Phase A", batchPhaseA.cause);
+            }
+            let isolatedFailure = false;
+            const singlePhaseAConfig = { ...phaseAConfig, concurrency: 1 };
+            for (const candidate of queuedPhaseA) {
+              const validate = () =>
+                runPhaseAValidation([candidate], singlePhaseAConfig);
+              const validated = yield* attempt(validate());
+              if (!validated.ok) {
+                isolatedFailure = true;
+                yield* rejectOwnFailure(
+                  candidate.txId,
+                  "Phase A",
+                  validated.cause,
+                  validate(),
+                );
+                continue;
+              }
+              proofPhaseA.accepted.push(...validated.value.accepted);
+              proofPhaseA.rejected.push(...validated.value.rejected);
+            }
+            if (!isolatedFailure) {
+              return yield* holdBuild("Phase A", batchPhaseA.cause);
+            }
+          }
+          // Phase B takes the candidates in block order.
+          proofPhaseA.accepted.sort((left, right) =>
+            Number(left.submission.arrivalSeq - right.submission.arrivalSeq),
+          );
+        }
+        for (const rejected of proofPhaseA.rejected) {
+          rejectedTxHashes.push(Buffer.from(rejected.txId));
+          rejectionEntries.push({
+            [TxRejectionsDB.Columns.TX_ID]: Buffer.from(rejected.txId),
+            [TxRejectionsDB.Columns.REJECT_CODE]: rejected.code,
+            [TxRejectionsDB.Columns.REJECT_DETAIL]: rejected.detail,
+          });
+        }
+        // A transaction the breaker left pending takes its in-block
+        // descendants with it.
+        const leftPending = inBlockDescendants(
+          decodedMempoolTxs.flatMap((decoded) =>
+            breakerDeferredTxIds.has(decoded.txHash.toString("hex"))
+              ? decoded.produced.map((row) => hexOf(row[Ledger.Columns.OUTREF]))
+              : [],
+          ),
+          proofPhaseA.accepted,
+        );
+        if (breakerDeferredTxIds.size > 0)
+          yield* Effect.logWarning(
+            `Leaving ${(breakerDeferredTxIds.size + leftPending.size).toString()} normal transaction(s) pending for a later block: past the commit-stage rejection limit.`,
+          );
+        // Phase B resolves exactly the candidates' spent and reference inputs.
+        const proofPreState = yield* normalState.read(
+          proofPhaseA.accepted.flatMap(({ graph }) => [
+            ...graph.spentOutRefHexes,
+            ...graph.referenceOutRefHexes,
+          ]),
+        );
+        const proofPhaseB = yield* settleCommitStageRejections({
+          candidates: proofPhaseA.accepted.filter(
+            (accepted) => !leftPending.has(accepted),
+          ),
+          evaluate: (candidates) =>
+            evaluateEvictingUncommittable({
+              candidates,
+              stage: "Phase B",
+              breaker: commitStageBreaker,
+              evaluate: (evaluated) =>
+                evaluateNormalBlockCandidates({
+                  candidates: evaluated,
+                  state: proofPreState,
+                  blockSlot,
+                  l1SlotConfig: validation.l1SlotConfig,
+                  bucketConcurrency: validation.bucketConcurrency,
+                  consensusProfile,
+                }),
+            }),
+          rejectionEntries,
+          resolveInputPostState: commitPostState,
+          onLedgerReverted: config.onMempoolLedgerReverted,
+        });
+        commitStageRejectionsSettled = true;
+        for (const entry of proofPhaseB.rejectionEntries) {
+          rejectedTxHashes.push(entry[TxRejectionsDB.Columns.TX_ID]);
+          rejectionEntries.push(entry);
+        }
+        phaseBAccepted = proofPhaseB.accepted;
       }
 
       processedMempoolTxs.length = 0;
       mempoolTxHashes.length = 0;
       transactionSourceOps.length = 0;
       sizeOfProcessedTxs = 0;
+      const emitAcceptedNormalTx = (
+        txIdHex: string,
+        decoded: DecodedMempoolTxForCommit,
+        spentOutRefHexes: readonly string[],
+        produced: readonly Ledger.MinimalEntry[],
+      ) => {
+        // Stored leaves are the produced outputs' leaf values by output index.
+        const storedLeaves = materialByTxHash.get(txIdHex)?.leaves;
+        const ledgerOps: readonly MpfBatchOp[] = [
+          ...spentOutRefHexes.map((outRef) => ({
+            type: "delete" as const,
+            key: Buffer.from(outRef, "hex"),
+          })),
+          ...produced.map((row, index) =>
+            storedLeaves === undefined
+              ? ledgerOutputToInsertBatchOp({
+                  outRef: row[Ledger.Columns.OUTREF],
+                  outputCbor: row[Ledger.Columns.OUTPUT],
+                })
+              : {
+                  type: "insert" as const,
+                  key: Buffer.from(row[Ledger.Columns.OUTREF]),
+                  value: storedLeaves[index]!,
+                },
+          ),
+        ];
+        proofNormalLedgerOpsByTxId.set(txIdHex, ledgerOps);
+        for (const row of produced) {
+          rawInsertedLedgerOutputsByOutRef.set(
+            row[Ledger.Columns.OUTREF].toString("hex"),
+            Buffer.from(row[Ledger.Columns.OUTPUT]),
+          );
+        }
+        processedMempoolTxs.push(decoded.entry);
+        mempoolTxHashes.push(Buffer.from(decoded.txHash));
+        sizeOfProcessedTxs += decoded.txCbor.length;
+        transactionSourceOps.push({
+          type: "insert",
+          key: Buffer.from(decoded.txHash),
+          value: transactionRootValues.get(txIdHex)!,
+        });
+      };
+      for (const { txIdHex, cert, decoded } of fastAccepted) {
+        emitAcceptedNormalTx(
+          txIdHex,
+          decoded,
+          cert.spentOutRefHexes,
+          decoded.produced,
+        );
+      }
       // The block commits its normal transactions in exactly the order Phase B
       // applied them: every input resolves against the state before its own
       // transaction, as on Cardano.
-      for (const accepted of proofPhaseB.accepted) {
+      for (const accepted of phaseBAccepted) {
         const txIdHex = accepted.ledgerTx.txId.toString("hex");
         const decoded = decodedByTxHash.get(txIdHex);
         if (decoded === undefined) {
@@ -850,41 +936,12 @@ export const processMpfs = (
             }),
           );
         }
-        // Stored leaves are the produced outputs' leaf values by output index.
-        const storedLeaves = materialByTxHash.get(txIdHex)?.leaves;
-        const ledgerOps: readonly MpfBatchOp[] = [
-          ...accepted.graph.spentOutRefHexes.map((outRef) => ({
-            type: "delete" as const,
-            key: Buffer.from(outRef, "hex"),
-          })),
-          ...accepted.graph.produced.map((produced, index) =>
-            storedLeaves === undefined
-              ? ledgerOutputToInsertBatchOp({
-                  outRef: produced[Ledger.Columns.OUTREF],
-                  outputCbor: produced[Ledger.Columns.OUTPUT],
-                })
-              : {
-                  type: "insert" as const,
-                  key: Buffer.from(produced[Ledger.Columns.OUTREF]),
-                  value: storedLeaves[index]!,
-                },
-          ),
-        ];
-        proofNormalLedgerOpsByTxId.set(txIdHex, ledgerOps);
-        for (const produced of accepted.graph.produced) {
-          rawInsertedLedgerOutputsByOutRef.set(
-            produced[Ledger.Columns.OUTREF].toString("hex"),
-            Buffer.from(produced[Ledger.Columns.OUTPUT]),
-          );
-        }
-        processedMempoolTxs.push(decoded.entry);
-        mempoolTxHashes.push(Buffer.from(decoded.txHash));
-        sizeOfProcessedTxs += decoded.txCbor.length;
-        transactionSourceOps.push({
-          type: "insert",
-          key: Buffer.from(decoded.txHash),
-          value: transactionRootValues.get(txIdHex)!,
-        });
+        emitAcceptedNormalTx(
+          txIdHex,
+          decoded,
+          accepted.graph.spentOutRefHexes,
+          accepted.graph.produced,
+        );
       }
     }
 
@@ -1017,6 +1074,7 @@ export const processMpfs = (
     const txRootFiber = yield* buildTransactionsSourceRoot(
       transactionSourceOps,
       SDK.ROOT_DOMAINS.transactionsV1,
+      nativeMpf.client,
     ).pipe(Effect.fork);
     const transitionTraceStartedAtMs = Date.now();
     const transitionTraceBuild = yield* buildNativeTransitionTraceResult({
@@ -1074,108 +1132,15 @@ export const processMpfs = (
       );
     }
 
-    const validationTraceBuild: ValidationTraceBuildResult = yield* Effect.gen(
-      function* () {
-        const expectedValidationTraceCount =
-          includedForcedTransactionEntries.length + processedMempoolTxs.length;
-        if (expectedValidationTraceCount === 0) {
-          return {
-            validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-            validationTraceMembers: [],
-            validationTraceCount: 0,
-          };
-        }
-        // The transition trace encoded every source event's key once, in
-        // source order: withdrawals, forced transactions, L2 transactions,
-        // deposits.
-        const eventMembers = transitionTraceBuild.eventToStepMembers;
-        const forcedOffset = includedWithdrawalEntries.length;
-        const normalOffset =
-          forcedOffset + includedForcedTransactionEntries.length;
-        const forcedByOrderId = new Map(
-          classifiedForcedTransactions.map((classified) => [
-            classified.entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString(
-              "hex",
-            ),
-            classified,
-          ]),
-        );
-        const forcedValidationInputs = yield* Effect.forEach(
-          includedForcedTransactionEntries,
-          (entry) =>
-            Effect.gen(function* () {
-              const classified = forcedByOrderId.get(
-                entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].toString("hex"),
-              );
-              const canonicalTransactionCbor =
-                entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR];
-              if (
-                classified === undefined ||
-                canonicalTransactionCbor == null
-              ) {
-                return yield* Effect.fail(
-                  new DatabaseError({
-                    table: ForcedTransactionsDB.tableName,
-                    message:
-                      "V1 forced transaction is missing validation-trace source material",
-                    cause: `tx_order_id=${entry[
-                      ForcedTransactionsDB.Columns.TX_ORDER_ID
-                    ].toString("hex")}`,
-                  }),
-                );
-              }
-              return {
-                canonicalTransactionCbor: Buffer.from(canonicalTransactionCbor),
-                sourceKind: "forced" as const,
-                verdict:
-                  classified.rejectionCode === null
-                    ? ("accepted" as const)
-                    : ("rejected" as const),
-                rejectionReason: classified.rejectionReason,
-              };
-            }),
-        );
-        const validationTraceMembers = yield* Effect.try({
-          try: (): RetainedValidationTraceMember[] => [
-            ...forcedValidationInputs.map((input, index) => {
-              const { eventKey, keyCbor } = eventMembers[forcedOffset + index]!;
-              const valueCbor = validationTraceValueCbor({
-                ...input,
-                eventKeyCbor: keyCbor,
-              });
-              return { eventKey, keyCbor, valueCbor };
-            }),
-            ...processedMempoolTxs.map((entry, index) => {
-              const { eventKey, keyCbor } = eventMembers[normalOffset + index]!;
-              const valueCbor =
-                materialByTxHash.get(hexOf(entry[Tx.Columns.TX_ID]))
-                  ?.traceValue ??
-                validationTraceValueCbor({
-                  eventKeyCbor: keyCbor,
-                  canonicalTransactionCbor: Buffer.from(entry[Tx.Columns.TX]),
-                  sourceKind: "normal",
-                  verdict: "accepted",
-                  rejectionReason: null,
-                });
-              return { eventKey, keyCbor, valueCbor };
-            }),
-          ],
-          catch: validationTraceDescriptorError,
-        });
-        const validationTracesRoot = yield* countedRootFromEncodedEntries(
-          SDK.ROOT_DOMAINS.validationTraces,
-          validationTraceMembers.map((member) => ({
-            key: member.keyCbor,
-            value: member.valueCbor,
-          })),
-        );
-        return {
-          validationTracesRoot,
-          validationTraceMembers,
-          validationTraceCount: validationTraceMembers.length,
-        };
-      },
-    );
+    const validationTraceBuild = yield* buildValidationTraces({
+      eventMembers: transitionTraceBuild.eventToStepMembers,
+      withdrawalCount: includedWithdrawalEntries.length,
+      forcedEntries: includedForcedTransactionEntries,
+      classifiedForced: classifiedForcedTransactions,
+      normalTxs: processedMempoolTxs,
+      material: materialByTxHash,
+      nativeClient: nativeMpf.client,
+    });
 
     yield* Effect.logInfo(`🔹 New transaction source root found: ${txRoot}`);
     yield* Effect.logInfo(`🔹 New UTxO root found: ${utxoRoot}`);

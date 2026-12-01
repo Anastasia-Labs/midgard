@@ -79,6 +79,8 @@ type WireLedgerTx = {
 };
 
 export type WirePhaseACandidateV1 = {
+  /** Single contiguous backing buffer transferred across worker IPC. */
+  readonly arena: ArrayBuffer;
   readonly ledgerTx: WireLedgerTx;
   readonly submission: {
     readonly sourceKind: "normal" | "forced";
@@ -171,22 +173,17 @@ const ledgerTxWireIsExhaustive: Exclude<
   : never = true;
 void ledgerTxWireIsExhaustive;
 
-const bytesView = (value: Buffer): Uint8Array => {
-  // Worker responses use structured clone (not transfer lists). Exact-length
-  // copies prevent a tiny slice from cloning its entire pooled backing store.
-  const bytes = new Uint8Array(value.byteLength);
-  bytes.set(value);
-  return bytes;
-};
+type ArenaPacker = (value: Buffer) => Uint8Array;
 
 const bufferView = (value: Uint8Array): Buffer =>
   Buffer.from(value.buffer, value.byteOffset, value.byteLength);
 
 const serializeScript = (
   script: MidgardLedgerTx["scriptWitnesses"][number]["script"],
+  pack: ArenaPacker,
 ): WireVersionedScript => ({
   language: script.language,
-  scriptBytes: bytesView(script.scriptBytes),
+  scriptBytes: pack(script.scriptBytes),
 });
 
 const deserializeScript = (
@@ -203,17 +200,20 @@ const deserializeScript = (
   return { language: script.language, scriptBytes };
 };
 
-const serializeOutput = (output: MidgardLedgerOutput): WireLedgerOutput => ({
-  address: bytesView(output.address),
+const serializeOutput = (
+  output: MidgardLedgerOutput,
+  pack: ArenaPacker,
+): WireLedgerOutput => ({
+  address: pack(output.address),
   value: output.value,
   ...(output.datum === undefined
     ? {}
     : {
-        datum: { kind: "inline" as const, cbor: bytesView(output.datum.cbor) },
+        datum: { kind: "inline" as const, cbor: pack(output.datum.cbor) },
       }),
   ...(output.scriptRef === undefined
     ? {}
-    : { scriptRef: serializeScript(output.scriptRef) }),
+    : { scriptRef: serializeScript(output.scriptRef, pack) }),
 });
 
 const deserializeOutput = (output: WireLedgerOutput): MidgardLedgerOutput => ({
@@ -229,10 +229,18 @@ const deserializeOutput = (output: WireLedgerOutput): MidgardLedgerOutput => ({
     : { scriptRef: deserializeScript(output.scriptRef) }),
 });
 
-const serializeLedgerEntry = (entry: LedgerEntry): WireLedgerEntry => ({
-  txId: bytesView(entry[LedgerColumns.TX_ID]),
-  outref: bytesView(entry[LedgerColumns.OUTREF]),
-  output: bytesView(entry[LedgerColumns.OUTPUT]),
+const serializeLedgerEntry = (
+  entry: LedgerEntry,
+  txId: Buffer,
+  txIdView: Uint8Array,
+  pack: ArenaPacker,
+): WireLedgerEntry => ({
+  txId:
+    entry[LedgerColumns.TX_ID] === txId
+      ? txIdView
+      : pack(entry[LedgerColumns.TX_ID]),
+  outref: pack(entry[LedgerColumns.OUTREF]),
+  output: pack(entry[LedgerColumns.OUTPUT]),
   address: entry[LedgerColumns.ADDRESS],
 });
 
@@ -243,53 +251,109 @@ const deserializeLedgerEntry = (entry: WireLedgerEntry): LedgerEntry => ({
   [LedgerColumns.ADDRESS]: entry.address,
 });
 
-const EMPTY_BYTES = new Uint8Array(0);
+const measureCandidateBytes = (
+  candidate: PhaseAValidatedTx,
+  omitTxCbor: boolean,
+): number => {
+  const tx = candidate.ledgerTx;
+  let total =
+    tx.txId.byteLength +
+    tx.auxiliaryDataHash.byteLength +
+    tx.scriptIntegrityHash.byteLength +
+    candidate.derived.redeemerWitnessHash.byteLength +
+    (omitTxCbor ? 0 : candidate.submission.txCbor.byteLength);
+  for (const input of tx.spendInputs) total += input.txId.byteLength;
+  for (const input of tx.referenceInputs) total += input.txId.byteLength;
+  for (const output of tx.outputs) {
+    total += output.address.byteLength;
+    if (output.datum !== undefined) total += output.datum.cbor.byteLength;
+    if (output.scriptRef !== undefined) {
+      total += output.scriptRef.scriptBytes.byteLength;
+    }
+  }
+  for (const h of tx.requiredSignerHashes) total += h.byteLength;
+  for (const h of tx.requiredObserverHashes) total += h.byteLength;
+  for (const h of tx.witnessKeyHashes) total += h.byteLength;
+  for (const w of tx.scriptWitnesses) {
+    total += w.hash.byteLength + w.script.scriptBytes.byteLength;
+  }
+  for (const h of tx.nativeScriptHashes) total += h.byteLength;
+  for (const h of tx.plutusScriptHashes) total += h.byteLength;
+  for (const r of tx.redeemers) total += r.dataCbor.byteLength;
+  for (const a of tx.mint.assets) {
+    total += a.policyId.byteLength + a.assetName.byteLength;
+  }
+  for (const entry of candidate.graph.produced) {
+    if (entry[LedgerColumns.TX_ID] !== tx.txId) {
+      total += entry[LedgerColumns.TX_ID].byteLength;
+    }
+    total +=
+      entry[LedgerColumns.OUTREF].byteLength +
+      entry[LedgerColumns.OUTPUT].byteLength;
+  }
+  return total;
+};
 
 export const serializePhaseACandidate = (
   candidate: PhaseAValidatedTx,
   options?: { readonly omitTxCbor?: boolean },
 ): WirePhaseACandidateV1 => {
   const tx = candidate.ledgerTx;
+  const omitTxCbor = options?.omitTxCbor === true;
+  const arena = new ArrayBuffer(measureCandidateBytes(candidate, omitTxCbor));
+  const arenaBytes = new Uint8Array(arena);
+  let offset = 0;
+  const pack: ArenaPacker = (value) => {
+    const start = offset;
+    const len = value.byteLength;
+    if (len > 0) {
+      arenaBytes.set(value, start);
+      offset += len;
+    }
+    return new Uint8Array(arena, start, len);
+  };
+  const txIdView = pack(tx.txId);
   return {
+    arena,
     ledgerTx: {
-      txId: bytesView(tx.txId),
+      txId: txIdView,
       validity: tx.validity,
       fee: tx.fee,
       networkId: tx.networkId,
       validityIntervalStart: tx.validityIntervalStart,
       validityIntervalEnd: tx.validityIntervalEnd,
-      auxiliaryDataHash: bytesView(tx.auxiliaryDataHash),
-      scriptIntegrityHash: bytesView(tx.scriptIntegrityHash),
+      auxiliaryDataHash: pack(tx.auxiliaryDataHash),
+      scriptIntegrityHash: pack(tx.scriptIntegrityHash),
       spendInputs: tx.spendInputs.map((input) => ({
-        txId: bytesView(input.txId),
+        txId: pack(input.txId),
         index: input.index,
       })),
       referenceInputs: tx.referenceInputs.map((input) => ({
-        txId: bytesView(input.txId),
+        txId: pack(input.txId),
         index: input.index,
       })),
-      outputs: tx.outputs.map(serializeOutput),
-      requiredSignerHashes: tx.requiredSignerHashes.map(bytesView),
-      requiredObserverHashes: tx.requiredObserverHashes.map(bytesView),
+      outputs: tx.outputs.map((output) => serializeOutput(output, pack)),
+      requiredSignerHashes: tx.requiredSignerHashes.map(pack),
+      requiredObserverHashes: tx.requiredObserverHashes.map(pack),
       vkeyWitnesses: null,
-      witnessKeyHashes: tx.witnessKeyHashes.map(bytesView),
+      witnessKeyHashes: tx.witnessKeyHashes.map(pack),
       scriptWitnesses: tx.scriptWitnesses.map((witness) => ({
         index: witness.index,
-        hash: bytesView(witness.hash),
-        script: serializeScript(witness.script),
+        hash: pack(witness.hash),
+        script: serializeScript(witness.script, pack),
       })),
-      nativeScriptHashes: tx.nativeScriptHashes.map(bytesView),
-      plutusScriptHashes: tx.plutusScriptHashes.map(bytesView),
+      nativeScriptHashes: tx.nativeScriptHashes.map(pack),
+      plutusScriptHashes: tx.plutusScriptHashes.map(pack),
       redeemers: tx.redeemers.map((redeemer) => ({
         tag: redeemer.tag,
         index: redeemer.index,
-        dataCbor: bytesView(redeemer.dataCbor),
+        dataCbor: pack(redeemer.dataCbor),
         exUnits: redeemer.exUnits,
       })),
       mint: {
         assets: tx.mint.assets.map((asset) => ({
-          policyId: bytesView(asset.policyId),
-          assetName: bytesView(asset.assetName),
+          policyId: pack(asset.policyId),
+          assetName: pack(asset.assetName),
           quantity: asset.quantity,
         })),
       },
@@ -297,17 +361,18 @@ export const serializePhaseACandidate = (
     },
     submission: {
       sourceKind: candidate.submission.sourceKind,
-      txCbor:
-        options?.omitTxCbor === true
-          ? EMPTY_BYTES
-          : bytesView(candidate.submission.txCbor),
+      txCbor: omitTxCbor
+        ? new Uint8Array(arena, offset, 0)
+        : pack(candidate.submission.txCbor),
       arrivalSeq: candidate.submission.arrivalSeq,
       createdAt: candidate.submission.createdAt,
     },
     graph: {
       spentOutRefHexes: candidate.graph.spentOutRefHexes,
       referenceOutRefHexes: candidate.graph.referenceOutRefHexes,
-      produced: candidate.graph.produced.map(serializeLedgerEntry),
+      produced: candidate.graph.produced.map((entry) =>
+        serializeLedgerEntry(entry, tx.txId, txIdView, pack),
+      ),
     },
     derived: {
       expectedNetworkId: candidate.derived.expectedNetworkId,
@@ -318,7 +383,7 @@ export const serializePhaseACandidate = (
       plutusScriptHashHexes: candidate.derived.plutusScriptHashHexes,
       requiredObserverHashHexes: candidate.derived.requiredObserverHashHexes,
       mintPolicyHashHexes: candidate.derived.mintPolicyHashHexes,
-      redeemerWitnessHash: bytesView(candidate.derived.redeemerWitnessHash),
+      redeemerWitnessHash: pack(candidate.derived.redeemerWitnessHash),
       requiresLocalScriptDiscovery:
         candidate.derived.requiresLocalScriptDiscovery,
     },

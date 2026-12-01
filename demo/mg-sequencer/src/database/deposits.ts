@@ -157,6 +157,11 @@ export const retrievePendingHeaderInstantCounts = (
   limit: number,
 ) => projectedEventAdapter.retrievePendingHeaderInstantCounts(endTime, limit);
 
+export const retrievePendingHeaderCountUpTo = (
+  endTime: Date,
+): Effect.Effect<number, DatabaseError, Database> =>
+  projectedEventAdapter.retrievePendingHeaderCountUpTo(endTime);
+
 export const retrievePendingHeaderEntriesUpTo = (
   endTime: Date,
 ): Effect.Effect<readonly Entry[], DatabaseError, Database> =>

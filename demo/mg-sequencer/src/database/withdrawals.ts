@@ -23,6 +23,7 @@ export {
   retrieveByCardanoTxHash,
   retrieveByEventIds,
   retrieveByProjectedHeaderHash,
+  retrievePendingHeaderCountUpTo,
   retrievePendingHeaderEntriesUpTo,
   retrievePendingHeaderInstantCounts,
   retrieveProjectedPendingHeaderEntries,

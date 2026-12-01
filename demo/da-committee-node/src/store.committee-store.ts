@@ -289,6 +289,9 @@ export interface CommitteeStore {
     readonly signature?: DaSignatureRecord;
   }): Promise<void>;
   upsertStateQueueHeader(record: StateQueueHeaderRecord): Promise<void>;
+  upsertStateQueueHeaders?(
+    records: readonly StateQueueHeaderRecord[],
+  ): Promise<void>;
   /**
    * The headers whose L1 outcome is not settled yet: every header not
    * recorded as merged or removed. A terminal record is written only once
@@ -334,6 +337,20 @@ export interface CommitteeStore {
   ): Promise<StateQueueHeaderRecord | undefined>;
   saveDaPayload(record: DaPayloadRecord): Promise<DaPayloadRecord>;
   getDaPayload(headerHash: string): Promise<DaPayloadRecord | undefined>;
+  getDaPayloadStatus?(headerHash: string): Promise<
+    | {
+        readonly validationStatus: DaPayloadRecord["validationStatus"];
+        readonly payloadSha256: string;
+      }
+    | undefined
+  >;
+  getDaPayloadMetadata?(headerHash: string): Promise<
+    | {
+        readonly record: DaPayloadRecord;
+        readonly payloadByteLength: number;
+      }
+    | undefined
+  >;
   /**
    * Retention enforcement: up to `limit` retained DA payloads after
    * `afterHeaderHash`, in header-hash order, as the metadata their release is
@@ -414,5 +431,16 @@ export const peerNonceKey = (
   nonce: string,
 ): string => `${deploymentFingerprint}:${signerIndex.toString()}:${nonce}`;
 
+export const daPayloadBytes = (record: DaPayloadRecord): Buffer | undefined => {
+  if (record.payloadCbor !== undefined && record.payloadCbor.length > 0) {
+    return record.payloadCbor;
+  }
+  if (record.payloadCborHex.length > 0) {
+    return Buffer.from(record.payloadCborHex, "hex");
+  }
+  return undefined;
+};
+
 export const hasPayloadBytes = (record: DaPayloadRecord): boolean =>
-  record.payloadSha256.length > 0 && record.payloadCborHex.length > 0;
+  record.payloadSha256.length > 0 &&
+  ((record.payloadCbor?.length ?? 0) > 0 || record.payloadCborHex.length > 0);

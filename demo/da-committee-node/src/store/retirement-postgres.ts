@@ -80,15 +80,20 @@ const identity = (
 };
 /** The metadata row is authoritative under the same advisory transaction lock.
  * Ordinary stores without a floor do not enter the bounded retirement domain. */
+export const parsePostgresRetirementFloorRow = (
+  row: { readonly record: unknown } | undefined,
+): CommitteeRetirementFloor | undefined =>
+  row === undefined
+    ? undefined
+    : parseRetirementFloor(decodeRecord(row.record));
+
 export const readPostgresRetirementFloor = async (
   client: Pick<PoolClient, "query">,
 ): Promise<CommitteeRetirementFloor | undefined> => {
   const result = await client.query<{ record: unknown }>(
     "SELECT record FROM committee_retirement_metadata WHERE id=1",
   );
-  return result.rows[0] === undefined
-    ? undefined
-    : parseRetirementFloor(decodeRecord(result.rows[0].record));
+  return parsePostgresRetirementFloorRow(result.rows[0]);
 };
 
 /** Called under the same write transaction lock; no filtered actor or row family. */
@@ -109,6 +114,7 @@ export const readPostgresRetirementData = async (
           ? (hydrateDaPayloadRecord(
               row.record,
               row.payload_cbor as Buffer | Uint8Array | null | undefined,
+              { includeHex: true },
             ) as unknown as Record<string, unknown>)
           : decodeRecord<Record<string, unknown>>(row.record);
       if (

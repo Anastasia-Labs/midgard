@@ -228,6 +228,7 @@ export class StoreBackedDaAttestationProtocol {
     const expected = deriveExpectedDaAvailabilityCommitment({
       authority: this.deps.availabilityCommitmentAuthority,
       headerHash,
+      payloadCbor: payload.payloadCbor,
       payloadCborHex: payload.payloadCborHex,
       payloadSha256: payload.payloadSha256,
     });
@@ -295,6 +296,7 @@ const expectedCommitmentValidation = (
   const expected = deriveExpectedDaAvailabilityCommitment({
     authority,
     headerHash,
+    payloadCbor: payload.payloadCbor,
     payloadCborHex: payload.payloadCborHex,
     payloadSha256: payload.payloadSha256,
   });

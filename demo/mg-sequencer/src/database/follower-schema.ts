@@ -52,8 +52,13 @@ export const numbered = (text: string): string => {
 export const byteaArrayLiteral = (items: readonly Buffer[]): string =>
   `{${items.map((item) => `"\\\\x${item.toString("hex")}"`).join(",")}}`;
 
-const bindParam = (value: SqlValue): unknown =>
-  Array.isArray(value) ? byteaArrayLiteral(value) : value;
+const bindParam = (value: SqlValue): unknown => {
+  if (!Array.isArray(value)) return value;
+  if (value.length > 0 && typeof value[0] === "number") {
+    return `{${(value as readonly number[]).join(",")}}`;
+  }
+  return byteaArrayLiteral(value as readonly Buffer[]);
+};
 
 /**
  * The follower's SQL interface over the node's connection: inside a

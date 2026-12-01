@@ -294,7 +294,10 @@ export class DaProofArtifactDeriver {
     }
     let payloadBytes: Buffer;
     try {
-      payloadBytes = hexToBytes(record.payloadCborHex, "stored payload CBOR");
+      payloadBytes =
+        record.payloadCbor !== undefined && record.payloadCbor.length > 0
+          ? record.payloadCbor
+          : hexToBytes(record.payloadCborHex, "stored payload CBOR");
     } catch {
       return { kind: "rejected", reasonCode: "stored_payload_bytes_malformed" };
     }

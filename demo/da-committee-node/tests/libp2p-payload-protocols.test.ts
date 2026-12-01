@@ -184,7 +184,7 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     await expect(
       firstStore.getDaPayload(fixture.headerHash),
     ).resolves.toMatchObject({
-      payloadCborHex: fixture.payloadCbor.toString("hex"),
+      payloadCbor: fixture.payloadCbor,
       validationStatus: "fetched",
     });
     expect(processWideDaPayloadSubmitAdmission.active).toBe(0);
@@ -256,7 +256,7 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     expect(response).toMatchObject({ status: "accepted", reasonCode: null });
     await expect(store.getDaPayload(fixture.headerHash)).resolves.toMatchObject(
       {
-        payloadCborHex: fixture.payloadCbor.toString("hex"),
+        payloadCbor: fixture.payloadCbor,
         validationStatus: "fetched",
       },
     );
@@ -320,7 +320,7 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     expect(response).toMatchObject({ status: "accepted", reasonCode: null });
     await expect(store.getDaPayload(fixture.headerHash)).resolves.toMatchObject(
       {
-        payloadCborHex: fixture.payloadCbor.toString("hex"),
+        payloadCbor: fixture.payloadCbor,
         validationStatus: "fetched",
       },
     );
@@ -341,7 +341,7 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     await expect(store.getDaPayload(fixture.headerHash)).resolves.toMatchObject(
       {
         payloadSchemaVersion: 1,
-        payloadCborHex: fixture.payloadCbor.toString("hex"),
+        payloadCbor: fixture.payloadCbor,
         payloadSha256: payloadHash.toString("hex"),
         validationStatus: "fetched",
       },
@@ -395,7 +395,7 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     expect(malformed).toMatchObject({ status: "accepted", reasonCode: null });
     const retainedMalformed = await store.getDaPayload(fixture.headerHash);
     expect(retainedMalformed).toMatchObject({
-      payloadCborHex: malformedInnerEnvelope.toString("hex"),
+      payloadCbor: malformedInnerEnvelope,
       validationStatus: "fetched",
     });
     expect(retainedMalformed?.rootSummary).toBeUndefined();
@@ -413,7 +413,7 @@ describe("canonical V1 DA libp2p payload protocols", () => {
     await expect(
       store.getDaPayload(mismatchedHeaderHash),
     ).resolves.toMatchObject({
-      payloadCborHex: fixture.payloadCbor.toString("hex"),
+      payloadCbor: fixture.payloadCbor,
       validationStatus: "fetched",
     });
 

@@ -21,6 +21,109 @@ import {
   rootSummaryHash,
 } from "./payload-protocols.validate-limits.js";
 
+const buildFoundMetadataResponse = (
+  headerHash: Buffer,
+  payloadHash: Buffer,
+  payloadByteLength: number,
+  record: DaPayloadRecord,
+): DaMetadataByHeaderResponse => ({
+  status: "found",
+  headerHash,
+  payloadHash,
+  payloadSchemaVersion: 1,
+  payloadBytes: payloadByteLength,
+  rootSummaryHash:
+    record.rootSummary === undefined
+      ? null
+      : rootSummaryHash(record.rootSummary),
+  proofBundleHash: null,
+  transitionTraceRoot:
+    record.rootSummary === undefined
+      ? null
+      : hexToBytes(
+          record.rootSummary.transitionTraceRoot,
+          "transition trace root",
+          32,
+        ),
+  eventToStepRoot:
+    record.rootSummary === undefined
+      ? null
+      : hexToBytes(
+          record.rootSummary.eventToStepRoot,
+          "event to step root",
+          32,
+        ),
+  retainedUntilSlot: null,
+  localStatus: localPayloadStatus(record),
+});
+
+/**
+ * Serves metadata for an already-verified stored record without pulling its
+ * multi-MB `payload_cbor` bytes or recomputing SHA-256. Returns `undefined`
+ * when the record is not verified or cannot be served from metadata alone so
+ * the caller falls back to the full byte-backed path.
+ */
+export const tryServeVerifiedMetadata = async (
+  store: DaLibp2pPublicRetainedDaPayloadStore,
+  headerHash: Buffer,
+  acceptedPayloadHashes: readonly Buffer[] | null,
+  maxPayloadBytes: number,
+): Promise<DaMetadataByHeaderResponse | undefined> => {
+  const summary = await store.getDaPayloadMetadata?.(
+    headerHash.toString("hex"),
+  );
+  return summary === undefined
+    ? undefined
+    : metadataForVerifiedSummary(
+        headerHash,
+        summary,
+        acceptedPayloadHashes,
+        maxPayloadBytes,
+      );
+};
+
+const metadataForVerifiedSummary = (
+  headerHash: Buffer,
+  summary: {
+    readonly record: DaPayloadRecord;
+    readonly payloadByteLength: number;
+  },
+  acceptedPayloadHashes: readonly Buffer[] | null,
+  maxPayloadBytes: number,
+): DaMetadataByHeaderResponse | undefined => {
+  const { record, payloadByteLength } = summary;
+  if (
+    record.validationStatus !== "verified" ||
+    record.payloadSchemaVersion !== Number(SDK.DA_PAYLOAD_VERSION) ||
+    payloadByteLength <= 0 ||
+    payloadByteLength > maxPayloadBytes
+  ) {
+    return undefined;
+  }
+  let payloadHash: Buffer;
+  try {
+    payloadHash = hexToBytes(record.payloadSha256, "stored payload sha256", 32);
+  } catch {
+    return undefined;
+  }
+  if (
+    acceptedPayloadHashes !== null &&
+    !acceptedPayloadHashes.some((candidate) => candidate.equals(payloadHash))
+  ) {
+    return {
+      ...metadataAbsentResponse(headerHash, { kind: "missing" }),
+      status: "conflict",
+      payloadHash,
+    };
+  }
+  return buildFoundMetadataResponse(
+    headerHash,
+    payloadHash,
+    payloadByteLength,
+    record,
+  );
+};
+
 export const metadataForPayload = async (
   headerHash: Buffer,
   payloadHash: Buffer,
@@ -62,36 +165,12 @@ export const metadataForPayload = async (
     }
     throw cause;
   }
-  return {
-    status: "found",
+  return buildFoundMetadataResponse(
     headerHash,
     payloadHash,
-    payloadSchemaVersion: 1,
-    payloadBytes: payloadBytes.length,
-    rootSummaryHash:
-      record.rootSummary === undefined
-        ? null
-        : rootSummaryHash(record.rootSummary),
-    proofBundleHash: null,
-    transitionTraceRoot:
-      record.rootSummary === undefined
-        ? null
-        : hexToBytes(
-            record.rootSummary.transitionTraceRoot,
-            "transition trace root",
-            32,
-          ),
-    eventToStepRoot:
-      record.rootSummary === undefined
-        ? null
-        : hexToBytes(
-            record.rootSummary.eventToStepRoot,
-            "event to step root",
-            32,
-          ),
-    retainedUntilSlot: null,
-    localStatus: localPayloadStatus(record),
-  };
+    payloadBytes.length,
+    record,
+  );
 };
 
 export const chunkManifestFor = (

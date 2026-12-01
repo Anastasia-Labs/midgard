@@ -124,6 +124,7 @@ export const buildNativeTransitionTraceResult = ({
             key: member.keyCbor,
             value: member.valueCbor,
           })),
+          nativeMpf.client,
         ),
         countedRootFromEncodedEntries(
           SDK.ROOT_DOMAINS.eventToStep,
@@ -131,6 +132,7 @@ export const buildNativeTransitionTraceResult = ({
             key: member.keyCbor,
             value: member.valueCbor,
           })),
+          nativeMpf.client,
         ),
       ],
       { concurrency: "unbounded" },

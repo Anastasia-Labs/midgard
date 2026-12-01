@@ -7,6 +7,7 @@ import type { Ledger } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.js";
+import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import type { CommitTxDeltas } from "./commit-tx-deltas.js";
 import { type NativeMpfBuildContext } from "./transition-trace.js";
 
@@ -62,4 +63,9 @@ export type ProcessMpfsConfig = {
   readonly nativeMpf: NativeMpfBuildContext;
   /** Transaction root values the planner already holds, by tx id hex. */
   readonly precomputedTransactionRootValues?: ReadonlyMap<string, Buffer>;
+  /** Admission-time validation certificates keyed by tx id hex. */
+  readonly admittedValidationCerts?: ReadonlyMap<
+    string,
+    AdmittedTxValidationCert
+  >;
 };

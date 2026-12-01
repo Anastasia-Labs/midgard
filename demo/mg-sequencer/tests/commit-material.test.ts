@@ -43,6 +43,11 @@ import {
 import * as Ledger from "../src/database/utils/ledger.js";
 import * as Tx from "../src/database/utils/tx.js";
 import {
+  admissionCertRulesKey,
+  admissionRulesKey,
+  buildAdmittedTxValidationCerts,
+} from "../src/mpf/admission-validation-cert.js";
+import {
   type CommitMaterial,
   decodeCommitMaterial,
   deriveCommitMaterial,
@@ -215,16 +220,13 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+const RULES = { expectedNetworkId: 0n, minFeeA: 0n, minFeeB: 0n };
+
 /** The Phase A candidate the submit check makes of `tx`. */
 const checked = (tx: Signed) => {
   const verdict = validatePhaseASingle(
     { ...tx, arrivalSeq: 0n, createdAt: at(5) },
-    {
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
-      concurrency: 1,
-    },
+    { ...RULES, concurrency: 1 },
   );
   if ("code" in verdict)
     throw new Error(`Phase A rejects ${hex(tx.txId)}: ${verdict.code}`);
@@ -232,10 +234,12 @@ const checked = (tx: Signed) => {
 };
 
 /** The block `rows` build, every output in hex, with each row's delta
- * stored as `carry` says. */
+ * stored as `carry` says and the first `certified` rows carrying the
+ * certificate the accept step makes of them on the base ledger. */
 const block = (
   rows: readonly { readonly tx: Signed; readonly carry: Carry }[],
   events: boolean,
+  certified = 0,
 ) =>
   run(
     Effect.gen(function* () {
@@ -280,6 +284,16 @@ const block = (
             material.rootValue,
           ]),
         ),
+        admittedValidationCerts: buildAdmittedTxValidationCerts(
+          rows.slice(0, certified).map(({ tx }) => checked(tx)),
+          new Map(
+            BASE.map((row) => [
+              hex(row[Ledger.Columns.OUTREF]),
+              row[Ledger.Columns.OUTPUT],
+            ]),
+          ),
+          admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
+        ),
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         currentBlockStartTime: at(0),
         fixedBlockEndTime: at(10),
@@ -295,9 +309,7 @@ const block = (
           ownerBinarySha256: nativeOwnerBinarySha256(),
         } as never,
         forcedValidation: {
-          expectedNetworkId: 0n,
-          minFeeA: 0n,
-          minFeeB: 0n,
+          ...RULES,
           bucketConcurrency: 1,
           l1SlotConfig: slotConfig,
           slotForUnixTime: (ms: number) =>
@@ -399,6 +411,42 @@ describe("commit material", () => {
       ["none", "none", "material", "none"],
     ]);
     expect(built.rejected).toEqual([hex(txs[1]!.txId)]);
+  }, 180_000);
+
+  it("builds the same block from transactions the accept step certified", async () => {
+    const parent = transfer(outRef(2), [10_000_000n]);
+    const child = transfer(makeOutRefCbor(parent.txId, 0), [
+      3_000_000n,
+      7_000_000n,
+    ]);
+    // In the order Phase B applies them: a block keeps certified
+    // transactions in the order it was handed them.
+    const txs = [parent, plutusSpend, child];
+    const plain = await block(
+      txs.map((tx) => ({ tx, carry: "none" })),
+      true,
+    );
+    expect(plain.included).toEqual(txs.map((tx) => hex(tx.txId)));
+    // Every transaction certified, then the first two, then the first.
+    for (const certified of [3, 2, 1])
+      for (const carry of ["material", "none"] as const)
+        expect(
+          await block(
+            txs.map((tx) => ({ tx, carry })),
+            true,
+            certified,
+          ),
+        ).toEqual(plain);
+  }, 180_000);
+
+  it("takes a certified transaction as validated", async () => {
+    // Phase B rejects it for creating value; only its certificate includes it.
+    const inflating = transfer(outRef(1), [20_000_000n]);
+    const rows = [{ tx: inflating, carry: "material" as const }];
+    expect((await block(rows, false)).rejected).toEqual([hex(inflating.txId)]);
+    expect((await block(rows, false, 1)).included).toEqual([
+      hex(inflating.txId),
+    ]);
   }, 180_000);
 });
 

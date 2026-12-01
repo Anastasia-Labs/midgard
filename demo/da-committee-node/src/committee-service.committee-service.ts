@@ -503,13 +503,15 @@ export class CommitteeService {
       return heldTickResult(this.holdReasons);
     }
     const storedIdentity = new Map(
-      stored.map((record) => [record.headerHash, recordIdentity(record)]),
+      stored.map((r) => [r.headerHash, recordIdentity(r)]),
     );
-    for (const record of [...records, ...terminal]) {
-      if (storedIdentity.get(record.headerHash) !== recordIdentity(record)) {
-        await this.deps.store.upsertStateQueueHeader(record);
-      }
-    }
+    const changed = [...records, ...terminal].filter(
+      (r) => storedIdentity.get(r.headerHash) !== recordIdentity(r),
+    );
+    await (this.deps.store.upsertStateQueueHeaders?.(changed) ??
+      Promise.all(
+        changed.map((r) => this.deps.store.upsertStateQueueHeader(r)),
+      ));
     this.retirementPins = new Set([
       ...live,
       ...view.finalQueueHeaderHashes,
@@ -579,6 +581,7 @@ export class CommitteeService {
                 this.deps.config.availabilityChallenge.responseGeometry,
             },
             headerHash: record.headerHash,
+            payloadCbor: retainedPayload.payloadCbor,
             payloadCborHex: retainedPayload.payloadCborHex,
             payloadSha256: retainedPayload.payloadSha256,
           });
@@ -965,7 +968,8 @@ export class CommitteeService {
       deploymentFingerprint: this.deps.config.deploymentFingerprint,
       headerHash: record.headerHash,
       payloadSchemaVersion: selectedPayload.payloadSchemaVersion,
-      payloadCborHex: selectedPayload.payloadCbor.toString("hex"),
+      payloadCbor: selectedPayload.payloadCbor,
+      payloadCborHex: "",
       payloadSha256: daPayloadSha256(selectedPayload.payloadCbor),
       sourcePeerId: selectedPayload.sourcePeerId,
       fetchedAt: new Date().toISOString(),
@@ -988,28 +992,28 @@ export class CommitteeService {
     record: StateQueueHeaderRecord,
     payloadRecord: DaPayloadRecord,
   ): Promise<VerifiedDaPayload> {
-    if (payloadRecord.validationStatus === "conflicted") {
+    if (payloadRecord.validationStatus === "conflicted")
       throw new Error(payloadRecord.validationError ?? "payload conflict");
-    }
     if (
       payloadRecord.validationStatus === "malformed_da" ||
       payloadRecord.validationStatus === "root_mismatch"
     ) {
       const reverifyKey = `${payloadRecord.headerHash}:${payloadRecord.payloadSha256}`;
-      if (this.reverifiedRejectedPayloads.has(reverifyKey)) {
+      if (this.reverifiedRejectedPayloads.has(reverifyKey))
         throw new Error(
           payloadRecord.validationError ??
             `stored DA payload is ${payloadRecord.validationStatus}`,
         );
-      }
       this.reverifiedRejectedPayloads.add(reverifyKey);
     }
     let payloadCbor: Buffer;
     try {
-      payloadCbor = hexToBytes(
-        payloadRecord.payloadCborHex,
-        `stored DA payload ${payloadRecord.headerHash}`,
-      );
+      payloadCbor =
+        payloadRecord.payloadCbor ??
+        hexToBytes(
+          payloadRecord.payloadCborHex,
+          `stored DA payload ${payloadRecord.headerHash}`,
+        );
     } catch (error) {
       await this.deps.store.saveDaPayload({
         ...payloadRecord,
@@ -1080,7 +1084,8 @@ export class CommitteeService {
       deploymentFingerprint: this.deps.config.deploymentFingerprint,
       headerHash,
       payloadSchemaVersion: 1,
-      payloadCborHex: candidates[0]?.payloadCbor.toString("hex") ?? "",
+      payloadCbor: candidates[0]?.payloadCbor,
+      payloadCborHex: "",
       payloadSha256:
         candidates[0] === undefined
           ? ""
@@ -1147,13 +1152,12 @@ export class CommitteeService {
     if (
       this.deps.submitterReconciler === undefined ||
       !this.isSubmitterHeaderScope(record)
-    ) {
+    )
       return;
-    }
-    const existing = await this.deps.store.getDaPayload(record.headerHash);
-    if (existing?.validationStatus === "verified") {
-      return;
-    }
+    const existing = await (this.deps.store.getDaPayloadStatus?.(
+      record.headerHash,
+    ) ?? this.deps.store.getDaPayload(record.headerHash));
+    if (existing?.validationStatus === "verified") return;
     try {
       await this.fetchVerifyPayload(record, payloadFetches);
     } catch (error) {
@@ -1166,14 +1170,10 @@ export class CommitteeService {
     errors: string[],
   ): Promise<boolean> {
     const reconciler = this.deps.submitterReconciler;
-    if (reconciler === undefined) {
-      return false;
-    }
+    if (reconciler === undefined) return false;
     // The tick's facts decide; the stored l1_reconcile record never does.
     const standing = reconcileStandingOf(record, this.deps.l1.parameters);
-    if (standing !== "owed") {
-      return standing !== "waiting";
-    }
+    if (standing !== "owed") return standing !== "waiting";
     const effect = await this.beginDecisionEffectUnlessInFlight(
       record,
       "l1_reconcile",

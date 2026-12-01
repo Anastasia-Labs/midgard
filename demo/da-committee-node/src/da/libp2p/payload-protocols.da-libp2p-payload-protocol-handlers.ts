@@ -34,6 +34,7 @@ import {
   metadataForPayload,
   normalizeHashOrEmpty,
   optionalHash,
+  tryServeVerifiedMetadata,
 } from "./payload-protocols.metadata-for-payload.js";
 import {
   DaLibp2pPayloadProtocolError,
@@ -177,15 +178,19 @@ export class DaLibp2pPayloadProtocolHandlers<
         reasonCode: null,
         retryAfterMs: null,
       });
+    const existingStatus = await this.store.getDaPayloadStatus?.(headerHashHex);
+    if (
+      existingStatus?.validationStatus === "verified" &&
+      existingStatus.payloadSha256 === payloadHashHex
+    )
+      return duplicate();
     const existing = await this.store.getDaPayload(headerHashHex);
     if (
-      existing !== undefined &&
-      existing.validationStatus === "verified" &&
-      hasPayloadBytes(existing) &&
+      existingStatus === undefined &&
+      existing?.validationStatus === "verified" &&
       sameStoredPayload(existing, payloadBytes, payloadHashHex)
-    ) {
+    )
       return duplicate();
-    }
     try {
       // Validates only the canonical outer envelope, bounded decompression, and
       // inner SHA-256; the watcher owns semantic inner-payload verification.
@@ -199,14 +204,13 @@ export class DaLibp2pPayloadProtocolHandlers<
           : "payload_envelope_check_failed",
       );
     }
-    if (existing !== undefined && existing.validationStatus === "conflicted") {
+    if (existing?.validationStatus === "conflicted") {
       this.chunkCache.evictHeader(headerHashHex);
       return encodeSubmitConflict(headerHash, payloadHash, "stored_conflict");
     }
     if (existing !== undefined && hasPayloadBytes(existing)) {
-      if (sameStoredPayload(existing, payloadBytes, payloadHashHex)) {
+      if (sameStoredPayload(existing, payloadBytes, payloadHashHex))
         return duplicate();
-      }
       if (isSettledPayload(existing)) {
         this.chunkCache.evictHeader(headerHashHex);
         this.log(
@@ -241,7 +245,7 @@ export class DaLibp2pPayloadProtocolHandlers<
       "payload-by-header request",
     );
     const headerHash = request.headerHash;
-    if (!this.matchesDeployment(request.deploymentFingerprint)) {
+    if (!this.matchesDeployment(request.deploymentFingerprint))
       return encodeDaPayloadByHeaderResponseCbor({
         status: "rejected",
         headerHash,
@@ -250,7 +254,6 @@ export class DaLibp2pPayloadProtocolHandlers<
         chunkManifest: null,
         reasonCode: "deployment_fingerprint_mismatch",
       });
-    }
 
     const resolved = await this.resolveStoredPayload(headerHash);
     if (resolved.kind !== "found") {
@@ -398,37 +401,37 @@ export class DaLibp2pPayloadProtocolHandlers<
       "metadata-by-header request",
     );
     const headerHash = request.headerHash;
-    if (!this.matchesDeployment(request.deploymentFingerprint)) {
+    if (!this.matchesDeployment(request.deploymentFingerprint))
       return encodeDaMetadataByHeaderResponseCbor({
         ...emptyMetadataResponse(headerHash),
         status: "rejected",
       });
-    }
-
-    const resolved = await this.resolveStoredPayload(headerHash);
-    if (resolved.kind !== "found") {
-      return encodeDaMetadataByHeaderResponseCbor(
-        metadataAbsentResponse(headerHash, resolved),
-      );
-    }
-    if (
-      request.acceptedPayloadHashes !== null &&
-      !containsHash(request.acceptedPayloadHashes, resolved.payloadHash)
-    ) {
-      return encodeDaMetadataByHeaderResponseCbor({
-        ...emptyMetadataResponse(headerHash),
-        status: "conflict",
-        payloadHash: resolved.payloadHash,
-      });
-    }
-
-    const metadata = await metadataForPayload(
+    const fastMetadata = await tryServeVerifiedMetadata(
+      this.store,
       headerHash,
-      resolved.payloadHash,
-      resolved.payloadBytes,
-      resolved.record,
+      request.acceptedPayloadHashes,
+      this.limits.maxPayloadBytes,
     );
-    return encodeDaMetadataByHeaderResponseCbor(metadata);
+    if (fastMetadata !== undefined)
+      return encodeDaMetadataByHeaderResponseCbor(fastMetadata);
+    const resolved = await this.resolveStoredPayload(headerHash);
+    const response =
+      resolved.kind !== "found"
+        ? metadataAbsentResponse(headerHash, resolved)
+        : request.acceptedPayloadHashes !== null &&
+            !containsHash(request.acceptedPayloadHashes, resolved.payloadHash)
+          ? {
+              ...emptyMetadataResponse(headerHash),
+              status: "conflict" as const,
+              payloadHash: resolved.payloadHash,
+            }
+          : await metadataForPayload(
+              headerHash,
+              resolved.payloadHash,
+              resolved.payloadBytes,
+              resolved.record,
+            );
+    return encodeDaMetadataByHeaderResponseCbor(response);
   }
 
   private async retainInlinePayloadUnverified(

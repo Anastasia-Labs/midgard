@@ -97,10 +97,11 @@ export const followChain = async (
     options.transientBudgetMs ?? FOLLOWER_TRANSIENT_BUDGET_MS;
   const pruneBudget = options.prune?.budget ?? LOOP_PRUNE_BUDGET;
   const pruneEvery = options.prune?.everyEvents ?? LOOP_PRUNE_EVERY;
-  let status = initialFollowStatus(
-    options.transport.readiness,
-    recordedOriginHold(options.origin.origin, options.origin),
+  const recordedHold = recordedOriginHold(
+    options.origin.origin,
+    options.origin,
   );
+  let status = initialFollowStatus(options.transport.readiness, recordedHold);
   const publish = async (
     change: Partial<Omit<FollowStatus, "readiness">>,
   ): Promise<void> => {
@@ -185,37 +186,49 @@ export const followChain = async (
     });
   };
 
-  const checkProtocolInit = async (event: ChainSyncEvent): Promise<void> => {
-    if (event.tip.point.kind !== "point") return;
+  let protocolInitConfirmed = false;
+  const resolveProtocolInitDelta = async (
+    event: ChainSyncEvent,
+    atTip: boolean,
+  ): Promise<Partial<Omit<FollowStatus, "readiness">> | undefined> => {
+    if (event.kind === "roll_backward") protocolInitConfirmed = false;
+    if (
+      recordedHold !== null ||
+      event.tip.point.kind !== "point" ||
+      (protocolInitConfirmed && event.kind === "roll_forward") ||
+      (!atTip && event.kind === "roll_forward")
+    )
+      return undefined;
     const init = await protocolInitStatus(
       store,
       options.origin,
       storePoint(event.tip.point),
     );
     if (init.kind === "error")
-      await publish({ lastError: `protocol init: ${init.error.message}` });
-    else if (init.kind === "intervention") {
+      return { lastError: `protocol init: ${init.error.message}` };
+    if (init.kind === "intervention") {
       // R3 does not stop the loop: it keeps following, and only a later
       // check that finds the spend (after a reorg) clears it.
       if (!status.interventions.some((i) => i.reason === init.reason))
         log(`intervention ${init.reason}: ${init.detail}`);
-      await publish({
+      return {
         protocolInit: "pending",
         interventions: [
           ...status.interventions.filter((i) => i.reason !== init.reason),
           { reason: init.reason, detail: init.detail },
         ],
-      });
-    } else if (init.kind === "pending")
+      };
+    }
+    if (init.kind === "pending")
       // Catching up again does not undo a caught-up miss.
-      await publish({ protocolInit: "pending" });
-    else
-      await publish({
-        protocolInit: "seen",
-        interventions: status.interventions.filter(
-          (i) => i.reason !== "origin_after_protocol_init",
-        ),
-      });
+      return { protocolInit: "pending" };
+    protocolInitConfirmed = true;
+    return {
+      protocolInit: "seen",
+      interventions: status.interventions.filter(
+        (i) => i.reason !== "origin_after_protocol_init",
+      ),
+    };
   };
 
   const handle = async (event: ChainSyncEvent): Promise<Handled> => {
@@ -294,6 +307,7 @@ export const followChain = async (
         ? { slot: Number(tip.slot), height: Number(event.tip.blockNo) }
         : null;
     const nodeBehind = behind.at(nodeTip);
+    const protocolInitDelta = await resolveProtocolInitDelta(event, atTip);
     await publish({
       state: "following",
       waiting: null,
@@ -309,9 +323,9 @@ export const followChain = async (
         height: cursor.height,
         generation: cursor.generation,
       },
+      ...protocolInitDelta,
     });
     await maybePrune(atTip);
-    await checkProtocolInit(event);
     return "continue";
   };
 
@@ -355,6 +369,7 @@ export const followChain = async (
         await stopOn(started);
         return finish();
       }
+      protocolInitConfirmed = false;
       const change = describeTrackedSetCheck(started.trackedSet);
       if (change !== null) log(change);
       await publish({ replaying: started.replaying });

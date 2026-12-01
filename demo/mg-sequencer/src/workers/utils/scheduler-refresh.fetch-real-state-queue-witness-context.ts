@@ -26,11 +26,15 @@ import { ensureSchedulerAlignedForCommit } from "./scheduler-refresh.ensure-sche
 import {
   fetchActiveOperatorUtxos,
   fetchFreshActiveOperatorInputForCommit,
+  getSchedulerDatumFromUTxO,
   requireExistingSchedulerWitnessUtxo,
 } from "./scheduler-refresh.fetch-fresh-active-operator-input-for-commit.js";
 import {
+  activeSchedulerState,
   type CommitTimingDueWork,
   type RealStateQueueWitnessContext,
+  type SchedulerAlignmentResult,
+  schedulerStateCoversCommitTarget,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 
 type CachedWitnessState = {
@@ -62,7 +66,39 @@ export const invalidateStateQueueWitnessCache = (
   witnessCache.delete(lucid);
 };
 
-export const fetchRealStateQueueWitnessContext = (
+export function fetchRealStateQueueWitnessContext(
+  lucid: LucidEvolution,
+  contracts: SDK.MidgardValidators,
+  alignedEndTime: number,
+  referenceScriptsAddress?: string,
+  submitSlotSnapshot?: () => Effect.Effect<SubmitSlotSnapshot, unknown>,
+  allowSchedulerRefresh?: boolean,
+  successorHoldsAllPending?: (successor: string) => Effect.Effect<boolean>,
+  options?: { readonly alignmentOnly?: false },
+): Effect.Effect<
+  RealStateQueueWitnessContext | CommitTimingDueWork,
+  SDKStateQueue.StateQueueError | TxSignError | TxSubmitError,
+  IntentJournal
+>;
+export function fetchRealStateQueueWitnessContext(
+  lucid: LucidEvolution,
+  contracts: SDK.MidgardValidators,
+  alignedEndTime: number,
+  referenceScriptsAddress: string | undefined,
+  submitSlotSnapshot:
+    | (() => Effect.Effect<SubmitSlotSnapshot, unknown>)
+    | undefined,
+  allowSchedulerRefresh: boolean,
+  successorHoldsAllPending:
+    | ((successor: string) => Effect.Effect<boolean>)
+    | undefined,
+  options: { readonly alignmentOnly: true },
+): Effect.Effect<
+  SchedulerAlignmentResult,
+  SDKStateQueue.StateQueueError | TxSignError | TxSubmitError,
+  IntentJournal
+>;
+export function fetchRealStateQueueWitnessContext(
   lucid: LucidEvolution,
   contracts: SDK.MidgardValidators,
   alignedEndTime: number,
@@ -70,12 +106,13 @@ export const fetchRealStateQueueWitnessContext = (
   submitSlotSnapshot?: () => Effect.Effect<SubmitSlotSnapshot, unknown>,
   allowSchedulerRefresh: boolean = true,
   successorHoldsAllPending?: (successor: string) => Effect.Effect<boolean>,
+  options?: { readonly alignmentOnly?: boolean },
 ): Effect.Effect<
-  RealStateQueueWitnessContext | CommitTimingDueWork,
+  RealStateQueueWitnessContext | SchedulerAlignmentResult,
   SDKStateQueue.StateQueueError | TxSignError | TxSubmitError,
   IntentJournal
-> =>
-  Effect.gen(function* () {
+> {
+  return Effect.gen(function* () {
     // The plan opens before the reads a scheduler refresh rests on.
     const plan = yield* openPlan;
     const cache = getOrCreateWitnessCache(lucid);
@@ -142,26 +179,11 @@ export const fetchRealStateQueueWitnessContext = (
         ),
       );
 
-    const [
-      operatorKeyHash,
-      resolvedReferenceScripts,
-      activeOperatorUtxosForRefresh,
-      registeredOperatorUtxos,
-      schedulerUtxos,
-    ] = yield* Effect.all(
+    // Fetch only the scheduler witness first; active/registered operator lists
+    // are only needed when the scheduler actually requires a refresh.
+    const [operatorKeyHash, schedulerUtxos] = yield* Effect.all(
       [
         getOperatorKeyHash(lucid),
-        resolveReferenceScripts,
-        fetchActiveOperatorUtxos(
-          lucid,
-          contracts,
-          "Failed to fetch active-operators UTxOs for state_queue commit",
-        ),
-        fetchBeaconUtxos(
-          contracts.registeredOperators.spendingScriptAddress,
-          contracts.registeredOperators.policyId,
-          "Failed to fetch registered-operators UTxOs for scheduler refresh",
-        ),
         fetchBeaconUtxos(
           contracts.scheduler.spendingScriptAddress,
           contracts.scheduler.policyId,
@@ -169,25 +191,6 @@ export const fetchRealStateQueueWitnessContext = (
         ),
       ],
       { concurrency: "unbounded" },
-    );
-    const optionalReferenceScript = (name: string): UTxO | undefined =>
-      referenceScriptsAddress === undefined
-        ? undefined
-        : referenceScriptByName(resolvedReferenceScripts, name);
-    const schedulerSpendingScriptRef =
-      optionalReferenceScript("scheduler spending");
-    const activeOperatorsSpendingScriptRef = optionalReferenceScript(
-      "active-operators spending",
-    );
-    const stateQueueSpendingScriptRef = optionalReferenceScript(
-      "state-queue spending",
-    );
-    const stateQueueMintingScriptRef = optionalReferenceScript(
-      "state-queue minting",
-    );
-    const stateQueueCommitYieldScriptRef = referenceScriptByName(
-      resolvedReferenceScripts,
-      "state-queue commit withdrawal",
     );
     const schedulerWitnessUnit = toUnit(
       contracts.scheduler.policyId,
@@ -197,26 +200,68 @@ export const fetchRealStateQueueWitnessContext = (
       schedulerUtxos,
       schedulerWitnessUnit,
     );
-    const schedulerRefInput = yield* ensureSchedulerAlignedForCommit(
-      lucid,
-      contracts,
-      operatorKeyHash,
+    const initialSchedulerDatum = yield* getSchedulerDatumFromUTxO(
       initialSchedulerRefInput,
-      activeOperatorUtxosForRefresh,
-      registeredOperatorUtxos,
-      alignedEndTime,
-      schedulerWitnessUnit,
-      plan,
-      schedulerSpendingScriptRef,
-      submitSlotSnapshot,
-      allowSchedulerRefresh,
-      successorHoldsAllPending,
-    ).pipe(
-      Effect.tapError(() =>
-        Effect.sync(() => invalidateStateQueueWitnessCache(lucid)),
-      ),
     );
-    if ("dueWork" in schedulerRefInput) {
+    let resolvedReferenceScripts:
+      | readonly ReferenceScriptResolved[]
+      | undefined;
+    let schedulerRefInput: SchedulerAlignmentResult;
+    if (
+      schedulerStateCoversCommitTarget({
+        currentSchedulerState: activeSchedulerState(initialSchedulerDatum),
+        operatorKeyHash,
+        targetStartTime: BigInt(alignedEndTime),
+      })
+    ) {
+      schedulerRefInput = { schedulerRefInput: initialSchedulerRefInput };
+    } else {
+      const [
+        refScripts,
+        activeOperatorUtxosForRefresh,
+        registeredOperatorUtxos,
+      ] = yield* Effect.all(
+        [
+          resolveReferenceScripts,
+          fetchActiveOperatorUtxos(
+            lucid,
+            contracts,
+            "Failed to fetch active-operators UTxOs for state_queue commit",
+          ),
+          fetchBeaconUtxos(
+            contracts.registeredOperators.spendingScriptAddress,
+            contracts.registeredOperators.policyId,
+            "Failed to fetch registered-operators UTxOs for scheduler refresh",
+          ),
+        ],
+        { concurrency: "unbounded" },
+      );
+      resolvedReferenceScripts = refScripts;
+      const schedulerSpendingScriptRef =
+        referenceScriptsAddress === undefined
+          ? undefined
+          : referenceScriptByName(refScripts, "scheduler spending");
+      schedulerRefInput = yield* ensureSchedulerAlignedForCommit(
+        lucid,
+        contracts,
+        operatorKeyHash,
+        initialSchedulerRefInput,
+        activeOperatorUtxosForRefresh,
+        registeredOperatorUtxos,
+        alignedEndTime,
+        schedulerWitnessUnit,
+        plan,
+        schedulerSpendingScriptRef,
+        submitSlotSnapshot,
+        allowSchedulerRefresh,
+        successorHoldsAllPending,
+      ).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => invalidateStateQueueWitnessCache(lucid)),
+        ),
+      );
+    }
+    if ("dueWork" in schedulerRefInput || options?.alignmentOnly === true) {
       return schedulerRefInput;
     }
 
@@ -266,36 +311,59 @@ export const fetchRealStateQueueWitnessContext = (
 
     // Read after scheduler alignment: a refresh submitted above is a live
     // own intent (or landed) by now, and the view follows it.
-    const [hubOracleRefInput, correctionLockRefInput, operatorWalletView] =
-      yield* Effect.all(
-        [
-          resolveHubOracleRefInput,
-          SDK.fetchCorrectionLockUTxOProgram(lucid, {
-            correctionLockAddress:
-              contracts.correctionLock.spendingScriptAddress,
-            hubOraclePolicyId: contracts.hubOracle.policyId,
-          }).pipe(
-            Effect.mapError(
-              (cause) =>
-                new SDKStateQueue.StateQueueError({
-                  message:
-                    "Failed to fetch authenticated correction-lock witness for state_queue commit",
-                  cause,
-                }),
-            ),
+    const [
+      finalReferenceScripts,
+      hubOracleRefInput,
+      correctionLockRefInput,
+      operatorWalletView,
+    ] = yield* Effect.all(
+      [
+        resolvedReferenceScripts !== undefined
+          ? Effect.succeed(resolvedReferenceScripts)
+          : resolveReferenceScripts,
+        resolveHubOracleRefInput,
+        SDK.fetchCorrectionLockUTxOProgram(lucid, {
+          correctionLockAddress: contracts.correctionLock.spendingScriptAddress,
+          hubOraclePolicyId: contracts.hubOracle.policyId,
+        }).pipe(
+          Effect.mapError(
+            (cause) =>
+              new SDKStateQueue.StateQueueError({
+                message:
+                  "Failed to fetch authenticated correction-lock witness for state_queue commit",
+                cause,
+              }),
           ),
-          readSelectedWalletView(lucid).pipe(
-            Effect.mapError(
-              (cause) =>
-                new SDKStateQueue.StateQueueError({
-                  message: `Failed to read the operator wallet view for the state_queue commit: ${cause.message}`,
-                  cause,
-                }),
-            ),
+        ),
+        readSelectedWalletView(lucid).pipe(
+          Effect.mapError(
+            (cause) =>
+              new SDKStateQueue.StateQueueError({
+                message: `Failed to read the operator wallet view for the state_queue commit: ${cause.message}`,
+                cause,
+              }),
           ),
-        ],
-        { concurrency: "unbounded" },
-      );
+        ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const optionalReferenceScript = (name: string): UTxO | undefined =>
+      referenceScriptsAddress === undefined
+        ? undefined
+        : referenceScriptByName(finalReferenceScripts, name);
+    const activeOperatorsSpendingScriptRef = optionalReferenceScript(
+      "active-operators spending",
+    );
+    const stateQueueSpendingScriptRef = optionalReferenceScript(
+      "state-queue spending",
+    );
+    const stateQueueMintingScriptRef = optionalReferenceScript(
+      "state-queue minting",
+    );
+    const stateQueueCommitYieldScriptRef = referenceScriptByName(
+      finalReferenceScripts,
+      "state-queue commit withdrawal",
+    );
     const activeOperatorInput = yield* fetchFreshActiveOperatorInputForCommit(
       lucid,
       contracts,
@@ -317,3 +385,4 @@ export const fetchRealStateQueueWitnessContext = (
       operatorWalletInputs: operatorWalletView.utxos,
     };
   });
+}

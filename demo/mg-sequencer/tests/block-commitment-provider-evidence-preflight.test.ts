@@ -41,10 +41,10 @@ vi.mock("../src/database/index.js", async () => {
       tableName: "da_payloads",
     },
     DepositsDB: {
-      retrievePendingHeaderEntriesUpTo: () => EffectModule.succeed([]),
+      retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
     },
     ForcedTransactionsDB: {
-      retrievePendingHeaderEntriesUpTo: () => EffectModule.succeed([]),
+      retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
     },
     MempoolDB: {
       retrieveTxCount: EffectModule.suspend(() =>
@@ -66,7 +66,7 @@ vi.mock("../src/database/index.js", async () => {
       tryWithLease: tryWithLeaseMock,
     },
     WithdrawalsDB: {
-      retrievePendingHeaderEntriesUpTo: () => EffectModule.succeed([]),
+      retrievePendingHeaderCountUpTo: () => EffectModule.succeed(0),
     },
   };
 });
@@ -220,15 +220,15 @@ describe("block commitment provider-evidence preflight", () => {
   });
 
   it("skips before the mutation lease when the scheduler alignment probe provider evidence fails", async () => {
-    resolveEarliestCommitSchedulerDueWorkPlanMock
-      .mockReturnValueOnce(Effect.succeed(alignmentRequiredPlan))
-      .mockReturnValueOnce(
-        Effect.fail(new Error("scheduler alignment probe unavailable")),
-      );
+    resolveEarliestCommitSchedulerDueWorkPlanMock.mockReturnValueOnce(
+      Effect.fail(new Error("scheduler alignment probe unavailable")),
+    );
 
     const result = await runAction();
 
-    expect(resolveEarliestCommitSchedulerDueWorkPlanMock).toHaveBeenCalled();
+    expect(resolveEarliestCommitSchedulerDueWorkPlanMock).toHaveBeenCalledTimes(
+      1,
+    );
     expect(fetchRealStateQueueWitnessContextMock).not.toHaveBeenCalled();
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(result).toStrictEqual({

@@ -50,6 +50,10 @@ const harness = async (retryMaxAttempts = 2) => {
         validationStatus: "verified",
         payloadSha256: "cc".repeat(32),
       }) as unknown as DaPayloadRecord,
+    getDaPayloadStatus: async () => ({
+      validationStatus: "verified" as const,
+      payloadSha256: "cc".repeat(32),
+    }),
   });
   const state = {
     up: false,

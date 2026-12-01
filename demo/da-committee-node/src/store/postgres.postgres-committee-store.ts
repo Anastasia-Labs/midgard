@@ -13,7 +13,6 @@ import {
   type L1SubmissionRecord,
   parseDaSignatureRecord,
   parseDaStoredConflictEvidenceRecord,
-  parseDaStoredPayloadRecord,
   type StateQueueHeaderRecord,
 } from "../domain.js";
 import type { SignedHeader } from "../l1/follower/obligations.js";
@@ -27,7 +26,6 @@ import {
   type L1SourceState,
   parseDecisionOutboxRecord,
   parseL1SourceState,
-  resolveDaPayloadSave,
   type RetainedPayloadPruneRequest,
 } from "../store.js";
 import {
@@ -50,10 +48,10 @@ import {
   type JsonRecordRow,
   lockL1SourceState,
   mergeLockedL1SourceState,
+  parseDaPayloadMetadataRow,
   parseDaPayloadStatusRow,
   type PostgresCommitteeStoreOptions,
   queryOne,
-  upsertDaPayloadWithClient,
   upsertRecordWithClient,
   upsertSignatureWithClient,
 } from "./postgres.assert-postgres-decision-retry.js";
@@ -67,6 +65,7 @@ import { readSignedDecisionClocks } from "./postgres.signed-decision-clocks.js";
 import { readCommitteeL1PinTargets } from "./postgres.stored-l1-points.js";
 import * as capacity from "./promise-capacity-postgres.js";
 import { postgresPromiseResources } from "./promise-resource-usage.js";
+import { saveDaPayloadWithClient } from "./resolve-da-payload-save.js";
 import { retainedPayloadPruneDecision } from "./retention.js";
 import {
   listDaPayloadRetentionPage,
@@ -82,6 +81,7 @@ import {
 } from "./retirement-model.js";
 import {
   assertPostgresRetirementResources,
+  parsePostgresRetirementFloorRow,
   readPostgresRetirementData,
   readPostgresRetirementFloor,
 } from "./retirement-postgres.js";
@@ -436,6 +436,27 @@ export class PostgresCommitteeStore implements CommitteeStore {
     );
   }
 
+  async upsertStateQueueHeaders(
+    records: readonly StateQueueHeaderRecord[],
+  ): Promise<void> {
+    if (records.length === 0) return;
+    if (records.length === 1) {
+      await this.upsertStateQueueHeader(records[0]!);
+      return;
+    }
+    const byHash = new Map<string, StateQueueHeaderRecord>();
+    for (const record of records) byHash.set(record.headerHash, record);
+    const deduped = [...byHash.values()];
+    await this.withClient(async (client) => {
+      await client.query(
+        `INSERT INTO committee_state_queue_headers (header_hash, record, updated_at)
+         SELECT h, r, NOW() FROM unnest($1::text[], $2::jsonb[]) AS t(h, r)
+         ON CONFLICT (header_hash) DO UPDATE SET record = EXCLUDED.record, updated_at = NOW()`,
+        [deduped.map((r) => r.headerHash), deduped.map((r) => encodeRecord(r))],
+      );
+    });
+  }
+
   async listUnsettledStateQueueHeaders(): Promise<
     readonly StateQueueHeaderRecord[]
   > {
@@ -498,26 +519,7 @@ export class PostgresCommitteeStore implements CommitteeStore {
   }
 
   async saveDaPayload(record: DaPayloadRecord): Promise<DaStoredPayloadRecord> {
-    const canonicalRecord = parseDaStoredPayloadRecord(record);
-    return this.withClient(async (client) => {
-      const result = await client.query<JsonRecordRow>(
-        "SELECT header_hash, record, payload_cbor FROM committee_da_payloads WHERE header_hash = $1 FOR UPDATE",
-        [canonicalRecord.headerHash],
-      );
-      const row = result.rows[0];
-      let existing: DaStoredPayloadRecord | undefined;
-      if (row !== undefined) {
-        existing = hydrateDaPayloadRecord(row.record, row.payload_cbor);
-        assertPayloadRowIdentity(row, existing);
-      }
-      const saved = resolveDaPayloadSave(existing, canonicalRecord);
-      await upsertDaPayloadWithClient(
-        client,
-        canonicalRecord.headerHash,
-        saved,
-      );
-      return saved;
-    });
+    return this.withClient((client) => saveDaPayloadWithClient(client, record));
   }
 
   async getDaPayload(
@@ -532,6 +534,23 @@ export class PostgresCommitteeStore implements CommitteeStore {
     const parsed = hydrateDaPayloadRecord(row.record, row.payload_cbor);
     assertPayloadRowIdentity(row, parsed);
     return parsed;
+  }
+
+  async getDaPayloadMetadata(headerHash: string): Promise<
+    | {
+        readonly record: DaStoredPayloadRecord;
+        readonly payloadByteLength: number;
+      }
+    | undefined
+  > {
+    const result = await this.pool.query<{
+      readonly record: unknown;
+      readonly payload_byte_length: string | number | null;
+    }>(
+      "SELECT record, COALESCE(octet_length(payload_cbor), length(record->>'payloadCborHex') / 2) AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1",
+      [headerHash],
+    );
+    return parseDaPayloadMetadataRow(result.rows[0], headerHash);
   }
 
   async getDaPayloadStatus(headerHash: string): Promise<
@@ -908,12 +927,20 @@ export class PostgresCommitteeStore implements CommitteeStore {
     const generation = this.retirement.generation();
     const client = await this.pool.connect();
     try {
-      await client.query("BEGIN");
-      await client.query("SELECT pg_advisory_xact_lock(172947,725726)");
+      const preamble = await client.query(
+        "BEGIN; SELECT pg_advisory_xact_lock(172947,725726); SELECT record FROM committee_retirement_metadata WHERE id=1",
+      );
+      const floorResult = Array.isArray(preamble)
+        ? (preamble[2] as {
+            readonly rows: readonly { readonly record: unknown }[];
+          })
+        : (preamble as {
+            readonly rows: readonly { readonly record: unknown }[];
+          });
       this.retirement.assertGeneration(generation);
       await this.instanceLock.assertHeldAtServer(client);
       const before =
-        (await readPostgresRetirementFloor(client)) === undefined
+        parsePostgresRetirementFloorRow(floorResult.rows[0]) === undefined
           ? undefined
           : await readPostgresRetirementData(client);
       const result = await action(client);
@@ -921,8 +948,6 @@ export class PostgresCommitteeStore implements CommitteeStore {
         const after = await readPostgresRetirementData(client);
         assertRetirementWrite(before, after);
         await assertPostgresRetirementResources(client, after);
-      } else if ((await readPostgresRetirementFloor(client)) !== undefined) {
-        throw new Error("Retirement floor changed during an ordinary write");
       }
       this.retirement.assertGeneration(generation);
       await client.query("COMMIT");

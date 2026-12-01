@@ -4,9 +4,10 @@ import type {
   DaStoredPayloadRecord,
   StateQueueHeaderRecord,
 } from "../domain.js";
-import type { CommitteeStore } from "../store.js";
+import { type CommitteeStore, hasPayloadBytes } from "../store.js";
 import {
   hydrateDaPayloadRecord,
+  parseDaPayloadMetadataRow,
   parseDaPayloadStatusRow,
 } from "./postgres.assert-postgres-decision-retry.js";
 
@@ -19,6 +20,13 @@ export type PublicRetainedDaStore = Pick<
     | {
         readonly validationStatus: DaStoredPayloadRecord["validationStatus"];
         readonly payloadSha256: string;
+      }
+    | undefined
+  >;
+  getDaPayloadMetadata?(headerHash: string): Promise<
+    | {
+        readonly record: DaStoredPayloadRecord;
+        readonly payloadByteLength: number;
       }
     | undefined
   >;
@@ -116,7 +124,7 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
       // read-only listener opened.
       if (
         !this.hasPayloadCborColumn &&
-        parsed.payloadCborHex === "" &&
+        !hasPayloadBytes(parsed) &&
         (await this.probePayloadCborColumn(client))
       ) {
         result = await client.query<StoredRecordRow>(
@@ -154,6 +162,27 @@ export class PostgresPublicRetainedDaStore implements PublicRetainedDaStore {
         [headerHash],
       );
       return parseDaPayloadStatusRow(result.rows[0]);
+    });
+  }
+
+  async getDaPayloadMetadata(headerHash: string): Promise<
+    | {
+        readonly record: DaStoredPayloadRecord;
+        readonly payloadByteLength: number;
+      }
+    | undefined
+  > {
+    return this.withReadOnlyTransaction(async (client) => {
+      const result = await client.query<{
+        readonly record: unknown;
+        readonly payload_byte_length: string | number | null;
+      }>(
+        this.hasPayloadCborColumn
+          ? "SELECT record, COALESCE(octet_length(payload_cbor), length(record->>'payloadCborHex') / 2) AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1"
+          : "SELECT record, length(record->>'payloadCborHex') / 2 AS payload_byte_length FROM committee_da_payloads WHERE header_hash = $1",
+        [headerHash],
+      );
+      return parseDaPayloadMetadataRow(result.rows[0], headerHash);
     });
   }
 

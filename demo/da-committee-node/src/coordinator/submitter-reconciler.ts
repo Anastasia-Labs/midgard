@@ -71,6 +71,7 @@ export class SubmitterReconciler {
     const expectedCommitment = deriveExpectedDaAvailabilityCommitment({
       authority: this.deps.availabilityCommitmentAuthority,
       headerHash: header.headerHash,
+      payloadCbor: payload.payloadCbor,
       payloadCborHex: payload.payloadCborHex,
       payloadSha256: payload.payloadSha256,
     });

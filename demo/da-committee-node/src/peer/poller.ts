@@ -22,6 +22,7 @@ export type PeerSignaturePollerDeps = {
   readonly store: Pick<
     CommitteeStore,
     | "getDaPayload"
+    | "getDaPayloadStatus"
     | "saveDaSignature"
     | "listDaSignatures"
     | "saveDaConflictEvidence"
@@ -31,33 +32,53 @@ export type PeerSignaturePollerDeps = {
   readonly requestTimeoutMs?: number;
 };
 
+const HEALTHY_WRITE_COALESCE_MS = 10_000;
+
 export class PeerSignaturePoller {
   private readonly deps: PeerSignaturePollerDeps;
+  private readonly lastHealthyWriteMs = new Map<string, number>();
 
   constructor(deps: PeerSignaturePollerDeps) {
     this.deps = deps;
   }
 
+  notePeerFailure(peerId: string): void {
+    this.lastHealthyWriteMs.delete(peerId);
+  }
+
   async pollPeerSignatures(headerHash: string): Promise<void> {
+    await this.pollPeerSignaturesWithHealthy(headerHash);
+  }
+
+  async pollPeerSignaturesWithHealthy(
+    headerHash: string,
+  ): Promise<ReadonlySet<string>> {
     // Before the per-peer catch: an unready verifier is not a peer failure.
     await ledgerEd25519SignatureReady();
     // Peer signatures are stored only once this member holds the verified
     // payload; a record without verified bytes is a local gap, not a peer's
     // fault, and the next poll retries.
-    if (!isVerifiedPayload(await this.deps.store.getDaPayload(headerHash))) {
-      return;
-    }
+    const verified =
+      this.deps.store.getDaPayloadStatus !== undefined
+        ? (await this.deps.store.getDaPayloadStatus(headerHash))
+            ?.validationStatus === "verified"
+        : isVerifiedPayload(await this.deps.store.getDaPayload(headerHash));
+    if (!verified) return new Set();
+    const succeededPeers = new Set<string>();
     await Promise.all(
-      this.deps.peers.map((peer) =>
-        this.pollPeerSignaturesFrom(peer, headerHash),
-      ),
+      this.deps.peers.map(async (peer) => {
+        if (await this.pollPeerSignaturesFrom(peer, headerHash)) {
+          succeededPeers.add(peer.peerId);
+        }
+      }),
     );
+    return succeededPeers;
   }
 
   private async pollPeerSignaturesFrom(
     peer: DaAttestationPeer,
     headerHash: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       if (this.deps.attestationExchange === undefined) {
         throw new Error("libp2p attestation exchange is not configured");
@@ -68,20 +89,31 @@ export class PeerSignaturePoller {
           deploymentFingerprint: this.deps.deploymentFingerprint,
           headerHash,
         });
+      const existing =
+        signatures.length > 0
+          ? [...(await this.deps.store.listDaSignatures(headerHash))]
+          : [];
       for (const signature of signatures) {
-        if (typeof signature !== "object" || signature === null) {
+        if (typeof signature !== "object" || signature === null) continue;
+        const candidate = signature as Partial<DaSignatureRecord>;
+        if (
+          existing.some(
+            (entry) =>
+              entry.signerIndex === candidate.signerIndex &&
+              entry.availabilityCommitmentDigest ===
+                candidate.availabilityCommitmentDigest &&
+              entry.signatureWitness === candidate.signatureWitness,
+          )
+        ) {
           continue;
         }
-        const candidate = signature as Partial<DaSignatureRecord>;
         const cryptographicValidationError = validateDaSignatureRecord({
           body: candidate,
           headerHash,
           deploymentFingerprint: this.deps.deploymentFingerprint,
           signerValidation: this.deps.signerValidation,
         });
-        if (cryptographicValidationError !== undefined) {
-          continue;
-        }
+        if (cryptographicValidationError !== undefined) continue;
         const now = new Date().toISOString();
         const canonicalCandidate: DaSignatureRecord = {
           ...(candidate as DaSignatureRecord),
@@ -91,15 +123,14 @@ export class PeerSignaturePoller {
           receivedAt: now,
           verifiedAt: now,
         };
-        const priorSameHeaderSigner = (
-          await this.deps.store.listDaSignatures(headerHash)
-        ).find(
+        const priorSameHeaderSigner = existing.find(
           (entry) =>
             entry.signerIndex === canonicalCandidate.signerIndex &&
             entry.availabilityCommitmentDigest !==
               canonicalCandidate.availabilityCommitmentDigest,
         );
         await this.deps.store.saveDaSignature(canonicalCandidate);
+        existing.push(canonicalCandidate);
         if (priorSameHeaderSigner !== undefined) {
           const conflict = buildDaSignatureConflictEvidence({
             first: priorSameHeaderSigner,
@@ -121,13 +152,24 @@ export class PeerSignaturePoller {
           }
         }
       }
-      await recordPeerSuccess(this.deps.store, peer);
+      const nowMs = Date.now();
+      const lastWritten = this.lastHealthyWriteMs.get(peer.peerId);
+      if (
+        lastWritten === undefined ||
+        nowMs - lastWritten >= HEALTHY_WRITE_COALESCE_MS
+      ) {
+        await recordPeerSuccess(this.deps.store, peer);
+        this.lastHealthyWriteMs.set(peer.peerId, nowMs);
+      }
+      return true;
     } catch (error) {
+      this.lastHealthyWriteMs.delete(peer.peerId);
       await recordPeerFailure(
         this.deps.store,
         peer,
         error instanceof Error ? error.message : String(error),
       );
+      return false;
     }
   }
 }

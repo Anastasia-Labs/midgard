@@ -10,6 +10,7 @@ import type {
   CommitSchedulerDiscoveryStage,
   CommitSchedulerState,
   CommitSchedulerStateQueueEvidence,
+  CurrentOperatorSchedulerWindow,
   EarliestCommitSchedulerPlan,
 } from "./commit-block-planner.commit-scheduler-evidence-key.js";
 import { planEarliestCommitSchedulerDueWork } from "./commit-block-planner.plan-earliest-commit-scheduler-due-work.js";
@@ -21,6 +22,7 @@ import { resolveSchedulerRefreshValidityWindow } from "./scheduler-refresh.resol
 import {
   type ActiveSchedulerState,
   activeSchedulerState,
+  latestSchedulerShiftHeaderEndTime,
   SCHEDULER_MAX_PRE_SUBMIT_WAIT_MS,
   schedulerSlotSnapshotFromSubmitSlot,
 } from "./scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
@@ -122,33 +124,54 @@ export const resolveEarliestCommitSchedulerDueWorkPlan = ({
       schedulerWitnessUnit,
     );
     const schedulerDatum = yield* getSchedulerDatumFromUTxO(schedulerRefInput);
+    const active = activeSchedulerState(schedulerDatum);
+    const schedulerOutRef = outRefLabel(schedulerRefInput);
+    let currentOperatorWindow: CurrentOperatorSchedulerWindow | undefined;
+    if (active?.operator === operatorKeyHash) {
+      const startTimeMs = Number(active.startTime);
+      const endTimeMs = Number(latestSchedulerShiftHeaderEndTime(active));
+      if (
+        Number.isSafeInteger(startTimeMs) &&
+        Number.isSafeInteger(endTimeMs)
+      ) {
+        currentOperatorWindow = {
+          schedulerOutRef,
+          operatorKeyHash,
+          startTimeMs,
+          endTimeMs,
+        };
+      }
+    }
     const submitSlotEvidence = yield* Effect.either(submitSlotSnapshot());
     const schedulerState = activeSchedulerStateForEarliestCommitPlan({
       lucid,
-      active: activeSchedulerState(schedulerDatum),
+      active,
       submitSlot:
         submitSlotEvidence._tag === "Right"
           ? submitSlotEvidence.right
           : undefined,
     });
     if (schedulerState.status === "ambiguous") {
-      return schedulerState;
+      return { ...schedulerState, currentOperatorWindow };
     }
-    return planEarliestCommitSchedulerDueWork({
-      callerLabel,
-      discoveryStage,
-      schedulerOutRef: outRefLabel(schedulerRefInput),
-      schedulerState,
-      currentOperatorKeyHash: operatorKeyHash,
-      submitSlotSnapshot:
-        submitSlotEvidence._tag === "Right"
-          ? submitSlotEvidence.right
-          : undefined,
-      submitSlotSnapshotError:
-        submitSlotEvidence._tag === "Left"
-          ? submitSlotEvidence.left
-          : undefined,
-      stateQueueEvidence,
-      maxInlineWaitMs: SCHEDULER_MAX_PRE_SUBMIT_WAIT_MS,
-    });
+    return {
+      ...planEarliestCommitSchedulerDueWork({
+        callerLabel,
+        discoveryStage,
+        schedulerOutRef,
+        schedulerState,
+        currentOperatorKeyHash: operatorKeyHash,
+        submitSlotSnapshot:
+          submitSlotEvidence._tag === "Right"
+            ? submitSlotEvidence.right
+            : undefined,
+        submitSlotSnapshotError:
+          submitSlotEvidence._tag === "Left"
+            ? submitSlotEvidence.left
+            : undefined,
+        stateQueueEvidence,
+        maxInlineWaitMs: SCHEDULER_MAX_PRE_SUBMIT_WAIT_MS,
+      }),
+      currentOperatorWindow,
+    };
   });

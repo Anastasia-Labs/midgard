@@ -20,6 +20,12 @@ import {
 import { DatabaseError } from "../database/utils/common.js";
 import { l1SlotNow } from "../l1-heads.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
+import {
+  admissionCertRulesKey,
+  admissionRulesKey,
+  buildAdmittedTxValidationCerts,
+  putAdmittedValidationCerts,
+} from "../mpf/admission-validation-cert.js";
 import { candidateOfEncodedMaterial } from "../mpf/commit-material.js";
 import { runAtFollowerView } from "../services/follower-write-gate.js";
 import { Globals } from "../services/globals.globals.js";
@@ -224,39 +230,55 @@ export const txQueueProcessorAction: Effect.Effect<
 
         const pendingWithdrawalOutRefHexes =
           yield* readPendingWithdrawalOutRefHexes(globals);
-        const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
-          Effect.gen(function* () {
-            const cachedState = yield* ledgerCache.currentState;
-            const phaseBStart = Date.now();
-            const { phaseB, allRejected } = yield* decideAdmissionBatch({
-              candidates,
-              pendingWithdrawalOutRefHexes,
-              ledgerState: cachedState,
-              phaseBConfig: {
-                nowCardanoSlotNo: BigInt(nowSlot.right),
-                l1SlotConfig,
-                bucketConcurrency: nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
-                enforceScriptBudget: true,
-                evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
-              },
-            });
-            yield* validationPhaseBLatencyGauge(
-              Effect.succeed(Date.now() - phaseBStart),
-            );
-            yield* validationPhaseBDurationTimer(
-              Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
-            );
-
-            yield* ledgerCache.applySpeculativePatch(
-              phaseBSequence.sequence,
-              phaseB.statePatch,
-            );
-            return {
-              phaseB,
-              allRejected,
-            };
+        const certRulesKey = admissionCertRulesKey(
+          admissionRulesKey({
+            expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+            minFeeA: nodeConfig.MIN_FEE_A,
+            minFeeB: nodeConfig.MIN_FEE_B,
           }),
+          l1SlotConfig,
         );
+        const { phaseB, allRejected, admissionCerts } =
+          yield* phaseBSequence.runDecision(
+            Effect.gen(function* () {
+              const cachedState = yield* ledgerCache.currentState;
+              const phaseBStart = Date.now();
+              const { phaseB, allRejected } = yield* decideAdmissionBatch({
+                candidates,
+                pendingWithdrawalOutRefHexes,
+                ledgerState: cachedState,
+                phaseBConfig: {
+                  nowCardanoSlotNo: BigInt(nowSlot.right),
+                  l1SlotConfig,
+                  bucketConcurrency:
+                    nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+                  enforceScriptBudget: true,
+                  evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
+                },
+              });
+              yield* validationPhaseBLatencyGauge(
+                Effect.succeed(Date.now() - phaseBStart),
+              );
+              yield* validationPhaseBDurationTimer(
+                Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
+              );
+
+              const admissionCerts = buildAdmittedTxValidationCerts(
+                phaseB.accepted,
+                cachedState,
+                certRulesKey,
+              );
+              yield* ledgerCache.applySpeculativePatch(
+                phaseBSequence.sequence,
+                phaseB.statePatch,
+              );
+              return {
+                phaseB,
+                allRejected,
+                admissionCerts,
+              };
+            }),
+          );
 
         yield* phaseBSequence.runPersistence(
           Effect.gen(function* () {
@@ -332,6 +354,10 @@ export const txQueueProcessorAction: Effect.Effect<
                   submitSource: pending.submitSource,
                   material: pending.material,
                 })),
+              );
+              putAdmittedValidationCerts(
+                globals.ADMISSION_VALIDATION_CERTS,
+                admissionCerts,
               );
               pool.settle(
                 accepted.map(({ pending }) => pending),

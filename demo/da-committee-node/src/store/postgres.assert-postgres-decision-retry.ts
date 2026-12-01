@@ -100,6 +100,7 @@ export const upsertRecordWithClient = async <T>(
 export const hydrateDaPayloadRecord = (
   record: unknown,
   payloadCbor?: Buffer | Uint8Array | null,
+  options?: { readonly includeHex?: boolean },
 ): DaStoredPayloadRecord => {
   const decoded = decodeRecord<unknown>(record);
   if (
@@ -116,12 +117,48 @@ export const hydrateDaPayloadRecord = (
           payloadCbor.byteOffset,
           payloadCbor.byteLength,
         );
-    return parseDaStoredPayloadRecord({
-      ...(decoded as Record<string, unknown>),
-      payloadCborHex: view.toString("hex"),
-    });
+    return parseDaStoredPayloadRecord(
+      options?.includeHex === true
+        ? {
+            ...(decoded as Record<string, unknown>),
+            payloadCborHex: view.toString("hex"),
+          }
+        : {
+            ...(decoded as Record<string, unknown>),
+            payloadCbor: view,
+          },
+    );
   }
   return parseDaStoredPayloadRecord(decoded);
+};
+
+export const parseDaPayloadMetadataRow = (
+  row:
+    | {
+        readonly header_hash?: string;
+        readonly record: unknown;
+        readonly payload_byte_length: string | number | null;
+      }
+    | undefined,
+  expectedHeaderHash: string,
+):
+  | {
+      readonly record: DaStoredPayloadRecord;
+      readonly payloadByteLength: number;
+    }
+  | undefined => {
+  if (row === undefined) return undefined;
+  const parsed = parseDaStoredPayloadRecord(decodeRecord<unknown>(row.record));
+  if (parsed.headerHash !== expectedHeaderHash) {
+    throw new Error(
+      `committee_da_payloads row key ${expectedHeaderHash} does not match record identity`,
+    );
+  }
+  const payloadByteLength = Number(row.payload_byte_length ?? 0);
+  if (!Number.isSafeInteger(payloadByteLength) || payloadByteLength < 0) {
+    return undefined;
+  }
+  return { record: parsed, payloadByteLength };
 };
 
 const VALID_PAYLOAD_STATUSES: ReadonlySet<string> = new Set([
@@ -160,17 +197,26 @@ export const parseDaPayloadStatusRow = (
   };
 };
 
+const storedPayloadJsonRecord = (
+  record: DaStoredPayloadRecord,
+  hasBinaryPayload: boolean,
+): Record<string, unknown> => {
+  const { payloadCbor: _omitted, ...rest } = record;
+  return hasBinaryPayload ? { ...rest, payloadCborHex: "" } : rest;
+};
+
 export const upsertDaPayloadWithClient = async (
   client: PoolClient,
   headerHash: string,
   record: DaStoredPayloadRecord,
 ): Promise<void> => {
   const payloadCbor =
-    record.payloadCborHex.length > 0
-      ? Buffer.from(record.payloadCborHex, "hex")
-      : null;
-  const storedJson =
-    payloadCbor !== null ? { ...record, payloadCborHex: "" } : record;
+    record.payloadCbor !== undefined && record.payloadCbor.length > 0
+      ? record.payloadCbor
+      : record.payloadCborHex.length > 0
+        ? Buffer.from(record.payloadCborHex, "hex")
+        : null;
+  const storedJson = storedPayloadJsonRecord(record, payloadCbor !== null);
   await client.query(
     `INSERT INTO committee_da_payloads (header_hash, record, payload_cbor, updated_at)
      VALUES ($1, $2::jsonb, $3, NOW())
@@ -179,6 +225,20 @@ export const upsertDaPayloadWithClient = async (
        payload_cbor = EXCLUDED.payload_cbor,
        updated_at = NOW()`,
     [headerHash, encodeRecord(storedJson), payloadCbor],
+  );
+};
+
+export const updateDaPayloadMetadataOnlyWithClient = async (
+  client: PoolClient,
+  headerHash: string,
+  record: DaStoredPayloadRecord,
+): Promise<void> => {
+  const storedJson = storedPayloadJsonRecord(record, true);
+  await client.query(
+    `UPDATE committee_da_payloads
+     SET record = $2::jsonb, updated_at = NOW()
+     WHERE header_hash = $1`,
+    [headerHash, encodeRecord(storedJson)],
   );
 };
 

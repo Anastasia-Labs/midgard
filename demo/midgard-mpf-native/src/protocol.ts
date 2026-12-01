@@ -56,6 +56,8 @@ export const enum NativeMpfRpcKind {
   NeedNodes = 24,
   ProvideNodes = 25,
   NodesProvided = 26,
+  BuildScratchRoot = 27,
+  ScratchRoot = 28,
 }
 
 export type NativeMpfRpcFrame = {
@@ -112,6 +114,10 @@ export interface NativeMpfOwnerClient {
     eventLog: Uint8Array,
   ): Promise<NativeMpfApplyResult>;
   discard(handle: NativeMpfGenerationHandle): Promise<void>;
+  /** Stateless native PHAS root build over encoded (key, value) pairs. */
+  buildScratchRoot?(
+    entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
+  ): Promise<string>;
 }
 
 export type NativeMpfCanonicalRootRecovery = Readonly<{

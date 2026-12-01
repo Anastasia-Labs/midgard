@@ -675,3 +675,61 @@ fn apply_on_a_deep_path_terminates_within_its_depth() {
     );
     assert!(harness.rounds.len() < 65);
 }
+
+#[test]
+fn build_scratch_root_matches_arena_and_rejects_duplicates() {
+    let mut harness = Harness::new(1 << 20, &Arena::new());
+    let encode = |entries: &[(&[u8], &[u8])]| {
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for (k, v) in entries {
+            payload.extend_from_slice(&(k.len() as u32).to_le_bytes());
+            payload.extend_from_slice(k);
+            payload.extend_from_slice(&(v.len() as u32).to_le_bytes());
+            payload.extend_from_slice(v);
+        }
+        payload
+    };
+
+    let empty = harness
+        .request(RpcKind::BuildScratchRoot, encode(&[]), RpcKind::ScratchRoot)
+        .unwrap();
+    assert_eq!(empty, EMPTY_ROOT.to_vec());
+
+    let pairs: Vec<(Vec<u8>, Vec<u8>)> = (0u64..12)
+        .map(|i| (numbered_key(i), vec![i as u8; 8]))
+        .collect();
+    let ops: Vec<Op> = pairs
+        .iter()
+        .map(|(k, v)| Op::Insert {
+            key: k.clone(),
+            value: v.clone(),
+        })
+        .collect();
+    let mut reference = Arena::new();
+    let expected = reference.apply_event(&ops).unwrap();
+
+    let slices: Vec<(&[u8], &[u8])> = pairs
+        .iter()
+        .map(|(k, v)| (k.as_slice(), v.as_slice()))
+        .collect();
+    let root = harness
+        .request(
+            RpcKind::BuildScratchRoot,
+            encode(&slices),
+            RpcKind::ScratchRoot,
+        )
+        .unwrap();
+    assert_eq!(root, expected.to_vec());
+
+    let dup_payload = encode(&[(b"dup", b"v1"), (b"dup", b"v2")]);
+    assert!(harness
+        .request(RpcKind::BuildScratchRoot, dup_payload, RpcKind::ScratchRoot)
+        .is_err());
+
+    let mut trailing = encode(&[]);
+    trailing.push(0);
+    assert!(harness
+        .request(RpcKind::BuildScratchRoot, trailing, RpcKind::ScratchRoot)
+        .is_err());
+}
