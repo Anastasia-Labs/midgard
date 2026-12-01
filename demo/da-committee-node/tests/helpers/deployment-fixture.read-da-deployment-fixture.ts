@@ -1,4 +1,4 @@
-import { deriveDaDeploymentInfo } from "midgard-node/tests/helpers/derived-da-deployment-info";
+import { deriveDaDeploymentInfo } from "mg-sequencer/tests/helpers/derived-da-deployment-info";
 
 import {
   type MidgardNodeDeployment,

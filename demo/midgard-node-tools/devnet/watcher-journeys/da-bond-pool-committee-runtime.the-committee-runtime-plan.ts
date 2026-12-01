@@ -31,7 +31,7 @@ export const REPOSITORY_ROOT = fileURLToPath(
   new URL("../../../../", import.meta.url),
 );
 
-export const CLI_BIN = join(REPOSITORY_ROOT, "demo/midgard-node/dist/index.js");
+export const CLI_BIN = join(REPOSITORY_ROOT, "demo/mg-sequencer/dist/index.js");
 
 const vkey = (byte: number) => byte.toString(16).padStart(2, "0").repeat(32);
 

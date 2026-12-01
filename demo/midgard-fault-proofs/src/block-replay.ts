@@ -121,6 +121,12 @@ export type BlockReplayContext = {
     readonly mutations: readonly BlockReplayLedgerChange[];
     readonly root: string;
   }) => void;
+  /** Emitted once after the entire block (including all parallel L2 script
+   * evaluations) validates, with every applied ledger change in step order.
+   * Safe to combine with parallel script verification. */
+  readonly onBlockMutations?: (
+    mutations: readonly BlockReplayLedgerChange[],
+  ) => void;
   /** Authenticated L1 event material; never take projection authority from
    * DA. Reads what it needs from `ledger` (`readLedgerOutput`). */
   readonly replayUserEvent: (input: {
@@ -225,6 +231,8 @@ export const replayBlockEvents = (
     const scriptReplay = yield* makeParallelScriptReplay(
       input.committedVerdicts === undefined,
     );
+    const blockMutations: BlockReplayLedgerChange[] | undefined =
+      input.onBlockMutations === undefined ? undefined : [];
 
     const replayAllSteps = Effect.gen(function* () {
       for (const [index, { step, value }] of steps.entries()) {
@@ -409,6 +417,7 @@ export const replayBlockEvents = (
         )
           throw blockFault("foreign event-to-step mapping mismatch");
         input.onReplayedEvent?.({ mutations: next.applied, root });
+        if (blockMutations !== undefined) blockMutations.push(...next.applied);
         mappings.delete(key);
         if (input.committedVerdicts !== undefined) yield* yieldToEventLoop;
       }
@@ -434,6 +443,7 @@ export const replayBlockEvents = (
       Effect.zipRight(scriptReplay.verifyPending()),
       Effect.ensuring(scriptReplay.interruptAll()),
     );
+    if (blockMutations !== undefined) input.onBlockMutations?.(blockMutations);
     return ledger;
   });
 

@@ -12,7 +12,7 @@ import {
   oneOf,
   positiveInteger,
   stringArray,
-} from "midgard-node/artifact-schema";
+} from "mg-sequencer/artifact-schema";
 
 import { roundMetric } from "../stress-stage-metrics.js";
 

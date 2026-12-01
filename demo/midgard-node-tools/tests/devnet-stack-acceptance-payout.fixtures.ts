@@ -9,7 +9,7 @@ import {
   type TxOutput,
   utxoToTransactionOutput,
 } from "@lucid-evolution/lucid";
-import { addressDataToBech32 } from "midgard-node/commands/withdrawal-utils";
+import { addressDataToBech32 } from "mg-sequencer/commands/withdrawal-utils";
 
 import type {
   AcceptanceCanonicalTransaction,

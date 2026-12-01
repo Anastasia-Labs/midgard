@@ -6,8 +6,8 @@
 import {
   watcherDeploymentReleaseEconomicsAuthority,
   watcherDeploymentReleaseFinalityAuthority,
-} from "midgard-watcher";
-import { makeWatcherDeploymentAuthorityFixture } from "midgard-watcher/tests/support/deployment-authority-fixture.build-watcher-deployment-authority-fixture";
+} from "mg-challenger";
+import { makeWatcherDeploymentAuthorityFixture } from "mg-challenger/tests/support/deployment-authority-fixture.build-watcher-deployment-authority-fixture";
 
 import {
   validationTraceComputationSteps,

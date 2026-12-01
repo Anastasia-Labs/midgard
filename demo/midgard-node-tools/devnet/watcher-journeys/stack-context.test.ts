@@ -12,7 +12,7 @@ import { AllowListRefusal } from "@al-ft/midgard-core/deployment-profile";
 import type { Script, UTxO } from "@lucid-evolution/lucid";
 import { walletFromSeed } from "@lucid-evolution/lucid";
 import { entropyToMnemonic } from "bip39";
-import { makeWatcherDeploymentAuthorityFixture } from "midgard-watcher/tests/support/deployment-authority-fixture";
+import { makeWatcherDeploymentAuthorityFixture } from "mg-challenger/tests/support/deployment-authority-fixture";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { l1KupmiosEnvironment } from "../../src/environment.js";

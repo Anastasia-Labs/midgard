@@ -18,7 +18,7 @@ import {
 import {
   authenticatePublicHttpRelease,
   PUBLIC_NODE_SECRET_NAMES,
-} from "midgard-node/commands/listen-public-http";
+} from "mg-sequencer/commands/listen-public-http";
 
 import {
   classificationOf,

@@ -31,7 +31,7 @@ single agent turn.
 ## Directory Guidance
 
 - `demo/AGENTS.md`: workspace imports, builds, and operational guidance pointers.
-- `demo/midgard-node/AGENTS.md`: operator command placement and source consumers.
+- `demo/mg-sequencer/AGENTS.md`: operator command placement and source consumers.
 - `demo/midgard-node-tools/devnet/AGENTS.md`: devnet acceptance configuration.
 - `onchain/aiken/AGENTS.md`: Aiken constraints, builds, and validator guidance.
 

@@ -4,12 +4,12 @@ import * as SDKOperators from "@al-ft/midgard-sdk/operators";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+import { DEPOSIT_BLOCK_INTERVAL_MS } from "mg-challenger/tests/support/published-deposit-trace";
+import { preparePredecessorDeposits } from "mg-challenger/tests/support/published-deposit-trace.predecessor-deposits";
 import {
   createPublishedWorkflowDeploymentAccounts,
   publishWorkflowDeployment,
-} from "midgard-node/tests/helpers/published-workflow-deployment";
-import { DEPOSIT_BLOCK_INTERVAL_MS } from "midgard-watcher/tests/support/published-deposit-trace";
-import { preparePredecessorDeposits } from "midgard-watcher/tests/support/published-deposit-trace.predecessor-deposits";
+} from "mg-sequencer/tests/helpers/published-workflow-deployment";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { stageAttachedTransitionTrace } from "./stack-trace-staging.js";

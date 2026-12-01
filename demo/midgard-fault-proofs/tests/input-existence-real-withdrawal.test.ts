@@ -10,7 +10,7 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { Data } from "@lucid-evolution/lucid";
-import * as WithdrawalsDB from "midgard-node/database/withdrawals";
+import * as WithdrawalsDB from "mg-sequencer/database/withdrawals";
 import { describe, expect, it } from "vitest";
 
 import {

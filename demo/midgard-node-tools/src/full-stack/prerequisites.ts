@@ -54,13 +54,15 @@ export async function buildStackPrograms(processes: StackProcesses) {
     "@al-ft/lucid-midgard",
     "@al-ft/l1-node-transport",
     "@al-ft/midgard-core",
+    "@al-ft/midgard-mpf-native",
     "@al-ft/midgard-sdk",
     "@al-ft/midgard-validation",
     "@al-ft/midgard-fault-proofs",
     // The node's L1 follower, and the origin scan of the deployment steps.
     "@al-ft/midgard-l1-follower",
-    "midgard-node",
-    "midgard-watcher",
+    "@al-ft/midgard-replica",
+    "mg-sequencer",
+    "mg-challenger",
     // The user's own deposit and withdrawal tool the journey runs.
     "@al-ft/midgard-user-cli",
   ])
@@ -85,14 +87,14 @@ export async function buildStackPrograms(processes: StackProcesses) {
   await processes.command(
     "native-owner-build",
     "pnpm",
-    ["--filter", "midgard-node", "native:mpf-owner:build"],
+    ["--filter", "@al-ft/midgard-mpf-native", "native:build"],
     {},
     workspace,
     "host",
   );
   const owner = join(
     processes.config.nodeRoot,
-    "native/mpf-event-flat-wasm/target/release/architecture-g-owner",
+    "../midgard-mpf-native/native/target/release/architecture-g-owner",
   );
   processes.env.MPF_NATIVE_OWNER_BINARY_PATH = owner;
   processes.env.MPF_NATIVE_OWNER_BINARY_SHA256 = createHash("sha256")
@@ -116,7 +118,7 @@ export async function prepareStackPrerequisites(processes: StackProcesses) {
   await processes.compose("base-compose-check", ["config", "--quiet"]);
   const { checkFreshReleaseInput } = await import("./release.js");
   const { loadWatcherSecretText, decodeWatcherAuthenticationKey32 } =
-    await import("midgard-watcher");
+    await import("mg-challenger");
   decodeWatcherAuthenticationKey32(
     await loadWatcherSecretText({
       kind: "file",

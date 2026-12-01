@@ -9,8 +9,8 @@ import {
   encodeMidgardAddressText,
 } from "@al-ft/midgard-core/codec";
 import { type Network, walletFromSeed } from "@lucid-evolution/lucid";
-import { buildTransferTxWithMinFee } from "midgard-node/commands/submit-l2-transfer";
-import type { ResolvedTxStatus } from "midgard-node/commands/tx-status";
+import { buildTransferTxWithMinFee } from "mg-sequencer/commands/submit-l2-transfer";
+import type { ResolvedTxStatus } from "mg-sequencer/commands/tx-status";
 
 import { type JourneyLedger } from "../../src/full-stack/journey.js";
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";

@@ -1,7 +1,7 @@
 import "@al-ft/midgard-core/availability-operation-journal";
 import "@al-ft/midgard-sdk";
-import "midgard-node/tests/helpers/availability-challenge";
-import "midgard-watcher/tests/support/published-block-actor";
+import "mg-sequencer/tests/helpers/availability-challenge";
+import "mg-challenger/tests/support/published-block-actor";
 import "./da-bond-pool-live-port.js";
 import "./da-bond-pool-live-port.da-bond-pool-live-port-endpoints-and-preconditions.js";
 import "./da-bond-pool-live-port.da-bond-pool-live-port-parameters-and-funding.js";

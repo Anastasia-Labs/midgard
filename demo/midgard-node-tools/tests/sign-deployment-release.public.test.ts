@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { computeDeploymentManifestJsonDigest } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { authenticatePublicHttpRelease } from "midgard-node/commands/listen-public-http";
-import { makeGenuineDeploymentRegistryForTest } from "midgard-node/tests/helpers/deployment-parameter-registry";
+import { authenticatePublicHttpRelease } from "mg-sequencer/commands/listen-public-http";
+import { makeGenuineDeploymentRegistryForTest } from "mg-sequencer/tests/helpers/deployment-parameter-registry";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {

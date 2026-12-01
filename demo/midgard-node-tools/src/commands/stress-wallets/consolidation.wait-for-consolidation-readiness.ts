@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 
-import { formatJson } from "midgard-node/commands/command-utils";
-import { sleep } from "midgard-node/sleep";
+import { formatJson } from "mg-sequencer/commands/command-utils";
+import { sleep } from "mg-sequencer/sleep";
 
 import { parseStressWalletConsolidationReadinessEvidence } from "./artifacts.js";
 import { STRESS_WALLET_CONSOLIDATION_READINESS_SCHEMA_VERSION } from "./constants.js";

@@ -1,4 +1,4 @@
-import type { PublishedHeaderConsumption } from "midgard-watcher/tests/support/published-da-target-consumption";
+import type { PublishedHeaderConsumption } from "mg-challenger/tests/support/published-da-target-consumption";
 
 import { httpFailureDetail } from "./http-failure.js";
 

@@ -7,13 +7,13 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import type {
   createPublishedWatcherBlockActor,
   PublishedDaAttestationOutcome,
-} from "midgard-watcher/tests/support/published-block-actor";
-import { sharedShiftWork } from "midgard-watcher/tests/support/published-block-actor.operator-shift";
-import type { PublishedDaTransactionRecord } from "midgard-watcher/tests/support/published-da-target-consumption";
+} from "mg-challenger/tests/support/published-block-actor";
+import { sharedShiftWork } from "mg-challenger/tests/support/published-block-actor.operator-shift";
+import type { PublishedDaTransactionRecord } from "mg-challenger/tests/support/published-da-target-consumption";
 import {
   type PublishedDepositTraceCheckpoint,
   stagePublishedDepositTrace,
-} from "midgard-watcher/tests/support/published-deposit-trace";
+} from "mg-challenger/tests/support/published-deposit-trace";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type {

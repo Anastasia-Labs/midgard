@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { createPublishedWatcherDeploymentAuthority } from "midgard-watcher/tests/support/published-deployment-authority";
+import { createPublishedWatcherDeploymentAuthority } from "mg-challenger/tests/support/published-deployment-authority";
 import { expect, it } from "vitest";
 
 import { loadJourneyContext } from "./live-context.js";

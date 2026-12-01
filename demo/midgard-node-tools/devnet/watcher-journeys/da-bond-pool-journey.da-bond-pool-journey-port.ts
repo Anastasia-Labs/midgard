@@ -22,7 +22,7 @@ export const DA_BOND_POOL_JOURNEY_STEP_NAMES: Readonly<
 /**
  * The Apply refusal reasons the journey expects. They are the SDK's
  * `DaAttestationBuildFailureReason` values that the node's pool precheck
- * raises (`midgard-node/src/transactions/da-attestation.ts`); an adapter
+ * raises (`mg-sequencer/src/transactions/da-attestation.ts`); an adapter
  * reports the refusal reason text, which must contain one of them.
  */
 export const DA_BOND_POOL_JOURNEY_REFUSALS = Object.freeze({

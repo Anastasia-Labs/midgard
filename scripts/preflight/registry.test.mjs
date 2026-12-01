@@ -221,7 +221,7 @@ test("an Aiken library edit selects format, focused tests, blueprint, budgets an
     steps.some(
       ({ argv }) =>
         argv.join(" ") ===
-        `node scripts/contrib.mjs test --package midgard-node --related ${module}`,
+        `node scripts/contrib.mjs test --package mg-sequencer --related ${module}`,
     ),
     steps.map(({ argv }) => argv.join(" ")).join("\n"),
   );
@@ -266,7 +266,7 @@ test("a package change runs the tests it reaches in each package it can reach, a
   for (const name of [
     "@al-ft/midgard-core",
     "@al-ft/midgard-sdk",
-    "midgard-node",
+    "mg-sequencer",
   ])
     assert.ok(packages.has(name), name);
   // A path neither in a package nor one Node CI runs the suites for does not
@@ -458,7 +458,7 @@ test("docs, specification and devnet edits select their required checks", () => 
     for (const id of expected)
       assert.ok(ids.includes(id), `${path} must select ${id}`);
   }
-  const unrelated = selectedIds(["demo/midgard-watcher/src/index.ts"]);
+  const unrelated = selectedIds(["demo/mg-challenger/src/index.ts"]);
   for (const id of [
     "docs-site-build",
     "docs-site-typecheck",

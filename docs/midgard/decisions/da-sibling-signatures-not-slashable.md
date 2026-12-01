@@ -100,7 +100,7 @@ until that header is final (k) or provably unable to land.
 
 ## Tests
 
-- `demo/midgard-node/tests/da-sibling-signature-emulator.test.ts` runs on the
+- `demo/mg-sequencer/tests/da-sibling-signature-emulator.test.ts` runs on the
   availability-challenge emulator harness. One member signs siblings A and B,
   and only A lands.
   - Honest polarity: every use of the B signature is refused by the validator

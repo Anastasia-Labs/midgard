@@ -2,8 +2,8 @@ import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
-import { type WatcherConfig } from "midgard-watcher";
-import { NativeTransactionNotIncludedError } from "midgard-watcher/tests/support/published-da-target-consumption";
+import { type WatcherConfig } from "mg-challenger";
+import { NativeTransactionNotIncludedError } from "mg-challenger/tests/support/published-da-target-consumption";
 
 import {
   admitWatcherNativeRollForwardBlock,

@@ -50,7 +50,7 @@ export type StressStageTransaction = {
   };
 };
 
-/** An accepted tx and the accept time its mempool-table row carries. */
+/** An accepted tx and when the node accepted it. */
 export type StressDbAcceptanceRow = {
   readonly txHash: string;
   readonly acceptedAt: string;
@@ -127,6 +127,8 @@ export type SqlRejectionRow = {
 export type SqlL1CommitRow = {
   readonly tx_hash: string;
   readonly header_hash: string;
+  /** When the node accepted the tx: its mempool row's time, as the journal keeps it. */
+  readonly accepted_at: Date;
   readonly status: string;
   readonly created_at: Date;
   readonly observed_confirmed_at_ms: bigint | number | string | null;

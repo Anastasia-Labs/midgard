@@ -11,8 +11,8 @@ import {
   buildTransferTxWithMinFee,
   fetchNodeUtxos,
   submitNativeTransferTx,
-} from "midgard-node/commands/submit-l2-transfer";
-import type { ResolvedTxStatus } from "midgard-node/commands/tx-status";
+} from "mg-sequencer/commands/submit-l2-transfer";
+import type { ResolvedTxStatus } from "mg-sequencer/commands/tx-status";
 
 import {
   readJsonIfPresent,
@@ -51,12 +51,15 @@ export type JourneyLedger = {
   utxos(address: string): Promise<NodeUtxos>;
   submitTransfer(signedTxCbor: string, txId: string): Promise<unknown>;
 };
-export const nodeLedger = (endpoint: string): JourneyLedger => ({
+export const nodeLedger = (
+  readEndpoint: string,
+  submitEndpoint = readEndpoint,
+): JourneyLedger => ({
   utxos: (address) =>
-    Effect.runPromise(fetchNodeUtxos(endpoint, address, 10_000)),
+    Effect.runPromise(fetchNodeUtxos(readEndpoint, address, 10_000)),
   submitTransfer: (signedTxCbor, txId) =>
     Effect.runPromise(
-      submitNativeTransferTx(endpoint, signedTxCbor, txId, 30_000),
+      submitNativeTransferTx(submitEndpoint, signedTxCbor, txId, 30_000),
     ),
 });
 /**

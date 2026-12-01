@@ -1,10 +1,10 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import * as NodeSchema from "midgard-node/database/schema";
+import * as NodeSchema from "mg-sequencer/database/schema";
 import {
   provideDatabaseLayers,
   resetApplicationTables,
-} from "midgard-node/tests/utils";
+} from "mg-sequencer/tests/utils";
 import { describe, expect, it } from "vitest";
 
 import {

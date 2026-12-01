@@ -3,14 +3,14 @@
 **Status:** Active. The design below is implemented except the option
 marked "not built" (D8); the P1–P3 release gates are outstanding.
 
-**Last reviewed:** 2026-11-30 (against `demo/midgard-node` after the pending
+**Last reviewed:** 2026-11-30 (against `demo/mg-sequencer` after the pending
 pool moved into memory, tracking issue #966).
 
 **Related:**
 
-- [`demo/midgard-node/PUBLIC_HTTP.md`](../../demo/midgard-node/PUBLIC_HTTP.md):
+- [`demo/mg-sequencer/PUBLIC_HTTP.md`](../../demo/mg-sequencer/PUBLIC_HTTP.md):
   the current `/submit` behaviour, bounds and refusals.
-- [`demo/midgard-node/README.md`](../../demo/midgard-node/README.md), "Submit
+- [`demo/mg-sequencer/README.md`](../../demo/mg-sequencer/README.md), "Submit
   Ingress Load Harness": `pnpm load:submit-ingress` and the benches.
 - [`docs/research/l2-tx-ingress-throughput.md`](../research/l2-tx-ingress-throughput.md):
   how Base, OP Mainnet and Arbitrum take transactions.
@@ -52,15 +52,15 @@ the pool, and hostile traffic refused at line rate.
 
 ## The pipeline
 
-| #   | Stage               | Runs on            | Does                                                                                                                                           | Holds the tx in                      |
-| --- | ------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| 1   | HTTP                | main thread        | Media type, body size, a check-pool slot. Neither decodes nor hashes the body.                                                                 | the request                          |
-| 2   | Submit check        | check worker pool  | Decode, the consensus profile, the stateless checks (Phase A), then the transaction's commit material.                                         | one transferred buffer               |
-| 3   | Pending pool        | main thread        | Duplicate, bounds, input claims, queue. Answers 202.                                                                                           | process memory                       |
-| 4   | Stateful validation | main thread        | Takes the oldest transactions, reads each checked candidate out of its material, runs Phase B on the working ledger, stores the verdict.       | `mempool` or `tx_rejections`         |
-| 5   | Write-behind        | main thread, async | Stores each accepted transaction's ledger delta and commit material.                                                                           | `mempool_tx_deltas`                  |
-| 6   | Commit              | commit worker      | Selects up to the consensus transaction count, reads deltas and material, re-runs Phase B in block order, builds the roots and the DA payload. | the block's journal                  |
-| 7   | Landing             | main thread        | When the block lands on L1: moves its transactions to `immutable` and `blocks` and stores the DA payload the commit built.                     | `immutable`, `blocks`, `da_payloads` |
+| #   | Stage               | Runs on            | Does                                                                                                                                           | Holds the tx in                   |
+| --- | ------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 1   | HTTP                | main thread        | Media type, body size, a check-pool slot. Neither decodes nor hashes the body.                                                                 | the request                       |
+| 2   | Submit check        | check worker pool  | Decode, the consensus profile, the stateless checks (Phase A), then the transaction's commit material.                                         | one transferred buffer            |
+| 3   | Pending pool        | main thread        | Duplicate, bounds, input claims, queue. Answers 202.                                                                                           | process memory                    |
+| 4   | Stateful validation | main thread        | Takes the oldest transactions, reads each checked candidate out of its material, runs Phase B on the working ledger, stores the verdict.       | `mempool` or `tx_rejections`      |
+| 5   | Write-behind        | main thread, async | Stores each accepted transaction's ledger delta and commit material.                                                                           | `mempool_tx_deltas`               |
+| 6   | Commit              | commit worker      | Selects up to the consensus transaction count, reads deltas and material, re-runs Phase B in block order, builds the roots and the DA payload. | the block's journal               |
+| 7   | Landing             | main thread        | When the block lands on L1: marks its transactions included and stores the DA payload the commit built.                                        | the pending tables, `da_payloads` |
 
 Phase A runs once per transaction, in stage 2. Before this design it ran at
 ingress (result discarded), again in the validation pool on bytes re-read
@@ -112,10 +112,10 @@ in `PUBLIC_HTTP.md`; this section is the structure and the reasons.
   fails before its transactions are judged (a database error, say) is given
   back whole and retried with a doubling delay; its transactions keep their
   claims. Nothing expires.
-- **Status.** `/tx-status` reads the pool first and the stored facts
-  second, so a transaction judged in between reads as its stored verdict
-  and an acknowledged one never reads as `not_found` while the process
-  lives.
+- **Status.** The sequencer answers no status request. `mg-node` serves
+  `/tx-status` from what the sequencer publishes, so it knows an accepted
+  transaction once its acceptance is stored and published, and does not
+  know one the pool still holds.
 - **Restart.** Nothing is rebuilt at start: the pool, the claims and the
   ring start empty. A crash loses every acknowledged transaction that was
   not judged; a clean stop judges what it can first.
@@ -250,7 +250,7 @@ choice and its reason.
 
 The minimum fee schedule of this design (`MIN_FEE_A` = 1 lovelace
 per byte, `MIN_FEE_B` = 2,000 lovelace) is set in
-`demo/midgard-node/config.preprod-public.example.yaml`; it is committed in
+`demo/mg-sequencer/config.preprod-public.example.yaml`; it is committed in
 every block header and must match across operators.
 
 ## Measurements

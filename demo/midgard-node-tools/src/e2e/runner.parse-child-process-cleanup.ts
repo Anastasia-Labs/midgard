@@ -10,11 +10,11 @@ import {
   oneOf,
   positiveInteger,
   stringArray,
-} from "midgard-node/artifact-schema";
+} from "mg-sequencer/artifact-schema";
 import {
   type E2EEnvFileProvenance,
   type E2EEnvInheritance,
-} from "midgard-node/e2e/env";
+} from "mg-sequencer/e2e/env";
 
 import type { ChildProcessCleanupResult } from "./process-cleanup.js";
 

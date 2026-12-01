@@ -27,7 +27,7 @@
     "tests",
     "devnet/watcher-journeys",
     "vitest.watcher-journeys.config.ts",
-    "../midgard-node/src/types"
+    "../mg-sequencer/src/types"
   ],
   "exclude": ["node_modules", "dist"]
 }

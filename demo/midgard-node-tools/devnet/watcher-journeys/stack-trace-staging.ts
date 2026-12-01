@@ -1,12 +1,12 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
-import { protectedPredecessorHoldMs } from "midgard-watcher/tests/support/history-predecessor-hold";
+import { protectedPredecessorHoldMs } from "mg-challenger/tests/support/history-predecessor-hold";
 import {
   EMPTY_PREDECESSOR_INTERVAL_MS,
   type PublishedDepositTraceAttachedStack,
   stagePublishedDepositTrace,
-} from "midgard-watcher/tests/support/published-deposit-trace";
-import { publishedDepositTraceQueue } from "midgard-watcher/tests/support/published-deposit-trace.queue-tail";
+} from "mg-challenger/tests/support/published-deposit-trace";
+import { publishedDepositTraceQueue } from "mg-challenger/tests/support/published-deposit-trace.queue-tail";
 
 import type { JourneyFixtureStage } from "./fixture.js";
 import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";

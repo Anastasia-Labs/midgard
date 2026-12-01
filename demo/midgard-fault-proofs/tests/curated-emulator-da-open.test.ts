@@ -8,7 +8,7 @@ import {
   buildAvailabilitySettlement,
   createAvailabilityFixture,
   openAvailability,
-} from "midgard-node/tests/helpers/availability-challenge-emulator";
+} from "mg-sequencer/tests/helpers/availability-challenge-emulator";
 import { describe, expect, it } from "vitest";
 
 type Fixture = Awaited<ReturnType<typeof createAvailabilityFixture>>;

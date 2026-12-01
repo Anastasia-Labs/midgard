@@ -73,11 +73,11 @@ there first (see the toolchain step):
 
 ```sh
 pnpm run native:mpf-owner:build
-sha256sum native/mpf-event-flat-wasm/target/release/architecture-g-owner
+sha256sum ../midgard-mpf-native/native/target/release/architecture-g-owner
 ```
 
 Set `MPF_NATIVE_OWNER_BINARY_PATH` to
-`native/mpf-event-flat-wasm/target/release/architecture-g-owner` and
+`../midgard-mpf-native/native/target/release/architecture-g-owner` and
 `MPF_NATIVE_OWNER_BINARY_SHA256` to the printed hash. When the node runs from
 the compose stack instead, keep the image path from `.env.example` and copy the
 hash the image ships:

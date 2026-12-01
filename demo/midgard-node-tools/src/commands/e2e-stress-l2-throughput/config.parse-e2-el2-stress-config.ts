@@ -5,7 +5,7 @@ import {
   defaultMidgardNodeEndpoint,
   parseAddressArgument,
   parseNodeEndpoint,
-} from "midgard-node/commands/command-utils";
+} from "mg-sequencer/commands/command-utils";
 
 import {
   parseCorpusShape,

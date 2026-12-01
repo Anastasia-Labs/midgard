@@ -7,7 +7,7 @@ import {
   createWatcherOperationsObservability,
   type WatcherFaultProofSupervisor,
   type WatcherVerificationDiagnostic,
-} from "midgard-watcher";
+} from "mg-challenger";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { writeJourneyArtifact } from "./artifacts.js";

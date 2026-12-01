@@ -21,7 +21,7 @@ import {
   matchesWatcherSignedDeploymentManifest,
   parseWatcherProcessConfig,
   type WatcherWorkflowFundingProfileBody,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { releaseProgramCommitments } from "../release-program-commitments.js";
 import type { StackConfig } from "./config.js";

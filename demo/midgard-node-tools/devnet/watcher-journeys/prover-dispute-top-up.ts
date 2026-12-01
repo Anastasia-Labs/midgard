@@ -9,7 +9,7 @@ import { paymentCredentialOf, type UTxO } from "@lucid-evolution/lucid";
 import {
   type VerifiedWatcherDeploymentIdentity,
   watcherDeploymentAvailabilityChallengeAuthority,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import type {
   AttachedJourneySession,

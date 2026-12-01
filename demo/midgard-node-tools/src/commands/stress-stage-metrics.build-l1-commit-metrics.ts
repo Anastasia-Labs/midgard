@@ -79,7 +79,7 @@ export const buildL2AdmissionMetric = ({
       expectedCount: expectedHashes.length,
       startedAt: firstSubmittedAt,
       finishedAt: maxIso(acceptedRows.map((row) => row.acceptedAt)),
-      source: "mempool+processed_mempool+immutable",
+      source: "mempool+processed_mempool+block_journal",
       notes:
         acceptedRows.length === expectedHashes.length
           ? ["window_start_is_client_submit_at"]

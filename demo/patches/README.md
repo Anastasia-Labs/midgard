@@ -20,6 +20,6 @@ running query it interrupts. The patched `cancel()` sends the request once,
 handles a rejection itself, and returns the promise, as the open pull request
 porsager/postgres#1237 does without the handler. A failed cancel leaves the
 query running to its end; its own result and failure path are unchanged.
-`midgard-node/tests/database-startup-retry.test.ts` resets a real cancel
+`mg-sequencer/tests/database-startup-retry.test.ts` resets a real cancel
 connection and checks the pool serves the next query. Drop this part once a
 released `postgres` version observes the cancel promise.

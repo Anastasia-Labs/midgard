@@ -6,13 +6,13 @@ import {
   nonEmptyString,
   oneOf,
   positiveInteger,
-} from "midgard-node/artifact-schema";
-import { CLIENT_ACTIVE_MAX } from "midgard-node/commands/listen-http-rate-limit";
-import { httpRateLimitConfig } from "midgard-node/services/config.http-proxy-peers";
+} from "mg-sequencer/artifact-schema";
+import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
+import { httpRateLimitConfig } from "mg-sequencer/services/config.http-proxy-peers";
 import {
   type HttpRate,
   type HttpRateLimitPolicy,
-} from "midgard-node/services/http-rate-limits";
+} from "mg-sequencer/services/http-rate-limits";
 
 import { type E2EL2StressLoadModel } from "./types.js";
 

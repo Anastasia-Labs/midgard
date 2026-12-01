@@ -1,5 +1,5 @@
 import type { DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
-import { readOgmiosBlockTransaction } from "midgard-node/l1-external/kupmios-history";
+import { readOgmiosBlockTransaction } from "mg-sequencer/l1-external/kupmios-history";
 
 import type { AcceptanceNativePoint } from "./acceptance-native-boundary.js";
 import { canonicalOgmiosBlockDepth } from "./acceptance-native-canonical-depth.js";

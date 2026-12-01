@@ -9,8 +9,8 @@ import {
   getAddressDetails,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
-import { formatJson } from "midgard-node/commands/command-utils";
-import { makeMidgardTxOutput } from "midgard-node/tests/midgard-output-helpers";
+import { formatJson } from "mg-sequencer/commands/command-utils";
+import { makeMidgardTxOutput } from "mg-sequencer/tests/midgard-output-helpers";
 import { describe, expect, it } from "vitest";
 
 import { planStressCorpus } from "../src/commands/stress-corpus/plan.js";

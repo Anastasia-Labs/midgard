@@ -69,7 +69,7 @@ write; neither depends on N.
 
 ## Benchmarks
 
-Bench files run under `demo/midgard-node/vitest.bench.config.ts` and write a
+Bench files run under `demo/mg-sequencer/vitest.bench.config.ts` and write a
 JSON report. If a target is missed, the numbers go to the owner rather than
 the target being relaxed.
 

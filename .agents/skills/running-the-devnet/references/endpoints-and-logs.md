@@ -20,26 +20,26 @@ run overrides them, so read the run's `run.env` before building a URL.
 
 Sources:
 
-- Node routes and handlers: `demo/midgard-node/src/commands/http/router.ts`;
-  endpoint names in `demo/midgard-node/src/commands/http/routes.ts`
+- Node routes and handlers: `demo/mg-sequencer/src/commands/http/router.ts`;
+  endpoint names in `demo/mg-sequencer/src/commands/http/routes.ts`
   (`HEALTH_ENDPOINT`, `PIPELINE_STATUS_ENDPOINT`) and
-  `demo/midgard-node/src/commands/readiness.ts` (`READINESS_ENDPOINT`); port
-  defaults in `demo/midgard-node/src/services/config.ts`; the metrics server in
-  `demo/midgard-node/src/commands/listen.run-node.ts`, which logs
+  `demo/mg-sequencer/src/commands/readiness.ts` (`READINESS_ENDPOINT`); port
+  defaults in `demo/mg-sequencer/src/services/config.ts`; the metrics server in
+  `demo/mg-sequencer/src/commands/listen.run-node.ts`, which logs
   `Prometheus metrics available at http://0.0.0.0:<port>/metrics`.
 - DA committee: `demo/da-committee-node/src/api/server.ts`; port default in
   `demo/da-committee-node/src/config.ts`.
-- Watcher: the healthchecks in `demo/midgard-watcher/compose.yaml`.
-- Kupo and Ogmios: `demo/midgard-node/docker-compose.kupmios.yaml` and
+- Watcher: the healthchecks in `demo/mg-challenger/compose.yaml`.
+- Kupo and Ogmios: `demo/mg-sequencer/docker-compose.kupmios.yaml` and
   `demo/midgard-node-tools/devnet/isolated-chain/scripts/common.sh`.
 - Demo-stack host ports in the table are the main checkout's. A linked
-  worktree running the stack through `demo/midgard-node/scripts/operator-compose.sh`
+  worktree running the stack through `demo/mg-sequencer/scripts/operator-compose.sh`
   publishes every one of them elsewhere; `--print-env` lists its ports.
 
 ### What each healthcheck really proves
 
 - The demo `midgard-node` healthcheck fetches `/readyz` and passes on any 2xx
-  (`demo/midgard-node/docker-compose.yaml`). A healthy container is bar 3.
+  (`demo/mg-sequencer/docker-compose.yaml`). A healthy container is bar 3.
 - The kupmios Kupo healthcheck greps for `HTTP/… 200`, so a replaying Kupo
   (202) is unhealthy. The node does not wait on it: its compose service
   depends on Postgres and cardano-node only.
@@ -48,7 +48,7 @@ Sources:
   for Kupo. `[review]`
 - Both watcher healthchecks accept 200 **or 401**, so they prove only that the
   HTTP server answers (bar 2); `/readyz` shows watcher readiness. The server
-  checks no bearer (`demo/midgard-watcher/src/runtime/operations-http.ts`),
+  checks no bearer (`demo/mg-challenger/src/runtime/operations-http.ts`),
   so the 401 branch never fires. `[review]`
 - The devnet journey's idle phase ends by waiting for node `/readyz` to return
   200 (`journey.waitReady()` in
@@ -89,10 +89,10 @@ the driver's backoff (500 ms doubling to 30 s). A hold no timer can clear (a
 verdict on the view, a failure not known to be transient, a missing schema)
 is read again on the next follower change, which is every new L1 block at
 the tip. Every name here is a row of the readiness catalogue
-(`demo/midgard-node/src/services/readiness-catalogue*.ts`), which holds where
+(`demo/mg-sequencer/src/services/readiness-catalogue*.ts`), which holds where
 each appears and the format of each parameter.
 `scripts/ci/check-readiness-reasons-doc.mjs` fails when a catalogued name
-has no text here, or when a reason it derives from `demo/midgard-node/src`
+has no text here, or when a reason it derives from `demo/mg-sequencer/src`
 and the follower readiness reasons of `demo/midgard-l1-follower/src` has no
 row.
 
@@ -117,7 +117,7 @@ nothing retries it until the node is restarted. A transient that outlived
 its budget exits non-zero (`<outcome>` says so, and the line starts
 `node_transient_budget_exhausted` when a running source's bound ran out).
 The supervisor's restart policy is the retry after an exit: `restart: always` in
-`demo/midgard-node/docker-compose.yaml`, and the process devnet's supervisor
+`demo/mg-sequencer/docker-compose.yaml`, and the process devnet's supervisor
 (backoff 1 s doubling to 60 s). Waiting on another actor (another process
 holding the instance lock, the follower catching up to the tip) has no
 deadline:
@@ -764,7 +764,7 @@ reason below stops a running watcher. A startup stage that fails on a
 transient a restart may clear (L1 reads past the startup budget, a system
 error such as a port in use) exits the process non-zero, its supervisor's
 restart policy (`restart: unless-stopped` in
-`demo/midgard-watcher/compose.yaml`) being the retry after that. A follower
+`demo/mg-challenger/compose.yaml`) being the retry after that. A follower
 whose store transients outlast 15 min exits it the same way. A local
 replay fault (the watcher's own replay of a block failed, which says
 nothing about the block) never exits it: the header or confirmed head is
@@ -772,7 +772,7 @@ held and retried while the watcher keeps serving (see
 `replayed_ledger_local_fault` below). A refused
 process configuration exits 78, before the operations server binds. Every
 reason in `WATCHER_OPERATIONS_READINESS_REASONS`
-(`demo/midgard-watcher/src/runtime/operations-observability.watcher-operations-readiness-reasons.ts`)
+(`demo/mg-challenger/src/runtime/operations-observability.watcher-operations-readiness-reasons.ts`)
 has an entry below, as do the fault-proof execution holds and the L1
 follower's reasons `[review]`.
 
@@ -840,7 +840,7 @@ follower's reasons `[review]`.
   observation is older than 120 s. Check the node and its providers.
 - `retained_da_transport_failed`: the shared retained-DA transport failed to
   start; it is retried after a growing delay. Read the README paragraph on
-  the retained-DA transport (`demo/midgard-watcher/README.md`, Runtime and
+  the retained-DA transport (`demo/mg-challenger/README.md`, Runtime and
   commands) when it does not clear.
 - `active_alert`: a non-informational alert is active (`activeAlerts` in
   `/v1/status`); a DA fetch failure counts only for 180 s unless repeated.
@@ -849,7 +849,7 @@ follower's reasons `[review]`.
   `journal_capacity`: the watcher's fault-proof journals refused a record,
   could not be opened, met a lock, or reached the objective cap. The watcher
   stays up.
-  Read the journal paragraphs of `demo/midgard-watcher/README.md` (Runtime
+  Read the journal paragraphs of `demo/mg-challenger/README.md` (Runtime
   and commands) before moving journals aside or restarting.
 - `fault_proof_start_deadline_passed`: an objective's header matured with
   no removal of ours landed, so no removal can land; the detail is

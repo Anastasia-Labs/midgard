@@ -47,14 +47,14 @@ family, rather than a manually maintained "newest families" list.
 provides manifest-bound runner factories, one per record of the
 [family application registry](../../demo/midgard-fault-proofs/src/workflow/family-application-registry.ts),
 whose keys are the installed set. The watcher's
-[production dependencies](../../demo/midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts)
+[production dependencies](../../demo/mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts)
 derive `WATCHER_INSTALLED_WORKFLOW_CATEGORIES` and
 `WATCHER_MISSING_WORKFLOW_CATEGORIES` from the registry's keys; the latter is
 empty.
 
 The static adapter registry remains unready until an application supplies an
 admitted runner. Runtime startup checks proof readiness, durable recovery,
-supervision, and deadlines. See the [watcher README](../../demo/midgard-watcher/README.md)
+supervision, and deadlines. See the [watcher README](../../demo/mg-challenger/README.md)
 for the operational CLI. Source installation is distinct from public acceptance.
 
 ## Emulator acceptance basis
@@ -112,7 +112,7 @@ and cannot establish completion.
 
 - `demo/midgard-core/src/deployment-manifest-identity.ts` binds the complete
   contract and catalogue identity.
-- `demo/midgard-node/src/transactions/reference-scripts.ts` publishes the
+- `demo/mg-sequencer/src/transactions/reference-scripts.ts` publishes the
   required family step scripts.
 - `demo/da-committee-node` serves and attests retained `DaPayload` data.
 - `demo/midgard-fault-proofs/src/remove-fraudulent-block.ts` derives and

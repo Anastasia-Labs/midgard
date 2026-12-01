@@ -4,13 +4,13 @@ import { join } from "node:path";
 import {
   fetchNodeUtxosByAddress,
   formatJson,
-} from "midgard-node/commands/command-utils";
+} from "mg-sequencer/commands/command-utils";
 import {
   parseSubmitL2TransferConfig,
   type SubmitL2TransferResult,
-} from "midgard-node/commands/submit-l2-transfer";
-import { percentileOfUnsorted as percentile } from "midgard-node/percentile";
-import { sleep } from "midgard-node/sleep";
+} from "mg-sequencer/commands/submit-l2-transfer";
+import { percentileOfUnsorted as percentile } from "mg-sequencer/percentile";
+import { sleep } from "mg-sequencer/sleep";
 
 import {
   buildStressMetrics,

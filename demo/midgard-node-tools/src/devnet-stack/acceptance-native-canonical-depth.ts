@@ -7,7 +7,7 @@ import {
   ogmiosJsonRpcAnswerCode,
   openOgmiosSession,
   type WebSocketFactory,
-} from "midgard-node/l1-external/kupmios-history";
+} from "mg-sequencer/l1-external/kupmios-history";
 
 const HEX_32 = /^[0-9a-f]{64}$/u;
 

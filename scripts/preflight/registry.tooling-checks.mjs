@@ -153,8 +153,8 @@ export const independentChecks = () => [
     triggers: [
       "demo/lucid-midgard/src/**",
       "demo/midgard-sdk/src/**",
-      "demo/midgard-node/src/fibers/**",
-      "demo/midgard-node/src/workers/**",
+      "demo/mg-sequencer/src/fibers/**",
+      "demo/mg-sequencer/src/workers/**",
       "demo/midgard-node-tools/src/**",
     ],
     capabilities: [
@@ -304,7 +304,7 @@ const toolingTestInputs = (root) => {
       ".claude/settings.json",
     ],
     "scripts/ci/check-readiness-reasons-doc.test.mjs": [
-      `${DEMO}/midgard-node/src/**`,
+      `${DEMO}/mg-sequencer/src/**`,
       `${DEMO}/midgard-l1-follower/src/**`,
       READINESS_DOC,
     ],
@@ -450,7 +450,7 @@ export const toolingChecks = (root) => [
       "demo/.nvmrc",
       "demo/*/Dockerfile",
       "demo/**/docker-compose*.yaml",
-      "demo/midgard-node/.env.example",
+      "demo/mg-sequencer/.env.example",
       "demo/l1-node-transport/native/go.mod",
       "demo/midgard-node-tools/src/full-stack/prerequisites.ts",
       "demo/midgard-node-tools/devnet/isolated-chain/**",
@@ -589,8 +589,8 @@ export const toolingChecks = (root) => [
     title: "The e2e acceptance runbook matches the CLIs it drives",
     triggers: [
       `${E2E_SKILL}/**`,
-      "demo/midgard-node/src/index*.ts",
-      "demo/midgard-node/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
+      "demo/mg-sequencer/src/index*.ts",
+      "demo/mg-sequencer/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
       "demo/midgard-node-tools/src/**",
       "demo/midgard-node-tools/docs/PREPROD_STACK.md",
       "demo/midgard-node-tools/package.json",

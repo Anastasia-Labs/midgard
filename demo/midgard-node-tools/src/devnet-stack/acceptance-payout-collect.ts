@@ -6,11 +6,11 @@ import {
   fetchKupoCreationPoint,
   fetchKupoMatch,
   fetchKupoSpend,
-} from "midgard-node/l1-external/kupmios-history.fetch-kupo-spend";
+} from "mg-sequencer/l1-external/kupmios-history.fetch-kupo-spend";
 import type {
   FetchLike,
   L1ChainPoint,
-} from "midgard-node/l1-external/kupmios-history.l1-chain-point";
+} from "mg-sequencer/l1-external/kupmios-history.l1-chain-point";
 
 import type { AcceptanceNativePayoutScope } from "./acceptance-native-boundary.js";
 import { verifyAcceptancePayoutLineage } from "./acceptance-payout-lineage.js";

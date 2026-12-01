@@ -11,7 +11,7 @@ import {
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
-import type { WatcherConfig } from "midgard-watcher";
+import type { WatcherConfig } from "mg-challenger";
 
 import {
   codeStamp,
@@ -32,7 +32,7 @@ export type AcceptanceNativeRunBinding = Readonly<{
 
 export type AcceptanceNativeReadConfig = Readonly<{
   native: typeof import("./native-chain-sync.js");
-  watcher: typeof import("midgard-watcher");
+  watcher: typeof import("mg-challenger");
   watcherConfig: WatcherConfig;
   /** The run's loopback Ogmios endpoint, from its run.env port. */
   ogmiosEndpoint: string;
@@ -48,12 +48,12 @@ export const loadAcceptanceNativeReadConfig = async (
 ): Promise<AcceptanceNativeReadConfig> => {
   scope.assertCurrent();
   const [watcher, native] = await Promise.all([
-    import("midgard-watcher"),
+    import("mg-challenger"),
     import("./native-chain-sync.js"),
   ]);
   scope.assertCurrent();
   if (
-    (await realpath(fileURLToPath(import.meta.resolve("midgard-watcher")))) !==
+    (await realpath(fileURLToPath(import.meta.resolve("mg-challenger")))) !==
     (await realpath(join(layout.watcherRoot, "dist", "index.js")))
   )
     throw new Error(

@@ -19,13 +19,13 @@ import {
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { deploymentFraudProofCatalogueCategories } from "@al-ft/midgard-core/deployment-profile";
-import type { WatcherDeploymentIdentityPolicy } from "midgard-watcher";
+import type { WatcherDeploymentIdentityPolicy } from "mg-challenger";
 
 import { deploymentProgramCommitments } from "../release-program-commitments.js";
 import { writeDurableFile, writeOnceFile } from "./durable.js";
 import type { Layout } from "./layout.js";
 
-export type WatcherModule = typeof import("midgard-watcher");
+export type WatcherModule = typeof import("mg-challenger");
 
 /**
  * The watcher package as its own processes run it: the built distribution in

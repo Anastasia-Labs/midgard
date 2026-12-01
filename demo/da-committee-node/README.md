@@ -2,7 +2,7 @@
 
 `da-committee-node` retains authenticated block payloads, participates in the
 configured DA committee, and serves retained data. It is separate from the
-independent verifier/challenger in `demo/midgard-watcher`.
+independent verifier/challenger in `demo/mg-challenger`.
 
 From this directory, build with `pnpm run build`, then run the committee CLI
 with `node dist/index.js`. The separate public retained-reader entrypoint is

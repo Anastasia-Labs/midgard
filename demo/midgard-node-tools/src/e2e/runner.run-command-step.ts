@@ -1,4 +1,4 @@
-import { buildE2EProcessEnv } from "midgard-node/e2e/env";
+import { buildE2EProcessEnv } from "mg-sequencer/e2e/env";
 
 import { runLoggedChildProcessAttempt } from "./logged-child-process.js";
 import {

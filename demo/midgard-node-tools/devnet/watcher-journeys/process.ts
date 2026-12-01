@@ -82,12 +82,12 @@ export const launchJourneyWatcherProcess = (input: {
   const startedAt = new Date().toISOString();
   const attempt = `${input.command}-${startedAt.replaceAll(":", "-")}-${randomUUID()}`;
   const cliPath = fileURLToPath(
-    new URL("../../../midgard-watcher/dist/cli.js", import.meta.url),
+    new URL("../../../mg-challenger/dist/cli.js", import.meta.url),
   );
   const digest = (path: string) =>
     createHash("sha256").update(readFileSync(path)).digest("hex");
   const buildDigests = Object.fromEntries(
-    ["midgard-watcher", "midgard-fault-proofs"].flatMap((packageName) => {
+    ["mg-challenger", "midgard-fault-proofs"].flatMap((packageName) => {
       const directory = fileURLToPath(
         new URL(`../../../${packageName}/dist/`, import.meta.url),
       );

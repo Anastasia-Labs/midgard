@@ -8,7 +8,7 @@ import {
   parseWatcherConfig,
   parseWatcherProcessConfig,
   WATCHER_CONFIG_SCHEMA_VERSION,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { buildWatcherConfig } from "../watcher-config.js";
 import { mountedFilesLabels } from "./compose-yaml.js";
@@ -198,7 +198,7 @@ export async function renderWatcherCompose(
       MIDGARD_L1_IPC_DIR: ipc,
       ...ports,
     },
-    resolve(config.nodeRoot, "../midgard-watcher"),
+    resolve(config.nodeRoot, "../mg-challenger"),
     "host",
   )) as {
     services: Record<

@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { type UTxO } from "@lucid-evolution/lucid";
-import { availabilityTimeoutCollateralLovelace } from "midgard-node/commands/availability-challenge";
+import { availabilityTimeoutCollateralLovelace } from "mg-sequencer/commands/availability-challenge";
 
 import type { DaBondPoolJourneyParams } from "./da-bond-pool-journey.js";
 import { type loadJourneyContext } from "./live-context.js";

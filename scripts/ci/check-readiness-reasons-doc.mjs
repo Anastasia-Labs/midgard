@@ -53,7 +53,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const NODE_SRC = "demo/midgard-node/src";
+export const NODE_SRC = "demo/mg-sequencer/src";
 export const FOLLOWER_SRC = "demo/midgard-l1-follower/src";
 /** The follower's type of every reason `FollowStatus.readiness` can carry. */
 export const FOLLOWER_READINESS_TYPE = "FollowReadinessReason";

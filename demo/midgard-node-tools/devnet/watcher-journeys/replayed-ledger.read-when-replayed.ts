@@ -1,6 +1,6 @@
 import { setTimeout as pause } from "node:timers/promises";
 
-import { isWatcherReplaySourcePending } from "midgard-watcher/replayed-ledger";
+import { isWatcherReplaySourcePending } from "mg-challenger/replayed-ledger";
 
 /** How long a journey replay read waits on a follower that does not move. */
 export const JOURNEY_REPLAY_STALL_MS = 90_000;

@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import { SqlClient } from "@effect/sql";
 import { Effect, Runtime } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
-import type { Database } from "midgard-node/services/database";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
+import type { Database } from "mg-sequencer/services/database";
 
 import {
   createE2ERunSummary,
@@ -116,9 +116,7 @@ export const finalizeE2ESummaryProgram = (
     const pendingUnfinished =
       counts.get("pending_finalizations_unfinished") ?? 0n;
     const volatileResidue =
-      (counts.get("mempool") ?? 0n) +
-      (counts.get("processed_mempool") ?? 0n) +
-      (counts.get("blocks") ?? 0n);
+      (counts.get("mempool") ?? 0n) + (counts.get("processed_mempool") ?? 0n);
     const finalized = counts.get("pending_finalizations_finalized") ?? 0n;
     const txBearingHeaders =
       counts.get("pending_finalization_tx_headers") ?? 0n;
@@ -280,7 +278,6 @@ export const finalizeE2ESummaryProgram = (
                 "pending_finalizations_unfinished",
                 "mempool",
                 "processed_mempool",
-                "blocks",
               ].map((label) => [label, (counts.get(label) ?? 0n).toString()]),
             ),
           },

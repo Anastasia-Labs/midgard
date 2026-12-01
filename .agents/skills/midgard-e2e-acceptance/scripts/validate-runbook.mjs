@@ -38,14 +38,14 @@ const paths = {
   benchmark: join(skillDir, "references/benchmark.md"),
   releaseReadiness: join(skillDir, "references/release-readiness.md"),
   preprodStack: join(tools, "docs/PREPROD_STACK.md"),
-  cli: join(repoRoot, "demo/midgard-node/src/index.ts"),
+  cli: join(repoRoot, "demo/mg-sequencer/src/index.ts"),
   // The stack, finalizer and stress commands are registered in the tooling
   // binary, not the operator binary.
   toolsCli: join(tools, "src/index.ts"),
   toolsPackage: join(tools, "package.json"),
   nonceResume: join(
     repoRoot,
-    "demo/midgard-node/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
+    "demo/mg-sequencer/src/commands/prepare-hub-oracle-nonce.resume-signed.ts",
   ),
   finalizer: join(tools, "src/commands/e2e-finalize-summary.ts"),
   stateCorrection: join(

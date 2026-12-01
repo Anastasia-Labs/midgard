@@ -1,7 +1,7 @@
 import { setTimeout as pause } from "node:timers/promises";
 
-import type { WatcherConfig } from "midgard-watcher";
-import { NativeTransactionNotIncludedError } from "midgard-watcher/tests/support/published-da-target-consumption";
+import type { WatcherConfig } from "mg-challenger";
+import { NativeTransactionNotIncludedError } from "mg-challenger/tests/support/published-da-target-consumption";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { WatcherNativeChainSyncEvent } from "../../src/devnet-stack/native-chain-sync.exact-record.js";

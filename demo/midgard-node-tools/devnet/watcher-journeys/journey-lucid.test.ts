@@ -1,6 +1,6 @@
 import { Lucid, PROTOCOL_PARAMETERS_DEFAULT } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { l1SlotNow } from "midgard-node/l1-heads";
+import { l1SlotNow } from "mg-sequencer/l1-heads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { journeyL1Access, journeyLucid } from "./journey-lucid.js";

@@ -12,7 +12,7 @@ import { bindFraudProofWorkflowDeployment } from "@al-ft/midgard-fault-proofs/wo
 import {
   loadWatcherSecretText,
   parseWatcherProcessConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 import { expect, it } from "vitest";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";

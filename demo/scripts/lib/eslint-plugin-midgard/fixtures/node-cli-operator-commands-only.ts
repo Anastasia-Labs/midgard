@@ -1,4 +1,4 @@
-// fixture-path: midgard-node/src/index.ts
+// fixture-path: mg-sequencer/src/index.ts
 declare const program: any;
 declare const suite: string;
 declare const Command: new (name: string) => unknown;

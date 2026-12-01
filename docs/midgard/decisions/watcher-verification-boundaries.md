@@ -41,7 +41,7 @@ Bind L2 verification to the deployed format, source roots, event placement,
 transition trace, and validation material. Retain intermediate evidence needed
 by the installed proof family. The phase order is withdrawals, forced
 transactions, normal transactions, then deposits; same-block deposit spending
-is invalid. See [transition commitments](../../../demo/midgard-node/docs/TRANSITION_TRACE_COMMITMENTS.md).
+is invalid. See [transition commitments](../../../demo/mg-sequencer/docs/TRANSITION_TRACE_COMMITMENTS.md).
 
 Challenge execution is a durable workflow through confirmed removal/correction,
 including restart, contention, descendant handling, and deadline escalation.
@@ -67,9 +67,9 @@ and review are not acceptance artifacts.
 
 ## Implementation anchors
 
-- [Runtime composition](../../../demo/midgard-watcher/src/runtime/watcher-runtime.ts)
-  and [configuration](../../../demo/midgard-watcher/src/runtime/config.ts).
-- [L1 follower runtime](../../../demo/midgard-watcher/src/l1-follower/follower-runtime.ts);
+- [Runtime composition](../../../demo/mg-challenger/src/runtime/watcher-runtime.ts)
+  and [configuration](../../../demo/mg-challenger/src/runtime/config.ts).
+- [L1 follower runtime](../../../demo/midgard-replica/src/l1-follower/follower-runtime.ts);
   it replaced the trusted-head authority and the rollback engine, both deleted.
-- [Workflow installation](../../../demo/midgard-watcher/src/fault-proofs/fault-proof-application.ts).
+- [Workflow installation](../../../demo/mg-challenger/src/fault-proofs/fault-proof-application.ts).
 - [Slash/reward checks](../../../onchain/aiken/lib/midgard/operator-directory.ak).

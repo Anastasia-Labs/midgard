@@ -3,7 +3,7 @@ import {
   type NodeUtxo,
   type ResolvedWalletSeedPhrase,
   resolveWalletSeedPhrase,
-} from "midgard-node/commands/command-utils";
+} from "mg-sequencer/commands/command-utils";
 
 import { errorMessage } from "./runtime.js";
 import { type E2EL2StressConfig, type StressWallet } from "./types.js";

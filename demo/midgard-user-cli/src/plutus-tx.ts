@@ -32,7 +32,13 @@ export const runPlutusTx = async (
     deps,
     loadUserDeployment,
   );
-  const l2 = await openL2Wallet(deps, options.nodeEndpoint, deployment, wallet);
+  const l2 = await openL2Wallet(
+    deps,
+    options.nodeEndpoint,
+    deployment,
+    wallet,
+    options.submitEndpoint,
+  );
   if (l2.shapeWallet.utxos.length === 0)
     refuse(`The node holds no L2 output at ${wallet.address}.`);
   const built = await buildPlutusMint(l2.midgard, l2.shapeWallet).complete();

@@ -149,7 +149,7 @@ normal map is committed under `TransactionsV1RootDomain`; the forced map is
 committed under `ForcedTransactionsV1RootDomain`. These domains are distinct
 and are part of the counted-root preimage.
 The canonical input and generated TypeScript/Aiken golden are maintained at
-`demo/midgard-node/tests/fixtures/transaction-root-v1.canonical.json`; run
+`demo/mg-sequencer/tests/fixtures/transaction-root-v1.canonical.json`; run
 `pnpm --dir demo run fixtures:transaction-root-v1:check` to verify that the
 derived JSON and Aiken projection are fresh.
 

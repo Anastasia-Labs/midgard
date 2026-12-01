@@ -1,7 +1,7 @@
 {
-  "nodeRoot": "/absolute/path/to/midgard-rehearsal/demo/midgard-node",
-  "envFile": "/absolute/path/to/midgard-rehearsal/demo/midgard-node/.env",
-  "runDirectory": "/absolute/path/to/midgard-rehearsal/demo/midgard-node/logs/preprod-rehearsal-stack",
+  "nodeRoot": "/absolute/path/to/midgard-rehearsal/demo/mg-sequencer",
+  "envFile": "/absolute/path/to/midgard-rehearsal/demo/mg-sequencer/.env",
+  "runDirectory": "/absolute/path/to/midgard-rehearsal/demo/mg-sequencer/logs/preprod-rehearsal-stack",
   "endpoint": "https://127.0.0.1:3000",
   "timeoutMs": 14400000,
   "wallets": {
@@ -73,10 +73,10 @@
     ]
   },
   "watcher": {
-    "processTemplate": "/absolute/path/to/midgard-rehearsal/demo/midgard-watcher/watcher-process.example.json",
-    "releaseDirectory": "/absolute/path/to/midgard-rehearsal/demo/midgard-node/logs/preprod-rehearsal-stack/release",
+    "processTemplate": "/absolute/path/to/midgard-rehearsal/demo/mg-challenger/watcher-process.example.json",
+    "releaseDirectory": "/absolute/path/to/midgard-rehearsal/demo/mg-sequencer/logs/preprod-rehearsal-stack/release",
     "releaseInput": "/absolute/path/to/private-rehearsal/watcher-release-input.json",
-    "configDirectory": "/absolute/path/to/midgard-rehearsal/demo/midgard-node/logs/preprod-rehearsal-stack/watcher-config",
+    "configDirectory": "/absolute/path/to/midgard-rehearsal/demo/mg-sequencer/logs/preprod-rehearsal-stack/watcher-config",
     "composeEnvFile": "/absolute/path/to/private-rehearsal/watcher-compose.env"
   },
   "journey": {

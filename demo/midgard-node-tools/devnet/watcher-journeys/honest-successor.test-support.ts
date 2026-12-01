@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { createSyntheticStateQueueHeader } from "midgard-watcher/tests/support/state-queue-observation-fixture.commit-transaction";
+import { createSyntheticStateQueueHeader } from "mg-challenger/tests/support/state-queue-observation-fixture.commit-transaction";
 
 import type { JourneyBlock } from "./fixture.js";
 

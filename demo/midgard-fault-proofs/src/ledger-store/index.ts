@@ -18,9 +18,11 @@ export {
 } from "./errors.js";
 export type {
   Ledger,
+  LedgerApplyEngine,
   LedgerMutation,
   LedgerRead,
   LedgerSource,
+  LedgerStoreOptions,
 } from "./ledger.js";
 export { createMemoryLedgerStorage } from "./memory.js";
 export { ledgerAt, ledgerProof, ledgerReads, ledgerTrie } from "./read.js";

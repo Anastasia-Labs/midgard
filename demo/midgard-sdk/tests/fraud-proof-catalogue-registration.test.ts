@@ -37,7 +37,7 @@ const UNREGISTERED_CATEGORY_ID_USES: readonly {
       "deliberately unregistered; the test proves no cancel is planned for a thread whose catalogue id names no family",
   },
   {
-    path: "demo/midgard-node/tests/inspect-contracts.test.ts",
+    path: "demo/mg-sequencer/tests/inspect-contracts.test.ts",
     categoryId: "ffffffff",
     reason:
       "deliberately non-canonical; the test proves contract inspection refuses a catalogue that carries it",

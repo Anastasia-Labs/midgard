@@ -10,7 +10,7 @@ import {
 import {
   createWatcherRetainedDaRuntime,
   parseWatcherProcessConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { readJsonIfPresent, writeDurableJson } from "./journal.js";
 import type { StackProcesses } from "./process.js";

@@ -62,13 +62,13 @@ the tests the change reaches in each package, each as CI runs it.
 
 ## 5. Node and DA committee tests
 
-`demo/midgard-node` tests need the test Postgres on 127.0.0.1:5433 even for a
+`demo/mg-sequencer` tests need the test Postgres on 127.0.0.1:5433 even for a
 single file; without it Vitest reports "No test files found"
 (`scripts/start-test-postgres.sh`, header). That script is a no-op when
 something already listens on the port.
 
 The DA committee tests derive their deployment input from the blueprint once
-per run (`demo/midgard-node/tests/helpers/derived-da-deployment-info.ts`), so
+per run (`demo/mg-sequencer/tests/helpers/derived-da-deployment-info.ts`), so
 a changed contract set needs no regeneration step. Check that the input still
 names every contract and that the manifest restores:
 

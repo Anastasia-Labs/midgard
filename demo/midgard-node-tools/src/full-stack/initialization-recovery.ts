@@ -1,4 +1,4 @@
-import type { ProtocolDeploymentStatus } from "midgard-node/transactions/initialization";
+import type { ProtocolDeploymentStatus } from "mg-sequencer/transactions/initialization";
 
 export type InitializationObservation = {
   manifest: { ok: boolean };

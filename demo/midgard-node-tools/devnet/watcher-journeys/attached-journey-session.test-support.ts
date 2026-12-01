@@ -16,9 +16,9 @@ import {
   generateEmulatorAccount,
   Lucid,
 } from "@lucid-evolution/lucid";
-import type { DaPayloadsDB } from "midgard-node/database/index";
-import { parseManifestFixture } from "midgard-node/tests/da-payload-libp2p-producer.manifest-fixture";
-import { makeWatcherDeploymentAuthorityFixture } from "midgard-watcher/tests/support/deployment-authority-fixture";
+import { makeWatcherDeploymentAuthorityFixture } from "mg-challenger/tests/support/deployment-authority-fixture";
+import type { DaPayloadsDB } from "mg-sequencer/database/index";
+import { parseManifestFixture } from "mg-sequencer/tests/da-payload-libp2p-producer.manifest-fixture";
 import { expect } from "vitest";
 
 import type { JourneyCategory } from "./fixture.js";
@@ -32,7 +32,7 @@ import {
 } from "./watcher-evidence-reader.js";
 
 const watcherImage = fileURLToPath(
-  new URL("../../../midgard-watcher/", import.meta.url),
+  new URL("../../../mg-challenger/", import.meta.url),
 );
 /**
  * The watcher container: its Node, run locally in the watcher package, with

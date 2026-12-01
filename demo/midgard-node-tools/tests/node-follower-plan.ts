@@ -5,10 +5,10 @@
  * state queue, the operator set and the forced-order contracts.
  */
 import { ConfigProvider, Effect } from "effect";
-import { hubOracleOriginConfig } from "midgard-node/services/config.hub-oracle-origin";
-import { l1ContentSourcesConfig } from "midgard-node/services/config.l1-content-sources";
-import { l1FollowerPlan } from "midgard-node/services/l1-follower.plan";
-import { nativeLedgerSettingsFromEnv } from "midgard-node/services/native-ledger";
+import { hubOracleOriginConfig } from "mg-sequencer/services/config.hub-oracle-origin";
+import { l1ContentSourcesConfig } from "mg-sequencer/services/config.l1-content-sources";
+import { l1FollowerPlan } from "mg-sequencer/services/l1-follower.plan";
+import { nativeLedgerSettingsFromEnv } from "mg-sequencer/services/native-ledger";
 
 type PlanInput = Parameters<typeof l1FollowerPlan>[0];
 

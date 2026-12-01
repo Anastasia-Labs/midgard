@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import {
   WATCHER_CONFIG_SCHEMA_VERSION,
   type WatcherConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 export const NODE_CONFIG_PATH = "/etc/cardano/node-config.json";
 

@@ -14,11 +14,11 @@ import {
   parseL1Origin,
 } from "@al-ft/midgard-core/l1-origin";
 import { findOrigin, type FindOriginResult } from "@al-ft/midgard-l1-follower";
-import { loadDeploymentRunState } from "midgard-node/e2e/run-state";
+import { loadDeploymentRunState } from "mg-sequencer/e2e/run-state";
 import {
   NATIVE_LEDGER_SETTING_NAMES,
   parseNativeLedgerSettings,
-} from "midgard-node/services/native-ledger";
+} from "mg-sequencer/services/native-ledger";
 
 /** The deployment's origin could not be determined; no node env is written. */
 export class L1OriginUndeterminedError extends Error {

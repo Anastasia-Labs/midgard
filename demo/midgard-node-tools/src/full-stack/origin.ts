@@ -5,7 +5,7 @@ import {
   type L1Origin,
   parseL1Origin,
 } from "@al-ft/midgard-core/l1-origin";
-import { loadDeploymentRunState } from "midgard-node/e2e/run-state";
+import { loadDeploymentRunState } from "mg-sequencer/e2e/run-state";
 
 import {
   type DerivedL1Origin,

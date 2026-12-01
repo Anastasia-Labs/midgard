@@ -124,7 +124,7 @@ export const faultProofRestrictedSyntaxConfigs = [
     // runner. Submission outside a workflow belongs to the diagnostic CLI and
     // to the tests; a removal is submitted outside a workflow only by the
     // removal driver's callers.
-    files: ["midgard-watcher/src/**/*.ts", "midgard-node/src/**/*.ts"],
+    files: ["mg-challenger/src/**/*.ts", "mg-sequencer/src/**/*.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",

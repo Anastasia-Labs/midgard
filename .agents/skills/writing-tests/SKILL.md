@@ -60,16 +60,16 @@ composition itself.
 | 2. TypeScript unit test       | Codecs, digests, builders' pure parts, decision tables, parsers                      | vitest in `midgard-core`, `midgard-sdk`, `midgard-validation`, `lucid-midgard` |
 | 3. Golden-vector channel      | TypeScript and Aiken disagreeing on the same bytes                                   | a `fixtures:<name>:check` generator plus its vitest and generated `.ak` module |
 | 4. lucid-evolution emulator   | The deployed, parameterized validator accepting or refusing a real transaction       | `*-emulator.test.ts`, `submit-init-emulator*` suites                           |
-| 5. Postgres-backed node suite | Durable state: journals, schema, claims, recovery across restarts                    | `demo/midgard-node/tests`, each worker on its own database shard               |
+| 5. Postgres-backed node suite | Durable state: journals, schema, claims, recovery across restarts                    | `demo/mg-sequencer/tests`, each worker on its own database shard               |
 | 6. Devnet / live acceptance   | Runtime composition, transport, provider behavior, durable recovery on real services | [midgard-e2e-acceptance](../midgard-e2e-acceptance/SKILL.md)                   |
 
 Before running a level, read [references/test-levels.md](references/test-levels.md)
 for its focused command, its prerequisites (pinned compiler, fresh blueprint,
 built `dist/`, Postgres on 5433) and what a pass there does not prove.
 
-A pure-logic test placed in `demo/midgard-node` still pays that suite's global
+A pure-logic test placed in `demo/mg-sequencer` still pays that suite's global
 setup: Postgres shard provisioning and a cargo build of the native owner
-binary (`demo/midgard-node/tests/global-setup.ts`). Put pure logic in
+binary (`demo/mg-sequencer/tests/global-setup.ts`). Put pure logic in
 the package that owns it.
 
 ## 4. Contract tests run in both polarities
@@ -85,7 +85,7 @@ this section is how to make the negative real. [review]
   are listed and rejected as proof of nothing, and the refusal must match
   `failed script execution (Spend|Mint)[n]`
   (`expectOnChainRefusal` in
-  `demo/midgard-node/tests/operator-exit-emulator.force-activate-operator.ts`). A loose
+  `demo/mg-sequencer/tests/operator-exit-emulator.force-activate-operator.ts`). A loose
   matcher also passes on a validity-window error or a balancing failure.
   [review]
 - **Use a differential pair.** An accepted control and the identical
@@ -194,7 +194,7 @@ a timeout or skipping it.
   refused as "too far in the past". Write times as offsets from
   `emulator.now()`, clamp lower bounds to the instance's `zeroTime` or
   `zeroSlot` (`exitValidityWindow` in
-  `demo/midgard-node/src/transactions/operators/exit.resolve-operator-script-refs-program.ts`),
+  `demo/mg-sequencer/src/transactions/operators/exit.resolve-operator-script-refs-program.ts`),
   and advance the emulator to a window's first slot before building inside
   it. [review]
 - **Keep lower bounds off the wall clock.** Production and e2e builders follow

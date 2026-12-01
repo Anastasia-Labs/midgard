@@ -9,7 +9,7 @@
 import {
   poolIdBound,
   provisionMidgardNodeTestDatabaseShards,
-} from "midgard-node/tests/global-setup";
+} from "mg-sequencer/tests/global-setup";
 import type { TestProject } from "vitest/node";
 
 const ONCE = Symbol.for("midgard-node-tools/tests/global-setup");

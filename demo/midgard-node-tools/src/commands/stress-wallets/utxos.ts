@@ -1,4 +1,4 @@
-import { type NodeUtxo } from "midgard-node/commands/command-utils";
+import { type NodeUtxo } from "mg-sequencer/commands/command-utils";
 
 import {
   FANOUT_UTXO_QUERY_INITIAL_RETRY_MS,

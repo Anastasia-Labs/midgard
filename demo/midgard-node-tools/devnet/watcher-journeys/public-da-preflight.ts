@@ -11,7 +11,7 @@ import {
   parseWatcherProcessConfig,
   type VerifiedWatcherDeploymentIdentity,
   type WatcherConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyBlock } from "./fixture.js";

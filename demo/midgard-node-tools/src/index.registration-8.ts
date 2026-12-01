@@ -7,8 +7,8 @@ import {
   parsePositiveIntegerOption,
   parseStringListOption,
   writeJson,
-} from "midgard-node/commands/cli-runtime";
-import { parseEnvOverrides } from "midgard-node/e2e/env";
+} from "mg-sequencer/commands/cli-runtime";
+import { parseEnvOverrides } from "mg-sequencer/e2e/env";
 
 import * as E2EServiceCommand from "./commands/e2e-service.js";
 import { program } from "./index.registration.js";

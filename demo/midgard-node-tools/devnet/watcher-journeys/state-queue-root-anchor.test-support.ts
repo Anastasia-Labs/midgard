@@ -8,7 +8,7 @@ import {
   stateQueueAddress,
   stateQueuePolicyId,
   transaction,
-} from "midgard-watcher/tests/published-da-target-consumption.scenario";
+} from "mg-challenger/tests/published-da-target-consumption.scenario";
 
 import type { QueueRootState } from "./state-queue-root-anchor.js";
 

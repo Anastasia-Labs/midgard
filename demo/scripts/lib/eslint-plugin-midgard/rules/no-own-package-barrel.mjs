@@ -26,8 +26,8 @@ import { defineRule } from "../baseline.mjs";
 
 export const NARROWED_PACKAGES = [
   "midgard-fault-proofs",
-  "midgard-node",
-  "midgard-watcher",
+  "mg-sequencer",
+  "mg-challenger",
 ];
 
 const INDEX = /^src(?:\/index(?:\.[cm]?[jt]sx?)?)?$/u;

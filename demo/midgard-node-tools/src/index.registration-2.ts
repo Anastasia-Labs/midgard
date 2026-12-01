@@ -8,12 +8,12 @@ import {
   assertUserCliWalletIsOperationallyIsolated,
   failCli,
   writeJson,
-} from "midgard-node/commands/cli-runtime";
+} from "mg-sequencer/commands/cli-runtime";
 import {
   defaultMidgardNodeEndpoint,
   resolveWalletSeedPhrase,
-} from "midgard-node/commands/command-utils";
-import * as Services from "midgard-node/services/index";
+} from "mg-sequencer/commands/command-utils";
+import * as Services from "mg-sequencer/services/index";
 
 import * as StressWalletsCommand from "./commands/stress-wallets/index.js";
 import { l1KupmiosEnvironment } from "./environment.js";

@@ -14,8 +14,8 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { createTrackedTempDirFactory } from "@al-ft/midgard-test-support/temp-files";
 import { walletFromSeed } from "@lucid-evolution/lucid";
-import type { NodeUtxo } from "midgard-node/commands/command-utils";
-import { sha256Hex } from "midgard-node/sha256";
+import type { NodeUtxo } from "mg-sequencer/commands/command-utils";
+import { sha256Hex } from "mg-sequencer/sha256";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseE2EL2StressConfig } from "../src/commands/e2e-stress-l2-throughput/index.js";

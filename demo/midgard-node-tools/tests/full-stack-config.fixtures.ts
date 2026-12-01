@@ -10,7 +10,7 @@ import { entropyToMnemonic } from "bip39";
 import { parseStackConfig } from "../src/full-stack/config.js";
 
 const operatorCompose = fileURLToPath(
-  new URL("../../midgard-node/scripts/operator-compose.mjs", import.meta.url),
+  new URL("../../mg-sequencer/scripts/operator-compose.mjs", import.meta.url),
 );
 const directories: string[] = [];
 /** Removes every configuration fixture; call it after each test. */

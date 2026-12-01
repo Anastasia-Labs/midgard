@@ -42,7 +42,7 @@ vi.mock("../../midgard-core/node_modules/sodium-native", () => {
   throw new Error("sodium-native is hidden from this file");
 });
 
-vi.mock("midgard-node/commands/cli-runtime", async (importOriginal) => {
+vi.mock("mg-sequencer/commands/cli-runtime", async (importOriginal) => {
   const { Layer } = await import("effect");
   return {
     ...(await importOriginal<object>()),
@@ -51,7 +51,7 @@ vi.mock("midgard-node/commands/cli-runtime", async (importOriginal) => {
   };
 });
 
-vi.mock("midgard-node/services/index", async (importOriginal) => {
+vi.mock("mg-sequencer/services/index", async (importOriginal) => {
   const { Layer } = await import("effect");
   const actual = await importOriginal<{
     NodeConfig: object;

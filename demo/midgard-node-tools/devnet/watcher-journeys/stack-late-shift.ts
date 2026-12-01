@@ -9,7 +9,7 @@ import {
   nodeSchedulerRefresh,
   type OperatorShiftAppointment,
   operatorShiftAppointment,
-} from "midgard-watcher/tests/support/published-block-actor.operator-shift";
+} from "mg-challenger/tests/support/published-block-actor.operator-shift";
 
 import { writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyCategory } from "./fixture.js";

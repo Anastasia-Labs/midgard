@@ -11,7 +11,7 @@ import {
   loadDeploymentRunState,
   transitionDeploymentStep,
   writeDeploymentRunStateAtomic,
-} from "midgard-node/e2e/run-state";
+} from "mg-sequencer/e2e/run-state";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

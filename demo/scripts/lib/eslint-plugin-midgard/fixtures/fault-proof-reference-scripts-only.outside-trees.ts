@@ -1,4 +1,4 @@
-// fixture-path: midgard-node/tests/example-emulator.test.ts
+// fixture-path: mg-sequencer/tests/example-emulator.test.ts
 declare const tx: any;
 declare const validator: unknown;
 

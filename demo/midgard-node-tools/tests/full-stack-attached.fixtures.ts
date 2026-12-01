@@ -13,8 +13,8 @@ import { computeDeploymentManifestDaCommitteeSignersHash } from "@al-ft/midgard-
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { formatL1Origin } from "@al-ft/midgard-core/l1-origin";
 import { entropyToMnemonic } from "bip39";
-import { PUBLIC_NODE_SECRET_NAMES } from "midgard-node/commands/listen-public-http";
-import { writeFinalizedDeploymentInfo } from "midgard-node/tests/da-libp2p-runtime-manifest.write-finalized-deployment-info";
+import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
+import { writeFinalizedDeploymentInfo } from "mg-sequencer/tests/da-libp2p-runtime-manifest.write-finalized-deployment-info";
 
 import { attachedSteps } from "../src/full-stack/attached.js";
 import { loadAttachedStackConfig } from "../src/full-stack/attached-config.js";
@@ -38,7 +38,7 @@ import { publicFixture, tls } from "./full-stack-public-config.fixtures.js";
 
 /** The checkout's node directory, which holds the base Compose files. */
 const checkoutNodeRoot = fileURLToPath(
-  new URL("../../midgard-node/", import.meta.url),
+  new URL("../../mg-sequencer/", import.meta.url),
 );
 
 const servers: Server[] = [];

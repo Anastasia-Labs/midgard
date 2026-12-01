@@ -47,7 +47,7 @@ export const stopComposedServices = async () => {
  * container starts. The ingress serves the node's API over HTTPS
  * on the instance's loopback port; while the node's socket does not serve,
  * it answers every request 503 with the ingress's own JSON
- * (`midgard-node/scripts/public-ingress.mjs`). Each service stops and starts
+ * (`mg-sequencer/scripts/public-ingress.mjs`). Each service stops and starts
  * on its own: stopping `midgard-node` leaves the ingress serving. The CLI
  * logs every invocation and refuses any other verb, any other project, and
  * any `COMPOSE_*` variable or working directory that could load another

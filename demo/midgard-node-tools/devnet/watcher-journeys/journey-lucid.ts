@@ -3,8 +3,8 @@ import type {
   LucidOptions,
   Provider,
 } from "@lucid-evolution/lucid";
-import { type L1Access, l1AccessOfProvider } from "midgard-node/l1-access";
-import { openKupmiosAccess } from "midgard-node/l1-external/kupmios-access";
+import { type L1Access, l1AccessOfProvider } from "mg-sequencer/l1-access";
+import { openKupmiosAccess } from "mg-sequencer/l1-external/kupmios-access";
 
 import { journeyNetwork } from "./journey-network.js";
 

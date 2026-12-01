@@ -2,7 +2,7 @@
 
 End-to-end, stress, and acceptance tooling that drives a Midgard node from the
 outside. It is a separate package with its own binary on purpose: none of these
-commands ship in the operator's `midgard-node/dist/index.js`, which keeps these entrypoints outside the operator CLI. Runtime benchmark
+commands ship in the operator's `mg-sequencer/dist/index.js`, which keeps these entrypoints outside the operator CLI. Runtime benchmark
 options still require their explicit configuration gates.
 
 ## What This Package Holds
@@ -21,7 +21,7 @@ options still require their explicit configuration gates.
 
 The tooling compiles the operator package from source. `midgard-node`'s
 `exports` map carries only the `midgard-source` condition
-(`midgard-node/<subpath>` for `src/`, `midgard-node/tests/<subpath>` for test
+(`midgard-node/<subpath>` for `src/`, `mg-sequencer/tests/<subpath>` for test
 helpers); tsc, typescript-eslint, and vitest resolve it directly, and `tsup`
 inlines every `midgard-node` module this bundle imports. The operator package
 never grows a per-module dist for anyone to resolve, and the operator CLI does not register these tooling commands.
@@ -78,7 +78,7 @@ env file, then prepare the subset needed for a run. Run from the node checkout
 so the wallet directory and `.env` resolve there:
 
 ```sh
-cd demo/midgard-node
+cd demo/mg-sequencer
 TOOLS_CLI=../midgard-node-tools/dist/index.js
 
 node "$TOOLS_CLI" create-l2-wallet \
@@ -133,7 +133,7 @@ node "$TOOLS_CLI" e2e-stress-l2-throughput \
 
 The corpus generator and verifier are documented next to the throughput
 benchmark scripts they feed, in
-[`../midgard-node/README.md`](../midgard-node/README.md#valid-throughput-stress-test).
+[`../mg-sequencer/README.md`](../mg-sequencer/README.md#valid-throughput-stress-test).
 
 ## Testing
 

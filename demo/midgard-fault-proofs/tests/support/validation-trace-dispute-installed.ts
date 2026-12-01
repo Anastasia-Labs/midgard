@@ -18,7 +18,7 @@ import { Lucid } from "@lucid-evolution/lucid";
 import {
   watcherDeploymentReleaseEconomicsAuthority,
   watcherDeploymentReleaseFinalityAuthority,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { validationTraceComputationSteps } from "../../src/validation-trace-dispute/removal.js";
 import type { ValidationTraceAwaitingCounterparty } from "../../src/validation-trace-dispute/waiting.js";

@@ -8,7 +8,7 @@ import {
   openRecord,
   positiveInteger,
   stringValue,
-} from "midgard-node/artifact-schema";
+} from "mg-sequencer/artifact-schema";
 
 import {
   type StepStatus,

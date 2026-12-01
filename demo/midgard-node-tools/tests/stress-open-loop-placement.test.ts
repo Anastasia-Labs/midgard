@@ -24,8 +24,8 @@ describe("open-loop placement proof", () => {
 
   it("flags the operator binary itself as the node process", () => {
     for (const argv of [
-      ["/usr/bin/node", "/repo/demo/midgard-node/dist/index.js", "listen"],
-      ["/usr/bin/node", "/repo/demo/midgard-node/dist/index.js", "utxos"],
+      ["/usr/bin/node", "/repo/demo/mg-sequencer/dist/index.js", "listen"],
+      ["/usr/bin/node", "/repo/demo/mg-sequencer/dist/index.js", "utxos"],
       ["/usr/bin/node", "C:\\repo\\demo\\midgard-node\\dist\\index.js", "x"],
       ["/usr/bin/node", "./dist/index.js", "listen"],
     ]) {

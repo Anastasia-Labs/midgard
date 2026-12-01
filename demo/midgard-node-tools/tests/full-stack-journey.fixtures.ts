@@ -5,7 +5,7 @@ import { assetsToValue, CML, walletFromSeed } from "@lucid-evolution/lucid";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
+} from "mg-sequencer/tests/midgard-output-helpers";
 import { vi } from "vitest";
 
 import { type JourneyLedger, journeySteps } from "../src/full-stack/journey.js";

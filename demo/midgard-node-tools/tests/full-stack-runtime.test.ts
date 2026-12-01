@@ -24,7 +24,7 @@ import {
 import { nodeFollowerPlan } from "./node-follower-plan.js";
 
 /** The checkout's node directory, which holds the base Compose files. */
-const nodeRoot = fileURLToPath(new URL("../../midgard-node/", import.meta.url));
+const nodeRoot = fileURLToPath(new URL("../../mg-sequencer/", import.meta.url));
 
 /**
  * The environment Docker gives one service for a recorded Compose call: the

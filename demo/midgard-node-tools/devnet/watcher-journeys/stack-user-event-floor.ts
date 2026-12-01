@@ -2,7 +2,7 @@ import * as SDK from "@al-ft/midgard-sdk/operators";
 import type {
   OperatorShiftAppointment,
   OperatorShiftPorts,
-} from "midgard-watcher/tests/support/published-block-actor.operator-shift";
+} from "mg-challenger/tests/support/published-block-actor.operator-shift";
 
 import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";
 

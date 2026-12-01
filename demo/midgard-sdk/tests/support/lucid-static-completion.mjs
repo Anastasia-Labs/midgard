@@ -57,7 +57,7 @@ const address = credentialToAddress("Custom", {
 });
 const blueprint = JSON.parse(
   readFileSync(
-    root + "/midgard-node/blueprints/always-succeeds/plutus.json",
+    root + "/mg-sequencer/blueprints/always-succeeds/plutus.json",
     "utf8",
   ),
 );

@@ -6,7 +6,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { CONSUMPTION_INDEX_GRACE_MS } from "midgard-watcher/tests/support/published-block-actor.is-unanswered-submission";
+import { CONSUMPTION_INDEX_GRACE_MS } from "mg-challenger/tests/support/published-block-actor.is-unanswered-submission";
 
 import type {
   JourneyBlock,

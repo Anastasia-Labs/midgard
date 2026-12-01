@@ -17,7 +17,7 @@ import {
   type WatcherFaultProofStartupReadiness,
   watcherFollowedScripts,
   type WatcherProcessConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { writeJourneyArtifact } from "./artifacts.js";
 import { openJourneyFollowerL1 } from "./journey-follower-l1.js";
@@ -35,7 +35,7 @@ const sourceIdentity = async () => {
       else if (entry.isFile() && entry.name.endsWith(".ts")) files.push(path);
     }
   };
-  await visit(join(demoRoot, "midgard-watcher/src"));
+  await visit(join(demoRoot, "mg-challenger/src"));
   await visit(join(demoRoot, "midgard-fault-proofs/src"));
   const hashes = await Promise.all(
     files.sort().map(async (path) => ({

@@ -23,10 +23,10 @@ import { staticName, unwrap } from "../ast.mjs";
 export const PRODUCTION_SOURCE_TREES = [
   "midgard-core/src/",
   "midgard-fault-proofs/src/",
-  "midgard-node/src/",
+  "mg-sequencer/src/",
   "midgard-sdk/src/",
   "midgard-validation/src/",
-  "midgard-watcher/src/",
+  "mg-challenger/src/",
 ];
 
 const LUCID_DATA_TREES = ["midgard-core/src/", "midgard-validation/src/"];

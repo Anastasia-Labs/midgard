@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { createPublishedWatcherDeploymentAuthority } from "midgard-watcher/tests/support/published-deployment-authority";
+import { createPublishedWatcherDeploymentAuthority } from "mg-challenger/tests/support/published-deployment-authority";
 import { expect, it } from "vitest";
 
 import { openLocalHistoryEventStage } from "./history-event-local-staging.js";
@@ -35,10 +35,10 @@ it("admits a root-verified identity through the compiled replayed-ledger binding
     const script = `
       import assert from "node:assert/strict";
       import { readFile } from "node:fs/promises";
-      import { loadWatcherVerifiedDeploymentAuthority } from "midgard-watcher";
-      import { verifyWatcherUserEventScriptBinding, readWatcherUserEventScriptBinding } from "midgard-watcher/replayed-ledger";
-      assert.ok(import.meta.resolve("midgard-watcher").endsWith("/dist/index.js"));
-      assert.ok(import.meta.resolve("midgard-watcher/replayed-ledger").endsWith("/dist/replayed-ledger.js"));
+      import { loadWatcherVerifiedDeploymentAuthority } from "mg-challenger";
+      import { verifyWatcherUserEventScriptBinding, readWatcherUserEventScriptBinding } from "mg-challenger/replayed-ledger";
+      assert.ok(import.meta.resolve("mg-challenger").endsWith("/dist/index.js"));
+      assert.ok(import.meta.resolve("mg-challenger/replayed-ledger").endsWith("/dist/replayed-ledger.js"));
       const [path, ruleBundlePath, blueprintPath] = process.argv.slice(1);
       const authority = await loadWatcherVerifiedDeploymentAuthority({path, ruleBundlePath});
       const deploymentIdentity = authority.deploymentIdentity;

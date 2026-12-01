@@ -20,11 +20,11 @@ import {
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+import { createPublishedWatcherBlockActor } from "mg-challenger/tests/support/published-block-actor";
 import {
   createPublishedWorkflowDeploymentAccounts,
   publishWorkflowDeployment,
-} from "midgard-node/tests/helpers/published-workflow-deployment";
-import { createPublishedWatcherBlockActor } from "midgard-watcher/tests/support/published-block-actor";
+} from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
 import type { VerifiableJourneyBlock } from "./fixture-verification.js";
 import {

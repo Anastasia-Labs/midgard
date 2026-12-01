@@ -1,5 +1,5 @@
 import { type Network } from "@lucid-evolution/lucid";
-import { type NodeUtxo } from "midgard-node/commands/command-utils";
+import { type NodeUtxo } from "mg-sequencer/commands/command-utils";
 
 import { STRESS_WALLET_TERMINAL_DRAIN_JOURNAL_SCHEMA_VERSION } from "./constants.js";
 import { sha256Bytes } from "./files.js";

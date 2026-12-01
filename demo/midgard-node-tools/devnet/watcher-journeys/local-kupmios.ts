@@ -3,7 +3,7 @@ import { type KupmiosOptions } from "@lucid-evolution/lucid";
 import {
   deriveWatcherNativeGenesisIdentity,
   type WatcherNativeNodeConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { NativeLedgerKupmios } from "./native-ledger-kupmios.js";
 

@@ -5,8 +5,8 @@ import { Worker } from "node:worker_threads";
 import {
   formatJson,
   networkIdFromName,
-} from "midgard-node/commands/command-utils";
-import { resolveWorkerEntry } from "midgard-node/fibers/resolve-worker-entry";
+} from "mg-sequencer/commands/command-utils";
+import { resolveWorkerEntry } from "mg-sequencer/fibers/resolve-worker-entry";
 
 import packageJson from "../../package.json" with { type: "json" };
 import {

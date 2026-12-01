@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import {
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
-} from "midgard-watcher/tests/support/published-block-actor";
+} from "mg-challenger/tests/support/published-block-actor";
 import { describe, expect, it } from "vitest";
 
 import {

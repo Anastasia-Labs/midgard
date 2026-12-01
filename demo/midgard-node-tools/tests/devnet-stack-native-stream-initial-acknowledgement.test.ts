@@ -1,5 +1,5 @@
-import { parseWatcherConfig } from "midgard-watcher";
-import { createSyntheticUserEventOriginFixture } from "midgard-watcher/tests/support/user-event-origin-fixture";
+import { parseWatcherConfig } from "mg-challenger";
+import { createSyntheticUserEventOriginFixture } from "mg-challenger/tests/support/user-event-origin-fixture";
 import { describe, expect, it } from "vitest";
 
 import {

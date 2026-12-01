@@ -25,7 +25,10 @@ export type UserCliDeps = {
   readonly openL1View: (request: OpenL1ViewRequest) => Promise<UserL1View>;
   readonly connectNode: (endpoint: string) => Promise<UserNode>;
   /** The node's L2 API as lucid-midgard builds and submits against it. */
-  readonly connectL2: (endpoint: string) => Promise<MidgardProvider>;
+  readonly connectL2: (
+    endpoint: string,
+    submitEndpoint?: string,
+  ) => Promise<MidgardProvider>;
 };
 
 export const defaultUserCliDeps = (): UserCliDeps => ({
@@ -38,5 +41,10 @@ export const defaultUserCliDeps = (): UserCliDeps => ({
   fetch,
   openL1View: (request) => openProviderL1View(request, fetch),
   connectNode: (endpoint) => connectMidgardNode(endpoint, fetch),
-  connectL2: (endpoint) => MidgardNodeProvider.create({ endpoint, fetch }),
+  connectL2: (endpoint, submitEndpoint) =>
+    MidgardNodeProvider.create({
+      endpoint,
+      ...(submitEndpoint === undefined ? {} : { submitEndpoint }),
+      fetch,
+    }),
 });

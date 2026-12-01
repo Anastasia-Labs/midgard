@@ -1,24 +1,24 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import * as NodeSchema from "midgard-node/database/schema";
+import * as NodeSchema from "mg-sequencer/database/schema";
 import {
   foldMerge,
   pruneMerges,
-} from "midgard-node/landed-blocks/confirmed-merges";
+} from "mg-sequencer/landed-blocks/confirmed-merges";
 import {
   processRow,
   rollBackRows,
-} from "midgard-node/landed-blocks/settlements";
+} from "mg-sequencer/landed-blocks/settlements";
 import {
   Frontier,
   type LandedBlockRow,
-} from "midgard-node/landed-blocks/store";
-import { insertOwnJournal } from "midgard-node/tests/helpers/landed-blocks-sim.own";
-import { land, ownLandedRow } from "midgard-node/tests/helpers/own-block-facts";
+} from "mg-sequencer/landed-blocks/store";
+import { insertOwnJournal } from "mg-sequencer/tests/helpers/landed-blocks-sim.own";
+import { land, ownLandedRow } from "mg-sequencer/tests/helpers/own-block-facts";
 import {
   provideDatabaseLayers,
   resetApplicationTables,
-} from "midgard-node/tests/utils";
+} from "mg-sequencer/tests/utils";
 import { describe, expect, it } from "vitest";
 
 import { collectDbCounts } from "../src/commands/e2e-finalize-summary.db-counts.js";
@@ -77,7 +77,6 @@ const counts = (variant: Variant) =>
         yield* resetApplicationTables;
         yield* journal(ownWon, BASE, won);
         yield* land(ownLandedRow(ownWon, BASE, { applied: true }));
-        yield* sql`INSERT INTO immutable (tx_id, tx) VALUES (${won}, ${Buffer.from([0x84])})`;
         // Unfinished: built on the other operator's block, it can land yet.
         yield* journal(
           ownLost,
@@ -106,6 +105,7 @@ const counts = (variant: Variant) =>
             "pending_finalizations_unfinished",
             "committed_l2_txs",
             "accepted_l2_txs",
+            "mempool",
           ].map((label) => [label, found.get(label)]),
         );
       }),
@@ -122,11 +122,13 @@ describe.skipIf(!dbEnabled)(
         pending_finalizations_unfinished: 0n,
         committed_l2_txs: 2n,
         accepted_l2_txs: 3n,
+        mempool: 1n,
       }));
-    it("still counts that tx once the landed block's fold is final", async () =>
+    it("drains the foreign-included mempool row once its fold is final without keeping a sequencer foreign-tx archive", async () =>
       expect(await counts("final")).toMatchObject({
-        committed_l2_txs: 2n,
-        accepted_l2_txs: 3n,
+        committed_l2_txs: 1n,
+        accepted_l2_txs: 2n,
+        mempool: 1n,
       }));
     it("does not count a tx whose landed block was rolled back", async () =>
       expect((await counts("rolled-back")).committed_l2_txs).toBe(1n));

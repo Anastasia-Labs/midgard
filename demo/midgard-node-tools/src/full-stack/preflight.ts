@@ -6,7 +6,7 @@ import { basename, join, relative, resolve } from "node:path";
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { validateMnemonic } from "bip39";
 import { parse } from "dotenv";
-import { parseAdmittedProducerMultiaddrs } from "midgard-node/da/admitted-producers";
+import { parseAdmittedProducerMultiaddrs } from "mg-sequencer/da/admitted-producers";
 
 import { configureStackCommittee } from "./committee.js";
 import type { StackConfig } from "./config.js";

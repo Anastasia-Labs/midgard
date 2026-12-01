@@ -2,11 +2,11 @@ import { type Network } from "@lucid-evolution/lucid";
 import {
   type NodeUtxo,
   type ResolvedWalletSeedPhrase,
-} from "midgard-node/commands/command-utils";
+} from "mg-sequencer/commands/command-utils";
 import {
   type SubmitL2TransferConfig,
   type SubmitL2TransferResult,
-} from "midgard-node/commands/submit-l2-transfer";
+} from "mg-sequencer/commands/submit-l2-transfer";
 
 import { GroundTruthMetrics } from "../stress-db-metrics.js";
 import { EnvironmentFingerprint } from "../stress-environment-fingerprint.js";

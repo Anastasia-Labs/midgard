@@ -1,7 +1,7 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
-import type { Database } from "midgard-node/services/database";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
+import type { Database } from "mg-sequencer/services/database";
 
 import {
   type CountRow,
@@ -14,13 +14,13 @@ import {
  * - A dead journal (this node's block can no longer land, its txs went back
  *   to the mempool) can never finish, so it is neither unfinished nor
  *   tx-bearing. A finalized journal is applied or folded.
- * - `committed_l2_txs` is every tx this node's own blocks hold (`immutable`)
- *   or a landed block, own or another operator's, marked included. Once the
- *   block's fold is final the marked row is deleted and another operator's
- *   inclusion is kept in `node_foreign_tx_inclusions`, so it still counts.
+ * - `committed_l2_txs` is every tx in an applied/folded own block journal
+ *   (`pending_block_finalization_txs` + `pending_block_finalizations`) or
+ *   marked included by an active landed block. Historical cross-operator tx
+ *   inclusions past finality pruning live on `mg-node`, not the sequencer.
  * - `accepted_l2_txs` is every tx this node holds as valid: the ones it
- *   accepted (`mempool`, `processed_mempool`, `immutable`) and the ones a
- *   landed block of another operator included.
+ *   accepted and has not committed (`mempool`, `processed_mempool`) and the
+ *   ones in an applied/folded own block journal.
  * - `deposits_consumed` already counts foreign blocks: the fold consumes a
  *   foreign block's deposits as it does an own block's.
  */
@@ -47,8 +47,10 @@ export const collectDbCounts = (): Effect.Effect<
       SELECT 'accepted_l2_txs' AS label, COUNT(*) AS count FROM (
         SELECT tx_id FROM mempool
         UNION SELECT tx_id FROM processed_mempool
-        UNION SELECT tx_id FROM immutable
-        UNION SELECT tx_id FROM node_foreign_tx_inclusions
+        UNION SELECT t.member_id AS tx_id
+        FROM pending_block_finalization_txs t
+        JOIN pending_block_finalizations f USING (header_hash)
+        WHERE ${finalized}
       ) accepted
       UNION ALL
       SELECT 'pending_finalizations_finalized' AS label, COUNT(*) AS count
@@ -74,15 +76,13 @@ export const collectDbCounts = (): Effect.Effect<
       SELECT 'processed_mempool' AS label, COUNT(*) AS count FROM processed_mempool
         WHERE included_by IS NULL
       UNION ALL
-      SELECT 'blocks' AS label, COUNT(*) AS count FROM blocks b
-        WHERE NOT EXISTS (SELECT 1 FROM node_confirmed_merges m
-          WHERE m.header_hash = b.header_hash)
-      UNION ALL
       SELECT 'committed_l2_txs' AS label, COUNT(*) AS count FROM (
-        SELECT tx_id FROM immutable
+        SELECT t.member_id AS tx_id
+        FROM pending_block_finalization_txs t
+        JOIN pending_block_finalizations f USING (header_hash)
+        WHERE ${finalized}
         UNION SELECT tx_id FROM mempool WHERE included_by IS NOT NULL
         UNION SELECT tx_id FROM processed_mempool WHERE included_by IS NOT NULL
-        UNION SELECT tx_id FROM node_foreign_tx_inclusions
       ) committed
       UNION ALL
       SELECT 'confirmed_ledger' AS label, COUNT(*) AS count FROM confirmed_ledger

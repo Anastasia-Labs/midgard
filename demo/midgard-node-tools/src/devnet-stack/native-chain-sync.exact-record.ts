@@ -1,5 +1,5 @@
 import type { ReadNativeLedgerFile } from "@al-ft/midgard-l1-follower/native-reward-account";
-import type { WatcherConfig } from "midgard-watcher";
+import type { WatcherConfig } from "mg-challenger";
 
 /**
  * The devnet stack's native chain-sync records: the events its supervisor

@@ -1,5 +1,5 @@
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
-import type { WatcherConfig } from "midgard-watcher";
+import type { WatcherConfig } from "mg-challenger";
 
 import {
   type JourneyReplayStoreIdentity,

@@ -4,11 +4,11 @@ import { dirname } from "node:path";
 import { eventKeyOfId } from "@al-ft/midgard-l1-follower/events";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import * as NodeSchema from "midgard-node/database/schema";
+import * as NodeSchema from "mg-sequencer/database/schema";
 import {
   provideDatabaseLayers,
   resetApplicationTables,
-} from "midgard-node/tests/utils";
+} from "mg-sequencer/tests/utils";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { withdrawalOnL1 } from "../src/commands/e2e-finalize-summary.stack-database.js";

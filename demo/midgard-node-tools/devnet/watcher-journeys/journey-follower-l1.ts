@@ -4,7 +4,7 @@ import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
 import {
   openWatcherDeploymentFollower,
   watcherFollowedScripts,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import type { JourneyContext } from "./fixture.js";
 import { journeyNetwork } from "./journey-network.js";

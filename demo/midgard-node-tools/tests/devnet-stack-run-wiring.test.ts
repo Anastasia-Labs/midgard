@@ -67,9 +67,9 @@ const existingRun = (): Layout => {
   const layout = {
     ...makeLayout(join(scratch(), "lc1")),
     repoRoot: repo,
-    nodeRoot: join(demo, "midgard-node"),
+    nodeRoot: join(demo, "mg-sequencer"),
     daRoot: join(demo, "da-committee-node"),
-    watcherRoot: join(demo, "midgard-watcher"),
+    watcherRoot: join(demo, "mg-challenger"),
     toolsRoot: join(demo, "midgard-node-tools"),
   };
   for (const target of runtimeDistTargets(layout)) {
@@ -260,7 +260,7 @@ describe("the supervisor's record", () => {
     name: "node",
     command: "/usr/bin/node",
     args: ["dist/index.js", "listen"],
-    cwd: "/repo/demo/midgard-node",
+    cwd: "/repo/demo/mg-sequencer",
     env: { A: "1" },
   };
 

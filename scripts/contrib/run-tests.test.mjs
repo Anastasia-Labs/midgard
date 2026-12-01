@@ -80,9 +80,9 @@ test("every package whose suites read the test Postgres is known to need it", ()
     ]),
   );
   for (const name of [
-    "midgard-node",
+    "mg-sequencer",
     "midgard-node-tools",
-    "midgard-watcher",
+    "mg-challenger",
     "da-committee-node",
     "@al-ft/midgard-l1-follower",
   ])
@@ -515,7 +515,7 @@ test("a gate refuses a registered file its package's run does not collect, and f
   const manifest = resolve(root, "demo/example/package.json");
   atomicJson(manifest, {
     ...JSON.parse(readFileSync(manifest, "utf8")),
-    name: "midgard-node",
+    name: "mg-sequencer",
   });
   await assert.rejects(
     runGate(root, "database-isolation", {
@@ -540,7 +540,7 @@ test("a run names the native binaries it prepared to the suite, and none when it
     t,
     {
       command: ["vitest", "run"],
-      prerequisites: [{ kind: "native", package: "midgard-node" }],
+      prerequisites: [{ kind: "native", package: "@al-ft/midgard-mpf-native" }],
     },
     { "a.test.ts": "" },
   );
@@ -548,17 +548,16 @@ test("a run names the native binaries it prepared to the suite, and none when it
   const pkg = JSON.parse(readFileSync(manifest, "utf8"));
   atomicJson(manifest, {
     ...pkg,
-    name: "midgard-node",
-    scripts: { ...pkg.scripts, "native:mpf-owner:build:contrib-raw": "true" },
+    name: "@al-ft/midgard-mpf-native",
+    scripts: { ...pkg.scripts, "native:build:contrib-raw": "true" },
   });
-  const output =
-    "native/mpf-event-flat-wasm/target/release/architecture-g-owner";
+  const output = "native/target/release/architecture-g-owner";
   // The crate ignores its build output, as the real one does.
-  mkdirSync(resolve(root, "demo/example/native/mpf-event-flat-wasm"), {
+  mkdirSync(resolve(root, "demo/example/native"), {
     recursive: true,
   });
   writeFileSync(
-    resolve(root, "demo/example/native/mpf-event-flat-wasm/.gitignore"),
+    resolve(root, "demo/example/native/.gitignore"),
     "/target/\n",
   );
   const tools = resolve(root, "tools");
@@ -574,7 +573,7 @@ test("a run names the native binaries it prepared to the suite, and none when it
   );
   const seen = resolve(root, "native.txt");
   const run = (extra) =>
-    runTests(root, "midgard-node", {
+    runTests(root, "@al-ft/midgard-mpf-native", {
       sourceOnly: true,
       env: { ...env, FAKE_NATIVE_LOG: seen, ...extra },
     });

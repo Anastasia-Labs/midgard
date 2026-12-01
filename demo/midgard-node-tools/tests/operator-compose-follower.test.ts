@@ -9,13 +9,13 @@
  */
 import { readFileSync } from "node:fs";
 
-import { l1FollowerReadiness } from "midgard-node/services/l1-follower.readiness";
+import { l1FollowerReadiness } from "mg-sequencer/services/l1-follower.readiness";
 import { describe, expect, it } from "vitest";
 
 import { nodeFollowerPlan } from "./node-follower-plan.js";
 
 const operatorFile = (name: string) =>
-  readFileSync(new URL(`../../midgard-node/${name}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../../mg-sequencer/${name}`, import.meta.url), "utf8");
 
 /** The local-node keys the overlay sets on midgard-node, as written there. */
 const composeLocalNodeKeys = (): Record<string, string> => {

@@ -18,8 +18,8 @@ import {
   PUBLIC_RELEASE_INPUT_LIMITS,
   type PublicHttpProfile,
   readMountedHttpFile,
-} from "midgard-node/commands/listen-public-http";
-import { resolveValidationWorkerPoolSize } from "midgard-node/services/config.validation";
+} from "mg-sequencer/commands/listen-public-http";
+import { resolveValidationWorkerPoolSize } from "mg-sequencer/services/config.validation";
 
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
 import type { StackConfig } from "./config.js";

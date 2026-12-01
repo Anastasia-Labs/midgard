@@ -6,7 +6,7 @@ import {
   writeTextFileAtomic,
   writeTextFileAtomicNoReplace,
 } from "@al-ft/midgard-core/atomic-write";
-import { formatJson } from "midgard-node/commands/command-utils";
+import { formatJson } from "mg-sequencer/commands/command-utils";
 
 export const fileExists = async (path: string): Promise<boolean> =>
   access(path).then(

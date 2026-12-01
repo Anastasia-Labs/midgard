@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { formatL1Origin } from "@al-ft/midgard-core/l1-origin";
-import { makeGenuineDeploymentRegistryForTest } from "midgard-node/tests/helpers/deployment-parameter-registry";
+import { makeGenuineDeploymentRegistryForTest } from "mg-sequencer/tests/helpers/deployment-parameter-registry";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import {
@@ -27,10 +27,7 @@ import {
 } from "./full-stack-fixtures.js";
 
 const exampleTemplate = fileURLToPath(
-  new URL(
-    "../../midgard-watcher/watcher-process.example.json",
-    import.meta.url,
-  ),
+  new URL("../../mg-challenger/watcher-process.example.json", import.meta.url),
 );
 
 let fixture: Awaited<ReturnType<typeof makeGenuineDeploymentRegistryForTest>>;
@@ -59,7 +56,7 @@ async function finalizedStack(name: string) {
     sample.watcher.releaseDirectory = join(checkout, "release");
     sample.watcher.releaseInput = join(checkout, "release-input.json");
   });
-  config.nodeRoot = join(checkout, "demo/midgard-node");
+  config.nodeRoot = join(checkout, "demo/mg-sequencer");
   const blueprint = join(checkout, "onchain/aiken/plutus.json");
   const manifest = join(
     config.nodeRoot,

@@ -95,9 +95,11 @@ export const runtimeDistTargets = (layout: Layout): DistTarget[] => {
       join(layout.toolsRoot, "src"),
       join(layout.nodeRoot, "src"),
     ]),
-    pkg("midgard-node", "dist/index.js"),
+    pkg("mg-sequencer", "dist/index.js"),
     pkg("da-committee-node", "dist/index.js"),
-    pkg("midgard-watcher", "dist/cli.js"),
+    pkg("mg-challenger", "dist/cli.js"),
+    pkg("midgard-mpf-native", "dist/index.js"),
+    pkg("midgard-replica", "dist/index.js"),
     pkg("midgard-fault-proofs", "dist/index.js"),
     pkg("midgard-sdk", "dist/index.js"),
     pkg("midgard-core", "dist/index.js"),
@@ -115,10 +117,10 @@ export const runtimeDistTargets = (layout: Layout): DistTarget[] => {
  * run's first snapshot read them.
  */
 export const nativeBuildTargets = (layout: Layout): DistTarget[] => {
-  const owner = join(layout.nodeRoot, "native/mpf-event-flat-wasm");
+  const owner = join(layout.nodeRoot, "../midgard-mpf-native/native");
   return [
     {
-      packageName: "midgard-node native MPF owner",
+      packageName: "midgard-mpf-native MPF owner",
       dist: join(owner, "target/release/architecture-g-owner"),
       sources: [
         join(owner, "src"),

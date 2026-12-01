@@ -15,7 +15,7 @@ export const stackNodeFeeSchedule = async (): Promise<{
 }> => {
   const env = parse(
     await readFile(
-      new URL("../../../midgard-node/.env.example", import.meta.url),
+      new URL("../../../mg-sequencer/.env.example", import.meta.url),
     ),
   );
   if (env.MIN_FEE_A === undefined || env.MIN_FEE_B === undefined)

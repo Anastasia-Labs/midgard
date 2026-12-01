@@ -58,7 +58,7 @@ const generatedNames = async (gitEntry, env = {}) => {
     for (const directory of [
       scripts,
       binaries,
-      join(checkout, "demo/midgard-node"),
+      join(checkout, "demo/mg-sequencer"),
       join(checkout, "scripts/lib"),
     ])
       mkdirSync(directory, { recursive: true });

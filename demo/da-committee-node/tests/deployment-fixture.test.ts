@@ -3,7 +3,7 @@ import {
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { deriveDaDeploymentInfo } from "midgard-node/tests/helpers/derived-da-deployment-info";
+import { deriveDaDeploymentInfo } from "mg-sequencer/tests/helpers/derived-da-deployment-info";
 import { describe, expect, it } from "vitest";
 
 import {

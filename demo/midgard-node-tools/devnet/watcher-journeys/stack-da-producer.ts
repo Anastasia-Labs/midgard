@@ -11,8 +11,8 @@ import {
   type DaProducerTransport,
   parseDaProducerPublicationManifest,
   publishDaPayloadInsert,
-} from "midgard-node/da/libp2p-producer";
-import type { DaPayloadsDB } from "midgard-node/database/index";
+} from "mg-sequencer/da/libp2p-producer";
+import type { DaPayloadsDB } from "mg-sequencer/database/index";
 
 import type { JourneyBlock } from "./fixture.js";
 import type { OperatorPause } from "./operator-pause.js";

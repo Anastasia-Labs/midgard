@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 
-import { sleep } from "midgard-node/sleep";
+import { sleep } from "mg-sequencer/sleep";
 
 import { onlyAwaitingActivation } from "../full-stack/readiness.js";
 import { type DeployContext, nodeCli } from "./deploy.js";

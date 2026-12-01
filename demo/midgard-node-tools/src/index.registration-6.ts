@@ -8,7 +8,7 @@ import {
   runCliEffect,
   tapJson,
   writeJson,
-} from "midgard-node/commands/cli-runtime";
+} from "mg-sequencer/commands/cli-runtime";
 
 import * as E2EFinalizeSummaryCommand from "./commands/e2e-finalize-summary.js";
 import type { StackRunInputs } from "./commands/e2e-finalize-summary.stack-inputs.js";

@@ -1,4 +1,4 @@
-// fixture-path: midgard-watcher/tests/support/narrowed-imports.ts
+// fixture-path: mg-challenger/tests/support/narrowed-imports.ts
 // ruleid: midgard/no-cross-package-root
 import { prepareMinFeeFromTransactions } from "@al-ft/midgard-fault-proofs";
 // ruleid: midgard/no-cross-package-root

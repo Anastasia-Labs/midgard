@@ -118,7 +118,7 @@ export type DaBondPoolWithdrawKey = Readonly<{ role: string; seed: string }>;
  */
 export const createDaBondPoolCli = (deps: {
   readonly run: DaBondCliProcessRunner;
-  /** `[node, <repo>/demo/midgard-node/dist/index.js]`. */
+  /** `[node, <repo>/demo/mg-sequencer/dist/index.js]`. */
   readonly command: readonly [string, string];
   readonly manifestPath: string;
   /**

@@ -10,11 +10,11 @@ import {
   fetchNodeUtxosByAddress,
   formatJson,
   type NodeUtxo,
-} from "midgard-node/commands/command-utils";
+} from "mg-sequencer/commands/command-utils";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
+} from "mg-sequencer/tests/midgard-output-helpers";
 import { describe, expect, it, vi } from "vitest";
 
 import {

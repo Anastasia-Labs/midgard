@@ -18,11 +18,11 @@ import {
   type PublishedDaAttestOptions,
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
-} from "midgard-watcher/tests/support/published-block-actor";
+} from "mg-challenger/tests/support/published-block-actor";
 import type {
   PublishedDaTargetCorrection,
   PublishedDaTransactionRecord,
-} from "midgard-watcher/tests/support/published-da-target-consumption";
+} from "mg-challenger/tests/support/published-da-target-consumption";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
@@ -39,10 +39,10 @@ import { signedAttempt } from "./staging-recovery.signed-attempt.test-support.js
 
 const actorFactory = vi.hoisted(() => vi.fn());
 vi.mock(
-  "midgard-watcher/tests/support/published-block-actor",
+  "mg-challenger/tests/support/published-block-actor",
   async (original) => ({
     ...(await original<
-      typeof import("midgard-watcher/tests/support/published-block-actor")
+      typeof import("mg-challenger/tests/support/published-block-actor")
     >()),
     createPublishedWatcherBlockActor: actorFactory,
   }),

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { ConfigProvider, Effect } from "effect";
-import { ledgerSnapshotPeersConfig } from "midgard-node/services/config.ledger-snapshot-peers";
+import { ledgerSnapshotPeersConfig } from "mg-sequencer/services/config.ledger-snapshot-peers";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DEPLOYMENT_PROFILE } from "../src/devnet-stack/build.js";

@@ -1,7 +1,7 @@
 import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { watcherDeploymentReleaseFinalityAuthority } from "midgard-watcher";
+import { watcherDeploymentReleaseFinalityAuthority } from "mg-challenger";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import {

@@ -13,4 +13,4 @@ export {
 } from "./runner.parse-child-process-cleanup.js";
 export { parseE2EStep, redactArg } from "./runner.parse-e2-estep.js";
 export { runCommandStep } from "./runner.run-command-step.js";
-export { redactEnvKeys } from "midgard-node/e2e/env";
+export { redactEnvKeys } from "mg-sequencer/e2e/env";

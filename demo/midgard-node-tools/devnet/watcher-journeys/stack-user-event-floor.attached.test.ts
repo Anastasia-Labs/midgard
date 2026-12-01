@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import {
   createPublishedWorkflowDeploymentAccounts,
   publishWorkflowDeployment,
-} from "midgard-node/tests/helpers/published-workflow-deployment";
+} from "mg-sequencer/tests/helpers/published-workflow-deployment";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { publishJourneyDeposit } from "./history-event-staging.js";

@@ -13,8 +13,8 @@ import {
   WATCHER_CONFIG_SCHEMA_VERSION,
   WATCHER_PROCESS_CONFIG_SCHEMA_VERSION,
   watcherDeploymentReleaseFinalityAuthority,
-} from "midgard-watcher";
-import { createPublishedWatcherDeploymentAuthority } from "midgard-watcher/tests/support/published-deployment-authority";
+} from "mg-challenger";
+import { createPublishedWatcherDeploymentAuthority } from "mg-challenger/tests/support/published-deployment-authority";
 
 import { sourceFacetPaths } from "../../../../scripts/lib/source-facets.mjs";
 import { deriveL1Origin } from "../../src/l1-origin.js";
@@ -305,7 +305,7 @@ export const openJourneySession = async (runDirectory: string) => {
         })),
       ];
       const readBuildIdentity = () =>
-        ["midgard-watcher", "midgard-fault-proofs"].map((name) => {
+        ["mg-challenger", "midgard-fault-proofs"].map((name) => {
           const path = join(demoRoot, name, "dist");
           return readdirSync(path)
             .filter((file) => file.endsWith(".js"))

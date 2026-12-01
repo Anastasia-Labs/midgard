@@ -15,11 +15,11 @@ implementations, and the LaTeX technical specification in a single repository.
   shared proof utilities.
 - `demo/midgard-sdk`: off-chain TypeScript SDK for building Midgard
   transactions and decoding protocol data.
-- `demo/midgard-node`: demo node runtime, HTTP server, worker loops, and
+- `demo/mg-sequencer`: demo node runtime, HTTP server, worker loops, and
   integration tests.
 - `demo/midgard-node-tools`: end-to-end, stress, and acceptance tooling that
   drives a node from the outside, kept out of the operator binary.
-- `demo/midgard-watcher`: independent verifier and challenger service.
+- `demo/mg-challenger`: independent verifier and challenger service.
 - `technical-spec`: normative protocol design target and diagrams. Its
   conformance status is tracked separately from the implementation.
 - `docs`: [contributor references, decisions, and active plans](./docs/README.md).
@@ -33,7 +33,7 @@ implementations, and the LaTeX technical specification in a single repository.
   review expectations.
 - [Technical specification guide](./technical-spec/README.md): how to build and
   work on the LaTeX spec.
-- [Midgard node guide](./demo/midgard-node/README.md): runtime setup,
+- [Midgard node guide](./demo/mg-sequencer/README.md): runtime setup,
   operational workflows, stress scripts, and test entrypoints.
 - [Midgard SDK guide](./demo/midgard-sdk/README.md): packaging, conventions,
   and SDK module layout.

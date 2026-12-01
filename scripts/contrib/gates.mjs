@@ -9,7 +9,7 @@ import { runTests } from "./tests.mjs";
 export const GATES = {
   "deployment-fit": [
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/reference-script-publication-fit.test.ts",
         "tests/published-workflow-deployment.test.ts",
@@ -27,7 +27,7 @@ export const GATES = {
       ],
     ],
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/correction-admission-rollback-emulator.test.ts",
         "tests/landed-blocks-fork-sim.test.ts",
@@ -35,7 +35,7 @@ export const GATES = {
       ],
     ],
     [
-      "midgard-watcher",
+      "mg-challenger",
       [
         "tests/l1-follower/decision-driver-fork-sim.test.ts",
       ],
@@ -43,7 +43,7 @@ export const GATES = {
   ],
   "process-boundaries": [
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/commit-worker-failure-lease-classification.test.ts",
         "tests/validation-worker-pool.test.ts",
@@ -58,7 +58,7 @@ export const GATES = {
   ],
   lifecycle: [
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/provider-retry.test.ts",
         "tests/startup-protocol-initialization-hold.test.ts",
@@ -73,7 +73,7 @@ export const GATES = {
   ],
   "runtime-progress": [
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/readiness.test.ts",
         "tests/readiness-follower-write-gate-route.test.ts",
@@ -81,7 +81,7 @@ export const GATES = {
       ],
     ],
     [
-      "midgard-watcher",
+      "mg-challenger",
       [
         "tests/runtime/startup-progress.test.ts",
         "tests/fault-proofs/fault-proof-objective-progress.test.ts",
@@ -90,7 +90,7 @@ export const GATES = {
   ],
   "policy-matrix": [
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/retention-policy.test.ts",
         "tests/submit-timing.test.ts",
@@ -104,7 +104,7 @@ export const GATES = {
       ],
     ],
     [
-      "midgard-watcher",
+      "mg-challenger",
       [
         "tests/funding/workflow-funding-profile-overlay.test.ts",
         "tests/runtime/process-config.test.ts",
@@ -127,7 +127,7 @@ export const GATES = {
   ],
   "database-isolation": [
     [
-      "midgard-node",
+      "mg-sequencer",
       [
         "tests/database.test.ts",
         "tests/node-schema.test.ts",

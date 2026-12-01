@@ -6,7 +6,7 @@ import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deploym
 import {
   readWatcherFaultDecisionEvidence,
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyFixtureStage } from "./fixture.js";

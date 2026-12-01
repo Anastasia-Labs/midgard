@@ -374,7 +374,7 @@ describe("public-release step", () => {
     const template = JSON.parse(
       await readFile(
         new URL(
-          "../../midgard-watcher/watcher-process.example.json",
+          "../../mg-challenger/watcher-process.example.json",
           import.meta.url,
         ),
         "utf8",

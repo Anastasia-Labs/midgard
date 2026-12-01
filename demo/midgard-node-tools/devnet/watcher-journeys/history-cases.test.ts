@@ -34,8 +34,8 @@ import {
   generateEmulatorAccount,
   walletFromSeed,
 } from "@lucid-evolution/lucid";
-import { readPublishedDepositHistory } from "midgard-watcher/tests/support/published-deposit-history";
-import type { PublishedDepositTraceCheckpoint } from "midgard-watcher/tests/support/published-deposit-trace";
+import { readPublishedDepositHistory } from "mg-challenger/tests/support/published-deposit-history";
+import type { PublishedDepositTraceCheckpoint } from "mg-challenger/tests/support/published-deposit-trace";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { readJourneyArtifact } from "./artifacts.js";

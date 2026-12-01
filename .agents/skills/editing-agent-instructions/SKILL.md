@@ -66,7 +66,7 @@ it is written down. Read it top to bottom and take the first match.
   status and links. A superseded decision keeps its rationale and links to its
   replacement.
 - **Nested `AGENTS.md` wins locally.** Four exist as of 2026-11-23:
-  `demo/`, `demo/midgard-node/`, `demo/midgard-node-tools/devnet/`,
+  `demo/`, `demo/mg-sequencer/`, `demo/midgard-node-tools/devnet/`,
   `onchain/aiken/`. Move a directory-specific rule down, never up. [review]
 - **One meaning, one place.** Never state a rule in two files; point at the
   owner instead. Grep for the subject before adding. Two copies drift into the

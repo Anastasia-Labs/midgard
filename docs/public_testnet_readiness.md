@@ -183,7 +183,7 @@ Every contract item merges before the validator freeze.
     response window (`67f390618`); a 2,500 ADA rehearsal challenger bond
     (`21b21cb07`).
   - Open: the block ex-units budget, which defaults to 1,650,000,000 memory and
-    1,000,000,000,000 steps (`demo/midgard-node/src/services/config.block-ex-units-budget.ts`)
+    1,000,000,000,000 steps (`demo/mg-sequencer/src/services/config.block-ex-units-budget.ts`)
     and is to be re-measured on an idle machine.
   - The `mainnet` profile carries a placeholder operator key. It is not
     a target of this testnet.
@@ -238,7 +238,7 @@ Every contract item merges before the validator freeze.
   private files (`3a1cbf5d5`, `48020abb8`). Separate operator,
   reference-script, admin and release keys. Never take seeds from arguments.
 - **Action map.** In progress. `HTTP_ROUTE_ACTIONS`
-  (`demo/midgard-node/src/commands/http/routes.ts`) classes every HTTP route
+  (`demo/mg-sequencer/src/commands/http/routes.ts`) classes every HTTP route
   public, peer or admin, and the ingress refuses any other. Admin mutations
   (`/init`, `/commit`, `/logBlocksDB`, `/logGlobals`) need a signed request;
   admin reads need the admin key (`listen-admin-access.ts`). Open: classify

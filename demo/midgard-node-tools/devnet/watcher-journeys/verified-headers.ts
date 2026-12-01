@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type {
   WatcherOperationsPage,
   WatcherVerificationDiagnostic,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyBlock, JourneySuccessor } from "./fixture.js";

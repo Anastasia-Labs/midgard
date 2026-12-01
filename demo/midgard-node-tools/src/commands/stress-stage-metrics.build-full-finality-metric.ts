@@ -1,6 +1,6 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
 
 import { ownCommitColumns } from "./stress-db-metrics.js";
 import {
@@ -164,16 +164,20 @@ export const collectStressStageMetricSourcesFromSql = (
         sql<SqlL1CommitRow>`SELECT
               encode(member.member_id, 'hex') AS tx_hash,
               encode(pending.header_hash, 'hex') AS header_hash,
+              member.source_time_stamp_tz AS accepted_at,
               ${ownCommitColumns(sql)}
             FROM pending_block_finalization_txs AS member
             JOIN pending_block_finalizations AS pending
               ON pending.header_hash = member.header_hash
             WHERE ${sql.in("member_id", txIds)}`,
         sql<SqlImmutableRow>`SELECT
-              encode(tx_id, 'hex') AS tx_hash,
-              time_stamp_tz AS observed_at
-            FROM immutable
-            WHERE ${sql.in("tx_id", txIds)}`,
+              encode(member.member_id, 'hex') AS tx_hash,
+              to_timestamp(pending.observed_confirmed_at_ms / 1000.0) AS observed_at
+            FROM pending_block_finalization_txs AS member
+            JOIN pending_block_finalizations AS pending
+              ON pending.header_hash = member.header_hash
+            WHERE pending.observed_confirmed_at_ms IS NOT NULL
+              AND ${sql.in("member.member_id", txIds)}`,
         sql<SqlResidueRow>`SELECT
               encode(tx_id, 'hex') AS tx_hash,
               'mempool' AS source,
@@ -191,11 +195,15 @@ export const collectStressStageMetricSourcesFromSql = (
     );
 
     const acceptedAtByTx = new Map<string, Date>();
-    for (const row of [...mempoolRows, ...processedRows, ...immutableRows]) {
-      const txHash = normalizeHash(row.tx_hash);
-      const known = acceptedAtByTx.get(txHash);
-      if (known === undefined || row.observed_at < known) {
-        acceptedAtByTx.set(txHash, row.observed_at);
+    for (const [txHash, acceptedAt] of [
+      ...[...mempoolRows, ...processedRows].map(
+        (row) => [row.tx_hash, row.observed_at] as const,
+      ),
+      ...commitRows.map((row) => [row.tx_hash, row.accepted_at] as const),
+    ]) {
+      const known = acceptedAtByTx.get(normalizeHash(txHash));
+      if (known === undefined || acceptedAt < known) {
+        acceptedAtByTx.set(normalizeHash(txHash), acceptedAt);
       }
     }
     return {

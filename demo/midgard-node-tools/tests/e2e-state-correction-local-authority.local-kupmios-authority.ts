@@ -1,5 +1,5 @@
 import { DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { makeFinalizedDeploymentManifestFixture } from "midgard-node/tests/helpers/finalized-deployment-manifest";
+import { makeFinalizedDeploymentManifestFixture } from "mg-sequencer/tests/helpers/finalized-deployment-manifest";
 import { describe, expect, it, vi } from "vitest";
 
 import { RELEASE_L1_FINALITY_POLICY_DEEP_ROLLBACK_POLICY } from "../src/commands/e2e-release-finality-policy.js";

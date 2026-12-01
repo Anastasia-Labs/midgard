@@ -86,7 +86,7 @@ export const publishFaultProofWitnessReferenceScripts = async ({
 // The validators `remove-fraudulent-block` needs, in the same roster order as
 // `REFERENCE_SCRIPT_NAMES` in `src/remove-fraudulent-block.ts`. Every one of
 // these is also a production reference-script publication target (see
-// `midgard-node/src/transactions/reference-scripts.ts`), so sourcing them from
+// `mg-sequencer/src/transactions/reference-scripts.ts`), so sourcing them from
 // reference inputs is the deployed shape, not a test-only shortcut.
 export type RemovalReferenceScriptName =
   | "correctionLockSpend"

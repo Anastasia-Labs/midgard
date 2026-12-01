@@ -9,7 +9,7 @@ import type {
   WatcherConfigMode,
   WatcherL1SourceConfig,
   WatcherWalletKeySource,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 /**
  * The watcher module the configuration is generated for: its schema version

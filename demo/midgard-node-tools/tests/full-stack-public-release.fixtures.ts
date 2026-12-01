@@ -13,8 +13,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
-import { PUBLIC_NODE_SECRET_NAMES } from "midgard-node/commands/listen-public-http";
-import { makeGenuineDeploymentRegistryForTest } from "midgard-node/tests/helpers/deployment-parameter-registry";
+import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
+import { makeGenuineDeploymentRegistryForTest } from "mg-sequencer/tests/helpers/deployment-parameter-registry";
 
 import { stackRegistryPath } from "../src/full-stack/release.js";
 import { runtimeSteps } from "../src/full-stack/runtime.js";
@@ -29,13 +29,10 @@ import {
 // preprod-public profile against a blueprint built for it.
 
 export const nodeRoot = fileURLToPath(
-  new URL("../../midgard-node", import.meta.url),
+  new URL("../../mg-sequencer", import.meta.url),
 );
 const exampleTemplate = fileURLToPath(
-  new URL(
-    "../../midgard-watcher/watcher-process.example.json",
-    import.meta.url,
-  ),
+  new URL("../../mg-challenger/watcher-process.example.json", import.meta.url),
 );
 
 let fixture: Awaited<ReturnType<typeof makeGenuineDeploymentRegistryForTest>>;
@@ -84,7 +81,7 @@ export async function publicStack(
     sample.da.members = sample.da.members.slice(0, 1);
     sample.timeoutMs = 1;
   });
-  config.nodeRoot = join(checkout, "demo/midgard-node");
+  config.nodeRoot = join(checkout, "demo/mg-sequencer");
   // The stack reads the node directory's own .env, as the existing Compose stack does.
   config.envFile = join(config.nodeRoot, ".env");
   config.runDirectory = join(checkout, "run");

@@ -1,7 +1,7 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
-import { percentileOfSorted } from "midgard-node/percentile";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
+import { percentileOfSorted } from "mg-sequencer/percentile";
 
 import {
   collectEnvironmentFingerprint,
@@ -240,8 +240,8 @@ export const collectGroundTruthMetricsFromSql = (
             SELECT encode(tx_id, 'hex'), 'accepted', time_stamp_tz
             FROM processed_mempool
             UNION ALL
-            SELECT encode(tx_id, 'hex'), 'accepted', time_stamp_tz
-            FROM immutable
+            SELECT encode(member_id, 'hex'), 'accepted', source_time_stamp_tz
+            FROM pending_block_finalization_txs
             UNION ALL
             SELECT encode(tx_id, 'hex'), 'rejected', created_at
             FROM tx_rejections
@@ -259,11 +259,14 @@ export const collectGroundTruthMetricsFromSql = (
           WHERE pending.created_at BETWEEN ${start} AND ${end}
           ORDER BY pending.created_at`,
         sql<ImmutableWindowRow>`SELECT
-            encode(tx_id, 'hex') AS tx_hash,
-            time_stamp_tz AS observed_at
-          FROM immutable
-          WHERE time_stamp_tz BETWEEN ${start} AND ${end}
-          ORDER BY time_stamp_tz`,
+            encode(member.member_id, 'hex') AS tx_hash,
+            to_timestamp(pending.observed_confirmed_at_ms / 1000.0) AS observed_at
+          FROM pending_block_finalization_txs AS member
+          JOIN pending_block_finalizations AS pending
+            ON pending.header_hash = member.header_hash
+          WHERE pending.observed_confirmed_at_ms IS NOT NULL
+            AND to_timestamp(pending.observed_confirmed_at_ms / 1000.0) BETWEEN ${start} AND ${end}
+          ORDER BY pending.observed_confirmed_at_ms`,
         sql<CountRow>`SELECT COUNT(*)::bigint AS count
           FROM mempool
           WHERE time_stamp_tz BETWEEN ${start} AND ${end}`,

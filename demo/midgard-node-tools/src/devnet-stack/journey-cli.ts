@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { sleep } from "midgard-node/sleep";
+import { sleep } from "mg-sequencer/sleep";
 
 import type { DeployContext } from "./deploy.js";
 import type { ExecResult } from "./exec.js";

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { watcherCanonicalJson } from "midgard-watcher";
+import { watcherCanonicalJson } from "mg-challenger";
 import { describe, expect, it } from "vitest";
 
 import {

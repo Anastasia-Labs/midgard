@@ -4,15 +4,15 @@ import { join } from "node:path";
 
 import { assetsToValue, CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { Context } from "effect";
-import { type NodeUtxo } from "midgard-node/commands/command-utils";
+import { type NodeUtxo } from "mg-sequencer/commands/command-utils";
 import {
   buildTerminalDrainTx,
   buildTransferTxWithMinFee,
-} from "midgard-node/commands/submit-l2-transfer";
+} from "mg-sequencer/commands/submit-l2-transfer";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
+} from "mg-sequencer/tests/midgard-output-helpers";
 
 export class FanoutAcquisitionProbe extends Context.Tag(
   "FanoutAcquisitionProbe",

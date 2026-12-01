@@ -1,7 +1,7 @@
 import {
   buildPastProtectedPredecessor,
   ledgerClock,
-} from "midgard-watcher/tests/support/history-predecessor-hold";
+} from "mg-challenger/tests/support/history-predecessor-hold";
 import { expect, it } from "vitest";
 
 it("builds an event on the ledger clock only once the tip is fresh enough for its backdated lower bound", async () => {

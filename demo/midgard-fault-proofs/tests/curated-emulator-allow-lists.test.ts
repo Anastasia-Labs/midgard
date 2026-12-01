@@ -9,12 +9,12 @@ import {
   paymentCredentialOf,
 } from "@lucid-evolution/lucid";
 import { Effect, Either } from "effect";
-import { runWithoutFollower } from "midgard-node/tests/helpers/intent-journal";
+import { runWithoutFollower } from "mg-sequencer/tests/helpers/intent-journal";
 import {
   registerAndActivateOperatorProgram,
   registerOperatorProgram,
-} from "midgard-node/transactions/register-active-operator.activate-registered-operator-program";
-import { OperatorRegistrationRefusal } from "midgard-node/transactions/register-active-operator.to-lifecycle-result";
+} from "mg-sequencer/transactions/register-active-operator.activate-registered-operator-program";
+import { OperatorRegistrationRefusal } from "mg-sequencer/transactions/register-active-operator.to-lifecycle-result";
 import { describe, expect, it } from "vitest";
 
 import { buildResolvedInit } from "../src/submit-init.submit-resolved-init.js";

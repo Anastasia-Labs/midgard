@@ -1,6 +1,6 @@
 import { CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { deriveOperatorDaParams } from "midgard-node/transactions/initialization.derive-operator-da-params";
+import { deriveOperatorDaParams } from "mg-sequencer/transactions/initialization.derive-operator-da-params";
 
 import type { StackConfig } from "./config.js";
 

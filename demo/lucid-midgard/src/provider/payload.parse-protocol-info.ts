@@ -247,6 +247,8 @@ export const parseSubmitTxResult = (
   };
 };
 
+const HEAD_LEVELS = new Set(["soft", "landed", "safe", "merged", "final"]);
+
 export const parseTxStatus = (payload: unknown, endpoint: string): TxStatus => {
   const response = requireObject(payload, "tx-status", endpoint);
   const txId = requireString(response.txId, "txId", endpoint);
@@ -277,7 +279,31 @@ export const parseTxStatus = (payload: unknown, endpoint: string): TxStatus => {
     status === "queued" ||
     status === "not_found"
   ) {
-    return { kind: status, txId };
+    const headLevel =
+      typeof response.headLevel === "string" &&
+      HEAD_LEVELS.has(response.headLevel)
+        ? (response.headLevel as
+            | "soft"
+            | "landed"
+            | "safe"
+            | "merged"
+            | "final")
+        : undefined;
+    const headerHash =
+      typeof response.headerHash === "string" ? response.headerHash : undefined;
+    const confirmedLedgerFinalized =
+      typeof response.confirmedLedgerFinalized === "boolean"
+        ? response.confirmedLedgerFinalized
+        : undefined;
+    return {
+      kind: status,
+      txId,
+      ...(headLevel === undefined ? {} : { headLevel }),
+      ...(headerHash === undefined ? {} : { headerHash }),
+      ...(confirmedLedgerFinalized === undefined
+        ? {}
+        : { confirmedLedgerFinalized }),
+    };
   }
   throw new ProviderPayloadError(endpoint, `unsupported tx status ${status}`);
 };

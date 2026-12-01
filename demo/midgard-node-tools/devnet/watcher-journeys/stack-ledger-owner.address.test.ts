@@ -13,7 +13,7 @@ import {
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
+} from "mg-sequencer/tests/midgard-output-helpers";
 import { afterAll, describe, expect, it } from "vitest";
 
 import type { JourneyLedger } from "../../src/full-stack/journey.js";

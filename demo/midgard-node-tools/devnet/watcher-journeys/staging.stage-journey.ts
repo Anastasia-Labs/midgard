@@ -14,7 +14,7 @@ import {
   createPublishedWatcherBlockActor,
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
-} from "midgard-watcher/tests/support/published-block-actor";
+} from "mg-challenger/tests/support/published-block-actor";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import {

@@ -4,12 +4,12 @@ Each alert in the node's and the watcher's Prometheus rules has one section
 here: what it means, what to check first, what to run, and when to escalate.
 The rules live beside the services they watch:
 
-- [`demo/midgard-node/alert-rules.yml`](../../demo/midgard-node/alert-rules.yml)
+- [`demo/mg-sequencer/alert-rules.yml`](../../demo/mg-sequencer/alert-rules.yml)
   reads the node's metrics. The node exports them only when started with
   `listen --with-monitoring` (port 9464, scraped by
-  [`prometheus.yml`](../../demo/midgard-node/prometheus.yml), which loads the
+  [`prometheus.yml`](../../demo/mg-sequencer/prometheus.yml), which loads the
   rules).
-- [`demo/midgard-watcher/alert-rules.yml`](../../demo/midgard-watcher/alert-rules.yml)
+- [`demo/mg-challenger/alert-rules.yml`](../../demo/mg-challenger/alert-rules.yml)
   reads the watcher's `GET /metrics`. That endpoint is on the watcher's
   loopback operations server (`operationsEndpoint` in the watcher process
   configuration), so the Prometheus that loads these rules runs on the
@@ -247,7 +247,7 @@ node builds its transactions from, every five seconds.
 
 | `role`             | Requirement                                                                                                                                                                                      | Short of it                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `operator`         | The defense reserve [validation-trace-defense.md](../../demo/midgard-node/docs/validation-trace-defense.md) asks for (2 × 82.4 + 5 + 10 ADA) plus one commit's 5 ADA block node, about 184.8 ADA | Commits, or a validation-trace Defend, cannot be funded |
+| `operator`         | The defense reserve [validation-trace-defense.md](../../demo/mg-sequencer/docs/validation-trace-defense.md) asks for (2 × 82.4 + 5 + 10 ADA) plus one commit's 5 ADA block node, about 184.8 ADA | Commits, or a validation-trace Defend, cannot be funded |
 | `merge`            | No requirement of its own; the 5 ADA collateral a merge presents (the collateral floor)                                                                                                          | Merges fail; see MidgardMergeFailures                   |
 | `settlement`       | No requirement of its own; the 5 ADA collateral a settlement transaction presents (the collateral floor). Exported only when the node has a settlement wallet                                    | Settlement jobs fail; see MidgardSettlementJobsStuck    |
 | `reference_script` | None: publication tops it up from the operator wallet                                                                                                                                            | No rule                                                 |

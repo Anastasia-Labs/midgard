@@ -6,7 +6,7 @@
 // UTxO", and a live coin the pin lacks gets no vkey witness, because the seed
 // wallet discovers its own keys from the pinned view ("Missing vkey witness"
 // for your own key). Builds that may follow someone else's pin clear it first
-// (midgard-node/src/transactions/operators/funding-preflight.ts).
+// (mg-sequencer/src/transactions/operators/funding-preflight.ts).
 //
 // The rule sees pins, not builds, so it enforces the half it can: an
 // `overrideUTxOs` call must be followed, in the same function or one nested
@@ -71,7 +71,7 @@ export default defineRule({
     schema: [],
     messages: {
       unreleasedPin:
-        "This pins the wallet's UTxO view for every later build on `{{receiver}}`: a pinned coin spent elsewhere fails as 'Could not spend UTxO', and a live coin missing from the pin gets no vkey witness ('Missing vkey witness' for your own key). Fix: release it after the build that needs it, in this function (`try { {{receiver}}.overrideUTxOs(...); ... } finally { {{receiver}}.clearUTxOOverride(); }`); code that builds from an instance something else may have pinned calls `clearUTxOOverride()` before building, as midgard-node/src/transactions/operators/funding-preflight.ts does.",
+        "This pins the wallet's UTxO view for every later build on `{{receiver}}`: a pinned coin spent elsewhere fails as 'Could not spend UTxO', and a live coin missing from the pin gets no vkey witness ('Missing vkey witness' for your own key). Fix: release it after the build that needs it, in this function (`try { {{receiver}}.overrideUTxOs(...); ... } finally { {{receiver}}.clearUTxOOverride(); }`); code that builds from an instance something else may have pinned calls `clearUTxOOverride()` before building, as mg-sequencer/src/transactions/operators/funding-preflight.ts does.",
     },
   },
   create(context, report, file) {

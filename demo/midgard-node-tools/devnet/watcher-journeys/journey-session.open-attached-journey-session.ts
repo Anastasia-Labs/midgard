@@ -1,10 +1,10 @@
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
-import { OPERATOR_COMMAND_FEE_HEADROOM_LOVELACE } from "midgard-node/transactions/operators/funding-preflight";
 import {
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
   watcherDeploymentReleaseFinalityAuthority,
-} from "midgard-watcher";
+} from "mg-challenger";
+import { OPERATOR_COMMAND_FEE_HEADROOM_LOVELACE } from "mg-sequencer/transactions/operators/funding-preflight";
 
 import { trustNodeTls } from "../../src/full-stack/node-tls.js";
 import type { JourneyOperator2Node } from "./deployment-source.js";

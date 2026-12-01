@@ -6,6 +6,7 @@ import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-prof
 
 import type {
   Address,
+  MidgardHeadLevel,
   MidgardProtocolParameters,
   MidgardUtxo,
   OutRef,
@@ -70,6 +71,13 @@ export type MidgardBlocksPage = {
   readonly nextCursor: string | null;
 };
 
+export type MidgardEvaluateTxOptions = Readonly<{
+  /** Extra UTxOs overlaid onto the node's ledger state (Ogmios pattern for intra-block chaining). */
+  additionalUtxos?: readonly MidgardUtxo[];
+  /** Explicit head finality level to evaluate against (`landed`, `safe`, `merged`, `final`). */
+  head?: MidgardHeadLevel;
+}>;
+
 export type MidgardProvider = {
   getUtxos(address: Address): Promise<readonly MidgardUtxo[]>;
   getUtxoByOutRef(outRef: OutRef): Promise<MidgardUtxo | undefined>;
@@ -88,6 +96,7 @@ export type MidgardProvider = {
    */
   evaluateTx?(
     txCanonicalCborHex: string,
+    options?: MidgardEvaluateTxOptions,
   ): Promise<readonly MidgardRedeemerBudget[]>;
   getTxStatus(txId: TxHash): Promise<TxStatus>;
   getTxStatuses?(txIds: readonly TxHash[]): Promise<readonly TxStatus[]>;
@@ -101,5 +110,7 @@ export type MidgardFetch = (
 
 export type MidgardNodeProviderOptions = {
   readonly endpoint: string;
+  /** Optional dedicated submit endpoint (e.g. direct `mg-sequencer` URL); defaults to `endpoint`. */
+  readonly submitEndpoint?: string;
   readonly fetch?: MidgardFetch;
 };

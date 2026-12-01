@@ -241,7 +241,7 @@ of process evidence are required, and a missing one fails its step:
 The live adapter produces both. It runs the committee node from
 `demo/da-committee-node/dist/index.js` (see
 [No watcher or committee daemon](#no-watcher-or-committee-daemon)) and each
-`da-bond` command as a `node demo/midgard-node/dist/index.js da-bond` process.
+`da-bond` command as a `node demo/mg-sequencer/dist/index.js da-bond` process.
 Before each observation it waits, within a bound, until the node has read the
 pool after the preceding action and its reasons agree with the adapter's own
 pool read. The bound is ten of the node's 2-second polls plus twice the ideal
@@ -280,7 +280,7 @@ same command an operator runs after init:
   one public retained-DA key;
 - the committee-target runtime manifest at
   `deploymentInfo/da-runtime-manifest.json`, written by
-  `node demo/midgard-node/dist/index.js da-libp2p-generate-manifest --target committee --profile host`
+  `node demo/mg-sequencer/dist/index.js da-libp2p-generate-manifest --target committee --profile host`
   with the members' signer indexes, DA verification keys and threshold read
   from `deploymentInfo/manifest.json`. The libp2p ports are the generator's
   defaults plus this checkout's offset from `scripts/lib/worktree-identity.mjs`,
@@ -305,7 +305,7 @@ generated `run.env` already holds (`MIDGARD_ISOLATED_CHAIN_POSTGRES_*` and
 `MIDGARD_ISOLATED_CHAIN_COMPOSE_PROJECT`); the adapter creates a fresh database there
 for the node.
 
-It also needs `demo/da-committee-node` and `demo/midgard-node` built, which
+It also needs `demo/da-committee-node` and `demo/mg-sequencer` built, which
 step 1 does. The adapter creates the node's two submitter keys under
 `secrets/` (mode 0600) and funds them once from the availability account.
 

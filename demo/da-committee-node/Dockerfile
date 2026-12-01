@@ -34,16 +34,19 @@ COPY vendor ./vendor
 COPY da-committee-node/package.json ./da-committee-node/package.json
 COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
+COPY mg-node/package.json ./mg-node/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
+COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json
+COPY midgard-replica/package.json ./midgard-replica/package.json
 COPY midgard-fault-proofs/package.json ./midgard-fault-proofs/package.json
 COPY midgard-l1-follower/package.json ./midgard-l1-follower/package.json
-COPY midgard-node/package.json ./midgard-node/package.json
+COPY mg-sequencer/package.json ./mg-sequencer/package.json
 COPY midgard-node-tools/package.json ./midgard-node-tools/package.json
 COPY midgard-sdk/package.json ./midgard-sdk/package.json
 COPY midgard-test-support/package.json ./midgard-test-support/package.json
 COPY midgard-user-cli/package.json ./midgard-user-cli/package.json
 COPY midgard-validation/package.json ./midgard-validation/package.json
-COPY midgard-watcher/package.json ./midgard-watcher/package.json
+COPY mg-challenger/package.json ./mg-challenger/package.json
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter da-committee-node...
 COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
 COPY scripts/lib/vendored-imports.mjs ./scripts/lib/vendored-imports.mjs

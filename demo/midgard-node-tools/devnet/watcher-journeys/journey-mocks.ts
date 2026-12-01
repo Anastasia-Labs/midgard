@@ -44,8 +44,8 @@ vi.mock("./live-context.js", async (original) => ({
     kupoUrl: "http://127.0.0.1:1442",
   }),
 }));
-vi.mock("midgard-watcher", async (original) => ({
-  ...(await original<typeof import("midgard-watcher")>()),
+vi.mock("mg-challenger", async (original) => ({
+  ...(await original<typeof import("mg-challenger")>()),
   loadWatcherVerifiedDeploymentAuthority: async () => ({
     deploymentIdentity: { hubOraclePolicyId: "ab".repeat(28) },
   }),
@@ -58,7 +58,7 @@ vi.mock("midgard-watcher", async (original) => ({
     }),
   }),
 }));
-vi.mock("midgard-watcher/tests/support/published-deployment-authority", () => ({
+vi.mock("mg-challenger/tests/support/published-deployment-authority", () => ({
   createPublishedWatcherDeploymentAuthority: async () => {
     const path = join(state.runDirectory, "binding.json");
     return {

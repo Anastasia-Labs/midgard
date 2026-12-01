@@ -54,11 +54,11 @@ const GENERATED_PROFILES =
 // closures cover every dist the stack executes (dist-freshness.ts).
 const RUNTIME_PACKAGES = [
   "midgard-node-tools",
-  "midgard-node",
+  "mg-sequencer",
   "da-committee-node",
-  "midgard-watcher",
+  "mg-challenger",
 ];
-const NATIVE_PACKAGES = ["midgard-node", "@al-ft/l1-node-transport"];
+const NATIVE_PACKAGES = ["@al-ft/midgard-mpf-native", "@al-ft/l1-node-transport"];
 // A stage past its deadline gets SIGTERM, then SIGKILL this much later.
 const GRACE_MS = 120_000;
 // A stage whose output passes this is stopped rather than filling the disk.

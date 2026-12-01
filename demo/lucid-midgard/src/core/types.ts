@@ -181,6 +181,8 @@ export type SubmitTxResult = {
   readonly duplicate: boolean;
 };
 
+export type MidgardHeadLevel = "soft" | "landed" | "safe" | "merged" | "final";
+
 export type TxStatus =
   | {
       readonly kind:
@@ -191,6 +193,9 @@ export type TxStatus =
         | "pending_commit"
         | "not_found";
       readonly txId: string;
+      readonly headLevel?: MidgardHeadLevel;
+      readonly headerHash?: string;
+      readonly confirmedLedgerFinalized?: boolean;
     }
   | {
       readonly kind: "rejected";

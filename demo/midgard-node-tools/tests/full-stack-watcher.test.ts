@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { parseWatcherProcessConfig } from "midgard-watcher";
+import { parseWatcherProcessConfig } from "mg-challenger";
 import { afterEach, expect, it } from "vitest";
 
 import {
@@ -28,7 +28,7 @@ const mount = (source: string, target: string) => ({
   source,
   target,
 });
-/** `docker compose config --format json` for demo/midgard-watcher/compose.yaml. */
+/** `docker compose config --format json` for demo/mg-challenger/compose.yaml. */
 const rendered = (files: Record<string, string>) => ({
   services: {
     watcher: {
@@ -128,7 +128,7 @@ const exampleTemplate = () => {
   const template = JSON.parse(
     readFileSync(
       new URL(
-        "../../midgard-watcher/watcher-process.example.json",
+        "../../mg-challenger/watcher-process.example.json",
         import.meta.url,
       ),
       "utf8",

@@ -10,13 +10,13 @@ import {
   ToolLucidLive,
   ToolMidgardContractServices,
   writeJson,
-} from "midgard-node/commands/cli-runtime";
+} from "mg-sequencer/commands/cli-runtime";
 import {
   DEFAULT_WALLET_SEED_ENV,
   defaultMidgardNodeEndpoint,
-} from "midgard-node/commands/command-utils";
-import * as SubmitL2Transfer from "midgard-node/commands/submit-l2-transfer";
-import * as Services from "midgard-node/services/index";
+} from "mg-sequencer/commands/command-utils";
+import * as SubmitL2Transfer from "mg-sequencer/commands/submit-l2-transfer";
+import * as Services from "mg-sequencer/services/index";
 
 import * as E2EStressL2ThroughputCommand from "./commands/e2e-stress-l2-throughput/index.js";
 import { collectGroundTruthMetricsFromSql } from "./commands/stress-db-metrics.js";

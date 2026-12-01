@@ -92,7 +92,13 @@ export const runForcedOrder = async (
     loadTxOrderDeployment,
   );
   const access = resolveL1Access(options, deps.env, deployment.network);
-  const l2 = await openL2Wallet(deps, options.nodeEndpoint, deployment, wallet);
+  const l2 = await openL2Wallet(
+    deps,
+    options.nodeEndpoint,
+    deployment,
+    wallet,
+    options.submitEndpoint,
+  );
   const available = l2.shapeWallet.utxos.length;
   if (available < spec.inputs)
     refuse(

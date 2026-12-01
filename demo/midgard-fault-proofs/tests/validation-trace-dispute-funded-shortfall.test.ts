@@ -25,7 +25,7 @@ import {
 import {
   holdWatcherFaultProofOnFunding,
   WATCHER_PROVER_FUNDING_UNAVAILABLE,
-} from "midgard-watcher/tests/support/prover-funding-hold";
+} from "mg-challenger/tests/support/prover-funding-hold";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VALIDATION_TRACE_CASE_OPEN } from "../src/validation-trace-dispute/adapter.js";

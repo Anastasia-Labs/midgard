@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { createTrackedTempDirFactory } from "@al-ft/midgard-test-support/temp-files";
 import { assetsToValue, CML, walletFromSeed } from "@lucid-evolution/lucid";
 import { entropyToMnemonic } from "bip39";
-import { buildTransferTxWithMinFee } from "midgard-node/commands/submit-l2-transfer";
+import { buildTransferTxWithMinFee } from "mg-sequencer/commands/submit-l2-transfer";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
+} from "mg-sequencer/tests/midgard-output-helpers";
 
 import type { StackRunExpectation } from "../src/commands/e2e-finalize-summary.js";
 import { writeDurableJson } from "../src/full-stack/journal.js";

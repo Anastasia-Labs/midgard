@@ -2,7 +2,7 @@ import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
 import {
   awaitOperatorShift,
   type OperatorShiftAppointment,
-} from "midgard-watcher/tests/support/published-block-actor.operator-shift";
+} from "mg-challenger/tests/support/published-block-actor.operator-shift";
 import { describe, expect, it } from "vitest";
 
 import { JOURNEY_FIXTURE_CANDIDATES } from "./catalogue.js";

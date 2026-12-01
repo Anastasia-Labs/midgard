@@ -1,4 +1,4 @@
-import { publicReadinessPresentation } from "midgard-node/commands/listen-readiness-public-presentation";
+import { publicReadinessPresentation } from "mg-sequencer/commands/listen-readiness-public-presentation";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { JOURNEY_HEADER_END_AHEAD_MS } from "./fixture.js";

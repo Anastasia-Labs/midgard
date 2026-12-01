@@ -9,7 +9,7 @@ whether a change needs a relaunch or a redeploy.
 ## Where the node gets its contracts
 
 `makeMidgardContractRuntime` in
-`demo/midgard-node/src/services/midgard-contracts.ts` picks one source:
+`demo/mg-sequencer/src/services/midgard-contracts.ts` picks one source:
 
 - **Manifest**: when `MIDGARD_CONTRACT_DEPLOYMENT_INFO_PATH` is set, every
   script comes from the manifest's recorded CBOR. The log says
@@ -73,12 +73,12 @@ rebuild of the TypeScript workspace (deployments README).
 - The node refuses to load a `plutus.json` whose SHA-256 differs from the
   `blueprintHash` in its adjacent build record: "Blueprint does not match its
   deployment profile build record" [runtime: `verifyBlueprintDeploymentProfile`
-  in `demo/midgard-node/src/services/midgard-contracts.ts`]. A raw
+  in `demo/mg-sequencer/src/services/midgard-contracts.ts`]. A raw
   `aiken build` therefore makes the node refuse to start until
   `deployment:build` is rerun.
 - **Blind spot.** The startup manifest check
   (`verifyDeploymentManifestAgainstConfig` in
-  `demo/midgard-node/src/commands/contract-deployment-info.ts`) compares only
+  `demo/mg-sequencer/src/commands/contract-deployment-info.ts`) compares only
   network, reference-script address, hub-oracle one-shot and economics
   profile. Nothing at `listen` compares the manifest's `artifacts.blueprintHash`
   with the blueprint on disk. With a manifest as the contract source, the node
@@ -94,7 +94,7 @@ rebuild of the TypeScript workspace (deployments README).
 `listen` creates the schema on an empty database before anything else, and
 refuses a database created by a different schema: "This database was created
 by a different node schema; …" [runtime: `NodeSchema.ensure` via
-`demo/midgard-node/src/database/init.ts`]. After a schema change, recreate the
+`demo/mg-sequencer/src/database/init.ts`]. After a schema change, recreate the
 database (drop it and create it empty) and relaunch.
 
 ## Isolated-chain runs
@@ -113,7 +113,7 @@ Ask, in order:
 4. Otherwise relaunch. For an isolated-chain run, any code change still means a new run.
 
 When unsure whether a running deployment still matches, run
-`node dist/index.js deployment-status` from `demo/midgard-node`: it prints the
+`node dist/index.js deployment-status` from `demo/mg-sequencer`: it prints the
 manifest check with a `recommendation` (`attach`, `correct_attach_config` or
 `fresh_redeploy_required`) and the live protocol status. It reads the chain
 through the configured provider, so run it only against a deployment that is

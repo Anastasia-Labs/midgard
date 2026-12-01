@@ -87,7 +87,7 @@ header carries L2 material. The correction lock must be Idle.
 Enforced: the merge arm of `validators/state-queue.ak` (unproven and matured,
 DA status, roots, settlement with `header_carries_l2_material`, Idle lock)
 `[aiken-test: state-queue-merge.test/]`. Off-chain readiness refusals:
-`demo/midgard-node/tests/merge-readiness.test.ts`.
+`demo/mg-sequencer/tests/merge-readiness.test.ts`.
 
 Easy to miss: a merge that reads roots from its redeemer without equating
 them to the header, and a merge that races a terminal fraud proof (the

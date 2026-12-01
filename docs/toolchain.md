@@ -21,11 +21,11 @@ the manifest and each pin the check names.
 
 ## Docker
 
-The Dockerfiles in `demo/midgard-node`, `demo/midgard-watcher` and
+The Dockerfiles in `demo/mg-sequencer`, `demo/mg-challenger` and
 `demo/da-committee-node` build the Go transport, the Rust MPF owner and the
 pnpm workspace in their own stages. The compose files run PostgreSQL and the
 Cardano services from upstream images. See
-`demo/midgard-node/README.md` for the compose stacks and
+`demo/mg-sequencer/README.md` for the compose stacks and
 `demo/midgard-node-tools/devnet` for the local devnet; the devnet and the
 observability stack run only under Docker.
 

@@ -46,7 +46,7 @@ const scenarios = {
   "push to the working branch": {
     event: "push",
     branch: workingBranch,
-    files: ["demo/midgard-node/src/index.ts", "onchain/aiken/lib/x.ak"],
+    files: ["demo/mg-sequencer/src/index.ts", "onchain/aiken/lib/x.ak"],
     runs: [],
   },
   "docs-only pull request": {
@@ -90,6 +90,7 @@ const scenarios = {
         "midgard-watcher",
         "test-durations",
         "native-mpf",
+        "mg-node-and-replica",
         "lint",
         "installed-boundaries",
         "da-committee-node",
@@ -110,7 +111,7 @@ const scenarios = {
   "demo/** pull request": {
     event: "pull_request",
     branch: "main",
-    files: ["demo/midgard-node/src/index.ts"],
+    files: ["demo/mg-sequencer/src/index.ts"],
     runs: [
       "midgard-node-ci:*",
       "repo-tools-ci:repo-tools",
@@ -255,7 +256,7 @@ const scenarios = {
   "watcher pull request": {
     event: "pull_request",
     branch: "main",
-    files: ["demo/midgard-watcher/src/index.ts"],
+    files: ["demo/mg-challenger/src/index.ts"],
     runs: [
       "midgard-node-ci:*",
       "midgard-watcher-ci:watcher",

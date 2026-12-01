@@ -5,7 +5,7 @@ import "@al-ft/midgard-sdk/da";
 import "@al-ft/midgard-sdk/users";
 import "@al-ft/midgard-sdk/fraud-proof";
 import "@lucid-evolution/lucid";
-import "midgard-watcher";
+import "mg-challenger";
 import "vitest";
 import "./artifacts.js";
 import "./correction.js";

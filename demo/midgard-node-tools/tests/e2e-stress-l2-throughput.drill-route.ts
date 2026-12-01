@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { CLIENT_ACTIVE_MAX } from "midgard-node/commands/listen-http-rate-limit";
+import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
 import { describe, expect, it } from "vitest";
 
 import {

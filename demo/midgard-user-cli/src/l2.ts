@@ -20,6 +20,7 @@ import { manifestPathOf } from "./submission.js";
 /** Options every L2 command takes. */
 export type L2CommandOptions = SeedCliOptions & {
   readonly nodeEndpoint: string;
+  readonly submitEndpoint?: string;
   readonly manifest?: string;
   readonly json?: boolean;
 };
@@ -51,8 +52,11 @@ export const openL2Wallet = async (
   endpoint: string,
   deployment: L2Deployment,
   wallet: UserWallet,
+  submitEndpoint?: string,
 ): Promise<L2Wallet> => {
-  const provider = await deps.connectL2(endpoint);
+  const effectiveSubmitEndpoint =
+    submitEndpoint ?? deps.env.MIDGARD_SEQUENCER_URL;
+  const provider = await deps.connectL2(endpoint, effectiveSubmitEndpoint);
   const served = (await provider.getProtocolInfo()).hubOraclePolicyId;
   if (served !== deployment.hubOraclePolicyId)
     refuse(

@@ -38,8 +38,8 @@ export const ensureArtifacts = (layout: Layout): Artifacts => {
   const nativeOwnerBinary = join(layout.bin, "architecture-g-owner");
   copyOnce(
     join(
-      layout.nodeRoot,
-      "native/mpf-event-flat-wasm/target/release/architecture-g-owner",
+      layout.repoRoot,
+      "demo/midgard-mpf-native/native/target/release/architecture-g-owner",
     ),
     nativeOwnerBinary,
     0o755,

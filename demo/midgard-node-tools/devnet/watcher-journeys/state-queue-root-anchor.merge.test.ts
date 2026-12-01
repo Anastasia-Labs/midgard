@@ -2,7 +2,7 @@ import type { UTxO } from "@lucid-evolution/lucid";
 import {
   fraudProofAddress,
   header,
-} from "midgard-watcher/tests/published-da-target-consumption.scenario";
+} from "mg-challenger/tests/published-da-target-consumption.scenario";
 import { describe, expect, it } from "vitest";
 
 import {

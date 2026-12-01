@@ -3,7 +3,7 @@ import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { CML, Data, datumToHash } from "@lucid-evolution/lucid";
-import { addressDataToBech32 } from "midgard-node/commands/withdrawal-utils";
+import { addressDataToBech32 } from "mg-sequencer/commands/withdrawal-utils";
 
 import { traceAcceptanceOrderSuccessors } from "./acceptance-payout-order.js";
 import {
