@@ -66,29 +66,19 @@ const PEER_RETRYABLE_CODES: ReadonlySet<string> = new Set([
 const readPendingWithdrawalOutRefHexes = (globals: Globals) =>
   Effect.gen(function* () {
     const withdrawalsVersion = WithdrawalsDB.getPendingWithdrawalsVersion();
-    const l1HeadSequence = yield* SubscriptionRef.get(globals.L1_HEAD_SEQUENCE);
-    const gateLocal = yield* Ref.get(globals.FOLLOWER_WRITE_GATE);
-    const gateEpoch = gateLocal.epoch;
-    const gateAppliedSlot = gateLocal.applied?.slot;
-    const gateAppliedHash = gateLocal.applied?.hash;
+    const gateEpoch = (yield* Ref.get(globals.FOLLOWER_WRITE_GATE)).epoch;
     const cached = MutableRef.get(globals.PENDING_WITHDRAWAL_OUTREFS);
     if (
       cached !== undefined &&
       cached.withdrawalsVersion === withdrawalsVersion &&
-      cached.l1HeadSequence === l1HeadSequence &&
-      cached.gateEpoch === gateEpoch &&
-      cached.gateAppliedSlot === gateAppliedSlot &&
-      cached.gateAppliedHash === gateAppliedHash
+      cached.gateEpoch === gateEpoch
     ) {
       return cached.outRefs;
     }
     const outRefs = yield* WithdrawalsDB.retrievePendingLedgerOutRefHexes;
     MutableRef.set(globals.PENDING_WITHDRAWAL_OUTREFS, {
       withdrawalsVersion,
-      l1HeadSequence,
       gateEpoch,
-      gateAppliedSlot,
-      gateAppliedHash,
       outRefs,
     });
     return outRefs;

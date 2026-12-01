@@ -224,7 +224,7 @@ export const detectInputSetUniqueness = async (
 };
 
 /** Indexes valid withdrawal leaves by their `l2_outref` (`txId#outputIndex`). */
-export const indexValidWithdrawalsByOutRef = (
+const indexValidWithdrawalsByOutRef = (
   withdrawals: CanonicalBlockEvidence["reconstruction"]["withdrawals"],
 ): ReadonlyMap<
   string,
@@ -259,13 +259,14 @@ export const indexValidWithdrawalsByOutRef = (
   return byOutRef;
 };
 
-/**
- * Complete same-block scan of every accepted spend input against every
- * authenticated withdrawal leaf. Both roots are reconstructed from the one
- * retained-DA payload before this detector runs.
- */
-export const detectWithdrawnInputs = async (
+export const detectWithdrawnTxInputs = async (
   evidence: CanonicalBlockEvidence,
+  spec: {
+    readonly field: "inputs" | "referenceInputs";
+    readonly violationId: string;
+    readonly inputLabel: string;
+    readonly verb: string;
+  },
 ): Promise<readonly CanonicalViolationDetection[]> => {
   const validWithdrawalsByOutRef = indexValidWithdrawalsByOutRef(
     evidence.reconstruction.withdrawals,
@@ -282,12 +283,9 @@ export const detectWithdrawnInputs = async (
   ) {
     const transaction = transactions[transactionIndex]!;
     if (transaction.nativeTxCompact.validity_code !== 0n) continue;
-    for (
-      let inputIndex = 0;
-      inputIndex < transaction.inputs.length;
-      inputIndex += 1
-    ) {
-      const input = transaction.inputs[inputIndex]!;
+    const inputs = transaction[spec.field];
+    for (let inputIndex = 0; inputIndex < inputs.length; inputIndex += 1) {
+      const input = inputs[inputIndex]!;
       const matches = validWithdrawalsByOutRef.get(
         `${input.transactionId}#${input.outputIndex.toString()}`,
       );
@@ -295,14 +293,29 @@ export const detectWithdrawnInputs = async (
       for (const { withdrawal, withdrawalIndex } of matches) {
         detections.push({
           ...acceptedTransactionSubject(transaction.nodeTxId),
-          detectionId: `${WITHDRAWN_INPUT_VIOLATION_ID}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
+          detectionId: `${spec.violationId}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
           headerHash: evidence.headerHash,
-          violationId: WITHDRAWN_INPUT_VIOLATION_ID,
+          violationId: spec.violationId,
           position: BigInt(transactionIndex),
-          diagnostic: `accepted transaction ${transaction.nodeTxId} spend input ${inputIndex.toString()} consumes the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
+          diagnostic: `accepted transaction ${transaction.nodeTxId} ${spec.inputLabel} ${inputIndex.toString()} ${spec.verb} the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
         });
       }
     }
   }
   return detections;
 };
+
+/**
+ * Complete same-block scan of every accepted spend input against every
+ * authenticated withdrawal leaf. Both roots are reconstructed from the one
+ * retained-DA payload before this detector runs.
+ */
+export const detectWithdrawnInputs = (
+  evidence: CanonicalBlockEvidence,
+): Promise<readonly CanonicalViolationDetection[]> =>
+  detectWithdrawnTxInputs(evidence, {
+    field: "inputs",
+    violationId: WITHDRAWN_INPUT_VIOLATION_ID,
+    inputLabel: "spend input",
+    verb: "consumes",
+  });

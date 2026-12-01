@@ -14,11 +14,17 @@ import { MidgardUplcCapabilityError } from "../plutus-script-evaluator.capabilit
 import {
   evaluateStoredMidgardPlutusScript,
   evaluateStoredMidgardPlutusScriptAsync,
+  evaluateStoredMidgardPlutusTxBatchAsync,
+  hasNativeUplcTxBatchEvaluator,
   storedMidgardPlutusScriptPhase2Class,
 } from "../plutus-script-evaluator.js";
 import {
   encodeMidgardScriptContextCbor,
+  encodeMidgardScriptInfoCbor,
+  encodeMidgardTxInfoCbor,
   encodePlutusV3ScriptContextCbor,
+  encodePlutusV3ScriptInfoCbor,
+  encodePlutusV3TxInfoCbor,
   type ScriptContextView,
 } from "../script-context.js";
 import { type ScriptDecodePhase2Class } from "../script-decode.step-types.js";
@@ -244,6 +250,87 @@ export const scriptExecutionContextCbor = (
   execution.resolved.version === "MidgardV1"
     ? encodeMidgardScriptContextCbor(view, execution.purpose, redeemer)
     : encodePlutusV3ScriptContextCbor(view, execution.purpose, redeemer);
+
+/**
+ * Evaluates a transaction's non-native scripts in one native Rust N-API call
+ * per script language (almost always 1 call total), sharing `txInfoCbor` and
+ * unique script buffers without concatenating per-redeemer context CBORs.
+ * Returns `undefined` when the native tx-batch entrypoint is unavailable.
+ */
+export const evaluateTxScriptsNativeBatch = (
+  view: ScriptContextView,
+  tasks: readonly {
+    readonly execution: RequiredScriptExecution;
+    readonly redeemer: Parameters<typeof encodeMidgardScriptContextCbor>[2];
+    readonly executionBudget?: {
+      readonly cpu: bigint;
+      readonly memory: bigint;
+    };
+  }[],
+): Effect.Effect<readonly LocalScriptEvalResult[] | undefined> => {
+  if (tasks.length === 0) return Effect.succeed([]);
+  if (!hasNativeUplcTxBatchEvaluator()) return Effect.succeed(undefined);
+  return Effect.promise(
+    async (): Promise<readonly LocalScriptEvalResult[] | undefined> => {
+      const plutusIndices: number[] = [];
+      const midgardIndices: number[] = [];
+      for (let i = 0; i < tasks.length; i += 1) {
+        if (tasks[i]!.execution.resolved.version === "MidgardV1") {
+          midgardIndices.push(i);
+        } else {
+          plutusIndices.push(i);
+        }
+      }
+      const results = new Array<LocalScriptEvalResult>(tasks.length);
+      const runGroup = async (
+        language: "PlutusV3" | "MidgardV1",
+        indices: readonly number[],
+      ): Promise<boolean> => {
+        if (indices.length === 0) return true;
+        const txInfoCbor =
+          language === "MidgardV1"
+            ? encodeMidgardTxInfoCbor(view)
+            : encodePlutusV3TxInfoCbor(view);
+        const batchResults = await evaluateStoredMidgardPlutusTxBatchAsync({
+          txInfoCbor,
+          tasks: indices.map((index) => {
+            const task = tasks[index]!;
+            return {
+              scriptLanguage: language,
+              scriptBytes: task.execution.resolved.source.scriptBytes,
+              redeemerCbor: task.redeemer.dataCbor,
+              scriptInfoCbor:
+                language === "MidgardV1"
+                  ? encodeMidgardScriptInfoCbor(task.execution.purpose)
+                  : encodePlutusV3ScriptInfoCbor(view, task.execution.purpose),
+              executionBudget: task.executionBudget,
+            };
+          }),
+        }).catch((cause) => indices.map(() => indeterminate(cause)));
+        if (batchResults === undefined) return false;
+        for (let i = 0; i < indices.length; i += 1) {
+          results[indices[i]!] = batchResults[i]!;
+        }
+        return true;
+      };
+      if (midgardIndices.length === 0) {
+        return (await runGroup("PlutusV3", plutusIndices))
+          ? results
+          : undefined;
+      }
+      if (plutusIndices.length === 0) {
+        return (await runGroup("MidgardV1", midgardIndices))
+          ? results
+          : undefined;
+      }
+      const [plutusOk, midgardOk] = await Promise.all([
+        runGroup("PlutusV3", plutusIndices),
+        runGroup("MidgardV1", midgardIndices),
+      ]);
+      return plutusOk && midgardOk ? results : undefined;
+    },
+  );
+};
 
 /**
  * Runs one script the way Phase B does: through the proof hook when one is

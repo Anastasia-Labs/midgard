@@ -42,6 +42,7 @@ export const sortedEntries = (
 
 export const computeDaPayloadRoots = (
   payload: SDKDa.DaPayload,
+  options?: { readonly skipValidationTraces?: boolean },
 ): Effect.Effect<PayloadRootSet, DatabaseError | MpfError> =>
   Effect.gen(function* () {
     const body = payload.block_body;
@@ -76,10 +77,12 @@ export const computeDaPayloadRoots = (
           SDK.ROOT_DOMAINS.eventToStep,
           body.event_to_step,
         ),
-        authenticatedPayloadRoot(
-          SDK.ROOT_DOMAINS.validationTraces,
-          body.validation_traces,
-        ),
+        options?.skipValidationTraces
+          ? Effect.succeed(SDK.EMPTY_MERKLE_TREE_ROOT)
+          : authenticatedPayloadRoot(
+              SDK.ROOT_DOMAINS.validationTraces,
+              body.validation_traces,
+            ),
       ],
       { concurrency: "unbounded" },
     );

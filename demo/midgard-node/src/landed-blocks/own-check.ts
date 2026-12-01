@@ -89,9 +89,17 @@ export const ownBlock = <R>(
           `own block ${node.headerHash}'s journal does not describe the landed block (base ${journal.baseTailHeaderHash}/${journal.baseUtxosRoot}, expected ${journal.expectedUtxosRoot})`,
         ),
       );
-    const postState = yield* retained(ports, node.header.utxosRoot);
-    if (postState !== undefined)
-      return { kind: "after", after: postState } satisfies OwnBlock;
+    // A block that leaves its parent's root unchanged is adopted from the
+    // store only with an empty delta: the store holds that root for the
+    // parent, whatever the journal says.
+    if (
+      node.header.utxosRoot !== parent.utxosRoot ||
+      (journal.spent.length === 0 && journal.produced.length === 0)
+    ) {
+      const postState = yield* retained(ports, node.header.utxosRoot);
+      if (postState !== undefined)
+        return { kind: "after", after: postState } satisfies OwnBlock;
+    }
     const base = yield* parentLedger(ports, node, parent, lineage);
     if (base.kind === "held") return base;
     const applied = yield* journalAfter(base.ledger, journal);

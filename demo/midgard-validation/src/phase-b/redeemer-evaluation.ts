@@ -7,6 +7,8 @@ import { type PhaseBConfig } from "../types.js";
 import { buildPhaseAValidatedTx } from "../validation-candidate.js";
 import { buildNodes } from "./candidate-graph.js";
 import {
+  evaluateMidgardCekVerdictAsync,
+  evaluateTxScriptsNativeBatch,
   resolveReplayConcurrency,
   runScriptExecution,
   scriptExecutionContextCbor,
@@ -141,32 +143,48 @@ export const evaluateMidgardTxRedeemers = (input: {
       const redeemer = findRedeemerByPointer(redeemersList, execution.pointer)!;
       tasks.push({ index, execution, redeemer });
     }
+    const useNativeBatch =
+      input.config.evaluateCekVerdict === evaluateMidgardCekVerdictAsync &&
+      tasks.length > 0;
+    const batchResults = useNativeBatch
+      ? yield* evaluateTxScriptsNativeBatch(
+          discovered.contextView,
+          tasks.map((task) => ({
+            execution: task.execution,
+            redeemer: task.redeemer,
+            executionBudget: cap,
+          })),
+        )
+      : undefined;
     const concurrency =
       input.config.evaluateCekVerdict !== undefined
         ? resolveReplayConcurrency()
         : 1;
-    const evaluated = yield* Effect.forEach(
-      tasks,
-      (task) =>
-        runScriptExecution(
-          {
-            scriptBytes: task.execution.resolved.source.scriptBytes,
-            scriptLanguage: task.execution.resolved.version as
-              | "PlutusV3"
-              | "MidgardV1",
-            contextCbor: scriptExecutionContextCbor(
-              discovered.contextView,
-              task.execution,
-              task.redeemer,
-            ),
-            executionBudget: cap,
-            executionIndex: BigInt(task.index),
-            maxSteps,
-          },
-          input.config,
-        ).pipe(Effect.map(({ result }) => ({ task, result }))),
-      { concurrency },
-    );
+    const evaluated =
+      batchResults !== undefined
+        ? tasks.map((task, index) => ({ task, result: batchResults[index]! }))
+        : yield* Effect.forEach(
+            tasks,
+            (task) =>
+              runScriptExecution(
+                {
+                  scriptBytes: task.execution.resolved.source.scriptBytes,
+                  scriptLanguage: task.execution.resolved.version as
+                    | "PlutusV3"
+                    | "MidgardV1",
+                  contextCbor: scriptExecutionContextCbor(
+                    discovered.contextView,
+                    task.execution,
+                    task.redeemer,
+                  ),
+                  executionBudget: cap,
+                  executionIndex: BigInt(task.index),
+                  maxSteps,
+                },
+                input.config,
+              ).pipe(Effect.map(({ result }) => ({ task, result }))),
+            { concurrency },
+          );
     const redeemers: MidgardRedeemerBudget[] = [];
     let totalMemory = 0n;
     let totalCpu = 0n;

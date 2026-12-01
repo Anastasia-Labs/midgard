@@ -135,8 +135,9 @@ export const getTxStatusesWithRecovery = async ({
   }
   if (resubmittedTxIds.size === 0) return statuses;
   const refreshed = await readTxStatusBatch(transport, [...resubmittedTxIds]);
-  const refreshedByTxId = new Map(
-    refreshed.map((status) => [status.txId, status] as const),
-  );
+  const refreshedByTxId = new Map<string, TxStatus>();
+  for (const status of refreshed) {
+    refreshedByTxId.set(status.txId, status);
+  }
   return statuses.map((status) => refreshedByTxId.get(status.txId) ?? status);
 };

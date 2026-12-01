@@ -15,7 +15,6 @@ import {
   midgardScriptPurposeData,
 } from "./midgard-redeemers.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
-import { encodeMidgardCekPlutusData } from "./plutus-data-iterative.encode.js";
 import {
   bytes,
   constr,
@@ -261,16 +260,7 @@ const baseTxInfoData = (
     none(),
   ]);
 
-// `ScriptContext` is `Constr 0 [txInfo, redeemer, scriptInfo]`. In canonical
-// CEK CBOR, Constr 0 is `0xd8 0x79 0x9f <f0> <f1> <f2> 0xff`. Memoizing the
-// encoded `txInfo` and decoded datums/redeemers per immutable view avoids
-// redundant work across multi-redeemer txs with identical CBOR output.
-const SCRIPT_CONTEXT_OPEN = Buffer.from([0xd8, 0x79, 0x9f]);
-const SCRIPT_CONTEXT_CLOSE = Buffer.from([0xff]);
-
 type CachedView = {
-  plutusV3TxInfoCbor?: Buffer;
-  midgardTxInfoCbor?: Buffer;
   inlineDatumByOutRef?: Map<string, Data>;
   redeemerDataByEntry?: Map<MidgardLedgerRedeemer, Data>;
 };
@@ -368,42 +358,11 @@ export const buildMidgardScriptContext = (
   ]);
 };
 
-const encodeScriptContextCbor = (
-  view: ScriptContextView,
-  encoding: ScriptContextAddressEncoding,
-  purpose: MidgardScriptPurpose,
-  redeemer: MidgardLedgerRedeemer,
-): Buffer => {
-  const cache = getViewCache(view);
-  const txInfoCbor =
-    encoding === "cardano"
-      ? (cache.plutusV3TxInfoCbor ??= encodeMidgardCekPlutusData(
-          baseTxInfoData(view, cardanoScriptPurposeDataOrUndefined, cache),
-        ))
-      : (cache.midgardTxInfoCbor ??= encodeMidgardCekPlutusData(
-          midgardTxInfoData(view, cache),
-        ));
-  const scriptInfo =
-    encoding === "cardano"
-      ? cardanoScriptInfoData(view, purpose)
-      : fixedShapeData(midgardScriptPurposeData(purpose));
-  return Buffer.concat([
-    SCRIPT_CONTEXT_OPEN,
-    txInfoCbor,
-    encodeMidgardCekPlutusData(redeemerData(redeemer, cache)),
-    encodeMidgardCekPlutusData(scriptInfo),
-    SCRIPT_CONTEXT_CLOSE,
-  ]);
-};
-
-export const encodePlutusV3ScriptContextCbor = (
-  view: ScriptContextView,
-  purpose: MidgardScriptPurpose,
-  redeemer: MidgardLedgerRedeemer,
-): Buffer => encodeScriptContextCbor(view, "cardano", purpose, redeemer);
-
-export const encodeMidgardScriptContextCbor = (
-  view: ScriptContextView,
-  purpose: MidgardScriptPurpose,
-  redeemer: MidgardLedgerRedeemer,
-): Buffer => encodeScriptContextCbor(view, "midgard", purpose, redeemer);
+export {
+  encodeMidgardScriptContextCbor,
+  encodeMidgardScriptInfoCbor,
+  encodeMidgardTxInfoCbor,
+  encodePlutusV3ScriptContextCbor,
+  encodePlutusV3ScriptInfoCbor,
+  encodePlutusV3TxInfoCbor,
+} from "./script-context.encode-cbor.js";

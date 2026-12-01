@@ -46,10 +46,7 @@ import type {
 
 export type PendingWithdrawalOutRefsCacheEntry = {
   readonly withdrawalsVersion: number;
-  readonly l1HeadSequence: number;
   readonly gateEpoch: string | undefined;
-  readonly gateAppliedSlot: number | undefined;
-  readonly gateAppliedHash: string | undefined;
   readonly outRefs: ReadonlySet<string>;
 };
 
