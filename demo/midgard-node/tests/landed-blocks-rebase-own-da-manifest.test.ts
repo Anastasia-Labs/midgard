@@ -153,10 +153,6 @@ const shownOwn = (globals: Globals) =>
         WHERE header_hash = ${header} ORDER BY peer_id`;
       return {
         status: yield* Journals.retrieveStatusByHeaderHash(header),
-        immutable: yield* count(sql<{ n: number }>`
-          SELECT COUNT(*)::int AS n FROM immutable WHERE tx_id = ${txId}`),
-        blocks: yield* count(sql<{ n: number }>`
-          SELECT COUNT(*)::int AS n FROM blocks WHERE header_hash = ${header}`),
         da: Option.isSome(yield* DaPayloadsDB.retrieveByHeaderHash(header)),
         peers: peers.map((row) => [row.peer_id, row.status]),
         announced: yield* count(sql<{ n: number }>`
@@ -185,8 +181,6 @@ const outboxRows = (globals: Globals) =>
 
 const applied = {
   status: Journals.OwnBlockStatus.Applied,
-  immutable: 1,
-  blocks: 1,
   da: true,
 };
 

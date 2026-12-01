@@ -10,9 +10,7 @@ import {
 } from "../../src/commands/reconcile.parse-reconciliation-result.js";
 import { reconcileTxCommittedProgram } from "../../src/commands/reconcile.reconcile-reference-scripts-complete-program.js";
 import {
-  BlocksDB,
   ConfirmedLedgerDB,
-  ImmutableDB,
   LedgerUtils,
   MempoolDB,
   MempoolLedgerDB,
@@ -33,15 +31,12 @@ import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
 import {
   address1,
-  blockHeader1,
-  blockHeader2,
   ledgerEntry1,
   ledgerEntry2,
   removeTimestampFromLedgerEntry,
   removeTimestampFromTxEntry,
   tx1,
   tx2,
-  tx3,
   txEntry1,
   txEntry2,
   txId1,
@@ -162,80 +157,6 @@ export const registerLedgerTests = () => {
             expect(rows[0]?.status).toBe(
               StateQueueMutationLeasesDB.Status.Released,
             );
-          }),
-        ),
-    );
-  });
-
-  describe("BlocksDB", () => {
-    it.effect(
-      "insert, retrieve all, retrieve by header, clear block, clear all",
-      (_) =>
-        isolatedDb(
-          Effect.gen(function* () {
-            // insert with some txs
-            yield* BlocksDB.insert(blockHeader1, [tx1, tx2]);
-            yield* BlocksDB.insert(blockHeader2, [tx3]);
-
-            // retrieve tx hashes by header
-            const txs =
-              yield* BlocksDB.retrieveTxHashesByHeaderHash(blockHeader1);
-            const txsHex = txs.map((row) => toHex(row));
-            expect(new Set(txsHex)).toStrictEqual(
-              new Set([toHex(tx1), toHex(tx2)]),
-            );
-
-            // retrieve all
-            const all = yield* BlocksDB.retrieve;
-            expect(
-              new Set(
-                all.map((a) => ({
-                  [BlocksDB.Columns.HEADER_HASH]:
-                    a[BlocksDB.Columns.HEADER_HASH],
-                  [BlocksDB.Columns.TX_ID]: a[BlocksDB.Columns.TX_ID],
-                })),
-              ),
-            ).toStrictEqual(
-              new Set([
-                {
-                  [BlocksDB.Columns.HEADER_HASH]: blockHeader1,
-                  [BlocksDB.Columns.TX_ID]: tx1,
-                },
-                {
-                  [BlocksDB.Columns.HEADER_HASH]: blockHeader1,
-                  [BlocksDB.Columns.TX_ID]: tx2,
-                },
-                {
-                  [BlocksDB.Columns.HEADER_HASH]: blockHeader2,
-                  [BlocksDB.Columns.TX_ID]: tx3,
-                },
-              ]),
-            );
-
-            //clear block
-            yield* BlocksDB.clearBlock(blockHeader1);
-            const afterClear = yield* BlocksDB.retrieve;
-            expect(
-              new Set(
-                afterClear.map((a) => ({
-                  [BlocksDB.Columns.HEADER_HASH]:
-                    a[BlocksDB.Columns.HEADER_HASH],
-                  [BlocksDB.Columns.TX_ID]: a[BlocksDB.Columns.TX_ID],
-                })),
-              ),
-            ).toStrictEqual(
-              new Set([
-                {
-                  [BlocksDB.Columns.HEADER_HASH]: blockHeader2,
-                  [BlocksDB.Columns.TX_ID]: tx3,
-                },
-              ]),
-            );
-
-            // clear all
-            yield* BlocksDB.clear;
-            const afterClearAll = yield* BlocksDB.retrieve;
-            expect(afterClearAll.length).toEqual(0);
           }),
         ),
     );
@@ -793,71 +714,6 @@ export const registerLedgerTests = () => {
             // insert single
             yield* ProcessedMempoolDB.insertTx(txEntry1);
             const afterInsertOne = yield* ProcessedMempoolDB.retrieve;
-            expect(
-              afterInsertOne.map((e) => removeTimestampFromTxEntry(e)),
-            ).toStrictEqual([
-              {
-                [TxUtils.Columns.TX_ID]: txId1,
-                [TxUtils.Columns.TX]: tx1,
-              },
-            ]);
-          }),
-        ),
-    );
-  });
-
-  describe("ImmutableDB", () => {
-    it.effect(
-      "insert tx, insert txs, retrieve all, retrieve cbor by hash, retrieve cbor by hashes, clear all",
-      (_) =>
-        isolatedDb(
-          Effect.gen(function* () {
-            // insert txs
-            yield* ImmutableDB.insertTxs([txEntry1, txEntry2]);
-
-            // retrieve tx cbor by hash
-            const gotOne = yield* ImmutableDB.retrieveTxCborByHash(txId1);
-            expect(toHex(gotOne)).toEqual(toHex(tx1));
-
-            // retrieve tx cbors by hashes
-            const gotMany = yield* ImmutableDB.retrieveTxCborsByHashes([
-              txId1,
-              txId2,
-            ]);
-            expect(new Set(gotMany.map((r) => toHex(r)))).toStrictEqual(
-              new Set([toHex(tx1), toHex(tx2)]),
-            );
-
-            // retrieve all
-            const gotAll: readonly TxUtils.EntryWithTimeStamp[] =
-              yield* ImmutableDB.retrieve;
-            expect(
-              new Set(
-                gotAll.map((e: TxUtils.EntryWithTimeStamp) =>
-                  removeTimestampFromTxEntry(e),
-                ),
-              ),
-            ).toStrictEqual(
-              new Set([
-                {
-                  [TxUtils.Columns.TX_ID]: txId1,
-                  [TxUtils.Columns.TX]: tx1,
-                },
-                {
-                  [TxUtils.Columns.TX_ID]: txId2,
-                  [TxUtils.Columns.TX]: tx2,
-                },
-              ]),
-            );
-
-            // clear all
-            yield* ImmutableDB.clear;
-            const afterClearAll = yield* ImmutableDB.retrieve;
-            expect(afterClearAll.length).toEqual(0);
-
-            // insert single
-            yield* ImmutableDB.insertTx(txEntry1);
-            const afterInsertOne = yield* ImmutableDB.retrieve;
             expect(
               afterInsertOne.map((e) => removeTimestampFromTxEntry(e)),
             ).toStrictEqual([

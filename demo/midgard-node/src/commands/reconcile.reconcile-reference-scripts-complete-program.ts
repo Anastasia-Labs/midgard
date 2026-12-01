@@ -1,17 +1,20 @@
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import type * as SDK from "@al-ft/midgard-sdk/core";
+import { SqlClient } from "@effect/sql";
 import { Effect, Option } from "effect";
 
 import {
   DepositsDB,
-  ImmutableDB,
   MempoolDB,
   PendingBlockFinalizationsDB,
   ProcessedMempoolDB,
   TxAdmissionsDB,
   TxRejectionsDB,
 } from "../database/index.js";
-import { DatabaseError } from "../database/utils/common.js";
+import {
+  DatabaseError,
+  sqlErrorToDatabaseError,
+} from "../database/utils/common.js";
 import { loadDeploymentRunState } from "../e2e/run-state.parse-deployment-run-state.js";
 import { Database } from "../services/database.js";
 import type { IntentJournal } from "../services/intent-journal.js";
@@ -263,9 +266,26 @@ export const reconcileTxCommittedProgram = ({
   readonly txHash: Buffer;
 }): Effect.Effect<ReconciliationResult, DatabaseError, Database> =>
   Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     const rejected = yield* TxRejectionsDB.retrieveByTxId(txHash);
     const admission = yield* TxAdmissionsDB.getByTxId(txHash);
-    const inImmutable = yield* ImmutableDB.retrieveTxCborsByHashes([txHash]);
+    const committedRows = yield* sql<{ readonly present: number }>`
+      SELECT 1 AS present
+      FROM pending_block_finalization_txs t
+      JOIN pending_block_finalizations f USING (header_hash)
+      WHERE t.member_id = ${txHash}
+        AND ${PendingBlockFinalizationsDB.appliedOrFolded(sql, "f")}
+      UNION ALL
+      SELECT 1 AS present
+      FROM node_foreign_tx_inclusions
+      WHERE tx_id = ${txHash}
+      LIMIT 1
+    `.pipe(
+      sqlErrorToDatabaseError(
+        PendingBlockFinalizationsDB.tableName,
+        "Failed to check committed transaction status",
+      ),
+    );
     const inMempool = yield* MempoolDB.retrieveTxCborsByHashes([txHash]);
     const inProcessedMempool =
       yield* ProcessedMempoolDB.retrieveTxCborsByHashes([txHash]);
@@ -281,7 +301,7 @@ export const reconcileTxCommittedProgram = ({
             }
           : null,
       admissionStatus: admission?.status ?? null,
-      inImmutable: inImmutable.length > 0,
+      inImmutable: committedRows.length > 0,
       inMempool: inMempool.length > 0,
       inProcessedMempool: inProcessedMempool.length > 0,
     });

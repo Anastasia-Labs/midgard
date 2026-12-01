@@ -177,10 +177,13 @@ export const collectStressStageMetricSourcesFromSql = (
               ON pending.header_hash = member.header_hash
             WHERE ${sql.in("member_id", txIds)}`,
         sql<SqlImmutableRow>`SELECT
-              encode(tx_id, 'hex') AS tx_hash,
-              time_stamp_tz AS observed_at
-            FROM immutable
-            WHERE ${sql.in("tx_id", txIds)}`,
+              encode(member.member_id, 'hex') AS tx_hash,
+              to_timestamp(pending.observed_confirmed_at_ms / 1000.0) AS observed_at
+            FROM pending_block_finalization_txs AS member
+            JOIN pending_block_finalizations AS pending
+              ON pending.header_hash = member.header_hash
+            WHERE pending.observed_confirmed_at_ms IS NOT NULL
+              AND ${sql.in("member.member_id", txIds)}`,
         sql<SqlResidueRow>`SELECT
               encode(tx_id, 'hex') AS tx_hash,
               'mempool' AS source,

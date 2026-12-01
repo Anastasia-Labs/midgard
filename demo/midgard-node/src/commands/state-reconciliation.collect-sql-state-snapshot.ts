@@ -237,12 +237,6 @@ export const collectSqlStateSnapshot = ({
               ),
             ),
         );
-        // An own block's rows stay until its fold is final
-        // (`releaseFinalFolds`): rows a retained fold holds are expected.
-        const blockRows = yield* sql<{ readonly header_hash: Buffer }>`
-          SELECT DISTINCT b.header_hash FROM blocks b
-          WHERE NOT EXISTS (SELECT 1 FROM node_confirmed_merges m
-            WHERE m.header_hash = b.header_hash)`;
         // A header whose newest terminal row is a removal: a landed tx
         // took it out of the queue, and no later tx put it back and took it
         // out again.
@@ -267,7 +261,6 @@ export const collectSqlStateSnapshot = ({
           withdrawals,
           mempoolLedger,
           pendingTxs,
-          blockHeaderHashes: blockRows.map((row) => toHex(row.header_hash)),
           queueRemovals: removalRows.flatMap((row) =>
             row.terminal_outcome === "removed"
               ? [

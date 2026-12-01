@@ -225,18 +225,20 @@ describe("HTTP rate-limit configuration", () => {
   it("reads per-class overrides and the testing switch", () => {
     const policy = load({
       HTTP_RATE_LIMIT_ENABLED: "false",
-      HTTP_RATE_LIMIT_EVALUATE: "1,0.1,4,0.5",
+      HTTP_RATE_LIMIT_READ: "1,0.1,4,0.5",
       HTTP_RATE_LIMIT_HEALTH: "50,25",
     }).HTTP_RATE_LIMITS;
     expect(policy.enabled).toBe(false);
-    expect(policy.classes.evaluate).toEqual({
+    expect(policy.classes.read).toEqual({
       peer: { burst: 1, perSecond: 0.1 },
       global: { burst: 4, perSecond: 0.5 },
     });
     expect(policy.classes.health).toEqual({
       peer: { burst: 50, perSecond: 25 },
     });
-    expect(policy.classes.read).toEqual(DEFAULT_HTTP_RATE_LIMITS.classes.read);
+    expect(policy.classes.admin).toEqual(
+      DEFAULT_HTTP_RATE_LIMITS.classes.admin,
+    );
   });
 
   it("reads a submission override as client and prefix rates", () => {
@@ -256,7 +258,7 @@ describe("HTTP rate-limit configuration", () => {
     ["HTTP_RATE_LIMIT_READ", "30,10"],
     ["HTTP_RATE_LIMIT_READ", "0,10,200,100"],
     ["HTTP_RATE_LIMIT_WRITE", "4,1,16,-4"],
-    ["HTTP_RATE_LIMIT_BATCH", "4,1,16,x"],
+    ["HTTP_RATE_LIMIT_READ", "4,1,16,x"],
     ["HTTP_RATE_LIMIT_ADMIN", "30,10,100,10"],
     ["HTTP_RATE_LIMIT_WRITE", "4,0,16,4"],
     ["HTTP_RATE_LIMIT_WRITE", "4,1,16,0"],

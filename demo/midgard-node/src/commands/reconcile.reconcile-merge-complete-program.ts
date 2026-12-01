@@ -1,7 +1,7 @@
 import { Effect, Option } from "effect";
 
 import {
-  BlocksDB,
+  DaPayloadsDB,
   PendingBlockFinalizationsDB,
   StateQueueMutationLeasesDB,
 } from "../database/index.js";
@@ -61,11 +61,13 @@ export type MergeCompletionObservation = {
 export const observeMergeCompletion = (headerHash: Buffer) =>
   Effect.gen(function* () {
     const canonicalHeaders = yield* fetchCanonicalStateQueueHeaderHashes;
-    const txHashes = yield* BlocksDB.retrieveTxHashesByHeaderHash(headerHash);
+    const daPayload = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
     return {
       canonicalHeaders,
       canonical: canonicalHeaders.includes(headerHash.toString("hex")),
-      txCount: txHashes.length,
+      txCount: Option.isSome(daPayload)
+        ? Number(daPayload.value.l2_transaction_count)
+        : 0,
       status:
         yield* PendingBlockFinalizationsDB.retrieveStatusByHeaderHash(
           headerHash,

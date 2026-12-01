@@ -30,7 +30,6 @@ export const HTTP_ROUTE_ACTIONS = [
   ["POST", "/init", "admin"],
   ["POST", "/commit", "admin"],
   ["GET", "/stateQueue", "admin"],
-  ["POST", "/logBlocksDB", "admin"],
   ["POST", "/logGlobals", "admin"],
   ["GET", "/operator/status", "admin"],
   ["GET", "/admin/session", "admin"],

@@ -30,23 +30,6 @@ BEGIN
 END;
 $$;
 
-CREATE TABLE public.blocks (
-    height integer NOT NULL,
-    header_hash bytea NOT NULL,
-    tx_id bytea NOT NULL,
-    time_stamp_tz timestamp with time zone DEFAULT now() NOT NULL
-);
-
-CREATE SEQUENCE public.blocks_height_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-ALTER SEQUENCE public.blocks_height_seq OWNED BY public.blocks.height;
-
 CREATE TABLE public.commit_build_calibration (
     id smallint NOT NULL,
     ms_per_tx_ewma double precision NOT NULL,
@@ -215,12 +198,6 @@ CREATE TABLE public.forced_transaction_utxos (
     CONSTRAINT forced_transaction_utxos_tx_order_l1_tx_hash_check CHECK ((octet_length(tx_order_l1_tx_hash) = 32))
 );
 
-CREATE TABLE public.immutable (
-    tx_id bytea NOT NULL,
-    tx bytea NOT NULL,
-    time_stamp_tz timestamp with time zone DEFAULT now() NOT NULL
-);
-
 -- class: B; retention: one row per family while its refusal stands; deleted on that family's next successful journal record, or once a landed valid tx other than the refused one spends one of the refused tx's inputs (never on a timer)
 -- An intent-journal refusal held as a named /readyz reason. Rows are
 -- written by whichever process refused the record (the main process, the
@@ -376,13 +353,12 @@ CREATE TABLE public.node_follower_write_gate (
     CONSTRAINT node_follower_write_gate_singleton_check CHECK (singleton)
 );
 
--- class: D; retention: as `immutable` keeps this node's own committed txs: no age or retention prune; a row is written once the including block's fold is final, which no rollback reaches, so nothing deletes it
+-- class: D; retention: no age or retention prune; a row is written once the including foreign block's fold is final, which no rollback reaches, so nothing deletes it
 -- A transaction this node accepted that another operator's block included.
 -- Its pending row stays, marked by that block (`included_by`), until the
 -- block's fold into `confirmed_ledger` is final; the release that deletes the
--- row then (`releaseFinalFolds`) records the inclusion here, so `/tx-status`
--- and the committed-tx count keep answering for it, as `immutable` does for a
--- tx of this node's own blocks.
+-- row then (`releaseFinalFolds`) records the inclusion here, so dead-journal
+-- disposal and committed-tx counts keep accounting for it after finality pruning.
 CREATE TABLE public.node_foreign_tx_inclusions (
     tx_id bytea NOT NULL,
     header_hash bytea NOT NULL,
@@ -870,15 +846,7 @@ CREATE TABLE public.withdrawal_utxos (
     CONSTRAINT withdrawal_utxos_withdrawal_l1_tx_hash_check CHECK ((octet_length(withdrawal_l1_tx_hash) = 32))
 );
 
-ALTER TABLE ONLY public.blocks ALTER COLUMN height SET DEFAULT nextval('public.blocks_height_seq'::regclass);
-
 ALTER TABLE ONLY public.tx_admissions ALTER COLUMN arrival_seq SET DEFAULT nextval('public.tx_admissions_arrival_seq_seq'::regclass);
-
-ALTER TABLE ONLY public.blocks
-    ADD CONSTRAINT blocks_pkey PRIMARY KEY (height);
-
-ALTER TABLE ONLY public.blocks
-    ADD CONSTRAINT blocks_tx_id_key UNIQUE (tx_id);
 
 ALTER TABLE ONLY public.commit_build_calibration
     ADD CONSTRAINT commit_build_calibration_pkey PRIMARY KEY (id);
@@ -906,9 +874,6 @@ ALTER TABLE ONLY public.forced_transaction_utxos
 
 ALTER TABLE ONLY public.forced_transaction_utxos
     ADD CONSTRAINT forced_transaction_utxos_tx_order_l1_tx_hash_tx_order_l1_ou_key UNIQUE (tx_order_l1_tx_hash, tx_order_l1_output_index);
-
-ALTER TABLE ONLY public.immutable
-    ADD CONSTRAINT immutable_pkey PRIMARY KEY (tx_id);
 
 ALTER TABLE ONLY public.intent_refusal_holds
     ADD CONSTRAINT intent_refusal_holds_pkey PRIMARY KEY (family);
@@ -1042,8 +1007,6 @@ ALTER TABLE ONLY public.withdrawal_utxos
 ALTER TABLE ONLY public.withdrawal_utxos
     ADD CONSTRAINT withdrawal_utxos_withdrawal_l1_tx_hash_withdrawal_l1_output_key UNIQUE (withdrawal_l1_tx_hash, withdrawal_l1_output_index);
 
-CREATE INDEX idx_blocks_header_hash_tx_id ON public.blocks USING btree (header_hash, tx_id);
-
 CREATE INDEX idx_confirmed_ledger_address ON public.confirmed_ledger USING btree (address);
 
 CREATE INDEX idx_da_payload_announcements_retry ON public.da_payload_announcements USING btree (next_retry_at, lease_expires_at, header_hash) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text]));
@@ -1065,8 +1028,6 @@ CREATE INDEX idx_forced_transaction_utxos_projected_header_hash ON public.forced
 CREATE INDEX idx_forced_transaction_utxos_status_inclusion_time_tx_order_id ON public.forced_transaction_utxos USING btree (status, inclusion_time, tx_order_id);
 
 CREATE INDEX idx_forced_transaction_utxos_tx_id ON public.forced_transaction_utxos USING btree (tx_id);
-
-CREATE INDEX idx_immutable_time_stamp_tz ON public.immutable USING btree (time_stamp_tz);
 
 CREATE INDEX idx_mempool_included_by ON public.mempool USING btree (included_by) WHERE (included_by IS NOT NULL);
 

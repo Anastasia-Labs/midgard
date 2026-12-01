@@ -34,7 +34,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CommitAnchor } from "../src/database/commit-anchor.js";
 import {
-  BlocksDB,
+  MempoolInclusionsDB,
   PendingBlockFinalizationsDB,
 } from "../src/database/index.js";
 import * as Leases from "../src/database/stateQueueMutationLeases.columns.js";
@@ -303,14 +303,19 @@ describe("own block journals under whichever-lands-wins", () => {
         yield* writeBlock(anchor);
         yield* journal(OLD, G, 0, anchor);
         const txId = simDigest(`own-journals:tx:${OLD}`);
+        const sql = yield* SqlClient.SqlClient;
         yield* land(ownLandedRow(OLD, G, { applied: true }));
-        yield* withFollowerWrite(BlocksDB.insert(bytes(OLD), [txId]));
+        yield* withFollowerWrite(
+          Effect.gen(function* () {
+            yield* sql`INSERT INTO mempool (tx_id, tx) VALUES (${txId}, ${Buffer.from([0x84])})`;
+            yield* MempoolInclusionsDB.markIncluded(bytes(OLD), [txId]);
+          }),
+        );
         expect(yield* statusOf(OLD)).toBe(S.Applied);
         const row = yield* journalRowOf(bytes(OLD));
 
         // The rollback removes the landing and reaches below the anchor.
         yield* setState([OLD], "removed");
-        const sql = yield* SqlClient.SqlClient;
         yield* sql`DELETE FROM l1_blocks WHERE hash = ${anchor.hash}`;
         expect(yield* statusOf(OLD)).toBe(S.Unlanded);
         expect(yield* disposeDead).toEqual({
@@ -320,9 +325,7 @@ describe("own block journals under whichever-lands-wins", () => {
           dead: [OLD],
           deadCommits: [commitOf(OLD)],
         });
-        expect(
-          yield* BlocksDB.retrieveTxHashesByHeaderHash(bytes(OLD)),
-        ).toEqual([]);
+        expect(yield* MempoolInclusionsDB.markingHeaders).toEqual([]);
         expect((yield* disposeDead).dispose).toEqual([]);
         expect(yield* journalRowOf(bytes(OLD))).toEqual(row);
 

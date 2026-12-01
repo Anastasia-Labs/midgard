@@ -140,20 +140,6 @@ export const checkStateQueueJournal = (
     }
   }
 
-  for (const hash of ctx.sql.blockHeaderHashes) {
-    if (ctx.onChainUnmerged.has(hash) || ctx.activeHeaders.has(hash)) continue;
-    const journal = ctx.journals.get(hash);
-    if (merged.headers.has(hash) && ctx.sqlMergeLag) {
-      acc.inFlight.push(
-        `blocks table still references merged header ${hash}; SQL has not applied the latest L1 merge`,
-      );
-      continue;
-    }
-    acc.failures.push(
-      `blocks table still references header ${hash}, which is neither on the L1 queue nor the active journal (journal status ${journal?.status ?? "<none>"}${merged.headers.has(hash) ? ", merged" : ""})`,
-    );
-  }
-
   return finishCheck(
     "state-queue-journal",
     acc,

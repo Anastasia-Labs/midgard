@@ -146,32 +146,6 @@ describe("HTTP admission quotas and admin replay", () => {
       inFlightBytes: 0,
     });
   });
-  it("reserves a full protocol body for submission even while advisory bytes are full", () => {
-    const ingress = createHttpIngress({ now: () => 0 });
-    const advisory = ingress.reserve(
-      "192.0.2.1",
-      "evaluate",
-      MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
-    );
-    expect(advisory.accepted).toBe(true);
-    expect(ingress.reserve("192.0.2.2", "evaluate", 1)).toMatchObject({
-      accepted: false,
-      status: 503,
-    });
-    const admission = ingress.reserve(
-      "192.0.2.3",
-      "write",
-      MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes,
-    );
-    expect(admission.accepted).toBe(true);
-    if (advisory.accepted) advisory.release();
-    if (admission.accepted) admission.release();
-    expect(ingress.snapshot()).toMatchObject({
-      active: 0,
-      inFlightBytes: 0,
-      advisoryBytes: 0,
-    });
-  });
   it("keeps liveness-class clients, which no global bucket bounds, in a bounded table of their own", () => {
     let now = 0;
     const ingress = createHttpIngress({ now: () => now });

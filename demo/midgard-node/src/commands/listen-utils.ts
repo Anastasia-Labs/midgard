@@ -11,7 +11,6 @@ export const ADMIN_ROUTE_PATHS: ReadonlySet<string> = new Set([
   "/init",
   "/commit",
   "/stateQueue",
-  "/logBlocksDB",
   "/logGlobals",
   "/operator/status",
   "/admin/session",

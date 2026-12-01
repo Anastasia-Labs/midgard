@@ -14,10 +14,11 @@ import {
  * - A dead journal (this node's block can no longer land, its txs went back
  *   to the mempool) can never finish, so it is neither unfinished nor
  *   tx-bearing. A finalized journal is applied or folded.
- * - `committed_l2_txs` is every tx this node's own blocks hold (`immutable`)
- *   or a landed block, own or another operator's, marked included. Once the
- *   block's fold is final the marked row is deleted and another operator's
- *   inclusion is kept in `node_foreign_tx_inclusions`, so it still counts.
+ * - `committed_l2_txs` is every tx in an applied/folded own block journal
+ *   (`pending_block_finalization_txs` + `pending_block_finalizations`) or
+ *   marked included by a landed block. Once a foreign block's fold is final
+ *   the marked row is deleted and its inclusion is kept in
+ *   `node_foreign_tx_inclusions`, so it still counts.
  * - `deposits_consumed` already counts foreign blocks: the fold consumes a
  *   foreign block's deposits as it does an own block's.
  */
@@ -67,12 +68,11 @@ export const collectDbCounts = (): Effect.Effect<
       SELECT 'processed_mempool' AS label, COUNT(*) AS count FROM processed_mempool
         WHERE included_by IS NULL
       UNION ALL
-      SELECT 'blocks' AS label, COUNT(*) AS count FROM blocks b
-        WHERE NOT EXISTS (SELECT 1 FROM node_confirmed_merges m
-          WHERE m.header_hash = b.header_hash)
-      UNION ALL
       SELECT 'committed_l2_txs' AS label, COUNT(*) AS count FROM (
-        SELECT tx_id FROM immutable
+        SELECT t.member_id AS tx_id
+        FROM pending_block_finalization_txs t
+        JOIN pending_block_finalizations f USING (header_hash)
+        WHERE ${finalized}
         UNION SELECT tx_id FROM mempool WHERE included_by IS NOT NULL
         UNION SELECT tx_id FROM processed_mempool WHERE included_by IS NOT NULL
         UNION SELECT tx_id FROM node_foreign_tx_inclusions

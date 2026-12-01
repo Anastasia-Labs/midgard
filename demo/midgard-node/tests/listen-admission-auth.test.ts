@@ -45,7 +45,6 @@ describe("listen admin auth helpers", () => {
       "/init",
       "/commit",
       "/stateQueue",
-      "/logBlocksDB",
       "/logGlobals",
       "/operator/status",
     ]) {

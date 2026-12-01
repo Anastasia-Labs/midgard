@@ -237,7 +237,6 @@ const consistentSql = (): SqlStateSnapshot => ({
       rejectDetail: null,
     },
   ],
-  blockHeaderHashes: [TIP],
   queueRemovals: [{ headerHash: REMOVED, transactionHash: h32("78") }],
 });
 

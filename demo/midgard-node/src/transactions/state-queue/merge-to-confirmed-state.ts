@@ -8,8 +8,7 @@
  *
  * 1. Fetches the confirmed state and the block it points to (i.e. the oldest
  *    block in the queue).
- * 2. Fetches the transactions of that block by querying BlocksDB and its
- *    associated inputs table.
+ * 2. Fetches the block's transactions from its stored DA payload (`da_payloads`).
  * 3. Builds, signs and submits the merge transaction, and waits for its L1
  *    confirmation.
  *

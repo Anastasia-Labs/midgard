@@ -35,9 +35,9 @@ describe("HTTP liveness routes under public load", () => {
     const node = await serve(proxied);
     for (let client = 1; client <= 16; client += 1)
       for (let slot = 0; slot < 4; slot += 1)
-        node.hold("/utxos", { client: `198.51.100.${client}` });
+        node.hold("/pipeline-status", { client: `198.51.100.${client}` });
     await node.waitFor(() => node.ingress.snapshot().active === 64);
-    const refused = await node.call("/tx", { client: "192.0.2.1" });
+    const refused = await node.call("/protocol-info", { client: "192.0.2.1" });
     expect(refused.status).toBe(503);
     expect(refused.body.error_code).toBe("E_HTTP_INGRESS_CAPACITY");
     expect(await livenessStatuses(node, "192.0.2.1")).toEqual([
@@ -58,7 +58,9 @@ describe("HTTP liveness routes under public load", () => {
     const refused = await node.call("/healthz", { client: "192.0.2.1" });
     expect(refused.status).toBe(503);
     expect(refused.body.error_code).toBe("E_HTTP_INGRESS_CAPACITY");
-    expect((await node.call("/tx", { client: "192.0.2.1" })).status).toBe(200);
+    expect(
+      (await node.call("/protocol-info", { client: "192.0.2.1" })).status,
+    ).toBe(200);
     node.releaseHeld();
     await node.waitFor(() => node.ingress.snapshot().livenessActive === 0);
     expect((await node.call("/healthz", { client: "192.0.2.1" })).status).toBe(
@@ -94,20 +96,20 @@ describe("HTTP Retry-After", () => {
     const node = await serve({
       ...proxied,
       policy: policyWith({
-        evaluate: {
+        read: {
           peer: { burst: 1, perSecond: 0.2 },
           global: { burst: 1, perSecond: 0.5 },
         },
       }),
     });
-    const evaluate = (client: string) =>
-      node.call("/tx/evaluate", { method: "POST", client });
-    expect((await evaluate("198.51.100.1")).status).toBe(200);
+    const readInfo = (client: string) =>
+      node.call("/protocol-info", { client });
+    expect((await readInfo("198.51.100.1")).status).toBe(200);
     // Both buckets are empty: the global one refills in 2 s, the client's in 5 s.
-    const both = await evaluate("198.51.100.1");
+    const both = await readInfo("198.51.100.1");
     expect([both.status, both.retryAfter]).toEqual([429, "5"]);
     // Only the global bucket refuses a fresh client.
-    const global = await evaluate("198.51.100.2");
+    const global = await readInfo("198.51.100.2");
     expect([global.status, global.retryAfter]).toEqual([429, "2"]);
   });
 
@@ -121,15 +123,17 @@ describe("HTTP Retry-After", () => {
         },
       }),
     });
-    expect((await node.call("/tx", { client: "198.51.100.1" })).status).toBe(
-      200,
-    );
     expect(
-      (await node.call("/tx", { client: "198.51.100.1" })).retryAfter,
+      (await node.call("/protocol-info", { client: "198.51.100.1" })).status,
+    ).toBe(200);
+    expect(
+      (await node.call("/protocol-info", { client: "198.51.100.1" }))
+        .retryAfter,
     ).toBe("4");
     node.advance(1_000);
     expect(
-      (await node.call("/tx", { client: "198.51.100.1" })).retryAfter,
+      (await node.call("/protocol-info", { client: "198.51.100.1" }))
+        .retryAfter,
     ).toBe("3");
   });
 });

@@ -29,7 +29,6 @@ import { failWith500 } from "../listen-response.js";
 import { READINESS_ENDPOINT } from "../readiness.js";
 import { getCommitEndpoint, getInitHandler } from "./operator-actions.js";
 import {
-  getLogBlocksDBHandler,
   getLogGlobalsHandler,
   getOperatorStatusHandler,
   getStateQueueHandler,
@@ -122,13 +121,6 @@ export const buildListenRouter = (): Effect.Effect<
         withAdminAccess(
           STATE_QUEUE_ENDPOINT,
           withOperatorSqlTimeout(getStateQueueHandler, 2_000),
-        ),
-      ),
-      HttpRouter.post(
-        `/logBlocksDB`,
-        withAdminAccess(
-          "logBlocksDB",
-          withOperatorSqlTimeout(getLogBlocksDBHandler, 2_000),
         ),
       ),
       HttpRouter.post(

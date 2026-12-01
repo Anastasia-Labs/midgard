@@ -10,7 +10,6 @@ import { Effect, Option } from "effect";
 import { describe, expect } from "vitest";
 
 import {
-  BlocksDB,
   CommitBuildCalibrationDB,
   ConfirmedLedgerDB,
   DepositsDB,
@@ -354,12 +353,6 @@ export const registerMpfTests = () => {
                 root: yield* computeLedgerMpfRootFromLedgerEntries(entries),
               };
             });
-            const blockTxs = (header: Buffer) =>
-              BlocksDB.retrieveTxHashesByHeaderHash(header).pipe(
-                Effect.map((hashes) =>
-                  hashes.map((hash) => hash.toString("hex")),
-                ),
-              );
             const resetTo = (index: number) =>
               Effect.gen(function* () {
                 yield* sql`DELETE FROM node_confirmed_merges`;
@@ -426,8 +419,6 @@ export const registerMpfTests = () => {
                 mergeHeaderHash,
               ),
             );
-            const successTxHash = Buffer.alloc(32, 0x61);
-            const successRows = [successTxHash.toString("hex")];
             const successDeposit = makeDepositEntry({
               [DepositsDB.Columns.PROJECTED_HEADER_HASH]: mergeHeaderHash,
               [DepositsDB.Columns.STATUS]: DepositsDB.Status.Projected,
@@ -440,29 +431,23 @@ export const registerMpfTests = () => {
                     : undefined,
                 ),
               );
-            yield* BlocksDB.insert(mergeHeaderHash, [successTxHash]);
             yield* insertDeposits([successDeposit]);
             expect(yield* foldTo(1)).toEqual({ kind: "at_root" });
             expect((yield* confirmedState).set).toEqual(utxoSet(states[2]!));
             expect((yield* confirmedState).root).toBe(roots[2]);
-            // Its bodies stay until its fold is final (releaseFinalFolds).
-            expect(yield* blockTxs(mergeHeaderHash)).toEqual(successRows);
             expect(yield* depositStatus(successDeposit)).toBe(
               DepositsDB.Status.Consumed,
             );
 
-            // A frontier off the block's lineage folds nothing; the block
-            // rows stay.
+            // A frontier off the block's lineage folds nothing.
             yield* resetTo(0);
             const deferredDeposit = makeDepositEntry({
               [DepositsDB.Columns.PROJECTED_HEADER_HASH]: mergeHeaderHash,
               [DepositsDB.Columns.STATUS]: DepositsDB.Status.Projected,
             });
-            yield* BlocksDB.insert(mergeHeaderHash, [successTxHash]);
             yield* insertDeposits([deferredDeposit]);
             expect(yield* foldTo(1)).toMatchObject({ kind: "off_chain" });
             expect((yield* confirmedState).root).toBe(roots[0]);
-            expect(yield* blockTxs(mergeHeaderHash)).toEqual(successRows);
             expect(yield* depositStatus(deferredDeposit)).toBe(
               DepositsDB.Status.Projected,
             );
@@ -490,7 +475,6 @@ export const registerMpfTests = () => {
               });
               expect(yield* Frontier.retrieve).toEqual(frontier);
               expect((yield* confirmedState).root).toBe(roots[wrong.ledger]);
-              expect(yield* blockTxs(mergeHeaderHash)).toEqual(successRows);
               expect(yield* depositStatus(deferredDeposit)).toBe(
                 DepositsDB.Status.Projected,
               );

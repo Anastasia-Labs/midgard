@@ -25,7 +25,6 @@ import {
   alignCommitSchedulerBeforeTestWorker,
   assetsToValue,
   attestQueuedStateQueueHeader,
-  BlocksDB,
   buildTransferTx,
   CML,
   commitLandAndMerge,
@@ -40,13 +39,13 @@ import {
   expectedAuthenticatedEventRoot,
   fetchSchedulerDatum,
   findUtxoWithUnit,
-  ImmutableDB,
   initializePayoutProgram,
   MempoolDB,
   MempoolLedgerDB,
   mergeMaturityWindow,
   paymentCredentialOf,
   payoutStatusProgram,
+  PendingBlockFinalizationsDB,
   reserveUtxosProgram,
   resolveEventSettlementProofProgram,
   runMergeUntilMerged,
@@ -505,18 +504,26 @@ describe("deposit flow emulator", { concurrent: false }, () => {
       expect(l2TransactionBlock.queuedHeader.transactionsRoot).not.toEqual(
         emptyProtocolRoot,
       );
-      expect(
-        await runNodeDatabaseEffect(
-          BlocksDB.retrieveTxHashesByHeaderHash(
-            Buffer.from(l2TransactionBlock.queuedHeaderHash, "hex"),
-          ),
+      const l2TransferJournal = await runNodeDatabaseEffect(
+        PendingBlockFinalizationsDB.retrieveByHeaderHash(
+          Buffer.from(l2TransactionBlock.queuedHeaderHash, "hex"),
+          true,
         ),
-      ).toEqual([builtL2Transfer.txId]);
+      );
       expect(
-        await runNodeDatabaseEffect(
-          ImmutableDB.retrieveTxCborByHash(builtL2Transfer.txId),
-        ),
-      ).toEqual(builtL2Transfer.txCbor);
+        l2TransferJournal._tag === "Some"
+          ? l2TransferJournal.value.txMembers.map((member) => ({
+              txId: Buffer.from(
+                member[PendingBlockFinalizationsDB.MemberColumns.MEMBER_ID],
+              ),
+              txCbor: Buffer.from(
+                member[PendingBlockFinalizationsDB.MemberColumns.PAYLOAD_CBOR],
+              ),
+            }))
+          : [],
+      ).toEqual([
+        { txId: builtL2Transfer.txId, txCbor: builtL2Transfer.txCbor },
+      ]);
       expect(await runNodeDatabaseEffect(MempoolDB.retrieveTxCount)).toBe(0n);
 
       const projectedSenderAfterMerge = await Effect.runPromise(

@@ -80,8 +80,8 @@ export const deadHeader = (
 /**
  * SQL condition: the dead journal aliased `p` has a disposal effect pending
  * (`landed-blocks/own-journals.ts`): a withdrawal still classified for it
- * and in no journal outside `dead`, an inclusion mark its header holds, its
- * block's `blocks` rows, or its lease still active.
+ * and in no journal outside `dead`, an inclusion mark its header holds,
+ * or its lease still active.
  */
 export const deadEffectPending = (
   sql: SqlClient.SqlClient,
@@ -100,7 +100,6 @@ export const deadEffectPending = (
   OR EXISTS (SELECT 1 FROM mempool WHERE mempool.included_by = p.header_hash)
   OR EXISTS (SELECT 1 FROM processed_mempool processed
     WHERE processed.included_by = p.header_hash)
-  OR EXISTS (SELECT 1 FROM blocks WHERE blocks.header_hash = p.header_hash)
   OR EXISTS (SELECT 1 FROM state_queue_mutation_leases lease
     WHERE lease.token = p.state_queue_lease_token
       AND lease.status = 'active'))`;

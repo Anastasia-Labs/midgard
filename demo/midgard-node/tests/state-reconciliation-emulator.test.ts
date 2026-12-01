@@ -301,23 +301,6 @@ describe(
             ?.failures.join("\n"),
         ).toContain("deposits root differs");
 
-        // state-queue-journal: blocks still references a header nobody has.
-        const phantomHeader = Buffer.alloc(28, 0x5a);
-        const blocksReport = await withMutation(
-          () =>
-            sqlMutation(
-              (sql) => sql`INSERT INTO blocks (header_hash, tx_id)
-            VALUES (${phantomHeader}, ${Buffer.alloc(32, 0x5a)})`,
-            ),
-          () =>
-            sqlMutation(
-              (sql) =>
-                sql`DELETE FROM blocks WHERE header_hash = ${phantomHeader}`,
-            ),
-          h,
-        );
-        expectStatuses(blocksReport, { "state-queue-journal": "FAIL" }, "PASS");
-
         // deposits: the included deposit is assigned to a header nobody has.
         const depositReport = await withMutation(
           () =>

@@ -31,7 +31,8 @@ export const mergeLandingPendingSkipCounter = Metric.counter(
 export const mergeMissingBlockTxsCounter = Metric.counter(
   "merge_missing_block_txs_count",
   {
-    description: "A counter for merge attempts blocked by missing BlocksDB txs",
+    description:
+      "A counter for merge attempts blocked by missing block DA payload txs",
     bigint: true,
     incremental: true,
   },

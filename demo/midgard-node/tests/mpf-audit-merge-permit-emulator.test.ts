@@ -39,7 +39,6 @@ import {
   advanceHistoryAdmissionClock,
   alignCommitSchedulerBeforeTestWorker,
   attestQueuedStateQueueHeader,
-  BlocksDB,
   ContractDeploymentIdentity,
   Database,
   emulatorStateQueueSnapshot,
@@ -261,7 +260,6 @@ it("audits the native MPF root at the committed tip, and merges only under an in
           "pending_block_finalizations",
           "node_landed_blocks",
           "node_confirmed_merges",
-          "blocks",
           "deposits_utxos",
           "state_queue_mutation_leases",
         ],
@@ -648,13 +646,6 @@ it("audits the native MPF root at the committed tip, and merges only under an in
     expect(await ownStatus(second.headerHash)).toBe(
       PendingBlockFinalizationsDB.OwnBlockStatus.Folded,
     );
-    expect(
-      await run(
-        BlocksDB.retrieveTxHashesByHeaderHash(
-          Buffer.from(second.headerHash, "hex"),
-        ),
-      ),
-    ).toEqual([]);
     expect(await reconcile(second.headerHash)).toMatchObject({
       status: "satisfied",
     });

@@ -28,7 +28,6 @@
     "listen": "pnpm run build && node dist/index.js listen",
     "register-active-operator": "pnpm run build && node dist/index.js register-active-operator",
     "submit:l2-transfer": "pnpm run build && node dist/index.js submit-l2-transfer",
-    "audit:blocks-immutable": "pnpm run build && node dist/index.js audit-blocks-immutable",
     "sweep-reference-script-wallet": "pnpm run build && node dist/index.js sweep-reference-script-wallet",
     "strip-operator-wallet-script-refs": "pnpm run build && node dist/index.js strip-operator-wallet-script-refs",
     "init": "pnpm run build && node dist/index.js init",

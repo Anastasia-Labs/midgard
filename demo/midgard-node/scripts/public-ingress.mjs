@@ -160,7 +160,7 @@ http {
     location = /tx/evaluate { client_max_body_size ${submitBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
     location = /peer/txs { client_max_body_size 1m; proxy_request_buffering on; proxy_pass http://midgard_node; }
     location = /peer/inventory { client_max_body_size 1m; proxy_request_buffering on; proxy_pass http://midgard_node; }
-    location ~ ^/(healthz|readyz|init|commit|merge|stateQueue|logBlocksDB|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }
+    location ~ ^/(healthz|readyz|init|commit|merge|stateQueue|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }
     location / { proxy_pass http://midgard_node; }
     location @busy { default_type application/json; add_header Retry-After 5 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 503 '${busy}'; }
     location @limited { default_type application/json; add_header Retry-After 1 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 429 '${limited}'; }

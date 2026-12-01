@@ -183,7 +183,6 @@ export const createHttpIngress = ({
   let submitActive = 0;
   let livenessActive = 0;
   let inFlightBytes = 0;
-  let advisoryBytes = 0;
   /**
    * Admits a request from `client` (an IP address) of `cost` rate tokens
    * whose body may hold `bytes`. A submission costs one token per
@@ -210,9 +209,7 @@ export const createHttpIngress = ({
             ? submitActive >= submitActiveMax
             : active >= PUBLIC_ACTIVE_MAX) ||
           inFlightBytes + bytes >
-            2 * MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes ||
-          (kind === "evaluate" &&
-            advisoryBytes + bytes > MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes))
+            2 * MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes)
     )
       return capacityFull;
     rates.admit(checked.client);
@@ -221,7 +218,6 @@ export const createHttpIngress = ({
     else if (submit) submitActive += 1;
     else active += 1;
     inFlightBytes += counted;
-    if (kind === "evaluate") advisoryBytes += bytes;
     let released = false;
     return {
       accepted: true,
@@ -233,7 +229,6 @@ export const createHttpIngress = ({
         else if (submit) submitActive -= 1;
         else active -= 1;
         inFlightBytes -= counted;
-        if (kind === "evaluate") advisoryBytes -= bytes;
       },
     };
   };
@@ -245,7 +240,6 @@ export const createHttpIngress = ({
       submitActive,
       livenessActive,
       inFlightBytes,
-      advisoryBytes,
     }),
   };
 };
@@ -416,7 +410,7 @@ export const admitHttpRequest = (
   if (
     request.method === "POST" &&
     !proofBody &&
-    !["/init", "/commit", "/logBlocksDB", "/logGlobals"].includes(path) &&
+    !["/init", "/commit", "/logGlobals"].includes(path) &&
     request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() !==
       "application/json"
   )

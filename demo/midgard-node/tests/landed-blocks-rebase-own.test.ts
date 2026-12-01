@@ -138,8 +138,8 @@ const landOwn = async (
 };
 
 /**
- * The block's derived status, its transaction's `immutable` and `blocks`
- * rows, DA payload, publication outbox rows and withdrawal as stored.
+ * The block's derived status, its DA payload, publication outbox rows and
+ * withdrawal as stored.
  */
 const shownOwn = (globals: Globals) =>
   run(
@@ -150,10 +150,6 @@ const shownOwn = (globals: Globals) =>
         yield* WithdrawalsDB.retrieveByEventId(WITHDRAWAL_ID),
       );
       const sql = yield* SqlClient.SqlClient;
-      const immutable = yield* sql<{ tx: Buffer }>`
-        SELECT tx FROM immutable WHERE tx_id = ${TX.id}`;
-      const blocks = yield* sql<{ header_hash: Buffer }>`
-        SELECT header_hash FROM blocks WHERE tx_id = ${TX.id}`;
       const [outbox] = yield* sql<{ peers: number; announcements: number }>`
         SELECT
           (SELECT COUNT(*)::int FROM da_payload_publications
@@ -162,8 +158,6 @@ const shownOwn = (globals: Globals) =>
             WHERE header_hash = ${HEADER}) AS announcements`;
       return {
         status,
-        immutable: immutable.map((row) => row.tx.toString("hex")),
-        blocks: blocks.map((row) => row.header_hash.toString("hex")),
         da: Option.isSome(yield* DaPayloadsDB.retrieveByHeaderHash(HEADER)),
         outbox,
         withdrawal: {
@@ -180,8 +174,6 @@ const shownOwn = (globals: Globals) =>
 /** What one clean application of the block stores. */
 const appliedOwn = () => ({
   status: Journals.OwnBlockStatus.Applied,
-  immutable: [TX.cbor.toString("hex")],
-  blocks: [OWN],
   da: true,
   outbox: { peers: 0, announcements: 0 },
   withdrawal: { status: WithdrawalsDB.Status.Projected, header: OWN },
@@ -226,8 +218,6 @@ describe(
       ).toEqual([false]);
       expect(await shownOwn(globals)).toEqual({
         status: Journals.OwnBlockStatus.Landed,
-        immutable: [],
-        blocks: [],
         da: false,
         outbox: { peers: 0, announcements: 0 },
         withdrawal: { status: WithdrawalsDB.Status.Awaiting, header: null },

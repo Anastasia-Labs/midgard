@@ -70,10 +70,10 @@ const RATE_TIERS = ["peer", "prefix", "global"] as const;
 /**
  * `HTTP_RATE_LIMIT_<CLASS>` overrides one class with a `burst,perSecond` pair
  * for each tier the class has, in the order client, prefix, global:
- * `clientBurst,clientPerSecond` for HEALTH, ADMIN and PEER;
+ * `clientBurst,clientPerSecond` for HEALTH and ADMIN;
  * `clientBurst,clientPerSecond,prefixBurst,prefixPerSecond` for WRITE; and
- * `clientBurst,clientPerSecond,globalBurst,globalPerSecond` for READ, BATCH
- * and EVALUATE. Unset keeps the default.
+ * `clientBurst,clientPerSecond,globalBurst,globalPerSecond` for READ.
+ * Unset keeps the default.
  */
 const httpRateClassConfig = (kind: HttpRateClass) => {
   const name = `HTTP_RATE_LIMIT_${kind.toUpperCase()}`;

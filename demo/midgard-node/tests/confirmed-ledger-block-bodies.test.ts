@@ -29,11 +29,10 @@ import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  BlocksDB,
   ConfirmedLedgerDB,
   DaPayloadsDB,
   DepositsDB,
-  ImmutableDB,
+  MempoolInclusionsDB,
   WithdrawalsDB,
 } from "../src/database/index.js";
 import type { LandedStateQueueElement } from "../src/l1-state-queue/index.js";
@@ -92,12 +91,6 @@ const createdAt = (
   element: LandedStateQueueElement,
   slot: number,
 ): LandedStateQueueElement => ({ ...element, created: { slot, txIndex: 0 } });
-
-/** The tx ids `header`'s `blocks` rows name. */
-const bodies = (header: string) =>
-  BlocksDB.retrieveTxHashesByHeaderHash(Buffer.from(header, "hex")).pipe(
-    Effect.map((ids) => ids.map(hex)),
-  );
 
 /**
  * Where `a`'s merge stands in the confirmed ledger's frontier and keys and in
@@ -190,8 +183,6 @@ const setUp = async () => {
         txIds: journal.txIds,
         at: new Date("2026-10-01T00:00:00.000Z"),
       });
-      yield* ImmutableDB.insertTxs([{ tx_id: tx.txId, tx: tx.tx }]);
-      yield* BlocksDB.insert(Buffer.from(a.hash, "hex"), [tx.txId]);
       const emptyRoot =
         "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
       const txIdHex = hex(tx.txId);
@@ -373,7 +364,7 @@ describe("an own block's bodies live until its fold is final", () => {
     );
   }, 120_000);
 
-  it("releases the bodies in the prune transaction that makes the fold final, leaving nothing of the block", async () => {
+  it("releases the fold delta and included mempool marks in the prune transaction that makes the fold final", async () => {
     const s = await setUp();
     const other = "0b".repeat(28);
     const otherTx = Buffer.alloc(32, 0x0b);
@@ -381,8 +372,15 @@ describe("an own block's bodies live until its fold is final", () => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         yield* s.commitBodies;
-        // Another block's rows, which no release touches.
-        yield* BlocksDB.insert(Buffer.from(other, "hex"), [otherTx]);
+        // Mark `s.tx` under `s.a` and another block's tx under `other`, which no release touches.
+        yield* sql`INSERT INTO mempool (tx_id, tx) VALUES
+          (${s.tx.txId}, ${s.tx.tx}), (${otherTx}, ${Buffer.from([0x84])})`;
+        yield* MempoolInclusionsDB.markIncluded(Buffer.from(s.a.hash, "hex"), [
+          s.tx.txId,
+        ]);
+        yield* MempoolInclusionsDB.markIncluded(Buffer.from(other, "hex"), [
+          otherTx,
+        ]);
         yield* processLandedQueue(ports(s.state), s.unmerged);
         // The rebase applied `a` (its own suites cover the rebase).
         yield* markApplied([s.a.hash]);
@@ -390,7 +388,9 @@ describe("an own block's bodies live until its fold is final", () => {
 
         // Below the merge: not final, nothing released.
         expect(yield* pruneIn(6)).toEqual([]);
-        expect(yield* bodies(s.a.hash)).toEqual([hex(s.tx.txId)]);
+        expect(yield* MempoolInclusionsDB.markingHeaders).toEqual(
+          expect.arrayContaining([s.a.hash, other]),
+        );
 
         // A prune transaction that fails after the release keeps it all.
         const aborted = yield* Effect.either(
@@ -400,16 +400,17 @@ describe("an own block's bodies live until its fold is final", () => {
         );
         expect(Either.isLeft(aborted)).toBe(true);
         expect([...(yield* retrieveMergeLinks).keys()]).toEqual([s.a.hash]);
-        expect(yield* bodies(s.a.hash)).toEqual([hex(s.tx.txId)]);
+        expect(yield* MempoolInclusionsDB.markingHeaders).toEqual(
+          expect.arrayContaining([s.a.hash, other]),
+        );
 
-        // The fold is final: its bodies go with its stored delta.
+        // The fold is final: its included mempool rows go with its stored delta.
         expect(yield* pruneIn(7)).toEqual([s.a.hash]);
-        expect(yield* bodies(s.a.hash)).toEqual([]);
+        expect(yield* MempoolInclusionsDB.markingHeaders).toEqual([other]);
         expect((yield* retrieveMergeLinks).size).toBe(0);
         const spent = yield* sql<{ count: string }>`
           SELECT COUNT(*) AS count FROM node_confirmed_ledger_spent`;
         expect(Number(spent[0]!.count)).toBe(0);
-        expect(yield* bodies(other)).toEqual([hex(otherTx)]);
         // Still folded: the release changes no ledger state.
         expect(yield* confirmedKeys).toEqual(sortedKeys(AFTER_A));
         expect(yield* pruneIn(1_000)).toEqual([]);

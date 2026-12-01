@@ -18,18 +18,14 @@
  * Released here, for each block:
  * - the pending-table rows it marked included (`included_by`) and their
  *   deltas (`MempoolInclusionsDB.deleteIncluded`); a foreign block's
- *   inclusion of each row's tx is kept in `node_foreign_tx_inclusions`;
- * - an own block's bodies, its `blocks` rows (`BlocksDB.clearBlock`; a
- *   foreign block has none). A merge that a rollback undoes leaves the block
- *   queued, and merging it again reads them.
- * Both stay from the fold until here, never deleted at the fold, so an
+ *   inclusion of each row's tx is kept in `node_foreign_tx_inclusions`.
+ * They stay from the fold until here, never deleted at the fold, so an
  * unfold restores nothing for them: the rows
  * are still marked by the block it reopens, and a rollback that takes that
  * block off the landed chain clears the marks.
  */
 import { Effect } from "effect";
 
-import * as BlocksDB from "../database/blocks.js";
 import * as MempoolInclusionsDB from "../database/mempoolInclusions.js";
 import type { DatabaseError } from "../database/utils/common.js";
 import type { Database } from "../services/database.js";
@@ -37,12 +33,6 @@ import type { Database } from "../services/database.js";
 export const releaseFinalFolds = (
   headerHashes: readonly Buffer[],
 ): Effect.Effect<void, DatabaseError, Database> =>
-  Effect.forEach(
-    headerHashes,
-    (headerHash) =>
-      Effect.zipRight(
-        MempoolInclusionsDB.deleteIncluded(headerHash),
-        BlocksDB.clearBlock(headerHash),
-      ),
-    { discard: true },
-  );
+  Effect.forEach(headerHashes, MempoolInclusionsDB.deleteIncluded, {
+    discard: true,
+  });

@@ -77,7 +77,6 @@ const counts = (variant: Variant) =>
         yield* resetApplicationTables;
         yield* journal(ownWon, BASE, won);
         yield* land(ownLandedRow(ownWon, BASE, { applied: true }));
-        yield* sql`INSERT INTO immutable (tx_id, tx) VALUES (${won}, ${Buffer.from([0x84])})`;
         // Unfinished: built on the other operator's block, it can land yet.
         yield* journal(
           ownLost,

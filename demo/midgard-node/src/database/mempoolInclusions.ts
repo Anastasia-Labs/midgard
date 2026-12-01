@@ -144,10 +144,10 @@ export const clearMarks = (
   );
 
 /** Deletes the rows `headerHash` marked, and their deltas: the block's fold
- * is final. A deleted tx that is not in `immutable` (this node's own blocks
- * put theirs there) was included by another operator's block: its inclusion
- * is recorded in `node_foreign_tx_inclusions` and kept as
- * `immutable` is, so it stays committed. */
+ * is final. A deleted tx whose including header has no own journal in
+ * `pending_block_finalizations` was included by another operator's block: its
+ * inclusion is recorded in `node_foreign_tx_inclusions` so it stays committed
+ * after finality pruning. */
 export const deleteIncluded = (
   headerHash: string | Buffer,
 ): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
@@ -165,7 +165,10 @@ export const deleteIncluded = (
       yield* sql`INSERT INTO node_foreign_tx_inclusions (tx_id, header_hash)
         SELECT included.tx_id, ${header}
         FROM unnest(${(sql as PgClient).array(bytea(deleted))}::bytea[]) AS included(tx_id)
-        WHERE NOT EXISTS (SELECT 1 FROM immutable WHERE immutable.tx_id = included.tx_id)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM pending_block_finalizations f
+          WHERE f.header_hash = ${header}
+        )
         ON CONFLICT (tx_id) DO NOTHING`;
     yield* MempoolTxDeltasDB.clearTxs(deleted);
     return deleted;

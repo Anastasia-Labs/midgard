@@ -274,11 +274,14 @@ export const collectGroundTruthMetricsFromSql = (
           WHERE pending.created_at BETWEEN ${start} AND ${end}
           ORDER BY pending.created_at`,
         sql<ImmutableWindowRow>`SELECT
-            encode(tx_id, 'hex') AS tx_hash,
-            time_stamp_tz AS observed_at
-          FROM immutable
-          WHERE time_stamp_tz BETWEEN ${start} AND ${end}
-          ORDER BY time_stamp_tz`,
+            encode(member.member_id, 'hex') AS tx_hash,
+            to_timestamp(pending.observed_confirmed_at_ms / 1000.0) AS observed_at
+          FROM pending_block_finalization_txs AS member
+          JOIN pending_block_finalizations AS pending
+            ON pending.header_hash = member.header_hash
+          WHERE pending.observed_confirmed_at_ms IS NOT NULL
+            AND to_timestamp(pending.observed_confirmed_at_ms / 1000.0) BETWEEN ${start} AND ${end}
+          ORDER BY pending.observed_confirmed_at_ms`,
         sql<CountRow>`SELECT COUNT(*)::bigint AS count
           FROM mempool
           WHERE time_stamp_tz BETWEEN ${start} AND ${end}`,

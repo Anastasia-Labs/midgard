@@ -14,16 +14,14 @@
  *   the classification it recorded) and in no journal that is not dead,
  *   lose their classification;
  * - (b) the inclusion marks its header holds are cleared;
- * - (c) its block's `blocks` rows go, with the `immutable` rows of its
- *   transactions no live block holds;
- * - (d) the state-queue mutation lease it was prepared under is released
+ * - (c) the state-queue mutation lease it was prepared under is released
  *   while active.
  *
- * With them, its transactions that are in no pending table, `immutable`,
- * `tx_rejections` or the foreign inclusions are restored to the table they
- * were journaled from. That is not an effect of its own: a rejection is
- * pruned in time, and a transaction rejected for good is never restored
- * once the journal's other effects are done.
+ * With them, its transactions that are in no pending table, applied/folded own
+ * block journal, `tx_rejections` or foreign inclusions are restored to the
+ * table they were journaled from. That is not an effect of its own: a
+ * rejection is pruned in time, and a transaction rejected for good is never
+ * restored once the journal's other effects are done.
  *
  * The rebase that runs it recomputes the event statuses, the working ledger
  * and the native MPF on the landed blocks; the commit path then builds a
@@ -34,8 +32,6 @@ import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect, Option } from "effect";
 
 import {
-  BlocksDB,
-  ImmutableDB,
   MempoolDB,
   MempoolInclusionsDB,
   PendingBlockFinalizationsDB,
@@ -134,17 +130,9 @@ export const disposeJournals = (
                 AND other.header_hash <> member.header_hash
                 AND NOT ${Journals.deadHeader(sql, "other.header_hash", dead)})`;
         yield* MempoolInclusionsDB.clearMarks([header]);
-        yield* BlocksDB.clearBlock(header);
         const memberIds = journal.txMembers.map((member) =>
           Buffer.from(member[Member.MEMBER_ID]),
         );
-        // A transaction left in `immutable` would be filtered from its next
-        // block as already committed; one a live block holds stays.
-        if (memberIds.length > 0)
-          yield* sql`DELETE FROM ${sql(ImmutableDB.tableName)} i
-            WHERE i.tx_id IN ${sql.in(memberIds)}
-              AND NOT EXISTS (SELECT 1 FROM ${sql(BlocksDB.tableName)} b
-                WHERE b.tx_id = i.tx_id)`;
         // A member a rebuild rejected while its block was off the chain
         // stays rejected: a rejection is final.
         const absent = new Set(
@@ -160,8 +148,11 @@ export const disposeJournals = (
                     WHERE m.tx_id = member.tx_id)
                   AND NOT EXISTS (SELECT 1 FROM processed_mempool m
                     WHERE m.tx_id = member.tx_id)
-                  AND NOT EXISTS (SELECT 1 FROM immutable i
-                    WHERE i.tx_id = member.tx_id)
+                  AND NOT EXISTS (SELECT 1
+                    FROM pending_block_finalization_txs t
+                    JOIN pending_block_finalizations f USING (header_hash)
+                    WHERE t.member_id = member.tx_id
+                      AND ${Journals.appliedOrFolded(sql, "f")})
                   AND NOT EXISTS (SELECT 1 FROM node_foreign_tx_inclusions f
                     WHERE f.tx_id = member.tx_id)`).map((row) =>
                 row.tx_id.toString("hex"),

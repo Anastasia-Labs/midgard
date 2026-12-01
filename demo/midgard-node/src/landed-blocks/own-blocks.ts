@@ -3,8 +3,8 @@
  * in, the same rebase that applies a foreign block: their
  * events are projected and their delta reaches the working ledger and the
  * native MPF there. What only an own block has is written here, from its
- * journal, in the rebase's transaction: its transactions in `immutable` and
- * `blocks` (what the merge of the block reads) and its DA payload. The DA
+ * journal, in the rebase's transaction: its DA payload (what the merge of the
+ * block reads) and its landed timestamp. The DA
  * publication reconciler seeds that payload's publication outboxes from the
  * stored payload and delivers it, under the DA manifest it reads itself
  * (`fibers/da-publication-reconciler.ts`): a missing or corrupt manifest
@@ -26,9 +26,7 @@ import { SqlClient } from "@effect/sql";
 import { Effect, Option } from "effect";
 
 import {
-  BlocksDB,
   DaPayloadsDB,
-  ImmutableDB,
   MempoolDB,
   PendingBlockFinalizationsDB,
   ProcessedMempoolDB,
@@ -110,11 +108,6 @@ export const applyOwnBlocks = (
               row.headerHash,
             ),
           );
-        yield* ImmutableDB.insertTxs(entries);
-        yield* BlocksDB.insert(
-          header,
-          entries.map((entry) => entry[TxColumns.TX_ID]),
-        );
         yield* DaPayloadsDB.upsertAvailable(
           prebuiltDaPayloads?.get(row.headerHash) ??
             (yield* buildDaPayloadInsert({ record })),

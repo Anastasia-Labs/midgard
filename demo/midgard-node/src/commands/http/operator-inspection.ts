@@ -4,7 +4,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { HttpServerResponse } from "@effect/platform";
 import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
-import { SqlClient } from "@effect/sql";
 import { Effect, Ref } from "effect";
 
 import { MempoolDB, TxAdmissionsDB } from "../../database/index.js";
@@ -180,28 +179,6 @@ export const getStateQueueHandler = Effect.gen(function* () {
   Effect.catchTag("StateQueueError", (e) =>
     handleStateQueueGetFailure("logStateQueue", e),
   ),
-);
-
-/**
- * `GET /logBlocksDB`: logs a compact summary of block-link rows.
- */
-export const getLogBlocksDBHandler = Effect.gen(function* () {
-  yield* Effect.logInfo(`✍  Querying BlocksDB...`);
-  const sql = yield* SqlClient.SqlClient;
-  const rows = yield* sql<{
-    header_hash: Buffer;
-    count: number;
-  }>`SELECT header_hash, COUNT(*)::int AS count
-    FROM (SELECT header_hash FROM blocks ORDER BY height DESC LIMIT 100) AS recent GROUP BY header_hash`;
-  yield* Effect.logInfo(
-    `Recent block-link sample: rows=${rows.reduce((sum, row) => sum + row.count, 0).toString()},headers=${rows.length.toString()}`,
-  );
-  return yield* HttpServerResponse.json({
-    message: "Recent block-link counts logged",
-  });
-}).pipe(
-  Effect.catchTag("HttpBodyError", (e) => failWith500("GET", "logBlocksDB", e)),
-  Effect.catchTag("SqlError", (e) => failWith500("POST", "logBlocksDB", e)),
 );
 
 /**

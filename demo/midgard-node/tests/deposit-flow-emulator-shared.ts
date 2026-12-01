@@ -68,11 +68,9 @@ import { utxosProgram } from "../src/commands/utxos.js";
 import { withdrawalStatusProgram } from "../src/commands/withdrawal-status.js";
 import { fullScanCounter as confirmedLedgerFullScanCounter } from "../src/database/confirmedLedger.js";
 import {
-  BlocksDB,
   DaPayloadsDB,
   DepositsDB,
   ForcedTransactionsDB,
-  ImmutableDB,
   MempoolDB,
   MempoolLedgerDB,
   NodeSchema,
@@ -1147,12 +1145,20 @@ export const commitLandAndMerge = async ({
     SDK.hashBlockHeader(queuedHeaderBeforeMerge),
   );
   expect(commitOutput.submittedHeaderHash).toBe(queuedHeaderHash);
-  expect(
-    await runNodeDatabaseEffect(
-      BlocksDB.retrieveTxHashesByHeaderHash(
-        Buffer.from(queuedHeaderHash, "hex"),
-      ),
+  const queuedJournal = await runNodeDatabaseEffect(
+    PendingBlockFinalizationsDB.retrieveByHeaderHash(
+      Buffer.from(queuedHeaderHash, "hex"),
+      true,
     ),
+  );
+  expect(
+    queuedJournal._tag === "Some"
+      ? queuedJournal.value.txMembers.map((member) =>
+          Buffer.from(
+            member[PendingBlockFinalizationsDB.MemberColumns.MEMBER_ID],
+          ),
+        )
+      : [],
   ).toEqual(expectedL2TxIds);
 
   await attestQueuedStateQueueHeader({
@@ -1383,7 +1389,6 @@ export {
   absorbConfirmedDepositToReserveProgram,
   addReserveFundsToPayoutProgram,
   assetsToValue,
-  BlocksDB,
   buildTransferTx,
   canonicalSlotConfigForLucid,
   CML,
@@ -1406,7 +1411,6 @@ export {
   emulatorStateQueueSnapshot,
   ForcedTransactionsDB,
   Globals,
-  ImmutableDB,
   ingestEmulatorEventsUnowned,
   initializePayoutProgram,
   Ledger,
