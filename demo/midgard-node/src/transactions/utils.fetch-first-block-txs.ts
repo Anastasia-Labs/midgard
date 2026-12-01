@@ -55,6 +55,9 @@ export const fetchFirstBlockTxs = (
     const txHashes = payload.block_body.transactions.map(([key]) =>
       Buffer.from(key, "hex"),
     );
+    if (txHashes.length === 0) {
+      return { txs: [], txHashes, headerHash };
+    }
     const preimageById = new Map<string, Buffer>();
     for (const [key, value] of payload.block_body.transaction_preimages) {
       preimageById.set(key.toLowerCase(), Buffer.from(value, "hex"));

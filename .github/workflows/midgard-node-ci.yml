@@ -1280,12 +1280,12 @@ jobs:
         with:
           blueprint: "true"
           interactive-blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-validation midgard-fault-proofs midgard-watcher
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher
       # The suite's global setup builds the native MPF owner binary.
       - name: Cache the native MPF cargo build
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
-          workspaces: demo/midgard-node/native/mpf-event-flat-wasm
+          workspaces: demo/midgard-mpf-native/native
       - name: Build Midgard node
         run: pnpm --dir demo/midgard-node run build
       # The test run records each file's seconds (durationShards in

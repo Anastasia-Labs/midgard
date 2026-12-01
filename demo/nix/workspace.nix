@@ -81,14 +81,20 @@ in
   midgard-node = app {
     name = "midgard-node";
     entry = "midgard-node";
-    binaries = [ { name = "midgard-node"; path = "dist/index.js"; } ];
+    binaries = [
+      { name = "midgard-node"; path = "dist/index.js"; }
+      { name = "mg-sequencer"; path = "dist/index.js"; }
+    ];
     native = [ transport "${architectureGOwner}/bin/architecture-g-owner" ];
   };
   midgard-watcher = app {
     name = "midgard-watcher";
     entry = "midgard-watcher";
-    binaries = [ { name = "midgard-watcher"; path = "dist/cli.js"; } ];
-    native = [ transport ];
+    binaries = [
+      { name = "midgard-watcher"; path = "dist/cli.js"; }
+      { name = "mg-challenger"; path = "dist/cli.js"; }
+    ];
+    native = [ transport "${architectureGOwner}/bin/architecture-g-owner" ];
     # glibc must see this before Node starts; see the watcher README.
     env.MALLOC_MMAP_THRESHOLD_ = "131072";
   };

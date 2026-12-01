@@ -33,7 +33,7 @@ export const NATIVE_OWNER_PIN_REMEDY =
   "The release image ships the pin as /app/native/architecture-g-owner.sha256; " +
   "read it with `docker compose run --rm --no-deps --entrypoint cat midgard-node /app/native/architecture-g-owner.sha256`. " +
   "For a host run, build the owner with `pnpm run native:mpf-owner:build` in demo/midgard-node, " +
-  "set MPF_NATIVE_OWNER_BINARY_PATH to native/mpf-event-flat-wasm/target/release/architecture-g-owner " +
+  "set MPF_NATIVE_OWNER_BINARY_PATH to ../midgard-mpf-native/native/target/release/architecture-g-owner " +
   "and pin its `sha256sum`.";
 
 export const requirePinnedNativeOwnerBinary = (

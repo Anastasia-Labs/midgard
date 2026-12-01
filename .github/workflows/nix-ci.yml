@@ -27,7 +27,7 @@ on:
       - "demo/patches/**"
       - "demo/vendor/**"
       - "demo/l1-node-transport/native/**"
-      - "demo/midgard-node/native/mpf-event-flat-wasm/**"
+      - "demo/midgard-mpf-native/native/**"
       - ".github/workflows/nix-ci.yml"
 
 concurrency:
@@ -48,7 +48,7 @@ jobs:
           github_access_token: ${{ github.token }}
       - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('demo/flake.nix', 'demo/flake.lock', 'demo/nix/**', 'demo/toolchain.json', 'demo/pnpm-lock.yaml', 'demo/l1-node-transport/native/go.sum', 'demo/midgard-node/native/mpf-event-flat-wasm/Cargo.lock') }}
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('demo/flake.nix', 'demo/flake.lock', 'demo/nix/**', 'demo/toolchain.json', 'demo/pnpm-lock.yaml', 'demo/l1-node-transport/native/go.sum', 'demo/midgard-mpf-native/native/Cargo.lock') }}
           restore-prefixes-first-match: nix-${{ runner.os }}-
       - name: Build every package
         working-directory: demo
