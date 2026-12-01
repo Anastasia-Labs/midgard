@@ -231,7 +231,7 @@ const supervise = async (options: { runDir: string; node?: string }) => {
   const one =
     node === undefined
       ? undefined
-      : await furtherNodeService(runningContext, stack, node);
+      : furtherNodeService(runningContext, stack, node);
   const specs =
     one === undefined
       ? serviceSpecs(context, oneShot)

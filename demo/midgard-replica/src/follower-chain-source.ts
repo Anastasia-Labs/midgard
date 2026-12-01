@@ -139,10 +139,12 @@ export const createFollowerReplicaChainSource = (
       };
       return retained.payloadAt(headerHash);
     },
-    payloadEnvelopeAt: (headerHash) =>
-      activeBinding?.headerHash === headerHash
-        ? activeBinding.envelopeAt(headerHash)
-        : undefined,
+    takePayloadEnvelope: (headerHash) => {
+      if (activeBinding?.headerHash !== headerHash) return undefined;
+      const envelope = activeBinding.envelopeAt(headerHash);
+      activeBinding = undefined;
+      return envelope;
+    },
     materialFor: input.replaySource.materialFor,
     l1SlotConfig: input.l1SlotConfig,
     binding: {

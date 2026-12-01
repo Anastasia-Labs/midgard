@@ -130,9 +130,10 @@ export const ensureDaManifests = async (
   const ports = servicePorts(run);
   const members = committeeMembers(identities);
   const further = loadFurtherNodes(layout);
-  const admitted = (
-    await Promise.all(further.map((node) => furtherNodeMultiaddr(run, node)))
-  ).flatMap((multiaddr) => ["--admitted-producer", multiaddr]);
+  const admitted = further.flatMap((node) => [
+    "--admitted-producer",
+    furtherNodeMultiaddr(run, node),
+  ]);
   const deployment = [
     "--profile",
     "host",

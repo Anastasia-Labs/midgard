@@ -146,7 +146,11 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
 
   const daPeers = cfg.daPeers ?? [];
   const snapshotPeers = cfg.snapshotPeers ?? [];
-  const allDaPeers = [...daPeers, ...snapshotPeers];
+  const allDaPeers = [
+    ...new Map(
+      [...daPeers, ...snapshotPeers].map((peer) => [peer.peerId, peer]),
+    ).values(),
+  ];
   const daRequestTimeoutMs = cfg.daRequestTimeoutMs ?? 15_000;
   const deploymentFingerprintHex =
     cfg.deploymentFingerprint === undefined
@@ -158,7 +162,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   let daTransport:
     | InstanceType<typeof WatcherPublicDaLibp2pTransport>
     | undefined;
-  if (allDaPeers.length > 0) {
+  if (allDaPeers.length > 0 && deploymentFingerprintHex !== undefined) {
     daTransport = new WatcherPublicDaLibp2pTransport();
     await daTransport.start(daAbort.signal);
   }
@@ -174,39 +178,42 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     daTransport !== undefined &&
     daPeers.length > 0 &&
     deploymentFingerprintHex !== undefined
-      ? [
-          new DaLibp2pRetainedDaSource({
-            sourceId: "mg-node-libp2p-da",
-            deploymentFingerprint: deploymentFingerprintHex,
-            peers: daPeers.map((peer) => ({ peerId: peer.peerId })),
-            timeoutMs: daRequestTimeoutMs,
-            transport: {
-              request: async (args) => {
-                const peer = daPeerById.get(args.peer.peerId);
-                if (peer === undefined) {
-                  throw new Error(`Unknown DA peer ${args.peer.peerId}`);
-                }
-                return daTransport!.request({
-                  peerIdentity: peer.identity,
-                  peerId: peer.peerId,
-                  multiaddr: peer.multiaddr,
-                  protocol: args.protocol,
-                  protocolId: daRequestResponseProtocolId(
-                    deploymentFingerprintHex,
-                    args.protocol,
-                  ),
-                  requestCbor: args.payload,
-                  timeoutMs: args.timeoutMs,
-                  signal: AbortSignal.any([
-                    daAbort.signal,
-                    AbortSignal.timeout(args.timeoutMs),
-                  ]),
-                  admission: daAdmission,
-                });
+      ? (() => {
+          const transport = daTransport;
+          return [
+            new DaLibp2pRetainedDaSource({
+              sourceId: "mg-node-libp2p-da",
+              deploymentFingerprint: deploymentFingerprintHex,
+              peers: daPeers.map((peer) => ({ peerId: peer.peerId })),
+              timeoutMs: daRequestTimeoutMs,
+              transport: {
+                request: async (args) => {
+                  const peer = daPeerById.get(args.peer.peerId);
+                  if (peer === undefined) {
+                    throw new Error(`Unknown DA peer ${args.peer.peerId}`);
+                  }
+                  return transport.request({
+                    peerIdentity: peer.identity,
+                    peerId: peer.peerId,
+                    multiaddr: peer.multiaddr,
+                    protocol: args.protocol,
+                    protocolId: daRequestResponseProtocolId(
+                      deploymentFingerprintHex,
+                      args.protocol,
+                    ),
+                    requestCbor: args.payload,
+                    timeoutMs: args.timeoutMs,
+                    signal: AbortSignal.any([
+                      daAbort.signal,
+                      AbortSignal.timeout(args.timeoutMs),
+                    ]),
+                    admission: daAdmission,
+                  });
+                },
               },
-            },
-          }),
-        ]
+            }),
+          ];
+        })()
       : [];
   const snapshotPeerSources =
     daTransport !== undefined &&

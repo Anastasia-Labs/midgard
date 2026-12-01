@@ -67,8 +67,8 @@ export type ReplicaChainSource = Readonly<{
   headerAt(headerHash: string): Promise<SDK.Header | undefined>;
   /** Retained DA payload lookup for `headerHash`; `undefined` when unavailable. */
   payloadAt(headerHash: string): Promise<SDKDa.DaPayload | undefined>;
-  /** Exact wire-format DA payload envelope bytes for the last `payloadAt(headerHash)` fetch. */
-  payloadEnvelopeAt?(headerHash: string): Buffer | undefined;
+  /** Consumes the exact wire-format DA payload envelope bytes for the last `payloadAt(headerHash)` fetch. */
+  takePayloadEnvelope?(headerHash: string): Buffer | undefined;
   /** Authenticated L1 material for replaying `payload`. */
   materialFor(payload: SDKDa.DaPayload): Promise<BlockReplayMaterial>;
   l1SlotConfig: L1SlotConfig;
@@ -274,7 +274,6 @@ export const replayCanonicalBlock = async (
     throw error;
   }
   if (payload === undefined) return { kind: "pending" };
-  const payloadEnvelopeCbor = source.payloadEnvelopeAt?.(block.headerHash);
   const payloadHash = await hashBlockHeader(payload.block_body.header);
   if (
     payloadHash !== block.headerHash ||
@@ -359,6 +358,7 @@ export const replayCanonicalBlock = async (
   if (source.epoch() !== startEpoch) return { kind: "rewound" };
   await store.persist(postLedger);
   const { spent, produced } = reduceBlockDelta(blockMutations);
+  const payloadEnvelopeCbor = source.takePayloadEnvelope?.(block.headerHash);
   const body = payload.block_body;
   return {
     kind: "applied",

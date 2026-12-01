@@ -1,12 +1,14 @@
+import { createPrivateKey, createPublicKey } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import {
   generateKeyPairFromSeed,
   privateKeyFromProtobuf,
   privateKeyToProtobuf,
+  publicKeyFromRaw,
 } from "@libp2p/crypto/keys";
 import type { PrivateKey } from "@libp2p/interface";
-import { peerIdFromPrivateKey } from "@libp2p/peer-id";
+import { peerIdFromPrivateKey, peerIdFromPublicKey } from "@libp2p/peer-id";
 
 import { hexToBytes } from "./hex.js";
 
@@ -42,6 +44,28 @@ export const loadDaLibp2pIdentity = async (
   source: string,
 ): Promise<DaLibp2pIdentity> =>
   identityFromPrivateKey(await privateKeyFromSource(source));
+
+const ED25519_PKCS8_PREFIX = Buffer.from(
+  "302e020100300506032b657004220420",
+  "hex",
+);
+
+/** Synchronous Ed25519 seed -> libp2p PeerId derivation matching `identityFromSeedHex`. */
+export const peerIdFromSeedHexSync = (seedHex: string): string => {
+  const seed = hexToBytes(seedHex, {
+    fieldName: `${SOURCE_VARIABLE} seed`,
+    byteLength: 32,
+  });
+  const priv = createPrivateKey({
+    key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
+    format: "der",
+    type: "pkcs8",
+  });
+  const spki = createPublicKey(priv).export({ format: "der", type: "spki" });
+  return peerIdFromPublicKey(
+    publicKeyFromRaw(spki.subarray(spki.length - 32)),
+  ).toString();
+};
 
 export const identityFromSeedHex = async (
   seedHex: string,

@@ -100,7 +100,10 @@ export const retainedPayloadReplaySource = ({
     release: (headerHash: string) => void;
   }>;
 } => {
-  const captured = new Map<string, RetainedDaPayloadFetchResult>();
+  const captured = new Map<
+    string,
+    RetainedDaPayloadFetchResult & { readonly payloadEnvelopeCbor: Buffer }
+  >();
   const unbound = new Set<string>();
   const source: RetainedDaPayloadSource = {
     sourceId: "retained-replay-snapshot",
@@ -157,12 +160,7 @@ export const retainedPayloadReplaySource = ({
       });
       return SDK.decodeDaPayload(Buffer.from(payload.innerBytes));
     },
-    envelopeAt: (headerHash) => {
-      const copy = captured.get(headerHash);
-      return copy === undefined
-        ? undefined
-        : Buffer.from(copy.payloadEnvelopeCbor);
-    },
+    envelopeAt: (headerHash) => captured.get(headerHash)?.payloadEnvelopeCbor,
     binding: {
       unbound: (headerHash) => unbound.has(headerHash),
       release: (headerHash) => {

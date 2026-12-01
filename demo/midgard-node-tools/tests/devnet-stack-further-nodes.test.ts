@@ -19,7 +19,7 @@ import {
   furtherNodeListenEnvironment,
   furtherNodeMultiaddr,
   loadFurtherNodes,
-  otherNodeUrls,
+  otherNodeMultiaddrs,
   preflightFurtherNodeConfigs,
 } from "../src/devnet-stack/further-nodes.js";
 import { loadIdentities, walletInfo } from "../src/devnet-stack/identities.js";
@@ -137,11 +137,7 @@ describe("a further node's environment", () => {
       ...deployment,
       role: "listen",
     });
-    const env = await furtherNodeListenEnvironment(
-      context,
-      second!,
-      deployment,
-    );
+    const env = furtherNodeListenEnvironment(context, second!, deployment);
     // Its own keys, database, store, ports and producer manifest.
     for (const own of [
       "L1_OPERATOR_SEED_PHRASE",
@@ -189,7 +185,7 @@ describe("a further node's environment", () => {
     const peers = env.LEDGER_SNAPSHOT_PEERS!.split(",");
     expect(peers).toHaveLength(2);
     expect(peers[0]).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/39002\/p2p\//);
-    expect(peers[1]).toBe(await furtherNodeMultiaddr(run, third!));
+    expect(peers[1]).toBe(furtherNodeMultiaddr(run, third!));
     const parsed = await Effect.runPromise(
       ledgerSnapshotPeersConfig.pipe(
         Effect.withConfigProvider(
@@ -202,16 +198,19 @@ describe("a further node's environment", () => {
   });
 
   it("gives every node of the run the others as transaction peers", () => {
-    const { layout } = generatedRun(2);
-    expect(otherNodeUrls(layout, run, 1)).toEqual([
-      "http://127.0.0.1:3001",
-      "http://127.0.0.1:3002",
+    const context = generatedRun(2);
+    const [second, third] = loadFurtherNodes(context.layout);
+    const node1Addr = otherNodeMultiaddrs(context, 2)[0]!;
+    expect(node1Addr).toMatch(/^\/ip4\/127\.0\.0\.1\/tcp\/39002\/p2p\//);
+    expect(otherNodeMultiaddrs(context, 1)).toEqual([
+      furtherNodeMultiaddr(run, second!),
+      furtherNodeMultiaddr(run, third!),
     ]);
-    expect(otherNodeUrls(layout, run, 3)).toEqual([
-      "http://127.0.0.1:3000",
-      "http://127.0.0.1:3001",
+    expect(otherNodeMultiaddrs(context, 3)).toEqual([
+      node1Addr,
+      furtherNodeMultiaddr(run, second!),
     ]);
-    expect(otherNodeUrls(generatedRun().layout, run, 1)).toEqual([]);
+    expect(otherNodeMultiaddrs(generatedRun(), 1)).toEqual([]);
   });
 
   it("keeps its supervisor's records apart from the stack's", () => {
