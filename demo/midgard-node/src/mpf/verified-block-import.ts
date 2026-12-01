@@ -23,6 +23,7 @@ import {
   headerCommittedRoots,
   headerCounts,
   headerRoots,
+  type PayloadRootSet,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
 
@@ -285,6 +286,7 @@ export const verifyAndImportBlock = (
     readonly headerHash: string;
     readonly parentHeaderHash: string;
     readonly payload?: SDKDa.DaPayload;
+    readonly verifiedRoots?: PayloadRootSet;
   },
 ) =>
   Effect.gen(function* () {
@@ -343,9 +345,13 @@ export const verifyAndImportBlock = (
         "invalid",
         `foreign DA payload names a ${repeated} key twice`,
       );
-    const roots = yield* computeDaPayloadRoots(payload).pipe(
-      Effect.mapError((cause) => new LocalFailure("payload roots", cause)),
-    );
+    const roots =
+      input.verifiedRoots ??
+      (yield* computeDaPayloadRoots(payload, {
+        skipValidationTraces: true,
+      }).pipe(
+        Effect.mapError((cause) => new LocalFailure("payload roots", cause)),
+      ));
     const mismatches = [
       ...rootMismatches(headerRoots(input.header), headerCommittedRoots(roots)),
     ];

@@ -261,6 +261,7 @@ const validatePhaseAAfterDecode = (
   return buildPhaseAValidatedTx({
     sourceKind: queuedTx.sourceKind ?? "normal",
     ledgerTx: submittedTx.ledgerTx,
+    outputCbors: submittedTx.outputCbors,
     expectedNetworkId: config.expectedNetworkId,
     txCbor: submittedTx.txCbor,
     arrivalSeq: queuedTx.arrivalSeq,
@@ -434,7 +435,11 @@ export const validatePhaseASingleDecoded = (
     consensusViolation: () =>
       options?.skipConsensusCheck === true
         ? null
-        : validateMidgardConsensusTx(nativeTx, queuedTx.txCbor.length),
+        : validateMidgardConsensusTx(nativeTx, queuedTx.txCbor.length, {
+            outputs: submittedTx.ledgerTx.outputs,
+            outputCbors: submittedTx.outputCbors,
+            scriptsValidated: true,
+          }),
   });
 };
 

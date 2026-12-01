@@ -20,6 +20,7 @@ import {
   daPayloadCompressDurationTimer,
   daPayloadCompressionRatioGauge,
   expectedCounts,
+  expectedRoots,
   sortedEntries,
 } from "./da-payload.compute-da-payload-roots.js";
 import {
@@ -29,8 +30,10 @@ import {
 
 export const buildDaPayloadInsert = ({
   record,
+  recomputeRoots = false,
 }: {
   readonly record: PendingBlockFinalizationsDB.Record;
+  readonly recomputeRoots?: boolean;
 }): Effect.Effect<
   DaPayloadsDB.InsertInput,
   DatabaseError | MpfError,
@@ -150,7 +153,9 @@ export const buildDaPayloadInsert = ({
         counts,
       },
     };
-    const roots = yield* computeDaPayloadRoots(payload);
+    const roots = recomputeRoots
+      ? yield* computeDaPayloadRoots(payload)
+      : expectedRoots(record);
     yield* verifyPayloadCommitments({ record, header, payload, roots });
     const innerPayloadCbor = SDK.encodeDaPayload(payload);
     const nodeConfig = yield* NodeConfig;

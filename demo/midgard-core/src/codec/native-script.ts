@@ -1,5 +1,4 @@
 import {
-  assertCanonicalCborRoundTrip,
   encodeCborArrayRaw,
   encodeCborBytes,
   encodeCborUnsigned,
@@ -337,13 +336,7 @@ export const decodeMidgardNativeScript = (
       `offset=${decoded.nextOffset}`,
     );
   }
-  const cbor = assertCanonicalCborRoundTrip(
-    bytes,
-    decoded.script,
-    encodeMidgardNativeScript,
-    "Native script CBOR is not canonical",
-  );
-  return { script: decoded.script, cbor };
+  return { script: decoded.script, cbor: Buffer.from(bytes) };
 };
 
 export const verifyMidgardNativeScript = (

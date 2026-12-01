@@ -9,6 +9,8 @@ import { findRedeemerByPointer } from "../midgard-redeemers.js";
 import { PhaseBConfig, RejectCodes } from "../types.js";
 import { type CandidateNode } from "./candidate-graph.js";
 import {
+  evaluateMidgardCekVerdictAsync,
+  evaluateTxScriptsNativeBatch,
   runScriptExecution,
   ScriptEvaluationIndeterminateError,
   scriptExecutionContextCbor,
@@ -23,6 +25,8 @@ import {
   requiredScriptLanguages,
   type ResolvedReferenceInputs,
 } from "./script-sources.js";
+
+const EMPTY_BYTES = Buffer.alloc(0);
 
 export const runLocalScriptEvaluation = (
   node: CandidateNode,
@@ -293,6 +297,36 @@ export const runLocalScriptEvaluation = (
     });
 
     const tasks = nonNativeExecutions.map(buildTask);
+    const useNativeBatch =
+      config.committedScriptRun === undefined &&
+      config.evaluateProofScript === undefined &&
+      config.onScriptEvaluated === undefined &&
+      (config.cekExecutionMode ?? "verdict") === "verdict" &&
+      config.evaluateCekVerdict === evaluateMidgardCekVerdictAsync &&
+      tasks.length > 0 &&
+      tasks.every((task): task is RunTask => task.kind === "run");
+
+    if (useNativeBatch) {
+      const runTasks = tasks as readonly RunTask[];
+      const batchResults = yield* evaluateTxScriptsNativeBatch(
+        discovered.contextView,
+        runTasks,
+      );
+      if (batchResults !== undefined) {
+        for (let i = 0; i < runTasks.length; i += 1) {
+          const rejected = yield* inspectRunOutcome(runTasks[i]!, EMPTY_BYTES, {
+            result: batchResults[i]!,
+            graph: null,
+            execution: null,
+          });
+          if (rejected !== undefined) {
+            return rejected;
+          }
+        }
+        return { kind: "accepted" };
+      }
+    }
+
     const runConcurrently =
       config.committedScriptRun === undefined &&
       config.evaluateCekVerdict !== undefined &&

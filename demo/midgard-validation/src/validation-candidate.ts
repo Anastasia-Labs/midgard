@@ -132,6 +132,7 @@ const mintPolicyHashHexes = (tx: MidgardLedgerTx): readonly string[] => {
 type BuildPhaseAValidatedTxArgs = {
   readonly sourceKind: "normal" | "forced";
   readonly ledgerTx: MidgardLedgerTx;
+  readonly outputCbors?: readonly Buffer[];
   readonly expectedNetworkId: bigint;
   readonly txCbor: Buffer;
   readonly arrivalSeq: bigint;
@@ -143,6 +144,7 @@ type BuildPhaseAValidatedTxArgs = {
 export const buildPhaseAValidatedTx = ({
   sourceKind,
   ledgerTx,
+  outputCbors,
   expectedNetworkId,
   txCbor,
   arrivalSeq,
@@ -154,7 +156,10 @@ export const buildPhaseAValidatedTx = ({
     projectAddress(output.address),
   );
   const produced: LedgerEntry[] = ledgerTx.outputs.map((output, index) => {
-    const outputCbor = ledgerOutputToCbor(output);
+    const outputCbor =
+      outputCbors !== undefined && outputCbors[index] !== undefined
+        ? outputCbors[index]!
+        : ledgerOutputToCbor(output);
     return {
       [LedgerColumns.TX_ID]: Buffer.from(ledgerTx.txId),
       [LedgerColumns.OUTREF]: midgardOutRefToCbor({

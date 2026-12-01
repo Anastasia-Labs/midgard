@@ -56,20 +56,6 @@ export const encodeCbor = (value: unknown): Buffer => {
   }
 };
 
-export const assertCanonicalCborRoundTrip = <T>(
-  original: Uint8Array,
-  decoded: T,
-  encodeDecoded: (decoded: T) => Buffer,
-  message: string,
-): Buffer => {
-  const encoded = encodeDecoded(decoded);
-  // Callers keep field-specific trailing-byte checks before this byte comparison.
-  if (!encoded.equals(original)) {
-    throw new MidgardTxCodecError(MidgardTxCodecErrorCodes.CborDecode, message);
-  }
-  return encoded;
-};
-
 const encodeArgument = (major: number, value: bigint): Buffer => {
   if (value < 0n) {
     throw new MidgardTxCodecError(
@@ -110,27 +96,24 @@ export const encodeCborInteger = (value: bigint): Buffer =>
   value >= 0n ? encodeArgument(0, value) : encodeArgument(1, -1n - value);
 
 export const encodeCborBytes = (value: Uint8Array): Buffer =>
-  Buffer.concat([encodeArgument(2, BigInt(value.length)), Buffer.from(value)]);
+  Buffer.concat([encodeArgument(2, BigInt(value.length)), value]);
 
 export const encodeCborArrayRaw = (items: readonly Uint8Array[]): Buffer =>
-  Buffer.concat([
-    encodeArgument(4, BigInt(items.length)),
-    ...items.map((item) => Buffer.from(item)),
-  ]);
+  Buffer.concat([encodeArgument(4, BigInt(items.length)), ...items]);
 
 export const encodeCborMapRaw = (
   entries: readonly (readonly [Uint8Array, Uint8Array])[],
-): Buffer =>
-  Buffer.concat([
-    encodeArgument(5, BigInt(entries.length)),
-    ...entries.flatMap(([key, value]) => [
-      Buffer.from(key),
-      Buffer.from(value),
-    ]),
-  ]);
+): Buffer => {
+  const parts: Uint8Array[] = [encodeArgument(5, BigInt(entries.length))];
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    parts.push(entry[0], entry[1]);
+  }
+  return Buffer.concat(parts);
+};
 
 export const encodeCborTagRaw = (tag: bigint, value: Uint8Array): Buffer =>
-  Buffer.concat([encodeArgument(6, tag), Buffer.from(value)]);
+  Buffer.concat([encodeArgument(6, tag), value]);
 
 export const asMap = (
   value: unknown,

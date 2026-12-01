@@ -54,5 +54,4 @@ export const decodeMidgardDatum = (bytes: Uint8Array): MidgardDatum => {
   return Object.freeze({ kind: "inline", cbor: canonical });
 };
 
-export const encodeMidgardDatum = (datum: MidgardDatum): Buffer =>
-  decodeMidgardDatum(datum.cbor).cbor;
+export const encodeMidgardDatum = (datum: MidgardDatum): Buffer => datum.cbor;

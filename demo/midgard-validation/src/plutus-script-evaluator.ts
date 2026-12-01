@@ -12,6 +12,7 @@ import { type MidgardCekScriptRun } from "./phase-b/cek-evaluation.js";
 import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability-error.js";
 import {
   resolveNativeUplcAsyncEvaluator,
+  resolveNativeUplcTxBatchEvaluator,
   resolveUplcProgramEvaluator,
 } from "./plutus-script-evaluator.native.js";
 import type {
@@ -49,6 +50,22 @@ export type MidgardUplcEvalProgramAsync = (
   budgetMemory: bigint,
   strictBudget: boolean,
 ) => Promise<MidgardUplcEvalProgramResult>;
+export type MidgardUplcTxRedeemerTask = {
+  readonly scriptIndex: number;
+  readonly redeemerCbor: Uint8Array;
+  readonly scriptInfoCbor: Uint8Array;
+  readonly budgetCpu: bigint;
+  readonly budgetMem: bigint;
+};
+export type MidgardUplcEvalTxRedeemersAsync = (
+  txInfoCbor: Uint8Array,
+  scripts: Uint8Array[],
+  tasks: MidgardUplcTxRedeemerTask[],
+  language: number,
+  protocolMajorVersion: number,
+  costModel: BigInt64Array,
+  strictBudget: boolean,
+) => Promise<readonly MidgardUplcEvalProgramResult[]>;
 
 const PLUTUS_V3_CACHE_TAG = Uint8Array.of(3);
 const MIDGARD_V1_CACHE_TAG = Uint8Array.of(128);
@@ -59,6 +76,11 @@ const CANONICAL_COST_MODEL_I64 = BigInt64Array.from(
   PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
   BigInt,
 );
+if (CANONICAL_COST_MODEL_I64.length !== 350) {
+  throw new MidgardUplcCapabilityError(
+    "PV11 requires the owner-approved 350-entry PlutusV3 cost model",
+  );
+}
 
 const DEFAULT_EXECUTION_BUDGET = Object.freeze({
   cpu: BigInt(
@@ -87,42 +109,61 @@ type DecodedProgram = {
   readonly record: Extract<ScriptDecodeRecord, { readonly k: "decoded" }>;
   readonly flatBytes: Buffer;
 };
+const flatByScriptRef = new WeakMap<
+  Uint8Array,
+  { plutusV3?: DecodedProgram; midgardV1?: DecodedProgram }
+>();
 const flatByScriptHash = new Map<string, DecodedProgram>();
 const CACHE_ENTRIES = 128;
-const storedFlat = (run: MidgardCekScriptRun): DecodedProgram => {
+const storedFlat = (
+  scriptLanguage: "PlutusV3" | "MidgardV1",
+  scriptBytes: Uint8Array,
+): DecodedProgram => {
+  let byRef = flatByScriptRef.get(scriptBytes);
+  const refHit =
+    scriptLanguage === "PlutusV3" ? byRef?.plutusV3 : byRef?.midgardV1;
+  if (refHit !== undefined) return refHit;
+
   const hash = createHash("sha256")
     .update(
-      run.scriptLanguage === "PlutusV3"
+      scriptLanguage === "PlutusV3"
         ? PLUTUS_V3_CACHE_TAG
         : MIDGARD_V1_CACHE_TAG,
     )
-    .update(run.scriptBytes)
+    .update(scriptBytes)
     .digest("hex");
-  const cached = flatByScriptHash.get(hash);
-  if (cached !== undefined) {
+  let decoded = flatByScriptHash.get(hash);
+  if (decoded !== undefined) {
     flatByScriptHash.delete(hash);
-    flatByScriptHash.set(hash, cached);
-    return cached;
-  }
-  const record = scriptDecodeRecordOfScript(
-    run.scriptLanguage === "PlutusV3" ? 3 : 128,
-    run.scriptBytes,
-  );
-  if (record.k === "refused")
-    throw new MidgardUplcCapabilityError(
-      "Phase B received a carried Plutus script that failed phase-one decoding",
+    flatByScriptHash.set(hash, decoded);
+  } else {
+    const record = scriptDecodeRecordOfScript(
+      scriptLanguage === "PlutusV3" ? 3 : 128,
+      scriptBytes,
     );
-  const flat = { record, flatBytes: storedFlatProgramBytes(run.scriptBytes) };
-  flatByScriptHash.set(hash, flat);
-  if (flatByScriptHash.size > CACHE_ENTRIES)
-    flatByScriptHash.delete(flatByScriptHash.keys().next().value!);
-  return flat;
+    if (record.k === "refused")
+      throw new MidgardUplcCapabilityError(
+        "Phase B received a carried Plutus script that failed phase-one decoding",
+      );
+    decoded = { record, flatBytes: storedFlatProgramBytes(scriptBytes) };
+    flatByScriptHash.set(hash, decoded);
+    if (flatByScriptHash.size > CACHE_ENTRIES)
+      flatByScriptHash.delete(flatByScriptHash.keys().next().value!);
+  }
+  if (byRef === undefined) {
+    byRef = {};
+    flatByScriptRef.set(scriptBytes, byRef);
+  }
+  if (scriptLanguage === "PlutusV3") byRef.plutusV3 = decoded;
+  else byRef.midgardV1 = decoded;
+  return decoded;
 };
 
 /** The phase-two class of a carried Plutus script's decode record. */
 export const storedMidgardPlutusScriptPhase2Class = (
   run: MidgardCekScriptRun,
-): ScriptDecodePhase2Class => storedFlat(run).record.phase2Class;
+): ScriptDecodePhase2Class =>
+  storedFlat(run.scriptLanguage, run.scriptBytes).record.phase2Class;
 
 const wrapCapabilityError = (cause: unknown): never => {
   if (cause instanceof MidgardUplcCapabilityError) throw cause;
@@ -133,7 +174,11 @@ const wrapCapabilityError = (cause: unknown): never => {
 };
 
 const prepareStoredScriptEvaluation = (
-  run: MidgardCekScriptRun,
+  scriptLanguage: "PlutusV3" | "MidgardV1",
+  scriptBytes: Uint8Array,
+  executionBudget:
+    | { readonly cpu: bigint; readonly memory: bigint }
+    | undefined,
 ):
   | { readonly kind: "invalid"; readonly result: LocalScriptEvalResult }
   | {
@@ -141,7 +186,7 @@ const prepareStoredScriptEvaluation = (
       readonly flatBytes: Buffer;
       readonly budget: { readonly cpu: bigint; readonly memory: bigint };
     } => {
-  const decoded = storedFlat(run);
+  const decoded = storedFlat(scriptLanguage, scriptBytes);
   if (decoded.record.phase2Class !== 0) {
     return {
       kind: "invalid",
@@ -151,15 +196,10 @@ const prepareStoredScriptEvaluation = (
       },
     };
   }
-  if (CANONICAL_COST_MODEL_I64.length !== 350) {
-    throw new MidgardUplcCapabilityError(
-      "PV11 requires the owner-approved 350-entry PlutusV3 cost model",
-    );
-  }
   return {
     kind: "ready",
     flatBytes: decoded.flatBytes,
-    budget: run.executionBudget ?? DEFAULT_EXECUTION_BUDGET,
+    budget: executionBudget ?? DEFAULT_EXECUTION_BUDGET,
   };
 };
 
@@ -227,7 +267,11 @@ export const evaluateStoredMidgardPlutusScript = (
   run: MidgardCekScriptRun,
 ): LocalScriptEvalResult => {
   try {
-    const prepared = prepareStoredScriptEvaluation(run);
+    const prepared = prepareStoredScriptEvaluation(
+      run.scriptLanguage,
+      run.scriptBytes,
+      run.executionBudget,
+    );
     if (prepared.kind === "invalid") return prepared.result;
     const evaluate = resolveUplcProgramEvaluator(wasmProgramEvaluator);
     return toLocalScriptEvalResult(
@@ -246,7 +290,11 @@ export const evaluateStoredMidgardPlutusScriptAsync = async (
   run: MidgardCekScriptRun,
 ): Promise<LocalScriptEvalResult> => {
   try {
-    const prepared = prepareStoredScriptEvaluation(run);
+    const prepared = prepareStoredScriptEvaluation(
+      run.scriptLanguage,
+      run.scriptBytes,
+      run.executionBudget,
+    );
     if (prepared.kind === "invalid") return prepared.result;
     const evaluateAsync = resolveNativeUplcAsyncEvaluator();
     const raw =
@@ -258,6 +306,91 @@ export const evaluateStoredMidgardPlutusScriptAsync = async (
           )
         : await invokeUplcEvaluator(evaluateAsync, prepared, run.contextCbor);
     return toLocalScriptEvalResult(raw);
+  } catch (cause) {
+    return wrapCapabilityError(cause);
+  }
+};
+
+export const hasNativeUplcTxBatchEvaluator = (): boolean =>
+  resolveNativeUplcTxBatchEvaluator() !== undefined;
+
+/**
+ * Evaluates a transaction's redeemers sharing one `txInfoCbor` in a single
+ * native Rust N-API call, deduplicating script bytes and decoding `txInfo`
+ * once on the native pool. Returns `undefined` if the batch entrypoint is
+ * unavailable so callers can fall back to per-script evaluation.
+ */
+export const evaluateStoredMidgardPlutusTxBatchAsync = async (input: {
+  readonly txInfoCbor: Uint8Array;
+  readonly tasks: readonly {
+    readonly scriptLanguage: "PlutusV3" | "MidgardV1";
+    readonly scriptBytes: Uint8Array;
+    readonly redeemerCbor: Uint8Array;
+    readonly scriptInfoCbor: Uint8Array;
+    readonly executionBudget?: {
+      readonly cpu: bigint;
+      readonly memory: bigint;
+    };
+  }[];
+}): Promise<readonly LocalScriptEvalResult[] | undefined> => {
+  const evaluateBatch = resolveNativeUplcTxBatchEvaluator();
+  if (evaluateBatch === undefined) return undefined;
+  try {
+    const results = new Array<LocalScriptEvalResult>(input.tasks.length);
+    const scripts: Uint8Array[] = [];
+    const scriptIndexByFlat = new Map<Uint8Array, number>();
+    const nativeTasks: MidgardUplcTxRedeemerTask[] = [];
+    const nativeResultIndices: number[] = [];
+
+    for (let i = 0; i < input.tasks.length; i += 1) {
+      const task = input.tasks[i]!;
+      const prepared = prepareStoredScriptEvaluation(
+        task.scriptLanguage,
+        task.scriptBytes,
+        task.executionBudget,
+      );
+      if (prepared.kind === "invalid") {
+        results[i] = prepared.result;
+        continue;
+      }
+      let scriptIndex = scriptIndexByFlat.get(prepared.flatBytes);
+      if (scriptIndex === undefined) {
+        scriptIndex = scripts.length;
+        scripts.push(prepared.flatBytes);
+        scriptIndexByFlat.set(prepared.flatBytes, scriptIndex);
+      }
+      nativeTasks.push({
+        scriptIndex,
+        redeemerCbor: task.redeemerCbor,
+        scriptInfoCbor: task.scriptInfoCbor,
+        budgetCpu: prepared.budget.cpu,
+        budgetMem: prepared.budget.memory,
+      });
+      nativeResultIndices.push(i);
+    }
+
+    if (nativeTasks.length > 0) {
+      const rawResults = await evaluateBatch(
+        input.txInfoCbor,
+        scripts,
+        nativeTasks,
+        3,
+        MIDGARD_PLUTUS_PROTOCOL_MAJOR_VERSION,
+        CANONICAL_COST_MODEL_I64,
+        false,
+      );
+      if (rawResults.length !== nativeResultIndices.length) {
+        throw new TypeError(
+          `UPLC batch evaluator returned ${rawResults.length} results for ${nativeResultIndices.length} tasks`,
+        );
+      }
+      for (let i = 0; i < rawResults.length; i += 1) {
+        results[nativeResultIndices[i]!] = toLocalScriptEvalResult(
+          rawResults[i]!,
+        );
+      }
+    }
+    return results;
   } catch (cause) {
     return wrapCapabilityError(cause);
   }
