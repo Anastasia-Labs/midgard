@@ -296,6 +296,10 @@ jobs:
           MIDGARD_ISOLATED_CHAIN_POSTGRES_PASSWORD: ci
           MIDGARD_ISOLATED_CHAIN_RUN_DIR: ${{ runner.temp }}/isolated-chain
         run: docker compose -f compose.yaml config --quiet
+      - name: Render the mg-node compose stack from .env.example
+        if: ${{ !cancelled() }}
+        working-directory: demo/mg-node
+        run: docker compose --env-file .env.example -f compose.yaml config --quiet
 
   node-image:
     name: Runtime image (${{ matrix.package }})
@@ -305,7 +309,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [midgard-node, da-committee-node]
+        package: [midgard-node, mg-node, da-committee-node]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Download the testnet blueprint and its build record
@@ -322,7 +326,11 @@ jobs:
           docker build --file "$IMAGE_PACKAGE/Dockerfile" \
             --build-context onchain=../onchain/aiken \
             --tag "$IMAGE_PACKAGE:ci" .
-          docker run --rm --entrypoint node "$IMAGE_PACKAGE:ci" ./dist/index.js --help >/dev/null
+          if [ "$IMAGE_PACKAGE" = "mg-node" ]; then
+            docker run --rm --entrypoint node "$IMAGE_PACKAGE:ci" ./dist/cli.js --help >/dev/null
+          else
+            docker run --rm --entrypoint node "$IMAGE_PACKAGE:ci" ./dist/index.js --help >/dev/null
+          fi
 
   # Every cross-language golden channel, one step each. Each generator
   # regenerates its artifacts from the TypeScript twins in `--check` mode and
@@ -627,7 +635,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: midgard-core midgard-sdk midgard-validation midgard-fault-proofs midgard-watcher
+          prebuild: midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher
       - name: Build lucid-midgard
         run: pnpm --dir demo/lucid-midgard run build
       - name: Typecheck lucid-midgard
@@ -1020,7 +1028,7 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: |
-            demo/midgard-node/native/mpf-event-flat-wasm
+            demo/midgard-mpf-native/native
             demo/midgard-validation/native/uplc-evaluator
       - name: Check and build native MPF owner
         env:
@@ -1034,6 +1042,41 @@ jobs:
         run: |
           pnpm --dir demo/midgard-validation run native:uplc:check
           pnpm --dir demo/midgard-validation run native:uplc:build
+
+  # Shared native MPF library, keyless replica library, and mg-node RPC/replica process.
+  mg-node-and-replica:
+    name: mg-node, midgard-replica, and midgard-mpf-native
+    needs: [aiken-fork, blueprint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/demo-setup
+        with:
+          blueprint: "true"
+          prebuild: midgard-core midgard-mpf-native midgard-validation midgard-sdk lucid-midgard midgard-l1-follower midgard-fault-proofs midgard-replica mg-node
+      - name: Install Rust toolchain for native MPF and UPLC binaries
+        run: rustup toolchain install 1.94.1 --profile minimal --component rustfmt
+      - name: Cache the native Rust cargo builds
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: |
+            demo/midgard-mpf-native/native
+            demo/midgard-validation/native/uplc-evaluator
+      - name: Build native MPF owner and UPLC evaluator
+        env:
+          RUSTUP_TOOLCHAIN: 1.94.1
+        run: |
+          pnpm --dir demo/midgard-node run native:mpf-owner:build
+          pnpm --dir demo/midgard-validation run native:uplc:build
+      - name: Typecheck and test @al-ft/midgard-mpf-native
+        run: pnpm --dir demo/midgard-mpf-native run typecheck && pnpm --dir demo/midgard-mpf-native test
+      - name: Typecheck and test @al-ft/midgard-replica
+        if: ${{ !cancelled() }}
+        run: pnpm --dir demo/midgard-replica run typecheck && pnpm --dir demo/midgard-replica test
+      - name: Typecheck and test @al-ft/mg-node
+        if: ${{ !cancelled() }}
+        run: pnpm --dir demo/mg-node run typecheck && pnpm --dir demo/mg-node test
 
   installed-boundaries:
     name: Installed package boundaries
@@ -1062,7 +1105,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-validation midgard-fault-proofs midgard-watcher midgard-node
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher midgard-node mg-node
       - name: Lint the demo workspace
         run: node scripts/preflight.mjs --run demo-lint
       - name: Format-check the demo workspace
@@ -1289,7 +1332,7 @@ jobs:
         with:
           blueprint: "true"
           preprod-public-blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-validation midgard-fault-proofs midgard-watcher midgard-node
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher midgard-node mg-node
       - name: Typecheck, build, and test Midgard node tools
         run: |
           pnpm --dir demo/midgard-node-tools run typecheck
@@ -1431,7 +1474,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-sdk midgard-validation midgard-fault-proofs midgard-watcher midgard-node midgard-node-tools
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher midgard-node mg-node midgard-node-tools
       - name: Verify canonical V1 retained multi-peer DA paths
         env:
           MIDGARD_RUN_DA_JOINED_E2E: "1"
@@ -1464,6 +1507,7 @@ jobs:
       - midgard-watcher
       - test-durations
       - native-mpf
+      - mg-node-and-replica
       - lint
       - installed-boundaries
       - da-committee-node

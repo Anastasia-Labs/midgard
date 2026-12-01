@@ -815,11 +815,20 @@ const readCounters = async () => {
 };
 
 /**
- * Fetches spendable UTxOs for a wallet address.
+ * Fetches spendable UTxOs for a wallet address (defaults to `STRESS_READ_URL`
+ * or `MIDGARD_READ_URL` when reads are served by `mg-node` separately from
+ * `mg-sequencer`).
  */
+const readEndpoint = () =>
+  (
+    process.env.STRESS_READ_URL ??
+    process.env.MIDGARD_READ_URL ??
+    submitEndpoint
+  ).replace(/\/+$/u, "");
+
 const fetchUtxos = async (address) => {
   const resp = await httpClient.request(
-    `${submitEndpoint}/utxos?address=${encodeURIComponent(address)}`,
+    `${readEndpoint()}/utxos?address=${encodeURIComponent(address)}`,
   );
   if (!resp.ok) {
     throw new Error(`utxos endpoint returned ${resp.status} for ${address}`);
@@ -839,7 +848,7 @@ const fetchTxStatus = async (txIdHex) => {
   while (attempt <= txStatusRetries) {
     try {
       const resp = await httpClient.request(
-        `${submitEndpoint}/tx-status?tx_hash=${encodeURIComponent(txIdHex)}`,
+        `${readEndpoint()}/tx-status?tx_hash=${encodeURIComponent(txIdHex)}`,
       );
       if (!resp.ok && resp.status !== 404) {
         if (

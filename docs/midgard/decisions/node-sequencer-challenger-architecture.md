@@ -1,6 +1,6 @@
 # Separate Midgard into mg-sequencer, mg-node, and mg-challenger
 
-Status: Accepted (2026-11-30). Tracking issue: #999.
+Status: Implemented (2026-11-30). Tracking issue: #999 (`#1000`–`#1009`).
 
 Related:
 - [Architecture G is the only MPF engine](architecture-g-sole-mpf-engine.md)

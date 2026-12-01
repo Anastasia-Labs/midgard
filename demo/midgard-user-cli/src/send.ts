@@ -25,6 +25,7 @@ import {
 
 export type SendOptions = SeedCliOptions & {
   readonly nodeEndpoint: string;
+  readonly submitEndpoint?: string;
   readonly to: string;
   readonly lovelace: string;
   readonly asset?: readonly string[];
@@ -75,7 +76,10 @@ export const runSend = async (
       `--network ${explicitNetwork} does not match manifest network ${deployment.network}.`,
     );
 
-  const provider = await deps.connectL2(options.nodeEndpoint);
+  const provider = await deps.connectL2(
+    options.nodeEndpoint,
+    options.submitEndpoint ?? deps.env.MIDGARD_SEQUENCER_URL,
+  );
   const protocolInfo = await provider.getProtocolInfo();
   if (
     deployment !== undefined &&

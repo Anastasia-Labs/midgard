@@ -102,7 +102,11 @@ const l2Options = (command: Command): Command =>
   seedOptions(manifestOption(command))
     .requiredOption(
       "--node-endpoint <url>",
-      "a Midgard node's public HTTP API serving this deployment",
+      "an mg-node public HTTP API serving this deployment",
+    )
+    .option(
+      "--submit-endpoint <url>",
+      "optional mg-sequencer /submit URL (defaults to --node-endpoint failover router or env MIDGARD_SEQUENCER_URL)",
     )
     .option("--json", "print the result as JSON");
 
@@ -179,7 +183,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
   )
     .requiredOption(
       "--node-endpoint <url>",
-      "a Midgard node's public HTTP API serving this deployment",
+      "an mg-node public HTTP API serving this deployment",
     )
     .option("--address <address>", "Cardano bech32 address to query")
     .option(
@@ -206,7 +210,11 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
   )
     .requiredOption(
       "--node-endpoint <url>",
-      "a Midgard node's public HTTP API serving this deployment",
+      "an mg-node public HTTP API serving this deployment",
+    )
+    .option(
+      "--submit-endpoint <url>",
+      "optional mg-sequencer /submit URL (defaults to --node-endpoint failover router or env MIDGARD_SEQUENCER_URL)",
     )
     .requiredOption("--to <address>", "the L2 recipient address")
     .requiredOption("--lovelace <n>", "lovelace to send")
@@ -277,7 +285,7 @@ const program = (deps: UserCliDeps, setExit: (code: number) => void) => {
     .option("--lovelace <n>", "order lovelace (quoted when omitted)")
     .requiredOption(
       "--node-endpoint <url>",
-      "a Midgard node's public HTTP API serving this deployment",
+      "an mg-node public HTTP API serving this deployment",
     )
     .action(async (options: WithdrawOptions) => {
       printOutcome(

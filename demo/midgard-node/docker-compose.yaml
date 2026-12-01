@@ -13,6 +13,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: midgard-node/Dockerfile
+      target: mg-sequencer
     env_file:
       - .env
     labels:
@@ -231,11 +232,45 @@ services:
     environment:
       - COREPACK_EXPERIMENTAL_SKIP_ASK=true
 
+  mg-node:
+    build:
+      context: ..
+      dockerfile: mg-node/Dockerfile
+      target: mg-node
+    profiles:
+      - mg-node
+    command:
+      - --config
+      - /etc/midgard/mg-node.json
+      - --data-dir
+      - /var/lib/mg-node
+      - --http-host
+      - 0.0.0.0
+      - --http-port
+      - "${MG_NODE_HTTP_PORT:-3002}"
+    ports:
+      - "${MG_NODE_HTTP_HOST_PORT:-3002}:${MG_NODE_HTTP_PORT:-3002}"
+      - "${MG_NODE_P2P_HOST_PORT:-39012}:${MG_NODE_P2P_PORT:-39012}"
+    volumes:
+      - ${MG_NODE_CONFIG_FILE:-../mg-node/config/mg-node.json}:/etc/midgard/mg-node.json:ro
+      - mg-node-state:/var/lib/mg-node
+      - ./cardano/ipc:/ipc
+      - ./cardano/config:/cardano-config:ro
+    depends_on:
+      midgard-node:
+        condition: service_healthy
+    logging: *default-logging
+    restart: unless-stopped
+    networks:
+      midgard_net:
+
 networks:
   midgard_net:
 
 volumes:
   postgres-data:
+    driver: local
+  mg-node-state:
     driver: local
   grafana-data:
     driver: local

@@ -1,0 +1,50 @@
+# demo/mg-node/compose.yaml: keyless Midgard read/RPC/evaluate/DA-peer replica.
+#
+# Requires a local Cardano node IPC directory and a mounted mg-node config JSON
+# file describing the deployment, sequencer submit URLs, and optional libp2p
+# soft-confirmation feed peers. No operator keys, wallets, or PostgreSQL needed.
+services:
+  mg-node:
+    build:
+      context: ..
+      dockerfile: mg-node/Dockerfile
+      target: mg-node
+    image: mg-node:${MG_NODE_IMAGE_TAG:-local}
+    restart: unless-stopped
+    command:
+      - --config
+      - /etc/midgard/mg-node.json
+      - --data-dir
+      - /var/lib/mg-node
+      - --http-host
+      - 0.0.0.0
+      - --http-port
+      - "${MG_NODE_HTTP_PORT:-3002}"
+    ports:
+      - "${MG_NODE_HTTP_HOST_PORT:-3002}:${MG_NODE_HTTP_PORT:-3002}"
+      - "${MG_NODE_P2P_HOST_PORT:-39012}:${MG_NODE_P2P_PORT:-39012}"
+    volumes:
+      - ${MG_NODE_CONFIG_FILE:-./config/mg-node.json}:/etc/midgard/mg-node.json:ro
+      - mg-node-state:/var/lib/mg-node
+      - ${MIDGARD_L1_IPC_DIR:-../midgard-node/cardano/ipc}:/ipc
+      - ${MIDGARD_L1_CONFIG_DIR:-../midgard-node/cardano/config}:/cardano-config:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:${MG_NODE_HTTP_PORT:-3002}/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  mg-node-state: {}

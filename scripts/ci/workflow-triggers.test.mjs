@@ -90,6 +90,7 @@ const scenarios = {
         "midgard-watcher",
         "test-durations",
         "native-mpf",
+        "mg-node-and-replica",
         "lint",
         "installed-boundaries",
         "da-committee-node",

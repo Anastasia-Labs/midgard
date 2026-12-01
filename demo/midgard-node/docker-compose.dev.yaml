@@ -5,6 +5,7 @@ services:
       additional_contexts:
         - onchain=../../onchain/aiken
       dockerfile: midgard-node/Dockerfile
+      target: mg-sequencer
     env_file:
       - .env
     labels:

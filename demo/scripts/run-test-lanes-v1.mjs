@@ -69,8 +69,11 @@ const LANES = [
     filters: [
       "@al-ft/midgard-validation",
       "@al-ft/midgard-core",
+      "@al-ft/midgard-mpf-native",
       "@al-ft/midgard-sdk",
       "@al-ft/lucid-midgard",
+      "@al-ft/midgard-replica",
+      "@al-ft/mg-node",
     ],
   },
   // The tooling suite reuses node's Postgres shard scheme under its own
