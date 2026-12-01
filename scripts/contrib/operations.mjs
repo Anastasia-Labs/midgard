@@ -171,7 +171,7 @@ export const acceptancePlan = (root, path) => {
     );
   if (
     realpathSync(config.nodeRoot) !==
-    realpathSync(resolve(root, "demo/midgard-node"))
+    realpathSync(resolve(root, "demo/mg-sequencer"))
   )
     throw new Error(
       "acceptance nodeRoot must belong to the selected checkout; select that checkout with --root",
@@ -242,7 +242,7 @@ export const runAcceptance = async (
               "midgard-core",
               "lucid-midgard",
               "midgard-sdk",
-              "midgard-node",
+              "mg-sequencer",
               "midgard-node-tools",
             ]) {
               if (checkBuild(root, name).status !== "fresh") {

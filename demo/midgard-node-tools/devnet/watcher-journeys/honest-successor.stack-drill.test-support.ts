@@ -15,7 +15,7 @@ import {
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
+} from "mg-sequencer/tests/midgard-output-helpers";
 
 import type { JourneyLedger } from "../../src/full-stack/journey.js";
 import type { JourneyBlock } from "./fixture.js";

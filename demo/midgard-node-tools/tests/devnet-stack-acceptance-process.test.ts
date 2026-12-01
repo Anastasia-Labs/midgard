@@ -52,7 +52,7 @@ const stubbedStack = (): DeployContext => {
   dirs.push(dir);
   const layout = {
     ...makeLayout(join(dir, "run")),
-    nodeRoot: join(dir, "midgard-node"),
+    nodeRoot: join(dir, "mg-sequencer"),
     userCliRoot: join(dir, "midgard-user-cli"),
   };
   for (const [root, entry, program] of [

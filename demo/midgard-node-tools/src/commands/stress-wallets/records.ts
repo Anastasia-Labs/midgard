@@ -5,7 +5,7 @@ import { type Network } from "@lucid-evolution/lucid";
 import {
   deriveWalletInfo,
   formatJson,
-} from "midgard-node/commands/command-utils";
+} from "mg-sequencer/commands/command-utils";
 
 import {
   asObject,

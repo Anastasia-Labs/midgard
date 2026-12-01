@@ -11,8 +11,8 @@ import {
   nullableNonEmptyString,
   oneOf,
   positiveInteger,
-} from "midgard-node/artifact-schema";
-import { type E2EEnvInheritance } from "midgard-node/e2e/env";
+} from "mg-sequencer/artifact-schema";
+import { type E2EEnvInheritance } from "mg-sequencer/e2e/env";
 
 import type {
   OutputTerminationObservation,

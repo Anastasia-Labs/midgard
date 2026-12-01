@@ -3,7 +3,7 @@ import {
   type AvailabilityCommitFixture,
   type AvailabilityCommittedBlock,
   type OpenAvailability,
-} from "midgard-node/tests/helpers/availability-challenge-emulator";
+} from "mg-sequencer/tests/helpers/availability-challenge-emulator";
 
 import type {
   DaBondPoolJourneyCommitIntent,

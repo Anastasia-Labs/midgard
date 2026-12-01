@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "midgard-watcher";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "mg-challenger";
 
 import {
   createWatcherEvidenceReader,
@@ -13,7 +13,7 @@ import {
 
 /** The watcher package as its image installs it: `dist/index.js` in the working directory. */
 export const watcherImage = fileURLToPath(
-  new URL("../../../midgard-watcher/", import.meta.url),
+  new URL("../../../mg-challenger/", import.meta.url),
 );
 
 /** Runs the reader with this machine's Node in the watcher package, as the container would. */

@@ -1,7 +1,7 @@
 import { setTimeout as pause } from "node:timers/promises";
 
 import type { LucidEvolution } from "@lucid-evolution/lucid";
-import type { PublishedWorkflowChain } from "midgard-node/tests/helpers/published-workflow-deployment";
+import type { PublishedWorkflowChain } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
 import { awaitLedgerTipSlot } from "./ledger-tip.js";
 

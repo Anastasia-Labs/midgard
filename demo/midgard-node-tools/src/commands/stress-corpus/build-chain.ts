@@ -8,14 +8,14 @@ import {
   decodeNodeUtxo,
   deriveWalletInfo,
   type NodeUtxo,
-} from "midgard-node/commands/command-utils";
-import { buildTransferTxWithMinFee } from "midgard-node/commands/transfer-build-core";
+} from "mg-sequencer/commands/command-utils";
+import { buildTransferTxWithMinFee } from "mg-sequencer/commands/transfer-build-core";
 import {
   type CorpusFundingUtxo,
   nodeUtxoFromCorpusFunding,
   outRefCborHex,
-} from "midgard-node/open-loop-corpus-format";
-import { sha256Hex } from "midgard-node/sha256";
+} from "mg-sequencer/open-loop-corpus-format";
+import { sha256Hex } from "mg-sequencer/sha256";
 
 import type { OpenLoopCorpusRow } from "../stress-open-loop.js";
 import { requirePositiveSafeInteger } from "./plan.js";
@@ -23,7 +23,7 @@ import { requirePositiveSafeInteger } from "./plan.js";
 export {
   type CorpusFundingUtxo,
   nodeUtxoFromCorpusFunding,
-} from "midgard-node/open-loop-corpus-format";
+} from "mg-sequencer/open-loop-corpus-format";
 
 export type CorpusFeeParams = {
   readonly minFeeA: bigint;

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import {
   buildE2EProcessEnv,
   type BuiltE2EProcessEnv,
-} from "midgard-node/e2e/env";
+} from "mg-sequencer/e2e/env";
 
 import { runLoggedChildProcessAttempt } from "./logged-child-process.js";
 import {

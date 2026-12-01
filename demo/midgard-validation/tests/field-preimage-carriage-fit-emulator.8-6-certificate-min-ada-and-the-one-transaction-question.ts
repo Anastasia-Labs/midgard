@@ -221,7 +221,7 @@ describe("§8.6 certificate min-Ada and the one-transaction question", () => {
 const alwaysSucceedsBlueprint = JSON.parse(
   readFileSync(
     new URL(
-      "../../midgard-node/blueprints/always-succeeds/plutus.json",
+      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
       import.meta.url,
     ),
     "utf8",

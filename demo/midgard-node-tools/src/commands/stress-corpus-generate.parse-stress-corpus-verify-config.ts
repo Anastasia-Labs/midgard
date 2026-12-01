@@ -1,4 +1,4 @@
-import { networkIdFromName } from "midgard-node/commands/command-utils";
+import { networkIdFromName } from "mg-sequencer/commands/command-utils";
 
 import {
   DEFAULT_STRESS_CORPUS_REBUILD_SAMPLE_RATE,

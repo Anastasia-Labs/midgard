@@ -1,6 +1,6 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
 
 import { ownCommitColumns } from "./stress-db-metrics.js";
 import {

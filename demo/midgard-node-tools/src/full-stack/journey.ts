@@ -11,8 +11,8 @@ import {
   buildTransferTxWithMinFee,
   fetchNodeUtxos,
   submitNativeTransferTx,
-} from "midgard-node/commands/submit-l2-transfer";
-import type { ResolvedTxStatus } from "midgard-node/commands/tx-status";
+} from "mg-sequencer/commands/submit-l2-transfer";
+import type { ResolvedTxStatus } from "mg-sequencer/commands/tx-status";
 
 import {
   readJsonIfPresent,

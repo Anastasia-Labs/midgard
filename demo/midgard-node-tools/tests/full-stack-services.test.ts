@@ -17,8 +17,8 @@ import { computeDeploymentManifestDaCommitteeSignersHash } from "@al-ft/midgard-
 import { entropyToMnemonic } from "bip39";
 import { loadCommitteeConfig } from "da-committee-node/config";
 import { parse } from "dotenv";
-import { parseNativeLedgerSettings } from "midgard-node/services/native-ledger";
-import { writeFinalizedDeploymentInfo } from "midgard-node/tests/da-libp2p-runtime-manifest.write-finalized-deployment-info";
+import { parseNativeLedgerSettings } from "mg-sequencer/services/native-ledger";
+import { writeFinalizedDeploymentInfo } from "mg-sequencer/tests/da-libp2p-runtime-manifest.write-finalized-deployment-info";
 import { afterEach, expect, it } from "vitest";
 
 import { configureStackCommittee } from "../src/full-stack/committee.js";

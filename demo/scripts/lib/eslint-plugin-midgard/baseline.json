@@ -19,17 +19,17 @@
       "reason": "Devnet acceptance check of payout depth against cd; not a role decision.",
       "sites": ["evidence.canonicalDepth >= config.confirmationDepth,"]
     },
-    "midgard-watcher/src/availability/observation.ts": {
+    "mg-challenger/src/availability/observation.ts": {
       "reason": "Watcher finality and observation depth against cd or k.",
       "sites": [
         "BigInt(observation.nativePoint.finalityDepth) < BigInt(confirmationDepth)"
       ]
     },
-    "midgard-watcher/src/availability/published-payload.ts": {
+    "mg-challenger/src/availability/published-payload.ts": {
       "reason": "Watcher finality and observation depth against cd or k.",
       "sites": ["BigInt(observation.nativePoint.finalityDepth) <"]
     },
-    "midgard-watcher/src/indexers/authenticated-state-queue-observation.parse-persisted-header.ts": {
+    "mg-challenger/src/indexers/authenticated-state-queue-observation.parse-persisted-header.ts": {
       "reason": "Watcher finality and observation depth against cd or k.",
       "sites": ["BigInt(record.finalityDepth) < BigInt(RELEASE_FINALITY_DEPTH)"]
     }
@@ -39,15 +39,15 @@
       "reason": "Completion passes coinSelection: fraudRemovalUsesWalletCoinSelection(approach), which the rule cannot evaluate; the bond-backed branch disables coin selection with an exactly balanced remainder, and the signed fee is checked against the penalty after signing.",
       "sites": [": tx.setMinFee(slashEconomics.exactFeeLovelace);"]
     },
-    "midgard-node/tests/helpers/availability-challenge-emulator.open-availability.ts": {
+    "mg-sequencer/tests/helpers/availability-challenge-emulator.open-availability.ts": {
       "reason": "The completion helpers take coinSelection = false as a parameter default and add the remainder output explicitly; the rule cannot follow a build into a helper's default options.",
       "sites": [".setMinFee(fee)"]
     },
-    "midgard-node/tests/helpers/availability-challenge-emulator.build-availability-publication.ts": {
+    "mg-sequencer/tests/helpers/availability-challenge-emulator.build-availability-publication.ts": {
       "reason": "The completion helpers take coinSelection = false as a parameter default and add the remainder output explicitly; the rule cannot follow a build into a helper's default options.",
       "sites": [".setMinFee(fee)", ".setMinFee(fee)", ".setMinFee(fee)"]
     },
-    "midgard-node/tests/helpers/availability-challenge-emulator.build-availability-timeout.ts": {
+    "mg-sequencer/tests/helpers/availability-challenge-emulator.build-availability-timeout.ts": {
       "reason": "The completion helpers take coinSelection = false as a parameter default and add the remainder output explicitly; the rule cannot follow a build into a helper's default options.",
       "sites": [".setMinFee(fee)"]
     },
@@ -286,47 +286,47 @@
         ".sort(([a], [b]) => a.localeCompare(b))"
       ]
     },
-    "midgard-node/src/commands/contract-deployment-info.build-reference-script-out-ref-map.ts": {
+    "mg-sequencer/src/commands/contract-deployment-info.build-reference-script-out-ref-map.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["entries.sort(([left], [right]) => left.localeCompare(right)),"]
     },
-    "midgard-node/src/commands/l1-utxos.ts": {
+    "mg-sequencer/src/commands/l1-utxos.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["unitA.localeCompare(unitB),"]
     },
-    "midgard-node/src/commands/state-reconciliation.walk-merged-chain.ts": {
+    "mg-sequencer/src/commands/state-reconciliation.walk-merged-chain.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": [".sort(([left], [right]) => left.localeCompare(right))"]
     },
-    "midgard-node/src/e2e/env.ts": {
+    "mg-sequencer/src/e2e/env.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": [".sort((left, right) => left.localeCompare(right))"]
     },
-    "midgard-node/src/transactions/da-attestation.fetch-da-attestation-reference-scripts.ts": {
+    "mg-sequencer/src/transactions/da-attestation.fetch-da-attestation-reference-scripts.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["left.txHash.localeCompare(right.txHash) ||"]
     },
-    "midgard-node/src/transactions/utils.reward-registration-funding.ts": {
+    "mg-sequencer/src/transactions/utils.reward-registration-funding.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["? left.txHash.localeCompare(right.txHash) ||"]
     },
-    "midgard-node/tests/deposit-flow-emulator-shared.submit-with-wallet.ts": {
+    "mg-sequencer/tests/deposit-flow-emulator-shared.submit-with-wallet.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["return outRefLabel(left).localeCompare(outRefLabel(right));"]
     },
-    "midgard-node/tests/helpers/operator-inactivity.build-deployment-snapshot.ts": {
+    "mg-sequencer/tests/helpers/operator-inactivity.build-deployment-snapshot.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["left.keyHash.localeCompare(right.keyHash),"]
     },
-    "midgard-node/tests/mpf.test.ts": {
+    "mg-sequencer/tests/mpf.test.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": [".sort(([left], [right]) => left.localeCompare(right))"]
     },
-    "midgard-node/tests/native-transaction-integration.test.ts": {
+    "mg-sequencer/tests/native-transaction-integration.test.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": ["(a, b) => a.localeCompare(b),"]
     },
-    "midgard-node/tests/operator-lifecycle-emulator.test.ts": {
+    "mg-sequencer/tests/operator-lifecycle-emulator.test.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": [".sort((left, right) => left.key.localeCompare(right.key));"]
     },
@@ -385,19 +385,19 @@
         "}).sort((left, right) => left.policyIdHex.localeCompare(right.policyIdHex));"
       ]
     },
-    "midgard-watcher/src/availability/runtime.select-watcher-availability-funding.ts": {
+    "mg-challenger/src/availability/runtime.select-watcher-availability-funding.ts": {
       "reason": "Call site in watcher source, which keeps code-unit ordering in its canonical paths on purpose and must not be unified with the node's \"en\" collation. Whether this order feeds a digest, hash or datum is unchecked; moving it to \"en\" or to `<`/`>` is a per-site owner call, not a lint cleanup.",
       "sites": ["? `${left.txHash}#${left.outputIndex}`.localeCompare("]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-supervisor.compare-jobs.ts": {
+    "mg-challenger/src/fault-proofs/fault-proof-supervisor.compare-jobs.ts": {
       "reason": "Call site in watcher source, which keeps code-unit ordering in its canonical paths on purpose and must not be unified with the node's \"en\" collation. Whether this order feeds a digest, hash or datum is unchecked; moving it to \"en\" or to `<`/`>` is a per-site owner call, not a lint cleanup.",
       "sites": ["return left.headerHash.localeCompare(right.headerHash);"]
     },
-    "midgard-watcher/src/runtime/deployment-identity.verify-watcher-deployment-identity.ts": {
+    "mg-challenger/src/runtime/deployment-identity.verify-watcher-deployment-identity.ts": {
       "reason": "Call site in watcher source, which keeps code-unit ordering in its canonical paths on purpose and must not be unified with the node's \"en\" collation. Whether this order feeds a digest, hash or datum is unchecked; moving it to \"en\" or to `<`/`>` is a per-site owner call, not a lint cleanup.",
       "sites": [".sort(([left], [right]) => left.localeCompare(right))"]
     },
-    "midgard-watcher/src/runtime/operations-observability.alert-book.ts": {
+    "mg-challenger/src/runtime/operations-observability.alert-book.ts": {
       "reason": "Call site in watcher source, which keeps code-unit ordering in its canonical paths on purpose and must not be unified with the node's \"en\" collation. Whether this order feeds a digest, hash or datum is unchecked; moving it to \"en\" or to `<`/`>` is a per-site owner call, not a lint cleanup.",
       "sites": [
         "left.code.localeCompare(right.code) ||",
@@ -431,7 +431,7 @@
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/src/block-replay.ts": {
-      "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-bounds.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-union.test.ts, midgard-node/tests/foreign-block-import.replay-clock.test.ts stub replayValidationVerdictEvent on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-bounds.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-union.test.ts, mg-sequencer/tests/foreign-block-import.replay-clock.test.ts stub replayValidationVerdictEvent on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import { replayValidationVerdictEvent } from \"@al-ft/midgard-validation\";"
       ]
@@ -449,7 +449,7 @@
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/src/validation-trace-dispute/replay.ts": {
-      "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-bounds.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-union.test.ts, midgard-node/tests/foreign-block-import.replay-clock.test.ts stub commitValidationTraceV1, replayValidationVerdictEvent on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+      "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-bounds.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-union.test.ts, mg-sequencer/tests/foreign-block-import.replay-clock.test.ts stub commitValidationTraceV1, replayValidationVerdictEvent on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
     "midgard-fault-proofs/src/validation-trace-dispute/transactions.ts": {
@@ -597,89 +597,89 @@
         "import { submitCapturedTransaction } from \"@al-ft/midgard-fault-proofs\";"
       ]
     },
-    "midgard-node/scripts/generate-transaction-root-v1-fixture.mjs": {
+    "mg-sequencer/scripts/generate-transaction-root-v1-fixture.mjs": {
       "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
       "sites": [
         "import \"@al-ft/midgard-sdk\";",
         "import * as SDK from \"@al-ft/midgard-sdk\";"
       ]
     },
-    "midgard-node/src/mpf/event-window.classify-forced-transactions.ts": {
-      "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseAValidation, runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-sequencer/src/mpf/event-window.classify-forced-transactions.ts": {
+      "reason": "Kept on the root because mg-sequencer/tests/commit-stage-eviction.test.ts, mg-sequencer/tests/foreign-block-import.local-fault-sites.test.ts, mg-sequencer/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseAValidation, runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
-    "midgard-node/src/mpf/process.evaluate-normal-block-candidates.ts": {
-      "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts, midgard-node/tests/foreign-block-import.local-fault-sites.test.ts, midgard-node/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-sequencer/src/mpf/process.evaluate-normal-block-candidates.ts": {
+      "reason": "Kept on the root because mg-sequencer/tests/commit-stage-eviction.test.ts, mg-sequencer/tests/foreign-block-import.local-fault-sites.test.ts, mg-sequencer/tests/foreign-block-import.phase-a-throw.test.ts stub runPhaseBValidationWithPatch on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import { runPhaseBValidationWithPatch } from \"@al-ft/midgard-validation\";"
       ]
     },
-    "midgard-node/src/mpf/process.process-mpfs.ts": {
-      "reason": "Kept on the root because midgard-node/tests/commit-stage-eviction.test.ts stubs runPhaseAValidation on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-sequencer/src/mpf/process.process-mpfs.ts": {
+      "reason": "Kept on the root because mg-sequencer/tests/commit-stage-eviction.test.ts stubs runPhaseAValidation on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
-    "midgard-node/src/transactions/register-active-operator.operator-lifecycle-program.ts": {
-      "reason": "Kept on the root because midgard-node/tests/operator-lifecycle-emulator.test.ts (at its module-size cap, so kept on the root) stubs buildActivateOperatorTx on the root entry with vi.spyOn, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-sequencer/src/transactions/register-active-operator.operator-lifecycle-program.ts": {
+      "reason": "Kept on the root because mg-sequencer/tests/operator-lifecycle-emulator.test.ts (at its module-size cap, so kept on the root) stubs buildActivateOperatorTx on the root entry with vi.spyOn, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "} from \"@al-ft/midgard-sdk\";"
       ]
     },
-    "midgard-node/src/transactions/state-queue/merge-to-confirmed-state.build-and-submit-merge-tx.ts": {
+    "mg-sequencer/src/transactions/state-queue/merge-to-confirmed-state.build-and-submit-merge-tx.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.ts": {
+    "mg-sequencer/src/workers/utils/scheduler-refresh.ensure-scheduler-aligned-for-commit.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/availability-challenge-command.test.ts": {
+    "mg-sequencer/tests/availability-challenge-command.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/availability-challenge-lifecycle.test.ts": {
+    "mg-sequencer/tests/availability-challenge-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/availability-challenge-pool-slash-lifecycle.test.ts": {
+    "mg-sequencer/tests/availability-challenge-pool-slash-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/availability-challenge-sdk-lifecycle.test.ts": {
+    "mg-sequencer/tests/availability-challenge-sdk-lifecycle.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/database.test/mpf.ts": {
+    "mg-sequencer/tests/database.test/mpf.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/deposit-flow-emulator-shared.ts": {
+    "mg-sequencer/tests/deposit-flow-emulator-shared.ts": {
       "reason": "The namespace import of the SDK root is re-exported (`export { SDK }`) to the emulator tests, which read `SDK.name` through it, so the file and its evaluation-order preamble keep the root; narrowing it means changing those importers.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/foreign-block-import.replay-clock.test.ts": {
+    "mg-sequencer/tests/foreign-block-import.replay-clock.test.ts": {
       "reason": "The test stubs replayValidationVerdictEvent on the validation root (vi.mock with a spread of the actual module) and imports that root to observe the stub; narrowing it is a test change.",
       "sites": ["} from \"@al-ft/midgard-validation\";"]
     },
-    "midgard-node/tests/operator-exit-emulator.build-operator-exit-snapshot.ts": {
+    "mg-sequencer/tests/operator-exit-emulator.build-operator-exit-snapshot.ts": {
       "reason": "The namespace import of the SDK root is used as a value (`const { REGISTRATION_DURATION_MS, SHIFT_DURATION_MS } = SDK`); narrowing it is a test-body change.",
       "sites": [
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "import { createReferenceScriptAuthPolicy } from \"@al-ft/midgard-sdk\";"
       ]
     },
-    "midgard-node/tests/operator-lifecycle-emulator.test.ts": {
+    "mg-sequencer/tests/operator-lifecycle-emulator.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": [
         "import * as SDK from \"@al-ft/midgard-sdk\";",
         "import { createReferenceScriptAuthPolicy } from \"@al-ft/midgard-sdk\";"
       ]
     },
-    "midgard-node/tests/reference-script-sweep-emulator.test.ts": {
+    "mg-sequencer/tests/reference-script-sweep-emulator.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node/tests/withdrawal-classification-semantics.test.ts": {
+    "mg-sequencer/tests/withdrawal-classification-semantics.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
@@ -693,65 +693,65 @@
       "reason": "A JavaScript script outside the consumer package's TypeScript program; it keeps the root until it is narrowed by hand.",
       "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-application.create-application.ts": {
-      "reason": "Kept on the root because midgard-watcher/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs bindFraudProofTerminalDeployment, bindFraudProofWorkflowDeployment, createHeaderClassifier, createTransitionTraceEventAuthority, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub. createTransitionTraceEventAuthority also has no subpath.",
+    "mg-challenger/src/fault-proofs/fault-proof-application.create-application.ts": {
+      "reason": "Kept on the root because mg-challenger/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs bindFraudProofTerminalDeployment, bindFraudProofWorkflowDeployment, createHeaderClassifier, createTransitionTraceEventAuthority, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub. createTransitionTraceEventAuthority also has no subpath.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-application.create-catalogue-replayer.ts": {
-      "reason": "Kept on the root because midgard-watcher/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs bindFraudProofWorkflowDeployment on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-challenger/src/fault-proofs/fault-proof-application.create-catalogue-replayer.ts": {
+      "reason": "Kept on the root because mg-challenger/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs bindFraudProofWorkflowDeployment on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-application.production-dependencies.ts": {
-      "reason": "Kept on the root because midgard-watcher/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-challenger/src/fault-proofs/fault-proof-application.production-dependencies.ts": {
+      "reason": "Kept on the root because mg-challenger/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import { PREDECESSOR_LEDGER_PROOF_CATEGORIES } from \"@al-ft/midgard-fault-proofs\";",
         "} from \"@al-ft/midgard-fault-proofs\";",
         "} from \"@al-ft/midgard-fault-proofs\";"
       ]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-application.replayed-ledger.ts": {
-      "reason": "Kept on the root because midgard-watcher/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs classifyHeader, createHeaderClassifier, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-challenger/src/fault-proofs/fault-proof-application.replayed-ledger.ts": {
+      "reason": "Kept on the root because mg-challenger/tests/fault-proofs/fault-proof-application-decision-time.test.ts stubs classifyHeader, createHeaderClassifier, headerDecisionReplayContext on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-execution.ts": {
+    "mg-challenger/src/fault-proofs/fault-proof-execution.ts": {
       "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/fault-proofs/fault-proof-progress-authority.ts": {
-      "reason": "Kept on the root because midgard-node-tools/devnet/watcher-journeys/readiness-evidence.test.ts, midgard-watcher/tests/fault-proofs/fault-proof-progress-authority-recovery-bound.test.ts, midgard-watcher/tests/fault-proofs/fault-proof-progress-authority-retention.test.ts stub createWorkflowReconciliationPermitController, validateFraudProofWorkflowJournal on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-challenger/src/fault-proofs/fault-proof-progress-authority.ts": {
+      "reason": "Kept on the root because midgard-node-tools/devnet/watcher-journeys/readiness-evidence.test.ts, mg-challenger/tests/fault-proofs/fault-proof-progress-authority-recovery-bound.test.ts, mg-challenger/tests/fault-proofs/fault-proof-progress-authority-retention.test.ts stub createWorkflowReconciliationPermitController, validateFraudProofWorkflowJournal on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/src/runtime/watcher-runtime.prepare-authority.ts": {
-      "reason": "Kept on the root because midgard-watcher/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
+    "mg-challenger/src/runtime/watcher-runtime.prepare-authority.ts": {
+      "reason": "Kept on the root because mg-challenger/tests/runtime/secret-distinctness.test.ts stubs resolveProverSigner on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",
       "sites": [
         "import { resolveProverSigner } from \"@al-ft/midgard-fault-proofs\";"
       ]
     },
-    "midgard-watcher/tests/availability/completion-refresh.fixture.ts": {
+    "mg-challenger/tests/availability/completion-refresh.fixture.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`vi.importActual<typeof SDK>`); narrowing it is a test-body change.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-watcher/tests/availability/refreshed-limits.test.ts": {
+    "mg-challenger/tests/availability/refreshed-limits.test.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`vi.importActual<typeof SDK>`); narrowing it is a test-body change.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-watcher/tests/fault-proofs/fault-proof-execution.test.ts": {
+    "mg-challenger/tests/fault-proofs/fault-proof-execution.test.ts": {
       "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/tests/fault-proofs/fault-proof-objective-progress.test.ts": {
+    "mg-challenger/tests/fault-proofs/fault-proof-objective-progress.test.ts": {
       "reason": "At its module-size cap: one import per declaring subpath would push it past the cap, so it keeps the root entry until the file is split.",
       "sites": ["} from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/tests/published-header-submission.test.ts": {
+    "mg-challenger/tests/published-header-submission.test.ts": {
       "reason": "The namespace import of the SDK root is used as a type (`importOriginal<typeof SDK>()` in its `/state-queue` mock); narrowing it is a test-body change.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-watcher/tests/runtime/secret-distinctness.test.ts": {
+    "mg-challenger/tests/runtime/secret-distinctness.test.ts": {
       "reason": "The test stubs resolveProverSigner on the fault-proofs root (vi.mock with a spread of the actual module) and imports that root to observe the stub; narrowing it is a test change.",
       "sites": ["import * as FaultProofs from \"@al-ft/midgard-fault-proofs\";"]
     },
-    "midgard-watcher/tests/support/published-block-actor.create-published-watcher-block-actor.ts": {
+    "mg-challenger/tests/support/published-block-actor.create-published-watcher-block-actor.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     }

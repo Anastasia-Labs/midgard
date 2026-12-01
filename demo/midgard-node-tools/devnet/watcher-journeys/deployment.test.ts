@@ -12,16 +12,16 @@ import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deploym
 import { referenceScriptAuthUnit } from "@al-ft/midgard-sdk/state-queue";
 import { generateSeedPhrase, walletFromSeed } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
-import { cardanoProtocolParametersIdentityFromLedger } from "midgard-node/commands/contract-deployment-info";
+import { cardanoProtocolParametersIdentityFromLedger } from "mg-sequencer/commands/contract-deployment-info";
 import {
   awaitReferenceScriptPublicationReadiness,
   type PublishedWorkflowDeploymentResume,
   publishWorkflowDeploymentOnChain,
-} from "midgard-node/tests/helpers/published-workflow-deployment";
+} from "mg-sequencer/tests/helpers/published-workflow-deployment";
 import {
   type PublicationSchedule,
   synchronizePublicationIndexer,
-} from "midgard-node/tests/helpers/reference-publication-chain";
+} from "mg-sequencer/tests/helpers/reference-publication-chain";
 import { afterAll, expect, it } from "vitest";
 
 import preprod from "../preprod/configuration.json" with { type: "json" };

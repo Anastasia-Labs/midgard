@@ -5,8 +5,8 @@ import { join } from "node:path";
 import {
   parseWatcherConfig,
   WATCHER_CONFIG_SCHEMA_VERSION,
-} from "midgard-watcher";
-import { makeWatcherDeploymentAuthorityFixture } from "midgard-watcher/tests/support/deployment-authority-fixture";
+} from "mg-challenger";
+import { makeWatcherDeploymentAuthorityFixture } from "mg-challenger/tests/support/deployment-authority-fixture";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { readJourneyArtifact } from "./artifacts.js";
@@ -22,8 +22,8 @@ const mocked = vi.hoisted(() => ({
   fetch: vi.fn(),
   close: vi.fn(),
 }));
-vi.mock("midgard-watcher", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("midgard-watcher")>()),
+vi.mock("mg-challenger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("mg-challenger")>()),
   createWatcherRetainedDaRuntime: mocked.create,
 }));
 

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { PUBLIC_NODE_SECRET_NAMES } from "midgard-node/commands/listen-public-http";
+import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { parseAttachedStackConfig } from "../src/full-stack/attached-config.js";

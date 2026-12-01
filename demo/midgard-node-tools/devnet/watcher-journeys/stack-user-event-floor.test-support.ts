@@ -9,7 +9,7 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import type {
   OperatorShiftAppointment,
   OperatorShiftPorts,
-} from "midgard-watcher/tests/support/published-block-actor.operator-shift";
+} from "mg-challenger/tests/support/published-block-actor.operator-shift";
 
 import {
   stackUserEventGate,

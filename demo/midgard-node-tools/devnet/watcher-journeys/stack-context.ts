@@ -25,7 +25,7 @@ import {
   walletFromSeed,
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
-import { midgardContractsFromDeploymentManifest } from "midgard-node/services/midgard-contracts.midgard-contracts-from-deployment-manifest";
+import { midgardContractsFromDeploymentManifest } from "mg-sequencer/services/midgard-contracts.midgard-contracts-from-deployment-manifest";
 
 import { l1KupmiosEnvironment } from "../../src/environment.js";
 import { loadStackConfig } from "../../src/full-stack/config.js";

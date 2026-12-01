@@ -2,7 +2,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { formatJson } from "midgard-node/commands/command-utils";
+import { formatJson } from "mg-sequencer/commands/command-utils";
 import { describe, expect, it } from "vitest";
 
 import {

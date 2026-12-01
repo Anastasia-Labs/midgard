@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { PUBLIC_NODE_SECRET_NAMES } from "midgard-node/commands/listen-public-http";
+import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { StackConfig } from "../src/full-stack/config.js";

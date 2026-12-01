@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { formatL1Origin, type L1Origin } from "@al-ft/midgard-core/l1-origin";
 import { Cause, ConfigProvider, Effect, Exit } from "effect";
-import { NodeConfig } from "midgard-node/services/config";
+import { NodeConfig } from "mg-sequencer/services/config";
 
 import {
   assertNodeFollowerEnvironment,

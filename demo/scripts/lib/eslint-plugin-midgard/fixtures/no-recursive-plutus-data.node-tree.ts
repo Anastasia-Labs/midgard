@@ -1,4 +1,4 @@
-// fixture-path: midgard-node/src/example-handler.ts
+// fixture-path: mg-sequencer/src/example-handler.ts
 import { Data } from "@lucid-evolution/lucid";
 // ruleid: midgard/no-recursive-plutus-data
 import { decode } from "cborg";

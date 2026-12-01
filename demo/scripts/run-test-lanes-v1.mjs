@@ -79,10 +79,10 @@ const LANES = [
   // The tooling suite reuses node's Postgres shard scheme under its own
   // database prefix; keeping it in node's lane also keeps the two suites off
   // the same server at the same time.
-  { name: "B:node", filters: ["midgard-node", "midgard-node-tools"] },
+  { name: "B:node", filters: ["mg-sequencer", "midgard-node-tools"] },
 ];
 
-const SERIAL_PRELUDE_FILTERS = ["midgard-watcher"];
+const SERIAL_PRELUDE_FILTERS = ["mg-challenger"];
 
 // Worst-case resident memory a single lane can reach: its heaviest suite's fork
 // bound times that suite's per-worker heap, plus room for the fork's non-heap

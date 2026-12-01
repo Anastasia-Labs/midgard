@@ -34,18 +34,18 @@ import {
 import { h32ForOrdinal } from "@al-ft/midgard-test-support/hex";
 import { type Network, validatorToScriptHash } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
+import * as watcherPackage from "mg-challenger";
 import {
   buildContractDeploymentInfoFromContracts,
   buildDeploymentManifest,
-} from "midgard-node/commands/contract-deployment-info";
-import { TEST_AVAILABILITY_CHALLENGE } from "midgard-node/tests/helpers/availability-challenge";
-import { TEST_CARDANO_PROTOCOL_PARAMETERS } from "midgard-node/tests/helpers/cardano-protocol-parameters";
-import { loadRealMidgardContractsForTest } from "midgard-node/tests/helpers/real-midgard-contracts";
+} from "mg-sequencer/commands/contract-deployment-info";
+import { TEST_AVAILABILITY_CHALLENGE } from "mg-sequencer/tests/helpers/availability-challenge";
+import { TEST_CARDANO_PROTOCOL_PARAMETERS } from "mg-sequencer/tests/helpers/cardano-protocol-parameters";
+import { loadRealMidgardContractsForTest } from "mg-sequencer/tests/helpers/real-midgard-contracts";
 import {
   buildFraudProofCatalogueDeploymentInfo,
   fraudProofsToIndexedValidators,
-} from "midgard-node/transactions/initialization";
-import * as watcherPackage from "midgard-watcher";
+} from "mg-sequencer/transactions/initialization";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { DeployContext } from "../src/devnet-stack/deploy.js";
@@ -80,7 +80,7 @@ const RECORDED_ORIGIN = { slot: 4242, blockHash: "cd".repeat(32) };
 
 /**
  * A finalized deployment manifest over the real contracts, as
- * `midgard-node/tests/helpers/finalized-deployment-manifest` builds it, but on
+ * `mg-sequencer/tests/helpers/finalized-deployment-manifest` builds it, but on
  * the compiled profile's network (the devnet's `Custom`) and bound to the
  * blueprint the release will carry.
  */

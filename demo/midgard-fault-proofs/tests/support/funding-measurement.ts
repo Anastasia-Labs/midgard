@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { paymentCredentialOf } from "@lucid-evolution/lucid";
-import { makeGenuineDeploymentRegistryForTest } from "midgard-node/tests/helpers/deployment-parameter-registry";
+import { makeGenuineDeploymentRegistryForTest } from "mg-sequencer/tests/helpers/deployment-parameter-registry";
 
 import { buildResolvedInit } from "../../src/submit-init.submit-resolved-init.js";
 import { realBlueprintPath } from "./emulator/blueprints.js";

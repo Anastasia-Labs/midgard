@@ -1,4 +1,4 @@
-// fixture-path: midgard-node/src/example-contracts.ts
+// fixture-path: mg-sequencer/src/example-contracts.ts
 import { applyParamsToScript } from "@lucid-evolution/lucid";
 // The alias is reported at its import, because its calls are not.
 // ruleid: midgard/apply-params-through-blueprint

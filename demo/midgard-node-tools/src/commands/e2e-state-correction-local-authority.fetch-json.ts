@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { type WebSocketFactory } from "midgard-node/l1-external/kupmios-history";
+import { type WebSocketFactory } from "mg-sequencer/l1-external/kupmios-history";
 
 import { type ReleaseL1FinalityPolicy } from "./e2e-release-finality-policy.js";
 

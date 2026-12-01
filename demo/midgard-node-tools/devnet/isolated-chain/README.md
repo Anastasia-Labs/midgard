@@ -74,7 +74,7 @@ protocol-parameter field. No local provider patch is applied. The provider
 fails closed when the value is missing or malformed. Verify it with:
 
 ```bash
-pnpm --dir ../midgard-node exec vitest run tests/kupmios-ogmios-v7-protocol-parameters.test.ts
+pnpm --dir ../mg-sequencer exec vitest run tests/kupmios-ogmios-v7-protocol-parameters.test.ts
 ```
 
 Run the static tests with:

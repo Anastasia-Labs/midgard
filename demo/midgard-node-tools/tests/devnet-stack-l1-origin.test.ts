@@ -7,8 +7,8 @@ import { ConfigProvider, Effect } from "effect";
 import {
   createDeploymentRunState,
   writeDeploymentRunStateAtomic,
-} from "midgard-node/e2e/run-state";
-import { httpRateLimitConfig } from "midgard-node/services/config.http-proxy-peers";
+} from "mg-sequencer/e2e/run-state";
+import { httpRateLimitConfig } from "mg-sequencer/services/config.http-proxy-peers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ACCEPTANCE_TRIGGER_POLL_MS } from "../src/devnet-stack/acceptance-journey.js";

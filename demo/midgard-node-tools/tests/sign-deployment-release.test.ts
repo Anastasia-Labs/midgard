@@ -21,13 +21,13 @@ import {
 } from "@al-ft/midgard-core/deployment-release";
 import { computeFraudProofReleaseEconomicsPolicyDigest } from "@al-ft/midgard-fault-proofs/workflow/release-economics-policy";
 import { CML } from "@lucid-evolution/lucid";
-import { makeGenuineDeploymentRegistryForTest } from "midgard-node/tests/helpers/deployment-parameter-registry";
 import {
   loadWatcherVerifiedDeploymentAuthority,
   loadWatcherWorkflowFundingProfileOverlay,
   type WatcherWorkflowFundingProfileBody,
   workflowFundingProfileFromOverlay,
-} from "midgard-watcher";
+} from "mg-challenger";
+import { makeGenuineDeploymentRegistryForTest } from "mg-sequencer/tests/helpers/deployment-parameter-registry";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {

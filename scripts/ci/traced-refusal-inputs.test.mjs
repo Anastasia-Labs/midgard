@@ -32,7 +32,7 @@ test("a pull request touching only non-inputs skips the check", () => {
   const verdict = pullRequest(
     fakeGit({
       changed: [
-        "demo/midgard-watcher/src/index.ts",
+        "demo/mg-challenger/src/index.ts",
         "demo/midgard-node-tools/src/index.ts",
         "docs/agents/contracts.md",
         "scripts/ci/lint-workflows.mjs",
@@ -63,7 +63,7 @@ test("a pull request touching any input runs the check", () => {
     "demo/midgard-fault-proofs/scripts/traced-blueprint.mjs",
     "demo/midgard-fault-proofs/tests/support/emulator/expect-onchain-refusal.ts",
     "demo/midgard-sdk/src/index.ts",
-    "demo/midgard-node/src/index.ts",
+    "demo/mg-sequencer/src/index.ts",
     "demo/midgard-test-support/interactive-emulator.js",
     "demo/scripts/lib/blueprint-stamp.mjs",
     "demo/scripts/deployment-profile-aiken.mjs",

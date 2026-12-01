@@ -16,9 +16,9 @@ make check
 ```
 
 The Makefile uses locked Cargo dependencies. From `demo/midgard-mpf-native`, build
-the runtime binary with `pnpm run native:build` (or from `demo/midgard-node`
+the runtime binary with `pnpm run native:build` (or from `demo/mg-sequencer`
 with `pnpm run native:mpf-owner:build`), and replay the adversarial corpus against
-it with `pnpm --dir ../midgard-node run test:mpf:differential`.
+it with `pnpm --dir ../mg-sequencer run test:mpf:differential`.
 
 The binary runs only as the node's child, `architecture-g-owner --rpc`, and
 speaks the RPC below on stdin/stdout.

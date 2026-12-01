@@ -114,14 +114,14 @@ export default tseslint.config(
             "midgard-core/vitest.config.ts",
             "midgard-fault-proofs/vitest.bench.config.ts",
             "midgard-fault-proofs/vitest.config.ts",
-            "midgard-node/tsup.config.ts",
-            "midgard-node/vitest.bench.config.ts",
-            "midgard-node/vitest.config.ts",
+            "mg-sequencer/tsup.config.ts",
+            "mg-sequencer/vitest.bench.config.ts",
+            "mg-sequencer/vitest.config.ts",
             "midgard-node-tools/tsup.config.ts",
             "midgard-node-tools/vitest.config.ts",
             "midgard-sdk/tsup.config.ts",
             "midgard-sdk/vitest.config.ts",
-            "midgard-watcher/tsup.config.ts",
+            "mg-challenger/tsup.config.ts",
             "midgard-validation/vitest.bench.config.ts",
             "midgard-validation/vitest.config.ts",
           ],
@@ -215,7 +215,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["midgard-node/src/index*.ts", "midgard-node-tools/src/index*.ts"],
+    files: ["mg-sequencer/src/index*.ts", "midgard-node-tools/src/index*.ts"],
     rules: {
       // Commander necessarily exposes explicit `any` in its callback
       // adapter signatures.
@@ -357,17 +357,17 @@ export default tseslint.config(
     // admin/database surface, or the DA committee service into its runtime.
     // A lint rule carries this because a test that scans source text proves
     // nothing about runtime behavior.
-    files: ["midgard-watcher/src/**/*.ts"],
+    files: ["mg-challenger/src/**/*.ts"],
     rules: {
       ...restrictImports(typescriptCompiler, {
         group: [
-          "midgard-node",
-          "midgard-node/*",
+          "mg-sequencer",
+          "mg-sequencer/*",
           "midgard-node-tools",
           "midgard-node-tools/*",
           "da-committee-node",
           "da-committee-node/*",
-          "**/midgard-node/**",
+          "**/mg-sequencer/**",
           "**/midgard-node-tools/**",
           "**/da-committee-node/**",
         ],
@@ -385,13 +385,13 @@ export default tseslint.config(
     rules: {
       ...restrictImports(typescriptCompiler, {
         group: [
-          "midgard-node",
-          "midgard-node/*",
+          "mg-sequencer",
+          "mg-sequencer/*",
           "midgard-node-tools",
           "midgard-node-tools/*",
           "da-committee-node",
           "da-committee-node/*",
-          "**/midgard-node/**",
+          "**/mg-sequencer/**",
           "**/midgard-node-tools/**",
           "**/da-committee-node/**",
         ],
@@ -401,11 +401,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ["midgard-node/**/*.ts", "midgard-node-tools/**/*.ts"],
+    files: ["mg-sequencer/**/*.ts", "midgard-node-tools/**/*.ts"],
     rules: restrictImports(nodeSourceAlias),
   },
   {
-    files: ["midgard-node/src/**/*.ts", "midgard-node-tools/src/**/*.ts"],
+    files: ["mg-sequencer/src/**/*.ts", "midgard-node-tools/src/**/*.ts"],
     rules: restrictImports(nodeSourceAlias, typescriptCompiler),
   },
   {

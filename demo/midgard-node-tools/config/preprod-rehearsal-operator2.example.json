@@ -1,8 +1,8 @@
 {
   "attachTo": "/absolute/path/to/private-rehearsal/preprod-rehearsal-stack.json",
-  "nodeRoot": "/absolute/path/to/midgard-rehearsal-operator2/demo/midgard-node",
-  "envFile": "/absolute/path/to/midgard-rehearsal-operator2/demo/midgard-node/.env",
-  "runDirectory": "/absolute/path/to/midgard-rehearsal-operator2/demo/midgard-node/logs/operator2",
+  "nodeRoot": "/absolute/path/to/midgard-rehearsal-operator2/demo/mg-sequencer",
+  "envFile": "/absolute/path/to/midgard-rehearsal-operator2/demo/mg-sequencer/.env",
+  "runDirectory": "/absolute/path/to/midgard-rehearsal-operator2/demo/mg-sequencer/logs/operator2",
   "endpoint": "https://127.0.0.1:3020",
   "timeoutMs": 14400000,
   "wallets": {

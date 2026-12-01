@@ -47,7 +47,7 @@ import { join } from "node:path";
 
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { toUnit } from "@lucid-evolution/lucid";
-import type { WatcherVerificationDiagnostic } from "midgard-watcher";
+import type { WatcherVerificationDiagnostic } from "mg-challenger";
 
 import { nodeLedger } from "../../src/full-stack/journey.js";
 import { pauseUnlessAborted } from "./abortable-pause.js";

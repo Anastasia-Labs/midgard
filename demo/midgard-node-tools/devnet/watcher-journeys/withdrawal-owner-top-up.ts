@@ -11,11 +11,11 @@ import { Effect } from "effect";
 import {
   buildPastProtectedPredecessor,
   ledgerClock,
-} from "midgard-watcher/tests/support/history-predecessor-hold";
+} from "mg-challenger/tests/support/history-predecessor-hold";
 import {
   type PublishedDepositTraceCheckpoint,
   stagePublishedDepositTrace,
-} from "midgard-watcher/tests/support/published-deposit-trace";
+} from "mg-challenger/tests/support/published-deposit-trace";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import { familyOwnerRequirement } from "./family-owner-requirement.js";

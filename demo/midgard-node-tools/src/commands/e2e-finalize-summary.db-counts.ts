@@ -1,7 +1,7 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
-import type { Database } from "midgard-node/services/database";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
+import type { Database } from "mg-sequencer/services/database";
 
 import {
   type CountRow,

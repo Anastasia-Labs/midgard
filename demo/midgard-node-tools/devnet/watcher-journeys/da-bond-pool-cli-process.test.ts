@@ -51,7 +51,7 @@ const cli = (
 ) =>
   createDaBondPoolCli({
     run: runner.run,
-    command: ["node", "/repo/demo/midgard-node/dist/index.js"],
+    command: ["node", "/repo/demo/mg-sequencer/dist/index.js"],
     manifestPath: "/run/deploymentInfo/manifest.json",
     env: { PATH: "/usr/bin" },
     workDirectory: (label) => `/run/cli/${label.replace(/ /gu, "-")}`,

@@ -56,22 +56,22 @@ const envTags = (text) =>
  * then fails as a missing pin instead of passing.
  */
 export const ENROLLED = [
-  ...["midgard-node", "midgard-watcher", "da-committee-node"].map((pkg) => ({
+  ...["mg-sequencer", "mg-challenger", "mg-node", "da-committee-node"].map((pkg) => ({
     path: `demo/${pkg}/Dockerfile`,
     pins: (text) => [...images(text), ...goVersions(text)],
     tools: ["node", "go", "rust"],
   })),
   ...[
-    "demo/midgard-node/docker-compose.yaml",
-    "demo/midgard-node/docker-compose.dev.yaml",
+    "demo/mg-sequencer/docker-compose.yaml",
+    "demo/mg-sequencer/docker-compose.dev.yaml",
   ].map((path) => ({ path, pins: images, tools: ["postgres"] })),
   {
-    path: "demo/midgard-node/docker-compose.kupmios.yaml",
+    path: "demo/mg-sequencer/docker-compose.kupmios.yaml",
     pins: images,
     tools: ["cardano-node", "ogmios", "kupo", "mithril-client"],
   },
   {
-    path: "demo/midgard-node/.env.example",
+    path: "demo/mg-sequencer/.env.example",
     pins: envTags,
     tools: ["cardano-node", "ogmios", "kupo", "mithril-client"],
   },

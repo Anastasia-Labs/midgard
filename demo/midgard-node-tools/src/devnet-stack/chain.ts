@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { sleep } from "midgard-node/sleep";
+import { sleep } from "mg-sequencer/sleep";
 
 import { writeDurableFile, writeDurableJson } from "./durable.js";
 import { execLogged, type ExecResult, requireSuccess } from "./exec.js";

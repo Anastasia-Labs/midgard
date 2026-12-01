@@ -7,13 +7,13 @@ import {
   exactRecord,
   nonEmptyString,
   positiveInteger,
-} from "midgard-node/artifact-schema";
+} from "mg-sequencer/artifact-schema";
 import {
   buildE2EProcessEnv,
   type E2EEnvInheritance,
   type E2EEnvProvenance,
-} from "midgard-node/e2e/env";
-import { sleep } from "midgard-node/sleep";
+} from "mg-sequencer/e2e/env";
+import { sleep } from "mg-sequencer/sleep";
 
 import {
   parseRedactedCommand,

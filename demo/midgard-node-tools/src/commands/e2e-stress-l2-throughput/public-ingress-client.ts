@@ -3,12 +3,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   httpRateClassOf,
   httpRouteKindOf,
-} from "midgard-node/commands/http/routes";
-import { CLIENT_ACTIVE_MAX } from "midgard-node/commands/listen-http-rate-limit";
+} from "mg-sequencer/commands/http/routes";
+import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
 import {
   type HttpRateClass,
   type HttpRateLimitPolicy,
-} from "midgard-node/services/http-rate-limits";
+} from "mg-sequencer/services/http-rate-limits";
 import { Agent, type Dispatcher, setGlobalDispatcher } from "undici";
 
 import { nodeTlsConnectFromEnv } from "../../full-stack/node-tls.js";

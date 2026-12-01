@@ -9,7 +9,7 @@ on:
       - "scripts/contrib/**"
       - "scripts/pnpm.mjs"
       - "scripts/bin/**"
-      - "demo/midgard-watcher/**"
+      - "demo/mg-challenger/**"
       - "demo/midgard-replica/**"
       - "demo/midgard-mpf-native/**"
       - "demo/l1-node-transport/**"
@@ -34,7 +34,7 @@ on:
       - "scripts/contrib/**"
       - "scripts/pnpm.mjs"
       - "scripts/bin/**"
-      - "demo/midgard-watcher/**"
+      - "demo/mg-challenger/**"
       - "demo/midgard-replica/**"
       - "demo/midgard-mpf-native/**"
       - "demo/l1-node-transport/**"
@@ -89,19 +89,19 @@ jobs:
       # The operator launch surface: the compose file must render from
       # `.env.example` alone, like the node stacks in midgard-node-ci.yml.
       - name: Render the watcher compose stack from .env.example
-        working-directory: demo/midgard-watcher
+        working-directory: demo/mg-challenger
         run: |
           set -euo pipefail
           docker compose --env-file .env.example -f compose.yaml config --quiet
           # The watcher service runs the locally built image; any pulled image
           # must carry a tag other than latest.
           images="$(docker compose --env-file .env.example -f compose.yaml config --images)"
-          if grep -vE '^midgard-watcher:' <<<"$images" | grep -E ':latest$|^[^:@]+$'; then
+          if grep -vE '^(midgard-watcher|mg-challenger):' <<<"$images" | grep -E ':latest$|^[^:@]+$'; then
             echo "unpinned image in compose.yaml" >&2
             exit 1
           fi
       - name: Build watcher production image
         working-directory: demo
         run: |
-          docker build --file midgard-watcher/Dockerfile --tag midgard-watcher:ci .
-          docker run --rm midgard-watcher:ci --help >/dev/null
+          docker build --file mg-challenger/Dockerfile --tag mg-challenger:ci .
+          docker run --rm mg-challenger:ci --help >/dev/null

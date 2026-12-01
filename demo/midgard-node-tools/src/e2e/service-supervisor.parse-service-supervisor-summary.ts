@@ -12,8 +12,8 @@ import {
   nullable,
   oneOf,
   positiveInteger,
-} from "midgard-node/artifact-schema";
-import { type E2EEnvProvenance } from "midgard-node/e2e/env";
+} from "mg-sequencer/artifact-schema";
+import { type E2EEnvProvenance } from "mg-sequencer/e2e/env";
 
 import {
   parseChildProcessCleanup,

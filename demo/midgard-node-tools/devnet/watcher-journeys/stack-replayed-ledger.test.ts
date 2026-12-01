@@ -1,7 +1,7 @@
 import {
   parseWatcherConfig,
   WATCHER_CONFIG_SCHEMA_VERSION,
-} from "midgard-watcher";
+} from "mg-challenger";
 import { describe, expect, it } from "vitest";
 
 import {

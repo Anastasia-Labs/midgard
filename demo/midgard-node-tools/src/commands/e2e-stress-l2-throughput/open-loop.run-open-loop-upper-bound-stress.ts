@@ -1,8 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { formatJson } from "midgard-node/commands/command-utils";
-import { sleep } from "midgard-node/sleep";
+import { formatJson } from "mg-sequencer/commands/command-utils";
+import { sleep } from "mg-sequencer/sleep";
 
 import {
   buildOpenLoopPlacementProof,

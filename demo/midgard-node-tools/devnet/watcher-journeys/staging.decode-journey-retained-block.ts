@@ -9,7 +9,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import type {
   PublishedDaTargetCorrection,
   PublishedDaTransactionRecord,
-} from "midgard-watcher/tests/support/published-da-target-consumption";
+} from "mg-challenger/tests/support/published-da-target-consumption";
 
 import type {
   JourneyBlock,

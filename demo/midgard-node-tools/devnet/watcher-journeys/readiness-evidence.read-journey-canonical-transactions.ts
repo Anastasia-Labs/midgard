@@ -9,7 +9,7 @@ import { CML, coreToUtxo } from "@lucid-evolution/lucid";
 import {
   readWatcherFaultDecisionEvidence,
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { admitWatcherNativeRollForwardBlock } from "../../src/devnet-stack/native-block-admission.js";
 import { parseWatcherNativeChainSyncEvent } from "../../src/devnet-stack/native-chain-sync.exact-record.js";

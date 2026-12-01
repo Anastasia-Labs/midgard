@@ -2,8 +2,8 @@ import {
   defaultMidgardNodeEndpoint,
   fetchNodeUtxosByAddress,
   type NodeUtxo,
-} from "midgard-node/commands/command-utils";
-import { sleep } from "midgard-node/sleep";
+} from "mg-sequencer/commands/command-utils";
+import { sleep } from "mg-sequencer/sleep";
 
 import { parseStressWalletPrepareResult } from "./artifacts.js";
 import {

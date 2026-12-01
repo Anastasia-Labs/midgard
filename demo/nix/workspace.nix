@@ -29,7 +29,7 @@ let
     '';
   };
 
-  app = { name, entry, binaries, native, env ? { } }:
+  app = { name, filter ? name, dir ? name, entry, binaries, native, env ? { } }:
     pkgs.stdenv.mkDerivation {
       pname = name;
       version = "0";
@@ -51,14 +51,14 @@ let
       autoPatchelfIgnoreMissingDeps = [ "libc.musl-*.so.1" ];
       buildPhase = ''
         runHook preBuild
-        pnpm --filter-prod "${name}..." --workspace-concurrency=1 run build:contrib-raw
+        pnpm --filter-prod "${filter}..." --workspace-concurrency=1 run build:contrib-raw
         runHook postBuild
       '';
       installPhase = ''
         runHook preInstall
         rm -rf node_modules */node_modules
         pnpm install --offline --frozen-lockfile --ignore-scripts \
-          --filter-prod "${name}..."
+          --filter-prod "${filter}..."
         mkdir -p $out/lib $out/bin $out/native
         cp -r . $out/lib/midgard
         ${lib.concatMapStrings (binary: ''
@@ -67,7 +67,7 @@ let
         '') native}
         ${lib.concatMapStrings (bin: ''
           makeWrapper ${nodejs}/bin/node $out/bin/${bin.name} \
-            --add-flags $out/lib/midgard/${name}/${bin.path} \
+            --add-flags $out/lib/midgard/${dir}/${bin.path} \
             ${lib.concatStrings (lib.mapAttrsToList (key: value: "--set-default ${key} ${value} ") ({ NODE_ENV = "production"; } // env))}
         '') binaries}
         runHook postInstall
@@ -78,25 +78,33 @@ let
   transport = "${l1NodeTransport}/bin/midgard-l1-node-transport";
 in
 {
-  midgard-node = app {
-    name = "midgard-node";
-    entry = "midgard-node";
+  mg-sequencer = app {
+    name = "mg-sequencer";
+    entry = "mg-sequencer";
     binaries = [
-      { name = "midgard-node"; path = "dist/index.js"; }
       { name = "mg-sequencer"; path = "dist/index.js"; }
     ];
     native = [ transport "${architectureGOwner}/bin/architecture-g-owner" ];
   };
-  midgard-watcher = app {
-    name = "midgard-watcher";
-    entry = "midgard-watcher";
+  mg-challenger = app {
+    name = "mg-challenger";
+    entry = "mg-challenger";
     binaries = [
-      { name = "midgard-watcher"; path = "dist/cli.js"; }
       { name = "mg-challenger"; path = "dist/cli.js"; }
     ];
     native = [ transport "${architectureGOwner}/bin/architecture-g-owner" ];
-    # glibc must see this before Node starts; see the watcher README.
+    # glibc must see this before Node starts; see the challenger README.
     env.MALLOC_MMAP_THRESHOLD_ = "131072";
+  };
+  mg-node = app {
+    name = "mg-node";
+    filter = "@al-ft/mg-node";
+    dir = "mg-node";
+    entry = "mg-node";
+    binaries = [
+      { name = "mg-node"; path = "dist/cli.js"; }
+    ];
+    native = [ transport ];
   };
   da-committee-node = app {
     name = "da-committee-node";

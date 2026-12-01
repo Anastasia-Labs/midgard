@@ -30,9 +30,9 @@ export const makeLayout = (runDir: string) => {
   return {
     runDir,
     repoRoot,
-    nodeRoot: join(demo, "midgard-node"),
+    nodeRoot: join(demo, "mg-sequencer"),
     daRoot: join(demo, "da-committee-node"),
-    watcherRoot: join(demo, "midgard-watcher"),
+    watcherRoot: join(demo, "mg-challenger"),
     transportRoot: join(demo, "l1-node-transport"),
     toolsRoot: join(demo, "midgard-node-tools"),
     userCliRoot: join(demo, "midgard-user-cli"),

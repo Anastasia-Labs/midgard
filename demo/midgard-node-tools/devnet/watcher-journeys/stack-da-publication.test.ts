@@ -4,16 +4,16 @@ import {
   encodeDaPayloadSubmitResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
-import type { DaProducerTransport } from "midgard-node/da/libp2p-producer";
+import {
+  header,
+  headerHash,
+} from "mg-challenger/tests/published-da-target-consumption.scenario";
+import type { DaProducerTransport } from "mg-sequencer/da/libp2p-producer";
 import {
   parseManifestFixture,
   PEER_A,
   PEER_B,
-} from "midgard-node/tests/da-payload-libp2p-producer.manifest-fixture";
-import {
-  header,
-  headerHash,
-} from "midgard-watcher/tests/published-da-target-consumption.scenario";
+} from "mg-sequencer/tests/da-payload-libp2p-producer.manifest-fixture";
 import { describe, expect, it } from "vitest";
 
 import type { JourneyBlock } from "./fixture.js";

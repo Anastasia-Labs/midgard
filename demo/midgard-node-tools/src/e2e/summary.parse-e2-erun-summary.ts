@@ -7,7 +7,7 @@ import {
   nonEmptyString,
   oneOf,
   stringArray,
-} from "midgard-node/artifact-schema";
+} from "mg-sequencer/artifact-schema";
 
 import {
   parseE2EStep,

@@ -1,19 +1,19 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
-import {
-  DaPayloadPublicationError,
-  type DaProducerPeerResult,
-  type DaProducerPublicationReport,
-} from "midgard-node/da/libp2p-producer";
-import type { DaPayloadsDB } from "midgard-node/database/index";
-import type { PublishedDaAttestationOutcome } from "midgard-watcher/tests/support/published-block-actor";
+import type { PublishedDaAttestationOutcome } from "mg-challenger/tests/support/published-block-actor";
 import {
   authenticatePublishedHeaderRemoval,
   type PublishedDaTargetCorrection,
   type PublishedHeaderConsumption,
   reconcilePublishedDaTargetConsumption,
-} from "midgard-watcher/tests/support/published-da-target-consumption";
+} from "mg-challenger/tests/support/published-da-target-consumption";
+import {
+  DaPayloadPublicationError,
+  type DaProducerPeerResult,
+  type DaProducerPublicationReport,
+} from "mg-sequencer/da/libp2p-producer";
+import type { DaPayloadsDB } from "mg-sequencer/database/index";
 
 import type {
   JourneyBlock,

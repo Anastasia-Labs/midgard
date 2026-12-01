@@ -255,7 +255,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Render every operator compose stack from .env.example
-        working-directory: demo/midgard-node
+        working-directory: demo/mg-sequencer
         run: |
           set -euo pipefail
           # The stacks require an operator .env beside them (env_file); a
@@ -281,12 +281,12 @@ jobs:
       # host ports; a linked worktree must get its own. Renders the real files.
       - name: Test the operator compose worktree derivation
         if: ${{ !cancelled() }}
-        run: node --test demo/midgard-node/scripts/operator-compose.test.mjs
+        run: node --test demo/mg-sequencer/scripts/operator-compose.test.mjs
       # The public ingress config, rendered and served by the runner's nginx in
       # front of a stub node on a Unix socket: body cap, refusals, keepalive.
       - name: Serve the public ingress through nginx to a socket node
         if: ${{ !cancelled() }}
-        run: node --test demo/midgard-node/scripts/public-ingress.test.mjs
+        run: node --test demo/mg-sequencer/scripts/public-ingress.test.mjs
       - name: Render the isolated-chain devnet compose
         if: ${{ !cancelled() }}
         working-directory: demo/midgard-node-tools/devnet/isolated-chain
@@ -309,7 +309,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [midgard-node, mg-node, da-committee-node]
+        package: [mg-sequencer, mg-node, da-committee-node]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Download the testnet blueprint and its build record
@@ -635,7 +635,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher
+          prebuild: midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica mg-challenger
       - name: Build lucid-midgard
         run: pnpm --dir demo/lucid-midgard run build
       - name: Typecheck lucid-midgard
@@ -886,10 +886,10 @@ jobs:
         with:
           blueprint: "true"
       - name: Typecheck Midgard watcher
-        run: pnpm --dir demo/midgard-watcher run typecheck
+        run: pnpm --dir demo/mg-challenger run typecheck
       - name: Format-check Midgard watcher
         if: ${{ !cancelled() }}
-        run: pnpm --dir demo/midgard-watcher run format-check
+        run: pnpm --dir demo/mg-challenger run format-check
 
   # The watcher suite. Its compose stack and image are covered by
   # midgard-watcher-ci.yml; its node reads go through the node transport,
@@ -931,19 +931,19 @@ jobs:
       # the watcher package builds (scripts/preflight/runtime-owner.test.mjs
       # requires one for every package with a build script).
       - name: Build the watcher package
-        run: pnpm --dir demo/midgard-watcher run build
+        run: pnpm --dir demo/mg-challenger run build
       # The test run records each file's seconds (durationShards in
       # midgard-test-support); `test-durations` merges the shards' records into
       # the refreshed shard table.
       - name: Test Midgard watcher
         env:
           MIDGARD_FILE_DURATIONS_OUT: ${{ runner.temp }}/file-durations.json
-        run: pnpm --dir demo/midgard-watcher run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: pnpm --dir demo/mg-challenger run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload this shard's per-file test seconds
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: file-durations-midgard-watcher-${{ matrix.shard }}-of-${{ strategy.job-total }}
+          name: file-durations-mg-challenger-${{ matrix.shard }}-of-${{ strategy.job-total }}
           path: ${{ runner.temp }}/file-durations.json
           if-no-files-found: warn
 
@@ -967,8 +967,8 @@ jobs:
             demo/.nvmrc
             demo/midgard-test-support
             demo/midgard-fault-proofs/tests
-            demo/midgard-watcher/tests
-            demo/midgard-node/tests
+            demo/mg-challenger/tests
+            demo/mg-sequencer/tests
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -990,7 +990,7 @@ jobs:
           # (midgard-node, midgard-node-tools), so match only the
           # shard-numbered artifacts. Each is named `<shard>-of-<count>` by the
           # job that recorded it, so the count comes from that job's matrix.
-          for package in midgard-fault-proofs midgard-watcher midgard-node; do
+          for package in midgard-fault-proofs mg-challenger mg-sequencer; do
             records=("$RUNNER_TEMP"/file-durations/file-durations-"$package"-[0-9]*-of-[0-9]*/file-durations.json)
             if [ ! -e "${records[0]}" ]; then
               echo "::warning::no per-file test seconds were recorded for $package"
@@ -1034,8 +1034,8 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
         run: |
-          pnpm --dir demo/midgard-node run native:mpf-owner:check
-          pnpm --dir demo/midgard-node run native:mpf-owner:build
+          pnpm --dir demo/mg-sequencer run native:mpf-owner:check
+          pnpm --dir demo/mg-sequencer run native:mpf-owner:build
       - name: Check and build native UPLC evaluator
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
@@ -1067,16 +1067,16 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: 1.94.1
         run: |
-          pnpm --dir demo/midgard-node run native:mpf-owner:build
+          pnpm --dir demo/mg-sequencer run native:mpf-owner:build
           pnpm --dir demo/midgard-validation run native:uplc:build
-      - name: Typecheck and test @al-ft/midgard-mpf-native
-        run: pnpm --dir demo/midgard-mpf-native run typecheck && pnpm --dir demo/midgard-mpf-native test
-      - name: Typecheck and test @al-ft/midgard-replica
+      - name: Build, typecheck, and test @al-ft/midgard-mpf-native
+        run: pnpm --dir demo/midgard-mpf-native run build && pnpm --dir demo/midgard-mpf-native run typecheck && pnpm --dir demo/midgard-mpf-native test
+      - name: Build, typecheck, and test @al-ft/midgard-replica
         if: ${{ !cancelled() }}
-        run: pnpm --dir demo/midgard-replica run typecheck && pnpm --dir demo/midgard-replica test
-      - name: Typecheck and test @al-ft/mg-node
+        run: pnpm --dir demo/midgard-replica run build && pnpm --dir demo/midgard-replica run typecheck && pnpm --dir demo/midgard-replica test
+      - name: Build, typecheck, and test @al-ft/mg-node
         if: ${{ !cancelled() }}
-        run: pnpm --dir demo/mg-node run typecheck && pnpm --dir demo/mg-node test
+        run: pnpm --dir demo/mg-node run build && pnpm --dir demo/mg-node run typecheck && pnpm --dir demo/mg-node test
 
   installed-boundaries:
     name: Installed package boundaries
@@ -1105,7 +1105,7 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher midgard-node mg-node
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica mg-challenger mg-sequencer mg-node
       - name: Lint the demo workspace
         run: node scripts/preflight.mjs --run demo-lint
       - name: Format-check the demo workspace
@@ -1244,7 +1244,7 @@ jobs:
         with:
           blueprint: "true"
       - name: Typecheck Midgard node
-        run: pnpm --dir demo/midgard-node run typecheck
+        run: pnpm --dir demo/mg-sequencer run typecheck
 
   # Sharded like fault-proofs and watcher once ~450 files made one job take
   # 53.5 minutes (Node CI run 37448078028: 38 minutes of Vitest on four forks).
@@ -1280,14 +1280,14 @@ jobs:
         with:
           blueprint: "true"
           interactive-blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica mg-challenger
       # The suite's global setup builds the native MPF owner binary.
       - name: Cache the native MPF cargo build
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
           workspaces: demo/midgard-mpf-native/native
       - name: Build Midgard node
-        run: pnpm --dir demo/midgard-node run build
+        run: pnpm --dir demo/mg-sequencer run build
       # The test run records each file's seconds (durationShards in
       # midgard-test-support); `test-durations` merges the shards' records into
       # the refreshed shard table.
@@ -1295,12 +1295,12 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           MIDGARD_FILE_DURATIONS_OUT: ${{ runner.temp }}/file-durations.json
-        run: pnpm --dir demo/midgard-node run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: pnpm --dir demo/mg-sequencer run test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload this shard's per-file test seconds
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: file-durations-midgard-node-${{ matrix.shard }}-of-${{ strategy.job-total }}
+          name: file-durations-mg-sequencer-${{ matrix.shard }}-of-${{ strategy.job-total }}
           path: ${{ runner.temp }}/file-durations.json
           if-no-files-found: warn
 
@@ -1332,7 +1332,7 @@ jobs:
         with:
           blueprint: "true"
           preprod-public-blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher midgard-node mg-node
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica mg-challenger mg-sequencer mg-node
       - name: Typecheck, build, and test Midgard node tools
         run: |
           pnpm --dir demo/midgard-node-tools run typecheck
@@ -1474,12 +1474,12 @@ jobs:
       - uses: ./.github/actions/demo-setup
         with:
           blueprint: "true"
-          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica midgard-watcher midgard-node mg-node midgard-node-tools
+          prebuild: lucid-midgard midgard-core midgard-mpf-native midgard-sdk midgard-validation midgard-fault-proofs midgard-replica mg-challenger mg-sequencer mg-node midgard-node-tools
       - name: Verify canonical V1 retained multi-peer DA paths
         env:
           MIDGARD_RUN_DA_JOINED_E2E: "1"
           NODE_OPTIONS: --max-old-space-size=4096
-        run: pnpm --dir demo/midgard-node run test:da-canonical-v1-e2e
+        run: pnpm --dir demo/mg-sequencer run test:da-canonical-v1-e2e
 
   # The one check branch protection should require. It runs even when jobs
   # above failed or were skipped (GitHub reports a job whose dependency failed

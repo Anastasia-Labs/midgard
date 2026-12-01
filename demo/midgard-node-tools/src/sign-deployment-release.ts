@@ -10,8 +10,8 @@ import {
   type DeploymentReleaseProvenance,
   verifySignedDeploymentRelease,
 } from "@al-ft/midgard-core/deployment-release";
-import { authenticatePublicHttpRelease } from "midgard-node/commands/listen-public-http";
-import { authorWatcherDeploymentRelease } from "midgard-watcher";
+import { authorWatcherDeploymentRelease } from "mg-challenger";
+import { authenticatePublicHttpRelease } from "mg-sequencer/commands/listen-public-http";
 
 import { readReleaseInput } from "./full-stack/release.js";
 import { releaseProgramCommitments } from "./release-program-commitments.js";

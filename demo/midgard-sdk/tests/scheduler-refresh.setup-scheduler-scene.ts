@@ -35,7 +35,7 @@ const repoRoot = resolve(moduleDir, "../../..");
 
 const alwaysSucceedsBlueprintPath = resolve(
   repoRoot,
-  "demo/midgard-node/blueprints/always-succeeds/plutus.json",
+  "demo/mg-sequencer/blueprints/always-succeeds/plutus.json",
 );
 
 const NETWORK: Network = "Custom";

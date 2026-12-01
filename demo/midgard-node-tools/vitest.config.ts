@@ -15,12 +15,12 @@ import { configDefaults, defineConfig } from "vitest/config";
 // The shard vocabulary is midgard-node's: tooling tests reuse its per-worker
 // Postgres sharding and its schema. This is a config-time import, so
 // it reaches the file directly; test-time code imports the same helpers by
-// package name (`midgard-node/tests/test-env`).
+// package name (`mg-sequencer/tests/test-env`).
 import {
   defaultTestDatabasePrefix,
   parsePositiveInteger,
   testMaxForks,
-} from "../midgard-node/tests/test-env.js";
+} from "../mg-sequencer/tests/test-env.js";
 
 // Own database shards, so a tooling run can never share a database with a
 // concurrently running midgard-node suite (tests/test-env.ts explains why two
@@ -35,7 +35,7 @@ const bail = parsePositiveInteger(process.env.MIDGARD_NODE_TEST_BAIL);
 // package's family, whatever it imports. Declared on every project rather
 // than the root, so the workspace bundle serves the midgard-node code it
 // imports (see `workspaceBundleProjects`).
-const setupFiles = ["../midgard-node/tests/pin-database-shard.ts"];
+const setupFiles = ["../mg-sequencer/tests/pin-database-shard.ts"];
 
 // Sign a public release and open it as public listen does, or run operator-2's
 // node on a public stack's deployment, so they compile the preprod-public

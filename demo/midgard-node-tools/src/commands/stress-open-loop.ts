@@ -1,8 +1,8 @@
 import type {
   OpenLoopCorpusRow,
   OpenLoopCorpusShape,
-} from "midgard-node/open-loop-corpus-format";
-import { percentileOfUnsorted as percentile } from "midgard-node/percentile";
+} from "mg-sequencer/open-loop-corpus-format";
+import { percentileOfUnsorted as percentile } from "mg-sequencer/percentile";
 
 // The row wire format lives on the node side (the stage-B benchmark reads
 // corpora too); re-export it so the rest of the tooling keeps one import site
@@ -11,7 +11,7 @@ export {
   type OpenLoopCorpusRow,
   type OpenLoopCorpusShape,
   parseOpenLoopCorpusLine,
-} from "midgard-node/open-loop-corpus-format";
+} from "mg-sequencer/open-loop-corpus-format";
 
 export type OpenLoopWorkloadProfile =
   | "synthetic-admission"

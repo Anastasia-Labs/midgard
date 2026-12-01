@@ -22,7 +22,7 @@ import { Effect } from "effect";
 import {
   buildPastProtectedPredecessor,
   protectedPredecessorHoldMs,
-} from "midgard-watcher/tests/support/history-predecessor-hold";
+} from "mg-challenger/tests/support/history-predecessor-hold";
 import { expect, it } from "vitest";
 
 import {

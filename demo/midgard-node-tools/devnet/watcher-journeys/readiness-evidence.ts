@@ -5,7 +5,7 @@ import "@al-ft/midgard-sdk/core";
 import "@al-ft/midgard-sdk/fraud-proof";
 import "@lucid-evolution/lucid";
 import "effect";
-import "midgard-watcher";
+import "mg-challenger";
 import "./artifacts.js";
 import "./readiness-evidence.read-journey-canonical-transactions.js";
 import "./readiness-evidence.verify-journey-result-evidence.js";

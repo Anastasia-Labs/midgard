@@ -5,12 +5,6 @@ import { join } from "node:path";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
-import { createDaLibp2pProducerTransport } from "midgard-node/da/libp2p-producer";
-import {
-  manifestFixture,
-  PEER_A,
-  PEER_B,
-} from "midgard-node/tests/da-payload-libp2p-producer.manifest-fixture";
 import {
   fraudProofPolicyId,
   header,
@@ -20,8 +14,14 @@ import {
   stateQueueAddress,
   stateQueuePolicyId,
   transaction,
-} from "midgard-watcher/tests/published-da-target-consumption.scenario";
-import { NativeTransactionNotIncludedError } from "midgard-watcher/tests/support/published-da-target-consumption";
+} from "mg-challenger/tests/published-da-target-consumption.scenario";
+import { NativeTransactionNotIncludedError } from "mg-challenger/tests/support/published-da-target-consumption";
+import { createDaLibp2pProducerTransport } from "mg-sequencer/da/libp2p-producer";
+import {
+  manifestFixture,
+  PEER_A,
+  PEER_B,
+} from "mg-sequencer/tests/da-payload-libp2p-producer.manifest-fixture";
 import { describe, expect, it } from "vitest";
 
 import { readStackDaProducerManifest } from "./stack-da-producer.js";

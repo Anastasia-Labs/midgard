@@ -17,14 +17,14 @@ import { Option } from "effect";
 import {
   admitHttpRequest,
   createHttpIngress,
-} from "midgard-node/commands/listen-http-ingress";
-import { CLIENT_ACTIVE_MAX } from "midgard-node/commands/listen-http-rate-limit";
+} from "mg-sequencer/commands/listen-http-ingress";
+import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
 import {
   DEFAULT_HTTP_RATE_LIMITS,
   HTTP_RATE_CLASSES,
   type HttpRate,
   type HttpRateLimitPolicy,
-} from "midgard-node/services/http-rate-limits";
+} from "mg-sequencer/services/http-rate-limits";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -228,7 +228,7 @@ describe("throughput drill clients against the node's admission", () => {
     });
     const { BenchmarkHttpClient } = (await import(
       new URL(
-        "../../midgard-node/scripts/lib/benchmark-http-client.mjs",
+        "../../mg-sequencer/scripts/lib/benchmark-http-client.mjs",
         import.meta.url,
       ).href
     )) as {

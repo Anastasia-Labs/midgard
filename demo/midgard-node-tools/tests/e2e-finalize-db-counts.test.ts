@@ -1,24 +1,24 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import * as NodeSchema from "midgard-node/database/schema";
+import * as NodeSchema from "mg-sequencer/database/schema";
 import {
   foldMerge,
   pruneMerges,
-} from "midgard-node/landed-blocks/confirmed-merges";
+} from "mg-sequencer/landed-blocks/confirmed-merges";
 import {
   processRow,
   rollBackRows,
-} from "midgard-node/landed-blocks/settlements";
+} from "mg-sequencer/landed-blocks/settlements";
 import {
   Frontier,
   type LandedBlockRow,
-} from "midgard-node/landed-blocks/store";
-import { insertOwnJournal } from "midgard-node/tests/helpers/landed-blocks-sim.own";
-import { land, ownLandedRow } from "midgard-node/tests/helpers/own-block-facts";
+} from "mg-sequencer/landed-blocks/store";
+import { insertOwnJournal } from "mg-sequencer/tests/helpers/landed-blocks-sim.own";
+import { land, ownLandedRow } from "mg-sequencer/tests/helpers/own-block-facts";
 import {
   provideDatabaseLayers,
   resetApplicationTables,
-} from "midgard-node/tests/utils";
+} from "mg-sequencer/tests/utils";
 import { describe, expect, it } from "vitest";
 
 import { collectDbCounts } from "../src/commands/e2e-finalize-summary.db-counts.js";

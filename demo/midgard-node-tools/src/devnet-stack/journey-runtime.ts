@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { walletFromSeed } from "@lucid-evolution/lucid";
-import { sleep } from "midgard-node/sleep";
+import { sleep } from "mg-sequencer/sleep";
 
 import type { DeployContext } from "./deploy.js";
 import {

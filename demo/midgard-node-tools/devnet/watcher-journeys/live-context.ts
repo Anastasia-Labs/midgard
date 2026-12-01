@@ -8,7 +8,7 @@ import {
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type UTxO, validatorToScriptHash } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
-import type { publishWorkflowDeploymentOnChain } from "midgard-node/tests/helpers/published-workflow-deployment";
+import type { publishWorkflowDeploymentOnChain } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
 import { journeyLucid } from "./journey-lucid.js";
 import { assertJourneyNetwork, journeyNetwork } from "./journey-network.js";

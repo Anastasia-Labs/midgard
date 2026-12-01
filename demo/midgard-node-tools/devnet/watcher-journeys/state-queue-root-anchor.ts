@@ -17,8 +17,8 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { CML, coreToUtxo, toUnit, type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import type { PublishedHeaderConsumption } from "midgard-watcher/tests/support/published-da-target-consumption";
-import { appendPointAfter } from "midgard-watcher/tests/support/published-deposit-trace.queue-tail";
+import type { PublishedHeaderConsumption } from "mg-challenger/tests/support/published-da-target-consumption";
+import { appendPointAfter } from "mg-challenger/tests/support/published-deposit-trace.queue-tail";
 
 import { readKupoUnitConsumptions } from "./kupo-consumption.js";
 

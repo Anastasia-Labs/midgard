@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { loadWatcherProcessConfigFile } from "midgard-watcher";
+import { loadWatcherProcessConfigFile } from "mg-challenger";
 import { expect, it } from "vitest";
 
 import { verifyJourneyWorkflowBindings } from "./workflow-binding-preflight.js";

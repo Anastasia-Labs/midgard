@@ -13,7 +13,7 @@ import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 
 import { writeFakeSidecar } from "@al-ft/l1-node-transport/testing/fake-sidecar";
-import * as watcher from "midgard-watcher";
+import * as watcher from "mg-challenger";
 import { afterAll } from "vitest";
 
 import type { AcceptanceNativeReadConfig } from "../src/devnet-stack/acceptance-native-config.js";

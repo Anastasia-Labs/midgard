@@ -1,7 +1,7 @@
 import "@al-ft/midgard-fault-proofs/runtime";
 import "@al-ft/midgard-fault-proofs/validation-trace-dispute/actions";
-import "midgard-watcher";
-import "midgard-watcher/tests/support/published-deployment-authority";
+import "mg-challenger";
+import "mg-challenger/tests/support/published-deployment-authority";
 import "./artifacts.js";
 import "./correction.js";
 import "./live-context.js";

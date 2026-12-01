@@ -25,11 +25,11 @@ export default defineConfig({
   // modules it drives and the operator package never grows a per-module dist
   // for anyone to resolve. Every other dependency stays external and resolves
   // from this package's own node_modules at runtime.
-  noExternal: [/^midgard-node(\/|$)/],
+  noExternal: [/^mg-sequencer(\/|$)/],
   // Recorder callbacks and public receipt readers must share watcher WeakMaps.
   // The fake node transport names its own module file in the sidecars it
   // writes, so compiled test probes must load it from the package.
-  external: [/^midgard-watcher(\/|$)/, /^@al-ft\/l1-node-transport(\/|$)/],
+  external: [/^mg-challenger(\/|$)/, /^@al-ft\/l1-node-transport(\/|$)/],
   esbuildOptions(options) {
     options.conditions = [...(options.conditions ?? []), "midgard-source"];
     options.loader = {

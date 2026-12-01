@@ -129,13 +129,13 @@ export const buildProvedFixtureDeploymentContext = async (
 
 const buildCanonicalDeploymentContext = async () => {
   const { publishWorkflowDeploymentOnChain } = await import(
-    "midgard-node/tests/helpers/published-workflow-deployment.publish-workflow-deployment-on-chain"
+    "mg-sequencer/tests/helpers/published-workflow-deployment.publish-workflow-deployment-on-chain"
   );
   const { TEST_CARDANO_PROTOCOL_PARAMETERS } = await import(
-    "midgard-node/tests/helpers/cardano-protocol-parameters"
+    "mg-sequencer/tests/helpers/cardano-protocol-parameters"
   );
   const { DEFAULT_PUBLICATION_SCHEDULE } = await import(
-    "midgard-node/tests/helpers/reference-publication-chain"
+    "mg-sequencer/tests/helpers/reference-publication-chain"
   );
   const realBlueprint = readBlueprint(realBlueprintPath);
   const funder = generateEmulatorAccount({ lovelace: 40_000_000_000n });

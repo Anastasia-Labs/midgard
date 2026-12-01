@@ -7,7 +7,7 @@
  * Each port method runs the production code path for its action:
  *
  * - commits, attestations and their confirmation: the published-block actor
- *   (`midgard-watcher/tests/support/published-block-actor`), with the
+ *   (`mg-challenger/tests/support/published-block-actor`), with the
  *   journey's operator and cosigner as the local DA signers. An Apply the SDK
  *   builder refuses with `pool-under-backed` or `pool-withdrawing` is reported
  *   as a refusal carrying that reason; every other failure throws;
@@ -96,14 +96,14 @@ import "@lucid-evolution/lucid";
 import "@lucid-evolution/scalus-uplc";
 import "da-committee-node/config";
 import "effect";
-import "midgard-node/commands/availability-challenge";
-import "midgard-node/commands/availability-challenge-deployment";
-import "midgard-node/commands/da-bond";
-import "midgard-node/da/local-signers";
-import "midgard-node/l1-external/kupmios-availability-source";
-import "midgard-node/l1-external/kupmios-history";
-import "midgard-watcher";
-import "midgard-watcher/tests/support/published-block-actor";
+import "mg-sequencer/commands/availability-challenge";
+import "mg-sequencer/commands/availability-challenge-deployment";
+import "mg-sequencer/commands/da-bond";
+import "mg-sequencer/da/local-signers";
+import "mg-sequencer/l1-external/kupmios-availability-source";
+import "mg-sequencer/l1-external/kupmios-history";
+import "mg-challenger";
+import "mg-challenger/tests/support/published-block-actor";
 import "./artifacts.js";
 import "./da-bond-pool-cli-process.js";
 import "./da-bond-pool-committee-process.js";

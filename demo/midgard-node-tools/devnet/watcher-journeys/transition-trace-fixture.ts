@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { aikenSerialisedPlutusDataCborPreservingMapOrder } from "@al-ft/midgard-core/plutus-data-cbor";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { Data } from "@lucid-evolution/lucid";
-import { readPublishedDepositHistory } from "midgard-watcher/tests/support/published-deposit-history";
+import { readPublishedDepositHistory } from "mg-challenger/tests/support/published-deposit-history";
 import {
   type PublishedDepositTraceCheckpoint,
   stagePublishedDepositTrace,
-} from "midgard-watcher/tests/support/published-deposit-trace";
+} from "mg-challenger/tests/support/published-deposit-trace";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { JourneyFixture } from "./fixture.js";

@@ -55,7 +55,7 @@ const FIXED_INPUTS = [
   // Measured: what the files that run a pin import beyond the package's
   // runtime dependencies, which are added from its manifest.
   `${DEMO}/lucid-midgard/`,
-  `${DEMO}/midgard-node/`,
+  `${DEMO}/mg-sequencer/`,
   `${DEMO}/midgard-test-support/`,
   `${DEMO}/scripts/lib/`,
   // The dependency pins, patches and vendored evaluator they run on.

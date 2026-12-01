@@ -21,9 +21,14 @@ import {
 } from "da-committee-node/config";
 import { Effect } from "effect";
 import {
+  authenticWatcherDaBondPool,
+  deriveWatcherDaBondPoolObservation,
+} from "mg-challenger";
+import { createPublishedWatcherBlockActor } from "mg-challenger/tests/support/published-block-actor";
+import {
   buildAvailabilityCommandTransaction,
   planAvailabilityCommandAction,
-} from "midgard-node/commands/availability-challenge";
+} from "mg-sequencer/commands/availability-challenge";
 import {
   authenticatedManifestReference,
   availabilityDeploymentFromManifest,
@@ -31,19 +36,14 @@ import {
   manifestReferenceScriptAuthPolicy,
   mintingValidatorOf,
   spendingValidatorOf,
-} from "midgard-node/commands/availability-challenge-deployment";
+} from "mg-sequencer/commands/availability-challenge-deployment";
 import {
   type DaBondContext,
   daBondStatusCommand,
-} from "midgard-node/commands/da-bond";
-import { daLocalSigners } from "midgard-node/da/local-signers";
-import { availabilityKupmiosSource } from "midgard-node/l1-external/kupmios-availability-source";
-import { fetchKupoSpend } from "midgard-node/l1-external/kupmios-history";
-import {
-  authenticWatcherDaBondPool,
-  deriveWatcherDaBondPoolObservation,
-} from "midgard-watcher";
-import { createPublishedWatcherBlockActor } from "midgard-watcher/tests/support/published-block-actor";
+} from "mg-sequencer/commands/da-bond";
+import { daLocalSigners } from "mg-sequencer/da/local-signers";
+import { availabilityKupmiosSource } from "mg-sequencer/l1-external/kupmios-availability-source";
+import { fetchKupoSpend } from "mg-sequencer/l1-external/kupmios-history";
 
 import {
   readJourneyArtifact,
@@ -392,7 +392,7 @@ export const createLiveDaBondPoolJourneyPort = async (
     REPOSITORY_ROOT,
     "demo/da-committee-node/dist/index.js",
   );
-  const cliBin = join(REPOSITORY_ROOT, "demo/midgard-node/dist/index.js");
+  const cliBin = join(REPOSITORY_ROOT, "demo/mg-sequencer/dist/index.js");
   const missing = [manifestPath, committeeBin, cliBin].filter(
     (path) => !existsSync(path),
   );

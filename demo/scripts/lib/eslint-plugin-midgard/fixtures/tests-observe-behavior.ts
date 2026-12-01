@@ -1,4 +1,4 @@
-// fixture-path: midgard-node/tests/example.test.ts
+// fixture-path: mg-sequencer/tests/example.test.ts
 declare const readFileSync: (path: unknown, encoding?: string) => string;
 declare const readFile: (path: unknown, encoding?: string) => Promise<string>;
 declare const writeFileSync: (path: unknown, data: string) => void;

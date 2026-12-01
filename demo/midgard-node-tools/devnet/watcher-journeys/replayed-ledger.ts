@@ -19,7 +19,7 @@ import {
   watcherDeploymentProtocolScriptAuthority,
   watcherDeploymentReleaseFinalityPolicy,
   watcherFollowedScripts,
-} from "midgard-watcher";
+} from "mg-challenger";
 import {
   createWatcherFollowerReplaySource,
   createWatcherFollowerUserEvents,
@@ -29,7 +29,7 @@ import {
   readWatcherUserEventScriptBinding,
   verifyWatcherUserEventScriptBinding,
   watcherReplayAvailabilityAuthority,
-} from "midgard-watcher/replayed-ledger";
+} from "mg-challenger/replayed-ledger";
 
 import { createJourneyReplayLifetime } from "./journey-replay-lifetime.js";
 import {

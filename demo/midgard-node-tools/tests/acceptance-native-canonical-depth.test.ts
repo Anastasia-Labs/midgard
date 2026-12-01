@@ -1,4 +1,4 @@
-import type { WebSocketFactory } from "midgard-node/l1-external/kupmios-history";
+import type { WebSocketFactory } from "mg-sequencer/l1-external/kupmios-history";
 import { describe, expect, it, vi } from "vitest";
 
 import { canonicalOgmiosBlockDepth } from "../src/devnet-stack/acceptance-native-canonical-depth.js";

@@ -8,7 +8,7 @@ import {
   normalizeKupoHttpUrl,
   readOgmiosBlockTransaction,
   type WebSocketFactory,
-} from "midgard-node/l1-external/kupmios-history";
+} from "mg-sequencer/l1-external/kupmios-history";
 
 import { httpFailureDetail } from "./http-failure.js";
 import type { SignedCommitAttempt } from "./signed-commit-reconciliation.js";

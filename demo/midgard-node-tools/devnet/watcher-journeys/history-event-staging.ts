@@ -15,11 +15,11 @@ import {
   walletFromSeed,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import type { publishWorkflowDeploymentOnChain } from "midgard-node/tests/helpers/published-workflow-deployment";
 import {
   buildPastProtectedPredecessor,
   ledgerClock,
-} from "midgard-watcher/tests/support/history-predecessor-hold";
+} from "mg-challenger/tests/support/history-predecessor-hold";
+import type { publishWorkflowDeploymentOnChain } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";
 import type { StagedHistoryEvent } from "./history-events.js";

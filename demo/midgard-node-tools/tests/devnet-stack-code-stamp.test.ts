@@ -110,7 +110,7 @@ const spec: ServiceSpec = {
   name: "node",
   command: "/usr/bin/node",
   args: ["dist/index.js", "listen"],
-  cwd: "/repo/demo/midgard-node",
+  cwd: "/repo/demo/mg-sequencer",
   env: { A: "1" },
 };
 

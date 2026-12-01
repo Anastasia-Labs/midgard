@@ -6,7 +6,7 @@ import {
   waitForFile,
   writeScript,
 } from "@al-ft/midgard-test-support/temp-files";
-import { formatJson } from "midgard-node/commands/command-utils";
+import { formatJson } from "mg-sequencer/commands/command-utils";
 import { describe, expect, it } from "vitest";
 
 import {

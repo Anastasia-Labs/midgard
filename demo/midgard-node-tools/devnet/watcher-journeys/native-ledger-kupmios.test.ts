@@ -8,7 +8,7 @@ import { type Socket } from "node:net";
 
 import { nativeLedgerAuthoritySource } from "@al-ft/midgard-l1-follower/native-reward-account";
 import { Kupmios, type KupmiosOptions, Lucid } from "@lucid-evolution/lucid";
-import { OGMIOS_V7_PROTOCOL_PARAMETERS } from "midgard-node/tests/helpers/cardano-protocol-parameters";
+import { OGMIOS_V7_PROTOCOL_PARAMETERS } from "mg-sequencer/tests/helpers/cardano-protocol-parameters";
 import { describe, expect, it } from "vitest";
 
 import { NativeLedgerKupmios } from "./native-ledger-kupmios.js";

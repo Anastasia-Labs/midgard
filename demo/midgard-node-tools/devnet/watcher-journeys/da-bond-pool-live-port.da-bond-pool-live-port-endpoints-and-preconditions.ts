@@ -1,6 +1,6 @@
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { type UTxO } from "@lucid-evolution/lucid";
-import { TEST_AVAILABILITY_PARAMETERS } from "midgard-node/tests/helpers/availability-challenge";
+import { TEST_AVAILABILITY_PARAMETERS } from "mg-sequencer/tests/helpers/availability-challenge";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -76,7 +76,7 @@ describe("DA bond pool live port: endpoints and preconditions", () => {
         pid: 10,
         argv: [
           "/usr/bin/node",
-          "/repo/demo/midgard-watcher/dist/cli.js",
+          "/repo/demo/mg-challenger/dist/cli.js",
           "start",
           "--config",
           `${run}/work/session/watcher.json`,
@@ -95,7 +95,7 @@ describe("DA bond pool live port: endpoints and preconditions", () => {
         pid: 12,
         argv: [
           "node",
-          "/repo/demo/midgard-watcher/dist/cli.js",
+          "/repo/demo/mg-challenger/dist/cli.js",
           "start",
           "--config",
           "/runs/journey-b/watcher.json",
@@ -143,7 +143,7 @@ describe("DA bond pool live port: endpoints and preconditions", () => {
         pid: 600,
         argv: [
           "node",
-          "/repo/demo/midgard-watcher/dist/cli.js",
+          "/repo/demo/mg-challenger/dist/cli.js",
           "start",
           "--config",
           `${run}/work/session/watcher.json`,

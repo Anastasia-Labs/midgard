@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { SUBMIT_HTTP_BODY_MAX_BYTES } from "midgard-node/commands/http/submission-capacity";
-import { CLIENT_ACTIVE_MAX } from "midgard-node/commands/listen-http-rate-limit";
+import { SUBMIT_HTTP_BODY_MAX_BYTES } from "mg-sequencer/commands/http/submission-capacity";
+import { CLIENT_ACTIVE_MAX } from "mg-sequencer/commands/listen-http-rate-limit";
 
 type PublicIngressModule = {
   renderPublicIngress: (

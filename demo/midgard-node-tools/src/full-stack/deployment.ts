@@ -3,8 +3,8 @@ import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { verifyFinalizedDeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { parseReconciliationResult } from "midgard-node/commands/reconcile";
-import { loadDeploymentRunState } from "midgard-node/e2e/run-state";
+import { parseReconciliationResult } from "mg-sequencer/commands/reconcile";
+import { loadDeploymentRunState } from "mg-sequencer/e2e/run-state";
 
 import {
   type InitializationObservation,

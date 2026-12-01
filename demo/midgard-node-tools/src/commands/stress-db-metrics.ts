@@ -1,7 +1,7 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import { PendingBlockFinalizationsDB } from "midgard-node/database/index";
-import { percentileOfSorted } from "midgard-node/percentile";
+import { PendingBlockFinalizationsDB } from "mg-sequencer/database/index";
+import { percentileOfSorted } from "mg-sequencer/percentile";
 
 import {
   collectEnvironmentFingerprint,

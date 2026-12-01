@@ -10,7 +10,7 @@ import {
   oneOf,
   positiveInteger,
   stringArray,
-} from "midgard-node/artifact-schema";
+} from "mg-sequencer/artifact-schema";
 
 import { parseLowerHex64 } from "./summary-artifact.assert-environment-fingerprint.js";
 

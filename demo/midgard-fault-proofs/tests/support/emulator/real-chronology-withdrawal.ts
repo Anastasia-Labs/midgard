@@ -7,10 +7,10 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { canonicalCommittedWithdrawalTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { Effect } from "effect";
-import { withdrawalDataToEntry } from "midgard-node/database/user-event-entries";
-import * as WithdrawalsDB from "midgard-node/database/withdrawals";
-import { withdrawalTraceEventKey } from "midgard-node/mpf/trace-events";
-import { classifyWithdrawalsInOrder } from "midgard-node/workers/utils/mpf/withdrawal-classification";
+import { withdrawalDataToEntry } from "mg-sequencer/database/user-event-entries";
+import * as WithdrawalsDB from "mg-sequencer/database/withdrawals";
+import { withdrawalTraceEventKey } from "mg-sequencer/mpf/trace-events";
+import { classifyWithdrawalsInOrder } from "mg-sequencer/workers/utils/mpf/withdrawal-classification";
 import { expect } from "vitest";
 
 import type { LedgerEntry } from "../../../src/ledger-at.js";

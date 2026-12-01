@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { cpus, hostname, totalmem } from "node:os";
 import { join } from "node:path";
 
-import { sha256Hex } from "midgard-node/sha256";
+import { sha256Hex } from "mg-sequencer/sha256";
 
 export type EnvironmentFingerprint = {
   readonly schemaVersion: 1;

@@ -1,8 +1,8 @@
 import { Command } from "commander";
 import { Logger } from "effect";
-import { failCli, writeJson } from "midgard-node/commands/cli-runtime";
-import { registerL1AccessOption } from "midgard-node/commands/l1-access-option";
-import { loadRuntimeDotenv } from "midgard-node/runtime-env";
+import { failCli, writeJson } from "mg-sequencer/commands/cli-runtime";
+import { registerL1AccessOption } from "mg-sequencer/commands/l1-access-option";
+import { loadRuntimeDotenv } from "mg-sequencer/runtime-env";
 
 import packageJson from "../package.json" with { type: "json" };
 import * as StressWalletsCommand from "./commands/stress-wallets/index.js";

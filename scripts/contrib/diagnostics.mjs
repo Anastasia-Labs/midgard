@@ -70,7 +70,7 @@ export const classifyProgress = (status) => {
 // Deliberately reads a snapshot/export, never instantiates stores that create
 // schema or acquire ownership. HTTP capture is separate from classification so an
 // endpoint cannot accidentally be mistaken for a verified progress schema.
-export const diagnostics = (root, { snapshot, name = "midgard-node" }) => {
+export const diagnostics = (root, { snapshot, name = "mg-sequencer" }) => {
   const pkg = packageByName(root, name);
   const data = JSON.parse(readFileSync(snapshot, "utf8"));
   return redact({

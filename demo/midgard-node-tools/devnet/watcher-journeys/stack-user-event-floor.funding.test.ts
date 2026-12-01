@@ -1,4 +1,4 @@
-import type { OperatorShiftAppointment } from "midgard-watcher/tests/support/published-block-actor.operator-shift";
+import type { OperatorShiftAppointment } from "mg-challenger/tests/support/published-block-actor.operator-shift";
 import { describe, expect, it } from "vitest";
 
 import { lateShiftMinimumLeadMs } from "./honest-successor.observables.js";

@@ -18,7 +18,7 @@ import { staticName, unwrap } from "../ast.mjs";
 export const FAULT_PROOF_SOURCE_TREES = [
   "midgard-fault-proofs/src/",
   "midgard-sdk/src/fraud-proof/",
-  "midgard-watcher/src/fault-proofs/",
+  "mg-challenger/src/fault-proofs/",
 ];
 
 export default defineRule({

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
   WATCHER_CONFIG_SCHEMA_VERSION,
   type WatcherConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 import { expect, it } from "vitest";
 
 import { admitWatcherNativeRollForwardBlock } from "../../src/devnet-stack/native-block-admission.js";

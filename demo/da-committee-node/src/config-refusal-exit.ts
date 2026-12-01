@@ -3,7 +3,7 @@
  * configuration is read before any port is known, so no `/readyz` can name
  * a refusal made while reading it. A refusal there that no restart can
  * clear exits 78 (sysexits' EX_CONFIG, as the watcher's permanent refusals
- * do, `midgard-watcher/src/runtime/permanent-refusal.ts`) with one named
+ * do, `mg-challenger/src/runtime/permanent-refusal.ts`) with one named
  * line, so a supervisor stops restarting the process instead of looping on
  * it (the devnet supervisor records exit 78 as a refusal). The refusal that
  * exits so is a role's non-follower L1 setting (`role_non_follower_l1_config`);

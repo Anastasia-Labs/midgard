@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { entropyToMnemonic } from "bip39";
-import { PUBLIC_NODE_SECRET_NAMES } from "midgard-node/commands/listen-public-http";
+import { PUBLIC_NODE_SECRET_NAMES } from "mg-sequencer/commands/listen-public-http";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import {

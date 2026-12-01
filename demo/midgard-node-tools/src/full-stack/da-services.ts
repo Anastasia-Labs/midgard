@@ -7,7 +7,7 @@ import { formatL1Origin } from "@al-ft/midgard-core/l1-origin";
 import {
   generateDaLibp2pRuntimeManifest,
   writeDaLibp2pRuntimeManifest,
-} from "midgard-node/da/libp2p-runtime-manifest";
+} from "mg-sequencer/da/libp2p-runtime-manifest";
 
 import { L1OriginUndeterminedError } from "../l1-origin.js";
 import { configureStackCommittee } from "./committee.js";

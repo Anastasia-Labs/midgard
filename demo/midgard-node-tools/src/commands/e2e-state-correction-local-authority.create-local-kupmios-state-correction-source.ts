@@ -5,7 +5,7 @@ import {
   normalizeKupoHttpUrl,
   readOgmiosBlockTransaction,
   type WebSocketFactory,
-} from "midgard-node/l1-external/kupmios-history";
+} from "mg-sequencer/l1-external/kupmios-history";
 
 import {
   type ChainPoint,

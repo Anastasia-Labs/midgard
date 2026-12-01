@@ -1,4 +1,4 @@
-import { formatJson } from "midgard-node/commands/command-utils";
+import { formatJson } from "mg-sequencer/commands/command-utils";
 
 import { appendEvent } from "./artifact-files.js";
 import {

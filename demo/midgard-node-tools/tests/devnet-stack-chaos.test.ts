@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { DEPLOYMENT_PROFILES } from "@al-ft/midgard-core/deployment-profile";
-import { settlementAttemptDetail } from "midgard-node/services/settlement.attempt-detail";
+import { settlementAttemptDetail } from "mg-sequencer/services/settlement.attempt-detail";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ACCEPTANCE_TRIGGER_TIMEOUT_MS } from "../src/devnet-stack/acceptance-journey.js";

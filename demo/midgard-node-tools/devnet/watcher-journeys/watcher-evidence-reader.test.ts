@@ -9,7 +9,7 @@ import {
   HEADER_CLASSIFIER,
   HEADER_DECISION,
 } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "midgard-watcher";
+import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "mg-challenger";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {

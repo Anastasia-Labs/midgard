@@ -11,15 +11,19 @@ import {
 } from "da-committee-node/coordinator/pool-monitor";
 import { Effect, Either } from "effect";
 import {
+  authenticWatcherDaBondPool,
+  deriveWatcherDaBondPoolObservation,
+} from "mg-challenger";
+import {
   daBondAssembleCommand,
   type DaBondContext,
   daBondStatusCommand,
   daBondTopUpCommand,
   daBondWithdrawBuildCommand,
   type DaBondWithdrawStep,
-} from "midgard-node/commands/da-bond";
-import { runDaBondWitnessCommand } from "midgard-node/commands/da-bond-files";
-import { TEST_AVAILABILITY_PARAMETERS } from "midgard-node/tests/helpers/availability-challenge";
+} from "mg-sequencer/commands/da-bond";
+import { runDaBondWitnessCommand } from "mg-sequencer/commands/da-bond-files";
+import { TEST_AVAILABILITY_PARAMETERS } from "mg-sequencer/tests/helpers/availability-challenge";
 import {
   AVAILABILITY_ATTESTATION_OUTPUT_LOVELACE,
   AVAILABILITY_PROFILE,
@@ -33,11 +37,7 @@ import {
   liveAvailabilityTarget,
   openAvailability,
   withLiveAvailabilityQueue,
-} from "midgard-node/tests/helpers/availability-challenge-emulator";
-import {
-  authenticWatcherDaBondPool,
-  deriveWatcherDaBondPoolObservation,
-} from "midgard-watcher";
+} from "mg-sequencer/tests/helpers/availability-challenge-emulator";
 
 import {
   APPLY_VALIDITY_MS,

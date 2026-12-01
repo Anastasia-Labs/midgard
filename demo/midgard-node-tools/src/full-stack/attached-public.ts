@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import {
   loadPublicMountedConfig,
   PUBLIC_NODE_SECRET_NAMES,
-} from "midgard-node/commands/listen-public-http";
+} from "mg-sequencer/commands/listen-public-http";
 
 import { SIGNED_RELEASE_FILES } from "../sign-deployment-release.js";
 import type { StackConfig } from "./config.js";

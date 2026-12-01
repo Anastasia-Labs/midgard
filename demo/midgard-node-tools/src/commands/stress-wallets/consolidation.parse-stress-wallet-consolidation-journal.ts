@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { sleep } from "midgard-node/sleep";
+import { sleep } from "mg-sequencer/sleep";
 
 import {
   asObject,

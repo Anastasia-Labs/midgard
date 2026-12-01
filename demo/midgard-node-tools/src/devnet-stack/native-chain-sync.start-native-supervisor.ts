@@ -11,7 +11,7 @@ import {
 import {
   deriveWatcherNativeGenesisIdentity,
   watcherCanonicalJson,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import {
   authorityDetails,

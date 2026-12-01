@@ -6,10 +6,10 @@ packages:
   - mg-node
   - midgard-fault-proofs
   - midgard-validation
-  - midgard-node
+  - mg-sequencer
   - midgard-node-tools
   - midgard-sdk
-  - midgard-watcher
+  - mg-challenger
   - da-committee-node
   - midgard-test-support
   - l1-node-transport

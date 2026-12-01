@@ -30,7 +30,7 @@ uses the existing operator stack's `.env`, provider data, deployment directory
 and Docker volumes. Set `NETWORK=Preprod`, `MIDGARD_DEPLOYMENT_PROFILE=preprod-testing`
 (or `preprod-public`, below), and the exact L2
 `MIN_FEE_A`/`MIN_FEE_B`. Keep the operator deployment profile settings from
-`demo/midgard-node/.env.example`. Define all wallet and DA secret variables named
+`demo/mg-sequencer/.env.example`. Define all wallet and DA secret variables named
 by the stack configuration in that `.env`. The stack-only secrets (user,
 recipient, prover, availability, DA submitter, DA members, transports and DA
 passwords) must use distinct `STACK_` names, so they never name a node, DA or
@@ -64,7 +64,7 @@ intent without repeating the check.
 
 The Compose wrapper derives operator host ports in linked worktrees. Configure
 the node endpoint and local provider URLs to match those ports
-(`demo/midgard-node/scripts/operator-compose.sh --print-env --env-file .env`). DA ports are explicit and must not collide with
+(`demo/mg-sequencer/scripts/operator-compose.sh --print-env --env-file .env`). DA ports are explicit and must not collide with
 another stack. The stack's Postgres is published on loopback at
 `MIDGARD_POSTGRES_HOST_PORT`; containers use `postgres:5432`. The
 journey's deposits and withdrawals use no database: it runs the user's own
@@ -309,7 +309,7 @@ with `NODE_EXTRA_CA_CERTS=<public.tlsCaFile>`.
 
 The rehearsal's throughput drill is two runs of `e2e-stress-l2-throughput`,
 each labelled in its `summary.json` and `summary.md` with the one kind of
-evidence it gives. Both run from `demo/midgard-node` (the open-loop engine is
+evidence it gives. Both run from `demo/mg-sequencer` (the open-loop engine is
 `scripts/throughput-valid-stress.mjs` there) with the node's environment,
 including any `HTTP_RATE_LIMIT_*` setting: the drill reads the node's rate
 limits through the node's own configuration reader and refuses to run with
@@ -322,7 +322,7 @@ client for it. Its label is "Functional E2E through the public ingress from
 one client"; it is not a throughput figure.
 
 ```sh
-cd demo/midgard-node
+cd demo/mg-sequencer
 MIDGARD_STACK_NODE_TLS_CA_FILE=<public.tlsCaFile> \
 MIDGARD_STACK_NODE_TLS_SERVERNAME=<host of MIDGARD_PUBLIC_API_ORIGIN> \
 node ../midgard-node-tools/dist/index.js e2e-stress-l2-throughput \
@@ -344,7 +344,7 @@ the corpus first with `stress-corpus-generate` (see the
 [benchmark reference](../../../.agents/skills/midgard-e2e-acceptance/references/benchmark.md#bounded-e2e-stress)).
 
 ```sh
-cd demo/midgard-node
+cd demo/mg-sequencer
 node ../midgard-node-tools/dist/index.js e2e-stress-l2-throughput \
   --route node --endpoint http://localhost \
   --node-socket <runDirectory>/services/http-socket/node.sock \

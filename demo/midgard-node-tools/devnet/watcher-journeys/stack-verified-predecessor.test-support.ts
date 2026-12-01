@@ -20,14 +20,14 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import {
-  makeMidgardTxOutput,
-  makeOutRefCbor,
-} from "midgard-node/tests/midgard-output-helpers";
-import {
   createWatcherOperationsObservability,
   type WatcherFaultProofSupervisor,
   type WatcherVerificationDiagnostic,
-} from "midgard-watcher";
+} from "mg-challenger";
+import {
+  makeMidgardTxOutput,
+  makeOutRefCbor,
+} from "mg-sequencer/tests/midgard-output-helpers";
 
 import type { JourneyLedger } from "../../src/full-stack/journey.js";
 import type { JourneyBlock } from "./fixture.js";

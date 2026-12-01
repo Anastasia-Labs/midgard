@@ -13,8 +13,8 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
-import { readPublishedDepositHistory } from "midgard-watcher/tests/support/published-deposit-history";
-import type { PublishedDepositTraceCheckpoint } from "midgard-watcher/tests/support/published-deposit-trace";
+import { readPublishedDepositHistory } from "mg-challenger/tests/support/published-deposit-history";
+import type { PublishedDepositTraceCheckpoint } from "mg-challenger/tests/support/published-deposit-trace";
 import { expect, it } from "vitest";
 
 import { readJourneyArtifact } from "./artifacts.js";

@@ -21,7 +21,7 @@ import { CML, Lucid } from "@lucid-evolution/lucid";
 import {
   watcherDeploymentAvailabilityChallengeAuthority,
   watcherDeploymentReleaseFinalityAuthority,
-} from "midgard-watcher";
+} from "mg-challenger";
 
 import { createValidationTraceDisputeWorkflowAdapter } from "../../src/validation-trace-dispute/adapter.js";
 import {

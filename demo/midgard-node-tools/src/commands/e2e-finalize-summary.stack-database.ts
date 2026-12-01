@@ -1,6 +1,6 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
-import type { Database } from "midgard-node/services/database";
+import type { Database } from "mg-sequencer/services/database";
 
 import type { DbEvidence } from "../e2e/summary.js";
 import type { StackJournal } from "../full-stack/journal.js";

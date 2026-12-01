@@ -70,7 +70,7 @@ export const MIN_TOP_UP = parameters.da_bond_min_top_up_lovelace;
 const alwaysSucceedsBlueprint = JSON.parse(
   readFileSync(
     new URL(
-      "../../midgard-node/blueprints/always-succeeds/plutus.json",
+      "../../mg-sequencer/blueprints/always-succeeds/plutus.json",
       import.meta.url,
     ),
     "utf8",

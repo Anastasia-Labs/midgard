@@ -5,8 +5,8 @@ import { join } from "node:path";
 import {
   generateDaLibp2pRuntimeManifest,
   writeDaLibp2pRuntimeManifest,
-} from "midgard-node/da/libp2p-runtime-manifest";
-import { publishWorkflowDeployment } from "midgard-node/tests/helpers/published-workflow-deployment";
+} from "mg-sequencer/da/libp2p-runtime-manifest";
+import { publishWorkflowDeployment } from "mg-sequencer/tests/helpers/published-workflow-deployment";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {

@@ -8,7 +8,7 @@ import {
   loadWatcherVerifiedDeploymentAuthority,
   parseWatcherConfig,
   parseWatcherProcessConfig,
-} from "midgard-watcher";
+} from "mg-challenger";
 import { expect, it } from "vitest";
 
 import { readJourneyArtifact, writeJourneyArtifact } from "./artifacts.js";

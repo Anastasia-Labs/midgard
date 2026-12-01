@@ -1,7 +1,7 @@
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
 import type { InstalledFraudProofCategory } from "@al-ft/midgard-fault-proofs/workflow/installed-categories";
 import type * as SDK from "@al-ft/midgard-sdk/core";
-import type { createPublishedWatcherBlockActor } from "midgard-watcher/tests/support/published-block-actor";
+import type { createPublishedWatcherBlockActor } from "mg-challenger/tests/support/published-block-actor";
 
 import type { JourneyLedger } from "./journey-ledger.js";
 import type { StackShiftCoverInput } from "./journey-timing.js";

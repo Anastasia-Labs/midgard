@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { isAbsolute, resolve } from "node:path";
 
-import { isPublicDaPeerHostname } from "midgard-watcher";
+import { isPublicDaPeerHostname } from "mg-challenger";
 
 /** A production profile's public node inputs, the stack configuration's `public` section. */
 export type PublicStackInputs = {

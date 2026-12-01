@@ -36,7 +36,7 @@ export const realBlueprintPath =
 
 export const alwaysSucceedsBlueprintPath = resolve(
   repoRoot,
-  "demo/midgard-node/blueprints/always-succeeds/plutus.json",
+  "demo/mg-sequencer/blueprints/always-succeeds/plutus.json",
 );
 
 export const network: Network = "Preprod";

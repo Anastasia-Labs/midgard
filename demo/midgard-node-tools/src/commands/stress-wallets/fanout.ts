@@ -5,8 +5,8 @@ import {
   defaultMidgardNodeEndpoint,
   fetchNodeUtxosByAddress,
   formatJson,
-} from "midgard-node/commands/command-utils";
-import { sleep } from "midgard-node/sleep";
+} from "mg-sequencer/commands/command-utils";
+import { sleep } from "mg-sequencer/sleep";
 
 import {
   parseStressWalletFanoutReport,

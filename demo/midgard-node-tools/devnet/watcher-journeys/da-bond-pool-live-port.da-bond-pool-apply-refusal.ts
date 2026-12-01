@@ -161,7 +161,7 @@ export const COMMITTEE_NODE = /da-committee-node/u;
 
 /**
  * Journey daemons that must not run: a watcher CLI
- * (`midgard-watcher/dist/cli.js`) or a committee node whose argument vector
+ * (`mg-challenger/dist/cli.js`) or a committee node whose argument vector
  * or environment names a path inside the run directory, other than the pids
  * in `admitted`. A daemon whose environment cannot be read
  * counts, since it may name the run. Each admitted pid must itself be a

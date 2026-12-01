@@ -25,7 +25,7 @@ import { ping, PING_PROTOCOL } from "@libp2p/ping";
 import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type Libp2p } from "libp2p";
-import { WatcherPublicDaLibp2pTransport } from "midgard-watcher";
+import { WatcherPublicDaLibp2pTransport } from "mg-challenger";
 import { describe, expect, it, vi } from "vitest";
 
 import { PublicRetainedDaListener } from "../src/da/libp2p/PublicRetainedDaListener.js";

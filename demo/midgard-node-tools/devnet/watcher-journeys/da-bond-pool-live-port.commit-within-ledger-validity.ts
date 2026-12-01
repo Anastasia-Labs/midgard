@@ -11,7 +11,7 @@ import { generateSeedPhrase } from "@lucid-evolution/lucid";
 import {
   PublishedTransactionExpiredError,
   PublishedTransactionSubmissionError,
-} from "midgard-watcher/tests/support/published-block-actor";
+} from "mg-challenger/tests/support/published-block-actor";
 
 import { deriveL1Origin } from "../../src/l1-origin.js";
 import type {

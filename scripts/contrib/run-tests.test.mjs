@@ -80,9 +80,9 @@ test("every package whose suites read the test Postgres is known to need it", ()
     ]),
   );
   for (const name of [
-    "midgard-node",
+    "mg-sequencer",
     "midgard-node-tools",
-    "midgard-watcher",
+    "mg-challenger",
     "da-committee-node",
     "@al-ft/midgard-l1-follower",
   ])

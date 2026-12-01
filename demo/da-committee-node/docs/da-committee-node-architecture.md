@@ -46,7 +46,7 @@ The public committee architecture below is the generalized profile that should r
 
 ## Current Implementation Boundary
 
-`demo/midgard-node` remains the block producer, not a committee signer. It
+`demo/mg-sequencer` remains the block producer, not a committee signer. It
 persists only canonical `DaPayloadEnvelope` bytes and serves that exact
 stored artifact over the manifest-bound libp2p transport. The stored/wire
 SHA-256 binds the envelope; the envelope also binds the decoded V1 content
@@ -350,7 +350,7 @@ Coordinator responsibilities:
 - Collect `AddSignatures` witnesses from committee nodes.
 - Submit one or more `AddSignatures` transactions until the datum's `attestation_count` reaches the threshold.
 - Submit `ApplyToStateQueue`, reading the DA bond pool (re-fetched for every build) as a reference input, to burn `DAAT || header_hash` and set the state-queue `Attested` commitment hash. While the pool is under-backed, withdrawing, or unreadable, the coordinator backs off: it logs `da_bond_pool_apply_backoff` with the reason, reports the header as not posted, keeps running, and tries again on the next reconcile. A pool outref spent by a top-up or slash between the fetch and submission is a recoverable race and is retried with a fresh build, within the bounded race-recovery retries. An Apply that cannot land before the header's attestation timeout lapses: the block can then be removed as unattested, with no DA slash, and while it is the queue head the state queue refuses every Append until it is removed.
-- Read the DA bond pool after every tick and before every Apply (only with L1 submission enabled; `--once` does not read it). A pool that backs less than one DA bond or is `Withdrawing` cannot back an attestation, so it is a readiness reason and `/readyz` returns 503: `da_bond_pool_backing_short: backing=<lovelace>, required=<da_bond_lovelace>, checkedAt=<iso>` and `da_bond_pool_withdrawing: unlockAt=<posix ms>, checkedAt=<iso>`. Each transition is one JSON event on stderr: `da_bond_pool_backing_short` / `da_bond_pool_backing_restored` and `da_bond_pool_withdrawing` / `da_bond_pool_bonded`, with the string fields `backing`, `required`, `unlockAt` (while withdrawing) and `checkedAt`. The first read reports only a short or withdrawing pool. A failed read emits `da_bond_pool_read_failed` once per run of failures and keeps the last good read's reasons. No metric is exported. Operators top up, and the owner quorum withdraws, with the node's `da-bond` commands ([guide](../../midgard-node/docs/da-bond-commands.md)).
+- Read the DA bond pool after every tick and before every Apply (only with L1 submission enabled; `--once` does not read it). A pool that backs less than one DA bond or is `Withdrawing` cannot back an attestation, so it is a readiness reason and `/readyz` returns 503: `da_bond_pool_backing_short: backing=<lovelace>, required=<da_bond_lovelace>, checkedAt=<iso>` and `da_bond_pool_withdrawing: unlockAt=<posix ms>, checkedAt=<iso>`. Each transition is one JSON event on stderr: `da_bond_pool_backing_short` / `da_bond_pool_backing_restored` and `da_bond_pool_withdrawing` / `da_bond_pool_bonded`, with the string fields `backing`, `required`, `unlockAt` (while withdrawing) and `checkedAt`. The first read reports only a short or withdrawing pool. A failed read emits `da_bond_pool_read_failed` once per run of failures and keeps the last good read's reasons. No metric is exported. Operators top up, and the owner quorum withdraws, with the node's `da-bond` commands ([guide](../../mg-sequencer/docs/da-bond-commands.md)).
 - Gossip the final attestation transaction references through the DA libp2p network.
 
 The coordinator is not trusted for data availability.
@@ -807,7 +807,7 @@ Production work remains for committee accountability and operations:
 - define signed incident evidence for unavailable or conflicting data; and
 - verify the independent watcher/challenger consumes retained proof material
   and completes supported workflows before the maturity deadline. The runtime
-  exists in `demo/midgard-watcher`; integration acceptance remains separate.
+  exists in `demo/mg-challenger`; integration acceptance remains separate.
 
 ## Open Protocol Decisions
 
