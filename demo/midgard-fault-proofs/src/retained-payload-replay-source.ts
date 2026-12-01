@@ -92,6 +92,8 @@ export const retainedPayloadReplaySource = ({
 }): {
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly payloadAt: (headerHash: string) => Promise<SDK.DaPayload>;
+  /** Exact wire-format DA payload envelope bytes captured by the last `payloadAt` for `headerHash`. */
+  readonly envelopeAt: (headerHash: string) => Buffer | undefined;
   /** The unbound copies this view served, and their release. */
   readonly binding: Readonly<{
     unbound: (headerHash: string) => boolean;
@@ -154,6 +156,12 @@ export const retainedPayloadReplaySource = ({
         maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
       });
       return SDK.decodeDaPayload(Buffer.from(payload.innerBytes));
+    },
+    envelopeAt: (headerHash) => {
+      const copy = captured.get(headerHash);
+      return copy === undefined
+        ? undefined
+        : Buffer.from(copy.payloadEnvelopeCbor);
     },
     binding: {
       unbound: (headerHash) => unbound.has(headerHash),

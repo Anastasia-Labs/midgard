@@ -226,14 +226,14 @@ export const createEagerLandedTipDriver = (
       ? "final"
       : "merged";
     if (confirmed.headerHash === SDK.GENESIS_HEADER_HASH) {
-      applied = [
+      await adoptConfirmedAnchor(
         {
+          ...confirmed,
           headerHash: SDK.GENESIS_HEADER_HASH,
-          prevHeaderHash: SDK.GENESIS_HEADER_HASH,
           utxosRoot: EMPTY_LEDGER_ROOT,
-          headLevel: "final",
         },
-      ];
+        "final",
+      );
       return "ready";
     }
     try {

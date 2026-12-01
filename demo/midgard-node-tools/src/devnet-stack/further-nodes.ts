@@ -1,8 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 import { join } from "node:path";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
+import { publicKeyFromRaw } from "@libp2p/crypto/keys";
+import { peerIdFromPublicKey } from "@libp2p/peer-id";
 import { generateMnemonic } from "bip39";
 
 import { psql } from "./chain.js";
@@ -185,6 +187,24 @@ export const furtherNodeFundingOutputs = (
     }),
   );
 
+const ED25519_PKCS8_PREFIX = Buffer.from(
+  "302e020100300506032b657004220420",
+  "hex",
+);
+
+const producerMultiaddrSync = (port: number, libp2pSeed: string): string => {
+  const priv = createPrivateKey({
+    key: Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(libp2pSeed, "hex")]),
+    format: "der",
+    type: "pkcs8",
+  });
+  const spki = createPublicKey(priv).export({ format: "der", type: "spki" });
+  const peerId = peerIdFromPublicKey(
+    publicKeyFromRaw(spki.subarray(spki.length - 32)),
+  ).toString();
+  return `/ip4/127.0.0.1/tcp/${port}/p2p/${peerId}`;
+};
+
 const producerMultiaddr = async (port: number, libp2pSeed: string) =>
   `/ip4/127.0.0.1/tcp/${port}/p2p/${(await loadDaLibp2pIdentity(`seed:${libp2pSeed}`)).peerId}`;
 
@@ -203,6 +223,34 @@ export const furtherNodeMultiaddr = (run: RunEnv, further: FurtherNode) =>
 
 export const nodeHttpUrl = (run: RunEnv, node: number) =>
   `http://127.0.0.1:${node === 1 ? servicePorts(run).nodeHttp : furtherNodePorts(run, node).http}`;
+
+/** The libp2p multiaddrs of every node of the run but `node` (for `L2_TX_PEERS`). */
+export const otherNodeMultiaddrs = (
+  context: Pick<DeployContext, "layout" | "run" | "identities">,
+  node: number,
+): string[] => {
+  const { layout, run, identities } = context;
+  const peers: string[] = [];
+  if (node !== 1) {
+    peers.push(
+      producerMultiaddrSync(
+        servicePorts(run).producerLibp2p,
+        identities.libp2p.producer,
+      ),
+    );
+  }
+  for (const other of loadFurtherNodes(layout)) {
+    if (other.node !== node) {
+      peers.push(
+        producerMultiaddrSync(
+          furtherNodePorts(run, other.node).libp2p,
+          other.libp2p,
+        ),
+      );
+    }
+  }
+  return peers;
+};
 
 /** The base URLs of every node of the run but `node`. */
 export const otherNodeUrls = (
@@ -260,7 +308,7 @@ export const furtherNodeListenEnvironment = async (
     ...deployment,
     role: "listen",
     snapshotPeers,
-    txPeers: otherNodeUrls(layout, run, further.node),
+    txPeers: snapshotPeers,
   });
 };
 

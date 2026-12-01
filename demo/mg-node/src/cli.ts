@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 
+import type { EventProjectionConfig } from "@al-ft/midgard-l1-follower/events";
+import type { ReplicaPublicDaPeer } from "@al-ft/midgard-replica";
 import type {
   WatcherObservationAuthority,
   WatcherProjectionDeployment,
@@ -16,6 +18,7 @@ type MgNodeConfigFile = Readonly<{
   observationAuthority: WatcherObservationAuthority &
     Readonly<{ hubOracleOneShotOutRef: string }>;
   userEventScripts: WatcherUserEventScripts;
+  eventProjection?: EventProjectionConfig;
   blueprintHash: string;
   schedulerPolicyId: string;
   network: Network;
@@ -49,6 +52,14 @@ type MgNodeConfigFile = Readonly<{
   minFeeB?: string | number;
   maxSubmitTxCborBytes?: number;
   deploymentFingerprint?: string;
+  daPeers?: readonly ReplicaPublicDaPeer[];
+  snapshotPeers?: readonly ReplicaPublicDaPeer[];
+  daRequestTimeoutMs?: number;
+  daResponseGeometry?: Readonly<{
+    chunkByteLength: number;
+    trancheByteLength: number;
+    maxTrancheCount: number;
+  }>;
   sequencers?: readonly string[];
   p2pListen?: readonly string[];
   softFeed?: boolean;
@@ -70,27 +81,48 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
 
   const [
     { MIDGARD_CONSENSUS_LIMITS },
-    { daDeploymentFingerprintFromHex },
-    { createFollowerReplicaChainSource, readActiveOperatorSchedule },
+    { daDeploymentFingerprintFromHex, daRequestResponseProtocolId },
+    { DaLibp2pRetainedDaSource },
+    {
+      createFollowerReplicaChainSource,
+      readActiveOperatorSchedule,
+      watcherLedgerSnapshotPeers,
+      WatcherPublicDaLibp2pTransport,
+    },
     {
       createWatcherFollowerReplaySource,
       createWatcherFollowerUserEvents,
       createWatcherReplayRetention,
       openWatcherFollowerRuntime,
     },
+    SDKDa,
     { createFollowerL1EventsReader },
     { startMgNodeRuntime },
   ] = await Promise.all([
     import("@al-ft/midgard-core/consensus-profile"),
     import("@al-ft/midgard-core/da-transport"),
+    import("@al-ft/midgard-fault-proofs/transition-trace/fetch"),
     import("@al-ft/midgard-replica"),
     import("@al-ft/midgard-replica/l1-follower"),
+    import("@al-ft/midgard-sdk/da"),
     import("./projection/l1-events.js"),
     import("./runtime.js"),
   ]);
 
+  const followedScripts = [
+    ...new Set([
+      ...(cfg.deployment.followedScripts ?? []),
+      cfg.schedulerPolicyId,
+    ]),
+  ];
   const follower = openWatcherFollowerRuntime({
-    deployment: cfg.deployment,
+    deployment: {
+      ...cfg.deployment,
+      followedScripts,
+    },
+    ...(cfg.eventProjection === undefined
+      ? {}
+      : { eventProjection: cfg.eventProjection }),
     storePath: `${opts.dataDir}/follower.sqlite`,
     automaticRecoveryMaxDepth: cfg.automaticRecoveryMaxDepth,
     origin:
@@ -112,10 +144,92 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     },
   });
 
+  const daPeers = cfg.daPeers ?? [];
+  const snapshotPeers = cfg.snapshotPeers ?? [];
+  const allDaPeers = [...daPeers, ...snapshotPeers];
+  const daRequestTimeoutMs = cfg.daRequestTimeoutMs ?? 15_000;
+  const deploymentFingerprintHex =
+    cfg.deploymentFingerprint === undefined
+      ? undefined
+      : daDeploymentFingerprintFromHex(cfg.deploymentFingerprint).toString(
+          "hex",
+        );
+  const daAbort = new AbortController();
+  let daTransport:
+    | InstanceType<typeof WatcherPublicDaLibp2pTransport>
+    | undefined;
+  if (allDaPeers.length > 0) {
+    daTransport = new WatcherPublicDaLibp2pTransport();
+    await daTransport.start(daAbort.signal);
+  }
+  const daAdmission = {
+    watcherConfig: { targetNetwork: cfg.network, da: { peers: allDaPeers } },
+    deploymentIdentity: {
+      network: cfg.network,
+      hubOraclePolicyId: cfg.deployment.hubOracleMint,
+    },
+  };
+  const daPeerById = new Map(daPeers.map((peer) => [peer.peerId, peer]));
+  const retainedDaSources =
+    daTransport !== undefined &&
+    daPeers.length > 0 &&
+    deploymentFingerprintHex !== undefined
+      ? [
+          new DaLibp2pRetainedDaSource({
+            sourceId: "mg-node-libp2p-da",
+            deploymentFingerprint: deploymentFingerprintHex,
+            peers: daPeers.map((peer) => ({ peerId: peer.peerId })),
+            timeoutMs: daRequestTimeoutMs,
+            transport: {
+              request: async (args) => {
+                const peer = daPeerById.get(args.peer.peerId);
+                if (peer === undefined) {
+                  throw new Error(`Unknown DA peer ${args.peer.peerId}`);
+                }
+                return daTransport!.request({
+                  peerIdentity: peer.identity,
+                  peerId: peer.peerId,
+                  multiaddr: peer.multiaddr,
+                  protocol: args.protocol,
+                  protocolId: daRequestResponseProtocolId(
+                    deploymentFingerprintHex,
+                    args.protocol,
+                  ),
+                  requestCbor: args.payload,
+                  timeoutMs: args.timeoutMs,
+                  signal: AbortSignal.any([
+                    daAbort.signal,
+                    AbortSignal.timeout(args.timeoutMs),
+                  ]),
+                  admission: daAdmission,
+                });
+              },
+            },
+          }),
+        ]
+      : [];
+  const snapshotPeerSources =
+    daTransport !== undefined &&
+    snapshotPeers.length > 0 &&
+    deploymentFingerprintHex !== undefined
+      ? watcherLedgerSnapshotPeers({
+          transport: daTransport,
+          peers: snapshotPeers,
+          deploymentFingerprint: deploymentFingerprintHex,
+          timeoutMs: daRequestTimeoutMs,
+          signal: daAbort.signal,
+          admission: daAdmission,
+        })
+      : [];
+  const responseGeometry = SDKDa.availabilityResponseGeometry(
+    cfg.daResponseGeometry ??
+      SDKDa.DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
+  );
+
   const identity = {
     hubOraclePolicyId: cfg.deployment.hubOracleMint,
     blueprintHash: cfg.blueprintHash,
-    network: cfg.network as "Mainnet" | "Preprod" | "Preview",
+    network: cfg.network,
   };
   const userEvents = createWatcherFollowerUserEvents({
     store: follower.store,
@@ -152,10 +266,14 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     l1SlotConfig: cfg.l1SlotConfig,
     releaseDepth: cfg.releaseDepth,
     securityParameter: cfg.automaticRecoveryMaxDepth,
-    daSources: () => [],
-    availabilityAuthority: () => {
-      throw new Error("DA availability authority requires committee manifest");
-    },
+    daSources: () => retainedDaSources,
+    availabilityAuthority: () => ({
+      deploymentIdentity: cfg.deployment.hubOracleMint,
+      responseGeometry,
+    }),
+    ...(snapshotPeerSources.length > 0
+      ? { snapshotPeers: () => snapshotPeerSources }
+      : {}),
   });
 
   const sequencers = [
@@ -211,12 +329,10 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       };
     },
     http: { host: opts.httpHost, port: opts.httpPort },
-    ...(p2pListen.length > 0 && cfg.deploymentFingerprint !== undefined
+    ...(p2pListen.length > 0 && deploymentFingerprintHex !== undefined
       ? {
           p2p: {
-            deploymentFingerprint: daDeploymentFingerprintFromHex(
-              cfg.deploymentFingerprint,
-            ).toString("hex"),
+            deploymentFingerprint: deploymentFingerprintHex,
             listenMultiaddrs: p2pListen,
           },
         }
@@ -237,8 +353,34 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     },
   });
 
+  const logSyncError = (error: unknown): void => {
+    process.stderr.write(
+      `mg-node sync error: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  };
+  const unsubFollower = follower.onChange(() => {
+    void runtime.sync().catch(logSyncError);
+  });
+  void runtime.sync().catch(logSyncError);
+
+  process.stdout.write(
+    `${JSON.stringify({
+      event: "mg_node_started",
+      http: runtime.httpAddress,
+      peerId: runtime.peerServer?.peerId ?? runtime.softFeedSubscriber?.peerId,
+      multiaddrs:
+        runtime.peerServer?.multiaddrs ??
+        runtime.softFeedSubscriber?.multiaddrs ??
+        [],
+      softFeed: softFeedEnabled,
+    })}\n`,
+  );
+
   const shutdown = async () => {
+    unsubFollower();
+    daAbort.abort();
     await runtime.close();
+    await daTransport?.stop().catch(() => undefined);
     userEvents.close();
     await follower.close();
     process.exit(0);
