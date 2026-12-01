@@ -119,7 +119,8 @@ const lruSet = <T>(cache: Map<string, T>, key: string, value: T): void => {
 export const deriveExpectedDaAvailabilityCommitment = (args: {
   readonly authority: DaAvailabilityCommitmentAuthority;
   readonly headerHash: string;
-  readonly payloadCborHex: string;
+  readonly payloadCbor?: Buffer;
+  readonly payloadCborHex?: string;
   readonly payloadSha256?: string;
 }): DerivedAvailabilityCommitment => {
   const sha =
@@ -134,7 +135,10 @@ export const deriveExpectedDaAvailabilityCommitment = (args: {
     const cached = lruGet(commitmentCache, cacheKey);
     if (cached !== undefined) return cached;
   }
-  const payloadBytes = Buffer.from(args.payloadCborHex, "hex");
+  const payloadBytes =
+    args.payloadCbor !== undefined && args.payloadCbor.length > 0
+      ? args.payloadCbor
+      : Buffer.from(args.payloadCborHex ?? "", "hex");
   const commitment = SDK.buildDaAvailabilityCommitment({
     deploymentIdentity: args.authority.deploymentIdentity,
     headerHash: args.headerHash,
@@ -309,7 +313,11 @@ export const validateDaSignatureRecord = ({
     if (matches === undefined) {
       matches = SDK.verifyDaAvailabilityPayloadCommitment({
         commitment: availabilityCommitment,
-        payload: Buffer.from(verifiedPayload.payloadCborHex, "hex"),
+        payload:
+          verifiedPayload.payloadCbor !== undefined &&
+          verifiedPayload.payloadCbor.length > 0
+            ? verifiedPayload.payloadCbor
+            : Buffer.from(verifiedPayload.payloadCborHex, "hex"),
       });
       if (matchKey !== undefined) {
         lruSet(payloadCommitmentMatchCache, matchKey, matches);

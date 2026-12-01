@@ -13,6 +13,7 @@ import {
   decodeNeedNodes,
   decodeNodesProvided,
   encodeProvideNodes,
+  encodeScratchRootRequest,
   encodeStoredNodeRecord,
   NativeChildRpc,
   NativeMpfRestoreReadFailed,
@@ -20,6 +21,7 @@ import {
   type NativeOwnerRestartHealth,
   NativeOwnerRestartPolicy,
   parsePromotionRecords,
+  requestScratchRoot,
   setChildRoot,
   startNativeChild,
   validateEventLog,
@@ -64,7 +66,11 @@ import {
   type WorkerGenerationLease,
 } from "./service.normalize-owner-options.js";
 import type { NativeOwnerLedger } from "./service.open-ledger.js";
-import { readWorkerNodes } from "./service.read-worker-nodes.js";
+import {
+  parseWorkerRequest,
+  readWorkerNodes,
+  workerGenerationKey,
+} from "./service.read-worker-nodes.js";
 
 export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
   private readonly workerPorts = new Set<MessagePort>();
@@ -278,6 +284,18 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     }
   }
 
+  public buildScratchRoot(
+    entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
+  ): Promise<string> {
+    return this.buildScratchRootPayload(encodeScratchRootRequest(entries));
+  }
+
+  private buildScratchRootPayload(payload: Uint8Array): Promise<string> {
+    return this.runOperation(async () =>
+      requestScratchRoot(await this.ensureRpc(), payload),
+    );
+  }
+
   public async discard(handle: NativeMpfGenerationHandle): Promise<void> {
     return this.runOperation(async () => {
       const rpc = await this.ensureRpc();
@@ -295,7 +313,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
       ) {
         throw new Error("Native MPF Discarded handle mismatch");
       }
-      this.workerGenerationLeases.delete(this.generationKey(handle));
+      this.workerGenerationLeases.delete(workerGenerationKey(handle));
     });
   }
 
@@ -379,7 +397,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
           throw new Error("Native MPF PromotionCommitted root mismatch");
         }
         this.durableRoot = candidateRoot;
-        this.workerGenerationLeases.delete(this.generationKey(handle));
+        this.workerGenerationLeases.delete(workerGenerationKey(handle));
       });
     });
   }
@@ -777,26 +795,15 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
     port: MessagePort,
     message: unknown,
   ): Promise<void> {
-    if (
-      typeof message !== "object" ||
-      message === null ||
-      !("requestId" in message) ||
-      !("method" in message)
-    ) {
+    const parsed = parseWorkerRequest(
+      message,
+      this.workerPortLastRequestId.get(port),
+    );
+    if (parsed === undefined) {
       port.close();
       return;
     }
-    const request = message as Record<string, unknown>;
-    if (!Number.isSafeInteger(request.requestId)) {
-      port.close();
-      return;
-    }
-    const requestId = Number(request.requestId);
-    const lastRequestId = this.workerPortLastRequestId.get(port);
-    if (lastRequestId === undefined || requestId <= lastRequestId) {
-      port.close();
-      return;
-    }
+    const { requestId, request } = parsed;
     this.workerPortLastRequestId.set(port, requestId);
     try {
       let value: unknown;
@@ -806,7 +813,7 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
           await this.discard(handle).catch(() => undefined);
           return;
         }
-        this.workerGenerationLeases.set(this.generationKey(handle), {
+        this.workerGenerationLeases.set(workerGenerationKey(handle), {
           port,
           handle,
           journalOwned: false,
@@ -820,44 +827,41 @@ export class ProductionNativeMpfOwnerService implements NativeMpfOwnerService {
         const handle = request.handle as NativeMpfGenerationHandle;
         this.assertWorkerLease(port, handle);
         await this.discard(handle);
-        value = undefined;
       } else if (request.method === "retainForJournal") {
-        const handle = request.handle as NativeMpfGenerationHandle;
-        const lease = this.assertWorkerLease(port, handle);
-        lease.journalOwned = true;
-        value = undefined;
+        this.assertWorkerLease(
+          port,
+          request.handle as NativeMpfGenerationHandle,
+        ).journalOwned = true;
       } else if (request.method === "readNodes") {
         value = await readWorkerNodes(this.db, request.hashes);
+      } else if (request.method === "buildScratchRoot") {
+        value = await this.buildScratchRootPayload(
+          request.payload as Uint8Array,
+        );
       } else {
         throw new Error(
           `Unknown native MPF worker method ${String(request.method)}`,
         );
       }
-      port.postMessage({ requestId: request.requestId, ok: true, value });
+      port.postMessage({ requestId, ok: true, value });
     } catch (error) {
       port.postMessage({
-        requestId: request.requestId,
+        requestId,
         ok: false,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
 
-  private generationKey(handle: NativeMpfGenerationHandle): string {
-    assertNativeMpfGenerationHandle(handle);
-    return `${Buffer.from(handle.ownerEpoch).toString("hex")}:${Buffer.from(handle.generationId).toString("hex")}`;
-  }
-
   private assertWorkerLease(
     port: MessagePort,
     handle: NativeMpfGenerationHandle,
   ): WorkerGenerationLease {
-    const lease = this.workerGenerationLeases.get(this.generationKey(handle));
-    if (lease === undefined || lease.port !== port) {
+    const lease = this.workerGenerationLeases.get(workerGenerationKey(handle));
+    if (lease === undefined || lease.port !== port)
       throw new Error(
         "Native MPF generation is not leased to this worker port",
       );
-    }
     return lease;
   }
 

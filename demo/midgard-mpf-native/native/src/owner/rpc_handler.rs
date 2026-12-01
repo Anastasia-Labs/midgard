@@ -18,6 +18,61 @@ pub(super) fn send_rpc(
     )
 }
 
+fn read_le_u32(payload: &[u8], cursor: &mut usize, label: &str) -> Result<u32, String> {
+    let end = cursor
+        .checked_add(4)
+        .filter(|&end| end <= payload.len())
+        .ok_or_else(|| format!("Architecture G BuildScratchRoot truncated {label}"))?;
+    let value = u32::from_le_bytes(payload[*cursor..end].try_into().unwrap());
+    *cursor = end;
+    Ok(value)
+}
+
+fn read_slice<'a>(
+    payload: &'a [u8],
+    cursor: &mut usize,
+    len: usize,
+    label: &str,
+) -> Result<&'a [u8], String> {
+    let end = cursor
+        .checked_add(len)
+        .filter(|&end| end <= payload.len())
+        .ok_or_else(|| format!("Architecture G BuildScratchRoot truncated {label}"))?;
+    let slice = &payload[*cursor..end];
+    *cursor = end;
+    Ok(slice)
+}
+
+fn build_scratch_root(payload: &[u8]) -> Result<Hash, String> {
+    let mut cursor = 0usize;
+    let count = read_le_u32(payload, &mut cursor, "entry count")? as usize;
+    if count > ABSOLUTE_MAX_OPS {
+        return Err(format!(
+            "Architecture G scratch entry count {count} exceeds cap {ABSOLUTE_MAX_OPS}"
+        ));
+    }
+    if count == 0 {
+        if cursor != payload.len() {
+            return Err("Architecture G BuildScratchRoot has trailing bytes".to_owned());
+        }
+        return Ok(EMPTY_ROOT);
+    }
+    let mut arena = Arena::new();
+    let mut root = None;
+    for _ in 0..count {
+        let key_len = read_le_u32(payload, &mut cursor, "key length")? as usize;
+        let key = read_slice(payload, &mut cursor, key_len, "key")?;
+        let val_len = read_le_u32(payload, &mut cursor, "value length")? as usize;
+        let value = read_slice(payload, &mut cursor, val_len, "value")?;
+        let path = path_nibbles(key);
+        root = Some(arena.insert_at(root, 0, &path, key, value)?);
+    }
+    if cursor != payload.len() {
+        return Err("Architecture G BuildScratchRoot has trailing bytes".to_owned());
+    }
+    Ok(root.map(|id| arena.nodes[id].hash()).unwrap_or(EMPTY_ROOT))
+}
+
 pub(super) fn handle_rpc_frame(
     owner: &mut RuntimeOwner,
     writer: &mut impl Write,
@@ -245,6 +300,16 @@ pub(super) fn handle_rpc_frame(
                 frame.request_id,
                 RpcKind::DiagnosticsResult,
                 payload,
+            )?;
+        }
+        RpcKind::BuildScratchRoot => {
+            let root = build_scratch_root(&frame.payload)?;
+            send_rpc(
+                writer,
+                owner.epoch,
+                frame.request_id,
+                RpcKind::ScratchRoot,
+                root.to_vec(),
             )?;
         }
         RpcKind::Ping => send_rpc(

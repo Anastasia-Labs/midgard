@@ -174,6 +174,8 @@ export const buildOnVerifiedCommitBaseProgram = (
     const canBuildOnConfirmedBlock = availableConfirmedBlock !== "";
     let latestBlockForSchedulerPlanning: SDK.StateQueueUTxO | undefined;
     let latestEndTimeMsForSchedulerPlanning: number | undefined;
+    let preIngestionSchedulerWindowResolved = false;
+    let preIngestionSchedulerWindow: CurrentOperatorSchedulerWindow | undefined;
     if (canBuildOnConfirmedBlock) {
       latestBlockForSchedulerPlanning = yield* deserializeStateQueueUTxO(
         availableConfirmedBlock,
@@ -203,6 +205,9 @@ export const buildOnVerifiedCommitBaseProgram = (
         }),
       );
       if (preIngestionPlan._tag === "Right") {
+        preIngestionSchedulerWindowResolved = true;
+        preIngestionSchedulerWindow =
+          preIngestionPlan.right.currentOperatorWindow;
         const output = workerPreIngestionDueWorkOutputFromPlan(
           preIngestionPlan.right,
         );
@@ -249,11 +254,15 @@ export const buildOnVerifiedCommitBaseProgram = (
     if (canBuildOnConfirmedBlock) {
       const contracts = yield* MidgardContracts;
       const lucid = yield* acquireCommitLucidOnce;
-      yield* lucid.switchToOperatorsMainWallet;
-      currentSchedulerWindow = yield* resolveCurrentOperatorSchedulerWindow(
-        lucid.api,
-        contracts,
-      );
+      if (preIngestionSchedulerWindowResolved) {
+        currentSchedulerWindow = preIngestionSchedulerWindow;
+      } else {
+        yield* lucid.switchToOperatorsMainWallet;
+        currentSchedulerWindow = yield* resolveCurrentOperatorSchedulerWindow(
+          lucid.api,
+          contracts,
+        );
+      }
       if (currentSchedulerWindow !== undefined) {
         const latestEndTimeMs = Number(latestEndTimeMsForSchedulerPlanning);
         const txBackedCandidateEndTime = establishEndTimeFromTxRequests(
@@ -552,6 +561,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       commitEvictions,
       nativeMpf: nativeMpfContext,
       precomputedTransactionRootValues: additivePlan.transactionRootValues,
+      admittedValidationCerts: workerInput.data.admittedValidationCerts,
     });
     yield* verifyAdditiveCommitDaFrame({
       processed,
@@ -606,9 +616,14 @@ export const buildOnVerifiedCommitBaseProgram = (
         return output;
       }
       if (nativeMpfState !== undefined) nativeMpfState.preserve = true;
+      const settledTxIdHexes = [
+        ...processed.mempoolTxHashes,
+        ...processed.rejectedMempoolTxHashes,
+      ].map((hash) => hash.toString("hex"));
       return {
         ...output,
         nativeMpfPromotion: { handle: nativeMpfHandle },
+        settledTxIdHexes,
       };
     };
 

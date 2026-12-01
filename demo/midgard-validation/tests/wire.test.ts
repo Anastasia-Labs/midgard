@@ -58,7 +58,7 @@ describe("Phase A worker wire codec", () => {
     expect(restored.ledgerTx.redeemers[0].dataCbor).toStrictEqual(data);
   });
 
-  it("never exposes oversized Buffer backing stores to structured clone", () => {
+  it("packs all binary views into one transferred arena without exposing oversized backing stores", () => {
     const candidate = makePhaseBCandidate();
     const pooledBacking = Buffer.allocUnsafe(8_192);
     const slicedTxId = pooledBacking.subarray(97, 129);
@@ -92,9 +92,14 @@ describe("Phase A worker wire codec", () => {
 
     expect(binaryViews.length).toBeGreaterThan(0);
     for (const bytes of binaryViews) {
-      expect(bytes.byteOffset).toBe(0);
-      expect(bytes.buffer.byteLength).toBe(bytes.byteLength);
+      expect(bytes.buffer).toBe(wire.arena);
     }
-    expect(wire.ledgerTx.txId.buffer.byteLength).toBe(32);
+    expect(wire.arena.byteLength).toBeLessThan(pooledBacking.byteLength);
+    expect(wire.ledgerTx.txId.byteLength).toBe(32);
+
+    const transferred = structuredClone(wire, { transfer: [wire.arena] });
+    expect(wire.arena.byteLength).toBe(0);
+    const restored = deserializePhaseACandidate(transferred);
+    expect(restored.ledgerTx.txId.equals(slicedTxId)).toBe(true);
   });
 });

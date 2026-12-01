@@ -5,7 +5,7 @@ import {
   redeemersToJson,
   withdrawalsToJson,
 } from "../codec.js";
-import type { SqlTx, SqlValue } from "../sql/backend.js";
+import type { Dialect, SqlRow, SqlTx, SqlValue } from "../sql/backend.js";
 import type { BlockSummary, Cursor, OutRef, TrackedSet } from "../types.js";
 import type { StoreContext } from "./context.js";
 import { type QualifiedTx, qualifyBlock } from "./qualify.js";
@@ -72,6 +72,81 @@ const continuityProblem = (
  * qualifies. The fact outlives the tx row: prune never removes it, and a
  * rewind below its slot does.
  */
+const outRefKey = (txHash: Buffer | Uint8Array, index: number): string =>
+  `${Buffer.from(txHash).toString("hex")}#${index}`;
+
+const markSpentOutputs = async (
+  tx: SqlTx,
+  dialect: Dialect,
+  slot: number,
+  entries: readonly { readonly outRef: OutRef; readonly spentTx: Buffer }[],
+): Promise<void> => {
+  if (entries.length === 0) return;
+  if (entries.length === 1) {
+    const { outRef, spentTx } = entries[0]!;
+    const rows = await tx.query(
+      "UPDATE l1_outputs SET spent_slot = ?, spent_tx = ? WHERE tx_hash = ? AND output_index = ? AND spent_slot IS NULL RETURNING output_index",
+      [slot, spentTx, outRef.txHash, outRef.index],
+    );
+    if (rows.length !== 1)
+      throw new StoreIntegrityError(
+        `tracked outref ${outRefKey(outRef.txHash, outRef.index)} is not a live row`,
+      );
+    return;
+  }
+
+  const assertAllUpdated = (
+    chunk: readonly { readonly outRef: OutRef }[],
+    rows: readonly SqlRow[],
+  ): void => {
+    if (rows.length === chunk.length) return;
+    const updated = new Set(
+      rows.map((row) =>
+        outRefKey(row.tx_hash as Uint8Array, Number(row.output_index)),
+      ),
+    );
+    const seen = new Set<string>();
+    for (const { outRef } of chunk) {
+      const key = outRefKey(outRef.txHash, outRef.index);
+      if (!updated.has(key) || seen.has(key))
+        throw new StoreIntegrityError(
+          `tracked outref ${key} is not a live row`,
+        );
+      seen.add(key);
+    }
+  };
+
+  if (dialect.name === "postgres") {
+    const rows = await tx.query(
+      "UPDATE l1_outputs AS o SET spent_slot = ?, spent_tx = v.spent_tx FROM unnest(?::bytea[], ?::integer[], ?::bytea[]) AS v(tx_hash, output_index, spent_tx) WHERE o.tx_hash = v.tx_hash AND o.output_index = v.output_index AND o.spent_slot IS NULL RETURNING o.tx_hash, o.output_index",
+      [
+        slot,
+        entries.map((entry) => entry.outRef.txHash),
+        entries.map((entry) => entry.outRef.index),
+        entries.map((entry) => entry.spentTx),
+      ],
+    );
+    assertAllUpdated(entries, rows);
+    return;
+  }
+
+  const SQLITE_SPENT_CHUNK = 512;
+  for (let start = 0; start < entries.length; start += SQLITE_SPENT_CHUNK) {
+    const chunk = entries.slice(start, start + SQLITE_SPENT_CHUNK);
+    const values = chunk.map(() => "(?, ?, ?)").join(", ");
+    const params: SqlValue[] = [];
+    for (const entry of chunk) {
+      params.push(entry.outRef.txHash, entry.outRef.index, entry.spentTx);
+    }
+    params.push(slot);
+    const rows = await tx.query(
+      `WITH v(tx_hash, output_index, spent_tx) AS (VALUES ${values}) UPDATE l1_outputs SET spent_slot = ?, spent_tx = v.spent_tx FROM v WHERE l1_outputs.tx_hash = v.tx_hash AND l1_outputs.output_index = v.output_index AND l1_outputs.spent_slot IS NULL RETURNING l1_outputs.tx_hash, l1_outputs.output_index`,
+      params,
+    );
+    assertAllUpdated(chunk, rows);
+  }
+};
+
 const recordProtocolInit = async (
   tx: SqlTx,
   block: BlockSummary,
@@ -170,19 +245,16 @@ export const applyBlockIn = async (
       })),
     ),
   );
+  const spentEntries: { readonly outRef: OutRef; readonly spentTx: Buffer }[] =
+    [];
   const spent: OutRef[] = [];
-  for (const { tx: summary, spent: consumed } of qualified)
+  for (const { tx: summary, spent: consumed } of qualified) {
     for (const outRef of consumed) {
-      const rows = await tx.query(
-        "UPDATE l1_outputs SET spent_slot = ?, spent_tx = ? WHERE tx_hash = ? AND output_index = ? AND spent_slot IS NULL RETURNING output_index",
-        [slot, summary.hash, outRef.txHash, outRef.index],
-      );
-      if (rows.length !== 1)
-        throw new StoreIntegrityError(
-          `tracked outref ${outRef.txHash.toString("hex")}#${outRef.index} is not a live row`,
-        );
+      spentEntries.push({ outRef, spentTx: summary.hash });
       spent.push(outRef);
     }
+  }
+  await markSpentOutputs(tx, dialect, slot, spentEntries);
   await recordProtocolInit(tx, block, protocolInit);
   for (const derivation of context.derivations)
     await derivation.apply({ tx, dialect, block, qualified, previous });

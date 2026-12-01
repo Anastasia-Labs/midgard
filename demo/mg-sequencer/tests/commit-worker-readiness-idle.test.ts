@@ -28,23 +28,15 @@ vi.mock("../src/database/index.js", async (importOriginal) => {
     },
     DepositsDB: {
       ...actual.DepositsDB,
-      retrievePendingHeaderEntriesUpTo: () =>
-        Effect.succeed(
-          Array(backlog.deposits).fill({
-            status: "projected",
-            projected_header_hash: null,
-          }),
-        ),
+      retrievePendingHeaderCountUpTo: () => Effect.succeed(backlog.deposits),
     },
     ForcedTransactionsDB: {
       ...actual.ForcedTransactionsDB,
-      retrievePendingHeaderEntriesUpTo: () =>
-        Effect.succeed(Array(backlog.forced).fill({})),
+      retrievePendingHeaderCountUpTo: () => Effect.succeed(backlog.forced),
     },
     WithdrawalsDB: {
       ...actual.WithdrawalsDB,
-      retrievePendingHeaderEntriesUpTo: () =>
-        Effect.succeed(Array(backlog.withdrawals).fill({})),
+      retrievePendingHeaderCountUpTo: () => Effect.succeed(backlog.withdrawals),
     },
   };
 });

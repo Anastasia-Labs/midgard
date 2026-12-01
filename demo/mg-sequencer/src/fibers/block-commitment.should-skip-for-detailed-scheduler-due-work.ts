@@ -92,22 +92,16 @@ const pendingUserEventCountUpTo = (
   effectiveEndTime: Date,
 ): Effect.Effect<number, DatabaseError, Database> =>
   Effect.gen(function* () {
-    const [depositEntries, forcedTransactionEntries, withdrawalEntries] =
+    const [depositCount, forcedTransactionCount, withdrawalCount] =
       yield* Effect.all(
         [
-          DepositsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime),
-          ForcedTransactionsDB.retrievePendingHeaderEntriesUpTo(
-            effectiveEndTime,
-          ),
-          WithdrawalsDB.retrievePendingHeaderEntriesUpTo(effectiveEndTime),
+          DepositsDB.retrievePendingHeaderCountUpTo(effectiveEndTime),
+          ForcedTransactionsDB.retrievePendingHeaderCountUpTo(effectiveEndTime),
+          WithdrawalsDB.retrievePendingHeaderCountUpTo(effectiveEndTime),
         ],
         { concurrency: "unbounded" },
       );
-    return (
-      depositEntries.length +
-      forcedTransactionEntries.length +
-      withdrawalEntries.length
-    );
+    return depositCount + forcedTransactionCount + withdrawalCount;
   });
 
 export const shouldAttemptCommitPipeline = ({
@@ -158,6 +152,7 @@ export const shouldSkipIdleCommitPipelineBeforeSchedulerAlignment = Effect.gen(
       yield* forgetLoggedState(globals, COMMIT_PIPELINE_SKIP_LOG_KEY);
       return false;
     }
+    globals.ADMISSION_VALIDATION_CERTS.clear();
     yield* Ref.set(globals.COMMIT_PIPELINE_IDLE, true);
     yield* clearCommitWorkerFailure(globals);
     yield* Ref.update(globals.COMMIT_BUILD_ALARMS, idleCommitBuildAlarms);
@@ -202,6 +197,7 @@ const resolveFreshDetailedSchedulerDueWork = Effect.gen(function* () {
     lucid.submitSlotSnapshot,
     false,
     yield* successorHoldsAllPendingHere,
+    { alignmentOnly: true },
   );
   if ("dueWork" in alignment) {
     return alignment.dueWork;

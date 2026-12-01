@@ -111,6 +111,23 @@ export const parseDaStoredPayloadRecord = (
       "DA stored payload record V1.payloadSchemaVersion must be exactly 1",
     );
   }
+  let payloadCbor: Buffer | undefined;
+  if (record.payloadCbor !== undefined) {
+    if (!(record.payloadCbor instanceof Uint8Array)) {
+      throw new Error(
+        "DA stored payload record V1.payloadCbor must be a Uint8Array",
+      );
+    }
+    if (record.payloadCbor.length > 0) {
+      payloadCbor = Buffer.isBuffer(record.payloadCbor)
+        ? record.payloadCbor
+        : Buffer.from(
+            record.payloadCbor.buffer,
+            record.payloadCbor.byteOffset,
+            record.payloadCbor.byteLength,
+          );
+    }
+  }
   return {
     deploymentFingerprint: requireString(
       record.deploymentFingerprint,
@@ -121,6 +138,7 @@ export const parseDaStoredPayloadRecord = (
       "DA stored payload record V1.headerHash",
     ),
     payloadSchemaVersion: 1,
+    ...(payloadCbor === undefined ? {} : { payloadCbor }),
     payloadCborHex: requireString(
       record.payloadCborHex,
       "DA stored payload record V1.payloadCborHex",

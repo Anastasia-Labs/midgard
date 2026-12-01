@@ -36,7 +36,7 @@ const isKnownKind = (value: number): boolean =>
   ((value >= Number(NativeMpfRpcKind.Hello) &&
     value <= Number(NativeMpfRpcKind.SetRoot)) ||
     (value >= Number(NativeMpfRpcKind.Ready) &&
-      value <= Number(NativeMpfRpcKind.NodesProvided)));
+      value <= Number(NativeMpfRpcKind.ScratchRoot)));
 
 const assertKind: (value: number) => asserts value is NativeMpfRpcKind = (
   value,

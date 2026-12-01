@@ -8,6 +8,7 @@ import { Effect } from "effect";
 
 import { DatabaseError } from "../database/utils/common.js";
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.js";
+import type { AdmittedTxValidationCert } from "./admission-validation-cert.js";
 import { MpfError } from "./errors.js";
 import { type NativeMpfBuildContext } from "./transition-trace.js";
 import {
@@ -64,6 +65,11 @@ export type ProcessMpfsConfig = {
   readonly nativeMpf: NativeMpfBuildContext;
   /** Precomputed V1 transaction root values keyed by tx id hex. */
   readonly precomputedTransactionRootValues?: ReadonlyMap<string, Buffer>;
+  /** Admission-time validation certificates keyed by tx id hex. */
+  readonly admittedValidationCerts?: ReadonlyMap<
+    string,
+    AdmittedTxValidationCert
+  >;
   /**
    * V1 blocks must retain a descriptor for every forced and included
    * normal transaction. The provider is deliberately mandatory for that

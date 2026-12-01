@@ -16,8 +16,13 @@ import { TxAdmissionsDB, WithdrawalsDB } from "../database/index.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { l1SlotNow } from "../l1-heads.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
+import {
+  admissionCertRulesKey,
+  buildAdmittedTxValidationCerts,
+  putAdmittedValidationCerts,
+} from "../mpf/admission-validation-cert.js";
 import { runAtFollowerView } from "../services/follower-write-gate.js";
-import { Globals } from "../services/globals.globals.js";
+import { Globals, phaseACacheRulesKey } from "../services/globals.globals.js";
 import { NodeConfig } from "../services/index.js";
 import { Lucid } from "../services/lucid.js";
 import { MempoolLedgerCache } from "../services/mempool-ledger-cache.mempool-ledger-cache-service.js";
@@ -259,40 +264,59 @@ export const txQueueProcessorAction = (
               Effect.succeed(Duration.millis(phaseADurationMs)),
             );
 
-            const { phaseB, allRejected } = yield* phaseBSequence.runDecision(
-              Effect.gen(function* () {
-                const cachedState = yield* ledgerCache.currentState;
-                const phaseBStart = Date.now();
-                const { phaseB, allRejected } = yield* decideAdmissionBatch({
-                  phaseA,
-                  pendingWithdrawalOutRefHexes,
-                  ledgerState: cachedState,
-                  phaseBConfig: {
-                    nowCardanoSlotNo: BigInt(nowSlot.right),
-                    l1SlotConfig,
-                    bucketConcurrency:
-                      nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
-                    enforceScriptBudget: true,
-                    evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
-                  },
-                });
-                yield* validationPhaseBLatencyGauge(
-                  Effect.succeed(Date.now() - phaseBStart),
-                );
-                yield* validationPhaseBDurationTimer(
-                  Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
-                );
-
-                yield* ledgerCache.applySpeculativePatch(
-                  phaseBSequence.sequence,
-                  phaseB.statePatch,
-                );
-                return {
-                  phaseB,
-                  allRejected,
-                };
+            const certRulesKey = admissionCertRulesKey(
+              phaseACacheRulesKey({
+                expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
+                minFeeA: nodeConfig.MIN_FEE_A,
+                minFeeB: nodeConfig.MIN_FEE_B,
+                consensusProfile: validationPool.consensusProfile,
               }),
+              l1SlotConfig,
             );
+            const { phaseB, allRejected, admissionCerts } =
+              yield* phaseBSequence.runDecision(
+                Effect.gen(function* () {
+                  const cachedState = yield* ledgerCache.currentState;
+                  const phaseBStart = Date.now();
+                  const { phaseB, allRejected } = yield* decideAdmissionBatch({
+                    phaseA,
+                    pendingWithdrawalOutRefHexes,
+                    ledgerState: cachedState,
+                    phaseBConfig: {
+                      nowCardanoSlotNo: BigInt(nowSlot.right),
+                      l1SlotConfig,
+                      bucketConcurrency:
+                        nodeConfig.VALIDATION_G4_BUCKET_CONCURRENCY,
+                      enforceScriptBudget: true,
+                      evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
+                      maxScriptExecutionSteps:
+                        validationPool.consensusProfile.limits
+                          .maxValidationMachineStepCount,
+                    },
+                  });
+                  yield* validationPhaseBLatencyGauge(
+                    Effect.succeed(Date.now() - phaseBStart),
+                  );
+                  yield* validationPhaseBDurationTimer(
+                    Effect.succeed(Duration.millis(Date.now() - phaseBStart)),
+                  );
+
+                  const admissionCerts = buildAdmittedTxValidationCerts(
+                    phaseB.accepted,
+                    cachedState,
+                    certRulesKey,
+                  );
+                  yield* ledgerCache.applySpeculativePatch(
+                    phaseBSequence.sequence,
+                    phaseB.statePatch,
+                  );
+                  return {
+                    phaseB,
+                    allRejected,
+                    admissionCerts,
+                  };
+                }),
+              );
 
             yield* phaseBSequence.runPersistence(
               Effect.gen(function* () {
@@ -353,6 +377,10 @@ export const txQueueProcessorAction = (
                     leaseOwner,
                     processedTxs,
                   });
+                  putAdmittedValidationCerts(
+                    globals.ADMISSION_VALIDATION_CERTS,
+                    admissionCerts,
+                  );
                   yield* releaseClaims(
                     phaseB.accepted.map(({ ledgerTx }) =>
                       Buffer.from(ledgerTx.txId).toString("hex"),

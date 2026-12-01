@@ -11,7 +11,14 @@ export const libp2pSubmittedDaPayloadRecord = (args: {
   deploymentFingerprint: args.deploymentFingerprint,
   headerHash: args.headerHash,
   payloadSchemaVersion: args.payloadSchemaVersion,
-  payloadCborHex: Buffer.from(args.payloadCbor).toString("hex"),
+  payloadCbor: Buffer.isBuffer(args.payloadCbor)
+    ? args.payloadCbor
+    : Buffer.from(
+        args.payloadCbor.buffer,
+        args.payloadCbor.byteOffset,
+        args.payloadCbor.byteLength,
+      ),
+  payloadCborHex: "",
   payloadSha256: args.payloadSha256,
   sourcePeerId: "libp2p:payload-submit",
   fetchedAt: args.receivedAt.toISOString(),

@@ -30,7 +30,7 @@ export const signVerifiedCommitteePayload = async (
       responseGeometry: deps.config.availabilityChallenge.responseGeometry,
     },
     headerHash: record.headerHash,
-    payloadCborHex: verified.storedPayloadCbor.toString("hex"),
+    payloadCbor: verified.storedPayloadCbor,
     payloadSha256: verified.payloadSha256,
   });
   const missing: AvailabilityResponseAdmissionDecision = {

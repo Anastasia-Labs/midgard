@@ -54,11 +54,18 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
   async publishSignature(
     record: DaSignatureRecord,
   ): Promise<"posted" | "post_failed"> {
-    await this.pollPeerSignatures(record.headerHash);
-    const peerResults = await Promise.all(
-      this.deps.peers.map((peer) => this.broadcastSignature(peer, record)),
+    const polledHealthyPeers = await this.poller.pollPeerSignaturesWithHealthy(
+      record.headerHash,
     );
-    await this.pollPeerSignatures(record.headerHash);
+    const peerResults = await Promise.all(
+      this.deps.peers.map((peer) =>
+        this.broadcastSignature(
+          peer,
+          record,
+          polledHealthyPeers.has(peer.peerId),
+        ),
+      ),
+    );
     const shouldRunOnChain = await this.shouldRunOnChainLifecycle(record);
     const l1Result =
       this.deps.onChainCoordinator === undefined || !shouldRunOnChain
@@ -106,6 +113,7 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
   private async broadcastSignature(
     peer: DaAttestationPeer,
     record: DaSignatureRecord,
+    alreadyMarkedHealthy: boolean,
   ): Promise<boolean> {
     const existing = await this.deps.store.getPeerBroadcast({
       peerId: peer.peerId,
@@ -186,10 +194,13 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
         lastSuccessAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
-      await this.recordPeerSuccess(peer);
+      if (!alreadyMarkedHealthy) {
+        await this.recordPeerSuccess(peer);
+      }
       return true;
     } catch (error) {
       const lastError = error instanceof Error ? error.message : String(error);
+      this.poller.notePeerFailure(peer.peerId);
       await this.deps.store.savePeerBroadcast({
         deploymentFingerprint: record.deploymentFingerprint,
         peerId: peer.peerId,

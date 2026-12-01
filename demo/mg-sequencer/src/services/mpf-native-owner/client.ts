@@ -4,6 +4,7 @@ import type {
   NodeHash,
   StoredNode,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
+import { encodeScratchRootRequest } from "@al-ft/midgard-mpf-native";
 
 import {
   type NativeMpfApplyResult,
@@ -69,6 +70,15 @@ export class NativeMpfWorkerPortClient implements NativeMpfOwnerClient {
     >;
   }
 
+  public buildScratchRoot(
+    entries: readonly { readonly key: Buffer; readonly value: Buffer }[],
+  ): Promise<string> {
+    const payload = encodeScratchRootRequest(entries);
+    return this.request("buildScratchRoot", { payload }, [
+      payload.buffer,
+    ]) as Promise<string>;
+  }
+
   public close(): void {
     this.port.close();
     this.failAll(new Error("Native MPF worker client closed"));
@@ -77,6 +87,7 @@ export class NativeMpfWorkerPortClient implements NativeMpfOwnerClient {
   private request(
     method: string,
     fields: Record<string, unknown>,
+    transfer?: readonly ArrayBuffer[],
   ): Promise<unknown> {
     const requestId = ++this.requestId;
     return new Promise((resolve, reject) => {
@@ -87,7 +98,11 @@ export class NativeMpfWorkerPortClient implements NativeMpfOwnerClient {
         );
       }, this.timeoutMs);
       this.pending.set(requestId, { resolve, reject, timer });
-      this.port.postMessage({ requestId, method, ...fields });
+      if (transfer !== undefined && transfer.length > 0) {
+        this.port.postMessage({ requestId, method, ...fields }, transfer);
+      } else {
+        this.port.postMessage({ requestId, method, ...fields });
+      }
     });
   }
 

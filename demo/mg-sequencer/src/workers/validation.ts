@@ -23,7 +23,10 @@ if (port === null) {
 
 const init = workerData as ValidationWorkerInit;
 
-const runPhaseA = (request: PhaseAJobRequest): ValidationWorkerResponse => {
+const runPhaseA = (
+  request: PhaseAJobRequest,
+  transfer: ArrayBuffer[],
+): ValidationWorkerResponse => {
   const results = request.txs.map((descriptor) => {
     const queued = {
       txId: Buffer.from(request.arena, descriptor.txIdOffset, 32),
@@ -39,18 +42,17 @@ const runPhaseA = (request: PhaseAJobRequest): ValidationWorkerResponse => {
       ...init.config,
       concurrency: 1,
     });
-    return "ledgerTx" in result
-      ? { ok: true as const, candidate: serializePhaseACandidate(result) }
-      : {
-          ok: false as const,
-          txId: new Uint8Array(
-            result.txId.buffer,
-            result.txId.byteOffset,
-            result.txId.byteLength,
-          ),
-          code: result.code,
-          detail: result.detail,
-        };
+    if ("ledgerTx" in result) {
+      const candidate = serializePhaseACandidate(result);
+      transfer.push(candidate.arena);
+      return { ok: true as const, candidate };
+    }
+    return {
+      ok: false as const,
+      txId: new Uint8Array(result.txId),
+      code: result.code,
+      detail: result.detail,
+    };
   });
   return {
     kind: "phase_a",
@@ -71,17 +73,27 @@ const failed = (jobId: number, error: unknown): ValidationWorkerResponse => ({
     : { localFault: "verifier_unavailable" as const }),
 });
 
-const respond = (request: ValidationJobRequest): ValidationWorkerResponse => {
+const respond = (
+  request: ValidationJobRequest,
+): {
+  readonly response: ValidationWorkerResponse;
+  readonly transfer: ArrayBuffer[];
+} => {
+  const transfer: ArrayBuffer[] = [];
   try {
-    return request.kind === "cek_verdict"
-      ? {
-          kind: "cek_verdict",
-          jobId: request.jobId,
-          result: evaluateMidgardCekVerdict(request.request),
-        }
-      : runPhaseA(request);
+    return {
+      response:
+        request.kind === "cek_verdict"
+          ? {
+              kind: "cek_verdict",
+              jobId: request.jobId,
+              result: evaluateMidgardCekVerdict(request.request),
+            }
+          : runPhaseA(request, transfer),
+      transfer,
+    };
   } catch (error) {
-    return failed(request.jobId, error);
+    return { response: failed(request.jobId, error), transfer: [] };
   }
 };
 
@@ -90,11 +102,15 @@ const respond = (request: ValidationJobRequest): ValidationWorkerResponse => {
 // not use libsodium and run immediately on arrival.
 port.on("message", (request: ValidationJobRequest) => {
   if (request.kind === "cek_verdict") {
-    port.postMessage(respond(request));
+    const { response } = respond(request);
+    port.postMessage(response);
     return;
   }
   void ledgerEd25519SignatureReady().then(
-    () => port.postMessage(respond(request)),
+    () => {
+      const { response, transfer } = respond(request);
+      port.postMessage(response, transfer);
+    },
     (error: unknown) => port.postMessage(failed(request.jobId, error)),
   );
 });

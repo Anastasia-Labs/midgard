@@ -43,7 +43,10 @@ export type DaLibp2pAttestationExchangeOptions = {
   readonly registry: DaPeerRegistry;
   readonly protocol: StoreBackedDaAttestationProtocol;
   readonly committeeValidation: DaCommitteeValidation;
-  readonly store: Pick<CommitteeStore, "getDaPayload" | "getStateQueueHeader">;
+  readonly store: Pick<
+    CommitteeStore,
+    "getDaPayload" | "getDaPayloadMetadata" | "getStateQueueHeader"
+  >;
   readonly requestTimeoutMs: number;
 };
 
@@ -189,7 +192,10 @@ export const daSignatureRecordFromAttestation = async ({
 }: {
   readonly deploymentFingerprint: string;
   readonly committeeValidation: DaCommitteeValidation;
-  readonly store: Pick<CommitteeStore, "getDaPayload" | "getStateQueueHeader">;
+  readonly store: Pick<
+    CommitteeStore,
+    "getDaPayload" | "getDaPayloadMetadata" | "getStateQueueHeader"
+  >;
   readonly announcerPeerId: string;
   readonly attestation: DaAttestationGossip;
 }): Promise<DaSignatureRecordFromAttestationResult> => {
@@ -217,7 +223,9 @@ export const daSignatureRecordFromAttestation = async ({
       reason: "DA vkey does not match the committee key at the signer index",
     };
   }
-  const payload = await store.getDaPayload(headerHash);
+  const payload =
+    (await store.getDaPayloadMetadata?.(headerHash))?.record ??
+    (await store.getDaPayload(headerHash));
   const header = await store.getStateQueueHeader(headerHash);
   if (!isVerifiedPayload(payload) || header === undefined) {
     return {

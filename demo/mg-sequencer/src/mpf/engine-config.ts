@@ -7,11 +7,7 @@ import { Effect } from "effect";
 
 import { positiveSafeInteger } from "../artifact-schema.js";
 import { type NodeConfigDep } from "../services/index.js";
-import {
-  configureMpfRootWorkers,
-  prewarmMpfRootWorkers,
-} from "../workers/utils/mpf-root-pool.js";
-import { MpfError } from "./errors.js";
+import { type MpfError } from "./errors.js";
 
 /**
  * How a TypeScript MPF store applies writes: `direct` writes each mutation
@@ -44,7 +40,7 @@ export type MpfPathHydrationConfig = {
   readonly retainDepth: number;
 };
 
-let configuredMpfScratchBuild: MpfScratchBuild = "insert";
+let configuredMpfScratchBuild: MpfScratchBuild = "fromlist";
 
 let configuredMpfPathHydration: MpfPathHydrationConfig = {
   mode: "whole_block",
@@ -183,25 +179,8 @@ export type MpfArenaCheckpointDiagnostics = {
 };
 
 export const configureCommitMpfRuntime = (
-  nodeConfig: Pick<
-    NodeConfigDep,
-    | "MPF_SCRATCH_BUILD"
-    | "MPF_PARALLEL_ROOTS"
-    | "MPF_ROOT_WORKERS"
-    | "MPF_PARALLEL_ROOT_MIN_ENTRIES"
-  >,
+  nodeConfig: Pick<NodeConfigDep, "MPF_SCRATCH_BUILD">,
 ): Effect.Effect<void, MpfError> =>
-  Effect.gen(function* () {
+  Effect.sync(() => {
     setMpfScratchBuild(nodeConfig.MPF_SCRATCH_BUILD);
-    configureMpfRootWorkers({
-      enabled: nodeConfig.MPF_PARALLEL_ROOTS,
-      workers: nodeConfig.MPF_ROOT_WORKERS,
-      minEntries: nodeConfig.MPF_PARALLEL_ROOT_MIN_ENTRIES,
-    });
-    if (nodeConfig.MPF_PARALLEL_ROOTS) {
-      yield* Effect.tryPromise({
-        try: () => prewarmMpfRootWorkers(),
-        catch: (cause) => MpfError.rootBuild("MPF root worker warmup", cause),
-      });
-    }
   });

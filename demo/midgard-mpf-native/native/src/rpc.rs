@@ -35,6 +35,8 @@ pub enum RpcKind {
     NeedNodes = 24,
     ProvideNodes = 25,
     NodesProvided = 26,
+    BuildScratchRoot = 27,
+    ScratchRoot = 28,
 }
 
 impl TryFrom<u16> for RpcKind {
@@ -66,6 +68,8 @@ impl TryFrom<u16> for RpcKind {
             24 => Ok(Self::NeedNodes),
             25 => Ok(Self::ProvideNodes),
             26 => Ok(Self::NodesProvided),
+            27 => Ok(Self::BuildScratchRoot),
+            28 => Ok(Self::ScratchRoot),
             _ => Err(format!("Unknown native MPF RPC message kind {value}")),
         }
     }

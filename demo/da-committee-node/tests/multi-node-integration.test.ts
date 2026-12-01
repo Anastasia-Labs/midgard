@@ -117,6 +117,7 @@ describe("multi-node DA committee integration", () => {
         responseGeometry: peerConfig.availabilityChallenge.responseGeometry,
       },
       headerHash,
+      payloadCbor: storedPayload!.payloadCbor,
       payloadCborHex: storedPayload!.payloadCborHex,
     });
     await expect(

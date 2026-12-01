@@ -27,12 +27,17 @@ export const retainedAvailabilityPayload = async (args: {
       "availability response requires a verified retained payload from this deployment",
     );
   }
-  if (!/^(?:[0-9a-f]{2})+$/u.test(record.payloadCborHex)) {
-    throw new Error(
-      "retained availability payload is not canonical hexadecimal",
-    );
+  let payload: Buffer;
+  if (record.payloadCbor !== undefined && record.payloadCbor.length > 0) {
+    payload = record.payloadCbor;
+  } else {
+    if (!/^(?:[0-9a-f]{2})+$/u.test(record.payloadCborHex)) {
+      throw new Error(
+        "retained availability payload is not canonical hexadecimal",
+      );
+    }
+    payload = Buffer.from(record.payloadCborHex, "hex");
   }
-  const payload = Buffer.from(record.payloadCborHex, "hex");
   if (computeDaSha256Hash(payload).toString("hex") !== record.payloadSha256) {
     throw new Error(
       "retained availability payload does not match its stored digest",

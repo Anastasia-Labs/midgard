@@ -5,7 +5,11 @@
  */
 import type { Level } from "level";
 
-import { assertNativeMpfHashHex } from "./protocol.js";
+import {
+  assertNativeMpfGenerationHandle,
+  assertNativeMpfHashHex,
+  type NativeMpfGenerationHandle,
+} from "./protocol.js";
 import type {
   StoredNode,
   StoredValue,
@@ -27,4 +31,32 @@ export const readWorkerNodes = async (
     assertNativeMpfHashHex(String(hash), "readNodes hash");
   if (asked.length === 0) return [];
   return (await db.getMany(asked)) as (StoredNode | undefined)[];
+};
+
+export const parseWorkerRequest = (
+  message: unknown,
+  lastRequestId: number | undefined,
+):
+  | { readonly requestId: number; readonly request: Record<string, unknown> }
+  | undefined => {
+  if (
+    typeof message !== "object" ||
+    message === null ||
+    !("requestId" in message) ||
+    !("method" in message)
+  )
+    return undefined;
+  const request = message as Record<string, unknown>;
+  if (!Number.isSafeInteger(request.requestId)) return undefined;
+  const requestId = Number(request.requestId);
+  if (lastRequestId === undefined || requestId <= lastRequestId)
+    return undefined;
+  return { requestId, request };
+};
+
+export const workerGenerationKey = (
+  handle: NativeMpfGenerationHandle,
+): string => {
+  assertNativeMpfGenerationHandle(handle);
+  return `${Buffer.from(handle.ownerEpoch).toString("hex")}:${Buffer.from(handle.generationId).toString("hex")}`;
 };

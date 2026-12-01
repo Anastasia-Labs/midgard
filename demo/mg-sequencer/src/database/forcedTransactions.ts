@@ -5,6 +5,7 @@ export {
   retrieveAllEntries,
   retrieveByProjectedHeaderHash,
   retrieveByTxOrderId,
+  retrievePendingHeaderCountUpTo,
   retrievePendingHeaderEntriesUpTo,
   retrievePendingHeaderInstantCounts,
   setProofClassifications,

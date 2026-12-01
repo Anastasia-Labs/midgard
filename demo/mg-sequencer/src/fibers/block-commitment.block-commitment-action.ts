@@ -24,7 +24,6 @@ import { refuseCommitForOrphanedOwnBlockEvent } from "./block-commitment.own-blo
 import { shouldSkipIdleCommitPipelineBeforeSchedulerAlignment } from "./block-commitment.should-skip-for-detailed-scheduler-due-work.js";
 import {
   alignCommitSchedulerBeforeMutationWorkerIfIdle,
-  registerPreLeaseCommitSchedulerDueWorkIfProven,
   releaseCommitMutationWorkerPhase,
   shouldSkipForRegisteredCommitDueWork,
   tryAcquireCommitMutationWorkerPhase,
@@ -116,9 +115,6 @@ export const blockCommitmentAction: Effect.Effect<
     { scope: "block_commitment", maxHoldMs: 180_000 },
     Effect.gen(function* () {
       if (yield* shouldSkipForRegisteredCommitDueWork) {
-        return;
-      }
-      if (yield* registerPreLeaseCommitSchedulerDueWorkIfProven) {
         return;
       }
       if (yield* alignCommitSchedulerBeforeMutationWorkerIfIdle) {

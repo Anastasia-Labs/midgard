@@ -66,6 +66,27 @@ export const retrieveByProjectedHeaderHash = <Entry extends object>(
       )} ASC`;
   });
 
+export const retrievePendingHeaderCountUpTo = (
+  config: ProjectedEventTable,
+  endTime: Date,
+  statuses: readonly string[] = [],
+): Effect.Effect<number, ProjectedEventError, Database> =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows =
+      statuses.length > 0
+        ? yield* sql<{ readonly count: number }>`SELECT COUNT(*)::int AS count
+            FROM ${sql(config.tableName)}
+            WHERE ${sql(config.statusColumn)} IN ${sql.in(statuses)}
+              AND ${sql(config.projectedHeaderHashColumn)} IS NULL
+              AND ${sql(config.inclusionTimeColumn)} <= ${endTime}`
+        : yield* sql<{ readonly count: number }>`SELECT COUNT(*)::int AS count
+            FROM ${sql(config.tableName)}
+            WHERE ${sql(config.projectedHeaderHashColumn)} IS NULL
+              AND ${sql(config.inclusionTimeColumn)} <= ${endTime}`;
+    return Number(rows[0]?.count ?? 0);
+  });
+
 export const retrievePendingHeaderEntriesUpTo = <Entry extends object>(
   config: ProjectedEventTable,
   endTime: Date,
@@ -254,6 +275,16 @@ export const makeProjectedEventAdapter = <Entry extends object>({
       sqlErrorToDatabaseError(
         config.tableName,
         messages.retrieveByProjectedHeaderHash,
+      ),
+    ),
+  retrievePendingHeaderCountUpTo: (
+    endTime: Date,
+  ): Effect.Effect<number, DatabaseError, Database> =>
+    retrievePendingHeaderCountUpTo(config, endTime, pendingHeaderStatuses).pipe(
+      Effect.withLogSpan(`retrievePendingHeaderCountUpTo ${config.tableName}`),
+      sqlErrorToDatabaseError(
+        config.tableName,
+        messages.retrievePendingHeaderEntriesUpTo,
       ),
     ),
   retrievePendingHeaderEntriesUpTo: (

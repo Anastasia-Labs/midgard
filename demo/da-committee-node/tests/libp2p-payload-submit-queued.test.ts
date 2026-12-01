@@ -139,7 +139,7 @@ describe("a payload submit queued behind admission over real libp2p", () => {
     expect(answer).toMatchObject({ status: "accepted", reasonCode: null });
     expect(performance.now() - startedAt).toBeLessThan(REQUEST_TIMEOUT_MS);
     await expect(store.getDaPayload(fixture.headerHash)).resolves.toMatchObject(
-      { payloadCborHex: fixture.payloadCbor.toString("hex") },
+      { payloadCbor: fixture.payloadCbor },
     );
     expect(admission.active).toBe(0);
   }, 30_000);

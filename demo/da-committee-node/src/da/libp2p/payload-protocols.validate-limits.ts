@@ -16,6 +16,11 @@ export type DaPayloadStatusSummary = {
   readonly payloadSha256: string;
 };
 
+export type DaPayloadMetadataSummary = {
+  readonly record: DaPayloadRecord;
+  readonly payloadByteLength: number;
+};
+
 export type DaLibp2pPayloadProtocolStore = Pick<
   CommitteeStore,
   "getDaPayload" | "saveDaPayload"
@@ -23,6 +28,9 @@ export type DaLibp2pPayloadProtocolStore = Pick<
   readonly getDaPayloadStatus?: (
     headerHash: string,
   ) => Promise<DaPayloadStatusSummary | undefined>;
+  readonly getDaPayloadMetadata?: (
+    headerHash: string,
+  ) => Promise<DaPayloadMetadataSummary | undefined>;
 };
 
 /** Read-only authority required by the public retained-DA listener. */
@@ -33,6 +41,9 @@ export type DaLibp2pPublicRetainedDaPayloadStore = Pick<
   readonly getDaPayloadStatus?: (
     headerHash: string,
   ) => Promise<DaPayloadStatusSummary | undefined>;
+  readonly getDaPayloadMetadata?: (
+    headerHash: string,
+  ) => Promise<DaPayloadMetadataSummary | undefined>;
 };
 
 export type DaLibp2pPayloadProtocolLimits = {
@@ -175,9 +186,13 @@ export const sameStoredPayload = (
   record: DaPayloadRecord,
   payloadBytes: Buffer,
   payloadHash: string,
-): boolean =>
-  record.payloadSha256 === payloadHash &&
-  record.payloadCborHex === payloadBytes.toString("hex");
+): boolean => {
+  if (record.payloadSha256 !== payloadHash) return false;
+  if (record.payloadCbor !== undefined && record.payloadCbor.length > 0) {
+    return record.payloadCbor.equals(payloadBytes);
+  }
+  return record.payloadCborHex === payloadBytes.toString("hex");
+};
 
 /**
  * Whether a stored record has already been judged against its header.  A
@@ -193,6 +208,9 @@ export const isSettledPayload = (record: DaPayloadRecord): boolean =>
 export const payloadBytesFromRecord = (
   record: DaPayloadRecord,
 ): Buffer | null => {
+  if (record.payloadCbor !== undefined && record.payloadCbor.length > 0) {
+    return record.payloadCbor;
+  }
   try {
     return hexToBytes(record.payloadCborHex, "stored payload CBOR");
   } catch {

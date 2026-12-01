@@ -13,19 +13,16 @@ import {
 
 describe("commit MPF runtime configuration", () => {
   afterEach(() => {
-    setMpfScratchBuild("insert");
+    setMpfScratchBuild("fromlist");
   });
 
   it("applies the scratch build configuration", async () => {
     await Effect.runPromise(
       configureCommitMpfRuntime({
-        MPF_SCRATCH_BUILD: "fromlist",
-        MPF_PARALLEL_ROOTS: false,
-        MPF_ROOT_WORKERS: 1,
-        MPF_PARALLEL_ROOT_MIN_ENTRIES: 5_000,
+        MPF_SCRATCH_BUILD: "insert",
       }),
     );
-    expect(getMpfScratchBuild()).toBe("fromlist");
+    expect(getMpfScratchBuild()).toBe("insert");
   });
 
   const pinned = {

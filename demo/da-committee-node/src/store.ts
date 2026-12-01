@@ -2,6 +2,7 @@ export {
   type CommitteeDeploymentRecord,
   type CommitteeStore,
   type CommitteeStoreReadinessCounts,
+  daPayloadBytes,
   type DaPayloadRetentionRecord,
   DecisionEffectInFlightError,
   type DecisionOutboxRecord,

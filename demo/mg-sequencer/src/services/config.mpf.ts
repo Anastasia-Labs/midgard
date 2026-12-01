@@ -1,5 +1,3 @@
-import { availableParallelism } from "node:os";
-
 import { Config } from "effect";
 
 import { ledgerSnapshotPeersConfig } from "./config.ledger-snapshot-peers.js";
@@ -20,18 +18,7 @@ export const mpfConfig = Config.all({
   MPF_SCRATCH_BUILD: Config.literal(
     "insert",
     "fromlist",
-  )("MPF_SCRATCH_BUILD").pipe(Config.withDefault("insert")),
-  MPF_PARALLEL_ROOTS: Config.boolean("MPF_PARALLEL_ROOTS").pipe(
-    Config.withDefault(false),
-  ),
-  MPF_ROOT_WORKERS: positiveSafeIntegerConfig(
-    "MPF_ROOT_WORKERS",
-    Math.max(1, Math.min(4, availableParallelism() - 2)),
-  ),
-  MPF_PARALLEL_ROOT_MIN_ENTRIES: positiveSafeIntegerConfig(
-    "MPF_PARALLEL_ROOT_MIN_ENTRIES",
-    5_000,
-  ),
+  )("MPF_SCRATCH_BUILD").pipe(Config.withDefault("fromlist")),
   MPF_RECORD_CORPUS: stringConfig("MPF_RECORD_CORPUS", ""),
   LEDGER_MPF_DB_PATH: stringConfig(
     "LEDGER_MPF_DB_PATH",

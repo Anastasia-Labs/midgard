@@ -185,6 +185,7 @@ const alignCommitSchedulerBeforeMutationWorker = Effect.gen(function* () {
       lucid.submitSlotSnapshot,
       true,
       yield* successorHoldsAllPendingHere,
+      { alignmentOnly: true },
     ),
   );
   if (alignment._tag === "Left") {

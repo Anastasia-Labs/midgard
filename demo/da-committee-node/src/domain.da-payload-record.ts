@@ -50,6 +50,7 @@ export type DaPayloadRecord = {
   readonly deploymentFingerprint: string;
   readonly headerHash: string;
   readonly payloadSchemaVersion: 1;
+  readonly payloadCbor?: Buffer;
   readonly payloadCborHex: string;
   readonly payloadSha256: string;
   readonly sourcePeerId: string;
@@ -278,6 +279,7 @@ export const payloadRecordRequiredKeys = [
 ] as const;
 
 export const payloadRecordOptionalKeys = [
+  "payloadCbor",
   "payloadFetchStatus",
   "verifiedAt",
   "rootSummary",

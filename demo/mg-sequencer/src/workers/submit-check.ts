@@ -61,6 +61,13 @@ const checkOne = (
     view.set(tx.txFullHash, SUBMIT_CHECK_TX_ID_BYTES);
     view.set(tx.txCanonicalCbor, SUBMIT_CHECK_FULL_HASH_END);
     transfer.push(bytes);
+    const wireCandidate =
+      phaseACandidate === undefined
+        ? undefined
+        : serializePhaseACandidate(phaseACandidate, { omitTxCbor: true });
+    if (wireCandidate !== undefined) {
+      transfer.push(wireCandidate.arena);
+    }
     return {
       ok: true,
       bytes,
@@ -69,13 +76,7 @@ const checkOne = (
       producedOutRefs: tx.producedOutRefs,
       fee: tx.fee,
       byteLength: tx.byteLength,
-      ...(phaseACandidate === undefined
-        ? {}
-        : {
-            wireCandidate: serializePhaseACandidate(phaseACandidate, {
-              omitTxCbor: true,
-            }),
-          }),
+      ...(wireCandidate === undefined ? {} : { wireCandidate }),
     };
   } catch (error) {
     return {

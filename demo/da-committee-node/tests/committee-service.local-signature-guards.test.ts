@@ -93,7 +93,7 @@ describe("the service's checks on this signer's stored signatures", () => {
         responseGeometry: config.availabilityChallenge.responseGeometry,
       },
       headerHash,
-      payloadCborHex: (await store.getDaPayload(headerHash))!.payloadCborHex,
+      payloadCbor: (await store.getDaPayload(headerHash))!.payloadCbor,
     });
     expect(other.commitmentDigest).not.toBe(
       signed.availabilityCommitmentDigest,

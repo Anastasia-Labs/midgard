@@ -8,6 +8,7 @@
 export type SqlValue =
   | null
   | number
+  | number[]
   | bigint
   | string
   | boolean

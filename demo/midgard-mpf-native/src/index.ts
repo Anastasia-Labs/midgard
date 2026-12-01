@@ -79,9 +79,12 @@ export {
   decodeDiagnostics,
   decodeNeedNodes,
   decodeNodesProvided,
+  decodeScratchRoot,
   encodeHello,
   encodeProvideNodes,
+  encodeScratchRootRequest,
   encodeSetRoot,
+  requestScratchRoot,
   SELF_TEST_DOMAIN,
 } from "./rpc-payloads.js";
 export type {
