@@ -1,6 +1,5 @@
 import { midgardBlake2b } from "./blake2b.js";
 import {
-  assertCanonicalCborRoundTrip,
   encodeCborArrayRaw,
   encodeCborBytes,
   encodeCborUnsigned,
@@ -100,21 +99,10 @@ export const decodeMidgardVersionedScriptEnvelope = (
               "Unsupported Midgard versioned script tag",
               tag.value.toString(),
             );
-  const envelope = {
+  return {
     language,
     scriptBytes: Buffer.from(payload.value),
   } as const;
-  assertCanonicalCborRoundTrip(
-    bytes,
-    envelope,
-    ({ scriptBytes }) =>
-      encodeCborArrayRaw([
-        encodeCborUnsigned(tag.value),
-        encodeCborBytes(scriptBytes),
-      ]),
-    "MidgardVersionedScript envelope is not canonical",
-  );
-  return envelope;
 };
 
 export const decodeMidgardVersionedScript = (
@@ -142,34 +130,21 @@ export const decodeMidgardVersionedScript = (
     );
   }
 
-  const decoded: MidgardVersionedScript = (() => {
-    if (tag.value === MidgardVersionedScriptTags.NativeCardano) {
-      const native = decodeMidgardNativeScript(payload.value);
-      return {
-        language: "NativeCardano",
-        scriptBytes: native.cbor,
-        nativeScript: native.script,
-      };
-    }
-    if (tag.value === MidgardVersionedScriptTags.PlutusV3) {
-      return { language: "PlutusV3", scriptBytes: payload.value };
-    }
-    if (tag.value === MidgardVersionedScriptTags.MidgardV1) {
-      return { language: "MidgardV1", scriptBytes: payload.value };
-    }
-    return fail(
-      "Unsupported Midgard versioned script tag",
-      tag.value.toString(),
-    );
-  })();
-
-  assertCanonicalCborRoundTrip(
-    bytes,
-    decoded,
-    encodeMidgardVersionedScript,
-    "MidgardVersionedScript CBOR is not canonical",
-  );
-  return decoded;
+  if (tag.value === MidgardVersionedScriptTags.NativeCardano) {
+    const native = decodeMidgardNativeScript(payload.value);
+    return {
+      language: "NativeCardano",
+      scriptBytes: native.cbor,
+      nativeScript: native.script,
+    };
+  }
+  if (tag.value === MidgardVersionedScriptTags.PlutusV3) {
+    return { language: "PlutusV3", scriptBytes: payload.value };
+  }
+  if (tag.value === MidgardVersionedScriptTags.MidgardV1) {
+    return { language: "MidgardV1", scriptBytes: payload.value };
+  }
+  return fail("Unsupported Midgard versioned script tag", tag.value.toString());
 };
 
 export const hashMidgardVersionedScript = (
@@ -203,11 +178,11 @@ export const encodeMidgardVersionedScriptListPreimage = (
 export const decodeMidgardVersionedScriptListPreimage = (
   bytes: Uint8Array,
   fieldName = "script_tx_wits",
-): readonly MidgardVersionedScript[] => {
+): readonly MidgardVersionedScript[] =>
   // §5.1's one uniform byte-list decode; it already fails closed on a
   // non-minimal header, a count that disagrees with the walked content, and
   // trailing bytes, so this function only has to read each item back.
-  const scripts = decodeMidgardFieldPreimage(bytes).map((item, index) => {
+  decodeMidgardFieldPreimage(bytes).map((item, index) => {
     try {
       return decodeMidgardVersionedScript(item);
     } catch (error) {
@@ -218,11 +193,3 @@ export const decodeMidgardVersionedScriptListPreimage = (
       );
     }
   });
-  assertCanonicalCborRoundTrip(
-    bytes,
-    scripts,
-    encodeMidgardVersionedScriptListPreimage,
-    `${fieldName} is not canonical`,
-  );
-  return scripts;
-};

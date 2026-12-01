@@ -293,6 +293,9 @@ export type MidgardSubmittedTx = {
   /** Fully decoded ledger transaction. */
   readonly ledgerTx: MidgardLedgerTx;
 
+  /** Canonical raw output CBOR slices corresponding 1:1 with `ledgerTx.outputs`. */
+  readonly outputCbors?: readonly Buffer[];
+
   /** Hash commitments derived from the submitted canonical transaction. */
   readonly commitments: {
     /** Redeemer witness root committed by script-integrity validation. */

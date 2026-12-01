@@ -50,7 +50,7 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Cause, Duration, Effect, Option, Ref } from "effect";
 
 import { countOrphansAwaitingRecovery } from "../database/follower-orphan-repair.js";
-import { MpfEngineStateDB } from "../database/index.js";
+import { MpfEngineStateDB, WithdrawalsDB } from "../database/index.js";
 import { requestTxQueueProcessorWakeup } from "../fibers/tx-queue-processor.tx-queue-processor-drain-once.js";
 import {
   type DriverHold,
@@ -476,6 +476,7 @@ export const makeDriverRecompute = <R = never>(options: {
           }),
         );
         if (fast.kind === "applied") {
+          WithdrawalsDB.invalidatePendingWithdrawalsCache();
           yield* followJournals(globals, fast);
           yield* clearLivenessIncident(globals, LANDED_BLOCK_REBASE_SOURCE);
           return undefined;

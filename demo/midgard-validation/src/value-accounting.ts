@@ -54,44 +54,19 @@ const orderedAssets = (
           ]),
       );
 
-const addValueInto = (
+const addAssetsInto = (
   assets: MutableAssets | undefined,
-  value: MidgardValue,
+  source: ReadonlyMap<string, ReadonlyMap<string, bigint>>,
   multiplier: bigint,
-): {
-  readonly lovelace: bigint;
-  readonly assets: MutableAssets | undefined;
-} => {
-  if (value.assets.size > 0) {
-    const target = assets ?? new Map<string, Map<string, bigint>>();
-    for (const [policyId, policyAssets] of value.assets.entries()) {
-      for (const [assetName, quantity] of policyAssets.entries()) {
-        addAssetDelta(target, policyId, assetName, quantity * multiplier);
-      }
+): MutableAssets | undefined => {
+  if (source.size === 0) return assets;
+  const target = assets ?? new Map<string, Map<string, bigint>>();
+  for (const [policyId, policyAssets] of source.entries()) {
+    for (const [assetName, quantity] of policyAssets.entries()) {
+      addAssetDelta(target, policyId, assetName, quantity * multiplier);
     }
-    return { lovelace: value.lovelace * multiplier, assets: target };
   }
-  return { lovelace: value.lovelace * multiplier, assets };
-};
-
-const addDeltaInto = (
-  assets: MutableAssets | undefined,
-  delta: MidgardValueDelta,
-  multiplier: bigint,
-): {
-  readonly lovelace: bigint;
-  readonly assets: MutableAssets | undefined;
-} => {
-  if (delta.assets.size > 0) {
-    const target = assets ?? new Map<string, Map<string, bigint>>();
-    for (const [policyId, policyAssets] of delta.assets.entries()) {
-      for (const [assetName, quantity] of policyAssets.entries()) {
-        addAssetDelta(target, policyId, assetName, quantity * multiplier);
-      }
-    }
-    return { lovelace: delta.lovelace * multiplier, assets: target };
-  }
-  return { lovelace: delta.lovelace * multiplier, assets };
+  return target;
 };
 
 export const countMidgardValueAssets = (value: MidgardValue): number => {
@@ -119,9 +94,11 @@ export const sumMidgardValues = (
   let assets: MutableAssets | undefined;
   let lovelace = 0n;
   for (let index = 0; index < values.length; index += 1) {
-    const step = addValueInto(assets, values[index]!, 1n);
-    lovelace += step.lovelace;
-    assets = step.assets;
+    const value = values[index]!;
+    lovelace += value.lovelace;
+    if (value.assets.size > 0) {
+      assets = addAssetsInto(assets, value.assets, 1n);
+    }
   }
   return {
     lovelace,
@@ -157,18 +134,16 @@ export const valuePreservationDeltaFromSpent = (
   outputSum: MidgardValue,
 ): MidgardValueDelta => {
   let assets: MutableAssets | undefined;
-  let lovelace = -fee;
+  let lovelace = mintDelta.lovelace - fee - outputSum.lovelace;
   for (let index = 0; index < spent.length; index += 1) {
-    const step = addValueInto(assets, spent[index]!.output.value, 1n);
-    lovelace += step.lovelace;
-    assets = step.assets;
+    const value = spent[index]!.output.value;
+    lovelace += value.lovelace;
+    if (value.assets.size > 0) {
+      assets = addAssetsInto(assets, value.assets, 1n);
+    }
   }
-  const mintStep = addDeltaInto(assets, mintDelta, 1n);
-  lovelace += mintStep.lovelace;
-  assets = mintStep.assets;
-  const outputStep = addValueInto(assets, outputSum, -1n);
-  lovelace += outputStep.lovelace;
-  assets = outputStep.assets;
+  assets = addAssetsInto(assets, mintDelta.assets, 1n);
+  assets = addAssetsInto(assets, outputSum.assets, -1n);
   return {
     lovelace,
     assets: assets === undefined ? EMPTY_ORDERED_ASSETS : orderedAssets(assets),
@@ -180,13 +155,15 @@ export const valuePreservationDelta = (
   fee: bigint,
   mintDelta: MidgardValueDelta,
   outputSum: MidgardValue,
-): MidgardValueDelta =>
-  valuePreservationDeltaFromSpent(
-    [{ output: { value: inputSum } }],
-    fee,
-    mintDelta,
-    outputSum,
-  );
+): MidgardValueDelta => {
+  let assets = addAssetsInto(undefined, inputSum.assets, 1n);
+  assets = addAssetsInto(assets, mintDelta.assets, 1n);
+  assets = addAssetsInto(assets, outputSum.assets, -1n);
+  return {
+    lovelace: inputSum.lovelace + mintDelta.lovelace - fee - outputSum.lovelace,
+    assets: assets === undefined ? EMPTY_ORDERED_ASSETS : orderedAssets(assets),
+  };
+};
 
 export const isZeroValueDelta = (delta: MidgardValueDelta): boolean => {
   if (delta.lovelace !== 0n) return false;

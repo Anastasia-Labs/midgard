@@ -10,7 +10,10 @@ import {
   MIDGARD_NATIVE_TX_VERSION,
 } from "./codec/native-constants.js";
 import { decodeMidgardTxOutput } from "./codec/output.js";
-import { midgardCardanoValueCborLength } from "./codec/value.js";
+import {
+  midgardCardanoValueCborLength,
+  type MidgardValue,
+} from "./codec/value.js";
 import { decodeMidgardVersionedScriptListPreimage } from "./codec/versioned-script.js";
 import { MIDGARD_CONSENSUS_LIMITS } from "./consensus-profile.js";
 import {
@@ -20,6 +23,12 @@ import {
   violation,
 } from "./consensus-validation.reconstruct-midgard-transaction.js";
 
+export type PreDecodedConsensusTx = {
+  readonly outputs?: readonly { readonly value: MidgardValue }[];
+  readonly outputCbors?: readonly Uint8Array[];
+  readonly scriptsValidated?: boolean;
+};
+
 /**
  * Enforces the proof-fit bounds that can be checked from canonical V1 bytes.
  * Semantic validity remains the responsibility of ValidationMachineV1.
@@ -27,6 +36,7 @@ import {
 export const validateMidgardConsensusTx = (
   tx: MidgardNativeTxFull | MidgardForcedTxFull,
   canonicalCborByteLength: number,
+  decoded?: PreDecodedConsensusTx,
 ): MidgardConsensusViolation | null => {
   const limits = MIDGARD_CONSENSUS_LIMITS;
   if (tx.version !== MIDGARD_NATIVE_TX_VERSION) {
@@ -130,10 +140,12 @@ export const validateMidgardConsensusTx = (
   );
   if (bounded !== null) return bounded;
 
-  const outputCbors = decodeMidgardNativeByteListPreimage(
-    tx.body.outputsPreimageCbor,
-    "native.outputs",
-  );
+  const outputCbors =
+    decoded?.outputCbors ??
+    decodeMidgardNativeByteListPreimage(
+      tx.body.outputsPreimageCbor,
+      "native.outputs",
+    );
   bounded = enforceCount(
     outputCbors.length,
     limits.maxOutputCount,
@@ -191,10 +203,17 @@ export const validateMidgardConsensusTx = (
   if (bounded !== null) return bounded;
   // The ledger decoder bounds native scripts. The pinned UPLC decoder checks
   // carried Plutus bytes in Phase A, separately from proof-size bounds.
-  decodeMidgardVersionedScriptListPreimage(
-    tx.witnessSet.scriptTxWitsPreimageCbor,
-  );
+  if (decoded?.scriptsValidated !== true) {
+    decodeMidgardVersionedScriptListPreimage(
+      tx.witnessSet.scriptTxWitsPreimageCbor,
+    );
+  }
 
+  const preDecodedOutputs =
+    decoded?.outputs !== undefined &&
+    decoded.outputs.length === outputCbors.length
+      ? decoded.outputs
+      : undefined;
   for (let index = 0; index < outputCbors.length; index += 1) {
     if (outputCbors[index]!.length > limits.maxLedgerOutputPreimageBytes) {
       return violation(
@@ -203,7 +222,10 @@ export const validateMidgardConsensusTx = (
         `output[${index.toString()}] ${outputCbors[index]!.length.toString()} > ${limits.maxLedgerOutputPreimageBytes.toString()}`,
       );
     }
-    const output = decodeMidgardTxOutput(outputCbors[index]!);
+    const output =
+      preDecodedOutputs !== undefined
+        ? preDecodedOutputs[index]!
+        : decodeMidgardTxOutput(outputCbors[index]!);
     const cardanoValueBytes = midgardCardanoValueCborLength(output.value);
     if (cardanoValueBytes > limits.maxOutputValueCborBytes) {
       return violation(

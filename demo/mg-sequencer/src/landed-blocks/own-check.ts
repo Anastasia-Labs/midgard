@@ -12,6 +12,7 @@ import {
   type Ledger,
   type LedgerMutation,
   LedgerMutationRefused,
+  LedgerNotRetained,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { Effect } from "effect";
 
@@ -85,6 +86,26 @@ export const ownBlock = <R>(
           `own block ${node.headerHash}'s journal does not describe the landed block (base ${journal.baseTailHeaderHash}/${journal.baseUtxosRoot}, expected ${journal.expectedUtxosRoot})`,
         ),
       );
+    // Fast path: when our native MPF owner already promoted and retained the
+    // committed post-state root for this own block, reuse it directly instead
+    // of replaying every spent/produced mutation through pure-JS MPF. When the
+    // block claims to leave the parent root unchanged, require an empty delta
+    // so a corrupted journal with mutations still runs the fallback check.
+    if (
+      node.header.utxosRoot !== parent.utxosRoot ||
+      (journal.spent.length === 0 && journal.produced.length === 0)
+    ) {
+      const retained = yield* ports.retainedLedger(node.header.utxosRoot).pipe(
+        Effect.map((ledger): Ledger | undefined => ledger),
+        Effect.catchIf(
+          (error) => error instanceof LedgerNotRetained,
+          () => Effect.succeed(undefined),
+        ),
+      );
+      if (retained !== undefined) {
+        return { kind: "after", after: retained } satisfies OwnBlock;
+      }
+    }
     const base = yield* parentLedger(ports, node, parent, lineage);
     if (base.kind === "held") return base;
     const applied = yield* journalAfter(base.ledger, journal);

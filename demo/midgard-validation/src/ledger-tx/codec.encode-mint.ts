@@ -14,7 +14,7 @@ import { decodeMidgardRedeemers } from "../midgard-redeemers.js";
 import {
   copyBuffer,
   decodeHashList,
-  decodeOutputs,
+  decodeOutputsWithCbor,
   decodeOutRefList,
   MidgardLedgerOutputDecodeError,
   MidgardLedgerTxDecodeError,
@@ -61,7 +61,7 @@ export const expectedRequiresPlutusEvaluation = (
 const decodeMidgardLedgerTxFromNativeTx = (
   nativeTx: MidgardNativeTxFull | MidgardForcedTxFull,
   outputCount: number | undefined,
-): MidgardLedgerTx => {
+): { readonly ledgerTx: MidgardLedgerTx; readonly outputCbors: Buffer[] } => {
   const vkeyWitnesses = decodeVKeyWitnesses(
     nativeTx.witnessSet.addrTxWitsPreimageCbor,
   );
@@ -71,7 +71,11 @@ const decodeMidgardLedgerTxFromNativeTx = (
   const redeemers = decodeRedeemers(
     nativeTx.witnessSet.redeemerTxWitsPreimageCbor,
   );
-  const tx: MidgardLedgerTx = {
+  const { outputs, outputCbors } = decodeOutputsWithCbor(
+    nativeTx.body.outputsPreimageCbor,
+    outputCount,
+  );
+  const ledgerTx: MidgardLedgerTx = {
     txId: computeMidgardNativeTxId(nativeTx.compact) as MidgardTxId,
     ...("validity" in nativeTx ? { validity: nativeTx.validity } : {}),
     fee: nativeTx.body.fee,
@@ -90,7 +94,7 @@ const decodeMidgardLedgerTxFromNativeTx = (
       nativeTx.body.referenceInputsPreimageCbor,
       "native.reference_inputs",
     ),
-    outputs: decodeOutputs(nativeTx.body.outputsPreimageCbor, outputCount),
+    outputs,
     requiredSignerHashes: decodeHashList(
       nativeTx.body.requiredSignersPreimageCbor,
       "native.required_signers",
@@ -111,7 +115,7 @@ const decodeMidgardLedgerTxFromNativeTx = (
       scriptIntegrityHash: nativeTx.body.scriptIntegrityHash,
     }),
   };
-  return tx;
+  return { ledgerTx, outputCbors };
 };
 
 const envelopeFromNativeTx = (
@@ -119,16 +123,23 @@ const envelopeFromNativeTx = (
   txCbor: Uint8Array,
   sourceKind: "normal" | "forced",
   outputCount: number | undefined,
-): MidgardSubmittedTx => ({
-  txCbor: Buffer.from(txCbor),
-  sourceKind,
-  ledgerTx: decodeMidgardLedgerTxFromNativeTx(nativeTx, outputCount),
-  commitments: {
-    redeemerWitnessHash: midgardFieldCommitment(
-      nativeTx.witnessSet.redeemerTxWitsPreimageCbor,
-    ),
-  },
-});
+): MidgardSubmittedTx => {
+  const { ledgerTx, outputCbors } = decodeMidgardLedgerTxFromNativeTx(
+    nativeTx,
+    outputCount,
+  );
+  return {
+    txCbor: Buffer.from(txCbor),
+    sourceKind,
+    ledgerTx,
+    outputCbors,
+    commitments: {
+      redeemerWitnessHash: midgardFieldCommitment(
+        nativeTx.witnessSet.redeemerTxWitsPreimageCbor,
+      ),
+    },
+  };
+};
 
 const envelopeOrLedgerDecodeError = (
   nativeTx: MidgardNativeTxFull | MidgardForcedTxFull,

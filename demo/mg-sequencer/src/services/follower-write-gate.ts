@@ -31,6 +31,7 @@ import {
   FOLLOWER_VIEW_STALE,
   FOLLOWER_VIEW_UNAPPLIED,
   type FollowerWriteGateLocal,
+  type GateView,
 } from "./follower-write-gate.local.js";
 import { Globals } from "./globals.globals.js";
 
@@ -40,6 +41,7 @@ export {
   DRIVER_RECOMPUTE_PENDING,
   FOLLOWER_VIEW_STALE,
   FOLLOWER_VIEW_UNAPPLIED,
+  type GateView,
 } from "./follower-write-gate.local.js";
 
 /** A write the gate refused for a named, transient reason; retried. */
@@ -47,15 +49,6 @@ export class FollowerWriteHeld extends Data.TaggedError("FollowerWriteHeld")<{
   readonly reason: string;
   readonly detail: string;
 }> {}
-
-/** A follower view as the gate stores and permits carry it. */
-export type GateView = Readonly<{
-  generation: number;
-  slot: number;
-  /** Block hash, hex. */
-  hash: string;
-  height: number;
-}>;
 
 export const gateViewOf = (view: View): GateView => ({
   generation: view.generation,
@@ -202,12 +195,15 @@ export const readFollowerWriteGate = readGate(false).pipe(
 const checkViewAndLockGate = (view: View) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const hash = Buffer.isBuffer(view.point.hash)
+      ? view.point.hash
+      : Buffer.from(view.point.hash);
     const rows = yield* sql<
       GateRow & { readonly view_valid: boolean | null }
     >`WITH view_check AS MATERIALIZED (
         SELECT (c.generation = ${view.generation} OR EXISTS (
           SELECT 1 FROM l1_blocks b
-          WHERE b.hash = ${Buffer.from(view.point.hash)} AND b.slot = ${view.point.slot}
+          WHERE b.hash = ${hash} AND b.slot = ${view.point.slot}
         )) AS valid
         FROM l1_follower_cursor c
         FOR SHARE
@@ -233,7 +229,7 @@ const checkViewAndLockGate = (view: View) =>
       return yield* Effect.fail(
         held(
           FOLLOWER_VIEW_STALE,
-          `the follower left the view at ${view.point.slot.toString()}.${Buffer.from(view.point.hash).toString("hex")} (generation ${view.generation.toString()})`,
+          `the follower left the view at ${view.point.slot.toString()}.${hash.toString("hex")} (generation ${view.generation.toString()})`,
         ),
       );
     return stateOf(row);

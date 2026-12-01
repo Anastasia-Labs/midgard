@@ -8,6 +8,7 @@ import { MidgardUplcCapabilityError } from "./plutus-script-evaluator.capability
 import type {
   MidgardUplcEvalProgram,
   MidgardUplcEvalProgramAsync,
+  MidgardUplcEvalTxRedeemersAsync,
 } from "./plutus-script-evaluator.js";
 
 /**
@@ -20,12 +21,14 @@ export const PINNED_UPLC_SEMANTICS_DIGEST =
 type NativeUplcAddon = {
   readonly eval_program_raw?: unknown;
   readonly eval_program_raw_async?: unknown;
+  readonly eval_tx_redeemers_async?: unknown;
   readonly uplc_build_info?: unknown;
 };
 
 type VerifiedNativeUplcAddon = {
   readonly sync: MidgardUplcEvalProgram;
   readonly async?: MidgardUplcEvalProgramAsync;
+  readonly batchAsync?: MidgardUplcEvalTxRedeemersAsync;
 };
 
 type UplcBuildInfo = {
@@ -95,6 +98,12 @@ const verifyAddon = (
     sync: addon.eval_program_raw as MidgardUplcEvalProgram,
     ...(typeof addon.eval_program_raw_async === "function"
       ? { async: addon.eval_program_raw_async as MidgardUplcEvalProgramAsync }
+      : {}),
+    ...(typeof addon.eval_tx_redeemers_async === "function"
+      ? {
+          batchAsync:
+            addon.eval_tx_redeemers_async as MidgardUplcEvalTxRedeemersAsync,
+        }
       : {}),
   };
 };
@@ -181,6 +190,10 @@ const resolveConfiguredNativeAddon = ():
 export const resolveNativeUplcAsyncEvaluator = ():
   | MidgardUplcEvalProgramAsync
   | undefined => resolveConfiguredNativeAddon()?.async;
+
+export const resolveNativeUplcTxBatchEvaluator = ():
+  | MidgardUplcEvalTxRedeemersAsync
+  | undefined => resolveConfiguredNativeAddon()?.batchAsync;
 
 /**
  * Resolves the active `eval_program_raw` backend according to

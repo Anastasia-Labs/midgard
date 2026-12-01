@@ -62,20 +62,12 @@ export const sortedEntries = (
     left < right ? -1 : left > right ? 1 : 0,
   );
 
-const entryKeys = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): readonly Buffer[] => entries.map(([key]) => Buffer.from(key, "hex"));
-
-const entryValues = (
-  entries: readonly SDKDa.DaPayloadEntry[],
-): readonly Buffer[] => entries.map(([, value]) => Buffer.from(value, "hex"));
-
 export const computeDaPayloadRoots = (
   payload: SDKDa.DaPayload,
+  options?: { readonly skipValidationTraces?: boolean },
 ): Effect.Effect<PayloadRootSet, DatabaseError | MpfError> =>
   Effect.gen(function* () {
     const body = payload.block_body;
-    const transactionValues = entryValues(body.transactions);
     const [
       withdrawalsRoot,
       forcedTransactionsRoot,
@@ -94,13 +86,10 @@ export const computeDaPayloadRoots = (
           SDK.ROOT_DOMAINS.forcedTransactionsV1,
           body.forced_transactions,
         ),
-        buildAuthenticatedRootFromEncodedEntries(
+        authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.transactionsV1,
-          entryKeys(body.transactions).map((key, index) => ({
-            key,
-            value: transactionValues[index]!,
-          })),
-        ).pipe(Effect.map((root) => root.root)),
+          body.transactions,
+        ),
         authenticatedPayloadRoot(SDK.ROOT_DOMAINS.deposits, body.deposits),
         authenticatedPayloadRoot(
           SDK.ROOT_DOMAINS.transitionTrace,
@@ -110,10 +99,12 @@ export const computeDaPayloadRoots = (
           SDK.ROOT_DOMAINS.eventToStep,
           body.event_to_step,
         ),
-        authenticatedPayloadRoot(
-          SDK.ROOT_DOMAINS.validationTraces,
-          body.validation_traces,
-        ),
+        options?.skipValidationTraces
+          ? Effect.succeed(SDK.EMPTY_MERKLE_TREE_ROOT)
+          : authenticatedPayloadRoot(
+              SDK.ROOT_DOMAINS.validationTraces,
+              body.validation_traces,
+            ),
       ],
       { concurrency: "unbounded" },
     );
@@ -137,9 +128,9 @@ const authenticatedPayloadRoot = (
 ): Effect.Effect<string, MpfError> =>
   buildAuthenticatedRootFromEncodedEntries(
     domain,
-    entryKeys(entries).map((key, index) => ({
-      key,
-      value: entryValues(entries)[index]!,
+    entries.map(([key, value]) => ({
+      key: Buffer.from(key, "hex"),
+      value: Buffer.from(value, "hex"),
     })),
   ).pipe(Effect.map((root) => root.root));
 

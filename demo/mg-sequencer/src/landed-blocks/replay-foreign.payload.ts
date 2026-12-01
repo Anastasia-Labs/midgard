@@ -92,6 +92,7 @@ const fetched = (
       refetching.delete(headerHash);
       return {
         payload: acquired.payload,
+        verifiedRoots: acquired.roots,
         bound: acquired.bound,
         served: { peer: acquired.peer } as Served,
         acquired: foreignRetainedDaInsert(
@@ -197,6 +198,7 @@ export const payloadOf = (
       return yield* corrupt("it differs from the attested payload commitment");
     return {
       payload: payload.right,
+      verifiedRoots: undefined,
       bound,
       served: { stored: true } as Served,
       acquired: undefined,

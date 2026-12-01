@@ -1,5 +1,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 #[cfg(not(test))]
+use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(not(test))]
 use std::sync::OnceLock;
 use std::{
     cell::RefCell,
@@ -26,7 +28,7 @@ use uplc::{
     protocol::{
         self, ALONZO_PROTOCOL_VERSION, DIJKSTRA_PROTOCOL_VERSION, VAN_ROSSEM_PROTOCOL_VERSION,
     },
-    Fragment, Language,
+    Fragment, Language, PlutusData,
 };
 
 /// Upper bound on decoded programs kept per thread across calls.
@@ -51,6 +53,7 @@ struct PoolQueue {
 
 struct EvalPool {
     queue: Arc<(Mutex<PoolQueue>, Condvar)>,
+    threads: usize,
 }
 
 impl EvalPool {
@@ -62,7 +65,7 @@ impl EvalPool {
             }),
             Condvar::new(),
         ));
-        let pool = Self { queue };
+        let pool = Self { queue, threads };
         for index in 0..threads {
             let shared = Arc::clone(&pool.queue);
             thread::Builder::new()
@@ -287,9 +290,9 @@ pub struct EvalProgramResult {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn eval_program_core<B: AsRef<[u8]>>(
+fn eval_program_with_data(
     program_flat: &[u8],
-    args_cbor: &[B],
+    args: Vec<Data>,
     language: u8,
     protocol_major_version: u16,
     cost_model: &[i64],
@@ -329,19 +332,16 @@ fn eval_program_core<B: AsRef<[u8]>>(
         ));
     }
 
-    let term = if args_cbor.is_empty() {
+    let term = if args.is_empty() {
         Rc::try_unwrap(term).unwrap_or_else(|rc| (*rc).clone())
     } else {
-        let mut iter = args_cbor.iter();
-        let first = Data::decode_fragment(iter.next().expect("args_cbor is non-empty").as_ref())
-            .map_err(|e| format!("Invalid Data argument: {e}"))?;
+        let mut iter = args.into_iter();
+        let first = iter.next().expect("args is non-empty");
         let mut applied = Term::Apply {
             function: term,
             argument: Rc::new(Term::Constant(Constant::Data(first).into())),
         };
-        for arg in iter {
-            let data = Data::decode_fragment(arg.as_ref())
-                .map_err(|e| format!("Invalid Data argument: {e}"))?;
+        for data in iter {
             applied = Term::Apply {
                 function: Rc::new(applied),
                 argument: Rc::new(Term::Constant(Constant::Data(data).into())),
@@ -411,6 +411,85 @@ fn eval_program_core<B: AsRef<[u8]>>(
         error_kind,
         logs,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_program_core<B: AsRef<[u8]>>(
+    program_flat: &[u8],
+    args_cbor: &[B],
+    language: u8,
+    protocol_major_version: u16,
+    cost_model: &[i64],
+    budget_cpu: u64,
+    budget_mem: u64,
+    strict_budget: bool,
+) -> Result<CoreEvalResult, String> {
+    let mut args = Vec::with_capacity(args_cbor.len());
+    for arg in args_cbor {
+        args.push(
+            Data::decode_fragment(arg.as_ref())
+                .map_err(|e| format!("Invalid Data argument: {e}"))?,
+        );
+    }
+    eval_program_with_data(
+        program_flat,
+        args,
+        language,
+        protocol_major_version,
+        cost_model,
+        budget_cpu,
+        budget_mem,
+        strict_budget,
+    )
+}
+
+struct OwnedTxRedeemerTask {
+    script_index: usize,
+    redeemer_cbor: Vec<u8>,
+    script_info_cbor: Vec<u8>,
+    budget_cpu: u64,
+    budget_mem: u64,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn eval_tx_redeemer_chunk(
+    tx_info: &PlutusData,
+    scripts: &[Arc<[u8]>],
+    chunk: &[(usize, OwnedTxRedeemerTask)],
+    language: u8,
+    protocol_major_version: u16,
+    cost_model: &[i64],
+    strict_budget: bool,
+) -> Vec<(usize, Result<CoreEvalResult, String>)> {
+    // Convert shared `PlutusData` once per worker chunk; subsequent clones per
+    // redeemer are O(1) `Rc::clone` via `uplc::ast::Data`.
+    let tx_info_data = Data::from(tx_info);
+    let mut outcomes = Vec::with_capacity(chunk.len());
+    for (task_idx, task) in chunk {
+        let outcome = catch_unwind(AssertUnwindSafe(|| {
+            let redeemer_data = Data::decode_fragment(&task.redeemer_cbor)
+                .map_err(|e| format!("Invalid redeemer Data argument: {e}"))?;
+            let script_info_data = Data::decode_fragment(&task.script_info_cbor)
+                .map_err(|e| format!("Invalid scriptInfo Data argument: {e}"))?;
+            let context = Data::constr(
+                0,
+                vec![tx_info_data.clone(), redeemer_data, script_info_data],
+            );
+            eval_program_with_data(
+                &scripts[task.script_index],
+                vec![context],
+                language,
+                protocol_major_version,
+                cost_model,
+                task.budget_cpu,
+                task.budget_mem,
+                strict_budget,
+            )
+        }))
+        .unwrap_or_else(|_| Err("UPLC native evaluator panicked".to_string()));
+        outcomes.push((*task_idx, outcome));
+    }
+    outcomes
 }
 
 #[cfg(not(test))]
@@ -530,6 +609,229 @@ pub fn eval_program_raw_async(
             Ok(result) => deferred.resolve(|_| Ok(result)),
             Err(err) => deferred.reject(err),
         }
+    }));
+
+    Ok(promise)
+}
+
+#[cfg(not(test))]
+#[napi(object)]
+pub struct TxRedeemerEvalTask {
+    #[napi(js_name = "scriptIndex")]
+    pub script_index: u32,
+    #[napi(js_name = "redeemerCbor")]
+    pub redeemer_cbor: Uint8Array,
+    #[napi(js_name = "scriptInfoCbor")]
+    pub script_info_cbor: Uint8Array,
+    #[napi(js_name = "budgetCpu")]
+    pub budget_cpu: BigInt,
+    #[napi(js_name = "budgetMem")]
+    pub budget_mem: BigInt,
+}
+
+#[cfg(not(test))]
+type BatchDeferred = napi::JsDeferred<
+    Vec<EvalProgramResult>,
+    Box<dyn FnOnce(Env) -> NapiResult<Vec<EvalProgramResult>> + Send>,
+>;
+
+#[cfg(not(test))]
+fn resolve_batch(deferred: BatchDeferred, results: Vec<EvalProgramResult>) {
+    deferred.resolve(Box::new(move |_| Ok(results)));
+}
+
+#[cfg(not(test))]
+#[napi(js_name = "eval_tx_redeemers_async")]
+#[allow(clippy::too_many_arguments)]
+pub fn eval_tx_redeemers_async(
+    env: Env,
+    tx_info_cbor: Uint8Array,
+    scripts: Vec<Uint8Array>,
+    tasks: Vec<TxRedeemerEvalTask>,
+    language: u32,
+    protocol_major_version: u32,
+    cost_model: BigInt64Array,
+    strict_budget: bool,
+) -> NapiResult<JsObject> {
+    let lang_u8 = u8::try_from(language)
+        .map_err(|_| napi::Error::from_reason(format!("Unsupported Plutus version {language}")))?;
+    let pv_u16 = u16::try_from(protocol_major_version)
+        .map_err(|_| napi::Error::from_reason("Unsupported protocol major version"))?;
+    let pool = eval_pool().map_err(napi::Error::from_reason)?;
+
+    let (deferred, promise): (BatchDeferred, JsObject) = env.create_deferred()?;
+    if tasks.is_empty() {
+        resolve_batch(deferred, Vec::new());
+        return Ok(promise);
+    }
+
+    let script_count = scripts.len();
+    let owned_scripts: Arc<[Arc<[u8]>]> = scripts
+        .into_iter()
+        .map(|s| Arc::<[u8]>::from(s.as_ref()))
+        .collect::<Vec<_>>()
+        .into();
+    let mut owned_tasks = Vec::with_capacity(tasks.len());
+    for task in tasks {
+        let script_index = task.script_index as usize;
+        if script_index >= script_count {
+            return Err(napi::Error::from_reason(format!(
+                "scriptIndex {script_index} out of bounds for {script_count} scripts"
+            )));
+        }
+        let budget_cpu = bigint_to_u64(task.budget_cpu, "CPU").map_err(napi::Error::from_reason)?;
+        let budget_mem =
+            bigint_to_u64(task.budget_mem, "Memory").map_err(napi::Error::from_reason)?;
+        owned_tasks.push(OwnedTxRedeemerTask {
+            script_index,
+            redeemer_cbor: task.redeemer_cbor.to_vec(),
+            script_info_cbor: task.script_info_cbor.to_vec(),
+            budget_cpu,
+            budget_mem,
+        });
+    }
+    let tx_info_cbor = tx_info_cbor.to_vec();
+    let cost_model = shared_cost_model(lang_u8, cost_model.as_ref());
+    let pool_threads = pool.threads;
+
+    pool.execute(Box::new(move || {
+        let decoded_tx_info = match catch_unwind(AssertUnwindSafe(|| {
+            PlutusData::decode_fragment(&tx_info_cbor)
+                .map_err(|e| format!("Invalid txInfo Data argument: {e}"))
+        })) {
+            Ok(Ok(data)) => Arc::new(data),
+            Ok(Err(err)) => {
+                deferred.reject(napi::Error::from_reason(err));
+                return;
+            }
+            Err(_) => {
+                deferred.reject(napi::Error::from_reason("UPLC native evaluator panicked"));
+                return;
+            }
+        };
+
+        let task_count = owned_tasks.len();
+        if task_count == 1 || pool_threads <= 1 {
+            let indexed: Vec<(usize, OwnedTxRedeemerTask)> =
+                owned_tasks.into_iter().enumerate().collect();
+            let outcomes = eval_tx_redeemer_chunk(
+                &decoded_tx_info,
+                &owned_scripts,
+                &indexed,
+                lang_u8,
+                pv_u16,
+                &cost_model,
+                strict_budget,
+            );
+            let mut results = Vec::with_capacity(task_count);
+            for (_, outcome) in outcomes {
+                match outcome {
+                    Ok(res) => results.push(EvalProgramResult::from(res)),
+                    Err(err) => {
+                        deferred.reject(napi::Error::from_reason(err));
+                        return;
+                    }
+                }
+            }
+            resolve_batch(deferred, results);
+            return;
+        }
+
+        let chunk_count = task_count.min(pool_threads);
+        let mut chunks: Vec<Vec<(usize, OwnedTxRedeemerTask)>> =
+            (0..chunk_count).map(|_| Vec::new()).collect();
+        for (idx, task) in owned_tasks.into_iter().enumerate() {
+            chunks[idx % chunk_count].push((idx, task));
+        }
+        let shared_results: Arc<Mutex<Vec<Option<Result<CoreEvalResult, String>>>>> =
+            Arc::new(Mutex::new((0..task_count).map(|_| None).collect()));
+        let remaining = Arc::new(AtomicUsize::new(chunk_count));
+        let shared_deferred: Arc<Mutex<Option<BatchDeferred>>> =
+            Arc::new(Mutex::new(Some(deferred)));
+
+        let run_chunk =
+            move |chunk: Vec<(usize, OwnedTxRedeemerTask)>,
+                  tx_info: Arc<PlutusData>,
+                  scripts: Arc<[Arc<[u8]>]>,
+                  cost_model: Arc<[i64]>,
+                  shared_results: Arc<Mutex<Vec<Option<Result<CoreEvalResult, String>>>>>,
+                  remaining: Arc<AtomicUsize>,
+                  shared_deferred: Arc<Mutex<Option<BatchDeferred>>>| {
+                let outcomes = eval_tx_redeemer_chunk(
+                    &tx_info,
+                    &scripts,
+                    &chunk,
+                    lang_u8,
+                    pv_u16,
+                    &cost_model,
+                    strict_budget,
+                );
+                {
+                    let mut slots = shared_results.lock().unwrap_or_else(|e| e.into_inner());
+                    for (idx, outcome) in outcomes {
+                        slots[idx] = Some(outcome);
+                    }
+                }
+                if remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
+                    let Some(deferred) = shared_deferred
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take()
+                    else {
+                        return;
+                    };
+                    let mut slots = shared_results.lock().unwrap_or_else(|e| e.into_inner());
+                    let mut results = Vec::with_capacity(slots.len());
+                    for slot in slots.drain(..) {
+                        match slot {
+                            Some(Ok(res)) => results.push(EvalProgramResult::from(res)),
+                            Some(Err(err)) => {
+                                deferred.reject(napi::Error::from_reason(err));
+                                return;
+                            }
+                            None => {
+                                deferred.reject(napi::Error::from_reason(
+                                    "UPLC batch worker exited without producing a result",
+                                ));
+                                return;
+                            }
+                        }
+                    }
+                    resolve_batch(deferred, results);
+                }
+            };
+
+        // Run the first chunk inline on this worker thread and fan out the rest.
+        let mut iter = chunks.into_iter();
+        let first_chunk = iter.next().expect("chunk_count >= 2");
+        for chunk in iter {
+            let tx_info = Arc::clone(&decoded_tx_info);
+            let scripts = Arc::clone(&owned_scripts);
+            let cost_model = Arc::clone(&cost_model);
+            let shared_results = Arc::clone(&shared_results);
+            let remaining = Arc::clone(&remaining);
+            let shared_deferred = Arc::clone(&shared_deferred);
+            pool.execute(Box::new(move || {
+                run_chunk(
+                    chunk,
+                    tx_info,
+                    scripts,
+                    cost_model,
+                    shared_results,
+                    remaining,
+                    shared_deferred,
+                );
+            }));
+        }
+        run_chunk(
+            first_chunk,
+            decoded_tx_info,
+            owned_scripts,
+            cost_model,
+            shared_results,
+            remaining,
+            shared_deferred,
+        );
     }));
 
     Ok(promise)
@@ -818,6 +1120,7 @@ mod tests {
         assert!(resolve_async_pool_threads(Some("abc"), 16).is_err());
 
         let pool = EvalPool::spawn(2).unwrap();
+        assert_eq!(pool.threads, 2);
         let barrier = Arc::new(std::sync::Barrier::new(2));
         let (tx, rx) = std::sync::mpsc::channel();
         let costs = Arc::new(v3_default_params());
@@ -878,5 +1181,88 @@ mod tests {
         let cm_c = shared_cost_model(3, &modified);
         assert!(!Arc::ptr_eq(&cm_a, &cm_c));
         assert_eq!(cm_c[0], 42);
+    }
+
+    #[test]
+    fn tx_redeemer_batch_matches_single_program_eval_bit_for_bit() {
+        let costs = v3_default_params();
+        let tx_info_cbor = hex::decode("d8799f0102ff").unwrap();
+        let redeemer_a = hex::decode("00").unwrap();
+        let redeemer_b = hex::decode("07").unwrap();
+        let info_a = hex::decode("d8799f41aaff").unwrap();
+        let info_b = hex::decode("d87a9f41bbff").unwrap();
+
+        let expected_a = format!(
+            "d8799f{}{}{}ff",
+            hex::encode(&tx_info_cbor),
+            hex::encode(&redeemer_a),
+            hex::encode(&info_a),
+        );
+        let expected_b = format!(
+            "d8799f{}{}{}ff",
+            hex::encode(&tx_info_cbor),
+            hex::encode(&redeemer_b),
+            hex::encode(&info_b),
+        );
+        // Each validator asserts `serialiseData(ctx)` equals the exact concatenated CBOR bytes.
+        let prog_a: Arc<[u8]> = Arc::from(flat(&format!(
+            "(program 1.1.0 (lam ctx (force [[[(force (builtin ifThenElse)) [[(builtin equalsByteString) [(builtin serialiseData) ctx]] (con bytestring #{expected_a})]] (delay (con unit ()))] (delay (error))])))"
+        )));
+        let prog_b: Arc<[u8]> = Arc::from(flat(&format!(
+            "(program 1.1.0 (lam ctx (force [[[(force (builtin ifThenElse)) [[(builtin equalsByteString) [(builtin serialiseData) ctx]] (con bytestring #{expected_b})]] (delay (con unit ()))] (delay (error))])))"
+        )));
+
+        let tx_info = PlutusData::decode_fragment(&tx_info_cbor).unwrap();
+        let scripts = vec![Arc::clone(&prog_a), Arc::clone(&prog_b)];
+        let batch = eval_tx_redeemer_chunk(
+            &tx_info,
+            &scripts,
+            &[
+                (
+                    0,
+                    OwnedTxRedeemerTask {
+                        script_index: 0,
+                        redeemer_cbor: redeemer_a.clone(),
+                        script_info_cbor: info_a.clone(),
+                        budget_cpu: BUDGET.0,
+                        budget_mem: BUDGET.1,
+                    },
+                ),
+                (
+                    1,
+                    OwnedTxRedeemerTask {
+                        script_index: 1,
+                        redeemer_cbor: redeemer_b.clone(),
+                        script_info_cbor: info_b.clone(),
+                        budget_cpu: BUDGET.0,
+                        budget_mem: BUDGET.1,
+                    },
+                ),
+            ],
+            3,
+            VAN_ROSSEM_PROTOCOL_VERSION,
+            &costs,
+            false,
+        );
+        for (idx, (prog, expected_hex)) in [(&prog_a, &expected_a), (&prog_b, &expected_b)]
+            .into_iter()
+            .enumerate()
+        {
+            let full = hex::decode(expected_hex).unwrap();
+            let single = eval_program_core(
+                prog,
+                &[full.as_slice()],
+                3,
+                VAN_ROSSEM_PROTOCOL_VERSION,
+                &costs,
+                BUDGET.0,
+                BUDGET.1,
+                false,
+            )
+            .unwrap();
+            assert_eq!(batch[idx].0, idx);
+            assert_eq!(batch[idx].1.as_ref().unwrap(), &single);
+            assert!(single.ok);
+        }
     }
 }

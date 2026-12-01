@@ -48,6 +48,35 @@ export type SpentOutRefs = Pick<ReadonlySet<string>, "has">;
  * every input has resolved. Without `witnessKeyHashes`, spend signers are not
  * checked.
  */
+type CachedDecodedInputOutput = {
+  readonly output: MidgardTxOutput;
+  readonly decodedAddress: DecodedMidgardAddress;
+  readonly signer: string | null;
+};
+
+/**
+ * Per-Buffer memoization for live UTxO outputs held in `MempoolLedgerCache`:
+ * repeated reads of the same UTxO Buffer (such as shared validator reference
+ * scripts or re-batched pool UTxOs) skip CBOR/datum/script/address decoding,
+ * while GC automatically reclaims entries once the UTxO is evicted.
+ */
+const decodedInputOutputCache = new WeakMap<Buffer, CachedDecodedInputOutput>();
+
+const decodeInputOutput = (outputBytes: Buffer): CachedDecodedInputOutput => {
+  let cached = decodedInputOutputCache.get(outputBytes);
+  if (cached === undefined) {
+    const output = decodeMidgardTxOutput(outputBytes);
+    const decodedAddress = decodeMidgardAddressBytes(output.address);
+    const signer =
+      decodedAddress.paymentCredential.kind === "Script"
+        ? null
+        : decodedAddress.paymentCredential.hash.toString("hex");
+    cached = { output, decodedAddress, signer };
+    decodedInputOutputCache.set(outputBytes, cached);
+  }
+  return cached;
+};
+
 export const resolveCandidateInputs = (
   node: CandidateNode,
   stateValue: (outRefHex: string) => Buffer | undefined,
@@ -91,17 +120,9 @@ export const resolveCandidateInputs = (
         { arm: "InputNotFound", sourceKind: kind, index: index() },
       );
     }
-    let output: MidgardTxOutput;
-    let decodedAddress: DecodedMidgardAddress | undefined;
-    let signer: string | undefined;
+    let resolved: CachedDecodedInputOutput;
     try {
-      output = decodeMidgardTxOutput(outputBytes);
-      if (spend) {
-        decodedAddress = decodeMidgardAddressBytes(output.address);
-        const paymentCred = decodedAddress.paymentCredential;
-        if (paymentCred.kind === "Script") spendsScriptOutput = true;
-        else signer = paymentCred.hash.toString("hex");
-      }
+      resolved = decodeInputOutput(outputBytes);
     } catch (e) {
       return fail(
         RejectCodes.InvalidOutput,
@@ -115,22 +136,26 @@ export const resolveCandidateInputs = (
         },
       );
     }
+    const { output, decodedAddress, signer } = resolved;
     if (spend) {
-      if (
-        signer !== undefined &&
-        checks.witnessKeyHashes !== undefined &&
-        !checks.witnessKeyHashes.has(signer)
-      ) {
-        return fail(
-          RejectCodes.MissingRequiredWitness,
-          `missing witness for input signer ${signer} (outref ${outRefHex})`,
-          { arm: "SpendInputSignerMissing", index: index() },
-        );
+      if (signer === null) {
+        spendsScriptOutput = true;
+      } else {
+        if (
+          checks.witnessKeyHashes !== undefined &&
+          !checks.witnessKeyHashes.has(signer)
+        ) {
+          return fail(
+            RejectCodes.MissingRequiredWitness,
+            `missing witness for input signer ${signer} (outref ${outRefHex})`,
+            { arm: "SpendInputSignerMissing", index: index() },
+          );
+        }
+        spentSignerHashes.add(signer);
       }
-      if (signer !== undefined) spentSignerHashes.add(signer);
-      spent.push({ outRefHex, output, decodedAddress: decodedAddress! });
+      spent.push({ outRefHex, output, decodedAddress });
     } else {
-      inputs.push({ outRefHex, output });
+      inputs.push({ outRefHex, output, decodedAddress });
     }
     if (output.script_ref !== undefined) {
       scriptSources.push(

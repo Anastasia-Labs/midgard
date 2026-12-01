@@ -13,7 +13,7 @@ export const DRIVER_RECOMPUTE_PENDING = "l1_driver_recompute_pending";
 export const FOLLOWER_VIEW_UNAPPLIED = "l1_follower_view_unapplied";
 
 /** A follower view as the gate stores and permits carry it. */
-export type LocalGateView = Readonly<{
+export type GateView = Readonly<{
   generation: number;
   slot: number;
   /** Block hash, hex. */
@@ -26,7 +26,7 @@ export type FollowerWriteGateLocal = {
   /** The epoch this process's driver took; undefined before its first. */
   epoch: string | undefined;
   /** The last applied view published or advanced by this process's driver. */
-  applied: LocalGateView | undefined;
+  applied: GateView | undefined;
   /** A recompute of this process's driver is under way or left pending. */
   recomputing: boolean;
   readonly producers: Set<Deferred.Deferred<void>>;

@@ -260,6 +260,11 @@ export const checkSubmittedTransactionWithCandidate = (
   const proofViolation = validateMidgardConsensusTx(
     decoded.nativeTx,
     validation.byteLength,
+    {
+      outputs: decoded.submittedTx.ledgerTx.outputs,
+      outputCbors: decoded.submittedTx.outputCbors,
+      scriptsValidated: true,
+    },
   );
   if (proofViolation !== null)
     return {

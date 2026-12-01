@@ -11,6 +11,7 @@ import { MidgardUplcCapabilityError } from "../src/plutus-script-evaluator.capab
 import {
   evaluateStoredMidgardPlutusScript,
   evaluateStoredMidgardPlutusScriptAsync,
+  evaluateStoredMidgardPlutusTxBatchAsync,
 } from "../src/plutus-script-evaluator.js";
 import {
   PINNED_UPLC_SEMANTICS_DIGEST,
@@ -22,6 +23,8 @@ import {
   buildPlutusV3ScriptContext,
   encodeMidgardScriptContextCbor,
   encodePlutusV3ScriptContextCbor,
+  encodePlutusV3ScriptInfoCbor,
+  encodePlutusV3TxInfoCbor,
   type ScriptContextView,
 } from "../src/script-context.js";
 import { UPLCConst } from "../src/uplc-constant.js";
@@ -241,8 +244,19 @@ describe("native Rust N-API UPLC evaluator parity and fail-closed boundaries", (
       dataCbor: Buffer.from("40", "hex"),
       exUnits: { memory: 100_000n, steps: 50_000_000n },
     };
+    const receiveRedeemer = {
+      tag: 4 as const,
+      index: 0n,
+      dataCbor: Buffer.from("02", "hex"),
+      exUnits: { memory: 100_000n, steps: 50_000_000n },
+    };
+    const refScript = {
+      language: "PlutusV3" as const,
+      scriptBytes: script(new Lambda(UPLCConst.unit)),
+    };
     const policyId = "aa".repeat(28);
     const observerHash = "bb".repeat(28);
+    const receiverHash = "ee".repeat(28);
     const view: ScriptContextView = {
       txId: Buffer.alloc(32, 0x33),
       inputs: [
@@ -252,6 +266,7 @@ describe("native Rust N-API UPLC evaluator parity and fail-closed boundaries", (
             address,
             value: { lovelace: 2_000_000n, assets: new Map() },
             datum: { kind: "inline", cbor: datumCbor },
+            script_ref: refScript,
           },
         },
         {
@@ -297,6 +312,10 @@ describe("native Rust N-API UPLC evaluator parity and fail-closed boundaries", (
           purpose: { kind: "mint", policyId, scriptHash: policyId },
           redeemer: mintRedeemer,
         },
+        {
+          purpose: { kind: "receive", scriptHash: receiverHash },
+          redeemer: receiveRedeemer,
+        },
       ],
     };
 
@@ -336,6 +355,113 @@ describe("native Rust N-API UPLC evaluator parity and fail-closed boundaries", (
           buildMidgardScriptContext(view, purpose, redeemer),
         ),
       );
+    }
+    const receivePurpose = {
+      kind: "receive" as const,
+      scriptHash: receiverHash,
+    };
+    expect(
+      encodeMidgardScriptContextCbor(view, receivePurpose, receiveRedeemer),
+    ).toStrictEqual(
+      encodeMidgardCekPlutusData(
+        buildMidgardScriptContext(view, receivePurpose, receiveRedeemer),
+      ),
+    );
+  });
+
+  it("matches per-script evaluation in native tx-level redeemer batching", async () => {
+    const unitScript = script(new Lambda(UPLCConst.unit));
+    const failScript = script(new Lambda(new ErrorUPLC()));
+    const address = Buffer.concat([
+      Buffer.from([0x60]),
+      Buffer.alloc(28, 0x22),
+    ]);
+    const outRefHex = outRefFromByte(0x11).toString("hex");
+    const policyId = "aa".repeat(28);
+    const redeemerA = {
+      tag: 0 as const,
+      index: 0n,
+      dataCbor: Buffer.from("d87980", "hex"),
+      exUnits: { memory: 100_000n, steps: 50_000_000n },
+    };
+    const redeemerB = {
+      tag: 1 as const,
+      index: 0n,
+      dataCbor: Buffer.from("01", "hex"),
+      exUnits: { memory: 100_000n, steps: 50_000_000n },
+    };
+    const view: ScriptContextView = {
+      txId: Buffer.alloc(32, 0x44),
+      inputs: [
+        {
+          outRefHex,
+          output: {
+            address,
+            value: { lovelace: 2_000_000n, assets: new Map() },
+          },
+        },
+      ],
+      referenceInputs: [],
+      outputs: [
+        { address, value: { lovelace: 1_800_000n, assets: new Map() } },
+      ],
+      fee: 200_000n,
+      l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+      observers: [],
+      signatories: [],
+      mint: new Map([[policyId, new Map([["746f6b656e", 1n]])]]),
+      redeemers: [
+        {
+          purpose: { kind: "spend", outRefHex, scriptHash: "dd".repeat(28) },
+          redeemer: redeemerA,
+        },
+        {
+          purpose: { kind: "mint", policyId, scriptHash: policyId },
+          redeemer: redeemerB,
+        },
+      ],
+    };
+
+    const cases = [
+      {
+        scriptBytes: unitScript,
+        purpose: view.redeemers[0]!.purpose,
+        redeemer: redeemerA,
+      },
+      {
+        scriptBytes: unitScript,
+        purpose: view.redeemers[1]!.purpose,
+        redeemer: redeemerB,
+      },
+      {
+        scriptBytes: failScript,
+        purpose: view.redeemers[1]!.purpose,
+        redeemer: redeemerB,
+      },
+    ];
+    const batch = await evaluateStoredMidgardPlutusTxBatchAsync({
+      txInfoCbor: encodePlutusV3TxInfoCbor(view),
+      tasks: cases.map((entry) => ({
+        scriptLanguage: "PlutusV3" as const,
+        scriptBytes: entry.scriptBytes,
+        redeemerCbor: entry.redeemer.dataCbor,
+        scriptInfoCbor: encodePlutusV3ScriptInfoCbor(view, entry.purpose),
+      })),
+    });
+    expect(batch).toBeDefined();
+    for (let i = 0; i < cases.length; i += 1) {
+      const single = await evaluateStoredMidgardPlutusScriptAsync({
+        scriptLanguage: "PlutusV3",
+        scriptBytes: cases[i]!.scriptBytes,
+        contextCbor: encodePlutusV3ScriptContextCbor(
+          view,
+          cases[i]!.purpose,
+          cases[i]!.redeemer,
+        ),
+        executionIndex: BigInt(i),
+        maxSteps: 1,
+      });
+      expect(batch![i]).toStrictEqual(single);
     }
   });
 });

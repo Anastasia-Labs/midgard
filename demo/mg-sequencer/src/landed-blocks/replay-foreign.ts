@@ -352,14 +352,15 @@ export const foreignBlockReplayer = (deps: {
         ),
       );
       const absent = userAbsentWhere(coverage);
-      const { payload, acquired, bound, served } = yield* payloadOf(
-        fetchDa,
-        refetching,
-        headerHash,
-        header,
-        input.blockTime,
-        { status: input.daAvailability, authority: deps.availability },
-      );
+      const { payload, verifiedRoots, acquired, bound, served } =
+        yield* payloadOf(
+          fetchDa,
+          refetching,
+          headerHash,
+          header,
+          input.blockTime,
+          { status: input.daAvailability, authority: deps.availability },
+        );
       held = { bound, served };
       const body = payload.block_body;
       const mismatch =
@@ -403,6 +404,7 @@ export const foreignBlockReplayer = (deps: {
         parentHeaderHash: input.parentHeaderHash,
         parent: input.parent,
         payload,
+        ...(verifiedRoots === undefined ? {} : { verifiedRoots }),
         expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
         minFeeA: config.MIN_FEE_A,
         minFeeB: config.MIN_FEE_B,

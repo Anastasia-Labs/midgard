@@ -16,7 +16,6 @@ export {
   asBytes,
   asMap,
   assertCanonicalCbor,
-  assertCanonicalCborRoundTrip,
   decodeSingleCbor,
   encodeCbor,
   encodeCborArrayRaw,

@@ -1,6 +1,5 @@
 import { encodeMidgardAddressBytes, type MidgardAddress } from "./address.js";
 import {
-  assertCanonicalCborRoundTrip,
   encodeCborBytes,
   encodeCborMapRaw,
   encodeCborUnsigned,
@@ -143,17 +142,10 @@ export const decodeMidgardTxOutput = (bytes: Uint8Array): MidgardTxOutput => {
     );
   }
 
-  const output: MidgardTxOutput = {
+  return {
     address,
     value,
     ...(datum === undefined ? {} : { datum }),
     ...(scriptRef === undefined ? {} : { script_ref: scriptRef }),
   };
-  assertCanonicalCborRoundTrip(
-    bytes,
-    output,
-    encodeMidgardTxOutput,
-    "Midgard output CBOR is not canonical",
-  );
-  return output;
 };
