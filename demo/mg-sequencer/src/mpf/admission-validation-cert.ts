@@ -15,8 +15,7 @@ import type { LedgerPointState } from "./ledger-point-state.js";
  *
  * A commit can skip re-running Phase A + Phase B for a normal transaction iff:
  *   1. `txCborDigest` matches the candidate's full canonical tx CBOR (including witnesses),
- *   2. `rulesKey` matches the commit's network, fee parameters, consensus profile
- *      (including script step cap), and `l1SlotConfig`,
+ *   2. `rulesKey` matches the commit's network, fee parameters and `l1SlotConfig`,
  *   3. `blockSlot` satisfies `[validityIntervalStart, validityIntervalEnd)`, and
  *   4. every spent and reference out-ref resolves in the commit's sequential
  *      pre-state to the exact bytes hashed into `resolvedInputsDigest`.
