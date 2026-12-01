@@ -235,7 +235,7 @@ const checked = (tx: Signed) => {
 
 /** The block `rows` build, every output in hex, with each row's delta
  * stored as `carry` says and the first `certified` rows carrying the
- * certificate the accept step makes of them on the base ledger. */
+ * certificate the accept step makes of them. */
 const block = (
   rows: readonly { readonly tx: Signed; readonly carry: Carry }[],
   events: boolean,
@@ -286,12 +286,6 @@ const block = (
         ),
         admittedValidationCerts: buildAdmittedTxValidationCerts(
           rows.slice(0, certified).map(({ tx }) => checked(tx)),
-          new Map(
-            BASE.map((row) => [
-              hex(row[Ledger.Columns.OUTREF]),
-              row[Ledger.Columns.OUTPUT],
-            ]),
-          ),
           admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
         ),
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,

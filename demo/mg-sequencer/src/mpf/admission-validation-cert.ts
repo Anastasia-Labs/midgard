@@ -1,7 +1,4 @@
-import { createHash } from "node:crypto";
-
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import type { UTxOLookup } from "@al-ft/midgard-validation/phase-b";
 import type { PhaseAValidatedTx } from "@al-ft/midgard-validation/types";
 import { Effect } from "effect";
 
@@ -13,21 +10,22 @@ import type { LedgerPointState } from "./ledger-point-state.js";
 /**
  * Compact admission-time validation certificate for a normal L2 transaction.
  *
- * A commit can skip re-running Phase A + Phase B for a normal transaction iff:
- *   1. `txCborDigest` matches the candidate's full canonical tx CBOR (including witnesses),
- *   2. `rulesKey` matches the commit's network, fee parameters and `l1SlotConfig`,
- *   3. `blockSlot` satisfies `[validityIntervalStart, validityIntervalEnd)`, and
- *   4. every spent and reference out-ref resolves in the commit's sequential
- *      pre-state to the exact bytes hashed into `resolvedInputsDigest`.
+ * `mempool.tx` is immutable per `tx_id` primary key once the accept step
+ * inserts it, and every eUTxO out-ref cryptographically commits to immutable
+ * output bytes; therefore, a commit can skip re-running Phase A + Phase B for
+ * an admitted normal transaction iff:
+ *   1. `rulesKey` matches the commit's network, fee parameters and
+ *      `l1SlotConfig`,
+ *   2. `blockSlot` satisfies `[validityIntervalStart, validityIntervalEnd)`,
+ *   3. every spent and reference out-ref is still present (unspent) in the
+ *      commit's sequential pre-state.
  */
 export type AdmittedTxValidationCert = {
-  readonly txCborDigest: string;
   readonly rulesKey: string;
   readonly validityIntervalStart?: bigint;
   readonly validityIntervalEnd?: bigint;
   readonly spentOutRefHexes: readonly string[];
   readonly referenceOutRefHexes: readonly string[];
-  readonly resolvedInputsDigest: string;
 };
 
 export const ADMISSION_VALIDATION_CERT_CACHE_MAX_ENTRIES = 50_000;
@@ -49,83 +47,19 @@ export const admissionCertRulesKey = (
 ): string =>
   `${phaseARulesKey}:${l1SlotConfig.zeroTime.toString()}:${l1SlotConfig.zeroSlot.toString()}:${l1SlotConfig.slotLength.toString()}`;
 
-export const computeTxCborDigest = (txCbor: Uint8Array): string =>
-  createHash("sha256").update(txCbor).digest("hex");
-
-const OUTREF_SEPARATOR = Buffer.from([0x3a]);
-const SPENT_REFERENCE_SEPARATOR = Buffer.from([0x01]);
-
-export const computeResolvedInputsDigest = (
-  spentOutRefHexes: readonly string[],
-  referenceOutRefHexes: readonly string[],
-  lookup: (outRefHex: string) => Buffer | undefined,
-): string | undefined => {
-  const hash = createHash("sha256");
-  const lenBuf = Buffer.allocUnsafe(4);
-  for (const outRefHex of spentOutRefHexes) {
-    const output = lookup(outRefHex);
-    if (output === undefined) return undefined;
-    lenBuf.writeUInt32BE(output.length, 0);
-    hash
-      .update(outRefHex)
-      .update(OUTREF_SEPARATOR)
-      .update(lenBuf)
-      .update(output);
-  }
-  hash.update(SPENT_REFERENCE_SEPARATOR);
-  for (const outRefHex of referenceOutRefHexes) {
-    const output = lookup(outRefHex);
-    if (output === undefined) return undefined;
-    lenBuf.writeUInt32BE(output.length, 0);
-    hash
-      .update(outRefHex)
-      .update(OUTREF_SEPARATOR)
-      .update(lenBuf)
-      .update(output);
-  }
-  return hash.digest("hex");
-};
-
 export const buildAdmittedTxValidationCerts = (
   accepted: readonly PhaseAValidatedTx[],
-  preState: UTxOLookup,
   rulesKey: string,
 ): ReadonlyMap<string, AdmittedTxValidationCert> => {
   const certs = new Map<string, AdmittedTxValidationCert>();
-  if (accepted.length === 0) return certs;
-  const batchOutputs = new Map<string, Buffer>();
-  const batchSpent = new Set<string>();
-  const lookup = (outRefHex: string): Buffer | undefined =>
-    batchSpent.has(outRefHex)
-      ? undefined
-      : (batchOutputs.get(outRefHex) ?? preState.get(outRefHex));
-
   for (const candidate of accepted) {
-    const resolvedInputsDigest = computeResolvedInputsDigest(
-      candidate.graph.spentOutRefHexes,
-      candidate.graph.referenceOutRefHexes,
-      lookup,
-    );
-    if (resolvedInputsDigest !== undefined) {
-      certs.set(candidate.ledgerTx.txId.toString("hex"), {
-        txCborDigest: computeTxCborDigest(candidate.submission.txCbor),
-        rulesKey,
-        validityIntervalStart: candidate.ledgerTx.validityIntervalStart,
-        validityIntervalEnd: candidate.ledgerTx.validityIntervalEnd,
-        spentOutRefHexes: candidate.graph.spentOutRefHexes,
-        referenceOutRefHexes: candidate.graph.referenceOutRefHexes,
-        resolvedInputsDigest,
-      });
-    }
-    for (const outRefHex of candidate.graph.spentOutRefHexes) {
-      batchSpent.add(outRefHex);
-      batchOutputs.delete(outRefHex);
-    }
-    for (const produced of candidate.graph.produced) {
-      const outRefHex = produced[Ledger.Columns.OUTREF].toString("hex");
-      batchSpent.delete(outRefHex);
-      batchOutputs.set(outRefHex, produced[Ledger.Columns.OUTPUT]);
-    }
+    certs.set(candidate.ledgerTx.txId.toString("hex"), {
+      rulesKey,
+      validityIntervalStart: candidate.ledgerTx.validityIntervalStart,
+      validityIntervalEnd: candidate.ledgerTx.validityIntervalEnd,
+      spentOutRefHexes: candidate.graph.spentOutRefHexes,
+      referenceOutRefHexes: candidate.graph.referenceOutRefHexes,
+    });
   }
   return certs;
 };
@@ -166,7 +100,7 @@ export type CertifiedNormalTxMatch<
  * validation certificates still hold against `normalState` and `blockSlot`.
  *
  * Advances `normalState` for every accepted prefix transaction so any
- * remaining suffix can fall through directly to full Phase A + Phase B.
+ * remaining suffix falls through directly to full Phase A + Phase B.
  */
 export const acceptCertifiedNormalPrefix = <
   TDecoded extends CertifiedNormalTxDecoded,
@@ -190,6 +124,7 @@ export const acceptCertifiedNormalPrefix = <
       return [];
     }
     const candidates: CertifiedNormalTxMatch<TDecoded>[] = [];
+    const producedInPrefix = new Set<string>();
     const outRefsToRead: string[] = [];
     for (const entry of entries) {
       const txIdHex = entry[Tx.Columns.TX_ID].toString("hex");
@@ -204,43 +139,54 @@ export const acceptCertifiedNormalPrefix = <
         break;
       }
       const decoded = decodedByTxHash.get(txIdHex);
-      if (
-        decoded === undefined ||
-        computeTxCborDigest(decoded.txCbor) !== cert.txCborDigest
-      ) {
-        break;
-      }
+      if (decoded === undefined) break;
       candidates.push({ txIdHex, cert, decoded });
-      for (const hex of cert.spentOutRefHexes) outRefsToRead.push(hex);
-      for (const hex of cert.referenceOutRefHexes) outRefsToRead.push(hex);
+      for (const hex of cert.spentOutRefHexes) {
+        if (!producedInPrefix.has(hex)) outRefsToRead.push(hex);
+      }
+      for (const hex of cert.referenceOutRefHexes) {
+        if (!producedInPrefix.has(hex)) outRefsToRead.push(hex);
+      }
+      for (const produced of decoded.produced) {
+        producedInPrefix.add(produced[Ledger.Columns.OUTREF].toString("hex"));
+      }
     }
     if (candidates.length === 0) return [];
 
     const state = yield* normalState.read(outRefsToRead);
-    const overlay = new Map<string, Buffer | null>();
-    const lookup = (outRefHex: string): Buffer | undefined =>
-      overlay.has(outRefHex)
-        ? (overlay.get(outRefHex) ?? undefined)
-        : state.get(outRefHex);
+    const presence = new Map<string, boolean>();
+    const isPresent = (outRefHex: string): boolean => {
+      const override = presence.get(outRefHex);
+      return override !== undefined ? override : state.has(outRefHex);
+    };
 
     const accepted: CertifiedNormalTxMatch<TDecoded>[] = [];
     for (const match of candidates) {
       const { cert, decoded } = match;
-      const digest = computeResolvedInputsDigest(
-        cert.spentOutRefHexes,
-        cert.referenceOutRefHexes,
-        lookup,
-      );
-      if (digest !== cert.resolvedInputsDigest) break;
+      let allPresent = true;
       for (const outRefHex of cert.spentOutRefHexes) {
-        overlay.set(outRefHex, null);
+        if (!isPresent(outRefHex)) {
+          allPresent = false;
+          break;
+        }
+      }
+      if (allPresent) {
+        for (const outRefHex of cert.referenceOutRefHexes) {
+          if (!isPresent(outRefHex)) {
+            allPresent = false;
+            break;
+          }
+        }
+      }
+      if (!allPresent) break;
+      for (const outRefHex of cert.spentOutRefHexes) {
+        presence.set(outRefHex, false);
         normalState.delete(outRefHex);
       }
       for (const produced of decoded.produced) {
         const outRefHex = produced[Ledger.Columns.OUTREF].toString("hex");
-        const output = produced[Ledger.Columns.OUTPUT];
-        overlay.set(outRefHex, output);
-        normalState.insert(outRefHex, output);
+        presence.set(outRefHex, true);
+        normalState.insert(outRefHex, produced[Ledger.Columns.OUTPUT]);
       }
       accepted.push(match);
     }

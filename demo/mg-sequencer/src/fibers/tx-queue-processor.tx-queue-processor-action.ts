@@ -265,7 +265,6 @@ export const txQueueProcessorAction: Effect.Effect<
 
               const admissionCerts = buildAdmittedTxValidationCerts(
                 phaseB.accepted,
-                cachedState,
                 certRulesKey,
               );
               yield* ledgerCache.applySpeculativePatch(

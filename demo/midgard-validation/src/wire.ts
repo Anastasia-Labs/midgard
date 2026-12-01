@@ -394,7 +394,7 @@ export const serializePhaseACandidate = (
 };
 
 export const deserializePhaseACandidate = (
-  candidate: WirePhaseACandidateV1,
+  candidate: Omit<WirePhaseACandidateV1, "arena">,
 ): PhaseAValidatedTx => ({
   ledgerTx: {
     txId: bufferView(candidate.ledgerTx.txId),

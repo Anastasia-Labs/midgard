@@ -15,10 +15,12 @@ import type { DaPayloadRecord } from "../../domain.js";
 import { hasPayloadBytes } from "../../store.js";
 import { hexToBytes, normalizeHex } from "../../utils/hex.js";
 import {
+  type DaLibp2pPayloadProtocolStore,
   type DaLibp2pPublicRetainedDaPayloadStore,
   localPayloadStatus,
   metadataAbsentResponse,
   rootSummaryHash,
+  sameStoredPayload,
 } from "./payload-protocols.validate-limits.js";
 
 const buildFoundMetadataResponse = (
@@ -233,4 +235,40 @@ export const isStoredChunkPayloadLive = async (
     status.validationStatus !== "conflicted" &&
     normalizeHashOrEmpty(status.payloadSha256) === payloadHashHex
   );
+};
+
+export const lookupExistingPayloadForSubmit = async (
+  store: DaLibp2pPayloadProtocolStore,
+  headerHashHex: string,
+  payloadBytes: Buffer,
+  payloadHashHex: string,
+): Promise<{
+  readonly existing: DaPayloadRecord | undefined;
+  readonly existingHasBytes: boolean;
+  readonly sameExisting: boolean;
+}> => {
+  if (store.getDaPayloadMetadata !== undefined) {
+    const meta = await store.getDaPayloadMetadata(headerHashHex);
+    const existing = meta?.record;
+    const existingHasBytes = (meta?.payloadByteLength ?? 0) > 0;
+    return {
+      existing,
+      existingHasBytes,
+      sameExisting:
+        existing !== undefined &&
+        existingHasBytes &&
+        existing.payloadSha256 === payloadHashHex &&
+        meta!.payloadByteLength === payloadBytes.length,
+    };
+  }
+  const existing = await store.getDaPayload(headerHashHex);
+  const existingHasBytes = existing !== undefined && hasPayloadBytes(existing);
+  return {
+    existing,
+    existingHasBytes,
+    sameExisting:
+      existing !== undefined &&
+      existingHasBytes &&
+      sameStoredPayload(existing, payloadBytes, payloadHashHex),
+  };
 };

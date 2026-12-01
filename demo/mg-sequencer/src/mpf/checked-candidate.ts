@@ -23,20 +23,21 @@ type EncodedSubmission = Pick<
   "sourceKind"
 >;
 
-type EncodedCandidate = Omit<WirePhaseACandidateV1, "submission"> & {
+type EncodedCandidate = Omit<WirePhaseACandidateV1, "arena" | "submission"> & {
   readonly submission: EncodedSubmission;
 };
 
 export const encodeCheckedCandidate = (
   candidate: PhaseAValidatedTx,
 ): Buffer => {
-  const wire = serializePhaseACandidate({
-    ...candidate,
-    submission: { ...candidate.submission, txCbor: Buffer.alloc(0) },
+  // Each byte field is written out by itself, so the arena that backs them
+  // for a worker transfer would be a second copy of them all.
+  const { arena, submission, ...fields } = serializePhaseACandidate(candidate, {
+    omitTxCbor: true,
   });
   const encoded: EncodedCandidate = {
-    ...wire,
-    submission: { sourceKind: wire.submission.sourceKind },
+    ...fields,
+    submission: { sourceKind: submission.sourceKind },
   };
   return v8.serialize(encoded);
 };
