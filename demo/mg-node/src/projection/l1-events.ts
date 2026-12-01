@@ -19,6 +19,8 @@ import * as SDKUsers from "@al-ft/midgard-sdk/users";
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { Data, type Network } from "@lucid-evolution/lucid";
 
+import { toBuffer } from "./types.js";
+
 export type FollowerDepositRecord = Readonly<{
   eventIdHex: string;
   eventInfoHex: string;
@@ -54,12 +56,6 @@ export type L1EventsReader = Readonly<{
 const NONE_CBOR = "d87a80";
 const CONSTR_0_OPEN = "d8799f";
 
-const buf = (value: unknown): Buffer => {
-  if (Buffer.isBuffer(value)) return value;
-  const view = value as Uint8Array;
-  return Buffer.from(view.buffer, view.byteOffset, view.byteLength);
-};
-
 const normalised = (cbor: string, path: readonly number[]): string =>
   aikenSerialisedPlutusDataCborPreservingMapOrder(
     plutusConstrFieldCbor(cbor, path),
@@ -81,11 +77,11 @@ const decodeDepositRow = (
   row: Record<string, unknown>,
   network: Network,
 ): FollowerDepositRecord => {
-  const eventIdBuf = buf(row.event_id);
+  const eventIdBuf = toBuffer(row.event_id);
   const eventIdHex = eventIdBuf.toString("hex");
-  const payloadCbor = buf(row.payload_cbor).toString("hex");
-  const originalAssetsCbor = buf(row.original_assets_cbor).toString("hex");
-  const cardanoTxHashHex = buf(row.admission_tx_hash).toString("hex");
+  const payloadCbor = toBuffer(row.payload_cbor).toString("hex");
+  const originalAssetsCbor = toBuffer(row.original_assets_cbor).toString("hex");
+  const cardanoTxHashHex = toBuffer(row.admission_tx_hash).toString("hex");
   const inclusionTimeMs = Number(
     row.inclusion_time as string | number | bigint,
   );
@@ -134,7 +130,7 @@ const decodeDepositRow = (
 
 const decodeWithdrawalOutRefHex = (payloadCborHex: string): string | null => {
   try {
-    const infoCbor = normalised(payloadCborHex, [0, 1]);
+    const infoCbor = plutusConstrFieldCbor(payloadCborHex, [0, 1]);
     const { body } = Data.from(infoCbor, SDK.WithdrawalInfo);
     return encodeMidgardSpendInputItem({
       txId: Buffer.from(body.l2_outref.transactionId, "hex"),
@@ -181,7 +177,7 @@ export const createFollowerL1EventsReader = (
       const outRefs = new Set<string>();
       for (const row of rows) {
         const outRefHex = decodeWithdrawalOutRefHex(
-          buf(row.payload_cbor).toString("hex"),
+          toBuffer(row.payload_cbor).toString("hex"),
         );
         if (outRefHex !== null) outRefs.add(outRefHex);
       }
@@ -208,7 +204,10 @@ export const createFollowerL1EventsReader = (
           ),
         );
         const row = rows[0];
-        if (row === undefined || !buf(row.event_id).equals(query.eventId)) {
+        if (
+          row === undefined ||
+          !toBuffer(row.event_id).equals(query.eventId)
+        ) {
           return {
             kind: "not_found",
             message: `Deposit not found for eventId ${query.eventId.toString("hex")}`,
@@ -216,7 +215,7 @@ export const createFollowerL1EventsReader = (
         }
         if (
           query.cardanoTxHash !== undefined &&
-          !buf(row.admission_tx_hash).equals(query.cardanoTxHash)
+          !toBuffer(row.admission_tx_hash).equals(query.cardanoTxHash)
         ) {
           return {
             kind: "conflict",

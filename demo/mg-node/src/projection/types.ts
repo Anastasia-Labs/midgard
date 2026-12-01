@@ -26,14 +26,12 @@ export type LandedBlockRow = Readonly<{
 }>;
 
 export type ProjectedTxInclusion = Readonly<{
-  txId: Buffer;
   headerHash: Buffer;
   txCbor: Buffer;
   headLevel: ReplicaHeadLevel;
 }>;
 
 export type ProjectedTxStatusRow = Readonly<{
-  txIdHex: string;
   headerHashHex: string;
   headLevel: ReplicaHeadLevel;
 }>;
@@ -47,6 +45,11 @@ export type RetainedDaPayloadRow = Readonly<{
   headerHash: Buffer;
   payloadSha256: Buffer;
   payloadCbor: Buffer;
+}>;
+
+export type RetainedDaPayloadMeta = Readonly<{
+  payloadSha256: Buffer;
+  payloadBytes: number;
 }>;
 
 export const toBuffer = (value: unknown): Buffer => {

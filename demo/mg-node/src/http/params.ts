@@ -13,8 +13,11 @@ import {
   isReplicaHeadLevel,
   RECENT_BLOCK_CURSOR_BYTES,
 } from "../projection/schema.js";
+import type { MgNodeSoftOverlay } from "../soft-feed/overlay.js";
 
 export const HTTP_RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
+export const SOFT_FEED_DISABLED_ERROR =
+  "Soft-confirmation feed is not enabled on this mg-node";
 
 export class PublicReadDataLimitError extends Error {
   constructor() {
@@ -55,28 +58,62 @@ export const encodeReadPage = <A>(
   page: ReadPage,
   key: (row: A) => Buffer,
   encode: (row: A) => unknown,
-): Readonly<{ entries: readonly unknown[]; nextCursor: string | null }> => {
-  const entries: unknown[] = [];
+): Readonly<{ entriesArrayJson: string; nextCursor: string | null }> => {
+  const serialized: string[] = [];
   let bytes = 256;
   let last: Buffer | undefined;
   for (const row of rows.slice(0, page.limit)) {
-    const entry = encode(row);
-    const size = Buffer.byteLength(JSON.stringify(entry)) + 1;
+    const json = JSON.stringify(encode(row));
+    const size = Buffer.byteLength(json) + 1;
     if (bytes + size > HTTP_RESPONSE_MAX_BYTES) {
-      if (entries.length === 0) {
+      if (serialized.length === 0) {
         throw new PublicReadDataLimitError();
       }
       break;
     }
-    entries.push(entry);
+    serialized.push(json);
     bytes += size;
     last = key(row);
   }
-  const hasMore = entries.length < rows.length;
-  return { entries, nextCursor: hasMore ? last!.toString("hex") : null };
+  const hasMore = serialized.length < rows.length;
+  return {
+    entriesArrayJson: `[${serialized.join(",")}]`,
+    nextCursor: hasMore ? last!.toString("hex") : null,
+  };
 };
 
 export type MgNodeHeadParam = "soft" | ReplicaHeadLevel;
+
+export type ResolvedHeadMode = Readonly<{
+  ok: true;
+  useSoft: boolean;
+  baseHead: ReplicaHeadLevel | undefined;
+}>;
+
+export const resolveHeadMode = (
+  head: MgNodeHeadParam | undefined,
+  softOverlay: MgNodeSoftOverlay | undefined,
+): Readonly<{ ok: false }> | ResolvedHeadMode => {
+  if (head === "soft" && softOverlay === undefined) return { ok: false };
+  const useSoft =
+    softOverlay !== undefined &&
+    (head === "soft" || (head === undefined && softOverlay.active));
+  const baseHead: ReplicaHeadLevel | undefined =
+    head === "soft" ? "landed" : head;
+  return { ok: true, useSoft, baseHead };
+};
+
+export const parseHexBytes = (value: unknown, field: string): Buffer => {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length % 2 !== 0 ||
+    !/^[0-9a-fA-F]+$/u.test(value)
+  ) {
+    throw new Error(`${field} must be non-empty hex`);
+  }
+  return Buffer.from(value, "hex");
+};
 
 export const parseHeadParam = (
   params: URLSearchParams,

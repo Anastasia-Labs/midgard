@@ -1,5 +1,6 @@
 import {
   EMPTY_LEDGER_ROOT,
+  LedgerNotRetained,
   type LedgerStore,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -101,8 +102,10 @@ export const createEagerLandedTipDriver = (
   const adoptConfirmedAnchor = async (
     confirmed: ReplicaConfirmedAnchor,
     confirmedLevel: "merged" | "final",
+    existingLedger?: Awaited<ReturnType<LedgerStore["at"]>>,
   ): Promise<void> => {
-    const ledger = await input.store.at(confirmed.utxosRoot);
+    const ledger =
+      existingLedger ?? (await input.store.at(confirmed.utxosRoot));
     applied = [
       {
         headerHash: confirmed.headerHash,
@@ -233,9 +236,12 @@ export const createEagerLandedTipDriver = (
       ];
       return "ready";
     }
-    if (await hasRetainedRoot(input.store, confirmed.utxosRoot)) {
-      await adoptConfirmedAnchor(confirmed, confirmedLevel);
+    try {
+      const existingLedger = await input.store.at(confirmed.utxosRoot);
+      await adoptConfirmedAnchor(confirmed, confirmedLevel, existingLedger);
       return "ready";
+    } catch (error) {
+      if (!(error instanceof LedgerNotRetained)) throw error;
     }
     const replayed = await deriveConfirmedByReplay(confirmed, startEpoch);
     if (replayed.kind === "rewound") return "rewound";

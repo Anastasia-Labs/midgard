@@ -15,7 +15,7 @@ pub(super) fn encode_node_record(node: &Node) -> Result<Vec<u8>, String> {
     let prefix = node.prefix();
     let prefix_length = u8::try_from(prefix.len())
         .map_err(|_| "Architecture G record prefix exceeds u8".to_owned())?;
-    let mut output = Vec::new();
+    let mut output = Vec::with_capacity(encoded_node_record_len(node));
     match node {
         Node::Leaf {
             hash, key, value, ..
@@ -63,10 +63,10 @@ pub(super) fn encode_node_record(node: &Node) -> Result<Vec<u8>, String> {
     Ok(output)
 }
 
-pub(super) fn generated_reachable_nodes(
+pub(super) fn generated_reachable_ids(
     arena: &Arena,
     candidate: Hash,
-) -> Result<Vec<Node>, String> {
+) -> Result<Vec<usize>, String> {
     if candidate == EMPTY_ROOT {
         return Ok(Vec::new());
     }
@@ -87,20 +87,19 @@ pub(super) fn generated_reachable_nodes(
             }
         }
         if id >= arena.base_count {
-            generated.push(node.clone());
+            generated.push(id);
         }
     }
-    generated.sort_unstable_by_key(Node::hash);
+    generated.sort_unstable_by_key(|id| arena.nodes[*id].hash());
     Ok(generated)
 }
 
-pub(super) fn generated_reachable_records(
+pub(super) fn encode_node_records_by_id(
     arena: &Arena,
-    candidate: Hash,
+    ids: &[usize],
 ) -> Result<Vec<Vec<u8>>, String> {
-    generated_reachable_nodes(arena, candidate)?
-        .iter()
-        .map(encode_node_record)
+    ids.iter()
+        .map(|id| encode_node_record(&arena.nodes[*id]))
         .collect()
 }
 

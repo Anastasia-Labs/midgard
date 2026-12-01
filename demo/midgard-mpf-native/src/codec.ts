@@ -13,7 +13,6 @@ const LENGTH_BYTES = 4;
 const HEADER_BYTES = 36;
 const DIGEST_BYTES = 32;
 const MIN_FRAME_BYTES = HEADER_BYTES + DIGEST_BYTES;
-const EMPTY_BUFFER = Buffer.alloc(0);
 const RPC_DIGEST_DOMAIN_BYTES = Buffer.from(NATIVE_MPF_RPC_DIGEST_DOMAIN);
 
 export type NativeMpfRpcDigest = (chunks: readonly Uint8Array[]) => Uint8Array;
@@ -86,7 +85,8 @@ export const encodeNativeMpfRpcFrame = (
 };
 
 export class NativeMpfRpcFrameDecoder {
-  private buffered: Buffer = EMPTY_BUFFER;
+  private pendingChunks: Buffer[] = [];
+  private pendingBytes = 0;
 
   public constructor(
     private readonly digest: NativeMpfRpcDigest,
@@ -96,10 +96,55 @@ export class NativeMpfRpcFrameDecoder {
   public push(chunk: Uint8Array): readonly NativeMpfRpcFrame[] {
     if (chunk.byteLength === 0) return [];
     const chunkView = toBufferView(chunk);
-    const viewOnly = this.buffered.byteLength === 0;
-    const active = viewOnly
-      ? chunkView
-      : Buffer.concat([this.buffered, chunkView]);
+    const totalBytes = this.pendingBytes + chunkView.byteLength;
+    if (totalBytes > this.maxFrameBytes + LENGTH_BYTES) {
+      throw new Error("Native MPF RPC buffered partial frame exceeds cap");
+    }
+    if (this.pendingChunks.length === 0) {
+      if (chunkView.byteLength < LENGTH_BYTES) {
+        this.pendingChunks.push(Buffer.from(chunkView));
+        this.pendingBytes = chunkView.byteLength;
+        return [];
+      }
+      const firstFrameBytes = chunkView.readUInt32LE(0);
+      if (
+        firstFrameBytes < MIN_FRAME_BYTES ||
+        firstFrameBytes > this.maxFrameBytes
+      ) {
+        throw new Error(
+          `Invalid native MPF RPC frame length ${firstFrameBytes.toString()}`,
+        );
+      }
+      if (LENGTH_BYTES + firstFrameBytes > chunkView.byteLength) {
+        this.pendingChunks.push(Buffer.from(chunkView));
+        this.pendingBytes = chunkView.byteLength;
+        return [];
+      }
+    } else {
+      this.pendingChunks.push(Buffer.from(chunkView));
+      this.pendingBytes = totalBytes;
+      if (totalBytes < LENGTH_BYTES) return [];
+      const head =
+        this.pendingChunks[0]!.byteLength >= LENGTH_BYTES
+          ? this.pendingChunks[0]!
+          : Buffer.concat(this.pendingChunks, totalBytes);
+      const firstFrameBytes = head.readUInt32LE(0);
+      if (
+        firstFrameBytes < MIN_FRAME_BYTES ||
+        firstFrameBytes > this.maxFrameBytes
+      ) {
+        throw new Error(
+          `Invalid native MPF RPC frame length ${firstFrameBytes.toString()}`,
+        );
+      }
+      if (LENGTH_BYTES + firstFrameBytes > totalBytes) return [];
+    }
+    const active =
+      this.pendingChunks.length === 0
+        ? chunkView
+        : Buffer.concat(this.pendingChunks, this.pendingBytes);
+    this.pendingChunks = [];
+    this.pendingBytes = 0;
     const frames: NativeMpfRpcFrame[] = [];
     let offset = 0;
     while (active.byteLength - offset >= LENGTH_BYTES) {
@@ -136,26 +181,21 @@ export class NativeMpfRpcFrameDecoder {
         schema: NATIVE_MPF_RPC_SCHEMA,
         kind,
         requestId: body.readBigUInt64LE(8),
-        ownerEpoch: Uint8Array.from(body.subarray(16, 32)),
-        payload: Uint8Array.from(body.subarray(HEADER_BYTES, digestOffset)),
+        ownerEpoch: Buffer.from(body.subarray(16, 32)),
+        payload: Buffer.from(body.subarray(HEADER_BYTES, digestOffset)),
       });
       offset = end;
     }
-    if (offset === active.byteLength) {
-      this.buffered = EMPTY_BUFFER;
-    } else if (viewOnly || offset > 0) {
-      this.buffered = Buffer.from(active.subarray(offset));
-    } else {
-      this.buffered = active;
-    }
-    if (this.buffered.byteLength > this.maxFrameBytes + LENGTH_BYTES) {
-      throw new Error("Native MPF RPC buffered partial frame exceeds cap");
+    if (offset < active.byteLength) {
+      const tail = Buffer.from(active.subarray(offset));
+      this.pendingChunks = [tail];
+      this.pendingBytes = tail.byteLength;
     }
     return frames;
   }
 
   public finish(): void {
-    if (this.buffered.byteLength !== 0) {
+    if (this.pendingBytes !== 0) {
       throw new Error("Native MPF RPC stream ended with a truncated frame");
     }
   }

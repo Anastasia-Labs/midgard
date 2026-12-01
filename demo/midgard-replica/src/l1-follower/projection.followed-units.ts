@@ -64,6 +64,7 @@ CREATE TABLE ${WATCHER_UNIT_CARRIERS_TABLE} (
 );
 CREATE INDEX ${WATCHER_UNIT_CARRIERS_TABLE}_from ON ${WATCHER_UNIT_CARRIERS_TABLE} (from_slot);
 CREATE INDEX ${WATCHER_UNIT_CARRIERS_TABLE}_to ON ${WATCHER_UNIT_CARRIERS_TABLE} (to_slot);
+CREATE INDEX ${WATCHER_UNIT_CARRIERS_TABLE}_unit ON ${WATCHER_UNIT_CARRIERS_TABLE} (unit);
 -- class: D-t; retention: rows of a unit still on chain forever; closed rows once to_slot (the unit's burn) is k deep
 CREATE TABLE ${WATCHER_UNIT_HISTORY_TABLE} (
   unit ${bytes} NOT NULL,

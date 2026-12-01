@@ -1,4 +1,4 @@
-import { SqlClient, SqlError } from "@effect/sql";
+import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
 import { Database } from "../../services/database.js";
@@ -54,69 +54,6 @@ export const delMultiple = (
     sqlErrorToDatabaseError(
       tableName,
       "Failed to remove the given transactions",
-    ),
-  );
-
-/**
- * Retrieves the serialized transaction bytes for one transaction id.
- */
-export const retrieveValue = (
-  tableName: string,
-  tx_id: Buffer,
-): Effect.Effect<Buffer, DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* Effect.logDebug(`${tableName} db: attempt to retrieve value`);
-
-    const result = yield* sql<
-      Pick<Entry, Columns.TX>
-    >`SELECT ${sql(Columns.TX)} FROM ${sql(
-      tableName,
-    )} WHERE ${sql(Columns.TX_ID)} = ${tx_id}`;
-
-    if (result.length === 0)
-      yield* new SqlError.SqlError({
-        cause: `No value found for tx_id ${tx_id.toString("hex")}`,
-      });
-
-    return result[0][Columns.TX];
-  }).pipe(
-    Effect.withLogSpan(`retrieve value ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieving value error", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to retrieve the given transaction",
-    ),
-  );
-
-/**
- * Retrieves serialized transaction bytes for a set of transaction ids.
- */
-export const retrieveValues = (
-  tableName: string,
-  tx_ids: Buffer[] | readonly Buffer[],
-): Effect.Effect<readonly Buffer[], DatabaseError, Database> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* Effect.logDebug(`${tableName} db: attempt to retrieve values`);
-
-    const rows = yield* sql<
-      Pick<Entry, Columns.TX>
-    >`SELECT ${sql(Columns.TX)} FROM ${sql(
-      tableName,
-    )} WHERE ${sql.in(Columns.TX_ID, tx_ids)}`;
-
-    return rows.map((r) => r[Columns.TX]);
-  }).pipe(
-    Effect.withLogSpan(`retrieve values ${tableName}`),
-    Effect.tapErrorTag("SqlError", (e) =>
-      logDatabaseError(tableName, "retrieving values error", e),
-    ),
-    sqlErrorToDatabaseError(
-      tableName,
-      "Failed to retrieve the given transactions",
     ),
   );
 

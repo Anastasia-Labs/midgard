@@ -32,13 +32,14 @@ const canonicalField = (cbor: string, path: readonly number[]) =>
   aikenSerialisedPlutusDataCborPreservingMapOrder(
     plutusConstrFieldCbor(cbor, path),
   );
-const keyOf = (id: string) => {
-  const ref = Data.from(id, SDK.OutputReference);
-  return encodeMidgardSpendInputItem({
+const encodeOutRefKey = (ref: {
+  readonly transactionId: string;
+  readonly outputIndex: bigint | number;
+}) =>
+  encodeMidgardSpendInputItem({
     txId: Buffer.from(ref.transactionId, "hex"),
     outputIndex: Number(ref.outputIndex),
   });
-};
 
 /** L1 projection supplies original bytes; the shared replay supplies verdicts. */
 export const watcherReplayMaterial = (
@@ -68,9 +69,10 @@ export const watcherReplayMaterial = (
           if (infoCbor !== source[1])
             throw new Error("deposit differs from its authenticated L1 event");
           const info = Data.from(infoCbor, SDK.DepositInfo);
+          const eventId = Data.from(source[0], SDK.OutputReference);
           const effect = deriveCanonicalOriginalDepositTransitionEffect({
             configuredNetwork: input.network,
-            eventId: Data.from(source[0], SDK.OutputReference),
+            eventId,
             l2NetworkId: info.l2_network_id,
             l2Address: info.l2_address,
             l2DatumCbor:
@@ -84,7 +86,7 @@ export const watcherReplayMaterial = (
             throw new Error("deposit did not derive a canonical insert");
           return [
             {
-              key: keyOf(source[0]).toString("hex"),
+              key: encodeOutRefKey(eventId).toString("hex"),
               output: Buffer.from(operation.outputCbor),
             },
           ];
@@ -94,7 +96,7 @@ export const watcherReplayMaterial = (
         );
         const infoCbor = canonicalField(read.eventCborHex, [1]);
         const { body } = Data.from(infoCbor, SDK.WithdrawalInfo);
-        const outRef = keyOf(Data.to(body.l2_outref, SDK.OutputReference));
+        const outRef = encodeOutRefKey(body.l2_outref);
         const classified = {
           l2Owner: body.l2_owner,
           l2ValueCbor: plutusConstrFieldCbor(infoCbor, [0, 2]),

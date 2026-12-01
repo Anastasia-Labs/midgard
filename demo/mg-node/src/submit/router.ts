@@ -29,7 +29,6 @@ export type ForwardedSubmitResult = Readonly<{
   bodyText: string;
   contentType: string;
   retryAfter?: string;
-  targetUrl?: string;
 }>;
 
 const RETRYABLE_UPSTREAM_STATUSES = new Set([502, 503, 504]);
@@ -94,7 +93,6 @@ export const createMultiOperatorSubmitRouter = (
   };
 
   return Object.freeze({
-    endpointCount: endpoints.length,
     async forward(
       input: Readonly<{
         body: Uint8Array;
@@ -113,6 +111,13 @@ export const createMultiOperatorSubmitRouter = (
         };
       }
 
+      const body = Buffer.isBuffer(input.body)
+        ? input.body
+        : Buffer.from(
+            input.body.buffer,
+            input.body.byteOffset,
+            input.body.byteLength,
+          );
       const candidates = await orderedEndpoints();
       let lastRetryable: ForwardedSubmitResult | undefined;
 
@@ -130,11 +135,7 @@ export const createMultiOperatorSubmitRouter = (
           const response = await fetchImpl(targetUrl, {
             method: "POST",
             headers,
-            body: Buffer.from(
-              input.body.buffer,
-              input.body.byteOffset,
-              input.body.byteLength,
-            ),
+            body,
             signal: controller.signal,
           });
           const bodyText = await response.text();
@@ -146,7 +147,6 @@ export const createMultiOperatorSubmitRouter = (
             bodyText,
             contentType,
             retryAfter,
-            targetUrl,
           };
           if (RETRYABLE_UPSTREAM_STATUSES.has(response.status)) {
             lastRetryable = result;

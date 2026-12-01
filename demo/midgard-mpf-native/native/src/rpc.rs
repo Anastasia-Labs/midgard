@@ -1,10 +1,5 @@
 use std::io::{Read, Write};
 
-use blake2::{
-    digest::{Update, VariableOutput},
-    Blake2bVar,
-};
-
 pub const RPC_MAGIC: [u8; 4] = *b"MGRP";
 pub const RPC_SCHEMA: u16 = 2;
 pub const RPC_DIGEST_DOMAIN: &[u8] = b"MIDGARD-MPF-OWNER-RPC-V2";
@@ -83,18 +78,6 @@ pub struct RpcFrame {
     pub payload: Vec<u8>,
 }
 
-fn digest(parts: &[&[u8]]) -> [u8; RPC_DIGEST_BYTES] {
-    let mut hasher = Blake2bVar::new(RPC_DIGEST_BYTES).expect("valid BLAKE2b length");
-    for part in parts {
-        hasher.update(part);
-    }
-    let mut output = [0u8; RPC_DIGEST_BYTES];
-    hasher
-        .finalize_variable(&mut output)
-        .expect("valid BLAKE2b output");
-    output
-}
-
 pub fn read_frame(reader: &mut impl Read) -> Result<Option<RpcFrame>, String> {
     let mut length = [0u8; 4];
     let mut read = 0usize;
@@ -111,33 +94,40 @@ pub fn read_frame(reader: &mut impl Read) -> Result<Option<RpcFrame>, String> {
     if !(minimum..=RPC_MAX_FRAME_BYTES).contains(&frame_bytes) {
         return Err(format!("Invalid native MPF RPC frame length {frame_bytes}"));
     }
-    let mut frame = vec![0u8; frame_bytes];
+    let mut header = [0u8; RPC_HEADER_BYTES];
     reader
-        .read_exact(&mut frame)
+        .read_exact(&mut header)
         .map_err(|error| format!("Native MPF RPC frame read failed: {error}"))?;
-    if frame[..4] != RPC_MAGIC {
+    if header[..4] != RPC_MAGIC {
         return Err("Invalid native MPF RPC frame magic".to_owned());
     }
-    if u16::from_le_bytes(frame[4..6].try_into().unwrap()) != RPC_SCHEMA {
+    if u16::from_le_bytes(header[4..6].try_into().unwrap()) != RPC_SCHEMA {
         return Err("Unsupported native MPF RPC schema".to_owned());
     }
-    let kind = RpcKind::try_from(u16::from_le_bytes(frame[6..8].try_into().unwrap()))?;
-    let request_id = u64::from_le_bytes(frame[8..16].try_into().unwrap());
-    let owner_epoch = frame[16..32].try_into().unwrap();
-    let payload_bytes = u32::from_le_bytes(frame[32..36].try_into().unwrap()) as usize;
+    let kind = RpcKind::try_from(u16::from_le_bytes(header[6..8].try_into().unwrap()))?;
+    let request_id = u64::from_le_bytes(header[8..16].try_into().unwrap());
+    let owner_epoch = header[16..32].try_into().unwrap();
+    let payload_bytes = u32::from_le_bytes(header[32..36].try_into().unwrap()) as usize;
     if RPC_HEADER_BYTES + payload_bytes + RPC_DIGEST_BYTES != frame_bytes {
         return Err("Native MPF RPC payload length does not match frame".to_owned());
     }
-    let digest_offset = RPC_HEADER_BYTES + payload_bytes;
-    let expected = digest(&[RPC_DIGEST_DOMAIN, &frame[..digest_offset]]);
-    if frame[digest_offset..] != expected {
+    let mut payload = vec![0u8; payload_bytes];
+    reader
+        .read_exact(&mut payload)
+        .map_err(|error| format!("Native MPF RPC frame read failed: {error}"))?;
+    let mut actual_digest = [0u8; RPC_DIGEST_BYTES];
+    reader
+        .read_exact(&mut actual_digest)
+        .map_err(|error| format!("Native MPF RPC frame read failed: {error}"))?;
+    let expected = crate::hashing::digest(&[RPC_DIGEST_DOMAIN, &header, &payload]);
+    if actual_digest != expected {
         return Err("Native MPF RPC frame digest mismatch".to_owned());
     }
     Ok(Some(RpcFrame {
         kind,
         request_id,
         owner_epoch,
-        payload: frame[RPC_HEADER_BYTES..digest_offset].to_vec(),
+        payload,
     }))
 }
 
@@ -160,7 +150,7 @@ pub fn write_frame(writer: &mut impl Write, frame: &RpcFrame) -> Result<(), Stri
     bytes.extend_from_slice(&frame.owner_epoch);
     bytes.extend_from_slice(&(frame.payload.len() as u32).to_le_bytes());
     bytes.extend_from_slice(&frame.payload);
-    let checksum = digest(&[RPC_DIGEST_DOMAIN, &bytes[4..]]);
+    let checksum = crate::hashing::digest(&[RPC_DIGEST_DOMAIN, &bytes[4..]]);
     bytes.extend_from_slice(&checksum);
     writer
         .write_all(&bytes)

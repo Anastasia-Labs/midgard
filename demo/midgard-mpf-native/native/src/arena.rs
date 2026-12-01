@@ -131,37 +131,47 @@ impl Arena {
         let Some(id) = id else {
             return self.append_leaf(path[cursor..].to_vec(), key.to_vec(), value.to_vec());
         };
-        match self.nodes[id].clone() {
+        enum InsertPlan {
+            LeafSplit {
+                shared: usize,
+                old_nibble: usize,
+                new_nibble: usize,
+            },
+            BranchSplit {
+                shared: usize,
+                old_nibble: usize,
+                new_nibble: usize,
+                inserted_size: u64,
+            },
+            BranchDescend {
+                path_index: usize,
+                branch: usize,
+                child_hash: Option<Hash>,
+                inserted_size: u64,
+            },
+        }
+        let plan = match &self.nodes[id] {
             Node::Leaf {
                 prefix,
                 key: node_key,
-                value: node_value,
                 ..
             } => {
-                if node_key == key {
+                if node_key.as_slice() == key {
                     return Err(format!("Architecture F key already exists: {}", hex(key)));
                 }
                 let remaining = &path[cursor..];
-                let shared = common_prefix_length(&prefix, remaining);
+                let shared = common_prefix_length(prefix, remaining);
                 if shared >= prefix.len()
                     || shared >= remaining.len()
                     || prefix[shared] == remaining[shared]
                 {
                     return Err("Architecture F leaf split did not diverge".to_owned());
                 }
-                let old_nibble = prefix[shared] as usize;
-                let new_nibble = remaining[shared] as usize;
-                let old_leaf =
-                    self.append_leaf(prefix[shared + 1..].to_vec(), node_key, node_value)?;
-                let new_leaf = self.append_leaf(
-                    remaining[shared + 1..].to_vec(),
-                    key.to_vec(),
-                    value.to_vec(),
-                )?;
-                let mut children = [None; 16];
-                children[old_nibble] = Some(self.nodes[old_leaf].hash());
-                children[new_nibble] = Some(self.nodes[new_leaf].hash());
-                self.append_branch(prefix[..shared].to_vec(), children, 2)
+                InsertPlan::LeafSplit {
+                    shared,
+                    old_nibble: prefix[shared] as usize,
+                    new_nibble: remaining[shared] as usize,
+                }
             }
             Node::Branch {
                 prefix,
@@ -174,35 +184,103 @@ impl Arena {
                     .filter(|value| *value <= MAX_SAFE_TRIE_SIZE)
                     .ok_or_else(|| "Architecture F trie size overflow".to_owned())?;
                 let remaining = &path[cursor..];
-                let shared = common_prefix_length(&prefix, remaining);
+                let shared = common_prefix_length(prefix, remaining);
                 if shared < prefix.len() {
                     if shared >= remaining.len() || prefix[shared] == remaining[shared] {
                         return Err("Architecture F branch split did not diverge".to_owned());
                     }
-                    let old_nibble = prefix[shared] as usize;
-                    let new_nibble = remaining[shared] as usize;
-                    let old_branch =
-                        self.append_branch(prefix[shared + 1..].to_vec(), children, size)?;
-                    let new_leaf = self.append_leaf(
-                        remaining[shared + 1..].to_vec(),
-                        key.to_vec(),
-                        value.to_vec(),
-                    )?;
-                    let mut split_children = [None; 16];
-                    split_children[old_nibble] = Some(self.nodes[old_branch].hash());
-                    split_children[new_nibble] = Some(self.nodes[new_leaf].hash());
-                    return self.append_branch(
-                        prefix[..shared].to_vec(),
-                        split_children,
+                    InsertPlan::BranchSplit {
+                        shared,
+                        old_nibble: prefix[shared] as usize,
+                        new_nibble: remaining[shared] as usize,
                         inserted_size,
-                    );
+                    }
+                } else {
+                    let path_index = cursor + prefix.len();
+                    if path_index >= path.len() {
+                        return Err("Architecture F path ended at a branch".to_owned());
+                    }
+                    let branch = path[path_index] as usize;
+                    InsertPlan::BranchDescend {
+                        path_index,
+                        branch,
+                        child_hash: children[branch],
+                        inserted_size,
+                    }
                 }
-                let path_index = cursor + prefix.len();
-                if path_index >= path.len() {
-                    return Err("Architecture F path ended at a branch".to_owned());
-                }
-                let branch = path[path_index] as usize;
-                let child_id = children[branch]
+            }
+        };
+        match plan {
+            InsertPlan::LeafSplit {
+                shared,
+                old_nibble,
+                new_nibble,
+            } => {
+                let (shared_prefix, old_tail, node_key, node_value) = match &self.nodes[id] {
+                    Node::Leaf {
+                        prefix,
+                        key: node_key,
+                        value: node_value,
+                        ..
+                    } => (
+                        prefix[..shared].to_vec(),
+                        prefix[shared + 1..].to_vec(),
+                        node_key.clone(),
+                        node_value.clone(),
+                    ),
+                    _ => unreachable!(),
+                };
+                let remaining = &path[cursor..];
+                let old_leaf = self.append_leaf(old_tail, node_key, node_value)?;
+                let new_leaf = self.append_leaf(
+                    remaining[shared + 1..].to_vec(),
+                    key.to_vec(),
+                    value.to_vec(),
+                )?;
+                let mut children = [None; 16];
+                children[old_nibble] = Some(self.nodes[old_leaf].hash());
+                children[new_nibble] = Some(self.nodes[new_leaf].hash());
+                self.append_branch(shared_prefix, children, 2)
+            }
+            InsertPlan::BranchSplit {
+                shared,
+                old_nibble,
+                new_nibble,
+                inserted_size,
+            } => {
+                let (shared_prefix, old_tail, children, size) = match &self.nodes[id] {
+                    Node::Branch {
+                        prefix,
+                        children,
+                        size,
+                        ..
+                    } => (
+                        prefix[..shared].to_vec(),
+                        prefix[shared + 1..].to_vec(),
+                        *children,
+                        *size,
+                    ),
+                    _ => unreachable!(),
+                };
+                let remaining = &path[cursor..];
+                let old_branch = self.append_branch(old_tail, children, size)?;
+                let new_leaf = self.append_leaf(
+                    remaining[shared + 1..].to_vec(),
+                    key.to_vec(),
+                    value.to_vec(),
+                )?;
+                let mut split_children = [None; 16];
+                split_children[old_nibble] = Some(self.nodes[old_branch].hash());
+                split_children[new_nibble] = Some(self.nodes[new_leaf].hash());
+                self.append_branch(shared_prefix, split_children, inserted_size)
+            }
+            InsertPlan::BranchDescend {
+                path_index,
+                branch,
+                child_hash,
+                inserted_size,
+            } => {
+                let child_id = child_hash
                     .as_ref()
                     .map(|child| self.resolve(child))
                     .transpose()?;
@@ -224,24 +302,24 @@ impl Arena {
         path: &[u8],
         key: &[u8],
     ) -> Result<Option<usize>, String> {
-        match self.nodes[id].clone() {
+        let (path_index, branch, child_hash, size) = match &self.nodes[id] {
             Node::Leaf {
                 prefix,
                 key: node_key,
                 ..
             } => {
-                if node_key != key || prefix != path[cursor..] {
+                if node_key.as_slice() != key || prefix.as_slice() != &path[cursor..] {
                     return Err(format!("Architecture F key is absent: {}", hex(key)));
                 }
-                Ok(None)
+                return Ok(None);
             }
             Node::Branch {
                 prefix,
-                mut children,
+                children,
                 size,
                 ..
             } => {
-                if !path[cursor..].starts_with(&prefix) {
+                if !path[cursor..].starts_with(prefix) {
                     return Err(format!("Architecture F key is absent: {}", hex(key)));
                 }
                 let path_index = cursor + prefix.len();
@@ -251,87 +329,89 @@ impl Arena {
                 let branch = path[path_index] as usize;
                 let child_hash = children[branch]
                     .ok_or_else(|| format!("Architecture F key is absent: {}", hex(key)))?;
-                let child_id = self.resolve(&child_hash)?;
-                let deleted = self.delete_at(child_id, path_index + 1, path, key)?;
-                children[branch] = deleted.map(|child| self.nodes[child].hash());
-                let remaining: Vec<(usize, Hash)> = children
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, child)| child.map(|hash| (index, hash)))
-                    .collect();
-                match remaining.as_slice() {
-                    [] => Ok(None),
-                    [(only_index, only_hash)] => {
-                        let child_id = self.resolve(only_hash)?;
-                        let mut collapsed_prefix = prefix;
-                        collapsed_prefix.push(*only_index as u8);
-                        collapsed_prefix.extend_from_slice(self.nodes[child_id].prefix());
-                        match self.nodes[child_id].clone() {
-                            Node::Leaf { key, value, .. } => {
-                                self.append_leaf(collapsed_prefix, key, value).map(Some)
-                            }
-                            Node::Branch { children, size, .. } => self
-                                .append_branch(collapsed_prefix, children, size)
-                                .map(Some),
-                        }
+                (path_index, branch, child_hash, *size)
+            }
+        };
+        let child_id = self.resolve(&child_hash)?;
+        let deleted = self.delete_at(child_id, path_index + 1, path, key)?;
+        let updated_child = deleted.map(|child| self.nodes[child].hash());
+        let mut remaining_count = 0usize;
+        let mut only: Option<(usize, Hash)> = None;
+        if let Node::Branch { children, .. } = &self.nodes[id] {
+            for (index, slot) in children.iter().enumerate() {
+                let child = if index == branch {
+                    updated_child
+                } else {
+                    *slot
+                };
+                if let Some(hash) = child {
+                    remaining_count += 1;
+                    if remaining_count == 1 {
+                        only = Some((index, hash));
+                    } else {
+                        break;
                     }
-                    _ => self
-                        .append_updated_branch(id, branch, children[branch], size - 1)
-                        .map(Some),
                 }
             }
         }
+        match remaining_count {
+            0 => Ok(None),
+            1 => {
+                let (only_index, only_hash) = only.unwrap();
+                let child_id = self.resolve(&only_hash)?;
+                let mut collapsed_prefix = Vec::with_capacity(
+                    self.nodes[id].prefix().len() + 1 + self.nodes[child_id].prefix().len(),
+                );
+                collapsed_prefix.extend_from_slice(self.nodes[id].prefix());
+                collapsed_prefix.push(only_index as u8);
+                collapsed_prefix.extend_from_slice(self.nodes[child_id].prefix());
+                match &self.nodes[child_id] {
+                    Node::Leaf { key, value, .. } => {
+                        let (k, v) = (key.clone(), value.clone());
+                        self.append_leaf(collapsed_prefix, k, v).map(Some)
+                    }
+                    Node::Branch { children, size, .. } => {
+                        let (c, s) = (*children, *size);
+                        self.append_branch(collapsed_prefix, c, s).map(Some)
+                    }
+                }
+            }
+            _ => self
+                .append_updated_branch(id, branch, updated_child, size - 1)
+                .map(Some),
+        }
     }
 
+    #[cfg(test)]
     pub(super) fn apply_event(&mut self, ops: &[Op]) -> Result<Hash, String> {
+        let paths: Vec<[u8; 64]> = ops
+            .iter()
+            .map(|op| match op {
+                Op::Insert { key, .. } | Op::Delete { key } => path_nibbles(key),
+            })
+            .collect();
+        self.apply_event_with_paths(ops, &paths)
+    }
+
+    pub(super) fn apply_event_with_paths(
+        &mut self,
+        ops: &[Op],
+        paths: &[[u8; 64]],
+    ) -> Result<Hash, String> {
         let mut root = self.root;
-        for op in ops {
+        for (op, path) in ops.iter().zip(paths.iter()) {
             match op {
                 Op::Insert { key, value } => {
-                    let path = path_nibbles(key);
-                    root = Some(self.insert_at(root, 0, &path, key, value)?);
+                    root = Some(self.insert_at(root, 0, path, key, value)?);
                 }
                 Op::Delete { key } => {
                     let root_id =
                         root.ok_or_else(|| format!("Architecture F key is absent: {}", hex(key)))?;
-                    let path = path_nibbles(key);
-                    root = self.delete_at(root_id, 0, &path, key)?;
+                    root = self.delete_at(root_id, 0, path, key)?;
                 }
             }
         }
         self.root = root;
         Ok(root.map(|id| self.nodes[id].hash()).unwrap_or(EMPTY_ROOT))
-    }
-
-    pub(super) fn assert_base_closure(&self, base_root: Hash) -> Result<(), String> {
-        if base_root == EMPTY_ROOT {
-            if self.base_count != 0 {
-                return Err("Architecture F empty base contains records".to_owned());
-            }
-            return Ok(());
-        }
-        let root = self.resolve(&base_root)?;
-        let mut pending = vec![root];
-        let mut reachable = HashSet::new();
-        while let Some(id) = pending.pop() {
-            if !reachable.insert(id) {
-                continue;
-            }
-            if let Node::Branch { children, .. } = &self.nodes[id] {
-                for child in children.iter().flatten() {
-                    if let Some(child_id) = self.ids.get(child) {
-                        pending.push(*child_id);
-                    }
-                }
-            }
-        }
-        if reachable.len() != self.base_count {
-            return Err(format!(
-                "Architecture F base contains unreachable records: reachable={},records={}",
-                reachable.len(),
-                self.base_count
-            ));
-        }
-        Ok(())
     }
 }

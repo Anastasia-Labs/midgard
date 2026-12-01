@@ -85,7 +85,11 @@ fn reachable_nodes(arena: &Arena) -> Vec<Node> {
         .root
         .map(|id| arena.nodes[id].hash())
         .unwrap_or(EMPTY_ROOT);
-    generated_reachable_nodes(arena, root).unwrap()
+    generated_reachable_ids(arena, root)
+        .unwrap()
+        .into_iter()
+        .map(|id| arena.nodes[id].clone())
+        .collect()
 }
 
 fn reference_roots(reference: &mut Arena, events: &[Vec<Op>]) -> Vec<Hash> {
@@ -346,7 +350,16 @@ fn base_arena(keys: &[Vec<u8>]) -> (Arena, Hash) {
 }
 
 fn ready_proof(cache: &mut NodeCache, stream: &EventStream) -> Arena {
-    match cache.proof_arena(stream).unwrap() {
+    let touched: Vec<([u8; 64], bool)> = stream
+        .events
+        .iter()
+        .flatten()
+        .map(|op| match op {
+            Op::Insert { key, .. } => (path_nibbles(key), false),
+            Op::Delete { key } => (path_nibbles(key), true),
+        })
+        .collect();
+    match cache.proof_arena(stream.base_root, &touched).unwrap() {
         Proof::Ready(arena) => arena,
         Proof::Missing(_) => panic!("every node is cached"),
     }
@@ -426,7 +439,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             arena: Some(arena),
             candidate_root: Some(candidate_hash),
             generated_bytes,
-            prepared: false,
+            prepared_ids: None,
         },
     );
     owner.generations.insert(
@@ -436,7 +449,7 @@ fn commit_moves_the_marker_caches_new_nodes_and_drops_generations() {
             arena: None,
             candidate_root: None,
             generated_bytes: 0,
-            prepared: false,
+            prepared_ids: None,
         },
     );
 

@@ -50,9 +50,7 @@ export const decodeOutput = (
     });
     if (queue !== null) {
       if (queue.node.headerHash === null) {
-        const datum = output.datum()?.as_datum();
-        if (datum === undefined)
-          return { kind: "malformed", reason: "root has no inline datum" };
+        const datum = output.datum()!.as_datum()!;
         return {
           kind: "root",
           headerHash: null,
@@ -65,9 +63,7 @@ export const decodeOutput = (
           datumCbor: hexBytes(datum.to_canonical_cbor_hex()),
         };
       }
-      const header = queue.header;
-      if (header === null)
-        return { kind: "malformed", reason: "node has no decoded header" };
+      const header = queue.header!;
       return {
         kind: "node",
         headerHash: hexBytes(header.headerHash),
@@ -92,17 +88,4 @@ export const decodeOutput = (
   } catch (error) {
     return { kind: "malformed", reason: describe(error) };
   }
-};
-
-/** The CML outputs a tx created on chain: its outputs, or a failed tx's collateral return. */
-export const createdCmlOutput = (
-  body: CML.TransactionBody,
-  isValid: boolean,
-  index: number,
-): CML.TransactionOutput | undefined => {
-  if (isValid) {
-    const outputs = body.outputs();
-    return index < outputs.len() ? outputs.get(index) : undefined;
-  }
-  return body.collateral_return();
 };

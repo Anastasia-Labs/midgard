@@ -32,13 +32,13 @@ import {
   type ProjectedTxInclusion,
   type ProjectedTxStatusRow,
   type ProjectionTip,
+  type RetainedDaPayloadMeta,
   type RetainedDaPayloadRow,
   toBuffer,
 } from "./types.js";
 import {
   collectTxAddresses,
   decodeLiveRow,
-  depositOutRefMap,
   prepareWriteStmts,
   type ProjectionWriteStmts,
 } from "./write-helpers.js";
@@ -49,6 +49,7 @@ export type {
   ProjectedTxInclusion,
   ProjectedTxStatusRow,
   ProjectionTip,
+  RetainedDaPayloadMeta,
   RetainedDaPayloadRow,
 };
 
@@ -143,13 +144,15 @@ export class MgNodeProjectionStore {
     const entries: LiveUtxoRow[] = [];
     for await (const entry of event.ledger.entries()) {
       entries.push(
-        decodeLiveRow(
-          Buffer.from(entry.outRef),
-          Buffer.from(entry.output),
-          null,
-        ),
+        decodeLiveRow(toBuffer(entry.outRef), toBuffer(entry.output)),
       );
     }
+    const anchor: ProjectionTip = {
+      headerHash: event.headerHash,
+      utxosRoot: event.utxosRoot,
+      headLevel: event.headLevel,
+      seq: 0,
+    };
     this.inTransaction(() => {
       this.db.exec(
         "DELETE FROM live_utxos; DELETE FROM block_undo; DELETE FROM landed_blocks; DELETE FROM tx_inclusions; DELETE FROM block_deposits;",
@@ -159,44 +162,28 @@ export class MgNodeProjectionStore {
         this.db.exec("DELETE FROM retained_da_payloads;");
       }
       for (const row of entries) {
-        this.stmts.upsertUtxo.run(
-          row.outref,
-          row.address,
-          row.txId,
-          row.outputCbor,
-          row.sourceEventId,
-        );
+        this.stmts.upsertUtxo.run(row.outref, row.address, row.outputCbor);
       }
       this.nextSeq = 0;
-      this.stmts.setMeta.run("anchor_header_hash", event.headerHash);
-      this.stmts.setMeta.run("anchor_utxos_root", event.utxosRoot);
-      this.stmts.setMeta.run("anchor_head_level", event.headLevel);
-      this.setTipMeta({
-        headerHash: event.headerHash,
-        utxosRoot: event.utxosRoot,
-        headLevel: event.headLevel,
-        seq: 0,
-      });
+      this.stmts.setMeta.run("anchor_header_hash", anchor.headerHash);
+      this.stmts.setMeta.run("anchor_utxos_root", anchor.utxosRoot);
+      this.stmts.setMeta.run("anchor_head_level", anchor.headLevel);
+      this.setTipMeta(anchor);
     });
+    this.queries.setCachedAnchor(anchor);
+    this.queries.setCachedTip(anchor);
   }
 
   applyBlock(block: ReplicaAppliedBlock): void {
     const headerHashBuf = Buffer.from(block.headerHash, "hex");
     const parentHashBuf = Buffer.from(block.prevHeaderHash, "hex");
     const utxosRootBuf = Buffer.from(block.header.utxosRoot, "hex");
-    const depositSourceByOutRef = depositOutRefMap(block.depositIds);
     const producedRows: LiveUtxoRow[] = [];
     const producedOutRefs: Buffer[] = [];
     for (const [outRefHex, outputBuf] of block.produced) {
       const outRefBuf = Buffer.from(outRefHex, "hex");
       producedOutRefs.push(outRefBuf);
-      producedRows.push(
-        decodeLiveRow(
-          outRefBuf,
-          outputBuf,
-          depositSourceByOutRef.get(outRefHex) ?? null,
-        ),
-      );
+      producedRows.push(decodeLiveRow(outRefBuf, outputBuf));
     }
     const retainedPayload = this.retainDaPayloads
       ? (() => {
@@ -208,40 +195,30 @@ export class MgNodeProjectionStore {
         })()
       : undefined;
 
+    let newAnchor: ProjectionTip | undefined;
+    let newTip: ProjectionTip | undefined;
     this.inTransaction(() => {
       const seq = this.nextSeq + 1;
       const spentRows: LiveUtxoRow[] = [];
       const spentAddrByOutRef = new Map<string, string>();
       for (const outRefHex of block.spent) {
         const outRefBuf = Buffer.from(outRefHex, "hex");
-        const existing = this.stmts.selectUtxo.get(outRefBuf) as
-          | Record<string, unknown>
+        const existing = this.stmts.deleteUtxoReturning.get(outRefBuf) as
+          | { outref: Uint8Array; address: string; output_cbor: Uint8Array }
           | undefined;
         if (existing !== undefined) {
           const row: LiveUtxoRow = {
             outref: toBuffer(existing.outref),
             address: String(existing.address),
-            txId: toBuffer(existing.tx_id),
             outputCbor: toBuffer(existing.output_cbor),
-            sourceEventId:
-              existing.source_event_id === null
-                ? null
-                : toBuffer(existing.source_event_id),
           };
           spentRows.push(row);
           if (this.indexHistory) spentAddrByOutRef.set(outRefHex, row.address);
         }
-        this.stmts.deleteUtxo.run(outRefBuf);
       }
 
       for (const row of producedRows) {
-        this.stmts.upsertUtxo.run(
-          row.outref,
-          row.address,
-          row.txId,
-          row.outputCbor,
-          row.sourceEventId,
-        );
+        this.stmts.upsertUtxo.run(row.outref, row.address, row.outputCbor);
       }
 
       this.stmts.insertUndo.run(
@@ -320,22 +297,32 @@ export class MgNodeProjectionStore {
       }
 
       if (seq === 1 && this.queries.anchorHeadLevel() === undefined) {
-        this.stmts.setMeta.run("anchor_header_hash", block.prevHeaderHash);
-        this.stmts.setMeta.run("anchor_utxos_root", block.header.prevUtxosRoot);
-        this.stmts.setMeta.run("anchor_head_level", "final");
+        newAnchor = {
+          headerHash: block.prevHeaderHash,
+          utxosRoot: block.header.prevUtxosRoot,
+          headLevel: "final",
+          seq: 0,
+        };
+        this.stmts.setMeta.run("anchor_header_hash", newAnchor.headerHash);
+        this.stmts.setMeta.run("anchor_utxos_root", newAnchor.utxosRoot);
+        this.stmts.setMeta.run("anchor_head_level", newAnchor.headLevel);
       }
 
       this.nextSeq = seq;
-      this.setTipMeta({
+      newTip = {
         headerHash: block.headerHash,
         utxosRoot: block.header.utxosRoot,
         headLevel: block.headLevel,
         seq,
-      });
+      };
+      this.setTipMeta(newTip);
     });
+    if (newAnchor !== undefined) this.queries.setCachedAnchor(newAnchor);
+    if (newTip !== undefined) this.queries.setCachedTip(newTip);
   }
 
   applyRollback(event: ReplicaRollbackEvent): void {
+    let newTip: ProjectionTip | undefined;
     this.inTransaction(() => {
       for (const headerHashHex of event.rolledBackHeaders) {
         const headerHashBuf = Buffer.from(headerHashHex, "hex");
@@ -351,13 +338,7 @@ export class MgNodeProjectionStore {
           this.stmts.deleteUtxo.run(outRef);
         }
         for (const row of decodeUndoRows(undoRow.spent_utxos)) {
-          this.stmts.upsertUtxo.run(
-            row.outref,
-            row.address,
-            row.txId,
-            row.outputCbor,
-            row.sourceEventId,
-          );
+          this.stmts.upsertUtxo.run(row.outref, row.address, row.outputCbor);
         }
         this.stmts.deleteUndo.run(headerHashBuf);
         this.stmts.deleteBlock.run(headerHashBuf);
@@ -375,17 +356,20 @@ export class MgNodeProjectionStore {
           ? targetRow.head_level
           : (this.queries.anchorHeadLevel() ?? "merged");
       this.nextSeq = targetSeq;
-      this.setTipMeta({
+      newTip = {
         headerHash: event.toHeaderHash,
         utxosRoot: event.toUtxosRoot,
         headLevel: targetHead,
         seq: targetSeq,
-      });
+      };
+      this.setTipMeta(newTip);
     });
+    if (newTip !== undefined) this.queries.setCachedTip(newTip);
   }
 
   applyHeadLevelChanges(changes: readonly ReplicaHeadLevelChange[]): void {
     if (changes.length === 0) return;
+    let updatedTip: ProjectionTip | undefined;
     this.inTransaction(() => {
       let maxFinalSeq = 0;
       const currentTip = this.tip();
@@ -409,10 +393,12 @@ export class MgNodeProjectionStore {
           currentTip.headerHash === change.headerHash
         ) {
           this.stmts.setMeta.run("tip_head_level", change.headLevel);
+          updatedTip = { ...currentTip, headLevel: change.headLevel };
         }
       }
       if (maxFinalSeq > 0) this.stmts.pruneUndoBelowSeq.run(maxFinalSeq);
     });
+    if (updatedTip !== undefined) this.queries.setCachedTip(updatedTip);
   }
 
   tip = () => this.queries.tip();
@@ -446,6 +432,8 @@ export class MgNodeProjectionStore {
   ) => this.queries.queryAddressHistory(input);
   queryRetainedDaPayload = (headerHash: Buffer) =>
     this.queries.queryRetainedDaPayload(headerHash);
+  queryRetainedDaPayloadMeta = (headerHash: Buffer) =>
+    this.queries.queryRetainedDaPayloadMeta(headerHash);
   queryRetainedDaPayloadSha256 = (headerHash: Buffer) =>
     this.queries.queryRetainedDaPayloadSha256(headerHash);
 

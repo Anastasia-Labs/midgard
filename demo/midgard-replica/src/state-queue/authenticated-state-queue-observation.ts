@@ -2,6 +2,7 @@ export { unsafeCorrectionLockWitnessForTest } from "./authenticated-state-queue-
 export {
   assertWatcherStateQueueHeaderObservation,
   assertWatcherStateQueueObservation,
+  RELEASE_FINALITY_DEPTH,
   WATCHER_AUTHENTICATED_STATE_QUEUE_OBSERVATION_SCHEMA_VERSION,
   WATCHER_STATE_QUEUE_REMOVAL_KINDS,
   type WatcherAuthenticatedStateQueueObservation,

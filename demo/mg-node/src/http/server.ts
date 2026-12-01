@@ -239,6 +239,8 @@ export const createMgNodeHttpServer = (
       return JSON.parse(raw.toString("utf8")) as unknown;
     },
     sendJson,
+    sendRawJson: (res: ServerResponse, status: number, bodyJson: string) =>
+      sendRaw(res, status, bodyJson, "application/json"),
     isBodyTooLarge: (error: unknown) => error instanceof BodyTooLargeError,
   };
 
@@ -312,9 +314,21 @@ export const createMgNodeHttpServer = (
         sendJson(res, 400, { error: "Invalid head parameter" });
         return;
       }
-      const mediaType = requestMediaType(req.headers["content-type"]);
+      const checked = evaluator.precheck({
+        contentType: req.headers["content-type"],
+        head,
+      });
+      if (!checked.ok) {
+        sendJson(
+          res,
+          checked.response.status,
+          checked.response.body,
+          checked.response.headers,
+        );
+        return;
+      }
       const maxBytes =
-        mediaType === "application/json"
+        checked.mediaType === "application/json"
           ? MAX_EVALUATE_JSON_BODY_BYTES
           : MAX_SUBMIT_BODY_BYTES;
       let body: Buffer;
@@ -329,11 +343,11 @@ export const createMgNodeHttpServer = (
         });
         return;
       }
-      const evaluated = await evaluator.evaluateHttpRequest({
-        contentType: req.headers["content-type"],
+      const evaluated = await evaluator.evaluatePrechecked(
+        checked.mediaType,
         body,
-        head,
-      });
+        checked.mode,
+      );
       sendJson(res, evaluated.status, evaluated.body, evaluated.headers);
       return;
     }

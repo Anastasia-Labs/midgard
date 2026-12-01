@@ -50,7 +50,7 @@ describe("listen admin auth helpers", () => {
     ]) {
       expect(isAdminRoutePath(path), path).toBe(true);
     }
-    for (const path of ["/tx", "/submit"]) {
+    for (const path of ["/protocol-info", "/submit"]) {
       expect(isAdminRoutePath(path), path).toBe(false);
     }
     expect(ADMIN_ROUTE_PATHS.size).toBeGreaterThan(0);

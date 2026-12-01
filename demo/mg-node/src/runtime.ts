@@ -193,8 +193,7 @@ export const startMgNodeRuntime = async (
       inFlightSync = driver
         .sync()
         .then(async (result) => {
-          if (softOverlay !== undefined) {
-            softOverlay.onLandedTipChanged(projection?.tip()?.headerHash);
+          if (softOverlay !== undefined && softOverlay.active) {
             const opKey = await activeOperatorKey().catch(() => undefined);
             softOverlay.onOperatorShiftChanged(opKey);
           }

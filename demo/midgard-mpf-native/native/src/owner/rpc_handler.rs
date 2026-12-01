@@ -227,14 +227,15 @@ pub(super) fn handle_rpc_frame(
             let diagnostics = owner.diagnostics()?;
             let mut payload = Vec::with_capacity(88);
             payload.extend_from_slice(&diagnostics.marker);
+            let (vm_rss, vm_hwm) = rss_and_hwm_kib();
             for value in [
                 diagnostics.cached_nodes,
                 diagnostics.cached_bytes,
                 diagnostics.generations,
                 diagnostics.generated_nodes,
                 diagnostics.generated_bytes,
-                rss_kib("VmRSS:"),
-                rss_kib("VmHWM:"),
+                vm_rss,
+                vm_hwm,
             ] {
                 payload.extend_from_slice(&value.to_le_bytes());
             }

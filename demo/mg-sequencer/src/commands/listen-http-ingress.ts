@@ -30,7 +30,6 @@ import { compressHttpJsonResponse } from "./listen-http-compression.js";
 import { createHttpRateLimiter } from "./listen-http-rate-limit.js";
 export { HTTP_RESPONSE_MAX_BYTES } from "../services/http-resource-limits.js";
 
-export const HTTP_JSON_BODY_MAX_BYTES = 65_536;
 export const HTTP_QUERY_MAX_BYTES = 2_048;
 const RETRY_AFTER = { "retry-after": "5", connection: "close" };
 
@@ -386,14 +385,10 @@ export const admitHttpRequest = (
       allow: actions.map((a) => a[0]).join(", "),
     });
   const kind = httpRateClassOf(request.method, path, actions[0]![2]);
-  // Binary bodies: one submission envelope for a submission.
+  // Binary bodies: only POST /submit carries a request body; all other POST
+  // routes (/init, /commit, /logGlobals) are empty-body admin mutations.
   const proofBody = path === "/submit";
-  const maxBody =
-    request.method === "GET"
-      ? 0
-      : proofBody
-        ? SUBMIT_HTTP_BODY_MAX_BYTES
-        : HTTP_JSON_BODY_MAX_BYTES;
+  const maxBody = proofBody ? SUBMIT_HTTP_BODY_MAX_BYTES : 0;
   const rawLength = request.headers["content-length"];
   if (rawLength !== undefined && !/^(0|[1-9][0-9]*)$/u.test(rawLength))
     return refuse("invalid_content_length", 400, "Invalid Content-Length");
@@ -407,18 +402,6 @@ export const admitHttpRequest = (
   const declared = rawLength === undefined ? maxBody : Number(rawLength);
   if (!Number.isSafeInteger(declared) || declared > maxBody)
     return refuse("body_too_large", 413, "Request body exceeds endpoint limit");
-  if (
-    request.method === "POST" &&
-    !proofBody &&
-    !["/init", "/commit", "/logGlobals"].includes(path) &&
-    request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase() !==
-      "application/json"
-  )
-    return refuse(
-      "unsupported_media_type",
-      415,
-      "Content-Type must be application/json",
-    );
   // Unknown lengths reserve the full allowance. Declared lengths are enforced by the bounded reader.
   // A submission carries one transaction, so every request costs one token.
   const reservation = controller.reserve(identity, kind, declared);

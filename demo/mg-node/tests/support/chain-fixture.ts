@@ -1,4 +1,7 @@
-import { encodeMidgardAddressText } from "@al-ft/midgard-core/codec";
+import {
+  encodeMidgardAddressText,
+  encodeMidgardSpendInputItem,
+} from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
@@ -57,6 +60,12 @@ export const BOB_ADDR = encodeMidgardAddressText(BOB_ADDR_BYTES);
 export const HUB_ORACLE_POLICY_ID = "aa".repeat(28);
 export const OPERATOR_VKEY = "11".repeat(28);
 const ZERO_ROOT = "00".repeat(32);
+
+export const makeOutRef = (txHashHex: string, outputIndex = 0): Buffer =>
+  encodeMidgardSpendInputItem({
+    txId: Buffer.from(txHashHex, "hex"),
+    outputIndex,
+  });
 
 export type BuiltTestBlock = Readonly<{
   headerHash: string;

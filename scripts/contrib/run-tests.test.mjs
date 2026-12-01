@@ -515,7 +515,7 @@ test("a gate refuses a registered file its package's run does not collect, and f
   const manifest = resolve(root, "demo/example/package.json");
   atomicJson(manifest, {
     ...JSON.parse(readFileSync(manifest, "utf8")),
-    name: "midgard-node",
+    name: "mg-sequencer",
   });
   await assert.rejects(
     runGate(root, "database-isolation", {

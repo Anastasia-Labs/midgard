@@ -16,22 +16,12 @@ import { Data } from "@lucid-evolution/lucid";
 
 import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
 import type { WatcherFollowerReplaySource } from "./l1-follower/replay-source.js";
-import { WATCHER_QUEUE_OUTPUTS_TABLE } from "./l1-follower/tables.js";
 import { readWatcherQueueView } from "./l1-follower/view.js";
 import type {
   ReplicaCanonicalChainState,
   ReplicaChainSource,
   ReplicaQueuedBlock,
 } from "./landed-tip-replay.js";
-
-const toHex = (value: unknown): string => {
-  const bytes = value as Uint8Array;
-  return (
-    Buffer.isBuffer(bytes)
-      ? bytes
-      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  ).toString("hex");
-};
 
 /**
  * Concrete `ReplicaChainSource` backed by the shared keyless L1 follower
@@ -83,17 +73,10 @@ export const createFollowerReplicaChainSource = (
 
       const view = await readWatcherQueueView(tx, tipSlot);
       if (!view.healthy) return undefined;
-      if (view.queue.length === 0) return undefined;
-
-      const rootRows = await tx.query(
-        `SELECT datum_cbor, anchor_height FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} WHERE kind = 'root' AND from_slot <= ? AND (to_slot IS NULL OR to_slot > ?)`,
-        [tipSlot, tipSlot],
-      );
-      const rootRow = rootRows[0];
-      if (rootRows.length !== 1 || rootRow === undefined) return undefined;
+      if (view.queue.length === 0 || view.root === null) return undefined;
 
       const linkedDatum = Data.from(
-        toHex(rootRow.datum_cbor),
+        view.root.datumCborHex,
         SDK.LinkedListDatum,
       );
       if (!("Root" in linkedDatum.data)) return undefined;
@@ -101,7 +84,7 @@ export const createFollowerReplicaChainSource = (
         linkedDatum.data.Root.data,
         SDK.ConfirmedState,
       );
-      const rootHeight = Number(rootRow.anchor_height as number | string);
+      const rootHeight = view.root.anchorHeight;
       const isFinal =
         confirmed.headerHash === SDK.GENESIS_HEADER_HASH ||
         isFinalDepth(blockDepth(tipHeight, rootHeight), {

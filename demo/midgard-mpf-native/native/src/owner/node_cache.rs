@@ -1,3 +1,5 @@
+use std::collections::hash_map::Entry;
+
 use super::*;
 
 pub(super) struct CachedNode {
@@ -130,7 +132,7 @@ pub(super) enum Proof {
 }
 
 struct Walk<'a> {
-    touched: &'a [(Vec<u8>, bool)],
+    touched: &'a [([u8; 64], bool)],
     selected: HashSet<Hash>,
     missing: BTreeSet<Hash>,
 }
@@ -175,14 +177,16 @@ impl NodeCache {
     }
 
     fn touch(&mut self, hash: &Hash) -> Option<&CachedNode> {
-        if !self.young.contains_key(hash) {
-            let node = self.old.remove(hash)?;
-            let bytes = entry_bytes(&node);
-            self.old_bytes -= bytes;
-            self.young_bytes += bytes;
-            self.young.insert(*hash, node);
+        match self.young.entry(*hash) {
+            Entry::Occupied(entry) => Some(entry.into_mut()),
+            Entry::Vacant(slot) => {
+                let node = self.old.remove(hash)?;
+                let bytes = entry_bytes(&node);
+                self.old_bytes -= bytes;
+                self.young_bytes += bytes;
+                Some(slot.insert(node))
+            }
         }
-        self.young.get(hash)
     }
 
     // The caller has authenticated the node against its hash.
@@ -224,29 +228,24 @@ impl NodeCache {
         }
     }
 
-    // Walks the stream's keys from `stream.base_root`. Either every node the
-    // replay needs is cached and the arena is built, or the absent ones are
+    // Walks the stream's precomputed paths from `base_root`. Either every node
+    // the replay needs is cached and the arena is built, or the absent ones are
     // returned sorted; nothing is fetched speculatively.
-    pub(super) fn proof_arena(&mut self, stream: &EventStream) -> Result<Proof, String> {
-        if stream.base_root == EMPTY_ROOT {
+    pub(super) fn proof_arena(
+        &mut self,
+        base_root: Hash,
+        touched: &[([u8; 64], bool)],
+    ) -> Result<Proof, String> {
+        if base_root == EMPTY_ROOT {
             return Ok(Proof::Ready(Arena::new()));
         }
-        let touched: Vec<(Vec<u8>, bool)> = stream
-            .events
-            .iter()
-            .flatten()
-            .map(|op| match op {
-                Op::Insert { key, .. } => (path_nibbles(key), false),
-                Op::Delete { key } => (path_nibbles(key), true),
-            })
-            .collect();
         let mut walk = Walk {
-            touched: &touched,
+            touched,
             selected: HashSet::new(),
             missing: BTreeSet::new(),
         };
         let candidates: Vec<usize> = (0..touched.len()).collect();
-        self.select(stream.base_root, 0, &candidates, &mut walk)?;
+        self.select(base_root, 0, &candidates, &mut walk)?;
         // Every absent node ends up in the arena once provided.
         if walk.selected.len() + walk.missing.len() > ABSOLUTE_MAX_ARENA_NODES {
             return Err("Architecture G selection exceeds the arena node cap".to_owned());
@@ -254,20 +253,16 @@ impl NodeCache {
         if !walk.missing.is_empty() {
             return Ok(Proof::Missing(walk.missing.into_iter().collect()));
         }
-        let mut hashes: Vec<Hash> = walk.selected.into_iter().collect();
-        hashes.sort_unstable();
         let mut arena = Arena::new();
-        for hash in hashes {
+        for hash in walk.selected {
             let node = self
                 .young
                 .get(&hash)
-                .or_else(|| self.old.get(&hash))
                 .ok_or_else(|| "Architecture G selected node left the cache".to_owned())?;
             arena.append(node.to_node(hash))?;
         }
         arena.base_count = arena.nodes.len();
-        arena.root = Some(arena.resolve(&stream.base_root)?);
-        arena.assert_base_closure(stream.base_root)?;
+        arena.root = Some(arena.resolve(&base_root)?);
         Ok(Proof::Ready(arena))
     }
 

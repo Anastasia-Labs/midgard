@@ -18,11 +18,7 @@ import {
 
 import { checkpointDerivation } from "./checkpoints.js";
 import { recordDaAttestations } from "./projection.da-attestations.js";
-import {
-  createdCmlOutput,
-  type DecodedRow,
-  decodeOutput,
-} from "./projection.decode-output.js";
+import { type DecodedRow, decodeOutput } from "./projection.decode-output.js";
 import {
   closeUnreferencedDepartures,
   departureKind,
@@ -32,6 +28,7 @@ import { recordTrackedUnits } from "./projection.followed-units.js";
 import { recordProtocolInitFaults } from "./projection.protocol-init.js";
 import { WATCHER_TEMPORAL_TABLES, watcherSchema } from "./projection.schema.js";
 import { prunedKeyHooks } from "./pruned-keys.js";
+import { createdOutputOf } from "./reads.js";
 import {
   WATCHER_AVAILABILITY_TX_PINS_TABLE,
   WATCHER_DA_ATTESTATIONS_TABLE,
@@ -308,7 +305,7 @@ const derivation = (
             : CML.TransactionBody.from_cbor_bytes(entry.tx.bodyCbor);
         try {
           for (const { outRef } of candidates) {
-            const output = createdCmlOutput(
+            const output = createdOutputOf(
               body!,
               entry.tx.isValid,
               outRef.index,

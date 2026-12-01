@@ -151,16 +151,17 @@ export const watcherCanonicalJson = (value: unknown): string =>
 const immutableCanonicalDigests = new WeakMap<object, string>();
 
 export const watcherSha256CanonicalJson = (value: unknown): string => {
+  if (typeof value === "object" && value !== null) {
+    const cachedDigest = immutableCanonicalDigests.get(value);
+    if (cachedDigest !== undefined) return cachedDigest;
+  }
   const encoded = watcherCanonicalJson(value);
+  const digest = sha256Utf8(encoded);
   if (
-    typeof value !== "object" ||
-    value === null ||
-    !immutableCanonicalJson.has(value)
-  )
-    return sha256Utf8(encoded);
-  let digest = immutableCanonicalDigests.get(value);
-  if (digest === undefined) {
-    digest = sha256Utf8(encoded);
+    typeof value === "object" &&
+    value !== null &&
+    immutableCanonicalJson.has(value)
+  ) {
     immutableCanonicalDigests.set(value, digest);
   }
   return digest;

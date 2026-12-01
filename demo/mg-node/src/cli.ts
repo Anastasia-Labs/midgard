@@ -71,11 +71,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   const [
     { MIDGARD_CONSENSUS_LIMITS },
     { daDeploymentFingerprintFromHex },
-    {
-      createFollowerReplicaChainSource,
-      readActiveOperatorSchedule,
-      WatcherPublicDaLibp2pTransport,
-    },
+    { createFollowerReplicaChainSource, readActiveOperatorSchedule },
     {
       createWatcherFollowerReplaySource,
       createWatcherFollowerUserEvents,
@@ -115,9 +111,6 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
       requestTimeoutMs: cfg.node.requestTimeoutMs ?? 15_000,
     },
   });
-
-  const daTransport = new WatcherPublicDaLibp2pTransport();
-  await daTransport.start();
 
   const identity = {
     hubOraclePolicyId: cfg.deployment.hubOracleMint,
@@ -247,7 +240,6 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
   const shutdown = async () => {
     await runtime.close();
     userEvents.close();
-    await daTransport.stop();
     await follower.close();
     process.exit(0);
   };

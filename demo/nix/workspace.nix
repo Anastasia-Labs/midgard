@@ -104,7 +104,7 @@ in
     binaries = [
       { name = "mg-node"; path = "dist/cli.js"; }
     ];
-    native = [ transport ];
+    native = [ transport "${architectureGOwner}/bin/architecture-g-owner" ];
   };
   da-committee-node = app {
     name = "da-committee-node";

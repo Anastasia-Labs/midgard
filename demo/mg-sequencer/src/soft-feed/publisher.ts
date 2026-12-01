@@ -77,11 +77,18 @@ export const createSoftFeedPublisher = (
     }
   };
 
+  let pendingPublishes = 0;
+  const maxPendingPublishes = 8;
+
   const dispatchBatch = (
     parentHeaderHash: Buffer,
     batchSeq: bigint,
     txs: readonly SoftFeedTxDelta[],
   ): void => {
+    if (pendingPublishes >= maxPendingPublishes) {
+      // Soft-feed is best-effort ephemeral hints; drop rather than retain unbounded buffers.
+      return;
+    }
     let wire: Buffer;
     try {
       wire = signAndEncodeSoftFeedBatchCbor(
@@ -104,6 +111,7 @@ export const createSoftFeedPublisher = (
       );
       return;
     }
+    pendingPublishes += 1;
     flushChain = flushChain
       .then(() => options.publish(topic, wire))
       .then(
@@ -111,7 +119,10 @@ export const createSoftFeedPublisher = (
         (error: unknown) => {
           options.onPublishError?.(error);
         },
-      );
+      )
+      .finally(() => {
+        pendingPublishes -= 1;
+      });
   };
 
   const drainQueued = (): void => {
@@ -137,18 +148,20 @@ export const createSoftFeedPublisher = (
     topic,
     enqueue(parentHeaderHashHex: string, delta: SoftFeedTxDelta): void {
       if (closed) return;
-      const parentHex = parentHeaderHashHex.trim().toLowerCase();
-      if (!/^[0-9a-f]{56}$/u.test(parentHex)) {
-        options.onPublishError?.(
-          new Error("soft-feed parentHeaderHash must be 28-byte hex"),
-        );
-        return;
-      }
-      if (currentParentHex !== parentHex) {
-        drainQueued();
-        currentParentHex = parentHex;
-        currentParentBuf = Buffer.from(parentHex, "hex");
-        seq = 0n;
+      if (parentHeaderHashHex !== currentParentHex) {
+        const parentHex = parentHeaderHashHex.trim().toLowerCase();
+        if (!/^[0-9a-f]{56}$/u.test(parentHex)) {
+          options.onPublishError?.(
+            new Error("soft-feed parentHeaderHash must be 28-byte hex"),
+          );
+          return;
+        }
+        if (currentParentHex !== parentHex) {
+          drainQueued();
+          currentParentHex = parentHex;
+          currentParentBuf = Buffer.from(parentHex, "hex");
+          seq = 0n;
+        }
       }
       const deltaBytes = approxDeltaBytes(delta);
       if (

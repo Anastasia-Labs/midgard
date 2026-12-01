@@ -3,21 +3,18 @@ import type { DatabaseSync, StatementSync } from "node:sqlite";
 import {
   decodeMidgardNativeByteListPreimage,
   decodeMidgardNativeTxFullFromCanonicalCbor,
-  decodeMidgardSpendInputItem,
   decodeMidgardTxOutput,
   encodeMidgardAddressText,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import { Data } from "@lucid-evolution/lucid";
 
 import type { LiveUtxoRow } from "./schema.js";
 
 export type ProjectionWriteStmts = Readonly<{
   setMeta: StatementSync;
-  selectUtxo: StatementSync;
   upsertUtxo: StatementSync;
   deleteUtxo: StatementSync;
+  deleteUtxoReturning: StatementSync;
   insertUndo: StatementSync;
   selectUndo: StatementSync;
   deleteUndo: StatementSync;
@@ -46,13 +43,13 @@ export const prepareWriteStmts = (
   setMeta: db.prepare(
     "INSERT OR REPLACE INTO projection_meta (key, value) VALUES (?, ?)",
   ),
-  selectUtxo: db.prepare(
-    "SELECT outref, address, tx_id, output_cbor, source_event_id FROM live_utxos WHERE outref = ?",
-  ),
   upsertUtxo: db.prepare(
-    "INSERT OR REPLACE INTO live_utxos (outref, address, tx_id, output_cbor, source_event_id) VALUES (?, ?, ?, ?, ?)",
+    "INSERT OR REPLACE INTO live_utxos (outref, address, output_cbor) VALUES (?, ?, ?)",
   ),
   deleteUtxo: db.prepare("DELETE FROM live_utxos WHERE outref = ?"),
+  deleteUtxoReturning: db.prepare(
+    "DELETE FROM live_utxos WHERE outref = ? RETURNING outref, address, output_cbor",
+  ),
   insertUndo: db.prepare(
     "INSERT OR REPLACE INTO block_undo (header_hash, seq, spent_utxos, produced_outrefs) VALUES (?, ?, ?, ?)",
   ),
@@ -116,38 +113,15 @@ export const prepareWriteStmts = (
     : {}),
 });
 
-export const depositOutRefMap = (
-  depositIds: readonly string[],
-): ReadonlyMap<string, Buffer> => {
-  const map = new Map<string, Buffer>();
-  for (const eventIdHex of depositIds) {
-    try {
-      const eventId = Data.from(eventIdHex, SDK.OutputReference);
-      const outRefHex = encodeMidgardSpendInputItem({
-        txId: Buffer.from(eventId.transactionId, "hex"),
-        outputIndex: Number(eventId.outputIndex),
-      }).toString("hex");
-      map.set(outRefHex, Buffer.from(eventIdHex, "hex"));
-    } catch {
-      // Malformed deposit id cannot match any canonical outref.
-    }
-  }
-  return map;
-};
-
 export const decodeLiveRow = (
   outRefBuf: Buffer,
   outputBuf: Buffer,
-  sourceEventId: Buffer | null,
 ): LiveUtxoRow => {
-  const input = decodeMidgardSpendInputItem(outRefBuf);
   const output = decodeMidgardTxOutput(outputBuf);
   return {
     outref: outRefBuf,
     address: encodeMidgardAddressText(output.address),
-    txId: Buffer.from(input.txId),
     outputCbor: outputBuf,
-    sourceEventId,
   };
 };
 

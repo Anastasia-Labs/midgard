@@ -87,7 +87,7 @@ export const launchJourneyWatcherProcess = (input: {
   const digest = (path: string) =>
     createHash("sha256").update(readFileSync(path)).digest("hex");
   const buildDigests = Object.fromEntries(
-    ["midgard-watcher", "midgard-fault-proofs"].flatMap((packageName) => {
+    ["mg-challenger", "midgard-fault-proofs"].flatMap((packageName) => {
       const directory = fileURLToPath(
         new URL(`../../../${packageName}/dist/`, import.meta.url),
       );

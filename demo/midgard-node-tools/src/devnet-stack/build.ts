@@ -101,7 +101,7 @@ export const buildEverything = async (
   await buildDatedToStart(owner!, async () => {
     await run(
       "pnpm",
-      ["--dir", "midgard-node", "run", "native:mpf-owner:build"],
+      ["--dir", "midgard-mpf-native", "run", "native:build"],
       "native-owner",
     );
   });

@@ -53,8 +53,13 @@ export const openReplicaLedgerStore = (
   let activeEngine: LedgerApplyEngine | undefined = options.engine;
 
   if (activeEngine === undefined && options.disableNative !== true) {
-    const binaryPath =
-      options.nativeBinaryPath ?? defaultNativeMpfOwnerBinaryPath();
+    const envBinaryPath = process.env.MPF_NATIVE_OWNER_BINARY_PATH?.trim();
+    const explicitBinaryPath =
+      options.nativeBinaryPath ??
+      (envBinaryPath !== undefined && envBinaryPath.length > 0
+        ? envBinaryPath
+        : undefined);
+    const binaryPath = explicitBinaryPath ?? defaultNativeMpfOwnerBinaryPath();
     if (existsSync(binaryPath)) {
       ownedEngine = createNativeMpfBatchEngine({
         binaryPath,
@@ -66,7 +71,7 @@ export const openReplicaLedgerStore = (
           : { nodeCacheBytes: options.nodeCacheBytes }),
       });
       activeEngine = ownedEngine;
-    } else if (options.nativeBinaryPath !== undefined) {
+    } else if (explicitBinaryPath !== undefined) {
       throw new Error(
         `Configured native MPF owner binary does not exist at ${binaryPath}`,
       );

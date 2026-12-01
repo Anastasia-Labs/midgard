@@ -205,7 +205,9 @@ export const assertBufferLength = (
   length: number,
   field: string,
 ): Buffer => {
-  const buffer = Buffer.from(value);
+  const buffer = Buffer.isBuffer(value)
+    ? value
+    : Buffer.from(value.buffer, value.byteOffset, value.byteLength);
   if (buffer.byteLength !== length) {
     throw new Error(`${field} must contain exactly ${length.toString()} bytes`);
   }

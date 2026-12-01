@@ -33,7 +33,7 @@ describe("HTTP submission body bounds and kept connections", () => {
     expect(node.invoked()).toBe(1);
   });
 
-  it("refuses a larger submission or evaluation body before reading it", async () => {
+  it("refuses a larger submission body before reading it", async () => {
     const node = await serve(proxied);
     const oversized = {
       method: "POST",
@@ -42,7 +42,6 @@ describe("HTTP submission body bounds and kept connections", () => {
     };
     // No body is sent: the answer comes from the declared length alone.
     expect((await node.call("/submit", oversized)).status).toBe(413);
-    expect((await node.call("/tx/evaluate", oversized)).status).toBe(413);
     expect(
       (
         await node.call("/submit", {
@@ -94,7 +93,7 @@ describe("HTTP submission body bounds and kept connections", () => {
 
     // Every /submit slot held: the capacity refusal keeps the connection too.
     for (let holder = 1; holder <= SUBMIT_ACTIVE_MAX; holder += 1)
-      node.hold("/submit", { client: `203.0.113.${holder}` });
+      node.hold("/submit", { method: "POST", client: `203.0.113.${holder}` });
     await node.waitFor(
       () => node.ingress.snapshot().submitActive === SUBMIT_ACTIVE_MAX,
     );
@@ -130,11 +129,11 @@ describe("HTTP submission body bounds and kept connections", () => {
     const node = await serve(proxied);
     for (let holder = 1; holder <= 16; holder += 1)
       for (let slot = 0; slot < 4; slot += 1)
-        node.hold("/utxos", { client: `203.0.113.${holder}` });
+        node.hold("/pipeline-status", { client: `203.0.113.${holder}` });
     await node.waitFor(() => node.ingress.snapshot().active === 64);
-    expect((await node.call("/tx", { client })).body.error_code).toBe(
-      "E_HTTP_INGRESS_CAPACITY",
-    );
+    expect(
+      (await node.call("/protocol-info", { client })).body.error_code,
+    ).toBe("E_HTTP_INGRESS_CAPACITY");
     expect(
       (await node.call("/submit", { method: "POST", client })).status,
     ).toBe(200);
@@ -145,7 +144,7 @@ describe("HTTP submission body bounds and kept connections", () => {
     // 25 clients, 4 in flight each: one client's own cap.
     for (let holder = 1; holder <= 25; holder += 1)
       for (let slot = 0; slot < 4; slot += 1)
-        node.hold("/submit", { client: `203.0.113.${holder}` });
+        node.hold("/submit", { method: "POST", client: `203.0.113.${holder}` });
     await node.waitFor(() => node.ingress.snapshot().submitActive === 100);
     const full = await node.call("/submit", { method: "POST", client });
     expect([full.status, full.body.error_code]).toEqual([
@@ -153,6 +152,6 @@ describe("HTTP submission body bounds and kept connections", () => {
       "E_HTTP_INGRESS_CAPACITY",
     ]);
     // Reads keep their own 64.
-    expect((await node.call("/tx", { client })).status).toBe(200);
+    expect((await node.call("/protocol-info", { client })).status).toBe(200);
   });
 });

@@ -53,7 +53,7 @@ export const loadAcceptanceNativeReadConfig = async (
   ]);
   scope.assertCurrent();
   if (
-    (await realpath(fileURLToPath(import.meta.resolve("midgard-watcher")))) !==
+    (await realpath(fileURLToPath(import.meta.resolve("mg-challenger")))) !==
     (await realpath(join(layout.watcherRoot, "dist", "index.js")))
   )
     throw new Error(

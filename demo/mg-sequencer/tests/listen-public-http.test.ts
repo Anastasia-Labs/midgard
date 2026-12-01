@@ -319,7 +319,7 @@ describe("public HTTP local preflight and its socket listener", () => {
     try {
       const read = (client?: string) =>
         socketGet(
-          "/utxos",
+          "/protocol-info",
           client === undefined ? {} : { "x-midgard-client-ip": client },
         );
       expect(await read()).toEqual({

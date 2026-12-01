@@ -31,11 +31,8 @@ export type SoftFeedApplyResult =
   | Readonly<{ accepted: false; reason: SoftFeedRejectReason }>;
 
 export type SoftTxEntry = Readonly<{
-  txId: Buffer;
   txCbor: Buffer;
   parentHeaderHash: string;
-  operatorKey: string;
-  seq: bigint;
 }>;
 
 export type SoftOverlayContext = Readonly<{
@@ -79,22 +76,9 @@ export class MgNodeSoftOverlay {
     return this.spent;
   }
 
-  get state(): Readonly<{
-    parentHeaderHash: string | undefined;
-    operatorKey: string | undefined;
-    lastSeq: bigint;
-    txCount: number;
-    spentCount: number;
-    producedCount: number;
-  }> {
-    return {
-      parentHeaderHash: this.parentHeaderHash,
-      operatorKey: this.operatorKey,
-      lastSeq: this.lastSeq,
-      txCount: this.softTxs.size,
-      spentCount: this.spent.size,
-      producedCount: this.produced.size,
-    };
+  hasProducedForAddress(address: string): boolean {
+    const addrMap = this.producedByAddress.get(address);
+    return addrMap !== undefined && addrMap.size > 0;
   }
 
   /** Discards all ephemeral soft state (called on L1 landing, reorg, or operator shift). */
@@ -161,7 +145,6 @@ export class MgNodeSoftOverlay {
     // Decode all outputs before mutating state so malformed batches are atomic no-ops.
     const decodedTxs: {
       readonly txIdHex: string;
-      readonly txId: Buffer;
       readonly txCbor: Buffer;
       readonly spentHexes: readonly string[];
       readonly producedRows: readonly LiveUtxoRow[];
@@ -173,19 +156,16 @@ export class MgNodeSoftOverlay {
           return ref.toString("hex");
         });
         const producedRows: LiveUtxoRow[] = tx.producedOutputs.map((out) => {
-          const input = decodeMidgardSpendInputItem(out.outRef);
+          decodeMidgardSpendInputItem(out.outRef);
           const decodedOut = decodeMidgardTxOutput(out.outputCbor);
           return {
             outref: out.outRef,
             address: encodeMidgardAddressText(decodedOut.address),
-            txId: Buffer.from(input.txId),
             outputCbor: out.outputCbor,
-            sourceEventId: null,
           };
         });
         decodedTxs.push({
           txIdHex: tx.txId.toString("hex"),
-          txId: tx.txId,
           txCbor: tx.txCbor,
           spentHexes,
           producedRows,
@@ -241,11 +221,8 @@ export class MgNodeSoftOverlay {
         addrMap.set(refHex, row);
       }
       this.softTxs.set(tx.txIdHex, {
-        txId: tx.txId,
         txCbor: tx.txCbor,
         parentHeaderHash: batchParent,
-        operatorKey: signerKeyHash,
-        seq: batch.seq,
       });
     }
 
@@ -275,48 +252,33 @@ export class MgNodeSoftOverlay {
       excludeOutRefs?: ReadonlySet<string>;
     }>,
   ): readonly LiveUtxoRow[] {
+    const addrProduced = this.producedByAddress.get(address);
+    if (addrProduced === undefined || addrProduced.size === 0) {
+      const filtered =
+        this.spent.size === 0
+          ? baseRows
+          : baseRows.filter(
+              (row) => !this.spent.has(row.outref.toString("hex")),
+            );
+      return filtered.slice(0, options.limit + 1);
+    }
     const merged = new Map<string, LiveUtxoRow>();
     for (const row of baseRows) {
       const hex = row.outref.toString("hex");
       if (!this.spent.has(hex)) merged.set(hex, row);
     }
-    const addrProduced = this.producedByAddress.get(address);
-    if (addrProduced !== undefined) {
-      for (const [hex, row] of addrProduced) {
-        if (
-          options.cursor !== undefined &&
-          Buffer.compare(row.outref, options.cursor) <= 0
-        ) {
-          continue;
-        }
-        if (options.excludeOutRefs?.has(hex) === true) continue;
-        merged.set(hex, row);
+    for (const [hex, row] of addrProduced) {
+      if (
+        options.cursor !== undefined &&
+        Buffer.compare(row.outref, options.cursor) <= 0
+      ) {
+        continue;
       }
+      if (options.excludeOutRefs?.has(hex) === true) continue;
+      merged.set(hex, row);
     }
     return [...merged.values()]
       .sort((a, b) => Buffer.compare(a.outref, b.outref))
       .slice(0, options.limit + 1);
-  }
-
-  /** Overlays soft deltas onto outref batch reads (or `/tx/evaluate` state reads). */
-  overlayOutRefs(
-    requestedOutRefs: readonly Buffer[],
-    baseByOutRef: ReadonlyMap<string, Buffer>,
-    excludeOutRefs?: ReadonlySet<string>,
-  ): readonly { readonly outref: Buffer; readonly output: Buffer }[] {
-    const rows: { readonly outref: Buffer; readonly output: Buffer }[] = [];
-    for (const outref of requestedOutRefs) {
-      const hex = outref.toString("hex");
-      if (excludeOutRefs?.has(hex) === true) continue;
-      if (this.spent.has(hex)) continue;
-      const softOut = this.produced.get(hex);
-      if (softOut !== undefined) {
-        rows.push({ outref, output: softOut.outputCbor });
-        continue;
-      }
-      const baseOut = baseByOutRef.get(hex);
-      if (baseOut !== undefined) rows.push({ outref, output: baseOut });
-    }
-    return rows;
   }
 }

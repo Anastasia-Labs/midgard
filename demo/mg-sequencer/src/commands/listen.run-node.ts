@@ -376,6 +376,14 @@ export const runNode = (
                             signer: operatorSigner,
                             publish: (topic, payload) =>
                               server.transport!.publish(topic, payload),
+                            onPublishError: (error) => {
+                              console.warn(
+                                "soft-feed publish error:",
+                                error instanceof Error
+                                  ? error.message
+                                  : String(error),
+                              );
+                            },
                           });
                           yield* Ref.set(
                             globals.SOFT_FEED_PUBLISHER,

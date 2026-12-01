@@ -10,10 +10,7 @@ import {
   outRefToCbor,
 } from "@al-ft/lucid-midgard";
 import { encodeMidgardProofSubmission } from "@al-ft/midgard-core/cek-proof";
-import {
-  encodeMidgardSpendInputItem,
-  hashMidgardVersionedScript,
-} from "@al-ft/midgard-core/codec";
+import { hashMidgardVersionedScript } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
@@ -36,6 +33,7 @@ import {
   BOB_ADDR_BYTES,
   buildTestBlock,
   HUB_ORACLE_POLICY_ID,
+  makeOutRef,
   MutableTestChainSource,
   queuedFrom,
 } from "./support/chain-fixture.js";
@@ -53,14 +51,8 @@ const PLUTUS_V3_SCRIPT_ADDR = CML.EnterpriseAddress.new(
   .to_address()
   .to_bech32();
 
-const makeOutRef = (txHashHex: string, outputIndex = 0): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHashHex, "hex"),
-    outputIndex,
-  });
-
-describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), /submit router, and libp2p peer server (#1004)", () => {
-  it("serves full lucid-midgard provider reads, evaluates chained PlutusV3 via additionalUtxos, routes /submit with active-operator failover, and serves libp2p DA/snapshots", async () => {
+describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), and /submit router (#1004)", () => {
+  it("serves full lucid-midgard provider reads, evaluates chained PlutusV3 via additionalUtxos, and routes /submit with active-operator failover", async () => {
     const dep1Tx = "c1".repeat(32);
     const dep2Tx = "c2".repeat(32);
     const dep1Ref = makeOutRef(dep1Tx, 0);
@@ -284,6 +276,9 @@ describe("mg-node public HTTP RPC, local /tx/evaluate (+additionalUtxos), /submi
       expect(((await txRes.json()) as { headLevel: string }).headLevel).toBe(
         "landed",
       );
+      expect(
+        (await fetch(`${baseUrl}/tx?tx_hash=${b2.txIds[0]!}&head=safe`)).status,
+      ).toBe(404);
 
       // TxStatus reports explicit headLevel & confirmedLedgerFinalized
       const status = await provider.getTxStatus(b2.txIds[0]!);

@@ -103,7 +103,7 @@ export const DEFAULT_LINE_BUDGET = 120;
 export const LINE_BUDGETS = {
   "AGENTS.md": 110,
   "demo/AGENTS.md": 30,
-  "demo/midgard-node/AGENTS.md": 30,
+  "demo/mg-sequencer/AGENTS.md": 30,
   "demo/midgard-node-tools/devnet/AGENTS.md": 20,
   "onchain/aiken/AGENTS.md": 30,
   "docs/agents/README.md": 80,

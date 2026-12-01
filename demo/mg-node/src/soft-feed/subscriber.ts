@@ -45,7 +45,6 @@ export type SoftFeedSubscriber = Readonly<{
   topic: string;
   peerId: string;
   multiaddrs: readonly string[];
-  dialPeer(peerMultiaddr: string): Promise<void>;
   close(): Promise<void>;
 }>;
 
@@ -133,9 +132,6 @@ export const startMgNodeSoftFeedSubscriber = async (
     topic,
     peerId: node.peerId.toString(),
     multiaddrs: node.getMultiaddrs().map((ma) => ma.toString()),
-    dialPeer: async (peerMultiaddr: string) => {
-      await node.dial(multiaddr(peerMultiaddr));
-    },
     close: async () => {
       pubsub.removeEventListener("message", onMessage);
       pubsub.unsubscribe(topic);

@@ -2,7 +2,6 @@ import { generateKeyPairSync, sign } from "node:crypto";
 
 import {
   computeHash28,
-  encodeMidgardSpendInputItem,
   hashMidgardVersionedScript,
 } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
@@ -52,11 +51,7 @@ export const makeOperatorSigner = (): Readonly<{
   };
 };
 
-export const makeOutRef = (txHashHex: string, outputIndex = 0): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHashHex, "hex"),
-    outputIndex,
-  });
+export { makeOutRef } from "./chain-fixture.js";
 
 export const waitFor = async (
   predicate: () => boolean,

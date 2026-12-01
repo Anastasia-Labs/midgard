@@ -241,14 +241,6 @@ const isClosedPublicDaStreamError = (cause: unknown): boolean => {
   ].includes(cause.name);
 };
 
-export const createWatcherPublicDaLibp2pTransport = async (
-  options: WatcherPublicDaLibp2pTransportOptions = {},
-): Promise<WatcherPublicDaLibp2pTransport> => {
-  const transport = new WatcherPublicDaLibp2pTransport(options);
-  await transport.start();
-  return transport;
-};
-
 /** Exact unsigned 32-bit big-endian, one nonempty bounded frame. */
 export const encodeWatcherPublicDaFrame = (
   payload: Uint8Array,

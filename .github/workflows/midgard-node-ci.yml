@@ -265,7 +265,7 @@ jobs:
             docker compose --env-file .env.example "$@" config --quiet
             # Locally built services render as bare project-prefixed names;
             # every pulled image must carry a tag other than latest.
-            images="$(docker compose --env-file .env.example "$@" config --images | grep -v '^midgard-node-')"
+            images="$(docker compose --env-file .env.example "$@" config --images | grep -vE '^(midgard-node|mg-sequencer)-')"
             if grep -E ':latest$|^[^:@]+$' <<<"$images"; then
               echo "unpinned image in: $*" >&2
               exit 1

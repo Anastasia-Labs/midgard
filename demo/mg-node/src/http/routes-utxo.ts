@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
-import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
 import type { L1EventsReader } from "../projection/l1-events.js";
 import type { MgNodeProjectionStore } from "../projection/store.js";
@@ -14,6 +13,8 @@ import {
   parseReadPage,
   parseTxOutRefCborHex,
   parseTxOutRefsBody,
+  resolveHeadMode,
+  SOFT_FEED_DISABLED_ERROR,
 } from "./params.js";
 
 export type ReadRouteContext = Readonly<{
@@ -28,30 +29,9 @@ export type ReadRouteContext = Readonly<{
     body: unknown,
     extraHeaders?: Readonly<Record<string, string>>,
   ) => void;
+  sendRawJson: (res: ServerResponse, status: number, bodyJson: string) => void;
   isBodyTooLarge: (error: unknown) => boolean;
 }>;
-
-export const SOFT_FEED_DISABLED_ERROR =
-  "Soft-confirmation feed is not enabled on this mg-node";
-
-export const resolveHeadMode = (
-  head: MgNodeHeadParam | undefined,
-  softOverlay: MgNodeSoftOverlay | undefined,
-):
-  | Readonly<{ ok: false }>
-  | Readonly<{
-      ok: true;
-      useSoft: boolean;
-      baseHead: ReplicaHeadLevel | undefined;
-    }> => {
-  if (head === "soft" && softOverlay === undefined) return { ok: false };
-  const useSoft =
-    softOverlay !== undefined &&
-    (head === "soft" || (head === undefined && softOverlay.active));
-  const baseHead: ReplicaHeadLevel | undefined =
-    head === "soft" ? "landed" : head;
-  return { ok: true, useSoft, baseHead };
-};
 
 const mergeExcludes = (
   a: ReadonlySet<string>,
@@ -73,7 +53,14 @@ export const handleUtxoReadRoute = async (
   res: ServerResponse,
   ctx: ReadRouteContext,
 ): Promise<boolean> => {
-  const { projection, softOverlay, ledgerStore, l1Events, sendJson } = ctx;
+  const {
+    projection,
+    softOverlay,
+    ledgerStore,
+    l1Events,
+    sendJson,
+    sendRawJson,
+  } = ctx;
 
   if (method === "GET" && pathname === "/utxos") {
     let address: string;
@@ -120,7 +107,9 @@ export const handleUtxoReadRoute = async (
       head: mode.baseHead,
     });
     const rows =
-      mode.useSoft && softOverlay !== undefined
+      mode.useSoft &&
+      softOverlay !== undefined &&
+      softOverlay.hasProducedForAddress(address)
         ? softOverlay.overlayAddressUtxos(address, base.rows, {
             cursor: page.cursor,
             limit: page.limit,
@@ -136,11 +125,12 @@ export const handleUtxoReadRoute = async (
         outputCbor: row.outputCbor.toString("hex"),
       }),
     );
-    sendJson(res, 200, {
-      utxos: encoded.entries,
-      nextCursor: encoded.nextCursor,
-      headLevel: mode.useSoft ? "soft" : base.headLevel,
-    });
+    const headLevel = mode.useSoft ? "soft" : base.headLevel;
+    sendRawJson(
+      res,
+      200,
+      `{"utxos":${encoded.entriesArrayJson},"nextCursor":${JSON.stringify(encoded.nextCursor)},"headLevel":${JSON.stringify(headLevel)}}`,
+    );
     return true;
   }
 
@@ -233,14 +223,18 @@ export const handleUtxoReadRoute = async (
     }
     const pendingWithdrawals = await l1Events.pendingWithdrawalOutRefs();
     if (mode.useSoft && softOverlay !== undefined) {
-      const toLookup = outRefs.filter((ref) => {
-        const hex = ref.toString("hex");
-        return (
+      const hexByIndex = outRefs.map((ref) => ref.toString("hex"));
+      const toLookup: Buffer[] = [];
+      for (let i = 0; i < outRefs.length; i += 1) {
+        const hex = hexByIndex[i]!;
+        if (
           !pendingWithdrawals.has(hex) &&
           !softOverlay.isSpent(hex) &&
           softOverlay.getProduced(hex) === undefined
-        );
-      });
+        ) {
+          toLookup.push(outRefs[i]!);
+        }
+      }
       const baseMap = new Map<string, Buffer>();
       if (toLookup.length > 0) {
         const base = await projection.querySpendableUtxosByOutRefs({
@@ -253,18 +247,24 @@ export const handleUtxoReadRoute = async (
           baseMap.set(row.outref.toString("hex"), row.output);
         }
       }
-      const rows = softOverlay.overlayOutRefs(
-        outRefs,
-        baseMap,
-        pendingWithdrawals,
-      );
-      sendJson(res, 200, {
-        utxos: rows.map((row) => ({
-          outref: row.outref.toString("hex"),
-          outputCbor: row.output.toString("hex"),
-        })),
-        headLevel: "soft",
-      });
+      const utxos: { outref: string; outputCbor: string }[] = [];
+      for (let i = 0; i < outRefs.length; i += 1) {
+        const hex = hexByIndex[i]!;
+        if (pendingWithdrawals.has(hex) || softOverlay.isSpent(hex)) continue;
+        const softOut = softOverlay.getProduced(hex);
+        if (softOut !== undefined) {
+          utxos.push({
+            outref: hex,
+            outputCbor: softOut.outputCbor.toString("hex"),
+          });
+          continue;
+        }
+        const baseOut = baseMap.get(hex);
+        if (baseOut !== undefined) {
+          utxos.push({ outref: hex, outputCbor: baseOut.toString("hex") });
+        }
+      }
+      sendJson(res, 200, { utxos, headLevel: "soft" });
       return true;
     }
     const { rows, headLevel } = await projection.querySpendableUtxosByOutRefs({

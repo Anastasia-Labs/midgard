@@ -7,7 +7,6 @@ import {
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
-import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 import {
   evaluateMidgardCekVerdictAsync,
   evaluateMidgardTxRedeemers,
@@ -26,7 +25,11 @@ import {
 import {
   type MgNodeHeadParam,
   parseFixedHexParam,
+  parseHexBytes,
   requestMediaType,
+  type ResolvedHeadMode,
+  resolveHeadMode,
+  SOFT_FEED_DISABLED_ERROR,
 } from "./params.js";
 
 export const MAX_ADDITIONAL_UTXOS = 256;
@@ -48,20 +51,16 @@ export type EvaluateHttpResult = Readonly<{
   headers?: Readonly<Record<string, string>>;
 }>;
 
+export type EvaluatePrecheckResult =
+  | Readonly<{
+      ok: true;
+      mediaType: typeof V1_SUBMISSION_MEDIA_TYPE | "application/json";
+      mode: ResolvedHeadMode;
+    }>
+  | Readonly<{ ok: false; response: EvaluateHttpResult }>;
+
 const UNAVAILABLE_HEADERS: Readonly<Record<string, string>> = {
   "retry-after": SUBMIT_RETRY_AFTER_SECONDS.toString(),
-};
-
-const parseHexBytes = (value: unknown, field: string): Buffer => {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length % 2 !== 0 ||
-    !/^[0-9a-fA-F]+$/u.test(value)
-  ) {
-    throw new Error(`${field} must be non-empty hex`);
-  }
-  return Buffer.from(value, "hex");
 };
 
 /**
@@ -168,7 +167,175 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
     options.evaluateCekVerdict ?? evaluateMidgardCekVerdictAsync;
   let inFlight = 0;
 
+  const precheck = (
+    input: Readonly<{
+      contentType: string | undefined;
+      head?: MgNodeHeadParam;
+    }>,
+  ): EvaluatePrecheckResult => {
+    const mode = resolveHeadMode(input.head, options.softOverlay);
+    if (!mode.ok) {
+      return {
+        ok: false,
+        response: { status: 409, body: { error: SOFT_FEED_DISABLED_ERROR } },
+      };
+    }
+    const mediaType = requestMediaType(input.contentType);
+    if (
+      mediaType !== V1_SUBMISSION_MEDIA_TYPE &&
+      mediaType !== "application/json"
+    ) {
+      return {
+        ok: false,
+        response: {
+          status: 415,
+          body: {
+            error: `Content-Type must be ${V1_SUBMISSION_MEDIA_TYPE} or application/json`,
+          },
+        },
+      };
+    }
+    if (maxConcurrency === 0 || inFlight >= maxConcurrency) {
+      return {
+        ok: false,
+        response: {
+          status: 503,
+          headers: UNAVAILABLE_HEADERS,
+          body: { error: "Transaction evaluation capacity is full" },
+        },
+      };
+    }
+    return { ok: true, mediaType, mode };
+  };
+
+  const evaluatePrechecked = async (
+    mediaType: typeof V1_SUBMISSION_MEDIA_TYPE | "application/json",
+    body: Buffer,
+    mode: ResolvedHeadMode,
+  ): Promise<EvaluateHttpResult> => {
+    if (maxConcurrency === 0 || inFlight >= maxConcurrency) {
+      return {
+        status: 503,
+        headers: UNAVAILABLE_HEADERS,
+        body: { error: "Transaction evaluation capacity is full" },
+      };
+    }
+
+    let txCbor: Uint8Array;
+    let additionalUtxos: ReadonlyMap<string, Buffer> = new Map();
+
+    if (mediaType === V1_SUBMISSION_MEDIA_TYPE) {
+      try {
+        txCbor = decodeMidgardProofSubmission(body).transactionCbor;
+      } catch {
+        return {
+          status: 400,
+          body: { error: "Invalid canonical V1 submission envelope" },
+        };
+      }
+    } else {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(body.toString("utf8")) as unknown;
+      } catch {
+        return {
+          status: 400,
+          body: { error: "Request body must be valid JSON." },
+        };
+      }
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed)
+      ) {
+        return {
+          status: 400,
+          body: { error: "Request body must be a JSON object." },
+        };
+      }
+      const record = parsed as Record<string, unknown>;
+      try {
+        txCbor = parseHexBytes(record.txCbor, "txCbor");
+        additionalUtxos = parseAdditionalUtxos(record.additionalUtxos);
+      } catch (error) {
+        return {
+          status: 400,
+          body: {
+            error: error instanceof Error ? error.message : "Invalid request",
+          },
+        };
+      }
+    }
+
+    inFlight += 1;
+    try {
+      const result = await Effect.runPromise(
+        Effect.either(
+          evaluateMidgardTxRedeemers({
+            txCbor,
+            readState: (outRefHexes) =>
+              Effect.tryPromise({
+                try: async () => {
+                  const missingFromOverlay: string[] = [];
+                  const resolved = new Map<string, Buffer>();
+                  for (const outRefHex of outRefHexes) {
+                    const override = additionalUtxos.get(outRefHex);
+                    if (override !== undefined) {
+                      resolved.set(outRefHex, override);
+                      continue;
+                    }
+                    if (mode.useSoft && options.softOverlay !== undefined) {
+                      if (options.softOverlay.isSpent(outRefHex)) continue;
+                      const softOut =
+                        options.softOverlay.getProduced(outRefHex);
+                      if (softOut !== undefined) {
+                        resolved.set(outRefHex, softOut.outputCbor);
+                        continue;
+                      }
+                    }
+                    missingFromOverlay.push(outRefHex);
+                  }
+                  if (missingFromOverlay.length > 0) {
+                    const stored = await options.projection.readOutputsMap(
+                      missingFromOverlay,
+                      mode.baseHead,
+                      options.ledgerStore,
+                    );
+                    for (const [k, v] of stored) resolved.set(k, v);
+                  }
+                  return resolved;
+                },
+                catch: (cause) =>
+                  cause instanceof Error ? cause : new Error(String(cause)),
+              }),
+            expectedNetworkId: options.expectedNetworkId,
+            limits: MIDGARD_CONSENSUS_PROFILE.limits,
+            config: {
+              l1SlotConfig: options.l1SlotConfig,
+              evaluateCekVerdict,
+            },
+          }),
+        ),
+      );
+      if (result._tag === "Left") {
+        return {
+          status: 503,
+          headers: UNAVAILABLE_HEADERS,
+          body: { error: "Transaction evaluation is unavailable" },
+        };
+      }
+      return {
+        status: result.right.kind === "evaluated" ? 200 : 422,
+        body: formatEvaluationBody(result.right),
+      };
+    } finally {
+      inFlight -= 1;
+    }
+  };
+
   return Object.freeze({
+    precheck,
+    evaluatePrechecked,
     async evaluateHttpRequest(
       input: Readonly<{
         contentType: string | undefined;
@@ -176,152 +343,9 @@ export const createLocalTxEvaluator = (options: EvaluateServiceOptions) => {
         head?: MgNodeHeadParam;
       }>,
     ): Promise<EvaluateHttpResult> {
-      if (input.head === "soft" && options.softOverlay === undefined) {
-        return {
-          status: 409,
-          body: {
-            error: "Soft-confirmation feed is not enabled on this mg-node",
-          },
-        };
-      }
-      const mediaType = requestMediaType(input.contentType);
-      if (
-        mediaType !== V1_SUBMISSION_MEDIA_TYPE &&
-        mediaType !== "application/json"
-      ) {
-        return {
-          status: 415,
-          body: {
-            error: `Content-Type must be ${V1_SUBMISSION_MEDIA_TYPE} or application/json`,
-          },
-        };
-      }
-
-      if (maxConcurrency === 0 || inFlight >= maxConcurrency) {
-        return {
-          status: 503,
-          headers: UNAVAILABLE_HEADERS,
-          body: { error: "Transaction evaluation capacity is full" },
-        };
-      }
-
-      let txCbor: Uint8Array;
-      let additionalUtxos: ReadonlyMap<string, Buffer> = new Map();
-
-      if (mediaType === V1_SUBMISSION_MEDIA_TYPE) {
-        try {
-          txCbor = decodeMidgardProofSubmission(input.body).transactionCbor;
-        } catch {
-          return {
-            status: 400,
-            body: { error: "Invalid canonical V1 submission envelope" },
-          };
-        }
-      } else {
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(input.body.toString("utf8")) as unknown;
-        } catch {
-          return {
-            status: 400,
-            body: { error: "Request body must be valid JSON." },
-          };
-        }
-        if (
-          typeof parsed !== "object" ||
-          parsed === null ||
-          Array.isArray(parsed)
-        ) {
-          return {
-            status: 400,
-            body: { error: "Request body must be a JSON object." },
-          };
-        }
-        const record = parsed as Record<string, unknown>;
-        try {
-          txCbor = parseHexBytes(record.txCbor, "txCbor");
-          additionalUtxos = parseAdditionalUtxos(record.additionalUtxos);
-        } catch (error) {
-          return {
-            status: 400,
-            body: {
-              error: error instanceof Error ? error.message : "Invalid request",
-            },
-          };
-        }
-      }
-
-      const useSoft =
-        options.softOverlay !== undefined &&
-        (input.head === "soft" ||
-          (input.head === undefined && options.softOverlay.active));
-      const baseHead: ReplicaHeadLevel | undefined =
-        input.head === "soft" ? undefined : input.head;
-
-      inFlight += 1;
-      try {
-        const result = await Effect.runPromise(
-          Effect.either(
-            evaluateMidgardTxRedeemers({
-              txCbor,
-              readState: (outRefHexes) =>
-                Effect.tryPromise({
-                  try: async () => {
-                    const missingFromOverlay: string[] = [];
-                    const resolved = new Map<string, Buffer>();
-                    for (const outRefHex of outRefHexes) {
-                      const override = additionalUtxos.get(outRefHex);
-                      if (override !== undefined) {
-                        resolved.set(outRefHex, override);
-                        continue;
-                      }
-                      if (useSoft && options.softOverlay !== undefined) {
-                        if (options.softOverlay.isSpent(outRefHex)) continue;
-                        const softOut =
-                          options.softOverlay.getProduced(outRefHex);
-                        if (softOut !== undefined) {
-                          resolved.set(outRefHex, softOut.outputCbor);
-                          continue;
-                        }
-                      }
-                      missingFromOverlay.push(outRefHex);
-                    }
-                    if (missingFromOverlay.length > 0) {
-                      const stored = await options.projection.readOutputsMap(
-                        missingFromOverlay,
-                        baseHead,
-                        options.ledgerStore,
-                      );
-                      for (const [k, v] of stored) resolved.set(k, v);
-                    }
-                    return resolved;
-                  },
-                  catch: (cause) =>
-                    cause instanceof Error ? cause : new Error(String(cause)),
-                }),
-              expectedNetworkId: options.expectedNetworkId,
-              limits: MIDGARD_CONSENSUS_PROFILE.limits,
-              config: {
-                l1SlotConfig: options.l1SlotConfig,
-                evaluateCekVerdict,
-              },
-            }),
-          ),
-        );
-        if (result._tag === "Left") {
-          return {
-            status: 503,
-            headers: UNAVAILABLE_HEADERS,
-            body: { error: "Transaction evaluation is unavailable" },
-          };
-        }
-        return {
-          status: result.right.kind === "evaluated" ? 200 : 422,
-          body: formatEvaluationBody(result.right),
-        };
-      } finally {
-        inFlight -= 1;
-      }
+      const checked = precheck(input);
+      if (!checked.ok) return checked.response;
+      return evaluatePrechecked(checked.mediaType, input.body, checked.mode);
     },
   });
 };

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn digest(parts: &[&[u8]]) -> Hash {
+pub(crate) fn digest(parts: &[&[u8]]) -> Hash {
     let mut hasher = Blake2bVar::new(32).expect("BLAKE2b-256 output size is valid");
     for part in parts {
         hasher.update(part);
@@ -12,31 +12,44 @@ pub(super) fn digest(parts: &[&[u8]]) -> Hash {
     output
 }
 
-pub(super) fn path_nibbles(key: &[u8]) -> Vec<u8> {
-    digest(&[key])
-        .into_iter()
-        .flat_map(|byte| [byte >> 4, byte & 0x0f])
-        .collect()
+pub(super) fn path_nibbles(key: &[u8]) -> [u8; 64] {
+    let hashed = digest(&[key]);
+    let mut out = [0u8; 64];
+    for (index, byte) in hashed.iter().enumerate() {
+        out[index * 2] = byte >> 4;
+        out[index * 2 + 1] = byte & 0x0f;
+    }
+    out
 }
 
-pub(super) fn packed_nibbles(nibbles: &[u8]) -> Result<Vec<u8>, String> {
-    if nibbles.iter().any(|nibble| *nibble > 0x0f) || nibbles.len() % 2 != 0 {
+fn pack_nibbles_into(nibbles: &[u8], out: &mut [u8; 32]) -> Result<usize, String> {
+    if nibbles.len() > 64 || nibbles.len() % 2 != 0 || nibbles.iter().any(|nibble| *nibble > 0x0f) {
         return Err("Architecture F leaf tail is not canonical nibbles".to_owned());
     }
-    Ok(nibbles
-        .chunks_exact(2)
-        .map(|pair| (pair[0] << 4) | pair[1])
-        .collect())
+    let len = nibbles.len() / 2;
+    for (index, pair) in nibbles.chunks_exact(2).enumerate() {
+        out[index] = (pair[0] << 4) | pair[1];
+    }
+    Ok(len)
 }
 
 pub(super) fn leaf_hash(prefix: &[u8], value: &[u8]) -> Result<Hash, String> {
-    let (head, tail) = if prefix.len() % 2 == 1 {
-        (vec![0x10, prefix[0]], packed_nibbles(&prefix[1..])?)
+    let mut head_buf = [0u8; 2];
+    let mut tail_buf = [0u8; 32];
+    let (head_len, tail_len) = if prefix.len() % 2 == 1 {
+        head_buf[0] = 0x10;
+        head_buf[1] = prefix[0];
+        (2, pack_nibbles_into(&prefix[1..], &mut tail_buf)?)
     } else {
-        (vec![0xff], packed_nibbles(prefix)?)
+        head_buf[0] = 0xff;
+        (1, pack_nibbles_into(prefix, &mut tail_buf)?)
     };
     let value_hash = digest(&[value]);
-    Ok(digest(&[&head, &tail, &value_hash]))
+    Ok(digest(&[
+        &head_buf[..head_len],
+        &tail_buf[..tail_len],
+        &value_hash,
+    ]))
 }
 
 pub(super) fn branch_merkle(children: &[Option<Hash>; 16]) -> [Hash; 15] {

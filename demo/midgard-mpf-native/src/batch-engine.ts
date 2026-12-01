@@ -147,11 +147,13 @@ export const createNativeMpfBatchEngine = (
       }
       return rpc;
     }
+    const computedNow = resolvedSha256 === undefined;
     resolvedSha256 ??= await computeBinarySha256(binaryPath);
     rpc = await startNativeChild({
       options: {
         binaryPath,
         binarySha256: resolvedSha256,
+        skipBinaryHashCheck: computedNow,
         maxFrameBytes,
         requestTimeoutMs,
         nodeCacheBytes,

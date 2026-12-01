@@ -47,9 +47,15 @@ export type WatcherQueueUnhealthyReason =
   | "orphan_node"
   | "duplicate_correction_lock";
 
+export type WatcherQueueRoot = Readonly<{
+  datumCborHex: string;
+  anchorHeight: number;
+}>;
+
 export type WatcherQueueView =
   | Readonly<{
       healthy: true;
+      root: WatcherQueueRoot | null;
       queue: readonly WatcherQueueNode[];
       headers: readonly WatcherQueueHeader[];
       correctionLock: WatcherCorrectionLock | null;
@@ -160,6 +166,13 @@ export const readWatcherQueueView = async (
   const lock = locks[0];
   return {
     healthy: true,
+    root:
+      root === undefined
+        ? null
+        : {
+            datumCborHex: hex(root.datum_cbor),
+            anchorHeight: Number(root.anchor_height as number | string),
+          },
     queue,
     headers,
     correctionLock:

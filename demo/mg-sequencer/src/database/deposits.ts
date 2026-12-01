@@ -145,21 +145,6 @@ export const retrieveTimeBoundEntries = (
     ),
   );
 
-export const retrieveAwaitingEntries = (): Effect.Effect<
-  readonly Entry[],
-  DatabaseError,
-  Database
-> =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    return yield* sql<Entry>`SELECT * FROM ${sql(tableName)}
-      WHERE ${sql(Columns.STATUS)} = ${Status.Awaiting}
-      ORDER BY ${sql(Columns.INCLUSION_TIME)} ASC, ${sql(Columns.ID)} ASC`;
-  }).pipe(
-    Effect.withLogSpan(`retrieveAwaitingEntries ${tableName}`),
-    sqlErrorToDatabaseError(tableName, "Failed to retrieve awaiting deposits"),
-  );
-
 export const retrieveProjectedPendingHeaderEntries = (): Effect.Effect<
   readonly Entry[],
   DatabaseError,

@@ -83,7 +83,7 @@ export type NoOpCalibrationSummary = OpenLoopSubmitSummary & {
 // own `dist/index.js` is a separate process by construction and must not
 // disqualify an upper-bound claim.
 const OPERATOR_BINARY_PATTERN =
-  /(?:^|[\\/])midgard-node[\\/]dist[\\/]index\.js$/;
+  /(?:^|[\\/])(?:midgard-node|mg-sequencer)[\\/]dist[\\/]index\.js$/;
 
 export const buildOpenLoopPlacementProof = ({
   cwd = process.cwd(),
@@ -99,7 +99,8 @@ export const buildOpenLoopPlacementProof = ({
   );
   const insideMidgardNodeContainer =
     env.MIDGARD_NODE_CONTAINER === "1" ||
-    env.HOSTNAME?.includes("midgard-node") === true;
+    env.HOSTNAME?.includes("midgard-node") === true ||
+    env.HOSTNAME?.includes("mg-sequencer") === true;
   const notes = [
     ...(insideMidgardNodeProcess ? ["load_generator_inside_node_process"] : []),
     ...(insideMidgardNodeContainer

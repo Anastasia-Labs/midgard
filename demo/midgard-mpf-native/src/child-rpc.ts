@@ -361,6 +361,7 @@ export const startNativeChild = async ({
   readonly options: {
     readonly binaryPath: string;
     readonly binarySha256: string;
+    readonly skipBinaryHashCheck?: boolean;
     readonly maxFrameBytes: number;
     readonly requestTimeoutMs: number;
     readonly nodeCacheBytes: number;
@@ -368,7 +369,9 @@ export const startNativeChild = async ({
   };
   readonly root: string;
 }): Promise<NativeChildRpc> => {
-  await assertPinnedOwnerBinary(options.binaryPath, options.binarySha256);
+  if (options.skipBinaryHashCheck !== true) {
+    await assertPinnedOwnerBinary(options.binaryPath, options.binarySha256);
+  }
   const rpc = new NativeChildRpc(
     options.binaryPath,
     options.binarySha256,

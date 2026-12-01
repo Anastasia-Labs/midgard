@@ -58,9 +58,7 @@ CREATE TABLE IF NOT EXISTS projection_meta (
 CREATE TABLE IF NOT EXISTS live_utxos (
   outref BLOB PRIMARY KEY,
   address TEXT NOT NULL,
-  tx_id BLOB NOT NULL,
-  output_cbor BLOB NOT NULL,
-  source_event_id BLOB
+  output_cbor BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_live_utxos_address_outref
   ON live_utxos (address, outref);
@@ -142,16 +140,13 @@ CREATE INDEX IF NOT EXISTS idx_retained_da_payloads_seq
 export type LiveUtxoRow = Readonly<{
   outref: Buffer;
   address: string;
-  txId: Buffer;
   outputCbor: Buffer;
-  sourceEventId: Buffer | null;
 }>;
 
 /**
  * Compact length-prefixed binary encoding of `LiveUtxoRow[]` for `block_undo`.
  * Format: u32 count, then per row:
- *   u32 outrefLen | outref | u32 addrLen | addrUtf8 | u32 txIdLen | txId |
- *   u32 outputLen | outputCbor | u32 sourceEventLen (0 = null) | sourceEventId
+ *   u32 outrefLen | outref | u32 addrLen | addrUtf8 | u32 outputLen | outputCbor
  */
 export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
   const addrBufs = rows.map((row) => Buffer.from(row.address, "utf8"));
@@ -159,12 +154,7 @@ export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]!;
     totalBytes +=
-      20 +
-      row.outref.length +
-      addrBufs[i]!.length +
-      row.txId.length +
-      row.outputCbor.length +
-      (row.sourceEventId?.length ?? 0);
+      12 + row.outref.length + addrBufs[i]!.length + row.outputCbor.length;
   }
   const out = Buffer.allocUnsafe(totalBytes);
   let offset = 0;
@@ -180,20 +170,15 @@ export const encodeUndoRows = (rows: readonly LiveUtxoRow[]): Buffer => {
     const row = rows[i]!;
     writeChunk(row.outref);
     writeChunk(addrBufs[i]!);
-    writeChunk(row.txId);
     writeChunk(row.outputCbor);
-    if (row.sourceEventId === null) {
-      out.writeUInt32BE(0, offset);
-      offset += 4;
-    } else {
-      writeChunk(row.sourceEventId);
-    }
   }
   return out;
 };
 
 export const decodeUndoRows = (blob: Uint8Array): readonly LiveUtxoRow[] => {
-  const buf = Buffer.from(blob.buffer, blob.byteOffset, blob.byteLength);
+  const buf = Buffer.isBuffer(blob)
+    ? blob
+    : Buffer.from(blob.buffer, blob.byteOffset, blob.byteLength);
   let offset = 0;
   const count = buf.readUInt32BE(offset);
   offset += 4;
@@ -201,7 +186,7 @@ export const decodeUndoRows = (blob: Uint8Array): readonly LiveUtxoRow[] => {
   const readChunk = (): Buffer => {
     const len = buf.readUInt32BE(offset);
     offset += 4;
-    const slice = Buffer.from(buf.subarray(offset, offset + len));
+    const slice = buf.subarray(offset, offset + len);
     offset += len;
     return slice;
   };
@@ -211,16 +196,8 @@ export const decodeUndoRows = (blob: Uint8Array): readonly LiveUtxoRow[] => {
     offset += 4;
     const address = buf.toString("utf8", offset, offset + addrLen);
     offset += addrLen;
-    const txId = readChunk();
     const outputCbor = readChunk();
-    const sourceLen = buf.readUInt32BE(offset);
-    offset += 4;
-    let sourceEventId: Buffer | null = null;
-    if (sourceLen > 0) {
-      sourceEventId = Buffer.from(buf.subarray(offset, offset + sourceLen));
-      offset += sourceLen;
-    }
-    rows[i] = { outref, address, txId, outputCbor, sourceEventId };
+    rows[i] = { outref, address, outputCbor };
   }
   return rows;
 };
@@ -242,7 +219,9 @@ export const encodeOutRefList = (outRefs: readonly Buffer[]): Buffer => {
 };
 
 export const decodeOutRefList = (blob: Uint8Array): readonly Buffer[] => {
-  const buf = Buffer.from(blob.buffer, blob.byteOffset, blob.byteLength);
+  const buf = Buffer.isBuffer(blob)
+    ? blob
+    : Buffer.from(blob.buffer, blob.byteOffset, blob.byteLength);
   let offset = 0;
   const count = buf.readUInt32BE(offset);
   offset += 4;
@@ -250,7 +229,7 @@ export const decodeOutRefList = (blob: Uint8Array): readonly Buffer[] => {
   for (let i = 0; i < count; i += 1) {
     const len = buf.readUInt32BE(offset);
     offset += 4;
-    outRefs[i] = Buffer.from(buf.subarray(offset, offset + len));
+    outRefs[i] = buf.subarray(offset, offset + len);
     offset += len;
   }
   return outRefs;

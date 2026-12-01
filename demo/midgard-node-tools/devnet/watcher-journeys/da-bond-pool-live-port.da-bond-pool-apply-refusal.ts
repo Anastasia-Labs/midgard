@@ -155,7 +155,7 @@ export type JourneyProcess = Readonly<{
   environ?: readonly string[] | "unreadable";
 }>;
 
-const WATCHER_CLI = /midgard-watcher[\\/]dist[\\/]cli\.js$/u;
+const WATCHER_CLI = /(?:midgard-watcher|mg-challenger)[\\/]dist[\\/]cli\.js$/u;
 
 export const COMMITTEE_NODE = /da-committee-node/u;
 

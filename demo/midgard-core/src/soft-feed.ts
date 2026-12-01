@@ -245,6 +245,8 @@ const requireLength = (
   return bytes;
 };
 
+const decodedTxsCborCache = new WeakMap<SoftFeedBatch, Buffer>();
+
 /** Strictly decodes a canonical CBOR `SoftFeedBatch`. Throws on malformed input. */
 export const decodeSoftFeedBatchCbor = (bytes: Uint8Array): SoftFeedBatch => {
   if (bytes.length > SOFT_FEED_MAX_MESSAGE_BYTES) {
@@ -302,6 +304,7 @@ export const decodeSoftFeedBatchCbor = (bytes: Uint8Array): SoftFeedBatch => {
   const signature = requireLength(sigField.value, 64, "soft_feed.signature");
   offset = sigField.nextOffset;
 
+  const txsStartOffset = offset;
   const txsHeader = readCborArrayHeader(bytes, offset, "soft_feed.txs");
   if (
     txsHeader.length === 0 ||
@@ -394,7 +397,7 @@ export const decodeSoftFeedBatchCbor = (bytes: Uint8Array): SoftFeedBatch => {
     throw new Error("soft_feed has trailing bytes");
   }
 
-  return {
+  const batch: SoftFeedBatch = {
     version: SOFT_FEED_SCHEMA_VERSION,
     hubOraclePolicyId,
     parentHeaderHash,
@@ -404,6 +407,15 @@ export const decodeSoftFeedBatchCbor = (bytes: Uint8Array): SoftFeedBatch => {
     signature,
     txs,
   };
+  decodedTxsCborCache.set(
+    batch,
+    Buffer.from(
+      bytes.buffer,
+      bytes.byteOffset + txsStartOffset,
+      bytes.byteLength - txsStartOffset,
+    ),
+  );
+  return batch;
 };
 
 /**
@@ -426,12 +438,12 @@ export const verifySoftFeedBatch = (
   }
   try {
     const { keyObject, keyHashHex } = getCachedEd25519Key(batch.operatorVkey);
-    const ok = verify(
-      null,
-      softFeedSigningDigest(batch),
-      keyObject,
-      batch.signature,
-    );
+    const cachedTxsCbor = decodedTxsCborCache.get(batch);
+    const digest =
+      cachedTxsCbor !== undefined
+        ? signingDigestFromEncodedTxs(batch, cachedTxsCbor)
+        : softFeedSigningDigest(batch);
+    const ok = verify(null, digest, keyObject, batch.signature);
     return ok ? keyHashHex : null;
   } catch {
     return null;

@@ -6,7 +6,7 @@ Last reviewed: 2026-11-24 (owner node cache and RPC schema 2; one-shot WASM
 path removed).
 
 This Rust crate supplies the native `architecture-g-owner` binary shared across
-`mg-sequencer` (`midgard-node`), `mg-node`, and `mg-challenger` via
+`mg-sequencer`, `mg-node`, and `mg-challenger` via
 `@al-ft/midgard-mpf-native` (`../src/`).
 
 From this directory:

@@ -1,6 +1,7 @@
+import { toBufferView } from "./codec.js";
+import { HASH_BYTES } from "./protocol.js";
 import type { DecodedPromotionRecord, NodeHash, StoredNode } from "./types.js";
 
-const HASH_BYTES = 32;
 const KIND_LEAF = 1;
 const KIND_BRANCH = 2;
 
@@ -31,13 +32,10 @@ const encodePrefixNibbles = (
 
 const decodeNodeAfterKind = (
   kind: number,
-  bytes: Uint8Array,
+  buf: Buffer,
   startOffset: number,
   label: string,
 ): { readonly stored: StoredNode; readonly nextOffset: number } => {
-  const buf = Buffer.isBuffer(bytes)
-    ? bytes
-    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = startOffset;
   if (offset >= buf.length) {
     throw new Error(`${label} prefix length is truncated`);
@@ -194,7 +192,7 @@ export const decodeStoredNodeBody = (bytes: Uint8Array): StoredNode => {
   const kind = bytes[0]!;
   const { stored, nextOffset } = decodeNodeAfterKind(
     kind,
-    bytes,
+    toBufferView(bytes),
     1,
     "Stored MPF node",
   );
@@ -269,9 +267,7 @@ const walkPromotionRecords = (
   bytes: Uint8Array,
   visit: (hashHex: NodeHash, stored: StoredNode) => void,
 ): void => {
-  const buf = Buffer.isBuffer(bytes)
-    ? bytes
-    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const buf = toBufferView(bytes);
   let offset = 0;
   while (offset < buf.length) {
     if (buf.length - offset < 34) {

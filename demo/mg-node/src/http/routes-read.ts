@@ -2,7 +2,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { ReplicaHeadLevel } from "@al-ft/midgard-replica";
 
-import { encodeRecentBlockCursor } from "../projection/schema.js";
+import {
+  encodeRecentBlockCursor,
+  HEAD_LEVEL_RANK,
+} from "../projection/schema.js";
 import type { SoftTxEntry } from "../soft-feed/overlay.js";
 import {
   encodeReadPage,
@@ -13,15 +16,10 @@ import {
   parseHeadParam,
   parseReadPage,
   parseRecentBlocksPage,
-} from "./params.js";
-import {
-  handleUtxoReadRoute,
-  type ReadRouteContext,
   resolveHeadMode,
   SOFT_FEED_DISABLED_ERROR,
-} from "./routes-utxo.js";
-
-export type { ReadRouteContext } from "./routes-utxo.js";
+} from "./params.js";
+import { handleUtxoReadRoute, type ReadRouteContext } from "./routes-utxo.js";
 
 const txStatusEntry = (
   txIdHex: string,
@@ -69,7 +67,7 @@ export const handleReadRoute = async (
     return true;
   }
 
-  const { projection, softOverlay, l1Events, sendJson } = ctx;
+  const { projection, softOverlay, l1Events, sendJson, sendRawJson } = ctx;
 
   if (method === "GET" && pathname === "/blocks") {
     let parsed: ReturnType<typeof parseRecentBlocksPage>;
@@ -108,10 +106,11 @@ export const handleReadRoute = async (
         headLevel: row.headLevel,
       }),
     );
-    sendJson(res, 200, {
-      blocks: encoded.entries,
-      nextCursor: encoded.nextCursor,
-    });
+    sendRawJson(
+      res,
+      200,
+      `{"blocks":${encoded.entriesArrayJson},"nextCursor":${JSON.stringify(encoded.nextCursor)}}`,
+    );
     return true;
   }
 
@@ -139,11 +138,15 @@ export const handleReadRoute = async (
       (h) => h,
       (h) => h.toString("hex"),
     );
-    sendJson(res, 200, {
-      hashes: encoded.entries,
-      nextCursor: encoded.nextCursor,
-      ...(headLevel === undefined ? {} : { headLevel }),
-    });
+    const headField =
+      headLevel === undefined
+        ? ""
+        : `,"headLevel":${JSON.stringify(headLevel)}`;
+    sendRawJson(
+      res,
+      200,
+      `{"hashes":${encoded.entriesArrayJson},"nextCursor":${JSON.stringify(encoded.nextCursor)}${headField}}`,
+    );
     return true;
   }
 
@@ -166,7 +169,11 @@ export const handleReadRoute = async (
       return true;
     }
     const found = projection.queryTxByHash(txHash);
-    if (found !== undefined) {
+    if (
+      found !== undefined &&
+      (mode.baseHead === undefined ||
+        HEAD_LEVEL_RANK[found.headLevel] >= HEAD_LEVEL_RANK[mode.baseHead])
+    ) {
       sendJson(res, 200, {
         tx: found.txCbor.toString("hex"),
         headerHash: found.headerHash.toString("hex"),
@@ -360,10 +367,11 @@ export const handleReadRoute = async (
       (row) => row.txId,
       (row) => row.txCbor.toString("hex"),
     );
-    sendJson(res, 200, {
-      txs: encoded.entries,
-      nextCursor: encoded.nextCursor,
-    });
+    sendRawJson(
+      res,
+      200,
+      `{"txs":${encoded.entriesArrayJson},"nextCursor":${JSON.stringify(encoded.nextCursor)}}`,
+    );
     return true;
   }
 

@@ -33,19 +33,7 @@ export {
   type FollowerDepositRecord,
   type L1EventsReader,
 } from "./projection/l1-events.js";
-export {
-  decodeOutRefList,
-  decodeRecentBlockCursor,
-  decodeUndoRows,
-  encodeOutRefList,
-  encodeRecentBlockCursor,
-  encodeUndoRows,
-  HEAD_LEVEL_RANK,
-  isReplicaHeadLevel,
-  type LiveUtxoRow,
-  PROJECTION_SCHEMA_VERSION,
-  RECENT_BLOCK_CURSOR_BYTES,
-} from "./projection/schema.js";
+export { type LiveUtxoRow } from "./projection/schema.js";
 export {
   DEFAULT_RETAINED_DA_PAYLOAD_BLOCKS,
   DEFAULT_TX_RETENTION_BLOCKS,
@@ -56,6 +44,7 @@ export {
   type ProjectedTxInclusion,
   type ProjectedTxStatusRow,
   type ProjectionTip,
+  type RetainedDaPayloadMeta,
   type RetainedDaPayloadRow,
 } from "./projection/store.js";
 export {

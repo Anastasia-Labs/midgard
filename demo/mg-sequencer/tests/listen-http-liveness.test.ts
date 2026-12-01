@@ -53,7 +53,10 @@ describe("HTTP liveness routes under public load", () => {
     const node = await serve(proxied);
     for (let client = 1; client <= 2; client += 1)
       for (let slot = 0; slot < 4; slot += 1)
-        node.hold("/commit", { client: `198.51.100.${client}` });
+        node.hold("/commit", {
+          method: "POST",
+          client: `198.51.100.${client}`,
+        });
     await node.waitFor(() => node.ingress.snapshot().livenessActive === 8);
     const refused = await node.call("/healthz", { client: "192.0.2.1" });
     expect(refused.status).toBe(503);

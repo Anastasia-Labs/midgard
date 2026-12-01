@@ -385,12 +385,12 @@ const wrapStreamHandler = (
 ): DaProducerStreamHandler => {
   return async (stream: DaProducerStream): Promise<void> => {
     let responseFrame: Buffer;
+    let requestFrame: Uint8Array;
     try {
-      const requestFrame = await withReadTimeout(
+      requestFrame = await withReadTimeout(
         readSingleDaStreamFrame(stream, { maxFrameBytes }),
         readTimeoutMs,
       );
-      responseFrame = await handleFrame(requestFrame);
     } catch (error) {
       if (error instanceof PeerStreamTimeoutError) {
         stream.abort?.(error);
@@ -403,6 +403,20 @@ const wrapStreamHandler = (
         isTooLarge ? 413 : 400,
         isTooLarge ? "Peer frame exceeds maximum size" : "Invalid peer frame",
       );
+      try {
+        await writeDaStreamFrame(stream, responseFrame, {
+          maxFrameBytes: PEER_MAX_FRAME_BYTES,
+          close: true,
+        });
+      } catch {
+        stream.abort?.(new Error("Failed to write L2 peer response frame"));
+      }
+      return;
+    }
+    try {
+      responseFrame = await handleFrame(requestFrame);
+    } catch {
+      responseFrame = jsonErrorFrame(500, "Internal peer handler error");
     }
     try {
       await writeDaStreamFrame(stream, responseFrame, {

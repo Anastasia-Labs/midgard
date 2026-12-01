@@ -105,9 +105,11 @@ describe("runtimeDistTargets", () => {
     const targets = runtimeDistTargets(layout);
     expect(targets.map((t) => t.packageName)).toEqual([
       "midgard-node-tools",
-      "midgard-node",
+      "mg-sequencer",
       "da-committee-node",
-      "midgard-watcher",
+      "mg-challenger",
+      "midgard-mpf-native",
+      "midgard-replica",
       "midgard-fault-proofs",
       "midgard-sdk",
       "midgard-core",

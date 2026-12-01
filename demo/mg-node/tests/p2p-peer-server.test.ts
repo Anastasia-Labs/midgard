@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
   computeDaSha256Hash,
@@ -30,6 +29,7 @@ import {
   ALICE_ADDR_BYTES,
   buildTestBlock,
   HUB_ORACLE_POLICY_ID,
+  makeOutRef,
   MutableTestChainSource,
   queuedFrom,
 } from "./support/chain-fixture.js";
@@ -37,10 +37,7 @@ import {
 describe("mg-node libp2p peer server (#1004)", () => {
   it("serves retained DA payloads and ledger snapshots over TCP+Noise+Yamux to peer replicas", async () => {
     const depTx = "d1".repeat(32);
-    const depRef = encodeMidgardSpendInputItem({
-      txId: Buffer.from(depTx, "hex"),
-      outputIndex: 0,
-    });
+    const depRef = makeOutRef(depTx, 0);
     const b1 = await buildTestBlock({
       prevHeaderHash: SDK.GENESIS_HEADER_HASH,
       preLedger: new Map(),

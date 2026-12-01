@@ -229,17 +229,35 @@ export const startMgNodePeerServer = async (
         reasonCode: null,
       });
     }
-    const chunkManifest = chunkManifestFor(
-      row.payloadCbor,
-      maxChunkBytes,
-      row.payloadSha256,
-    );
-    chunkCache.set(
-      headerHash.toString("hex"),
-      row.payloadSha256.toString("hex"),
-      row.payloadCbor,
-      chunkManifest.chunkHashes,
-    );
+    const headerHashHex = headerHash.toString("hex");
+    const payloadHashHex = row.payloadSha256.toString("hex");
+    const cached = chunkCache.get(headerHashHex, payloadHashHex);
+    const expectedChunks = Math.ceil(row.payloadCbor.length / maxChunkBytes);
+    let chunkManifest: DaPayloadChunkManifest;
+    if (
+      cached !== undefined &&
+      cached.chunkHashes.length === expectedChunks &&
+      cached.chunkHashes.every((h) => h !== undefined)
+    ) {
+      chunkManifest = {
+        payloadHash: row.payloadSha256,
+        totalBytes: row.payloadCbor.length,
+        chunkSize: maxChunkBytes,
+        chunkHashes: cached.chunkHashes,
+      };
+    } else {
+      chunkManifest = chunkManifestFor(
+        row.payloadCbor,
+        maxChunkBytes,
+        row.payloadSha256,
+      );
+      chunkCache.set(
+        headerHashHex,
+        payloadHashHex,
+        row.payloadCbor,
+        chunkManifest.chunkHashes,
+      );
+    }
     return encodeDaPayloadByHeaderResponseCbor({
       status: "found_chunked",
       headerHash,
@@ -343,26 +361,26 @@ export const startMgNodePeerServer = async (
         emptyMetadata(headerHash, "rejected"),
       );
     }
-    const row = options.projection.queryRetainedDaPayload(headerHash);
-    if (row === undefined) {
+    const meta = options.projection.queryRetainedDaPayloadMeta(headerHash);
+    if (meta === undefined) {
       return encodeDaMetadataByHeaderResponseCbor(
         emptyMetadata(headerHash, "not_found"),
       );
     }
     if (
       request.acceptedPayloadHashes !== null &&
-      !containsHash(request.acceptedPayloadHashes, row.payloadSha256)
+      !containsHash(request.acceptedPayloadHashes, meta.payloadSha256)
     ) {
       return encodeDaMetadataByHeaderResponseCbor(
-        emptyMetadata(headerHash, "conflict", row.payloadSha256),
+        emptyMetadata(headerHash, "conflict", meta.payloadSha256),
       );
     }
     return encodeDaMetadataByHeaderResponseCbor({
       status: "found",
       headerHash,
-      payloadHash: row.payloadSha256,
+      payloadHash: meta.payloadSha256,
       payloadSchemaVersion: 1,
-      payloadBytes: row.payloadCbor.length,
+      payloadBytes: meta.payloadBytes,
       rootSummaryHash: null,
       proofBundleHash: null,
       transitionTraceRoot: null,

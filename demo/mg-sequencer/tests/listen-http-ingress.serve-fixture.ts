@@ -58,8 +58,14 @@ export const serve = async (
     policy: options.policy ?? DEFAULT_HTTP_RATE_LIMITS,
     submitActiveMax: options.submitActiveMax,
   });
+  const releaseWaiters: (() => void)[] = [];
   const handler = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
+    if (request.headers["x-test-hold"] === "1") {
+      yield* Effect.async<void>((resume) => {
+        releaseWaiters.push(() => resume(Effect.void));
+      });
+    }
     if (request.method === "POST") yield* request.arrayBuffer;
     invoked += 1;
     return yield* HttpServerResponse.json({ ok: true });
@@ -90,6 +96,7 @@ export const serve = async (
   servers.push({
     close: () =>
       new Promise<void>((resolve, reject) => {
+        for (const resume of releaseWaiters.splice(0)) resume();
         for (const req of held.splice(0)) req.destroy();
         server.closeAllConnections();
         agent.destroy();
@@ -159,10 +166,10 @@ export const serve = async (
       result.push((await call(path, options)).status);
     return result;
   };
-  /** Opens a request whose one-byte body never arrives, so it keeps its slot. */
+  /** Opens a request whose handler pauses until `releaseHeld()`, keeping its slot. */
   const hold = (
     path: string,
-    { method = "POST", client }: { method?: string; client?: string } = {},
+    { method = "GET", client }: { method?: string; client?: string } = {},
   ) => {
     const req = httpRequest({
       hostname: "127.0.0.1",
@@ -171,13 +178,13 @@ export const serve = async (
       method,
       agent: false,
       headers: {
-        "content-type": "application/json",
-        "content-length": "1",
+        "x-test-hold": "1",
+        ...(method === "POST" ? { "content-length": "0" } : {}),
         ...(client === undefined ? {} : { "x-midgard-client-ip": client }),
       },
     });
     req.on("error", () => undefined);
-    req.flushHeaders();
+    req.end();
     held.push(req);
   };
   const waitFor = async (predicate: () => boolean) => {
@@ -193,6 +200,7 @@ export const serve = async (
     hold,
     waitFor,
     releaseHeld: () => {
+      for (const resume of releaseWaiters.splice(0)) resume();
       for (const req of held.splice(0)) req.destroy();
     },
     ingress,

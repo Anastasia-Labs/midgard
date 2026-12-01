@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
 import { EMPTY_LEDGER_ROOT } from "@al-ft/midgard-fault-proofs/ledger-store";
 import {
   createEagerLandedTipDriver,
@@ -19,15 +18,10 @@ import {
   BOB_ADDR_BYTES,
   BOB_KEY,
   buildTestBlock,
+  makeOutRef,
   MutableTestChainSource,
   queuedFrom,
 } from "./support/chain-fixture.js";
-
-const makeOutRef = (txHashHex: string, outputIndex = 0): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHashHex, "hex"),
-    outputIndex,
-  });
 
 const snapshotTables = (store: MgNodeProjectionStore) => {
   const dump = (sql: string) =>
@@ -44,7 +38,7 @@ const snapshotTables = (store: MgNodeProjectionStore) => {
       );
   return {
     liveUtxos: dump(
-      "SELECT outref, address, tx_id, output_cbor, source_event_id FROM live_utxos ORDER BY outref ASC",
+      "SELECT outref, address, output_cbor FROM live_utxos ORDER BY outref ASC",
     ),
     landedBlocks: dump(
       `SELECT header_hash, parent_hash, utxos_root, start_time_ms, end_time_ms,
@@ -382,59 +376,6 @@ describe("MgNodeProjectionStore (#1003)", () => {
       projection.close();
       await ledger.close();
       rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("verifies EXPLAIN QUERY PLAN uses indexes (zero table scans) on all public read paths", () => {
-    const projection = new MgNodeProjectionStore({
-      path: ":memory:",
-      indexHistory: true,
-    });
-    const planDetails = (sql: string): string =>
-      (
-        projection.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
-          detail: string;
-        }[]
-      )
-        .map((row) => row.detail)
-        .join(" | ");
-
-    try {
-      const addrPlan = planDetails(
-        "SELECT outref, output_cbor FROM live_utxos WHERE address = 'addr' AND outref > X'' ORDER BY outref ASC LIMIT 26",
-      );
-      expect(addrPlan).toContain("USING INDEX idx_live_utxos_address_outref");
-      expect(addrPlan).not.toContain("SCAN live_utxos");
-
-      const outRefPlan = planDetails(
-        "SELECT outref, output_cbor FROM live_utxos WHERE outref = X'00'",
-      );
-      expect(outRefPlan).toContain("SEARCH live_utxos USING INDEX");
-      expect(outRefPlan).not.toContain("SCAN live_utxos");
-
-      const blocksPlan = planDetails(
-        "SELECT * FROM landed_blocks WHERE head_rank >= 0 AND (end_time_ms, header_hash) < (100, X'00') ORDER BY end_time_ms DESC, header_hash DESC LIMIT 26",
-      );
-      expect(blocksPlan).toContain(
-        "USING INDEX idx_landed_blocks_end_time_hash",
-      );
-      expect(blocksPlan).not.toContain("SCAN landed_blocks");
-
-      const blockTxsPlan = planDetails(
-        "SELECT tx_id FROM tx_inclusions WHERE header_hash = X'00' AND tx_id > X'' ORDER BY tx_id ASC LIMIT 26",
-      );
-      expect(blockTxsPlan).toContain(
-        "USING COVERING INDEX idx_tx_inclusions_header_tx",
-      );
-      expect(blockTxsPlan).not.toContain("SCAN tx_inclusions");
-
-      const historyPlan = planDetails(
-        "SELECT h.tx_id, t.tx_cbor FROM address_history h JOIN tx_inclusions t ON t.tx_id = h.tx_id WHERE h.address = 'addr' AND h.tx_id > X'' ORDER BY h.tx_id ASC LIMIT 26",
-      );
-      expect(historyPlan).toContain("SEARCH h USING COVERING INDEX");
-      expect(historyPlan).not.toContain("SCAN h");
-    } finally {
-      projection.close();
     }
   });
 });

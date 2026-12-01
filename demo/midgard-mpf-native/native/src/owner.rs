@@ -18,17 +18,28 @@ use rpc_handler::*;
 mod runtime_owner;
 use runtime_owner::*;
 
-pub(super) fn rss_kib(field: &str) -> u64 {
-    fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status.lines().find_map(|line| {
-                line.strip_prefix(field)
-                    .and_then(|value| value.split_whitespace().next())
-                    .and_then(|value| value.parse().ok())
-            })
-        })
-        .unwrap_or(0)
+pub(super) fn rss_and_hwm_kib() -> (u64, u64) {
+    let Ok(status) = fs::read_to_string("/proc/self/status") else {
+        return (0, 0);
+    };
+    let mut rss = 0u64;
+    let mut hwm = 0u64;
+    for line in status.lines() {
+        if let Some(value) = line.strip_prefix("VmRSS:") {
+            rss = value
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+        } else if let Some(value) = line.strip_prefix("VmHWM:") {
+            hwm = value
+                .split_whitespace()
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+        }
+    }
+    (rss, hwm)
 }
 
 pub fn run_owner_rpc() -> Result<(), String> {

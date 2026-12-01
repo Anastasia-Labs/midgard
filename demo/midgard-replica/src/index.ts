@@ -11,7 +11,6 @@ export {
 } from "./canonical-json.js";
 export {
   createWatcherLedgerSnapshotBootstrap,
-  createWatcherPublicDaLibp2pTransport,
   encodeWatcherPublicDaFrame,
   readWatcherPublicDaFrames,
   type ReplicaPublicDaAdmission,

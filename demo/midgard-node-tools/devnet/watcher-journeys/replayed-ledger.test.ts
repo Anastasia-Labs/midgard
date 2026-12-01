@@ -37,8 +37,8 @@ it("admits a root-verified identity through the compiled replayed-ledger binding
       import { readFile } from "node:fs/promises";
       import { loadWatcherVerifiedDeploymentAuthority } from "mg-challenger";
       import { verifyWatcherUserEventScriptBinding, readWatcherUserEventScriptBinding } from "mg-challenger/replayed-ledger";
-      assert.ok(import.meta.resolve("midgard-watcher").endsWith("/dist/index.js"));
-      assert.ok(import.meta.resolve("midgard-watcher/replayed-ledger").endsWith("/dist/replayed-ledger.js"));
+      assert.ok(import.meta.resolve("mg-challenger").endsWith("/dist/index.js"));
+      assert.ok(import.meta.resolve("mg-challenger/replayed-ledger").endsWith("/dist/replayed-ledger.js"));
       const [path, ruleBundlePath, blueprintPath] = process.argv.slice(1);
       const authority = await loadWatcherVerifiedDeploymentAuthority({path, ruleBundlePath});
       const deploymentIdentity = authority.deploymentIdentity;
