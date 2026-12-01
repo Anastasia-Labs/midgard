@@ -650,7 +650,6 @@ export const processMpfs = (
       config.baseLedger,
       MempoolLedgerDB.tableName,
     );
-    const fastAcceptedOutputs = new Map<string, Buffer>();
     const fastAcceptedSpentOutRefHexes = new Set<string>();
     // A commit-stage rejection's inputs resolve against this block's
     // post-state: its revert restores exactly the inputs the block leaves
@@ -660,7 +659,6 @@ export const processMpfs = (
         readBase: (outRefHexes) => baseState.read(outRefHexes),
         insertedOutputs: new Map([
           ...rawInsertedLedgerOutputsByOutRef,
-          ...fastAcceptedOutputs,
           ...accepted.flatMap(({ graph }) =>
             graph.produced.map(
               (row) =>
@@ -726,9 +724,9 @@ export const processMpfs = (
           fastAcceptedSpentOutRefHexes.add(outRefHex);
         }
         for (const produced of decoded.produced) {
-          fastAcceptedOutputs.set(
+          rawInsertedLedgerOutputsByOutRef.set(
             hexOf(produced[Ledger.Columns.OUTREF]),
-            Buffer.from(produced[Ledger.Columns.OUTPUT]),
+            produced[Ledger.Columns.OUTPUT],
           );
         }
       }
@@ -862,6 +860,7 @@ export const processMpfs = (
         decoded: DecodedMempoolTxForCommit,
         spentOutRefHexes: readonly string[],
         produced: readonly Ledger.MinimalEntry[],
+        recordInsertedOutputs: boolean,
       ) => {
         const ledgerOps: readonly MpfBatchOp[] = [
           ...spentOutRefHexes.map((outRef) => ({
@@ -876,18 +875,20 @@ export const processMpfs = (
           ),
         ];
         proofNormalLedgerOpsByTxId.set(txIdHex, ledgerOps);
-        for (const row of produced) {
-          rawInsertedLedgerOutputsByOutRef.set(
-            row[Ledger.Columns.OUTREF].toString("hex"),
-            Buffer.from(row[Ledger.Columns.OUTPUT]),
-          );
+        if (recordInsertedOutputs) {
+          for (const row of produced) {
+            rawInsertedLedgerOutputsByOutRef.set(
+              row[Ledger.Columns.OUTREF].toString("hex"),
+              row[Ledger.Columns.OUTPUT],
+            );
+          }
         }
         processedMempoolTxs.push(decoded.entry);
-        mempoolTxHashes.push(Buffer.from(decoded.txHash));
+        mempoolTxHashes.push(decoded.txHash);
         sizeOfProcessedTxs += decoded.txCbor.length;
         transactionSourceOps.push({
           type: "insert",
-          key: Buffer.from(decoded.txHash),
+          key: decoded.txHash,
           value: transactionRootValues.get(txIdHex)!,
         });
       };
@@ -897,6 +898,7 @@ export const processMpfs = (
           decoded,
           cert.spentOutRefHexes,
           decoded.produced,
+          false,
         );
       }
       // The block commits its normal transactions in exactly the order Phase B
@@ -920,6 +922,7 @@ export const processMpfs = (
           decoded,
           accepted.graph.spentOutRefHexes,
           accepted.graph.produced,
+          true,
         );
       }
     }

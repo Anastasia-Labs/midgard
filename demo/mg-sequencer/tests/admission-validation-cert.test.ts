@@ -15,7 +15,6 @@ const buf = (hex: string): Buffer => Buffer.from(hex, "hex");
 
 const makeCandidate = ({
   txIdHex,
-  txCborHex,
   spentOutRefHexes,
   referenceOutRefHexes = [],
   produced,
@@ -23,7 +22,6 @@ const makeCandidate = ({
   validityIntervalEnd,
 }: {
   readonly txIdHex: string;
-  readonly txCborHex: string;
   readonly spentOutRefHexes: readonly string[];
   readonly referenceOutRefHexes?: readonly string[];
   readonly produced: readonly {
@@ -39,10 +37,6 @@ const makeCandidate = ({
       validityIntervalStart,
       validityIntervalEnd,
     },
-    submission: {
-      sourceKind: "normal",
-      txCbor: buf(txCborHex),
-    },
     graph: {
       spentOutRefHexes,
       referenceOutRefHexes,
@@ -53,11 +47,15 @@ const makeCandidate = ({
     },
   }) as unknown as PhaseAValidatedTx;
 
-const makeLedger = (entries: ReadonlyMap<string, Buffer>) => ({
+const makeLedger = (
+  entries: ReadonlyMap<string, Buffer>,
+  readLog?: string[],
+) => ({
   read: async (keys: readonly Uint8Array[]) => {
     const out = new Map<string, { readonly output: Uint8Array }>();
     for (const key of keys) {
       const hex = Buffer.from(key).toString("hex");
+      readLog?.push(hex);
       const value = entries.get(hex);
       if (value !== undefined) out.set(hex, { output: value });
     }
@@ -85,7 +83,6 @@ const buildFixture = () => {
   ]);
   const c1 = makeCandidate({
     txIdHex: TX1,
-    txCborHex: "84a0a0f5f6",
     spentOutRefHexes: [U0],
     referenceOutRefHexes: [REF0],
     produced: [{ outRefHex: U1, outputHex: "b001" }],
@@ -94,13 +91,12 @@ const buildFixture = () => {
   });
   const c2 = makeCandidate({
     txIdHex: TX2,
-    txCborHex: "84a1a0f5f6",
     spentOutRefHexes: [U1],
     produced: [{ outRefHex: U2, outputHex: "c001" }],
     validityIntervalStart: 100n,
     validityIntervalEnd: 150n,
   });
-  const certs = buildAdmittedTxValidationCerts([c1, c2], preState, rulesKey);
+  const certs = buildAdmittedTxValidationCerts([c1, c2], rulesKey);
   const entry1 = {
     [Tx.Columns.TX_ID]: buf(TX1),
     [Tx.Columns.TX]: buf("84a0a0f5f6"),
@@ -135,10 +131,11 @@ const buildFixture = () => {
 };
 
 describe("admission validation certificate fast path", () => {
-  it("accepts a chained certified prefix and advances normalState", async () => {
+  it("accepts a chained certified prefix, skips reading in-block outputs from baseLedger, and advances normalState", async () => {
     const { preState, certs, entries, decodedByTxHash } = buildFixture();
+    const readLog: string[] = [];
     const normalState = ledgerPointState(
-      makeLedger(preState) as never,
+      makeLedger(preState, readLog) as never,
       "mempool",
     );
     const accepted = await Effect.runPromise(
@@ -152,6 +149,7 @@ describe("admission validation certificate fast path", () => {
       }),
     );
     expect(accepted.map((m) => m.txIdHex)).toEqual([TX1, TX2]);
+    expect(readLog).toEqual([U0, REF0]);
     const post = await Effect.runPromise(normalState.read([U0, U1, U2, REF0]));
     expect(post.has(U0)).toBe(false);
     expect(post.has(U1)).toBe(false);
@@ -181,7 +179,7 @@ describe("admission validation certificate fast path", () => {
     expect(post.get(U1)?.toString("hex")).toBe("b001");
   });
 
-  it("rejects fast path on rulesKey mismatch, txCbor tamper, or mutated/missing input", async () => {
+  it("falls back on rulesKey mismatch or spent/missing input or reference input", async () => {
     const { preState, certs, entries, decodedByTxHash } = buildFixture();
 
     const wrongRules = await Effect.runPromise(
@@ -196,39 +194,22 @@ describe("admission validation certificate fast path", () => {
     );
     expect(wrongRules).toEqual([]);
 
-    const tamperedDecoded = new Map(decodedByTxHash);
-    tamperedDecoded.set(TX1, {
-      ...decodedByTxHash.get(TX1)!,
-      txCbor: buf("84a0a0f5f7"),
-    });
-    const wrongCbor = await Effect.runPromise(
-      acceptCertifiedNormalPrefix({
-        entries,
-        decodedByTxHash: tamperedDecoded,
-        certs,
-        rulesKey,
-        blockSlot: 120n,
-        normalState: ledgerPointState(makeLedger(preState) as never, "mempool"),
-      }),
+    const missingRefState = ledgerPointState(
+      makeLedger(preState) as never,
+      "mempool",
     );
-    expect(wrongCbor).toEqual([]);
-
-    const mutatedState = new Map(preState);
-    mutatedState.set(REF0, buf("d002"));
-    const wrongRef = await Effect.runPromise(
+    missingRefState.delete(REF0);
+    const missingRef = await Effect.runPromise(
       acceptCertifiedNormalPrefix({
         entries,
         decodedByTxHash,
         certs,
         rulesKey,
         blockSlot: 120n,
-        normalState: ledgerPointState(
-          makeLedger(mutatedState) as never,
-          "mempool",
-        ),
+        normalState: missingRefState,
       }),
     );
-    expect(wrongRef).toEqual([]);
+    expect(missingRef).toEqual([]);
 
     const spentState = ledgerPointState(
       makeLedger(preState) as never,

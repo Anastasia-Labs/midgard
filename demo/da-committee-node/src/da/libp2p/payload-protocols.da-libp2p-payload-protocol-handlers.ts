@@ -31,6 +31,7 @@ import {
   chunkManifestFor,
   containsHash,
   isStoredChunkPayloadLive,
+  lookupExistingPayloadForSubmit,
   metadataForPayload,
   normalizeHashOrEmpty,
   optionalHash,
@@ -51,7 +52,6 @@ import {
   metadataAbsentResponse,
   payloadByHeaderAbsentResponse,
   payloadBytesFromRecord,
-  sameStoredPayload,
   type StoredPayloadResolution,
   validateChunkManifest,
   validateSubmitManifest,
@@ -178,18 +178,14 @@ export class DaLibp2pPayloadProtocolHandlers<
         reasonCode: null,
         retryAfterMs: null,
       });
-    const existingStatus = await this.store.getDaPayloadStatus?.(headerHashHex);
-    if (
-      existingStatus?.validationStatus === "verified" &&
-      existingStatus.payloadSha256 === payloadHashHex
-    )
-      return duplicate();
-    const existing = await this.store.getDaPayload(headerHashHex);
-    if (
-      existingStatus === undefined &&
-      existing?.validationStatus === "verified" &&
-      sameStoredPayload(existing, payloadBytes, payloadHashHex)
-    )
+    const { existing, existingHasBytes, sameExisting } =
+      await lookupExistingPayloadForSubmit(
+        this.store,
+        headerHashHex,
+        payloadBytes,
+        payloadHashHex,
+      );
+    if (existing?.validationStatus === "verified" && sameExisting)
       return duplicate();
     try {
       // Validates only the canonical outer envelope, bounded decompression, and
@@ -208,9 +204,8 @@ export class DaLibp2pPayloadProtocolHandlers<
       this.chunkCache.evictHeader(headerHashHex);
       return encodeSubmitConflict(headerHash, payloadHash, "stored_conflict");
     }
-    if (existing !== undefined && hasPayloadBytes(existing)) {
-      if (sameStoredPayload(existing, payloadBytes, payloadHashHex))
-        return duplicate();
+    if (existing !== undefined && existingHasBytes) {
+      if (sameExisting) return duplicate();
       if (isSettledPayload(existing)) {
         this.chunkCache.evictHeader(headerHashHex);
         this.log(

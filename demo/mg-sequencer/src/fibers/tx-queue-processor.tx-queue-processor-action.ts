@@ -303,7 +303,6 @@ export const txQueueProcessorAction = (
 
                   const admissionCerts = buildAdmittedTxValidationCerts(
                     phaseB.accepted,
-                    cachedState,
                     certRulesKey,
                   );
                   yield* ledgerCache.applySpeculativePatch(
