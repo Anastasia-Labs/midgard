@@ -170,6 +170,16 @@ const sectionBytes = <T>(
   return size;
 };
 
+const cborMemberSectionBytes = (
+  members: readonly { readonly keyCbor: Buffer; readonly valueCbor: Buffer }[],
+): number =>
+  sectionBytes(members, (entry) =>
+    SDK.daPayloadEntryBytesEncodedSize(
+      entry.keyCbor.byteLength,
+      entry.valueCbor.byteLength,
+    ),
+  );
+
 const daPayloadInnerBytes = ({
   headerHash,
   header,
@@ -186,21 +196,34 @@ const daPayloadInnerBytes = ({
   DatabaseError
 > =>
   Effect.gen(function* () {
-    const transactionsBytes = yield* Effect.try({
-      try: () =>
-        sectionBytes(processedMempoolTxs, (entry) => {
+    const { transactionsBytes, transactionPreimagesBytes } = yield* Effect.try({
+      try: () => {
+        if (processedMempoolTxs.length === 0) {
+          return { transactionsBytes: 1, transactionPreimagesBytes: 1 };
+        }
+        let txBytes = 2;
+        let preimageBytes = 2;
+        for (let index = 0; index < processedMempoolTxs.length; index += 1) {
+          const entry = processedMempoolTxs[index]!;
           const txId = entry[TxColumns.TX_ID];
+          const tx = entry[TxColumns.TX];
           const rootValue =
             transactionRootValues?.get(txId.toString("hex")) ??
-            encodeTransactionRootValue(
-              entry[TxColumns.TX],
-              MIDGARD_CONSENSUS_PROFILE,
-            );
-          return SDK.daPayloadEntryBytesEncodedSize(
+            encodeTransactionRootValue(tx, MIDGARD_CONSENSUS_PROFILE);
+          txBytes += SDK.daPayloadEntryBytesEncodedSize(
             txId.byteLength,
             rootValue.byteLength,
           );
-        }),
+          preimageBytes += SDK.daPayloadEntryBytesEncodedSize(
+            txId.byteLength,
+            tx.byteLength,
+          );
+        }
+        return {
+          transactionsBytes: txBytes,
+          transactionPreimagesBytes: preimageBytes,
+        };
+      },
       catch: (cause) =>
         new DatabaseError({
           table: PendingBlockFinalizationsDB.tableName,
@@ -227,59 +250,38 @@ const daPayloadInnerBytes = ({
         value.byteLength,
       );
     }
+    let forcedTransactionsBytes =
+      includedForcedTransactionEntries.length === 0 ? 1 : 2;
+    let forcedTransactionPreimagesBytes = forcedTransactionsBytes;
+    for (const entry of includedForcedTransactionEntries) {
+      const keyLen = entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].byteLength;
+      forcedTransactionsBytes += SDK.daPayloadEntryBytesEncodedSize(
+        keyLen,
+        entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE].byteLength,
+      );
+      forcedTransactionPreimagesBytes += SDK.daPayloadEntryBytesEncodedSize(
+        keyLen,
+        entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR].byteLength,
+      );
+    }
     return SDK.daPayloadEncodedSizeFromSectionBytes({
       version: SDK.DA_PAYLOAD_VERSION,
       header_hash: headerHash,
       header,
       withdrawalsBytes,
-      forcedTransactionsBytes: sectionBytes(
-        includedForcedTransactionEntries,
-        (entry) =>
-          SDK.daPayloadEntryBytesEncodedSize(
-            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].byteLength,
-            entry[ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE]
-              .byteLength,
-          ),
-      ),
+      forcedTransactionsBytes,
       transactionsBytes,
-      transactionPreimagesBytes: sectionBytes(processedMempoolTxs, (entry) =>
-        SDK.daPayloadEntryBytesEncodedSize(
-          entry[TxColumns.TX_ID].byteLength,
-          entry[TxColumns.TX].byteLength,
-        ),
-      ),
-      forcedTransactionPreimagesBytes: sectionBytes(
-        includedForcedTransactionEntries,
-        (entry) =>
-          SDK.daPayloadEntryBytesEncodedSize(
-            entry[ForcedTransactionsDB.Columns.TX_ORDER_ID].byteLength,
-            entry[ForcedTransactionsDB.Columns.NATIVE_TX_CBOR].byteLength,
-          ),
-      ),
+      transactionPreimagesBytes,
+      forcedTransactionPreimagesBytes,
       depositsBytes: sectionBytes(includedDepositEntries, (entry) =>
         SDK.daPayloadEntryBytesEncodedSize(
           entry[DepositsDB.Columns.ID].byteLength,
           entry[DepositsDB.Columns.INFO].byteLength,
         ),
       ),
-      transitionTraceBytes: sectionBytes(transitionTraceMembers, (entry) =>
-        SDK.daPayloadEntryBytesEncodedSize(
-          entry.keyCbor.byteLength,
-          entry.valueCbor.byteLength,
-        ),
-      ),
-      eventToStepBytes: sectionBytes(eventToStepMembers, (entry) =>
-        SDK.daPayloadEntryBytesEncodedSize(
-          entry.keyCbor.byteLength,
-          entry.valueCbor.byteLength,
-        ),
-      ),
-      validationTracesBytes: sectionBytes(validationTraceMembers, (entry) =>
-        SDK.daPayloadEntryBytesEncodedSize(
-          entry.keyCbor.byteLength,
-          entry.valueCbor.byteLength,
-        ),
-      ),
+      transitionTraceBytes: cborMemberSectionBytes(transitionTraceMembers),
+      eventToStepBytes: cborMemberSectionBytes(eventToStepMembers),
+      validationTracesBytes: cborMemberSectionBytes(validationTraceMembers),
       counts: {
         withdrawalCount: header.withdrawalCount,
         forcedTransactionCount: header.forcedTransactionCount,

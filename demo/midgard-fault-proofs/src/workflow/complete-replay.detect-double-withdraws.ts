@@ -11,7 +11,6 @@ import { type CanonicalBlockEvidence } from "../evidence/canonical-block-evidenc
 import { detectMissingSignatureWrongfulRejections } from "../missing-signature/wrongful-rejection.js";
 import { detectNoReferenceInputWrongfulRejections } from "../no-reference-input/wrongful-rejection.js";
 import { detectNonExistentInputWrongfulRejections } from "../non-existent-input/wrongful-rejection.js";
-import { decodeTransactionMaterial } from "../prepare-double-spend.resolve-double-spend-pair.js";
 import { detectReferenceInputNoIdxViolationsFromTransactions } from "../prepare-reference-input-no-idx.decode-tx.js";
 import { type CanonicalViolationDetection } from "./classification.js";
 import {
@@ -27,7 +26,7 @@ import {
   detectMissingSignatures,
   detectZeroInputs,
 } from "./complete-replay.detect-accepted-transaction-faults.js";
-import { indexValidWithdrawalsByOutRef } from "./complete-replay.detect-min-ada.js";
+import { detectWithdrawnTxInputs } from "./complete-replay.detect-min-ada.js";
 import {
   admittedDecisions,
   admittedReplayers,
@@ -43,48 +42,15 @@ import {
 } from "./detection-subject.js";
 
 /** Complete same-block accepted reference-input/withdrawal intersection. */
-export const detectWithdrawnReferenceInputs = async (
+export const detectWithdrawnReferenceInputs = (
   evidence: CanonicalBlockEvidence,
-): Promise<readonly CanonicalViolationDetection[]> => {
-  const validWithdrawalsByOutRef = indexValidWithdrawalsByOutRef(
-    evidence.reconstruction.withdrawals,
-  );
-  if (validWithdrawalsByOutRef.size === 0) return [];
-  const transactions = await Promise.all(
-    evidence.transactions.map(decodeTransactionMaterial),
-  );
-  const detections: CanonicalViolationDetection[] = [];
-  for (
-    let transactionIndex = 0;
-    transactionIndex < transactions.length;
-    transactionIndex += 1
-  ) {
-    const transaction = transactions[transactionIndex]!;
-    if (transaction.nativeTxCompact.validity_code !== 0n) continue;
-    for (
-      let inputIndex = 0;
-      inputIndex < transaction.referenceInputs.length;
-      inputIndex += 1
-    ) {
-      const input = transaction.referenceInputs[inputIndex]!;
-      const matches = validWithdrawalsByOutRef.get(
-        `${input.transactionId}#${input.outputIndex.toString()}`,
-      );
-      if (matches === undefined) continue;
-      for (const { withdrawal, withdrawalIndex } of matches) {
-        detections.push({
-          ...acceptedTransactionSubject(transaction.nodeTxId),
-          detectionId: `${WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID}:${transactionIndex.toString()}:${inputIndex.toString()}:${withdrawalIndex.toString()}:${transaction.nodeTxId}:${committedWithdrawalKeyBytes(withdrawal.key)}`,
-          headerHash: evidence.headerHash,
-          violationId: WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID,
-          position: BigInt(transactionIndex),
-          diagnostic: `accepted transaction ${transaction.nodeTxId} reference input ${inputIndex.toString()} names the valid withdrawal leaf at ordinal ${withdrawalIndex.toString()}`,
-        });
-      }
-    }
-  }
-  return detections;
-};
+): Promise<readonly CanonicalViolationDetection[]> =>
+  detectWithdrawnTxInputs(evidence, {
+    field: "referenceInputs",
+    violationId: WITHDRAWN_REFERENCE_INPUT_VIOLATION_ID,
+    inputLabel: "reference input",
+    verb: "names",
+  });
 
 export const detectReferenceInputNoIdxViolations = (
   evidence: CanonicalBlockEvidence,
