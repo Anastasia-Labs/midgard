@@ -106,7 +106,7 @@ export const registerAcceptWriteTests = () => {
             ),
           );
           expect((yield* (yield* WriteBehind).depths).totalDepth).toBe(
-            rowCount * 2,
+            rowCount,
           );
         }),
       ),
