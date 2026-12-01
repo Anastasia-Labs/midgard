@@ -1,16 +1,17 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { fromHex } from "@lucid-evolution/lucid";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
-import * as BlocksDB from "../database/blocks.js";
-import { ImmutableDB } from "../database/index.js";
+import { decodeStoredPayload } from "../da/stored-payload.js";
+import * as DaPayloadsDB from "../database/daPayloads.js";
 import { DatabaseError } from "../database/utils/common.js";
 import { Database } from "../services/index.js";
 import { type BlockTxPayload } from "./utils.submit-recovery-options.js";
 
 /**
- * Fetch transactions of the first block by querying BlocksDB and ImmutableDB.
+ * Fetch transactions of the first block directly from its retained `da_payloads`
+ * row (decoupled from `BlocksDB` / `ImmutableDB`).
  *
  * @param firstBlockUTxO - UTxO of the first block in queue.
  * @returns An Effect that resolves to an array of transactions, and block's
@@ -34,15 +35,33 @@ export const fetchFirstBlockTxs = (
     const headerHash: Buffer = yield* SDK.hashBlockHeader(blockHeader).pipe(
       Effect.map((hh) => Buffer.from(fromHex(hh))),
     );
-    const txHashes = yield* BlocksDB.retrieveTxHashesByHeaderHash(headerHash);
-    const txEntries = yield* ImmutableDB.retrieveTxEntriesByHashes(txHashes);
-    const txById = new Map<string, Buffer>();
-    for (const entry of txEntries) {
-      txById.set(entry.tx_id.toString("hex"), entry.tx);
+    const stored = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
+    if (Option.isNone(stored)) {
+      return { txs: [], txHashes: [], headerHash };
+    }
+    const payload = yield* Effect.tryPromise({
+      try: () =>
+        decodeStoredPayload({
+          payloadCbor: stored.value[DaPayloadsDB.Columns.PAYLOAD_CBOR],
+          schemaVersion: stored.value[DaPayloadsDB.Columns.VERSION],
+        }),
+      catch: (cause) =>
+        new DatabaseError({
+          table: DaPayloadsDB.tableName,
+          message: `Failed to decode retained DA payload for merge header ${headerHash.toString("hex")}`,
+          cause,
+        }),
+    });
+    const txHashes = payload.block_body.transactions.map(([key]) =>
+      Buffer.from(key, "hex"),
+    );
+    const preimageById = new Map<string, Buffer>();
+    for (const [key, value] of payload.block_body.transaction_preimages) {
+      preimageById.set(key.toLowerCase(), Buffer.from(value, "hex"));
     }
     const txs: BlockTxPayload[] = [];
     for (const txHash of txHashes) {
-      const txCbor = txById.get(txHash.toString("hex"));
+      const txCbor = preimageById.get(txHash.toString("hex"));
       if (txCbor !== undefined) {
         txs.push({
           txId: txHash,

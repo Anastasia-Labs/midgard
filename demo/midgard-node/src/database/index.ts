@@ -1,4 +1,3 @@
-export * as AddressHistoryDB from "./addressHistory.js";
 export * as BlocksDB from "./blocks.js";
 export * as CommitBuildCalibrationDB from "./commitBuildCalibration.js";
 export * as ConfirmedLedgerDB from "./confirmedLedger.js";

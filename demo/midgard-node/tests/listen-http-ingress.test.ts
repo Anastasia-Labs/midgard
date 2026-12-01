@@ -26,7 +26,6 @@ import {
   withHttpIngress,
 } from "../src/commands/listen-http-ingress.js";
 import { HTTP_LIVENESS_MAX_ENTRIES } from "../src/commands/listen-http-rate-limit.js";
-import { encodeReadPage } from "../src/commands/listen-read-page.js";
 import { stateQueueHeaderPage } from "../src/commands/listen-state-queue-page.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { makeTestNodeConfig } from "./helpers/test-node-config.js";
@@ -251,20 +250,6 @@ describe("HTTP admission quotas and admin replay", () => {
       stateQueueHeaderPage(headers.slice(2), { limit: 2, cursor }, view),
     ).toEqual({ kind: "stale" });
   });
-  it("does not skip a row omitted to satisfy the response byte cap", () => {
-    const rows = [
-      { key: Buffer.alloc(32, 1), body: "x".repeat(600_000) },
-      { key: Buffer.alloc(32, 2), body: "y".repeat(600_000) },
-    ];
-    const page = encodeReadPage(
-      rows,
-      { limit: 2, cursor: undefined },
-      (row) => row.key,
-      (row) => row.body,
-    );
-    expect(page.entries).toHaveLength(1);
-    expect(page.nextCursor).toBe(rows[0]!.key.toString("hex"));
-  });
   it("enforces real socket rate/target/body limits and ignores forged forwarded identities", async () => {
     let invoked = 0;
     const handler = Effect.gen(function* () {
@@ -303,23 +288,24 @@ describe("HTTP admission quotas and admin replay", () => {
     try {
       expect(await call("/commit")).toBe(405);
       expect(invoked).toBe(0);
-      expect(await call("/tx?" + "a".repeat(2_049))).toBe(414);
+      expect(await call("/protocol-info?" + "a".repeat(2_049))).toBe(414);
       expect(invoked).toBe(0);
       expect(
-        await call("/tx-status", "POST", {
-          "content-type": "application/json",
-          "content-length": "65537",
+        await call("/submit", "POST", {
+          "content-length": "1048576",
         }),
       ).toBe(413);
       expect(invoked).toBe(0);
       for (let index = 0; index < 60; index += 1)
         expect(
-          await call("/tx", "GET", {
+          await call("/protocol-info", "GET", {
             "x-forwarded-for": `192.0.2.${index + 1}`,
           }),
         ).toBe(200);
       expect(
-        await call("/tx", "GET", { "x-forwarded-for": "198.51.100.1" }),
+        await call("/protocol-info", "GET", {
+          "x-forwarded-for": "198.51.100.1",
+        }),
       ).toBe(429);
       expect(invoked).toBe(60);
     } finally {
@@ -328,7 +314,7 @@ describe("HTTP admission quotas and admin replay", () => {
       );
     }
   });
-  it("serves no merge route: the node's router answers /merge as unknown", async () => {
+  it("serves no merge or public read/evaluate routes: the sequencer router answers them with 404", async () => {
     // Only the ingress runs: it refuses an unknown target before any handler
     // reaches the services left unprovided here.
     const router = buildListenRouter().pipe(
@@ -361,6 +347,21 @@ describe("HTTP admission quotas and admin replay", () => {
       expect(await call("/merge", "POST", signedMerge)).toBe(404);
       expect(await call("/merge", "POST")).toBe(404);
       expect(await call("/merge", "GET")).toBe(404);
+      for (const [method, path] of [
+        ["GET", "/utxos"],
+        ["POST", "/utxos"],
+        ["GET", "/utxo"],
+        ["GET", "/txs"],
+        ["GET", "/tx"],
+        ["GET", "/block"],
+        ["GET", "/blocks"],
+        ["GET", "/deposit-status"],
+        ["POST", "/tx/evaluate"],
+        ["GET", "/tx-status"],
+        ["POST", "/tx-status"],
+      ] as const) {
+        expect(await call(path, method), `${method} ${path}`).toBe(404);
+      }
       // A route that exists answers a wrong method with 405, not 404.
       expect(await call("/commit", "GET")).toBe(405);
     } finally {

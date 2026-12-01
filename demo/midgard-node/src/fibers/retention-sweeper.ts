@@ -19,7 +19,6 @@ import {
 } from "effect";
 
 import {
-  AddressHistoryDB,
   DaPayloadsDB,
   MempoolTxDeltasDB,
   StateQueueMutationLeasesDB,
@@ -262,13 +261,7 @@ export const retentionSweepAction = (
     }
 
     const cutoff = computeHousekeepingCutoff(sweptAt, retentionDays);
-    const [prunedTxRejections, prunedAddressHistory] = yield* Effect.all(
-      [
-        TxRejectionsDB.pruneOlderThan(cutoff),
-        AddressHistoryDB.pruneOlderThan(cutoff),
-      ],
-      { concurrency: "unbounded" },
-    );
+    const prunedTxRejections = yield* TxRejectionsDB.pruneOlderThan(cutoff);
     const prunedLeases = yield* StateQueueMutationLeasesDB.pruneSettledLeases({
       olderThanMs: retentionDays * RETENTION_MS_PER_DAY,
     });
@@ -290,7 +283,7 @@ export const retentionSweepAction = (
           );
 
     yield* Effect.logInfo(
-      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejections=${prunedTxRejections}, address_history=${prunedAddressHistory}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
+      `🧹 Retention sweep done (retentionDays=${retentionDays.toString()}, cutoff=${cutoff.toISOString()}, challengeableCutoff=${challengeableCutoff.toISOString()}): da_payloads=${prunedDaPayloads}, queue_terminals=${prunedQueueTerminals}, tx_rejections=${prunedTxRejections}, state_queue_mutation_leases=${prunedLeases}, pending_block_finalizations=${prunedJournals ?? "skipped"}, mempool_tx_deltas=${prunedOrphanDeltas}`,
     );
   });
 

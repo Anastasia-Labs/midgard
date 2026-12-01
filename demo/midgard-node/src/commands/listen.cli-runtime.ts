@@ -28,7 +28,6 @@ const provideListenRuntimeServices = <A, E>(
     A,
     E,
     | Services.NodeConfig
-    | Services.HttpReadSql
     | Services.Database
     | Services.AdmissionWriter
     | Services.AdmissionSql
@@ -50,7 +49,6 @@ const provideListenRuntimeServices = <A, E>(
     Effect.provide(IntentJournalWithoutFollower),
     Effect.provide(Services.AdmissionWriterLive),
     Effect.provide(Services.WriteBehindLive),
-    Effect.provide(Services.HttpReadSqlLive),
     Effect.provide(Services.NodeConfig.layer),
     Effect.provide(Services.Database.layer),
     Effect.provide(FollowerLucidAndContracts),

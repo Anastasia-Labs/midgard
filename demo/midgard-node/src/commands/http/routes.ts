@@ -1,60 +1,32 @@
-/** The installed HTTP surface and endpoint names. This module performs no provider reads or operator actions. */
+/** The installed HTTP surface and endpoint names for `mg-sequencer`. This module performs no provider reads or operator actions. */
 
 import type { HttpRateClass } from "../../services/http-rate-limits.js";
 
 export const OPERATOR_STATUS_ENDPOINT = "operator/status";
 
-export const TX_ENDPOINT: string = "tx";
-
-export const ADDRESS_HISTORY_ENDPOINT: string = "txs";
-
-export const UTXO_ENDPOINT: string = "utxo";
-
-export const UTXOS_ENDPOINT: string = "utxos";
-
-export const BLOCK_ENDPOINT: string = "block";
-
-export const BLOCKS_ENDPOINT: string = "blocks";
-
 export const INIT_ENDPOINT: string = "init";
 
 export const COMMIT_ENDPOINT: string = "commit";
 
-export const TX_EVALUATE_ENDPOINT = "tx/evaluate";
-
 export const STATE_QUEUE_ENDPOINT: string = "stateQueue";
 
-export const TX_STATUS_ENDPOINT: string = "tx-status";
-
 export const PIPELINE_STATUS_ENDPOINT: string = "pipeline-status";
-
-export const DEPOSIT_STATUS_ENDPOINT: string = "deposit-status";
 
 export const PROTOCOL_INFO_ENDPOINT: string = "protocol-info";
 
 export const HEALTH_ENDPOINT: string = "healthz";
 
 /**
- * Installed HTTP surface. CLI-only operator commands are never dispatched over
- * HTTP; operator-to-operator mempool gossip runs over libp2p.
+ * Installed HTTP surface for `mg-sequencer`. Public read/explorer/evaluate
+ * routes live on `mg-node`; operator-to-operator mempool gossip runs over
+ * libp2p.
  */
 export const HTTP_ROUTE_ACTIONS = [
   ["GET", "/healthz", "public"],
   ["GET", "/readyz", "public"],
   ["GET", "/pipeline-status", "public"],
   ["GET", "/protocol-info", "public"],
-  ["GET", "/tx", "public"],
-  ["GET", "/tx-status", "public"],
-  ["POST", "/tx-status", "public"],
-  ["GET", "/deposit-status", "public"],
-  ["GET", "/txs", "public"],
-  ["GET", "/utxo", "public"],
-  ["GET", "/utxos", "public"],
-  ["POST", "/utxos", "public"],
-  ["GET", "/block", "public"],
-  ["GET", "/blocks", "public"],
   ["POST", "/submit", "public"],
-  ["POST", "/tx/evaluate", "public"],
   ["POST", "/init", "admin"],
   ["POST", "/commit", "admin"],
   ["GET", "/stateQueue", "admin"],
@@ -95,8 +67,7 @@ export const publicCorsPreflightHeaders = (
 /**
  * The rate class the ingress charges a request to an installed route:
  * `health` for `/healthz` and `/readyz`, `admin` by route kind,
- * `evaluate` for `/tx/evaluate`, `batch` for `POST /tx-status`, `write` for
- * any other public POST except `POST /utxos`, and `read` otherwise.
+ * `write` for `POST /submit`, and `read` otherwise.
  */
 export const httpRateClassOf = (
   method: string,
@@ -107,10 +78,6 @@ export const httpRateClassOf = (
     ? "health"
     : routeKind === "admin"
       ? "admin"
-      : path === "/tx/evaluate"
-        ? "evaluate"
-        : method === "POST" && path === "/tx-status"
-          ? "batch"
-          : method === "POST" && path !== "/utxos"
-            ? "write"
-            : "read";
+      : method === "POST"
+        ? "write"
+        : "read";

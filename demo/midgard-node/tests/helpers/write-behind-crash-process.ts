@@ -49,7 +49,6 @@ const crashBoundaryWriteBehind: WriteBehindService = {
     Effect.sync(() => {
       process.stdout.write("accept_committed_before_write_behind\n");
     }).pipe(Effect.zipRight(Effect.never)),
-  enqueueAddressHistory: () => Effect.dieMessage("unexpected address enqueue"),
   flushNow: Effect.void,
   depths: Effect.succeed({ queueDepth: 0, pendingDepth: 0, totalDepth: 0 }),
   run: Effect.never,

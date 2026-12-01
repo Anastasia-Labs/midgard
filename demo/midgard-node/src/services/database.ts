@@ -15,7 +15,6 @@ import {
 import { isConnectionClassError } from "../provider-retry.js";
 import { ConfigError, NodeConfig, NodeConfigDep } from "./config.js";
 import { databaseUpstreamSocket } from "./database-upstream-socket.js";
-import { HTTP_READ_LANE_PERMITS } from "./http-resource-limits.js";
 import {
   DATABASE_CONNECTION_FAILED,
   DATABASE_UNREACHABLE,
@@ -42,12 +41,7 @@ export class BatchSql extends Context.Tag("BatchSql")<
   SqlClient.SqlClient
 >() {}
 
-export class HttpReadSql extends Context.Tag("HttpReadSql")<
-  HttpReadSql,
-  SqlClient.SqlClient
->() {}
-
-export type DatabasePoolRole = "admission" | "batch" | "worker" | "http-read";
+export type DatabasePoolRole = "admission" | "batch" | "worker";
 
 /** How long a new database connection may take to establish. */
 export const DATABASE_CONNECT_TIMEOUT = Duration.seconds(10);
@@ -59,7 +53,6 @@ export const databaseConnectTimeout = (
     case "admission":
     case "batch":
     case "worker":
-    case "http-read":
       return DATABASE_CONNECT_TIMEOUT;
   }
 };
@@ -227,20 +220,6 @@ const WorkerSqlClientLive: Layer.Layer<
   NodeConfig
 > = Layer.unwrapEffect(
   createPgLayerEffect("worker", (config) => config.POSTGRES_WORKER_POOL_SIZE),
-);
-
-/** Listen-only pool: HTTP reads never borrow admission or batch connections. */
-const HTTP_READ_POOL_SIZE =
-  HTTP_READ_LANE_PERMITS.public + HTTP_READ_LANE_PERMITS.operator;
-export const HttpReadSqlLive = Layer.effect(
-  HttpReadSql,
-  SqlClient.SqlClient,
-).pipe(
-  Layer.provide(
-    Layer.unwrapEffect(
-      createPgLayerEffect("http-read", () => HTTP_READ_POOL_SIZE),
-    ),
-  ),
 );
 
 const BatchSqlAliasLive = Layer.effect(BatchSql, SqlClient.SqlClient);

@@ -10,7 +10,6 @@ import {
 } from "../../src/commands/reconcile.parse-reconciliation-result.js";
 import { reconcileTxCommittedProgram } from "../../src/commands/reconcile.reconcile-reference-scripts-complete-program.js";
 import {
-  AddressHistoryDB,
   BlocksDB,
   ConfirmedLedgerDB,
   ImmutableDB,
@@ -34,7 +33,6 @@ import { databaseFixtureBytes, databaseTxHash } from "./fixtures.bytes.js";
 import { isolatedDb } from "./fixtures.environment.js";
 import {
   address1,
-  address2,
   blockHeader1,
   blockHeader2,
   ledgerEntry1,
@@ -464,10 +462,6 @@ export const registerLedgerTests = () => {
           expect((yield* writeBehind.depths).totalDepth).toBe(0);
           const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds([txId]);
           expect(deltas.has(txId.toString("hex"))).toBe(true);
-          const addressTxs = yield* AddressHistoryDB.retrieve(address1);
-          expect(addressTxs.map((tx) => tx.toString("hex"))).toContain(
-            processedTx.txCbor.toString("hex"),
-          );
         }),
       ),
     );
@@ -576,32 +570,18 @@ export const registerLedgerTests = () => {
               yield* writeBehind.enqueueTxDeltas([
                 { txId, spent: [], produced: [] },
               ]);
-              yield* writeBehind.enqueueAddressHistory([
-                {
-                  [LedgerUtils.Columns.TX_ID]: txId,
-                  [LedgerUtils.Columns.ADDRESS]: address1,
-                },
-              ]);
-              // The delta statement runs first. Failing the second statement
-              // must roll the delta back and retain both queued rows. Renaming
-              // the schema-built table away makes the statement fail; renaming
-              // it back restores exactly that table.
-              yield* sql`ALTER TABLE address_history RENAME TO address_history_withheld`;
+              // Renaming the schema-built table away makes the flush fail and
+              // retain the queued row; renaming it back restores the table.
+              yield* sql`ALTER TABLE mempool_tx_deltas RENAME TO mempool_tx_deltas_withheld`;
               const failed = yield* Effect.either(writeBehind.flushNow);
               expect(failed._tag).toBe("Left");
-              expect((yield* writeBehind.depths).totalDepth).toBe(2);
-              expect(
-                (yield* MempoolTxDeltasDB.retrieveByTxIds([txId])).size,
-              ).toBe(0);
+              expect((yield* writeBehind.depths).totalDepth).toBe(1);
 
-              yield* sql`ALTER TABLE address_history_withheld RENAME TO address_history`;
+              yield* sql`ALTER TABLE mempool_tx_deltas_withheld RENAME TO mempool_tx_deltas`;
               yield* writeBehind.flushNow;
               expect((yield* writeBehind.depths).totalDepth).toBe(0);
               const deltas = yield* MempoolTxDeltasDB.retrieveByTxIds([txId]);
               expect(deltas.has(txId.toString("hex"))).toBe(true);
-              const historyCount = yield* sql<{ readonly count: string }>`
-              SELECT COUNT(*)::text AS count FROM address_history`;
-              expect(historyCount[0]?.count).toBe("1");
             }).pipe(
               Effect.provideService(NodeConfig, baseConfig),
               Effect.provideService(BatchSql, batchSql),
@@ -970,211 +950,6 @@ export const registerLedgerTests = () => {
           yield* ConfirmedLedgerDB.clear;
           const afterClearAll = yield* ConfirmedLedgerDB.retrieve;
           expect(afterClearAll.length).toEqual(0);
-        }),
-      ),
-    );
-  });
-
-  describe("AddressHistoryDB", () => {
-    it.effect("insert, retrieve, clears tx hash, clear all", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const pTxId1 = databaseTxHash("address-history.tx-1");
-          const pTx1 = databaseFixtureBytes("address-history.tx-1-cbor", 64);
-          const pSpent1 = databaseFixtureBytes(
-            "address-history.tx-1-spent",
-            32,
-          );
-          const processedTx1: ProcessedTx = {
-            txId: pTxId1,
-            txCbor: pTx1,
-            spent: [pSpent1],
-            produced: [ledgerEntry1],
-          };
-          const ahEntry1: AddressHistoryDB.Entry = {
-            [LedgerUtils.Columns.TX_ID]: pTxId1,
-            [LedgerUtils.Columns.ADDRESS]: address1,
-          };
-          const pTxId2 = databaseTxHash("address-history.tx-2");
-          const pTx2 = databaseFixtureBytes("address-history.tx-2-cbor", 64);
-          const pSpent2 = databaseFixtureBytes(
-            "address-history.tx-2-spent",
-            32,
-          );
-          const processedTx2: ProcessedTx = {
-            txId: pTxId2,
-            txCbor: pTx2,
-            spent: [pSpent2],
-            produced: [ledgerEntry2],
-          };
-          const ahEntry2: AddressHistoryDB.Entry = {
-            [LedgerUtils.Columns.TX_ID]: pTxId2,
-            [LedgerUtils.Columns.ADDRESS]: address2,
-          };
-
-          // via mempool
-          // insert
-          yield* MempoolDB.insertMultiple([processedTx1, processedTx2]);
-          yield* AddressHistoryDB.insertEntries([ahEntry1, ahEntry2]);
-
-          // retrieve
-          const expectedViaMempool = yield* AddressHistoryDB.retrieve(address1);
-          expect(expectedViaMempool.map((t) => toHex(t))).toStrictEqual([
-            toHex(pTx1),
-          ]);
-
-          // clears tx hash
-          yield* AddressHistoryDB.delTxHash(pTxId1);
-          const afterClear = yield* AddressHistoryDB.retrieve(address1);
-          expect(afterClear).toStrictEqual([]);
-
-          //clears all
-          yield* AddressHistoryDB.clear;
-          const afterClearAll1 = yield* AddressHistoryDB.retrieve(address1);
-          const afterClearAll2 = yield* AddressHistoryDB.retrieve(address2);
-          expect([...afterClearAll1, ...afterClearAll2]).toStrictEqual([]);
-
-          // via immutable
-          const txEntry1: TxUtils.Entry = {
-            [TxUtils.Columns.TX_ID]: pTxId1,
-            [TxUtils.Columns.TX]: pTx1,
-          };
-          const txEntry2: TxUtils.Entry = {
-            [TxUtils.Columns.TX_ID]: pTxId2,
-            [TxUtils.Columns.TX]: pTx2,
-          };
-          yield* resetApplicationTables;
-
-          // insert
-          yield* ImmutableDB.insertTxs([txEntry1, txEntry2]);
-          yield* AddressHistoryDB.insertEntries([ahEntry1, ahEntry2]);
-
-          // retrieve
-          const expectedViaImmutable =
-            yield* AddressHistoryDB.retrieve(address1);
-          expect(expectedViaImmutable.map((t) => toHex(t))).toStrictEqual([
-            toHex(pTx1),
-          ]);
-
-          // clears tx hash
-          yield* AddressHistoryDB.delTxHash(pTxId1);
-          const afterClearImmutable =
-            yield* AddressHistoryDB.retrieve(address1);
-          expect(afterClearImmutable).toStrictEqual([]);
-
-          //clears all
-          yield* AddressHistoryDB.clear;
-          const afterClearAllImmutable1 =
-            yield* AddressHistoryDB.retrieve(address1);
-          const afterClearAllImmutable2 =
-            yield* AddressHistoryDB.retrieve(address2);
-          expect([
-            ...afterClearAllImmutable1,
-            ...afterClearAllImmutable2,
-          ]).toStrictEqual([]);
-        }),
-      ),
-    );
-
-    it.effect("submit tx pipeline inserts a tx id in address db history", () =>
-      isolatedDb(
-        Effect.gen(function* () {
-          const writeBehind = yield* WriteBehind;
-          const thisWalletAddress = address2;
-          const firstTxId = databaseTxHash("address-history.pipeline.tx-1");
-          const firstProcessedTx: ProcessedTx = {
-            txId: firstTxId,
-            txCbor: databaseFixtureBytes(
-              "address-history.pipeline.tx-1-cbor",
-              64,
-            ),
-            spent: [
-              databaseFixtureBytes("address-history.pipeline.tx-1-spent", 36),
-            ],
-            produced: [
-              {
-                [LedgerUtils.Columns.TX_ID]: firstTxId,
-                [LedgerUtils.Columns.OUTREF]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-1-output-1-outref",
-                  36,
-                ),
-                [LedgerUtils.Columns.OUTPUT]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-1-output-1",
-                  80,
-                ),
-                [LedgerUtils.Columns.ADDRESS]: address1,
-              },
-              {
-                [LedgerUtils.Columns.TX_ID]: firstTxId,
-                [LedgerUtils.Columns.OUTREF]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-1-output-2-outref",
-                  36,
-                ),
-                [LedgerUtils.Columns.OUTPUT]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-1-output-2",
-                  80,
-                ),
-                [LedgerUtils.Columns.ADDRESS]: thisWalletAddress,
-              },
-            ],
-          };
-          yield* MempoolDB.insertMultiple([firstProcessedTx]);
-          yield* writeBehind.flushNow;
-
-          const sql = yield* SqlClient.SqlClient;
-          const result1 =
-            yield* sql<AddressHistoryDB.Entry>`SELECT * FROM address_history`;
-          expect(
-            result1.map((r) => r[LedgerUtils.Columns.ADDRESS]).sort(),
-          ).toStrictEqual([address1, thisWalletAddress].sort());
-
-          // two outputs for the same address should still produce one unique row
-          yield* resetApplicationTables;
-          const secondTxId = databaseTxHash("address-history.pipeline.tx-2");
-          const secondProcessedTx: ProcessedTx = {
-            txId: secondTxId,
-            txCbor: databaseFixtureBytes(
-              "address-history.pipeline.tx-2-cbor",
-              64,
-            ),
-            spent: [
-              databaseFixtureBytes("address-history.pipeline.tx-2-spent", 36),
-            ],
-            produced: [
-              {
-                [LedgerUtils.Columns.TX_ID]: secondTxId,
-                [LedgerUtils.Columns.OUTREF]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-2-output-1-outref",
-                  36,
-                ),
-                [LedgerUtils.Columns.OUTPUT]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-2-output-1",
-                  80,
-                ),
-                [LedgerUtils.Columns.ADDRESS]: thisWalletAddress,
-              },
-              {
-                [LedgerUtils.Columns.TX_ID]: secondTxId,
-                [LedgerUtils.Columns.OUTREF]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-2-output-2-outref",
-                  36,
-                ),
-                [LedgerUtils.Columns.OUTPUT]: databaseFixtureBytes(
-                  "address-history.pipeline.tx-2-output-2",
-                  80,
-                ),
-                [LedgerUtils.Columns.ADDRESS]: thisWalletAddress,
-              },
-            ],
-          };
-          yield* MempoolDB.insertMultiple([secondProcessedTx]);
-          yield* writeBehind.flushNow;
-
-          const result2 =
-            yield* sql<AddressHistoryDB.Entry>`SELECT * FROM address_history`;
-          expect(
-            result2.map((r) => r[LedgerUtils.Columns.ADDRESS]),
-          ).toStrictEqual([thisWalletAddress]);
         }),
       ),
     );

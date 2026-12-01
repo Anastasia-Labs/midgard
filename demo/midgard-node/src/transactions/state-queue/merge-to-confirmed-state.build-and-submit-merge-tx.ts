@@ -167,8 +167,10 @@ export const buildAndSubmitMergeTx = (
         readyAfterUnixTime: oldestBlockReadiness.readyAfterUnixTime,
       };
       const recomputedHeaderHash = oldestBlockReadiness.headerHash;
-      // Fetch transactions from the first block
-      yield* Effect.logInfo("🔸 Looking up its transactions from BlocksDB...");
+      // Fetch transactions from the first block's retained DA payload
+      yield* Effect.logInfo(
+        "🔸 Looking up its transactions from DaPayloadsDB...",
+      );
       const {
         txs: firstBlockTxs,
         txHashes: firstBlockTxHashes,

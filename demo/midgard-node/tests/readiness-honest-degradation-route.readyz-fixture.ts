@@ -20,7 +20,6 @@ import { expect, vi } from "vitest";
 
 import { buildListenRouter } from "../src/commands/http/router.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { HttpReadSql } from "../src/services/database.js";
 import { Globals } from "../src/services/globals.globals.js";
 import { nextL1ProviderHealthEvidence } from "../src/services/globals.next-l1-provider-health-evidence.js";
 import type { L1FollowerState } from "../src/services/l1-follower.readiness.js";
@@ -170,7 +169,6 @@ export const readyz = ({
     provideDatabaseLayers(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        const readSql = yield* HttpReadSql;
         // Reset before and after: the handler reads journal ages, jobs and
         // leases from the real tables, so a row another file left would turn
         // a ready answer unready, and one left here would leak into the next.
@@ -245,10 +243,6 @@ export const readyz = ({
                   Effect.provideService(
                     SqlClient.SqlClient,
                     withFailingStatements(sql, observed),
-                  ),
-                  Effect.provideService(
-                    HttpReadSql,
-                    withFailingStatements(readSql, observed),
                   ),
                 )
               : request;

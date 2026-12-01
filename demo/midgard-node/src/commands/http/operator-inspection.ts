@@ -26,9 +26,11 @@ import {
   planMergePreflight,
 } from "../../transactions/state-queue/merge-readiness.js";
 import { SerializedStateQueueUTxO } from "../../workers/utils/commit-block-header.js";
-import { parseReadPage } from "../listen-read-page.js";
 import { failWith500, handleStateQueueGetFailure } from "../listen-response.js";
-import { stateQueueHeaderPage } from "../listen-state-queue-page.js";
+import {
+  parseReadPage,
+  stateQueueHeaderPage,
+} from "../listen-state-queue-page.js";
 import { OPERATOR_STATUS_ENDPOINT } from "./routes.js";
 
 /**

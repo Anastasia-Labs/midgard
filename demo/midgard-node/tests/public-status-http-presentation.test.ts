@@ -24,7 +24,6 @@ vi.mock("@al-ft/midgard-core/deployment-profile", async (importOriginal) => {
 });
 
 import { getPipelineStatusHandler } from "../src/commands/http/pipeline-status.js";
-import { withHttpReadSql } from "../src/commands/listen-http-read.js";
 import {
   COMMIT_ANCHOR_SOURCE,
   COMMIT_ANCHOR_UNAVAILABLE,
@@ -281,10 +280,7 @@ describe("public status HTTP presentation", () => {
         VALUES (${DEPLOYMENT}, 'withdrawal', ${EVENT_ID}, 'fund', ${PRIVATE_JOB}, 3)`;
           const handler = yield* NodeHttpServer.makeHandler(
             HttpRouter.empty.pipe(
-              HttpRouter.get(
-                "/pipeline-status",
-                withHttpReadSql(getPipelineStatusHandler),
-              ),
+              HttpRouter.get("/pipeline-status", getPipelineStatusHandler),
             ),
           );
           const server = createServer(handler);

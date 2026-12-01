@@ -45,18 +45,6 @@ const seed = Effect.gen(function* () {
   ] as const)
     yield* sql`INSERT INTO tx_rejections (tx_id, reject_code, created_at)
       VALUES (${tx(label)}, 'test', ${ago(sql, days)})`;
-  for (const [label, days] of [
-    ["inside", MANIFEST_DAYS - 1],
-    ["outside", MANIFEST_DAYS + 1],
-    ["queued", MANIFEST_DAYS + 1],
-    ["processing", MANIFEST_DAYS + 1],
-  ] as const)
-    yield* sql`INSERT INTO address_history (tx_id, address, created_at)
-      VALUES (${tx(label)}, ${`addr_${label}`}, ${ago(sql, days)})`;
-  // Not yet in a block: their entries are how they are found by address.
-  yield* sql`INSERT INTO mempool (tx_id, tx) VALUES (${tx("queued")}, '\\x00')`;
-  yield* sql`INSERT INTO processed_mempool (tx_id, tx)
-    VALUES (${tx("processing")}, '\\x00')`;
   for (const [token, days] of [
     ["ended-inside", MANIFEST_DAYS - 1],
     ["ended-outside", MANIFEST_DAYS + 1],
@@ -170,7 +158,6 @@ const sweep = (setup: { readonly driverRecomputing?: boolean } = {}) =>
             );
           return {
             rejections: ids(yield* rows("tx_rejections")),
-            addresses: ids(yield* rows("address_history")),
             leases: yield* leaseTokens,
             journals: yield* remainingLabels(JOURNALS),
             deposits: (yield* sql<{
@@ -209,9 +196,6 @@ describe("a retention sweep with RETENTION_DAYS unset", () => {
     );
     const result = await sweep();
     expect(result.rejections).toEqual([hex("rejected-inside")]);
-    expect(result.addresses.sort()).toEqual(
-      [hex("inside"), hex("queued"), hex("processing")].sort(),
-    );
     // The window is the manifest's, not a 7-day placeholder.
     expect(result.leases).toContain("ended-inside");
     expect(result.leases).not.toContain("ended-outside");

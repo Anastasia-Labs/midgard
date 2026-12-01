@@ -120,19 +120,23 @@ describe("HTTP CORS and OPTIONS preflight", () => {
     const { port, invoked } = await startIngressServer();
     const client = { "x-midgard-client-ip": "198.51.100.10" };
 
-    const utxos = await sendRaw(port, "/utxos", {
+    const protocolInfo = await sendRaw(port, "/protocol-info", {
       method: "OPTIONS",
       headers: client,
     });
-    expect(utxos.status).toBe(204);
-    expect(utxos.body).toBe("");
-    expect(utxos.headers["access-control-allow-origin"]).toBe("*");
-    expect(utxos.headers["access-control-allow-methods"]).toBe(
-      "GET, POST, OPTIONS",
+    expect(protocolInfo.status).toBe(204);
+    expect(protocolInfo.body).toBe("");
+    expect(protocolInfo.headers["access-control-allow-origin"]).toBe("*");
+    expect(protocolInfo.headers["access-control-allow-methods"]).toBe(
+      "GET, OPTIONS",
     );
-    expect(utxos.headers["access-control-allow-headers"]).toBe("Content-Type");
-    expect(utxos.headers["access-control-max-age"]).toBe("86400");
-    expect(utxos.headers["access-control-allow-credentials"]).toBeUndefined();
+    expect(protocolInfo.headers["access-control-allow-headers"]).toBe(
+      "Content-Type",
+    );
+    expect(protocolInfo.headers["access-control-max-age"]).toBe("86400");
+    expect(
+      protocolInfo.headers["access-control-allow-credentials"],
+    ).toBeUndefined();
 
     const submit = await sendRaw(port, "/submit", {
       method: "OPTIONS",
@@ -143,12 +147,14 @@ describe("HTTP CORS and OPTIONS preflight", () => {
       "POST, OPTIONS",
     );
 
-    const blocks = await sendRaw(port, "/blocks", {
+    const pipeline = await sendRaw(port, "/pipeline-status", {
       method: "OPTIONS",
       headers: client,
     });
-    expect(blocks.status).toBe(204);
-    expect(blocks.headers["access-control-allow-methods"]).toBe("GET, OPTIONS");
+    expect(pipeline.status).toBe(204);
+    expect(pipeline.headers["access-control-allow-methods"]).toBe(
+      "GET, OPTIONS",
+    );
     expect(invoked()).toBe(0);
   });
 
@@ -164,14 +170,16 @@ describe("HTTP CORS and OPTIONS preflight", () => {
       },
     });
 
-    const noIdentity = await sendRaw(port, "/blocks", { method: "OPTIONS" });
+    const noIdentity = await sendRaw(port, "/protocol-info", {
+      method: "OPTIONS",
+    });
     expect(noIdentity.status).toBe(503);
     expect(noIdentity.headers["access-control-allow-origin"]).toBe("*");
     expect(noIdentity.headers["access-control-expose-headers"]).toBe(
       "Retry-After",
     );
 
-    const tooLong = await sendRaw(port, `/blocks?${"a".repeat(2_049)}`, {
+    const tooLong = await sendRaw(port, `/protocol-info?${"a".repeat(2_049)}`, {
       method: "OPTIONS",
       headers: { "x-midgard-client-ip": "198.51.100.11" },
     });
@@ -180,10 +188,14 @@ describe("HTTP CORS and OPTIONS preflight", () => {
 
     const client = { "x-midgard-client-ip": "198.51.100.12" };
     expect(
-      (await sendRaw(port, "/blocks", { method: "OPTIONS", headers: client }))
-        .status,
+      (
+        await sendRaw(port, "/protocol-info", {
+          method: "OPTIONS",
+          headers: client,
+        })
+      ).status,
     ).toBe(204);
-    const limited = await sendRaw(port, "/blocks", {
+    const limited = await sendRaw(port, "/protocol-info", {
       method: "OPTIONS",
       headers: client,
     });
@@ -195,17 +207,17 @@ describe("HTTP CORS and OPTIONS preflight", () => {
     expect(limited.headers["retry-after"]).toBeDefined();
   });
 
-  it("attaches CORS to public handled responses and ingress refusals, and never to admin, peer, or unknown routes", async () => {
+  it("attaches CORS to public handled responses and ingress refusals, and never to admin, peer, or removed read routes", async () => {
     const { port } = await startIngressServer();
     const client = { "x-midgard-client-ip": "198.51.100.20" };
 
-    const ok = await sendRaw(port, "/blocks", { headers: client });
+    const ok = await sendRaw(port, "/protocol-info", { headers: client });
     expect(ok.status).toBe(200);
     expect(ok.headers["access-control-allow-origin"]).toBe("*");
     expect(ok.headers["access-control-expose-headers"]).toBe("Retry-After");
     expect(ok.headers["access-control-allow-credentials"]).toBeUndefined();
 
-    const badLength = await sendRaw(port, "/utxos", {
+    const badLength = await sendRaw(port, "/submit", {
       method: "POST",
       headers: { ...client, "content-length": "01" },
     });
@@ -215,12 +227,11 @@ describe("HTTP CORS and OPTIONS preflight", () => {
       "Retry-After",
     );
 
-    const tooLarge = await sendRaw(port, "/tx-status", {
+    const tooLarge = await sendRaw(port, "/submit", {
       method: "POST",
       headers: {
         ...client,
-        "content-type": "application/json",
-        "content-length": "65537",
+        "content-length": "1048576",
       },
     });
     expect(tooLarge.status).toBe(413);
@@ -247,13 +258,28 @@ describe("HTTP CORS and OPTIONS preflight", () => {
     expect(adminOk.headers["access-control-allow-origin"]).toBeUndefined();
     expect(adminOk.headers["access-control-expose-headers"]).toBeUndefined();
 
-    // Deleted HTTP /peer/* routes return 404 (moved to libp2p).
-    for (const removedPeerPath of ["/peer/txs", "/peer/inventory"]) {
-      const removed = await sendRaw(port, removedPeerPath, {
-        method: "POST",
-        headers: { ...client, "content-length": "0" },
+    // Deleted HTTP /peer/* and public read/explorer/evaluate routes return 404.
+    for (const [method, removedPath] of [
+      ["POST", "/peer/txs"],
+      ["POST", "/peer/inventory"],
+      ["GET", "/utxos"],
+      ["POST", "/utxos"],
+      ["GET", "/utxo"],
+      ["GET", "/txs"],
+      ["GET", "/tx"],
+      ["GET", "/block"],
+      ["GET", "/blocks"],
+      ["GET", "/deposit-status"],
+      ["POST", "/tx/evaluate"],
+      ["GET", "/tx-status"],
+      ["POST", "/tx-status"],
+    ] as const) {
+      const removed = await sendRaw(port, removedPath, {
+        method,
+        headers:
+          method === "POST" ? { ...client, "content-length": "0" } : client,
       });
-      expect(removed.status).toBe(404);
+      expect(removed.status, `${method} ${removedPath}`).toBe(404);
       expect(removed.headers["access-control-allow-origin"]).toBeUndefined();
     }
 
@@ -306,12 +332,12 @@ describe("HTTP CORS and OPTIONS preflight", () => {
           );
 
           const preflight = yield* Effect.promise(() =>
-            sendRaw(port, "/utxos", { method: "OPTIONS" }),
+            sendRaw(port, "/protocol-info", { method: "OPTIONS" }),
           );
           expect(preflight.status).toBe(204);
           expect(preflight.headers["access-control-allow-origin"]).toBe("*");
           expect(preflight.headers["access-control-allow-methods"]).toBe(
-            "GET, POST, OPTIONS",
+            "GET, OPTIONS",
           );
           expect(preflight.headers["access-control-allow-headers"]).toBe(
             "Content-Type",
@@ -325,7 +351,9 @@ describe("HTTP CORS and OPTIONS preflight", () => {
             "Retry-After",
           );
 
-          const booting = yield* Effect.promise(() => sendRaw(port, "/blocks"));
+          const booting = yield* Effect.promise(() =>
+            sendRaw(port, "/protocol-info"),
+          );
           expect(booting.status).toBe(503);
           expect(booting.headers["access-control-allow-origin"]).toBe("*");
           expect(booting.headers["access-control-expose-headers"]).toBe(

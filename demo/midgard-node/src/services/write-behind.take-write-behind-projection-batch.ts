@@ -6,7 +6,7 @@ import {
   type WriteBehindItem,
 } from "./write-behind.summarize-write-behind-telemetry.js";
 
-/** Selects up to the row cap for each target table in one transaction. */
+/** Selects up to the row cap in one transaction. */
 export const takeWriteBehindProjectionBatch = (
   items: readonly WriteBehindItem[],
   maxRowsPerProjection: number,
@@ -15,27 +15,20 @@ export const takeWriteBehindProjectionBatch = (
   readonly remaining: readonly WriteBehindItem[];
 } => {
   let deltaCapacity = Math.max(1, maxRowsPerProjection);
-  let addressCapacity = Math.max(1, maxRowsPerProjection);
   const batch: WriteBehindItem[] = [];
   const remaining: WriteBehindItem[] = [];
   for (const item of items) {
-    const capacity =
-      item.kind === "tx_deltas" ? deltaCapacity : addressCapacity;
-    if (capacity === 0) {
+    if (deltaCapacity === 0) {
       remaining.push(item);
       continue;
     }
     const rows = itemRowCount(item);
-    const selectedRows = Math.min(rows, capacity);
+    const selectedRows = Math.min(rows, deltaCapacity);
     batch.push(sliceItem(item, 0, selectedRows));
     if (selectedRows < rows) {
       remaining.push(sliceItem(item, selectedRows));
     }
-    if (item.kind === "tx_deltas") {
-      deltaCapacity -= selectedRows;
-    } else {
-      addressCapacity -= selectedRows;
-    }
+    deltaCapacity -= selectedRows;
   }
   return { batch, remaining };
 };

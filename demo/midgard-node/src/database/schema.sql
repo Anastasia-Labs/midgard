@@ -30,12 +30,6 @@ BEGIN
 END;
 $$;
 
-CREATE TABLE public.address_history (
-    tx_id bytea NOT NULL,
-    address text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
 CREATE TABLE public.blocks (
     height integer NOT NULL,
     header_hash bytea NOT NULL,
@@ -880,9 +874,6 @@ ALTER TABLE ONLY public.blocks ALTER COLUMN height SET DEFAULT nextval('public.b
 
 ALTER TABLE ONLY public.tx_admissions ALTER COLUMN arrival_seq SET DEFAULT nextval('public.tx_admissions_arrival_seq_seq'::regclass);
 
-ALTER TABLE ONLY public.address_history
-    ADD CONSTRAINT address_history_tx_id_address_key UNIQUE (tx_id, address);
-
 ALTER TABLE ONLY public.blocks
     ADD CONSTRAINT blocks_pkey PRIMARY KEY (height);
 
@@ -1050,10 +1041,6 @@ ALTER TABLE ONLY public.withdrawal_utxos
 
 ALTER TABLE ONLY public.withdrawal_utxos
     ADD CONSTRAINT withdrawal_utxos_withdrawal_l1_tx_hash_withdrawal_l1_output_key UNIQUE (withdrawal_l1_tx_hash, withdrawal_l1_output_index);
-
-CREATE INDEX idx_address_history_address_tx_id ON public.address_history USING btree (address, tx_id);
-
-CREATE INDEX idx_address_history_created_at ON public.address_history USING btree (created_at);
 
 CREATE INDEX idx_blocks_header_hash_tx_id ON public.blocks USING btree (header_hash, tx_id);
 

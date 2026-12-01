@@ -10,7 +10,6 @@ import {
   Ref,
 } from "effect";
 
-import * as AddressHistoryDB from "../database/addressHistory.js";
 import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
 import {
   DatabaseError,
@@ -21,7 +20,6 @@ import { BatchSql } from "./database.js";
 import {
   chunkItem,
   itemRowCount,
-  mempoolPersistAddressHistoryDurationTimer,
   mempoolPersistDeltasDurationTimer,
   recordWriteBehindTransactionTelemetry,
   sliceItem,
@@ -79,37 +77,23 @@ export const makeWriteBehind = Effect.gen(function* () {
           const transactionStartedAt = performance.now();
           const rowCount = yield* batchSql.withTransaction(
             Effect.gen(function* () {
-              const deltas = items.flatMap((item) =>
-                item.kind === "tx_deltas" ? item.deltas : [],
-              );
-              const addressEntries = items.flatMap((item) =>
-                item.kind === "address_history" ? item.entries : [],
-              );
-              const currentRowCount = deltas.length + addressEntries.length;
+              const deltas = items.flatMap((item) => item.deltas);
+              const currentRowCount = deltas.length;
               if (currentRowCount === 0) {
                 return 0;
               }
 
-              // These are reconstructable derived projections: tx deltas have a
-              // decode fallback and address history is idempotent. Avoid making
-              // their deferred flush wait for its own WAL sync; the authoritative
-              // accepted admission/mempool/ledger transaction remains synchronous.
+              // Derived projection: tx deltas have a decode fallback. Avoid
+              // making their deferred flush wait for its own WAL sync; the
+              // authoritative accepted admission/mempool/ledger transaction
+              // remains synchronous.
               yield* batchSql`SET LOCAL synchronous_commit = off`;
               const flushStartedAt = Date.now();
-              if (deltas.length > 0) {
-                const startedAt = Date.now();
-                yield* MempoolTxDeltasDB.upsertMany(deltas);
-                yield* mempoolPersistDeltasDurationTimer(
-                  Effect.succeed(Duration.millis(Date.now() - startedAt)),
-                );
-              }
-              if (addressEntries.length > 0) {
-                const startedAt = Date.now();
-                yield* AddressHistoryDB.insertEntries([...addressEntries]);
-                yield* mempoolPersistAddressHistoryDurationTimer(
-                  Effect.succeed(Duration.millis(Date.now() - startedAt)),
-                );
-              }
+              const startedAt = Date.now();
+              yield* MempoolTxDeltasDB.upsertMany(deltas);
+              yield* mempoolPersistDeltasDurationTimer(
+                Effect.succeed(Duration.millis(Date.now() - startedAt)),
+              );
               yield* writeBehindFlushDurationTimer(
                 Effect.succeed(Duration.millis(Date.now() - flushStartedAt)),
               );
@@ -261,8 +245,6 @@ export const makeWriteBehind = Effect.gen(function* () {
 
   const service: WriteBehindService = {
     enqueueTxDeltas: (deltas) => enqueueItem({ kind: "tx_deltas", deltas }),
-    enqueueAddressHistory: (entries) =>
-      enqueueItem({ kind: "address_history", entries }),
     flushNow,
     depths,
     run: Effect.gen(function* () {

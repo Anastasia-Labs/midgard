@@ -1,18 +1,12 @@
 import { Context, Duration, Effect, Metric } from "effect";
 
-import * as AddressHistoryDB from "../database/addressHistory.js";
 import * as MempoolTxDeltasDB from "../database/mempoolTxDeltas.js";
 import { DatabaseError } from "../database/utils/common.js";
 
-export type WriteBehindItem =
-  | {
-      readonly kind: "tx_deltas";
-      readonly deltas: readonly MempoolTxDeltasDB.TxDelta[];
-    }
-  | {
-      readonly kind: "address_history";
-      readonly entries: readonly AddressHistoryDB.Entry[];
-    };
+export type WriteBehindItem = {
+  readonly kind: "tx_deltas";
+  readonly deltas: readonly MempoolTxDeltasDB.TxDelta[];
+};
 
 export type WriteBehindDepths = {
   readonly queueDepth: number;
@@ -23,9 +17,6 @@ export type WriteBehindDepths = {
 export type WriteBehindService = {
   readonly enqueueTxDeltas: (
     deltas: readonly MempoolTxDeltasDB.TxDelta[],
-  ) => Effect.Effect<void, DatabaseError>;
-  readonly enqueueAddressHistory: (
-    entries: readonly AddressHistoryDB.Entry[],
   ) => Effect.Effect<void, DatabaseError>;
   readonly flushNow: Effect.Effect<void, DatabaseError>;
   readonly depths: Effect.Effect<WriteBehindDepths>;
@@ -87,11 +78,6 @@ export const mempoolPersistDeltasDurationTimer = Metric.timer(
   "Duration of deferred mempool tx delta upserts",
 );
 
-export const mempoolPersistAddressHistoryDurationTimer = Metric.timer(
-  "mempool_persist_address_history_duration",
-  "Duration of deferred address-history persistence",
-);
-
 export const recordWriteBehindTransactionTelemetry = (
   rowCount: number,
   durationMs: number,
@@ -105,16 +91,16 @@ export const recordWriteBehindTransactionTelemetry = (
   });
 
 export const itemRowCount = (item: WriteBehindItem): number =>
-  item.kind === "tx_deltas" ? item.deltas.length : item.entries.length;
+  item.deltas.length;
 
 export const sliceItem = (
   item: WriteBehindItem,
   start: number,
   end?: number,
-): WriteBehindItem =>
-  item.kind === "tx_deltas"
-    ? { kind: "tx_deltas", deltas: item.deltas.slice(start, end) }
-    : { kind: "address_history", entries: item.entries.slice(start, end) };
+): WriteBehindItem => ({
+  kind: "tx_deltas",
+  deltas: item.deltas.slice(start, end),
+});
 
 export const chunkItem = (
   item: WriteBehindItem,

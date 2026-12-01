@@ -11,6 +11,7 @@
  * is left behind then.
  */
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -19,7 +20,10 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
 } from "@al-ft/midgard-core/codec";
+import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
+import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDK from "@al-ft/midgard-sdk/core";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { SqlClient } from "@effect/sql";
 import { Effect, Either } from "effect";
 import { describe, expect, it } from "vitest";
@@ -27,6 +31,7 @@ import { describe, expect, it } from "vitest";
 import {
   BlocksDB,
   ConfirmedLedgerDB,
+  DaPayloadsDB,
   DepositsDB,
   ImmutableDB,
   WithdrawalsDB,
@@ -187,6 +192,70 @@ const setUp = async () => {
       });
       yield* ImmutableDB.insertTxs([{ tx_id: tx.txId, tx: tx.tx }]);
       yield* BlocksDB.insert(Buffer.from(a.hash, "hex"), [tx.txId]);
+      const emptyRoot =
+        "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8";
+      const txIdHex = hex(tx.txId);
+      const txCborHex = hex(tx.tx);
+      const innerPayload = SDKDa.encodeDaPayload({
+        version: SDKDa.DA_PAYLOAD_VERSION,
+        block_body: {
+          header_hash: a.hash,
+          header: a.header,
+          withdrawals: [],
+          forced_transactions: [],
+          transactions: [[txIdHex, txIdHex]],
+          transaction_preimages: [[txIdHex, txCborHex]],
+          forced_transaction_preimages: [],
+          deposits: [],
+          transition_trace: [],
+          event_to_step: [],
+          validation_traces: [],
+          validation_trace_witnesses: [],
+          counts: {
+            withdrawalCount: 0n,
+            forcedTransactionCount: 0n,
+            l2TransactionCount: 1n,
+            depositCount: 0n,
+            totalEventCount: 1n,
+            transitionStepCount: 1n,
+            validationTraceCount: 1n,
+          },
+        },
+      });
+      const wrappedPayload = yield* Effect.promise(() =>
+        wrapDaPayload(innerPayload, { mode: "identity" }),
+      );
+      const blockTime = new Date(Number(a.header.endTime));
+      yield* DaPayloadsDB.upsertAvailable({
+        [DaPayloadsDB.Columns.HEADER_HASH]: Buffer.from(a.hash, "hex"),
+        [DaPayloadsDB.Columns.CONSENSUS_PROFILE_ID]:
+          MIDGARD_CONSENSUS_PROFILE_ID,
+        [DaPayloadsDB.Columns.VERSION]: 1,
+        [DaPayloadsDB.Columns.PAYLOAD_CBOR]: wrappedPayload,
+        [DaPayloadsDB.Columns.PAYLOAD_SHA256]: createHash("sha256")
+          .update(wrappedPayload)
+          .digest(),
+        [DaPayloadsDB.Columns.UTXOS_ROOT]: a.header.utxosRoot,
+        [DaPayloadsDB.Columns.FORCED_TRANSACTIONS_ROOT]: emptyRoot,
+        [DaPayloadsDB.Columns.TRANSACTIONS_ROOT]: a.header.transactionsRoot,
+        [DaPayloadsDB.Columns.DEPOSITS_ROOT]: emptyRoot,
+        [DaPayloadsDB.Columns.WITHDRAWALS_ROOT]: emptyRoot,
+        [DaPayloadsDB.Columns.TRANSITION_TRACE_ROOT]: emptyRoot,
+        [DaPayloadsDB.Columns.EVENT_TO_STEP_ROOT]: emptyRoot,
+        [DaPayloadsDB.Columns.VALIDATION_TRACES_ROOT]: "11".repeat(32),
+        [DaPayloadsDB.Columns.WITHDRAWAL_COUNT]: 0n,
+        [DaPayloadsDB.Columns.FORCED_TRANSACTION_COUNT]: 0n,
+        [DaPayloadsDB.Columns.L2_TRANSACTION_COUNT]: 1n,
+        [DaPayloadsDB.Columns.DEPOSIT_COUNT]: 0n,
+        [DaPayloadsDB.Columns.TOTAL_EVENT_COUNT]: 1n,
+        [DaPayloadsDB.Columns.TRANSITION_STEP_COUNT]: 1n,
+        [DaPayloadsDB.Columns.VALIDATION_TRACE_COUNT]: 1n,
+        [DaPayloadsDB.Columns.BLOCK_START_TIME]: new Date(
+          Number(a.header.startTime),
+        ),
+        [DaPayloadsDB.Columns.BLOCK_END_TIME]: blockTime,
+        [DaPayloadsDB.Columns.BLOCK_TIME]: blockTime,
+      });
     }),
   };
 };

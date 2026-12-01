@@ -1,5 +1,3 @@
-import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect } from "effect";
 
 import {
@@ -10,11 +8,7 @@ import {
   TxRejectionsDB,
 } from "../database/index.js";
 import * as Tx from "../database/utils/tx.js";
-import {
-  byteaArray,
-  hex,
-  type PendingTx,
-} from "./working-ledger-recompute.pending-txs.js";
+import { hex, type PendingTx } from "./working-ledger-recompute.pending-txs.js";
 
 /** Why a pending transaction left the working ledger: its own input became
  * unavailable, or it spends (in a rebuild, also reads by reference) a
@@ -90,7 +84,7 @@ export const closeRejections = (input: {
 /**
  * Removes rejected transactions from the pending sets and undoes their
  * acceptance: a terminal rejection row and admission (coded by reason, or per
- * transaction), no address history, and their script material released.
+ * transaction), and their script material released.
  * Ledger rows are the caller's. Returns the rejected transaction ids.
  */
 export const recordRejections = (
@@ -99,8 +93,6 @@ export const recordRejections = (
 ) =>
   Effect.gen(function* () {
     if (rejected.size === 0) return [] as readonly Buffer[];
-    const sql = yield* SqlClient.SqlClient;
-    const pg = sql as PgClient;
     const rejectedTxs = [...rejected.values()].map(({ tx }) => tx);
     const rejectedIds = rejectedTxs.map((tx) => tx.entry[Tx.Columns.TX_ID]);
     const mempoolIds = rejectedTxs
@@ -136,7 +128,5 @@ export const recordRejections = (
       ),
     );
     yield* TxAdmissionsDB.markAcceptedRejectedAfterCorrection(rejections);
-    yield* sql`DELETE FROM address_history
-      WHERE tx_id = ANY(${pg.array(byteaArray(rejectedIds))}::bytea[])`;
     return rejectedIds;
   });

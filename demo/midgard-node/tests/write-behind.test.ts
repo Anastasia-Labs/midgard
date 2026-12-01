@@ -25,36 +25,20 @@ const deltaItem = (count: number): WriteBehindItem => ({
   })),
 });
 
-const addressItem = (count: number): WriteBehindItem => ({
-  kind: "address_history",
-  entries: Array.from({ length: count }, (_, index) => ({
-    tx_id: Buffer.alloc(32, index),
-    address: `addr_test_${index.toString()}`,
-  })),
-});
-
 const rowCount = (items: readonly WriteBehindItem[]): number =>
-  items.reduce(
-    (sum, item) =>
-      sum +
-      (item.kind === "tx_deltas" ? item.deltas.length : item.entries.length),
-    0,
-  );
+  items.reduce((sum, item) => sum + item.deltas.length, 0);
 
 describe("write-behind row batching", () => {
-  it("takes the cap from each projection in one transaction", () => {
+  it("takes up to the row cap in one transaction", () => {
     const result = takeWriteBehindProjectionBatch(
-      [deltaItem(3), addressItem(4), deltaItem(2), addressItem(1)],
+      [deltaItem(3), deltaItem(2), deltaItem(1)],
       4,
     );
-    const deltaRows = result.batch
-      .filter((item) => item.kind === "tx_deltas")
-      .reduce((sum, item) => sum + item.deltas.length, 0);
-    const addressRows = result.batch
-      .filter((item) => item.kind === "address_history")
-      .reduce((sum, item) => sum + item.entries.length, 0);
+    const deltaRows = result.batch.reduce(
+      (sum, item) => sum + item.deltas.length,
+      0,
+    );
     expect(deltaRows).toBe(4);
-    expect(addressRows).toBe(4);
     expect(rowCount(result.remaining)).toBe(2);
   });
 

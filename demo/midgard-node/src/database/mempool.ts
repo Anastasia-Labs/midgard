@@ -5,7 +5,6 @@ import { Database } from "../services/database.js";
 import { withFollowerWrite } from "../services/follower-write-gate.js";
 import { WriteBehind } from "../services/write-behind.summarize-write-behind-telemetry.js";
 import { ProcessedTx } from "../utils.js";
-import type * as AddressHistoryDB from "./addressHistory.js";
 import * as DepositsDB from "./deposits.js";
 import * as MempoolInclusionsDB from "./mempoolInclusions.js";
 import * as MempoolLedgerDB from "./mempoolLedger.js";
@@ -71,22 +70,6 @@ export const toTxDelta = (
   })),
 });
 
-export const toAddressHistoryEntries = (
-  processedTxs: readonly ProcessedTx[],
-): readonly AddressHistoryDB.Entry[] => {
-  const unique = new Map<string, AddressHistoryDB.Entry>();
-  for (const processedTx of processedTxs) {
-    for (const entry of processedTx.produced) {
-      const address = entry[Ledger.Columns.ADDRESS];
-      unique.set(`${processedTx.txId.toString("hex")}:${address}`, {
-        [Ledger.Columns.TX_ID]: processedTx.txId,
-        [Ledger.Columns.ADDRESS]: address,
-      });
-    }
-  }
-  return [...unique.values()];
-};
-
 export const compactLedgerEffects = (
   processedTxs: readonly ProcessedTx[],
 ): {
@@ -121,9 +104,6 @@ export const enqueueAcceptedWriteBehind = (
     }
     const writeBehind = yield* WriteBehind;
     yield* writeBehind.enqueueTxDeltas(processedTxs.map(toTxDelta));
-    yield* writeBehind.enqueueAddressHistory(
-      toAddressHistoryEntries(processedTxs),
-    );
   });
 
 export const insertMultipleCore = (

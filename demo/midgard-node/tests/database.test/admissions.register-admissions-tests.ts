@@ -12,7 +12,7 @@ import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { SqlClient } from "@effect/sql";
 import { type PgClient } from "@effect/sql-pg/PgClient";
 import { it } from "@effect/vitest";
-import { CML, toHex } from "@lucid-evolution/lucid";
+import { CML } from "@lucid-evolution/lucid";
 import {
   Deferred,
   Duration,
@@ -31,7 +31,6 @@ import { describe, expect } from "vitest";
 
 import { decodeSubmitTxCanonicalCbor } from "../../src/commands/listen-utils.js";
 import {
-  AddressHistoryDB,
   DepositsDB,
   LedgerUtils,
   MempoolDB,
@@ -1355,6 +1354,9 @@ export const registerAdmissionsTests = () => {
                 yield* Ref.get(globals.TX_QUEUE_PROCESSOR_ACTIVE),
               ).toBeGreaterThan(0);
 
+              // Clear submit-time Phase A cache entries so the resumed drain
+              // exercises the stubbed validation pool and signals `validationStarted`.
+              globals.PHASE_A_CACHE.clear();
               yield* Deferred.succeed(releases[0]!, undefined);
               // Pool release and PostgreSQL queries complete on real I/O time.
               // The validation stub signals that the production drain resumed.
@@ -1533,7 +1535,7 @@ export const registerAdmissionsTests = () => {
               ),
             );
             expect((yield* (yield* WriteBehind).depths).totalDepth).toBe(
-              rowCount * 2,
+              rowCount,
             );
           }),
         ),
@@ -2348,9 +2350,6 @@ export const registerAdmissionsTests = () => {
             expect(
               selection.candidateTxs.map((entry) => entry.tx),
             ).toStrictEqual([txCanonicalCbor]);
-            expect(
-              (yield* AddressHistoryDB.retrieve(address1)).map(toHex),
-            ).toContain(toHex(txCanonicalCbor));
           }),
         ),
     );
@@ -2432,7 +2431,6 @@ export const registerAdmissionsTests = () => {
             expect(
               (yield* MempoolTxDeltasDB.retrieveByTxIds([tx.txId])).size,
             ).toBe(0);
-            expect(yield* AddressHistoryDB.retrieve(address1)).toEqual([]);
 
             // A new runtime has no in-memory write-behind queue. The durable
             // mempool row carries canonical CBOR inline, so the commit fallback
@@ -2455,7 +2453,6 @@ export const registerAdmissionsTests = () => {
                 })),
               );
             }
-            expect(yield* AddressHistoryDB.retrieve(address1)).toEqual([]);
           }),
         ),
     );

@@ -262,7 +262,7 @@ export const preflightDecodeBlockTxs = (
             reason: "TX_ID_MISMATCH",
             decodedTxIdHex: decoded.txId.toString("hex"),
             details:
-              "Computed tx_id from payload does not match BlocksDB tx_id",
+              "Computed tx_id from payload does not match retained DA payload tx_id",
           });
         }
         return {

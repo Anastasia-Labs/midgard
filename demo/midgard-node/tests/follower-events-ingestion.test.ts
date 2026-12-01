@@ -16,13 +16,10 @@ import {
   eventTrackedSet,
   type ProjectedEvent,
 } from "@al-ft/midgard-l1-follower/events";
-import { HttpServerResponse } from "@effect/platform";
-import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { getDepositStatusHandler } from "../src/commands/http/deposits.js";
 import {
   followerIngestedView,
   type FollowerIngestionOutcome,
@@ -154,20 +151,26 @@ const inlineAndExternalDeposits = async () => {
   };
 };
 
-/** `GET /deposit-status?cardanoTxHash=<hash>`, answered by the node's handler. */
+/** Look up a deposit row by its canonical Cardano admission tx hash. */
 const depositStatusByTxHash = (cardanoTxHash: Buffer) =>
   Effect.gen(function* () {
-    const response = yield* getDepositStatusHandler.pipe(
-      Effect.provideService(ParsedSearchParams, {
-        cardanoTxHash: cardanoTxHash.toString("hex"),
-      }),
-    );
-    const web = HttpServerResponse.toWeb(response);
-    const body = (yield* Effect.promise(() => web.json())) as Record<
-      string,
-      unknown
-    >;
-    return { status: web.status, body };
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{
+      readonly event_id: Buffer;
+      readonly deposit_l1_tx_hash: Buffer;
+    }>`SELECT event_id, deposit_l1_tx_hash FROM deposits_utxos
+      WHERE deposit_l1_tx_hash = ${cardanoTxHash}`;
+    if (rows.length === 0) {
+      return { status: 404, body: {} as Record<string, unknown> };
+    }
+    const row = rows[0]!;
+    return {
+      status: 200,
+      body: {
+        eventId: row.event_id.toString("hex"),
+        cardanoTxHash: row.deposit_l1_tx_hash.toString("hex"),
+      } as Record<string, unknown>,
+    };
   });
 
 /** The driver's sink under the follower write gate's fixture capability. */

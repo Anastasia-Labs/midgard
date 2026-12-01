@@ -5,10 +5,10 @@ import {
 } from "@effect/platform";
 import { type HttpBodyError } from "@effect/platform/HttpBody";
 import { SqlClient } from "@effect/sql/SqlClient";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
 import { AdmissionWriter } from "../../services/admission-writer.validate-options.js";
-import { BatchSql, HttpReadSql } from "../../services/database.js";
+import { BatchSql } from "../../services/database.js";
 import { Globals } from "../../services/globals.globals.js";
 import { Database, NodeConfig } from "../../services/index.js";
 import { type IntentJournal } from "../../services/intent-journal.js";
@@ -25,11 +25,8 @@ import {
   withAdminAccess,
 } from "../listen-admin-access.js";
 import { withHttpIngress } from "../listen-http-ingress.js";
-import { withHttpReadSql } from "../listen-http-read.js";
 import { failWith500 } from "../listen-response.js";
 import { READINESS_ENDPOINT } from "../readiness.js";
-import { getDepositStatusHandler } from "./deposits.js";
-import { postTxEvaluateHandler } from "./evaluate.js";
 import { getCommitEndpoint, getInitHandler } from "./operator-actions.js";
 import {
   getLogBlocksDBHandler,
@@ -38,52 +35,48 @@ import {
   getStateQueueHandler,
 } from "./operator-inspection.js";
 import { getPipelineStatusHandler } from "./pipeline-status.js";
-import {
-  getBlockHandler,
-  getBlocksHandler,
-  getHealthHandler,
-  getProtocolInfoHandler,
-} from "./public-info.js";
+import { getHealthHandler, getProtocolInfoHandler } from "./public-info.js";
 import { getReadinessHandler } from "./readiness.js";
 import {
-  ADDRESS_HISTORY_ENDPOINT,
-  BLOCK_ENDPOINT,
-  BLOCKS_ENDPOINT,
   COMMIT_ENDPOINT,
-  DEPOSIT_STATUS_ENDPOINT,
   HEALTH_ENDPOINT,
   INIT_ENDPOINT,
   OPERATOR_STATUS_ENDPOINT,
   PIPELINE_STATUS_ENDPOINT,
   PROTOCOL_INFO_ENDPOINT,
   STATE_QUEUE_ENDPOINT,
-  TX_ENDPOINT,
-  TX_EVALUATE_ENDPOINT,
-  TX_STATUS_ENDPOINT,
-  UTXO_ENDPOINT,
-  UTXOS_ENDPOINT,
 } from "./routes.js";
-import {
-  getTxHandler,
-  getTxStatusHandler,
-  postTxStatusBatchHandler,
-} from "./transaction-status.js";
-import {
-  getTxsOfAddressHandler,
-  getUtxoHandler,
-  getUtxosHandler,
-  postUtxosByTxOutRefsHandler,
-} from "./utxo-reads.js";
+
+const withOperatorSqlTimeout = <E, R>(
+  handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  timeoutMs = 2_000,
+): Effect.Effect<HttpServerResponse.HttpServerResponse, E | HttpBodyError, R> =>
+  handler.pipe(
+    Effect.timeoutOption(timeoutMs),
+    Effect.flatMap((result) =>
+      Option.isSome(result)
+        ? Effect.succeed(result.value)
+        : HttpServerResponse.json(
+            {
+              error: "Operator read capacity is unavailable",
+              error_code: "E_HTTP_READ_UNAVAILABLE",
+            },
+            {
+              status: 503,
+              headers: { "retry-after": "5", connection: "close" },
+            },
+          ),
+    ),
+  );
 
 /**
- * Builds the HTTP router for the node command server: every route except
- * `POST /submit`, which the raw handler in `submit.ts` answers.
+ * Builds the HTTP router for the `mg-sequencer` command server: every route
+ * except `POST /submit`, which the raw handler in `submit.ts` answers.
  */
 export const buildListenRouter = (): Effect.Effect<
   HttpServerResponse.HttpServerResponse,
   HttpBodyError,
   | Database
-  | HttpReadSql
   | AdmissionWriter
   | BatchSql
   | WriteBehind
@@ -103,34 +96,13 @@ export const buildListenRouter = (): Effect.Effect<
       HttpRouter.get(`/${HEALTH_ENDPOINT}`, getHealthHandler),
       HttpRouter.get(
         `/${READINESS_ENDPOINT}`,
-        withHttpReadSql(getReadinessHandler, 2_000, "operator"),
+        withOperatorSqlTimeout(getReadinessHandler, 2_000),
       ),
       HttpRouter.get(
         `/${PIPELINE_STATUS_ENDPOINT}`,
-        withHttpReadSql(getPipelineStatusHandler),
+        withOperatorSqlTimeout(getPipelineStatusHandler, 2_000),
       ),
       HttpRouter.get(`/${PROTOCOL_INFO_ENDPOINT}`, getProtocolInfoHandler),
-      HttpRouter.get(`/${TX_ENDPOINT}`, withHttpReadSql(getTxHandler)),
-      HttpRouter.get(
-        `/${TX_STATUS_ENDPOINT}`,
-        withHttpReadSql(getTxStatusHandler),
-      ),
-      HttpRouter.post(
-        `/${TX_STATUS_ENDPOINT}`,
-        withHttpReadSql(postTxStatusBatchHandler),
-      ),
-      HttpRouter.get(
-        `/${DEPOSIT_STATUS_ENDPOINT}`,
-        withHttpReadSql(getDepositStatusHandler),
-      ),
-      HttpRouter.get(
-        `/${ADDRESS_HISTORY_ENDPOINT}`,
-        withHttpReadSql(getTxsOfAddressHandler),
-      ),
-      HttpRouter.get(`/${UTXO_ENDPOINT}`, withHttpReadSql(getUtxoHandler)),
-      HttpRouter.get(`/${UTXOS_ENDPOINT}`, withHttpReadSql(getUtxosHandler)),
-      HttpRouter.get(`/${BLOCK_ENDPOINT}`, withHttpReadSql(getBlockHandler)),
-      HttpRouter.get(`/${BLOCKS_ENDPOINT}`, withHttpReadSql(getBlocksHandler)),
     )
     .pipe(
       HttpRouter.post(
@@ -149,14 +121,14 @@ export const buildListenRouter = (): Effect.Effect<
         `/${STATE_QUEUE_ENDPOINT}`,
         withAdminAccess(
           STATE_QUEUE_ENDPOINT,
-          withHttpReadSql(getStateQueueHandler, 2_000, "operator"),
+          withOperatorSqlTimeout(getStateQueueHandler, 2_000),
         ),
       ),
       HttpRouter.post(
         `/logBlocksDB`,
         withAdminAccess(
           "logBlocksDB",
-          withHttpReadSql(getLogBlocksDBHandler, 2_000, "operator"),
+          withOperatorSqlTimeout(getLogBlocksDBHandler, 2_000),
         ),
       ),
       HttpRouter.post(
@@ -167,14 +139,9 @@ export const buildListenRouter = (): Effect.Effect<
         `/${OPERATOR_STATUS_ENDPOINT}`,
         withAdminAccess(
           OPERATOR_STATUS_ENDPOINT,
-          withHttpReadSql(getOperatorStatusHandler, 10_000, "operator"),
+          withOperatorSqlTimeout(getOperatorStatusHandler, 10_000),
         ),
       ),
-      HttpRouter.post(
-        `/${UTXOS_ENDPOINT}`,
-        withHttpReadSql(postUtxosByTxOutRefsHandler),
-      ),
-      HttpRouter.post(`/${TX_EVALUATE_ENDPOINT}`, postTxEvaluateHandler),
     )
     .pipe(
       Effect.catchAllCause((cause) => failWith500("GET", "router", cause)),

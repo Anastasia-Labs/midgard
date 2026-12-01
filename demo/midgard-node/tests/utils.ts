@@ -16,11 +16,7 @@ import {
   AdmissionWriter,
 } from "../src/services/admission-writer.validate-options.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import {
-  AdmissionSql,
-  Database,
-  HttpReadSqlLive,
-} from "../src/services/database.js";
+import { AdmissionSql, Database } from "../src/services/database.js";
 import { FollowerWriteFixture } from "../src/services/follower-write-gate.js";
 import { WriteBehindLive } from "../src/services/write-behind.make-write-behind.js";
 import { testDatabaseName } from "./test-env.js";
@@ -50,7 +46,6 @@ export const provideDatabaseLayers = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   eff.pipe(
     Effect.provideService(FollowerWriteFixture, true),
     Effect.provide(WriteBehindLive),
-    Effect.provide(HttpReadSqlLive),
     Effect.provide(AdmissionWriterTestLive),
     Effect.provide(Database.layer),
     Effect.provide(NodeConfig.layer),

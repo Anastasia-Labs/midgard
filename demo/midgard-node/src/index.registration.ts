@@ -161,8 +161,11 @@ export const parseDaLibp2pCommitteeMembers = (
     parseDaLibp2pCommitteeMember(value),
   );
 
-program.version(VERSION).description(
-  `
+program
+  .name("mg-sequencer")
+  .version(VERSION)
+  .description(
+    `
   ${chalk.red(
     `                       @#
                          @@%#
@@ -194,9 +197,9 @@ program.version(VERSION).description(
    )}
   `,
   )}
-          ${"Midgard Node – Demo CLI Application"}
+          ${"Midgard Sequencer (mg-sequencer) – Block Production & DA CLI"}
   ${ENV_VARS_GUIDE}`,
-);
+  );
 registerL1AccessOption(program);
 
 program

@@ -392,8 +392,8 @@ export const admitHttpRequest = (
       allow: actions.map((a) => a[0]).join(", "),
     });
   const kind = httpRateClassOf(request.method, path, actions[0]![2]);
-  // Binary bodies: one submission envelope for a submission or an evaluation.
-  const proofBody = path === "/submit" || path === "/tx/evaluate";
+  // Binary bodies: one submission envelope for a submission.
+  const proofBody = path === "/submit";
   const maxBody =
     request.method === "GET"
       ? 0

@@ -1,12 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
-import { ParsedSearchParams } from "@effect/platform/HttpServerRequest";
 import { SqlClient } from "@effect/sql";
 import { Deferred, Effect, Exit, MutableRef, Scope } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { getTxStatusHandler } from "../src/commands/http/transaction-status.js";
 import { TxAdmissionsDB } from "../src/database/index.js";
 import { makeAdmissionWriterWithOptions } from "../src/services/admission-writer.make-admission-writer-with-options.js";
 import {
@@ -17,7 +14,6 @@ import {
 import { NodeConfig } from "../src/services/config.make-config.js";
 import { AdmissionSql } from "../src/services/database.js";
 import { Globals } from "../src/services/globals.globals.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   makeNativeSubmitTx,
   submitThroughRouter,
@@ -99,31 +95,6 @@ const submit = (
       : submitted.pipe(Effect.provideService(AdmissionWriter, writer));
   });
 
-const txStatus = (txId: Buffer) =>
-  Effect.gen(function* () {
-    const response = yield* getTxStatusHandler.pipe(
-      Effect.provideService(ParsedSearchParams, {
-        tx_hash: txId.toString("hex"),
-      }),
-      Effect.provideService(
-        ContractDeploymentIdentity,
-        ContractDeploymentIdentity.make({
-          kind: "derived",
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-        }),
-      ),
-    );
-    if (response.body._tag !== "Uint8Array")
-      throw new Error("expected a JSON body");
-    return {
-      status: response.status,
-      body: JSON.parse(new TextDecoder().decode(response.body.body)) as Record<
-        string,
-        unknown
-      >,
-    };
-  });
-
 describe("durable admission microbatch writer", () => {
   it("preserves first-winner, duplicate, conflict, FIFO, and request-count semantics", async () => {
     await Effect.runPromise(
@@ -194,11 +165,6 @@ describe("durable admission microbatch writer", () => {
             body: { txId: tx.txIdHex, status: "queued", duplicate: false },
           });
           expect(writer.pendingSince(tx.txId)).toBeInstanceOf(Date);
-          // The pending tx reads as queued without touching the table.
-          expect(yield* withinLock(txStatus(tx.txId))).toMatchObject({
-            status: 200,
-            body: { txId: tx.txIdHex, status: "queued" },
-          });
           const pendingDuplicate = yield* withinLock(
             submit(tx.txCanonicalCbor),
           );
