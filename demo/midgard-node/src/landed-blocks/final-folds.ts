@@ -17,8 +17,7 @@
  *
  * Released here, for each block:
  * - the pending-table rows it marked included (`included_by`) and their
- *   deltas (`MempoolInclusionsDB.deleteIncluded`); a foreign block's
- *   inclusion of each row's tx is kept in `node_foreign_tx_inclusions`.
+ *   deltas (`MempoolInclusionsDB.deleteIncluded`).
  * They stay from the fold until here, never deleted at the fold, so an
  * unfold restores nothing for them: the rows
  * are still marked by the block it reopens, and a rollback that takes that

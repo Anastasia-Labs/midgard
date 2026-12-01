@@ -353,19 +353,6 @@ CREATE TABLE public.node_follower_write_gate (
     CONSTRAINT node_follower_write_gate_singleton_check CHECK (singleton)
 );
 
--- class: D; retention: no age or retention prune; a row is written once the including foreign block's fold is final, which no rollback reaches, so nothing deletes it
--- A transaction this node accepted that another operator's block included.
--- Its pending row stays, marked by that block (`included_by`), until the
--- block's fold into `confirmed_ledger` is final; the release that deletes the
--- row then (`releaseFinalFolds`) records the inclusion here, so dead-journal
--- disposal and committed-tx counts keep accounting for it after finality pruning.
-CREATE TABLE public.node_foreign_tx_inclusions (
-    tx_id bytea NOT NULL,
-    header_hash bytea NOT NULL,
-    CONSTRAINT node_foreign_tx_inclusions_header_hash_check CHECK ((octet_length(header_hash) = 28)),
-    CONSTRAINT node_foreign_tx_inclusions_tx_id_check CHECK ((octet_length(tx_id) = 32))
-);
-
 -- class: D; retention: an entry leaves on an accepting local verdict, its block's removal, or its deadline (block end + M/2); a block's row and outputs leave with its last entry
 -- The import checker's durable set: each Plutus transaction of an imported
 -- foreign block, applied by its committed verdict, until its script runs are
@@ -904,9 +891,6 @@ ALTER TABLE ONLY public.node_deployment
 
 ALTER TABLE ONLY public.node_follower_write_gate
     ADD CONSTRAINT node_follower_write_gate_pkey PRIMARY KEY (singleton);
-
-ALTER TABLE ONLY public.node_foreign_tx_inclusions
-    ADD CONSTRAINT node_foreign_tx_inclusions_pkey PRIMARY KEY (tx_id);
 
 ALTER TABLE ONLY public.node_import_check_blocks
     ADD CONSTRAINT node_import_check_blocks_pkey PRIMARY KEY (header_hash);

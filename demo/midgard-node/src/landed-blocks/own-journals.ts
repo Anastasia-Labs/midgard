@@ -18,10 +18,10 @@
  *   while active.
  *
  * With them, its transactions that are in no pending table, applied/folded own
- * block journal, `tx_rejections` or foreign inclusions are restored to the
- * table they were journaled from. That is not an effect of its own: a
- * rejection is pruned in time, and a transaction rejected for good is never
- * restored once the journal's other effects are done.
+ * block journal, or `tx_rejections` are restored to the table they were
+ * journaled from. That is not an effect of its own: a rejection is pruned in
+ * time, and a transaction rejected for good is never restored once the
+ * journal's other effects are done.
  *
  * The rebase that runs it recomputes the event statuses, the working ledger
  * and the native MPF on the landed blocks; the commit path then builds a
@@ -152,9 +152,7 @@ export const disposeJournals = (
                     FROM pending_block_finalization_txs t
                     JOIN pending_block_finalizations f USING (header_hash)
                     WHERE t.member_id = member.tx_id
-                      AND ${Journals.appliedOrFolded(sql, "f")})
-                  AND NOT EXISTS (SELECT 1 FROM node_foreign_tx_inclusions f
-                    WHERE f.tx_id = member.tx_id)`).map((row) =>
+                      AND ${Journals.appliedOrFolded(sql, "f")})`).map((row) =>
                 row.tx_id.toString("hex"),
               ),
         );

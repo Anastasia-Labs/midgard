@@ -16,9 +16,8 @@ import {
  *   tx-bearing. A finalized journal is applied or folded.
  * - `committed_l2_txs` is every tx in an applied/folded own block journal
  *   (`pending_block_finalization_txs` + `pending_block_finalizations`) or
- *   marked included by a landed block. Once a foreign block's fold is final
- *   the marked row is deleted and its inclusion is kept in
- *   `node_foreign_tx_inclusions`, so it still counts.
+ *   marked included by an active landed block. Historical cross-operator tx
+ *   inclusions past finality pruning live on `mg-node`, not the sequencer.
  * - `deposits_consumed` already counts foreign blocks: the fold consumes a
  *   foreign block's deposits as it does an own block's.
  */
@@ -75,7 +74,6 @@ export const collectDbCounts = (): Effect.Effect<
         WHERE ${finalized}
         UNION SELECT tx_id FROM mempool WHERE included_by IS NOT NULL
         UNION SELECT tx_id FROM processed_mempool WHERE included_by IS NOT NULL
-        UNION SELECT tx_id FROM node_foreign_tx_inclusions
       ) committed
       UNION ALL
       SELECT 'confirmed_ledger' AS label, COUNT(*) AS count FROM confirmed_ledger

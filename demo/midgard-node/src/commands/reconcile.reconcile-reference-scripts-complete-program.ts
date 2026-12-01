@@ -275,10 +275,6 @@ export const reconcileTxCommittedProgram = ({
       JOIN pending_block_finalizations f USING (header_hash)
       WHERE t.member_id = ${txHash}
         AND ${PendingBlockFinalizationsDB.appliedOrFolded(sql, "f")}
-      UNION ALL
-      SELECT 1 AS present
-      FROM node_foreign_tx_inclusions
-      WHERE tx_id = ${txHash}
       LIMIT 1
     `.pipe(
       sqlErrorToDatabaseError(
