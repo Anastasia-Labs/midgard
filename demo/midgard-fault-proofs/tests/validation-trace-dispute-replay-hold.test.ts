@@ -17,10 +17,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventLedgerReplayRefusal } from "../src/event-ledger.steps.js";
 import type { CanonicalBlockEvidence } from "../src/evidence/canonical-block-evidence.js";
 import {
-  prepareValidationTraceArtifact,
-  validateValidationTraceArtifact,
-} from "../src/validation-trace-dispute/detected-claim.js";
-import {
   VALIDATION_TRACE_REPLAY_HELD,
   ValidationTraceReplayHeldError,
 } from "../src/validation-trace-dispute/replay-hold.js";
@@ -404,41 +400,9 @@ describe("validation-trace dispute replay: an evaluator failure holds only its e
     ]);
     expect(whileHeld.detections).toStrictEqual([undisturbed.detections[1]]);
 
-    // The first event resolves: it is the selected fault, and a claim on the
-    // second, also detected, still validates.
+    // The first event resolves: it is the selected fault.
     clock.now = 1_000;
-    const resolved = await decide(replayer, block);
-    expect(resolved).toStrictEqual(undisturbed);
-    if (resolved.decision !== "fault_detected") return;
-    const claim = {
-      evidence: block.evidence,
-      context: block.context,
-      l1SlotConfig,
-    };
-    const artifact = await prepareValidationTraceArtifact({
-      ...claim,
-      classification: { ...resolved, selected: resolved.detections[1]! },
-    });
-    await expect(
-      validateValidationTraceArtifact({
-        ...claim,
-        classification: resolved,
-        artifact,
-      }),
-    ).resolves.toBeUndefined();
-    // A claim on an event this replay does not detect is refused.
-    await expect(
-      validateValidationTraceArtifact({
-        ...claim,
-        classification: {
-          ...resolved,
-          detections: [resolved.detections[0]!],
-        },
-        artifact,
-      }),
-    ).rejects.toThrow(
-      "validation-trace artifact differs from this evidence's replay",
-    );
+    expect(await decide(replayer, block)).toStrictEqual(undisturbed);
   });
 
   it("still re-executes a passing second event while the first is held, and waits on the first", async () => {

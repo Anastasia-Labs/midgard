@@ -35,14 +35,6 @@ describe("devnet genesis fee runway", () => {
     expect(funded).toBe(totalRoleFundingLovelace());
   });
 
-  it("plans six months with fivefold margin, without calling estimates measured burn", () => {
-    // 20 ADA * 4,320 transactions/day * 180 days * 5 = 77,760,000 ADA.
-    expect(roleFeeRunwayLovelace("operator")).toBe(77_760_000_000_000n);
-    expect(roleFeeRunwayLovelace("daSubmitter0")).toBe(77_760_000_000_000n);
-    expect(roleFeeRunwayLovelace("userC")).toBe(432_000_000_000n);
-    expect(roleFeeRunwayLovelace("daCosigner")).toBe(0n);
-  });
-
   it("reserves pure ADA collateral above 150 percent of the planning fee", () => {
     expect(ROLE_COLLATERAL_LOVELACE).toBeGreaterThanOrEqual(
       (BigInt(FUNDING_POLICY.planningFeeLovelace) * 150n) / 100n,

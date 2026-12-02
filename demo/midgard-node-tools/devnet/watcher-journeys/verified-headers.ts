@@ -75,7 +75,7 @@ export const keepJourneyDecision = (
  * The watcher's verified record for `block`: the header was classified
  * healthy from exactly the payload envelope the journey committed.
  */
-export const assertJourneyVerifiedHeader = (
+const assertJourneyVerifiedHeader = (
   record: WatcherVerificationDiagnostic | undefined,
   block: JourneyBlock,
 ): WatcherVerificationDiagnostic => {

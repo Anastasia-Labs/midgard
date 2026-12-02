@@ -310,10 +310,6 @@ describe("distinctAssetAccumulationLimit installed cursor actuator", () => {
         h.emulator.awaitBlock();
         confirmed.add(preflight.txHash);
       }
-      console.log(
-        `DAAL installed ${scenarioCase.name} stages`,
-        stages.join(","),
-      );
       expect(stages[0]).toBe("init");
       expect(stages.at(-2)).toBe(scenarioCase.terminal);
       expect(stages.at(-1)).toBe("remove");

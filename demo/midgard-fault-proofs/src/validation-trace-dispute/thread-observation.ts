@@ -35,6 +35,7 @@ import {
 import {
   decideValidationTraceThreads,
   isThreadMaterial,
+  outRefOf,
   readValidationTraceThread,
   type ValidationTraceResolvingThread,
   type ValidationTraceThread,
@@ -44,9 +45,6 @@ import {
   validationTraceCaseOpenReason,
   validationTraceDefenseDeadlineMs,
 } from "./waiting.js";
-
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /** The threads case `caseUnit`'s history holds open, with their defenders. */
 export const validationTraceRecordedThreads = async ({

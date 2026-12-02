@@ -71,13 +71,7 @@ export const withFieldCarriagePrerequisite = <
     category,
     safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
-    ...(base.validatePreparedArtifact === undefined
-      ? {}
-      : { validatePreparedArtifact: base.validatePreparedArtifact }),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
-    ...(base.validatePreparedRawArtifact === undefined
-      ? {}
-      : { validatePreparedRawArtifact: base.validatePreparedRawArtifact }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
     ...(base.unfunded === undefined
@@ -90,10 +84,7 @@ export const withFieldCarriagePrerequisite = <
         }),
     observe: async (context) => {
       const observed = await base.observe(context);
-      if (
-        observed.kind !== "action_required" ||
-        context.identity.target.kind !== "state_queue_header"
-      ) {
+      if (observed.kind !== "action_required") {
         return observed;
       }
       const step = {
@@ -116,9 +107,6 @@ export const withFieldCarriagePrerequisite = <
     },
     preflight: async (context) => {
       if (!isPrerequisiteAction(context.action)) {
-        if (context.identity.target.kind !== "state_queue_header") {
-          throw new Error(`${category} field prerequisite changed target`);
-        }
         const inspection = await prerequisite.inspect({
           headerHash: context.identity.target.headerHash,
           holder: holderOf(
@@ -135,9 +123,6 @@ export const withFieldCarriagePrerequisite = <
           );
         }
         return await base.preflight(context);
-      }
-      if (context.identity.target.kind !== "state_queue_header") {
-        throw new Error(`${category} field prerequisite changed target`);
       }
       const observed = await base.observe(context);
       if (observed.kind !== "action_required") {

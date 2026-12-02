@@ -44,10 +44,6 @@ import {
 } from "./observer-order-invalid-raw.resolve-observer-opening.js";
 import { buildAndSubmitTransaction } from "./submit-steps.js";
 
-// ---------------------------------------------------------------------------
-// Raw submitters
-// ---------------------------------------------------------------------------
-
 /**
  * Forced step 01 with the successor exposed: `nextStepIndex` names a step
  * other than the one the validator was applied with, so the deterministic

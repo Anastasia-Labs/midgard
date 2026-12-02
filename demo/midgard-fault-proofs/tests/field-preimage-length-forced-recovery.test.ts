@@ -37,13 +37,8 @@ it.each(["dispatch", "authenticate"] as const)(
     };
     const workflow = (await bound(fixture.headerHash, { value: stage }))
       .workflow;
-    const initial = createFieldPreimageLengthRecoveryAdapter(workflow);
-    const artifact = await initial.transactions.prepareRaw!(routed);
     const recovery = createFieldPreimageLengthRecoveryAdapter(workflow);
-    await recovery.transactions.validatePreparedRawArtifact!({
-      routed,
-      artifact: JSON.parse(JSON.stringify(artifact)),
-    });
+    const artifact = await recovery.transactions.prepareRaw!(routed);
     const transaction = captured();
     const target =
       selected === "dispatch"

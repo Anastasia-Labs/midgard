@@ -31,7 +31,6 @@ import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
   type StepMeasurement,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -249,10 +248,6 @@ describe("script-integrity-hash-mismatch consensus-maximum purpose shape", () =>
     expect(run.prepared.convicts).toBe(true);
     expect(run.prepared.final.facts.language_bitmap).toBe(1n);
     const outcome = await run.terminal();
-    console.log(
-      "SIHM max-shape conviction",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -310,32 +305,6 @@ describe("script-integrity-hash-mismatch consensus-maximum purpose shape", () =>
       observe: pageSizes(run.steps, "field 3 walk"),
       receive: pageSizes(run.steps, "field 2 walk"),
     };
-    console.log(
-      "SIHM deep max-shape conviction",
-      JSON.stringify({
-        dimensions,
-        ledgerDepth: [Math.min(...ledgerDepths), Math.max(...ledgerDepths)],
-        sourceDepth: [Math.min(...sourceDepths), Math.max(...sourceDepths)],
-        pageSizes: Object.fromEntries(
-          Object.entries(sizes).map(([kind, pages]) => [
-            kind,
-            {
-              pages: pages.length,
-              min: Math.min(...pages),
-              max: Math.max(...pages),
-            },
-          ]),
-        ),
-        walk: stepSummary(
-          run.steps.filter(({ label }) =>
-            ["spend ", "field 5 walk", "field 3 walk", "field 2 walk"].some(
-              (prefix) => label.startsWith(prefix),
-            ),
-          ),
-        ),
-        ...stepSummary(run.steps),
-      }),
-    );
     expectWithinBounds(run.steps);
     expect(sizes.spend.reduce((sum, size) => sum + size, 0)).toBe(
       dimensions.spends,
@@ -364,10 +333,6 @@ describe("script-integrity-hash-mismatch consensus-maximum purpose shape", () =>
       }),
     ).rejects.toThrow(ScriptIntegrityHashMismatchHonestLeaf);
     expect(run.prepared.convicts).toBe(false);
-    console.log(
-      "SIHM max-shape honest",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
     expectWithinBounds(run.steps);
     await expectOnchainRefusal(() => run.terminal(false), {
       refusedBy: "fraud_proofs/script_integrity_hash_mismatch/terminal",

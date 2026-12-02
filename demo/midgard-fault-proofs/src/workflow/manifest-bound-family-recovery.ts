@@ -3,10 +3,7 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { workflowActuationAuthorizingDecisionDigest } from "./actuation-permit.assert-workflow-actuation-permit-identity.js";
-import {
-  encodeWorkflowArtifact,
-  requireWorkflowArtifactMatches,
-} from "./artifact-codec.js";
+import { encodeWorkflowArtifact } from "./artifact-codec.js";
 import type {
   CompleteCanonicalReplay,
   CompleteCanonicalReplayContext,
@@ -47,16 +44,6 @@ export const createCanonicalFamilyArtifactPort = <Material>(
       current = undefined;
       const material = await derive(input);
       return admit(encodeWorkflowArtifact(durableMaterial(material)), material);
-    },
-    validatePreparedArtifact: async (
-      input: Parameters<FraudProofFamilyWorkflowAdapter["prepare"]>[0] & {
-        artifact: WorkflowJsonObject;
-      },
-    ) => {
-      current = undefined;
-      const material = await derive(input);
-      requireWorkflowArtifactMatches(input.artifact, durableMaterial(material));
-      admit(input.artifact, material);
     },
     require: (artifact: WorkflowJsonObject): Material => {
       if (

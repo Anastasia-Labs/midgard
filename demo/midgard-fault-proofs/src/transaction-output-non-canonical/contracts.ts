@@ -19,11 +19,9 @@ export const TRANSACTION_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES = {
 } as const;
 
 export type TransactionOutputNonCanonicalStepContract = {
-  readonly blueprintTitle: string;
   readonly spendingScript: Script;
   readonly spendingScriptHash: string;
   readonly spendingScriptAddress: string;
-  readonly referenceOutRef: string;
 };
 
 export type TransactionOutputNonCanonicalContracts = {
@@ -96,22 +94,17 @@ export const applyTransactionOutputNonCanonicalScripts = ({
       }).policyId,
     }),
   );
-  const titles = Object.values(
-    TRANSACTION_OUTPUT_NON_CANONICAL_BLUEPRINT_TITLES,
-  );
-  const adapt = (step: SpendingValidator, index: number) =>
+  const adapt = (step: SpendingValidator) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"00".repeat(32)}#${index.toString()}`,
     });
   return [
-    adapt(steps[0], 0),
-    adapt(steps[1], 1),
-    adapt(steps[2], 2),
-    adapt(steps[3], 3),
-    adapt(steps[4], 4),
+    adapt(steps[0]),
+    adapt(steps[1]),
+    adapt(steps[2]),
+    adapt(steps[3]),
+    adapt(steps[4]),
   ];
 };

@@ -56,28 +56,12 @@ export const withScriptDecodePrerequisite = <
     string,
     Readonly<{ transaction: LocallyEvaluatedTransaction }>
   >();
-  const headerOf = (
-    target: Parameters<
-      FraudProofFamilyWorkflowAdapter["preflight"]
-    >[0]["identity"]["target"],
-  ): string => {
-    if (target.kind !== "state_queue_header") {
-      throw new Error(`${category} script decode prerequisite changed target`);
-    }
-    return target.headerHash;
-  };
   const adapter: FraudProofFamilyWorkflowAdapter = {
     adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
     safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
-    ...(base.validatePreparedArtifact === undefined
-      ? {}
-      : { validatePreparedArtifact: base.validatePreparedArtifact }),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
-    ...(base.validatePreparedRawArtifact === undefined
-      ? {}
-      : { validatePreparedRawArtifact: base.validatePreparedRawArtifact }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
     ...(base.unfunded === undefined
@@ -90,10 +74,7 @@ export const withScriptDecodePrerequisite = <
         }),
     observe: async (context) => {
       const observed = await base.observe(context);
-      if (
-        observed.kind !== "action_required" ||
-        context.identity.target.kind !== "state_queue_header"
-      ) {
+      if (observed.kind !== "action_required") {
         return observed;
       }
       const holder = workflowProofMaterialsHolder(context);
@@ -110,7 +91,7 @@ export const withScriptDecodePrerequisite = <
         : observed;
     },
     preflight: async (context) => {
-      const headerHash = headerOf(context.identity.target);
+      const headerHash = context.identity.target.headerHash;
       if (!isScriptDecodePrerequisiteAction(context.action)) {
         const inspection = await prerequisite.inspect({
           headerHash,

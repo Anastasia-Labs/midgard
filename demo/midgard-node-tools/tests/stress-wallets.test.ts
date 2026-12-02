@@ -23,17 +23,8 @@ import {
   fanoutStressWallets,
   parseConsolidationReadiness,
   parseStressWalletConsolidationJournal,
-  parseStressWalletConsolidationReadinessEvidence,
-  parseStressWalletConsolidationReport,
-  parseStressWalletConsolidationResult,
-  parseStressWalletCreateResult,
-  parseStressWalletFanoutReport,
-  parseStressWalletFanoutResult,
-  parseStressWalletPrepareResult,
   parseStressWalletRecord,
   parseStressWalletTerminalDrainJournal,
-  parseStressWalletTerminalDrainReport,
-  parseStressWalletTerminalDrainResult,
   prepareStressWallets,
   runBounded,
   runWithSharedFanoutContext,
@@ -207,24 +198,6 @@ describe("stress wallet commands", () => {
       expect(result.wallets).toHaveLength(2);
       expect(result.wallets[0]?.envName).toBe("STRESS_WALLET_SEED_PHRASE_0001");
       expect(formatJson(result)).not.toContain(TEST_SEEDS[0]);
-      expect(parseStressWalletCreateResult(result).schemaVersion).toBe(
-        "midgard-stress-wallet-create-result-v1",
-      );
-      expect(() =>
-        parseStressWalletCreateResult({ ...result, extension: true }),
-      ).toThrow("extra=[extension]");
-      expect(() =>
-        parseStressWalletCreateResult({
-          ...result,
-          createdCount: result.createdCount + 1,
-        }),
-      ).toThrow("cardinality binding");
-      expect(() =>
-        parseStressWalletCreateResult({
-          ...result,
-          wallets: [{ ...result.wallets[0], historical: true }],
-        }),
-      ).toThrow("extra=[historical]");
 
       const firstPath = join(dir, stressWalletFileName(1));
       const firstDocument = JSON.parse(
@@ -329,31 +302,6 @@ describe("stress wallet commands", () => {
         "already_funded",
         "submitted",
       ]);
-      expect(parseStressWalletPrepareResult(result).schemaVersion).toBe(
-        "midgard-stress-wallet-prepare-result-v1",
-      );
-      expect(() =>
-        parseStressWalletPrepareResult({
-          ...result,
-          schemaVersion: "midgard-stress-wallet-prepare-result-v2",
-        }),
-      ).toThrow("schemaVersion must be exactly");
-      const { wallets: _wallets, ...prepareWithoutWallets } = result;
-      expect(() =>
-        parseStressWalletPrepareResult(prepareWithoutWallets),
-      ).toThrow("missing=[wallets]");
-      expect(() =>
-        parseStressWalletPrepareResult({
-          ...result,
-          wallets: [
-            {
-              ...result.wallets[0],
-              wallet: { ...result.wallets[0]!.wallet, historical: true },
-            },
-            result.wallets[1],
-          ],
-        }),
-      ).toThrow("extra=[historical]");
 
       const secondRecord = parseStressWalletRecord(
         JSON.parse(
@@ -556,30 +504,6 @@ describe("stress wallet commands", () => {
       expect(firstRecord.latestFunding?.fundingUtxos?.[0]?.lovelace).toBe(
         "1000",
       );
-      expect(parseStressWalletFanoutResult(result).schemaVersion).toBe(
-        "midgard-stress-wallet-fanout-result-v1",
-      );
-      expect(() =>
-        parseStressWalletFanoutResult({ ...result, extension: true }),
-      ).toThrow("extra=[extension]");
-      const fanoutReport = JSON.parse(
-        await readFile(result.reportPath, "utf8"),
-      ) as unknown;
-      expect(parseStressWalletFanoutReport(fanoutReport).schemaVersion).toBe(
-        "midgard-stress-wallet-fanout-report-v1",
-      );
-      expect(() =>
-        parseStressWalletFanoutReport({
-          ...(fanoutReport as Record<string, unknown>),
-          edges: [
-            {
-              ...((fanoutReport as { readonly edges: readonly object[] })
-                .edges[0] as object),
-              historical: true,
-            },
-          ],
-        }),
-      ).toThrow("extra=[historical]");
       expect(formatJson(result)).not.toContain(TEST_SEEDS[0]);
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -845,13 +769,6 @@ describe("stress wallet commands", () => {
       expect(readinessEvidence.trim().split("\n")).toHaveLength(3);
       expect(readinessEvidence).toContain(`"fullReady":false`);
       expect(readinessEvidence).toContain(`"fullReady":true`);
-      for (const line of readinessEvidence.trim().split("\n")) {
-        expect(
-          parseStressWalletConsolidationReadinessEvidence(
-            JSON.parse(line) as unknown,
-          ).schemaVersion,
-        ).toBe("midgard-stress-wallet-consolidation-readiness-v1");
-      }
       const exactReadiness = fullConsolidationReadiness();
       expect(parseConsolidationReadiness(exactReadiness).ready).toBe(true);
       expect(() =>
@@ -866,37 +783,10 @@ describe("stress wallet commands", () => {
       expect(result.inferredFeesLovelace).toBe("0");
       expect(result.submittedTransferCount).toBe(2);
       expect(result.resumedTransferCount).toBe(0);
-      expect(parseStressWalletConsolidationResult(result).schemaVersion).toBe(
-        "midgard-stress-wallet-consolidation-result-v1",
-      );
       const report = JSON.parse(
         await readFile(result.reportPath, "utf8"),
       ) as Record<string, unknown>;
-      expect(parseStressWalletConsolidationReport(report).schemaVersion).toBe(
-        "midgard-stress-wallet-consolidation-report-v1",
-      );
       expect(JSON.stringify(report)).toContain("selectedInputs");
-      expect(() =>
-        parseStressWalletConsolidationReport({
-          ...report,
-          schemaVersion: "midgard-stress-wallet-consolidation-report-v2",
-        }),
-      ).toThrow("schemaVersion must be exactly");
-      expect(() =>
-        parseStressWalletConsolidationReport({
-          ...report,
-          upgradeVerification: true,
-        }),
-      ).toThrow("extra=[upgradeVerification]");
-      expect(() =>
-        parseStressWalletConsolidationReport({
-          ...report,
-          treasury: {
-            ...(report.treasury as Record<string, unknown>),
-            historical: true,
-          },
-        }),
-      ).toThrow("extra=[historical]");
       const journal = JSON.parse(
         await readFile(join(dir, "consolidation-state.json"), "utf8"),
       ) as Record<string, unknown>;
@@ -1689,9 +1579,6 @@ describe("stress wallet commands", () => {
       expect(prepared.phase).toBe("prepared");
       expect(prepareCalls).toBe(2);
       expect(submitCalls).toBe(0);
-      expect(parseStressWalletTerminalDrainResult(prepared).schemaVersion).toBe(
-        "midgard-stress-wallet-terminal-drain-result-v1",
-      );
       expect(
         (await (await import("node:fs/promises")).stat(prepared.statePath))
           .mode & 0o777,
@@ -1832,9 +1719,6 @@ describe("stress wallet commands", () => {
       });
       expect(result.phase).toBe("committed");
       expect(result.residualSourceLovelace).toBe("0");
-      expect(parseStressWalletTerminalDrainResult(result).schemaVersion).toBe(
-        "midgard-stress-wallet-terminal-drain-result-v1",
-      );
       expect(result.grossSourceLovelace).toBe("2500");
       expect(result.treasuryDeltaLovelace).toBe("2500");
       expect(result.totalFeesLovelace).toBe("0");
@@ -1844,24 +1728,6 @@ describe("stress wallet commands", () => {
           .mode & 0o777,
       ).toBe(0o600);
       const immutableReport = await readFile(result.reportPath!, "utf8");
-      expect(
-        parseStressWalletTerminalDrainReport(
-          JSON.parse(immutableReport) as unknown,
-        ).schemaVersion,
-      ).toBe("midgard-stress-wallet-terminal-drain-report-v1");
-      const parsedImmutableReport = JSON.parse(immutableReport) as Record<
-        string,
-        unknown
-      >;
-      expect(() =>
-        parseStressWalletTerminalDrainReport({
-          ...parsedImmutableReport,
-          conservation: {
-            ...(parsedImmutableReport.conservation as Record<string, unknown>),
-            historical: true,
-          },
-        }),
-      ).toThrow("extra=[historical]");
       await expect(
         terminalDrainStressWallets(common, {
           prepareTransfer: async () => {
@@ -2105,7 +1971,7 @@ describe("stress wallet commands", () => {
             fetchUtxos: async () => [],
           },
         ),
-      ).rejects.toThrow("funds operations are exclusively locked");
+      ).rejects.toThrow("funds operations is exclusively locked");
       const lockPath = join(dir, "stress-wallet-funds.lock");
       await rm(lockPath);
       await writeFile(

@@ -47,7 +47,7 @@ import {
 export const drillDirectories: string[] = [];
 
 /** The scripted bounds; the real ones come from the drill's own names. */
-export const ATTESTATION_TIMEOUT_MS = 20_000n;
+const ATTESTATION_TIMEOUT_MS = 20_000n;
 export const ABSORB_WITHIN_MS = 30_000;
 export const DECISION_WITHIN_MS = 40_000;
 const PAUSE_MS = 1_000;

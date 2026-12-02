@@ -559,29 +559,9 @@
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
-    "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-emulator-port.ts": {
-      "reason": "Evaluation-order preamble: midgard-node-tools/devnet/watcher-journeys/da-bond-pool-emulator-port.create-da-bond-pool-emulator-port.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
     "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.create-live-da-bond-pool-journey-port.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.test.ts": {
-      "reason": "Evaluation-order preamble: midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.ts": {
-      "reason": "Evaluation-order preamble: midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.create-live-da-bond-pool-journey-port.ts imports the SDK root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-sdk\";"]
-    },
-    "midgard-node-tools/devnet/watcher-journeys/journey-runner.ts": {
-      "reason": "Evaluation-order preamble: midgard-node-tools/devnet/watcher-journeys/readiness-evidence.verify-journey-result-evidence.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
-    },
-    "midgard-node-tools/devnet/watcher-journeys/readiness-evidence.ts": {
-      "reason": "Evaluation-order preamble: midgard-node-tools/devnet/watcher-journeys/readiness-evidence.verify-journey-result-evidence.ts imports the root (a baselined site of this rule), so the root keeps loading first here; the preamble goes when that module is narrowed.",
-      "sites": ["import \"@al-ft/midgard-fault-proofs\";"]
     },
     "midgard-node-tools/devnet/watcher-journeys/staging-recovery.test.ts": {
       "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",

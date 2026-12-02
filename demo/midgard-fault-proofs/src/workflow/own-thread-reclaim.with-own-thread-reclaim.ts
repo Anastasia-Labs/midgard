@@ -52,15 +52,6 @@ export type OwnThreadReclaimPort = Readonly<{
   }): Promise<string>;
 }>;
 
-const headerOf = (
-  category: string,
-  context: FraudProofWorkflowAdapterContext,
-): string => {
-  if (context.identity.target.kind !== "state_queue_header")
-    throw new Error(`${category} thread reclaim changed workflow target`);
-  return context.identity.target.headerHash;
-};
-
 /**
  * Puts the reclaim of our own threads in front of a family's resolution and
  * completion. The header is gone through a removal: against another prover's
@@ -116,8 +107,7 @@ export const withOwnThreadReclaim = <
     return threads;
   };
   const endPass = (context: FraudProofWorkflowAdapterContext) => {
-    if (context.identity.target.kind === "state_queue_header")
-      passes.delete(context.identity.target.headerHash);
+    passes.delete(context.identity.target.headerHash);
   };
   const observeOwnThreads = async ({
     headerHash,
@@ -135,7 +125,7 @@ export const withOwnThreadReclaim = <
     removal: { readonly confirmationDepth: number },
     resolved: () => FraudProofWorkflowObservation,
   ): Promise<FraudProofWorkflowObservation> => {
-    const threads = await passThreads(headerOf(category, context));
+    const threads = await passThreads(context.identity.target.headerHash);
     if (threads.standing?.pendingSpend !== undefined)
       return {
         kind: "pending",
@@ -182,13 +172,7 @@ export const withOwnThreadReclaim = <
     category,
     safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
-    ...(base.validatePreparedArtifact === undefined
-      ? {}
-      : { validatePreparedArtifact: base.validatePreparedArtifact }),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
-    ...(base.validatePreparedRawArtifact === undefined
-      ? {}
-      : { validatePreparedRawArtifact: base.validatePreparedRawArtifact }),
     // The base names its own actions' alarm; this wrapper's own pause on
     // the shortfall itself.
     ...(base.unfunded === undefined
@@ -227,7 +211,7 @@ export const withOwnThreadReclaim = <
       if (!isThreadReclaimInput(action.input))
         return await base.preflight(context);
       const { threadOutRef } = action.input;
-      const headerHash = headerOf(category, context);
+      const headerHash = context.identity.target.headerHash;
       const { standing } = await reclaim.observe({ headerHash });
       if (
         standing?.threadOutRef !== threadOutRef ||

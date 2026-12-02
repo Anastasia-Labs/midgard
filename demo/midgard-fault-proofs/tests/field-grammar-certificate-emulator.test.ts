@@ -293,18 +293,6 @@ describe("field grammar certificate builder against the emulator", () => {
       expect(measurement.executionMemory).toBeLessThanOrEqual(RESERVED_MEMORY);
       expect(measurement.executionSteps).toBeLessThanOrEqual(RESERVED_CPU);
     }
-    console.info(
-      "field grammar certificate per-batch cost",
-      JSON.stringify({
-        publicationSignedBytes: publication.measurement.completeSignedBytes,
-        batches: certified.measurements.map((measurement, index) => ({
-          batch: certified.result.batches[index],
-          signedBytes: measurement.completeSignedBytes,
-          mem: measurement.executionMemory.toString(),
-          cpu: measurement.executionSteps.toString(),
-        })),
-      }),
-    );
 
     // Every datum the validator accepted is the TS mirror's, byte for byte.
     const owner = Buffer.from(signer.paymentKeyHash, "hex");

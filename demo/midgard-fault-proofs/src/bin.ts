@@ -15,6 +15,5 @@ export { parseArgs } from "./bin.parse-args.js";
 export { type ParsedArgs, parseFraudCategory } from "./bin.parsed-args.js";
 export {
   buildRemoveFraudulentBlockCliConfig,
-  buildRemoveUnattestedBlockCliConfig,
   isCliEntrypoint,
 } from "./bin.require-validation-one-step-cli-arguments.js";

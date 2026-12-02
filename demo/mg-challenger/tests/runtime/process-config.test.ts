@@ -149,6 +149,20 @@ describe("production process authority separation", () => {
     );
   });
 
+  it("refuses a non-loopback or ephemeral operations endpoint", () => {
+    for (const operationsEndpoint of [
+      "http://0.0.0.0:3000",
+      "http://127.0.0.1:0",
+    ]) {
+      expect(() =>
+        parseWatcherProcessConfig({
+          ...productionConfig(),
+          operationsEndpoint,
+        }),
+      ).toThrow(/fixed loopback HTTP/u);
+    }
+  });
+
   it("parses the shipped watcher-process.example.json template", async () => {
     // Parsed from its bytes rather than loaded by path: the loader refuses a
     // checkout under /tmp, and the template's location is not what is tested.

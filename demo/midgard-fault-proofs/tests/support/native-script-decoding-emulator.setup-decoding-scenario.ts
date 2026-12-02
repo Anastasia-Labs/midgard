@@ -39,10 +39,6 @@ import {
   type NativeScriptDecodingProverPolicy,
 } from "./native-script-decoding-prover.locate-native-script-decoding-thread.js";
 
-// ---------------------------------------------------------------------------
-// Harness
-// ---------------------------------------------------------------------------
-
 /**
  * The decoding-family harness: the real six-validator chain built from the
  * regenerated blueprint and registered in its canonical production catalogue
@@ -111,10 +107,8 @@ export const publishDecodingReferenceScripts = async ({
   return published as unknown as readonly [UTxO, UTxO, UTxO, UTxO, UTxO, UTxO];
 };
 
-// ---------------------------------------------------------------------------
 // The scenario: a committed block plus the pre-state ledger that resolves the
 // accused outpoint, standing on the emulator and ready for Init.
-// ---------------------------------------------------------------------------
 
 /** The accused outpoint every scenario files, fixed so ids stay readable. */
 export const DECODING_ACCUSED_TX_ID = "ab".repeat(32);
@@ -248,9 +242,7 @@ export const setupDecodingScenario = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // The proving core, wired to a scenario
-// ---------------------------------------------------------------------------
 
 /** The emulator has no L1 depth or maturity to observe; both gates are off. */
 export const DECODING_EMULATOR_PROVER_POLICY: NativeScriptDecodingProverPolicy =

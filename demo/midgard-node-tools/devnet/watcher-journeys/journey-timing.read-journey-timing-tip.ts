@@ -5,6 +5,7 @@ import {
   parseDeploymentManifestEventHistoryRecipe,
   verifyFinalizedDeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { parse } from "dotenv";
 
 import type { JourneyFixture } from "./fixture.js";
 import {
@@ -172,18 +173,10 @@ export interface JourneyTimingTip {
 const readJourneyTimingTip = async (
   runDirectory: string,
 ): Promise<JourneyTimingTip> => {
-  const lines = (await readFile(join(runDirectory, "run.env"), "utf8")).split(
-    "\n",
-  );
-  const port = lines
-    .find((line) => line.startsWith("MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT="))
-    ?.split("=")[1];
-  if (
-    port === undefined ||
-    !/^\d+$/.test(port) ||
-    Number(port) < 1 ||
-    Number(port) > 65535
-  )
+  const port = parse(
+    await readFile(join(runDirectory, "run.env")),
+  ).MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT;
+  if (port === undefined)
     throw new Error("Journey timing requires its actual local Ogmios port");
   const socket = new WebSocket(`ws://127.0.0.1:${port}`);
   let timer: ReturnType<typeof setTimeout> | undefined;

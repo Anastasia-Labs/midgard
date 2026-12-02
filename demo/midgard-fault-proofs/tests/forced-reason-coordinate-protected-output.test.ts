@@ -418,9 +418,6 @@ describe("forced ProtectedOutputSignerMissing coordinate the node writes", () =>
         VAN_ROSSEM_MAX_CPU_UNITS,
       );
     }
-    console.info(
-      `max-shape negative output coordinate (${MAXIMUM_OUTPUT_COUNT.toString()} outputs, ${encodeMidgardFieldPreimage(outputs).length.toString()} bytes): step-01 mem=${bound.measurement.executionMemory.toString()} cpu=${bound.measurement.executionSteps.toString()}; step-02 mem=${direct.measurement.executionMemory.toString()} cpu=${direct.measurement.executionSteps.toString()}; terminal mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-    );
     expect((await remove()).fraudCategoryId).toBe(s.category.categoryId);
   }, 1_800_000);
 });

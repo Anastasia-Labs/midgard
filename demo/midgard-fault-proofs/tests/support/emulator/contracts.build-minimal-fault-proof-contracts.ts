@@ -40,7 +40,6 @@ import {
   buildMissingScriptSourceFaultProofContracts,
   buildMissingSignatureFaultProofContracts,
   buildNativeScriptDecodingFaultProofContracts,
-  buildNativeScriptInvalidFaultProofContracts,
   buildNonExistentInputFaultProofContracts,
   buildNoReferenceInputFaultProofContracts,
   buildObserverOrderInvalidFaultProofContracts,
@@ -96,7 +95,6 @@ import { type MinFeeContracts } from "../../../src/min-fee-contracts.js";
 import { type MintAuthorizationContracts } from "../../../src/mint-authorization/contracts.js";
 import { type MissingSignatureContracts } from "../../../src/missing-signature/contracts.js";
 import { type NativeScriptDecodingContracts } from "../../../src/native-script-decoding/contracts.js";
-import { type NativeScriptInvalidContracts } from "../../../src/native-script-invalid/contracts.js";
 import { type FabricatedDepositContracts } from "../../../src/submit-fabricated-deposit-step-01.js";
 import { type FabricatedWithdrawalContracts } from "../../../src/submit-fabricated-withdrawal-step-01.js";
 import { type ValueNotPreservedContracts } from "../../../src/value-not-preserved/contracts.js";
@@ -109,7 +107,6 @@ import {
   getCompiledScript,
   network,
 } from "./blueprints.js";
-import { chainFromSteps } from "./contracts.chain-from-steps.js";
 import { buildOperatorDirectoryValidators } from "./contracts.operator-directory.js";
 import {
   makeAlwaysSucceedsContracts,
@@ -149,7 +146,6 @@ export const buildMinimalFaultProofContracts = async (
     realUnusedRedeemer = false,
     realReceivePurposeLanguage = false,
     realMissingSignature = false,
-    realNativeScriptInvalid = false,
     realMinAda = false,
     realCanonicalDecodability = false,
     realCommittedFieldShape = false,
@@ -211,7 +207,6 @@ export const buildMinimalFaultProofContracts = async (
     readonly realUnusedRedeemer?: boolean;
     readonly realReceivePurposeLanguage?: boolean;
     readonly realMissingSignature?: boolean;
-    readonly realNativeScriptInvalid?: boolean;
     readonly realMinAda?: boolean;
     readonly realCanonicalDecodability?: boolean;
     readonly realCommittedFieldShape?: boolean;
@@ -278,7 +273,6 @@ export const buildMinimalFaultProofContracts = async (
     readonly distinctAssetAccumulationLimit?: DirectPurposeContracts;
     readonly unusedScriptWitness?: DirectPurposeContracts;
     readonly missingSignature?: MissingSignatureContracts;
-    readonly nativeScriptInvalid?: NativeScriptInvalidContracts;
     readonly minAda?: MinAdaContracts;
     readonly canonicalDecodability?: CanonicalDecodabilityContracts;
     readonly committedFieldShape?: CommittedFieldShapeContracts;
@@ -295,12 +289,12 @@ export const buildMinimalFaultProofContracts = async (
     readonly executionNativeScriptInvalid?: DirectPurposeContracts;
   }
 > => {
-  // This integration test proves the real active-operators slashing and
-  // scheduler removal path. Registered/retired operator setup remains
-  // scaffolded only where needed to support the focused removal flow.
+  // Wires the real hub-oracle, catalogue, operator-directory, scheduler and
+  // state-queue validators around the selected real fault-proof families.
+  const parsedBlueprint = parseFaultProofBlueprint(realBlueprint);
   const base = makeAlwaysSucceedsContracts(alwaysBlueprint);
   const hubOracle = buildHubOracleMintingValidator({
-    blueprint: parseFaultProofBlueprint(realBlueprint),
+    blueprint: parsedBlueprint,
     oneShotOutRef: nonceUtxo,
   });
   const hubOracleAuth: AuthenticatedValidator = {
@@ -314,7 +308,7 @@ export const buildMinimalFaultProofContracts = async (
     ),
   };
   const settlementMinting = makeMintingValidator(
-    applyCompiledScript(realBlueprint, "settlement.mint.mint", [
+    applyCompiledScript(parsedBlueprint, "settlement.mint.mint", [
       hubOracle.policyId,
     ]),
   );
@@ -323,7 +317,7 @@ export const buildMinimalFaultProofContracts = async (
     hubOracle: hubOracleAuth,
     ...(realTxOrder
       ? buildTxOrderValidators({
-          blueprint: parseFaultProofBlueprint(realBlueprint),
+          blueprint: parsedBlueprint,
           network,
           hubOraclePolicyId: hubOracle.policyId,
         })
@@ -333,7 +327,7 @@ export const buildMinimalFaultProofContracts = async (
           settlement: {
             ...settlementMinting,
             ...makeSpendingValidator(
-              applyCompiledScript(realBlueprint, "settlement.spend.spend", [
+              applyCompiledScript(parsedBlueprint, "settlement.spend.spend", [
                 hubOracle.policyId,
                 settlementMinting.policyId,
               ]),
@@ -346,10 +340,12 @@ export const buildMinimalFaultProofContracts = async (
   const fraudProofCatalogue = alwaysFraudProofCatalogue
     ? withHubOracle.fraudProofCatalogue
     : makeAuthenticatedValidator(
-        applyCompiledScript(realBlueprint, "fraud_proof_catalogue.mint.mint", [
-          hubOracle.policyId,
-        ]),
-        getCompiledScript(realBlueprint, "fraud_proof_catalogue.spend.else"),
+        applyCompiledScript(
+          parsedBlueprint,
+          "fraud_proof_catalogue.mint.mint",
+          [hubOracle.policyId],
+        ),
+        getCompiledScript(parsedBlueprint, "fraud_proof_catalogue.spend.else"),
       );
   const withCatalogue = {
     ...withHubOracle,
@@ -358,7 +354,7 @@ export const buildMinimalFaultProofContracts = async (
 
   const doubleSpendContracts = await Effect.runPromise(
     buildDoubleSpendFaultProofContracts({
-      blueprint: parseFaultProofBlueprint(realBlueprint),
+      blueprint: parsedBlueprint,
       network,
       hubOraclePolicyId: hubOracle.policyId,
       fraudProofCataloguePolicyId: fraudProofCatalogue.policyId,
@@ -369,7 +365,7 @@ export const buildMinimalFaultProofContracts = async (
   // nonce and the shared computation-thread policy alone.
   const disputeBondLovelace = 10_000_000_000n;
   const caseContracts = buildValidationCaseContracts({
-    blueprint: parseFaultProofBlueprint(realBlueprint),
+    blueprint: parsedBlueprint,
     network,
     hubOraclePolicyId: hubOracle.policyId,
     computationThreadPolicyId: doubleSpendContracts.computationThread.policyId,
@@ -421,7 +417,7 @@ export const buildMinimalFaultProofContracts = async (
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         disputeBondLovelace,
         caseConfigInitializationNonce: nonceUtxo,
-        blueprint: parseFaultProofBlueprint(realBlueprint),
+        blueprint: parsedBlueprint,
         network,
         hubOraclePolicyId: hubOracle.policyId,
         fraudProofCataloguePolicyId: fraudProofCatalogue.policyId,
@@ -526,10 +522,6 @@ export const buildMinimalFaultProofContracts = async (
   const missingSignatureContracts = await buildFamilyContracts(
     realMissingSignature,
     buildMissingSignatureFaultProofContracts,
-  );
-  const nativeScriptInvalidContracts = await buildFamilyContracts(
-    realNativeScriptInvalid,
-    buildNativeScriptInvalidFaultProofContracts,
   );
   const minAdaContracts = await buildFamilyContracts(
     realMinAda,
@@ -651,14 +643,14 @@ export const buildMinimalFaultProofContracts = async (
     ),
   );
   const schedulerMinting = makeMintingValidator(
-    applyCompiledScript(realBlueprint, "scheduler.mint.mint", [
+    applyCompiledScript(parsedBlueprint, "scheduler.mint.mint", [
       hubOracle.policyId,
     ]),
   );
   const scheduler: AuthenticatedValidator = {
     ...schedulerMinting,
     ...makeSpendingValidator(
-      applyCompiledScript(realBlueprint, "scheduler.spend.spend", [
+      applyCompiledScript(parsedBlueprint, "scheduler.spend.spend", [
         withActiveOperators.registeredOperators.policyId,
         activeOperatorsAddressData,
         withActiveOperators.activeOperators.policyId,
@@ -673,7 +665,6 @@ export const buildMinimalFaultProofContracts = async (
   };
   const availabilityChallengePolicyId =
     dummyAvailabilityChallengePolicyId(alwaysBlueprint);
-  const parsedBlueprint = parseFaultProofBlueprint(realBlueprint);
   const correctionLock = await Effect.runPromise(
     buildCorrectionLockValidator({
       blueprint: parsedBlueprint,
@@ -738,92 +729,79 @@ export const buildMinimalFaultProofContracts = async (
         };
   const fieldPreimageCertificateMinting = makeMintingValidator(
     getCompiledScript(
-      realBlueprint,
+      parsedBlueprint,
       FAULT_PROOF_SHARED_TITLES.fieldPreimageCertificateMint,
     ),
   );
   const fieldPreimageCertificatePolicyId =
     fieldPreimageCertificateMinting.policyId;
 
-  // Family adapters retain their focused test-facing records, but the scripts
-  // now come from the same canonical SDK builders used for production
-  // deployment. This keeps catalogue and removal hashes identical without
-  // reintroducing pre-registration sidecars.
-  const nativeScriptDecoding: NativeScriptDecodingContracts | undefined =
-    nativeScriptDecodingContracts === undefined
-      ? undefined
-      : {
-          steps: nativeScriptDecodingContracts.nativeScriptDecoding.steps,
-          computationThread: nativeScriptDecodingContracts.computationThread,
-          fraudProof: nativeScriptDecodingContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: stateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
-  // Every direct purpose family reads the same record shape.
-  const directRecord = (
+  // Family records reuse the SDK-built chains, so catalogue and removal hashes match production.
+  const directRecord = <
+    S extends Pick<DirectPurposeContracts, "computationThread" | "fraudProof">,
+  >(
     built: { readonly steps: readonly unknown[] } | undefined,
-    shared:
-      | Pick<DirectPurposeContracts, "computationThread" | "fraudProof">
-      | undefined,
-  ): DirectPurposeContracts | undefined =>
+    shared: S | undefined,
+    stateQueuePolicyId: string,
+  ) =>
     built === undefined || shared === undefined
       ? undefined
       : {
           steps: built.steps as never,
-          computationThread: shared.computationThread,
-          fraudProof: shared.fraudProof,
+          computationThread: shared.computationThread as S["computationThread"],
+          fraudProof: shared.fraudProof as S["fraudProof"],
           hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: stateQueue.policyId,
+          stateQueuePolicyId,
           fieldPreimageCertificatePolicyId,
         };
+  const nativeScriptDecoding: NativeScriptDecodingContracts | undefined =
+    directRecord(
+      nativeScriptDecodingContracts?.nativeScriptDecoding,
+      nativeScriptDecodingContracts,
+      stateQueue.policyId,
+    );
   const missingRedeemer = directRecord(
     missingRedeemerContracts?.missingRedeemer,
     missingRedeemerContracts,
+    stateQueue.policyId,
   );
   const missingScriptSource = directRecord(
     missingScriptSourceContracts?.missingScriptSource,
     missingScriptSourceContracts,
+    stateQueue.policyId,
   );
   const unusedRedeemer = directRecord(
     unusedRedeemerContracts?.unusedRedeemer,
     unusedRedeemerContracts,
+    stateQueue.policyId,
   );
   const receivePurposeLanguage = directRecord(
     receivePurposeLanguageContracts?.receivePurposeLanguage,
     receivePurposeLanguageContracts,
+    stateQueue.policyId,
   );
   const scriptIntegrityHashMismatch = directRecord(
     scriptIntegrityHashMismatchContracts?.scriptIntegrityHashMismatch,
     scriptIntegrityHashMismatchContracts,
+    stateQueue.policyId,
   );
   const distinctAssetAccumulationLimit = directRecord(
     distinctAssetAccumulationLimitContracts?.distinctAssetAccumulationLimit,
     distinctAssetAccumulationLimitContracts,
+    stateQueue.policyId,
   );
   const unusedScriptWitness = directRecord(
     unusedScriptWitnessContracts?.unusedScriptWitness,
     unusedScriptWitnessContracts,
+    stateQueue.policyId,
   );
   const missingSignature: MissingSignatureContracts | undefined =
     missingSignatureContracts === undefined
       ? undefined
       : {
           ...missingSignatureContracts.missingSignature,
-          steps: missingSignatureContracts.missingSignature.steps,
           computationThread: missingSignatureContracts.computationThread,
           fraudProof: missingSignatureContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
-  const nativeScriptInvalid: NativeScriptInvalidContracts | undefined =
-    nativeScriptInvalidContracts === undefined
-      ? undefined
-      : {
-          steps: nativeScriptInvalidContracts.nativeScriptInvalid.steps,
-          computationThread: nativeScriptInvalidContracts.computationThread,
-          fraudProof: nativeScriptInvalidContracts.fraudProof,
           hubOraclePolicyId: hubOracle.policyId,
           stateQueuePolicyId: productionStateQueue.policyId,
           fieldPreimageCertificatePolicyId,
@@ -843,48 +821,28 @@ export const buildMinimalFaultProofContracts = async (
             referenceScriptAuthPolicyId ?? base.referenceScriptAuth.policyId,
         };
   const canonicalDecodability: CanonicalDecodabilityContracts | undefined =
-    canonicalDecodabilityContracts === undefined
-      ? undefined
-      : {
-          steps: canonicalDecodabilityContracts.canonicalDecodability.steps,
-          computationThread: canonicalDecodabilityContracts.computationThread,
-          fraudProof: canonicalDecodabilityContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
+    directRecord(
+      canonicalDecodabilityContracts?.canonicalDecodability,
+      canonicalDecodabilityContracts,
+      productionStateQueue.policyId,
+    );
   const committedFieldShape: CommittedFieldShapeContracts | undefined =
-    committedFieldShapeContracts === undefined
-      ? undefined
-      : {
-          steps: committedFieldShapeContracts.committedFieldShape.steps,
-          computationThread: committedFieldShapeContracts.computationThread,
-          fraudProof: committedFieldShapeContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
+    directRecord(
+      committedFieldShapeContracts?.committedFieldShape,
+      committedFieldShapeContracts,
+      productionStateQueue.policyId,
+    );
   const withdrawnReferenceInput: WithdrawnReferenceInputContracts | undefined =
-    withdrawnReferenceInputContracts === undefined
-      ? undefined
-      : {
-          steps: withdrawnReferenceInputContracts.withdrawnReferenceInput.steps,
-          computationThread: withdrawnReferenceInputContracts.computationThread,
-          fraudProof: withdrawnReferenceInputContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
-  const minFee: MinFeeContracts | undefined = realMinFee
-    ? {
-        steps: minFeeContracts!.minFee.steps,
-        computationThread: minFeeContracts!.computationThread,
-        fraudProof: minFeeContracts!.fraudProof,
-        hubOraclePolicyId: hubOracle.policyId,
-        stateQueuePolicyId: productionStateQueue.policyId,
-        fieldPreimageCertificatePolicyId,
-      }
-    : undefined;
+    directRecord(
+      withdrawnReferenceInputContracts?.withdrawnReferenceInput,
+      withdrawnReferenceInputContracts,
+      productionStateQueue.policyId,
+    );
+  const minFee: MinFeeContracts | undefined = directRecord(
+    minFeeContracts?.minFee,
+    minFeeContracts,
+    productionStateQueue.policyId,
+  );
   const doubleWithdraw: DoubleWithdrawContracts | undefined =
     doubleWithdrawContracts === undefined
       ? undefined
@@ -905,17 +863,11 @@ export const buildMinimalFaultProofContracts = async (
           hubOraclePolicyId: hubOracle.policyId,
           stateQueuePolicyId: productionStateQueue.policyId,
         };
-  const withdrawnInput: WithdrawnInputContracts | undefined =
-    withdrawnInputContracts === undefined
-      ? undefined
-      : {
-          steps: withdrawnInputContracts.withdrawnInput.steps,
-          computationThread: withdrawnInputContracts.computationThread,
-          fraudProof: withdrawnInputContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
+  const withdrawnInput: WithdrawnInputContracts | undefined = directRecord(
+    withdrawnInputContracts?.withdrawnInput,
+    withdrawnInputContracts,
+    productionStateQueue.policyId,
+  );
   const withdrawalMistag: WithdrawalMistagContracts | undefined =
     withdrawalMistagContracts === undefined
       ? undefined
@@ -938,34 +890,26 @@ export const buildMinimalFaultProofContracts = async (
           fieldPreimageCertificatePolicyId,
         };
   const inputSetUniqueness: InputSetUniquenessContracts | undefined =
-    inputSetUniquenessContracts === undefined
-      ? undefined
-      : {
-          steps: inputSetUniquenessContracts.inputSetUniqueness.steps,
-          computationThread: inputSetUniquenessContracts.computationThread,
-          fraudProof: inputSetUniquenessContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
+    directRecord(
+      inputSetUniquenessContracts?.inputSetUniqueness,
+      inputSetUniquenessContracts,
+      productionStateQueue.policyId,
+    );
   const mintAuthorization: MintAuthorizationContracts | undefined =
-    mintAuthorizationContracts === undefined
-      ? undefined
-      : {
-          steps: mintAuthorizationContracts.mintAuthorization.steps,
-          computationThread: mintAuthorizationContracts.computationThread,
-          fraudProof: mintAuthorizationContracts.fraudProof,
-          hubOraclePolicyId: hubOracle.policyId,
-          stateQueuePolicyId: productionStateQueue.policyId,
-          fieldPreimageCertificatePolicyId,
-        };
+    directRecord(
+      mintAuthorizationContracts?.mintAuthorization,
+      mintAuthorizationContracts,
+      productionStateQueue.policyId,
+    );
   const executionSourceScriptDecoding = directRecord(
     executionSourceScriptDecodingContracts?.executionSourceScriptDecoding,
     executionSourceScriptDecodingContracts,
+    stateQueue.policyId,
   );
   const executionNativeScriptInvalid = directRecord(
     executionNativeScriptInvalidContracts?.executionNativeScriptInvalid,
     executionNativeScriptInvalidContracts,
+    stateQueue.policyId,
   );
   const fabricatedWithdrawal: FabricatedWithdrawalContracts | undefined =
     fabricatedWithdrawalContracts === undefined
@@ -1013,110 +957,66 @@ export const buildMinimalFaultProofContracts = async (
       invalidSignatureContracts?.invalidSignature ??
       withActiveOperators.fraudProofContracts.invalidSignature,
     fabricatedDeposit:
-      fabricatedDeposit === undefined
-        ? withActiveOperators.fraudProofContracts.fabricatedDeposit
-        : {
-            ...chainFromSteps(fabricatedDeposit.steps),
-            history: fabricatedDeposit.history,
-          },
+      fabricatedDepositContracts?.fabricatedDeposit ??
+      withActiveOperators.fraudProofContracts.fabricatedDeposit,
     fabricatedWithdrawal:
-      fabricatedWithdrawal === undefined
-        ? withActiveOperators.fraudProofContracts.fabricatedWithdrawal
-        : {
-            ...chainFromSteps(fabricatedWithdrawal.steps),
-            history: fabricatedWithdrawal.history,
-          },
+      fabricatedWithdrawalContracts?.fabricatedWithdrawal ??
+      withActiveOperators.fraudProofContracts.fabricatedWithdrawal,
     nativeScriptDecoding:
-      nativeScriptDecoding === undefined
-        ? withActiveOperators.fraudProofContracts.nativeScriptDecoding
-        : chainFromSteps(nativeScriptDecoding.steps),
+      nativeScriptDecodingContracts?.nativeScriptDecoding ??
+      withActiveOperators.fraudProofContracts.nativeScriptDecoding,
     missingRedeemer:
-      missingRedeemer === undefined
-        ? withActiveOperators.fraudProofContracts.missingRedeemer
-        : chainFromSteps(missingRedeemer.steps),
+      missingRedeemerContracts?.missingRedeemer ??
+      withActiveOperators.fraudProofContracts.missingRedeemer,
     missingScriptSource:
-      missingScriptSource === undefined
-        ? withActiveOperators.fraudProofContracts.missingScriptSource
-        : chainFromSteps(missingScriptSource.steps),
+      missingScriptSourceContracts?.missingScriptSource ??
+      withActiveOperators.fraudProofContracts.missingScriptSource,
     unusedRedeemer:
-      unusedRedeemer === undefined
-        ? withActiveOperators.fraudProofContracts.unusedRedeemer
-        : chainFromSteps(unusedRedeemer.steps),
+      unusedRedeemerContracts?.unusedRedeemer ??
+      withActiveOperators.fraudProofContracts.unusedRedeemer,
     receivePurposeLanguage:
-      receivePurposeLanguage === undefined
-        ? withActiveOperators.fraudProofContracts.receivePurposeLanguage
-        : chainFromSteps(receivePurposeLanguage.steps),
+      receivePurposeLanguageContracts?.receivePurposeLanguage ??
+      withActiveOperators.fraudProofContracts.receivePurposeLanguage,
     missingSignature:
-      missingSignature === undefined
-        ? withActiveOperators.fraudProofContracts.missingSignature
-        : {
-            ...chainFromSteps(missingSignature.steps),
-            forcedStep: makeSpendingValidator(
-              missingSignature.forcedStep.spendingScript.script,
-            ),
-            forcedSigner: makeSpendingValidator(
-              missingSignature.forcedSigner.spendingScript.script,
-            ),
-            forcedWitness: makeSpendingValidator(
-              missingSignature.forcedWitness.spendingScript.script,
-            ),
-          },
-    nativeScriptInvalid:
-      nativeScriptInvalid === undefined
-        ? withActiveOperators.fraudProofContracts.nativeScriptInvalid
-        : chainFromSteps(nativeScriptInvalid.steps),
+      missingSignatureContracts?.missingSignature ??
+      withActiveOperators.fraudProofContracts.missingSignature,
     minAda:
-      minAda === undefined
-        ? withActiveOperators.fraudProofContracts.minAda
-        : { ...chainFromSteps(minAda.steps), yields: minAda.yields },
+      minAdaContracts?.minAda ?? withActiveOperators.fraudProofContracts.minAda,
     withdrawnReferenceInput:
-      withdrawnReferenceInput === undefined
-        ? withActiveOperators.fraudProofContracts.withdrawnReferenceInput
-        : chainFromSteps(withdrawnReferenceInput.steps),
+      withdrawnReferenceInputContracts?.withdrawnReferenceInput ??
+      withActiveOperators.fraudProofContracts.withdrawnReferenceInput,
     canonicalDecodability:
-      canonicalDecodability === undefined
-        ? withActiveOperators.fraudProofContracts.canonicalDecodability
-        : chainFromSteps(canonicalDecodability.steps),
+      canonicalDecodabilityContracts?.canonicalDecodability ??
+      withActiveOperators.fraudProofContracts.canonicalDecodability,
     committedFieldShape:
-      committedFieldShape === undefined
-        ? withActiveOperators.fraudProofContracts.committedFieldShape
-        : chainFromSteps(committedFieldShape.steps),
+      committedFieldShapeContracts?.committedFieldShape ??
+      withActiveOperators.fraudProofContracts.committedFieldShape,
     minFee:
-      minFee === undefined
-        ? withActiveOperators.fraudProofContracts.minFee
-        : chainFromSteps(minFee.steps),
+      minFeeContracts?.minFee ?? withActiveOperators.fraudProofContracts.minFee,
     withdrawalMistag:
-      withdrawalMistag === undefined
-        ? withActiveOperators.fraudProofContracts.withdrawalMistag
-        : chainFromSteps(withdrawalMistag.steps),
+      withdrawalMistagContracts?.withdrawalMistag ??
+      withActiveOperators.fraudProofContracts.withdrawalMistag,
     doubleWithdraw:
-      doubleWithdraw === undefined
-        ? withActiveOperators.fraudProofContracts.doubleWithdraw
-        : chainFromSteps(doubleWithdraw.steps),
+      doubleWithdrawContracts?.doubleWithdraw ??
+      withActiveOperators.fraudProofContracts.doubleWithdraw,
     l2TxMistag:
-      l2TxMistag === undefined
-        ? withActiveOperators.fraudProofContracts.l2TxMistag
-        : chainFromSteps(l2TxMistag.steps),
+      l2TxMistagContracts?.l2TxMistag ??
+      withActiveOperators.fraudProofContracts.l2TxMistag,
     withdrawnInput:
-      withdrawnInput === undefined
-        ? withActiveOperators.fraudProofContracts.withdrawnInput
-        : chainFromSteps(withdrawnInput.steps),
+      withdrawnInputContracts?.withdrawnInput ??
+      withActiveOperators.fraudProofContracts.withdrawnInput,
     valueNotPreserved:
-      valueNotPreservedContracts === undefined
-        ? withActiveOperators.fraudProofContracts.valueNotPreserved
-        : valueNotPreservedContracts.valueNotPreserved,
+      valueNotPreservedContracts?.valueNotPreserved ??
+      withActiveOperators.fraudProofContracts.valueNotPreserved,
     inputSetUniqueness:
-      inputSetUniqueness === undefined
-        ? withActiveOperators.fraudProofContracts.inputSetUniqueness
-        : chainFromSteps(inputSetUniqueness.steps),
+      inputSetUniquenessContracts?.inputSetUniqueness ??
+      withActiveOperators.fraudProofContracts.inputSetUniqueness,
     mintAuthorization:
-      mintAuthorization === undefined
-        ? withActiveOperators.fraudProofContracts.mintAuthorization
-        : chainFromSteps(mintAuthorization.steps),
+      mintAuthorizationContracts?.mintAuthorization ??
+      withActiveOperators.fraudProofContracts.mintAuthorization,
     distinctAssetAccumulationLimit:
-      distinctAssetAccumulationLimit === undefined
-        ? withActiveOperators.fraudProofContracts.distinctAssetAccumulationLimit
-        : chainFromSteps(distinctAssetAccumulationLimit.steps),
+      distinctAssetAccumulationLimitContracts?.distinctAssetAccumulationLimit ??
+      withActiveOperators.fraudProofContracts.distinctAssetAccumulationLimit,
     fieldItemWidthIllegal:
       fieldItemWidthIllegalContracts?.fieldItemWidthIllegal ??
       withActiveOperators.fraudProofContracts.fieldItemWidthIllegal,
@@ -1161,21 +1061,17 @@ export const buildMinimalFaultProofContracts = async (
       outputReferenceScriptDecodingContracts?.outputReferenceScriptDecoding ??
       withActiveOperators.fraudProofContracts.outputReferenceScriptDecoding,
     executionSourceScriptDecoding:
-      executionSourceScriptDecoding === undefined
-        ? withActiveOperators.fraudProofContracts.executionSourceScriptDecoding
-        : chainFromSteps(executionSourceScriptDecoding.steps),
+      executionSourceScriptDecodingContracts?.executionSourceScriptDecoding ??
+      withActiveOperators.fraudProofContracts.executionSourceScriptDecoding,
     executionNativeScriptInvalid:
-      executionNativeScriptInvalid === undefined
-        ? withActiveOperators.fraudProofContracts.executionNativeScriptInvalid
-        : chainFromSteps(executionNativeScriptInvalid.steps),
+      executionNativeScriptInvalidContracts?.executionNativeScriptInvalid ??
+      withActiveOperators.fraudProofContracts.executionNativeScriptInvalid,
     scriptIntegrityHashMismatch:
-      scriptIntegrityHashMismatch === undefined
-        ? withActiveOperators.fraudProofContracts.scriptIntegrityHashMismatch
-        : chainFromSteps(scriptIntegrityHashMismatch.steps),
+      scriptIntegrityHashMismatchContracts?.scriptIntegrityHashMismatch ??
+      withActiveOperators.fraudProofContracts.scriptIntegrityHashMismatch,
     unusedScriptWitness:
-      unusedScriptWitness === undefined
-        ? withActiveOperators.fraudProofContracts.unusedScriptWitness
-        : chainFromSteps(unusedScriptWitness.steps),
+      unusedScriptWitnessContracts?.unusedScriptWitness ??
+      withActiveOperators.fraudProofContracts.unusedScriptWitness,
   };
 
   return {
@@ -1196,7 +1092,6 @@ export const buildMinimalFaultProofContracts = async (
       : { distinctAssetAccumulationLimit }),
     ...(unusedScriptWitness === undefined ? {} : { unusedScriptWitness }),
     ...(missingSignature === undefined ? {} : { missingSignature }),
-    ...(nativeScriptInvalid === undefined ? {} : { nativeScriptInvalid }),
     ...(minAda === undefined ? {} : { minAda }),
     ...(canonicalDecodability === undefined ? {} : { canonicalDecodability }),
     ...(committedFieldShape === undefined ? {} : { committedFieldShape }),
@@ -1236,12 +1131,7 @@ export const buildMinimalFaultProofContracts = async (
     // Canonical computation-thread minting validator shared by every family
     // (each family chain is parameterized with the same dual-purpose script).
     computationThread: doubleSpendContracts.computationThread,
-    fraudProof: {
-      ...doubleSpendContracts.fraudProof,
-      policyId: doubleSpendContracts.fraudProof.policyId,
-      mintingScript: doubleSpendContracts.fraudProof.mintingScript,
-      mintingScriptCBOR: doubleSpendContracts.fraudProof.mintingScriptCBOR,
-    },
+    fraudProof: doubleSpendContracts.fraudProof,
     fraudProofContracts,
     fraudProofs: fraudProofContractsToFirstSteps(fraudProofContracts),
   };

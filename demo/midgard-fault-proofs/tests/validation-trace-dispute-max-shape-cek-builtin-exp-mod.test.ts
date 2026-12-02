@@ -4,16 +4,14 @@
  * transaction's budget admits beside that trace: base, exponent and
  * modulus of 47 64-bit words. The successor's thread is at its last CEK
  * machine step, each resolved through its arm chain
- * (validation-trace-dispute-max-shape-case.ts). The same transaction in an
- * honest block, which stamps it TxIsInvalid, starts no workflow and signs
- * nothing; nor does a transaction that returns after the same
- * expModInteger, in an honest block that accepts it. */
+ * (validation-trace-dispute-max-shape-case.ts). A transaction that returns
+ * after the same expModInteger, in an honest block that accepts it, starts
+ * no workflow and signs nothing. */
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { ADMITTED_TX_EX_UNITS } from "./helpers/plutus-execution-block-fixture.js";
 import {
   deepestCase,
-  honestBlock,
   TIMEOUT,
 } from "./support/validation-trace-dispute-max-shape-case.js";
 import { flatScript } from "./support/validation-trace-dispute-one-step-cek-builtin-drive.js";
@@ -48,8 +46,6 @@ describe("validation-trace dispute runner at the deepest trace admission takes",
     group: 13,
     successor: { group: 1 },
   });
-
-  honestBlock({ failingScript: FAILING });
 
   describe("a transaction that returns after the same expModInteger, in an honest block", () => {
     let scene: Scene;

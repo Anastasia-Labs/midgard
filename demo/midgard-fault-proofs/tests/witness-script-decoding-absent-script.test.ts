@@ -242,9 +242,6 @@ describe("witness-script-decoding forced rejection of an absent script", () => {
           VAN_ROSSEM_MAX_CPU_UNITS,
         );
       }
-      console.info(
-        `max-shape absent script ${scriptIndex.toString()} (${count.toString()} scripts): step-02 mem=${opened.measurement.executionMemory.toString()} cpu=${opened.measurement.executionSteps.toString()}; step-04 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-      );
       await h.expectThreadsGone(forced.setup.headerHash);
       await h.remove(forced.setup.headerHash, null);
     },

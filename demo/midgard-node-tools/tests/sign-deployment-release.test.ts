@@ -25,7 +25,6 @@ import {
   loadWatcherVerifiedDeploymentAuthority,
   loadWatcherWorkflowFundingProfileOverlay,
   type WatcherWorkflowFundingProfileBody,
-  workflowFundingProfileFromOverlay,
 } from "mg-challenger";
 import { makeGenuineDeploymentRegistryForTest } from "mg-sequencer/tests/helpers/deployment-parameter-registry";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -458,11 +457,8 @@ describe("sign-deployment-release", () => {
       fundingPaymentKeyHash: paymentKeyHash,
     });
     const { overlay } = await loadInWatcher(output);
-    expect(
-      workflowFundingProfileFromOverlay({
-        overlay,
-        category: "invalidSignature",
-      }).fundingPaymentKeyHash,
-    ).toBe(paymentKeyHash);
+    expect(overlay.profiles.invalidSignature!.fundingPaymentKeyHash).toBe(
+      paymentKeyHash,
+    );
   });
 });

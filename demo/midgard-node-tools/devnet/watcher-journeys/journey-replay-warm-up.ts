@@ -5,13 +5,13 @@ import {
 import type { JourneyReplayWarmth } from "./replayed-ledger.read-when-replayed.js";
 
 /** A replayed ledger the warm-up can drive to the node's tip. */
-export type WarmableReplayedLedger = Readonly<{
+type WarmableReplayedLedger = Readonly<{
   warm(): Promise<JourneyReplayWarmth>;
   close(): Promise<void>;
 }>;
 
 /** A filled replay store and where its follower stopped. */
-export type JourneyReplayWarmed = JourneyReplayWarmth &
+type JourneyReplayWarmed = JourneyReplayWarmth &
   Readonly<{ directory: string }>;
 
 /**

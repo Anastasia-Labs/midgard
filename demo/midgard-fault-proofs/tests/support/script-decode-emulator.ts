@@ -65,7 +65,7 @@ const placeReference = (
 };
 
 /** Registers the reward account of the withdrawal script `script`. */
-export const registerEmulatorRewardAccount = (
+const registerEmulatorRewardAccount = (
   emulator: Emulator,
   script: Script,
 ): void => {

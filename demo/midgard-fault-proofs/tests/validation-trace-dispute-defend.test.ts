@@ -34,7 +34,6 @@ import {
   verifySource,
 } from "./support/validation-trace-dispute-open-scene.js";
 import { passingTrace } from "./support/validation-trace-dispute-passing-trace.js";
-import { measureWithinTransactionLimits } from "./support/validation-trace-dispute-transaction-limits.js";
 
 const DECOY = "d0".repeat(28);
 
@@ -61,7 +60,6 @@ describe("validation-trace dispute Defend", () => {
     OpenedCase,
     Readonly<{
       txHash: string;
-      cbor: string;
       material: Defense;
       defenders: ValidationTraceDefendersProof;
     }>
@@ -173,7 +171,6 @@ describe("validation-trace dispute Defend", () => {
       await operator.lucid.awaitTx(txHash);
       landed.set(opened, {
         txHash,
-        cbor: signed.toCBOR(),
         material,
         defenders,
       });
@@ -182,11 +179,7 @@ describe("validation-trace dispute Defend", () => {
 
   it("lands a Defend whose state at the case's step count the honest replay reaches, opening the operator's thread", async () => {
     for (const opened of [extended, inside]) {
-      const { txHash, cbor, material, defenders } = landed.get(opened)!;
-      const measured = measureWithinTransactionLimits(cbor);
-      console.info(
-        `fit Defend S=${opened.stepCount.toString()}: bytes=${measured.completeSignedBytes.toString()} mem=${measured.executionMemory.toString()} steps=${measured.executionSteps.toString()}`,
-      );
+      const { txHash, material, defenders } = landed.get(opened)!;
       if (opened === extended)
         expect(material.stateAtS).toMatchObject({
           phase: "terminal",

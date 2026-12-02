@@ -12,7 +12,7 @@ import {
   type ConsolidationStateEntry,
 } from "./consolidation.assert-consolidation-transfer-intent.js";
 import { STRESS_WALLET_CONSOLIDATION_JOURNAL_SCHEMA_VERSION } from "./constants.js";
-import { fileExists } from "./files.js";
+import { fileExists, sha256Bytes } from "./files.js";
 import {
   consolidationPendingTxStatuses,
   nextFanoutPollDelayMs,
@@ -212,12 +212,19 @@ export const parseStressWalletConsolidationJournal = (
 
 export const readConsolidationState = async (
   path: string,
-): Promise<ConsolidationState | undefined> => {
+): Promise<
+  | { readonly generation: string; readonly state: ConsolidationState }
+  | undefined
+> => {
   if (!(await fileExists(path))) return undefined;
-  return parseStressWalletConsolidationJournal(
-    JSON.parse(await readFile(path, "utf8")) as unknown,
-    path,
-  );
+  const bytes = await readFile(path);
+  return {
+    generation: sha256Bytes(bytes),
+    state: parseStressWalletConsolidationJournal(
+      JSON.parse(bytes.toString("utf8")) as unknown,
+      path,
+    ),
+  };
 };
 
 export const waitForConsolidationAcceptance = async ({

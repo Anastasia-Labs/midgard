@@ -1,12 +1,7 @@
 export { parseStressCorpusIndexLine } from "./verify.parse-stress-corpus-index-line.js";
 export { parseStressCorpusManifest } from "./verify.parse-stress-corpus-manifest.js";
 export {
-  parseStressCorpusRebuildSampleResult,
-  parseStressCorpusVerificationArtifact,
-} from "./verify.parse-stress-corpus-verification-artifact.js";
-export {
   DEFAULT_STRESS_CORPUS_REBUILD_SAMPLE_RATE,
-  parseStressCorpusWalletSetIdentity,
   STRESS_CORPUS_MANIFEST_SCHEMA_VERSION,
   STRESS_CORPUS_REBUILD_SAMPLE_ALGORITHM,
   STRESS_CORPUS_VERIFICATION_SCHEMA_VERSION,

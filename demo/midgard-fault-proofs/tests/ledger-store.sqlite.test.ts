@@ -219,11 +219,9 @@ describe("sqlite admit of a large snapshot", () => {
     const root = await oracleLedgerRoot(testLedgerEntries(0, SIZE));
 
     let baseline = heapInUse();
-    let started = performance.now();
     let whole: Awaited<ReturnType<typeof wholeSnapshot>> | undefined =
       await wholeSnapshot();
     const wholeHeap = heapInUse() - baseline;
-    const wholeMs = performance.now() - started;
     expect(whole.nodes.size).toBeGreaterThan(SIZE);
     whole = undefined;
 
@@ -253,14 +251,9 @@ describe("sqlite admit of a large snapshot", () => {
           yield testLedgerEntry(read);
         }
       }
-      started = performance.now();
       const admitted = await createLedgerStore(storage).admit(streamed(), root);
-      const admitMs = performance.now() - started;
       expect(admitted.root).toBe(root);
       const peak = Math.max(early, late) - baseline;
-      console.log(
-        `${SIZE.toString()} entries: the whole-snapshot path held ${(wholeHeap / MB).toFixed(1)} MB (${wholeMs.toFixed(0)} ms, in memory); streamed admit peaked ${(peak / MB).toFixed(1)} MB above its baseline, ${((early - baseline) / MB).toFixed(1)} MB over the first ${EARLY.toString()} entries and ${((late - baseline) / MB).toFixed(1)} MB over the last half (${admitMs.toFixed(0)} ms into SQLite, with a collection at each sample)`,
-      );
       expect(late - early).toBeLessThan(BOUND_MB * MB);
       expect(peak).toBeLessThan(wholeHeap);
     } finally {

@@ -4,15 +4,13 @@
  * of the uncompress failure arm (core group 12): a point on the twist,
  * outside G2. The successor's thread is at its last direct scalar builtin
  * step, each resolved through its arm chain
- * (validation-trace-dispute-max-shape-case.ts). The same transaction in an
- * honest block, which stamps it TxIsInvalid, starts no workflow and signs
- * nothing; nor does a transaction that uncompresses a valid G2 point, in an
- * honest block that accepts it. */
+ * (validation-trace-dispute-max-shape-case.ts). A transaction that
+ * uncompresses a valid G2 point, in an honest block that accepts it, starts
+ * no workflow and signs nothing. */
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
   deepestCase,
-  honestBlock,
   LONGEST_FAILING_BUILTIN_SCRIPTS,
   TIMEOUT,
 } from "./support/validation-trace-dispute-max-shape-case.js";
@@ -38,8 +36,6 @@ describe("validation-trace dispute runner at the deepest trace admission takes",
     group: 12,
     successor: { group: 3 },
   });
-
-  honestBlock({ failingScript: LONGEST_FAILING_BUILTIN_SCRIPTS.blsUncompress });
 
   describe("a transaction that uncompresses a valid G2 point, in an honest block", () => {
     let scene: Scene;

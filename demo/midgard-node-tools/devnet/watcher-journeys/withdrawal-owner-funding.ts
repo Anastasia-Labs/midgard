@@ -69,7 +69,7 @@ export type WithdrawalQuote = (
 ) => Promise<{ orderLovelace: bigint; targetMinimum: bigint }>;
 
 /** The header fields a split prices and signs against. */
-export type SplitHeader = Pick<
+type SplitHeader = Pick<
   SDKCore.Header,
   "minFeeA" | "minFeeB" | "expectedNetworkId"
 >;
@@ -195,7 +195,7 @@ export const signOwnerSplit = (
  * change that funds the family's control however little else the owner
  * holds.
  */
-export const splitRequirement = async (
+const splitRequirement = async (
   quote: WithdrawalQuote,
   input: Readonly<{
     owner: string;
@@ -260,7 +260,7 @@ export type OwnerFundingRequirement = Readonly<{
 }>;
 
 /** A withdrawal family's requirement, with what each output needs. */
-export type WithdrawalOwnerRequirement = OwnerFundingRequirement &
+type WithdrawalOwnerRequirement = OwnerFundingRequirement &
   Readonly<{
     /** The lovelace `entry` needs to qualify. */
     requiredOf(entry: OwnedOutput): Promise<bigint>;

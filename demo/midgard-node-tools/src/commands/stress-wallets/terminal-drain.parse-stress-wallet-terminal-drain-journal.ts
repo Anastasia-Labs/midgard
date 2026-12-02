@@ -12,7 +12,7 @@ import {
   requiredString,
 } from "./artifact-fields.js";
 import { STRESS_WALLET_TERMINAL_DRAIN_JOURNAL_SCHEMA_VERSION } from "./constants.js";
-import { fileExists } from "./files.js";
+import { fileExists, sha256Bytes } from "./files.js";
 import { parseStressWalletNetwork } from "./options.js";
 import { parseStressWalletOperationScope } from "./scope.js";
 import {
@@ -278,9 +278,16 @@ export const parseStressWalletTerminalDrainJournal = (
 
 export const readTerminalDrainState = async (
   path: string,
-): Promise<TerminalDrainState | undefined> => {
+): Promise<
+  | { readonly generation: string; readonly state: TerminalDrainState }
+  | undefined
+> => {
   if (!(await fileExists(path))) return undefined;
-  return parseStressWalletTerminalDrainJournal(
-    JSON.parse(await readFile(path, "utf8")) as unknown,
-  );
+  const bytes = await readFile(path);
+  return {
+    generation: sha256Bytes(bytes),
+    state: parseStressWalletTerminalDrainJournal(
+      JSON.parse(bytes.toString("utf8")) as unknown,
+    ),
+  };
 };

@@ -21,7 +21,7 @@ export const OPERATOR_NODE_SERVICE = "midgard-node";
  * (`src/full-stack/public-runtime.ts`). Compose starts it with the node and
  * keeps it running when only the node stops, answering 503 for it.
  */
-export const OPERATOR_INGRESS_SERVICE = "public-ingress";
+const OPERATOR_INGRESS_SERVICE = "public-ingress";
 
 /**
  * The node's own block disagrees with its journal (`landed-blocks/holds.ts`).
@@ -193,7 +193,7 @@ export const composeOperatorNodeControl = ({
 };
 
 /** Proof that operator-2's node could not sign when it was checked. */
-export type OperatorStoppedEvidence = Readonly<{
+type OperatorStoppedEvidence = Readonly<{
   node: string;
   checkedAt: string;
   runningServices: readonly string[];
@@ -206,13 +206,13 @@ export type OperatorStoppedEvidence = Readonly<{
  * (`operator_removed`); or live and registered again, not yet active
  * (`operator_not_yet_active`).
  */
-export type OperatorResumedTerminal =
+type OperatorResumedTerminal =
   | "ready"
   | "operator_removed"
   | "awaiting_activation";
 
 /** Proof that operator-2's node came back after the drill. */
-export type OperatorResumedEvidence = Readonly<{
+type OperatorResumedEvidence = Readonly<{
   node: string;
   startedAt: string;
   /** When it was ready, awaiting activation, or seen exited after removal. */
@@ -251,7 +251,7 @@ const readinessReasons = (body: unknown): readonly string[] | undefined => {
  * with its L1 follower at the node's tip and no replay hold on any block.
  * A removed node then shuts down, so `resume` waits for its exit.
  */
-export const resumedOperatorTerminal = (
+const resumedOperatorTerminal = (
   readiness: Extract<OperatorNodeReadiness, { reachable: true }>,
   reasons: readonly string[],
 ): OperatorResumedTerminal | undefined => {
@@ -283,7 +283,7 @@ export const resumedOperatorTerminal = (
  * Proves operator-2's node cannot sign: Compose lists its service as not
  * running, and its `/readyz` refuses connections. Either failing refuses.
  */
-export const proveOperatorNodeStopped = async (
+const proveOperatorNodeStopped = async (
   control: OperatorNodeControl,
 ): Promise<OperatorStoppedEvidence> => {
   const runningServices = await control.runningServices();

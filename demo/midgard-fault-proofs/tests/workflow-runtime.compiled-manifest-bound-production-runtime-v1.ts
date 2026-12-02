@@ -15,7 +15,6 @@ import {
 import {
   assertWorkflowApplicationRegistry,
   installWorkflowApplicationRegistry,
-  validateWorkflowAdapterCoverage,
   WORKFLOW_ADAPTER_REGISTRATIONS,
   WORKFLOW_ADAPTER_RUNNER,
   workflowAdapterRunner,
@@ -23,7 +22,6 @@ import {
 import { defineFamilyApplication } from "../src/workflow/family-application.assert-family-definition-roster.js";
 import {
   createFamilyApplicationWorkflowRunner,
-  createManifestBoundWorkflowRunner,
   type LoadedWorkflowRuntime,
   WORKFLOW_RUNNER_FACTORIES,
 } from "../src/workflow/runtime.js";
@@ -120,32 +118,6 @@ describe("compiled manifest-bound production runtime V1", () => {
       );
       expect(loadRuntimeConfig).not.toHaveBeenCalled();
     }
-  });
-
-  it("does not admit the public generic constructor as a production family runner", () => {
-    const generic = createManifestBoundWorkflowRunner({
-      record: doubleSpendRecord({
-        bindConfig: () => undefined,
-        constructWorkflow: async (): Promise<DoubleSpendIdentity> => {
-          throw new Error("generic runner is not invoked during admission");
-        },
-        execute: async () => {
-          throw new Error("generic runner is not invoked during admission");
-        },
-      }),
-      loadRuntime: async () => {
-        throw new Error("generic runner is not invoked during admission");
-      },
-    });
-    expect(() =>
-      validateWorkflowAdapterCoverage(
-        WORKFLOW_ADAPTER_REGISTRATIONS.map((registration) =>
-          registration.category === "doubleSpend"
-            ? { ...registration, status: "ready", runner: generic }
-            : registration,
-        ),
-      ),
-    ).toThrow("no compiled executable runner admitted for its exact category");
   });
 
   it("installs an immutable deployment-bound application overlay without mutating the static catalogue", () => {
@@ -295,10 +267,10 @@ describe("compiled manifest-bound production runtime V1", () => {
       );
       return { kind: "executed" };
     });
-    const runner = createManifestBoundWorkflowRunner({
-      record: doubleSpendRecord({ bindConfig, constructWorkflow, execute }),
+    const runner = createFamilyApplicationWorkflowRunner(
+      doubleSpendRecord({ bindConfig, constructWorkflow, execute }),
       loadRuntime,
-    });
+    );
     expect(runner.runnerVersion).toBe(WORKFLOW_ADAPTER_RUNNER);
     await expect(
       runner.runOrResume({
@@ -342,8 +314,8 @@ describe("compiled manifest-bound production runtime V1", () => {
     const loadRuntime = vi.fn(async () => {
       throw new Error("revoked runner must not load infrastructure");
     });
-    const runner = createManifestBoundWorkflowRunner({
-      record: doubleSpendRecord({
+    const runner = createFamilyApplicationWorkflowRunner(
+      doubleSpendRecord({
         bindConfig: () => undefined,
         constructWorkflow: async (): Promise<DoubleSpendIdentity> => {
           throw new Error("revoked runner must not construct a workflow");
@@ -353,7 +325,7 @@ describe("compiled manifest-bound production runtime V1", () => {
         },
       }),
       loadRuntime,
-    });
+    );
     let rejected: unknown;
     try {
       await runner.runOrResume({
@@ -481,8 +453,8 @@ describe("compiled manifest-bound production runtime V1", () => {
       const execute = vi.fn(async () => ({ kind: "unexpected" }));
       const close = vi.fn(async () => undefined);
       const loadRuntime = vi.fn(async () => loaded(actuation, close));
-      const runner = createManifestBoundWorkflowRunner({
-        record: doubleSpendRecord({
+      const runner = createFamilyApplicationWorkflowRunner(
+        doubleSpendRecord({
           bindConfig: () => undefined,
           constructWorkflow: async () =>
             identityOf(actuation, hubOraclePolicyId),
@@ -490,7 +462,7 @@ describe("compiled manifest-bound production runtime V1", () => {
           ...record,
         }),
         loadRuntime,
-      });
+      );
       const invocation = invocationOf(actuation);
       const outcome = runner.runOrResume(
         category === undefined ? invocation : { ...invocation, category },
@@ -515,36 +487,6 @@ describe("compiled manifest-bound production runtime V1", () => {
         "production workflow runner category mismatch: expected=doubleSpend actual=zeroInput",
       );
       expect(loadRuntime).not.toHaveBeenCalled();
-      expect(execute).not.toHaveBeenCalled();
-    });
-
-    it("refuses a loaded runtime that omits its transport disposer", async () => {
-      const { outcome, execute } = await driveGenericRunOrResume({
-        loaded: (actuation) => {
-          const { close: _close, ...withoutDisposer } = publicLoaded()(
-            actuation,
-            async () => undefined,
-          );
-          return withoutDisposer as never;
-        },
-      });
-      await expect(outcome).rejects.toThrow(
-        "production workflow runtime config omitted its transport disposer",
-      );
-      expect(execute).not.toHaveBeenCalled();
-    });
-
-    it("refuses an unsupported runtime config schema and still disposes the transport", async () => {
-      const { outcome, close, execute } = await driveGenericRunOrResume({
-        loaded: publicLoaded({
-          schemaVersion:
-            "midgard-production-fraud-proof-runtime-config-v0" as never,
-        }),
-      });
-      await expect(outcome).rejects.toThrow(
-        "production workflow runtime config has an unsupported schema",
-      );
-      expect(close).toHaveBeenCalledOnce();
       expect(execute).not.toHaveBeenCalled();
     });
 

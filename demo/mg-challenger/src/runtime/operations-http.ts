@@ -6,38 +6,9 @@ import type { WatcherOperationsObservability } from "./operations-observability.
 export const WATCHER_OPERATIONS_HTTP =
   "midgard-watcher-production-operations-http-v1" as const;
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1"]);
 const MAXIMUM_REQUEST_TARGET_BYTES = 2_048;
 const MAXIMUM_RESPONSE_BYTES = 1024 * 1024;
 const FORCE_CLOSE_AFTER_MS = 5_000;
-
-const endpoint = (
-  value: string,
-  unsafeAllowEphemeralPortForTest: boolean,
-): URL => {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error("watcher operations HTTP endpoint is invalid");
-  }
-  if (
-    parsed.protocol !== "http:" ||
-    !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) ||
-    parsed.username.length !== 0 ||
-    parsed.password.length !== 0 ||
-    parsed.search.length !== 0 ||
-    parsed.hash.length !== 0 ||
-    !["", "/"].includes(parsed.pathname) ||
-    parsed.port.length === 0 ||
-    (!unsafeAllowEphemeralPortForTest && parsed.port === "0")
-  ) {
-    throw new Error(
-      "watcher operations HTTP endpoint must be fixed loopback HTTP",
-    );
-  }
-  return parsed;
-};
 
 const closeServer = async (
   server: Server,
@@ -77,12 +48,8 @@ export const startWatcherOperationsHttpServer = async (input: {
     WatcherOperationsObservability,
     "handleHttpRequest"
   >;
-  readonly unsafeAllowEphemeralPortForTest?: boolean;
 }): Promise<WatcherOperationsHttpServer> => {
-  const configured = endpoint(
-    input.endpoint,
-    input.unsafeAllowEphemeralPortForTest === true,
-  );
+  const configured = new URL(input.endpoint);
   const sockets = new Set<Socket>();
   let closing = false;
   let closePromise: Promise<void> | undefined;

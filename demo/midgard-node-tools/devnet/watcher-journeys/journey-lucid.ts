@@ -9,7 +9,7 @@ import { openKupmiosAccess } from "mg-sequencer/l1-external/kupmios-access";
 import { journeyNetwork } from "./journey-network.js";
 
 /** Where a journey Lucid runs: the devnet's Kupo, Ogmios and slot mapping. */
-export type JourneyLucidNetwork = {
+type JourneyLucidNetwork = {
   readonly kupoUrl: string;
   readonly ogmiosUrl: string;
   readonly customNetwork: {

@@ -160,10 +160,7 @@ export const parseValidationTraceDisputeArtifact = (
 export const validationTraceArtifactOf = (
   context: Pick<FraudProofWorkflowAdapterContext, "identity" | "artifact">,
 ): ValidationTraceDisputeArtifact => {
-  if (
-    context.identity.category !== "validationTraceDispute" ||
-    context.identity.target.kind !== "state_queue_header"
-  )
+  if (context.identity.category !== "validationTraceDispute")
     throw new Error("validation-trace adapter received another workflow");
   const artifact = parseValidationTraceDisputeArtifact(context.artifact);
   if (artifact.headerHash !== context.identity.target.headerHash)

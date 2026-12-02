@@ -18,7 +18,7 @@ export type InProcessMaintainer = {
   readonly run: (signal: AbortSignal) => Promise<void>;
 };
 /** How long a maintainer that failed waits before it runs again. */
-export const MAINTAINER_RESTART_MS = 60_000;
+const MAINTAINER_RESTART_MS = 60_000;
 /** Resolves once `signal` aborts, leaving no listener behind if it already has. */
 const abortedOf = (signal: AbortSignal) =>
   new Promise<void>((resolve) => {

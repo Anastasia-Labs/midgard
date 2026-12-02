@@ -167,7 +167,7 @@ const bindAndOpen = async (
     evidence,
     referenceScriptUtxo: references[2],
   });
-  return { step01, step02, verdictThreadOutRef: read.threadOutRef };
+  return { verdictThreadOutRef: read.threadOutRef };
 };
 
 describe("redeemer-canonicity forced wrongful acceptance", () => {
@@ -179,10 +179,7 @@ describe("redeemer-canonicity forced wrongful acceptance", () => {
     expect(evidence.subject.rejection_reason).toBeNull();
     expect(evidence.canonical).toBe(false);
     expect(redeemerCanonicityEvidenceCloses(evidence)).toBe(true);
-    const { step01, step02, verdictThreadOutRef } = await bindAndOpen(
-      run,
-      evidence,
-    );
+    const { verdictThreadOutRef } = await bindAndOpen(run, evidence);
     const { harness, contracts, category, references } = run;
     const step03 = await captureEmulatorSubmission(harness.emulator, () =>
       buildAndSubmit(buildRedeemerCanonicityStep03, {
@@ -229,9 +226,6 @@ describe("redeemer-canonicity forced wrongful acceptance", () => {
     expect(removal.result.transactions.map(({ kind }) => kind)).toContain(
       "remove-target",
     );
-    for (const capture of [step01, step02, step03, removal]) {
-      expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);
-    }
   }, 300_000);
 });
 

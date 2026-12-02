@@ -1,18 +1,6 @@
-/**
- * Publication fit for **every** validation-trace semantic resolver.
- *
- * Lifecycle fit can be measured only for a resolver an existing fixture
- * drives a genuine one-step dispute all the way to, and most semantic
- * resolvers have no such fixture. Publication fit does not need one: a
- * reference script publishes the same way whatever the dispute around it
- * looks like.
- *
- * Leaving publication fit unmeasured is how two resolvers grew past the reliable publication target
- * without any test noticing. This file closes it permanently: it publishes all
- * 83 applied semantic resolvers as reference scripts through the same helper
- * every family lifecycle test uses, asserts the real 512-byte reserve on
- * each, so a regression fails a test instead of surviving to delivery.
- */
+/** Publishes every validation-trace semantic resolver as a reference script
+ * and holds each to the publication reserve; most resolvers have no
+ * lifecycle fixture that would publish them. */
 import {
   VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES,
   type ValidationTraceDisputeFaultProofContracts,
@@ -35,11 +23,8 @@ import { buildMinimalFaultProofContracts } from "./support/emulator/contracts.bu
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./support/emulator/protocol-parameters.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 
-/**
- * Entry names in `semanticResolvers` order: the 82 keys of the `semantics`
- * title table, then the shared stage-one redeemer envelope that
- * `buildValidationTraceDisputeFaultProofContracts` appends as index 82.
- */
+/** Entry names in `semanticResolvers` order: the `semantics` title table's
+ * keys, then the shared stage-one redeemer envelope appended last. */
 const SEMANTIC_RESOLVER_NAMES: readonly string[] = [
   ...Object.keys(VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.semantics),
   "scriptSourcesStageOneRedeemerEnvelope",

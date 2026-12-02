@@ -285,7 +285,7 @@ export const createRuntimeFromAdmittedConfig = async (
       ? await (
           options.unsafeTransportFactoryForTest ??
           createWatcherPublicDaLibp2pTransport
-        )(options.unsafeTransportOptionsForTest)
+        )()
       : await shared.open();
   try {
     const signal =

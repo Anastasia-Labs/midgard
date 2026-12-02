@@ -5,12 +5,7 @@ import {
   materializeMidgardNativeTxFromCanonical,
 } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import {
-  Data,
-  type Script,
-  type UTxO,
-  validatorToScriptHash,
-} from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY } from "../src/runtime.js";
@@ -20,108 +15,10 @@ import {
   detectTransactionOutputNonCanonicalCompleteReplay,
 } from "../src/transaction-output-non-canonical/workflow.detect-transaction-output-non-canonical-complete-replay.js";
 import {
-  bindTransactionOutputNonCanonicalReferenceScripts,
   TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS,
   TRANSACTION_OUTPUT_NON_CANONICAL_VIOLATION_ID,
-  type TransactionOutputNonCanonicalReferenceScripts,
 } from "../src/transaction-output-non-canonical/workflow.transaction-output-non-canonical-config-from-binding.js";
-import type { FraudProofWorkflowDeploymentBinding } from "../src/workflow/deployment-manifest-binding.js";
 import { committedFieldShapeScenarioMaterial } from "./support/committed-field-shape-emulator.committed-field-shape-scenario-material.js";
-
-const script = (byte: string): Script => ({
-  type: "PlutusV3",
-  script: byte.repeat(8),
-});
-const utxo = (byte: string, outputIndex: number): UTxO => ({
-  txHash: byte.repeat(64),
-  outputIndex,
-  address: "addr_test1vr0outputnoncanonical",
-  assets: { lovelace: 2_000_000n },
-  scriptRef: script(byte),
-});
-const references = (): TransactionOutputNonCanonicalReferenceScripts => ({
-  step01: utxo("1", 0),
-  step02: utxo("2", 1),
-  step03: utxo("3", 2),
-  step03Datum: utxo("a", 8),
-  step04: utxo("4", 3),
-  fieldPreimageCertificateMint: utxo("5", 4),
-  fieldGrammarCertificateSpend: utxo("b", 9),
-  witnesses: {
-    computationThreadMint: utxo("6", 5),
-    fraudProofMint: utxo("7", 6),
-    phasMembershipWithdraw: utxo("8", 7),
-  },
-});
-
-const MANIFEST_NAMES = Object.values(
-  TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS,
-);
-
-/** The supplied UTxO each manifest contract name must be bound to. */
-const suppliedByName = (
-  supplied: TransactionOutputNonCanonicalReferenceScripts,
-): ReadonlyMap<string, UTxO> =>
-  new Map([
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.step01,
-      supplied.step01,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.step02,
-      supplied.step02,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.step03,
-      supplied.step03,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.step03Datum,
-      supplied.step03Datum,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.step04,
-      supplied.step04,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.computationThreadMint,
-      supplied.witnesses.computationThreadMint,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.fraudProofMint,
-      supplied.witnesses.fraudProofMint,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.phasMembershipWithdraw,
-      supplied.witnesses.phasMembershipWithdraw,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.fieldPreimageCertificateMint,
-      supplied.fieldPreimageCertificateMint,
-    ],
-    [
-      TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS.fieldGrammarCertificateSpend,
-      supplied.fieldGrammarCertificateSpend,
-    ],
-  ]);
-
-const manifestBinding = (
-  supplied: TransactionOutputNonCanonicalReferenceScripts,
-  omit?: string,
-): FraudProofWorkflowDeploymentBinding<never> =>
-  ({
-    referenceScriptsByContract: Object.fromEntries(
-      [...suppliedByName(supplied)]
-        .filter(([name]) => name !== omit)
-        .map(([name, reference]) => [
-          name,
-          {
-            outRef: `${reference.txHash}#${reference.outputIndex.toString()}`,
-            scriptHash: validatorToScriptHash(reference.scriptRef!),
-          },
-        ]),
-    ),
-  }) as unknown as FraudProofWorkflowDeploymentBinding<never>;
 
 describe("transactionOutputNonCanonical production workflow", () => {
   it("names the deployment registry's step contracts in step order", () => {
@@ -137,58 +34,6 @@ describe("transactionOutputNonCanonical production workflow", () => {
     ]).toEqual(
       FRAUD_PROOF_DEPLOYMENT_ENTRIES_BY_CATEGORY.transactionOutputNonCanonical,
     );
-  });
-
-  it("binds reference out-refs and script identities against the manifest", () => {
-    const supplied = references();
-    const binding = manifestBinding(supplied);
-    expect(
-      bindTransactionOutputNonCanonicalReferenceScripts({
-        binding,
-        referenceScripts: supplied,
-      }),
-    ).toStrictEqual(supplied);
-
-    // A moved out-ref, a substituted script, and a manifest that never
-    // published the entry are each refused on their own.
-    expect(() =>
-      bindTransactionOutputNonCanonicalReferenceScripts({
-        binding,
-        referenceScripts: {
-          ...supplied,
-          step04: { ...supplied.step04, outputIndex: 99 },
-        },
-      }),
-    ).toThrow(/differs from finalized manifest identity/u);
-    expect(() =>
-      bindTransactionOutputNonCanonicalReferenceScripts({
-        binding,
-        referenceScripts: {
-          ...supplied,
-          step02: { ...supplied.step02, scriptRef: script("9") },
-        },
-      }),
-    ).toThrow(
-      /fraudProofTransactionOutputNonCanonicalStep02 reference UTxO script differs from finalized manifest identity/u,
-    );
-
-    // Every declared manifest name must actually be consulted: dropping any
-    // one of them from the published manifest must refuse.
-    for (const name of MANIFEST_NAMES) {
-      expect(
-        () =>
-          bindTransactionOutputNonCanonicalReferenceScripts({
-            binding: manifestBinding(supplied, name),
-            referenceScripts: supplied,
-          }),
-        name,
-      ).toThrow(
-        new RegExp(
-          `finalized manifest has no published reference-script identity for ${name}`,
-          "u",
-        ),
-      );
-    }
   });
 
   it("scans every retained field-2 output and derives the sole exact violation", () => {

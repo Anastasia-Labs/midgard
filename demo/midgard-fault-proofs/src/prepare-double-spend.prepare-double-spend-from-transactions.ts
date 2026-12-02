@@ -13,14 +13,10 @@ import {
   type NodeTransactionPayload,
   type PreparedDoubleSpendOutput,
   type PreparedDoubleSpendTx,
-  type PrepareDoubleSpendFromFileConfig,
-  type PrepareSampleDoubleSpendConfig,
-  readNodeTransactionPayloadsFile,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import {
   buildTrieView,
   decodeTransactionMaterial,
-  makeSampleDoubleSpendTransactions,
   requireProof,
   resolveDoubleSpendPair,
   transactionSourceTrieItem,
@@ -115,19 +111,6 @@ const writePreparedFiles = async ({
   return paths;
 };
 
-const writeBlockTransactionsFile = async ({
-  outputDir,
-  transactions,
-}: {
-  readonly outputDir: string;
-  readonly transactions: readonly NodeTransactionPayload[];
-}): Promise<string> => {
-  await mkdir(outputDir, { recursive: true });
-  const path = join(outputDir, "block-transactions.json");
-  await writeFile(path, stringifyJson(transactions));
-  return path;
-};
-
 export const prepareDoubleSpendFromTransactions = async ({
   headerHash,
   transactions,
@@ -207,49 +190,4 @@ export const prepareDoubleSpendFromTransactions = async ({
     outputDir,
   });
   return { ...baseOutput, files };
-};
-
-export const prepareDoubleSpendFromFile = async (
-  config: PrepareDoubleSpendFromFileConfig,
-): Promise<PreparedDoubleSpendOutput> => {
-  const transactions = await readNodeTransactionPayloadsFile(
-    config.transactionsPath,
-  );
-  return await prepareDoubleSpendFromTransactions({
-    headerHash: config.headerHash,
-    transactions,
-    expectedTransactionsRoot: config.expectedTransactionsRoot,
-    tx1Id: config.tx1Id,
-    tx2Id: config.tx2Id,
-    outputDir: config.outputDir,
-  });
-};
-
-export const prepareSampleDoubleSpend = async (
-  config: PrepareSampleDoubleSpendConfig,
-): Promise<PreparedDoubleSpendOutput> => {
-  const transactions = makeSampleDoubleSpendTransactions();
-  const output = await prepareDoubleSpendFromTransactions({
-    headerHash: config.headerHash,
-    transactions,
-    expectedTransactionsRoot: config.expectedTransactionsRoot,
-    outputDir: config.outputDir,
-  });
-  if (config.outputDir === undefined) {
-    return output;
-  }
-  const blockTransactionsPath = await writeBlockTransactionsFile({
-    outputDir: config.outputDir,
-    transactions,
-  });
-  return {
-    ...output,
-    files:
-      output.files === undefined
-        ? undefined
-        : {
-            blockTransactionsPath,
-            ...output.files,
-          },
-  };
 };

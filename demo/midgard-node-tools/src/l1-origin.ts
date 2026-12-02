@@ -1,7 +1,7 @@
 /**
  * The node's L1 follower inputs, as the devnet and full-stack builders write
  * them. The follower runs only with a local node, `L1_ORIGIN` and the
- * hub-oracle one-shot (`midgard-node` `services/l1-follower.plan.ts`), so a
+ * hub-oracle one-shot (`mg-sequencer` `services/l1-follower.plan.ts`), so a
  * builder takes the origin from the deployment's own record, the point the
  * `prepare-hub-oracle-one-shot-nonce` command recorded in run state before it
  * signed the nonce, proves it on the node's chain, and refuses to write a node

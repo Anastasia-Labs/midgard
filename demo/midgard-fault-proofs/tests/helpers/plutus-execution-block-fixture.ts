@@ -20,13 +20,13 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../../src/ledger-at.js";
-import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { oracleLedgerRoot } from "../support/ledger-root-oracle.js";
 import { singleLedgerAt } from "../support/predecessor-ledger.js";
 import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
+  countedEntriesRoot,
   fixtureTransactionFromCanonicalCbor,
   reencodeFixturePayload,
 } from "./canonical-block-evidence-fixture.js";
@@ -99,20 +99,6 @@ export const plutusExecutionSeedDeposit = (
 
 const sorted = (rows: SDKDa.DaPayloadEntry[]): SDKDa.DaPayloadEntry[] =>
   rows.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-
-const countedRoot = async (
-  domain: SDK.RootDomain,
-  rows: SDKDa.DaPayloadEntry[],
-) =>
-  (
-    await buildCountedRoot(
-      domain,
-      rows.map(([key, value]) => ({
-        key: Buffer.from(key, "hex"),
-        value: Buffer.from(value, "hex"),
-      })),
-    )
-  ).root;
 
 /** Header fields an emulator commit fixes: the operator, the covered
  * interval, its commit slot and the chain link. */
@@ -300,15 +286,18 @@ export const plutusExecutionBlockFixture = async (
     totalEventCount: 1n,
     transitionStepCount: 1n,
     utxosRoot,
-    forcedTransactionsRoot: await countedRoot(
+    forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       forcedRows,
     ),
-    transitionTraceRoot: await countedRoot(
+    transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
       trace,
     ),
-    eventToStepRoot: await countedRoot(SDK.ROOT_DOMAINS.eventToStep, events),
+    eventToStepRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.eventToStep,
+      events,
+    ),
   };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(header)).toString(
     "hex",

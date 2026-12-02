@@ -23,10 +23,7 @@ import {
 } from "./support/committed-inclusions.js";
 import { densePlutusData } from "./support/dense-plutus-data.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./support/emulator/measurement.js";
+import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { nodeForcedVerdict } from "./support/emulator/node-forced-verdict.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
@@ -53,7 +50,6 @@ import {
   scanToDatum,
   stepCommon,
 } from "./transaction-output-non-canonical-datum-lifecycle.scenario.js";
-import { record } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
   coverage,
   evidenceOf,
@@ -223,7 +219,6 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
       registered,
       threadOutRef: firstStep.nextThreadOutRef,
       evidence,
-      label: "forced-honest-datum",
     });
     expect(verdict.datumSteps).toBe(plan.steps.length - 1);
     const terminal = await readOutputScanState(
@@ -255,8 +250,7 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
 
     // A thread parked on the datum step cancels.
     const parked = await s.bindToDatum();
-    const cancelled = await registered.cancel(parked, 3);
-    record("forced-cancel-step03-datum", cancelled.measurement);
+    await registered.cancel(parked, 3);
     coverage.cancelled("step-03-datum");
   }, 900_000);
 
@@ -274,12 +268,11 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
     expect(last.windowStart + last.windowLength).toBe(
       EXACT_TERMINAL_OUTPUT_BYTES,
     );
-    const thread = await s.bindToDatum({ label: "forced-false-rejection" });
+    const thread = await s.bindToDatum();
     const verdict = await datumToVerdict({
       registered,
       threadOutRef: thread,
       evidence,
-      label: "forced-false-rejection",
     });
     expect(verdict.datumSteps).toBe(plan.steps.length);
     const minted = await captureEmulatorSubmission(s.harness.emulator, () =>
@@ -292,10 +285,8 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
       }),
     );
     expect(minted.result.fraudProofUnit).toBeTruthy();
-    record("forced-false-rejection-proof-mint", minted.measurement);
     coverage.reason("OutputNonCanonical", "forced_rejection_wrong");
-    const removed = await registered.removal(s.setup.headerHash);
-    record("forced-false-rejection-remove", removed.measurement);
+    await registered.removal(s.setup.headerHash);
   }, 900_000);
 
   it("convicts an accepted output whose inline datum is an unchunked 100-byte string", async () => {
@@ -374,7 +365,6 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
       registered,
       threadOutRef: thread,
       evidence,
-      label: "accepted-datum",
     });
     expect(verdict.datumSteps).toBe(1);
     const minted = await buildAndSubmit(
@@ -393,12 +383,6 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
 
   it("convicts forced rejections of maximum outputs whose inline datums are the densest canonical Data, fitting every datum step within its planned memory and one transaction's budget", async () => {
     const datumLength = MAXIMUM_OUTPUT_BYTES - DATUM_OFFSET;
-    let costliest:
-      | {
-          readonly shape: keyof typeof DENSE_SHAPES;
-          readonly measurement: CompleteSignedTransactionMeasurement;
-        }
-      | undefined;
     for (const shape of Object.keys(
       DENSE_SHAPES,
     ) as (keyof typeof DENSE_SHAPES)[]) {
@@ -414,8 +398,8 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
         registered: s.registered,
         threadOutRef: thread,
         evidence: s.evidence,
-        label: `dense-${shape}`, // Never above the planned estimate, which the planner keeps below
-        // one transaction's budget.
+        // Never above the planned estimate, which the planner keeps below one
+        // transaction's budget.
         onStep: ({ executionMemory, executionSteps }, index) => {
           expect(executionMemory).toBeLessThanOrEqual(
             BigInt(plan.steps[index]!.estimatedMemory),
@@ -425,12 +409,6 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
         },
       });
       expect(verdict.datumSteps).toBe(plan.steps.length);
-      if (
-        costliest === undefined ||
-        verdict.costliest!.executionMemory >
-          costliest.measurement.executionMemory
-      )
-        costliest = { shape, measurement: verdict.costliest! };
       const minted = await buildAndSubmit(
         buildTransactionOutputNonCanonicalStep04,
         {
@@ -443,8 +421,5 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
       );
       expect(minted.fraudProofUnit).toBeTruthy();
     }
-    record("tonc_datum_verdict_step_max", costliest!.measurement);
   }, 3_600_000);
-
-  it("fits every measured row with a margin", () => {});
 });

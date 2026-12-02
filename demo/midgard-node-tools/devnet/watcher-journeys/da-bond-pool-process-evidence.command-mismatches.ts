@@ -1,7 +1,7 @@
 /**
  * Process-level evidence for the pooled DA bond journey:
  * what a real `da-committee-node` process and
- * real `midgard-node da-bond` processes must show, and the pure checks the
+ * real `mg-sequencer da-bond` processes must show, and the pure checks the
  * journey driver applies to it.
  *
  * - Committee view: the committee node's pool readiness reasons come from its `GET

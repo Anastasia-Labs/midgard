@@ -78,7 +78,6 @@ import {
 } from "./support/validation-trace-dispute-runner.js";
 import {
   defendScripted,
-  reportFit,
   scriptedTrace,
   threadOf,
   threadUnitOf,
@@ -431,19 +430,4 @@ describe("validation-trace dispute runner: one-step resolution of a CEK compute 
       bounty_claimant: h.proverSigner.paymentKeyHash,
     });
   }, 1_800_000);
-
-  it("fits each one-step move within the transaction limits", () => {
-    const signed = (txHash: string) => scene.l1.signedCbors.get(txHash)!;
-    const resolves = driven.filter(({ stage }) => stage === "resolve");
-    reportFit("EnterResolution", [signed(driven[0]!.txHash)]);
-    for (const [index, label] of [
-      "PrepareResolution",
-      "PrepareSelected",
-      "VerifyCoreStep",
-      "VerifyArm compute",
-      "Settle",
-    ].entries())
-      reportFit(label, [signed(resolves[index]!.txHash)]);
-    reportFit("CloseAwardedThread", [signed(driven.at(-1)!.txHash)]);
-  });
 });

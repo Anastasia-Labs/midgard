@@ -6,8 +6,9 @@ compose_file="$chain_root/compose.yaml"
 tools_root=$(CDPATH= cd -- "$chain_root/../.." && pwd)
 
 # Every image that can affect the chain, index or database is pinned to an
-# official immutable digest, here in one place so helper containers and the
-# compose graph run the same images.
+# official immutable digest. compose.yaml repeats these pins for the compose
+# graph; change both together (scripts/release/toolchain.mjs checks the tags
+# in both).
 ISOLATED_CHAIN_CARDANO_NODE_IMAGE="ghcr.io/intersectmbo/cardano-node:11.1.3@sha256:b863d5751bf691588995a8e12509057076e207270db65e88bb16bd543aaa9347"
 ISOLATED_CHAIN_OGMIOS_IMAGE="cardanosolutions/ogmios:v7.0.0@sha256:8892ef5f77b94f1c95427cf9f2b40e6235a32b27a8b1e378db02289f3991617f"
 ISOLATED_CHAIN_KUPO_IMAGE="cardanosolutions/kupo:v2.11.0@sha256:0a8cd8b5e373103e9e0a68b162d82c69a6f76042bb073c31912724034e51ca9e"
@@ -52,7 +53,6 @@ require_run_dir() {
   export MIDGARD_ISOLATED_CHAIN_RUN_DIR MIDGARD_ISOLATED_CHAIN_COMPOSE_PROJECT
   export MIDGARD_ISOLATED_CHAIN_POSTGRES_DATABASE MIDGARD_ISOLATED_CHAIN_POSTGRES_PASSWORD
   export MIDGARD_ISOLATED_CHAIN_POSTGRES_USER MIDGARD_ISOLATED_CHAIN_NETWORK_MAGIC
-  export MIDGARD_ISOLATED_CHAIN_PROTOCOL_MAJOR
   export MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT MIDGARD_ISOLATED_CHAIN_KUPO_PORT MIDGARD_ISOLATED_CHAIN_POSTGRES_PORT
 }
 

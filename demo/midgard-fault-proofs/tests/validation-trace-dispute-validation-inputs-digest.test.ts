@@ -1,5 +1,5 @@
-/** The content digest the validation-trace adapter keys a passed artifact
- * check on: equal for two separately built values that hold the same data,
+/** The content digest the validation-trace adapter keys a prepared artifact
+ * on: equal for two separately built values that hold the same data,
  * whatever order their keys were set in, and different for any change to the
  * data, down to one byte, one UTF-16 code unit, a number's kind or an
  * object's kind; a value that is not data (a function, a symbol key, a cycle,

@@ -25,15 +25,7 @@
  * The raw builders exist for this file alone. Production code never bypasses
  * a pre-check; an adversary's patched tooling does, which is exactly why the
  * on-chain plane has to be exercised directly.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
-import "./support/native-script-decoding-emulator.js";
-import "./support/submit-init-emulator-shared.js";
-import "./submit-init-emulator-native-script-decoding-adversarial.submit-raw-verdict.js";
 
 import {
   decodeMidgardLedgerOutputCommitment,

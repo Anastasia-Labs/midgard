@@ -4,43 +4,60 @@ import {
 } from "../stress-open-loop.js";
 import { type E2EL2StressLoadModel, type E2EL2StressMode } from "./types.js";
 
-export const parsePositiveInteger = (
+const parseEnvInteger = (
   value: string | undefined,
   label: string,
   defaultValue: number,
+  minimum: 0 | 1,
 ): number => {
   const raw = value?.trim();
   if (raw === undefined || raw.length === 0) {
     return defaultValue;
   }
+  const kind = minimum === 1 ? "positive" : "non-negative";
   if (!/^\d+$/.test(raw)) {
-    throw new Error(`${label} must be a positive integer.`);
+    throw new Error(`${label} must be a ${kind} integer.`);
   }
   const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new Error(`${label} must be a safe positive integer.`);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum) {
+    throw new Error(`${label} must be a safe ${kind} integer.`);
   }
   return parsed;
 };
+
+const parseEnvBigInt = (
+  value: string | undefined,
+  label: string,
+  defaultValue: bigint,
+  minimum: 0n | 1n,
+): bigint => {
+  const raw = value?.trim();
+  if (raw === undefined || raw.length === 0) {
+    return defaultValue;
+  }
+  if (!/^\d+$/.test(raw)) {
+    throw new Error(
+      `${label} must be a ${minimum === 1n ? "positive" : "non-negative"} integer.`,
+    );
+  }
+  const parsed = BigInt(raw);
+  if (parsed < minimum) {
+    throw new Error(`${label} must be greater than zero.`);
+  }
+  return parsed;
+};
+
+export const parsePositiveInteger = (
+  value: string | undefined,
+  label: string,
+  defaultValue: number,
+): number => parseEnvInteger(value, label, defaultValue, 1);
 
 export const parseNonNegativeInteger = (
   value: string | undefined,
   label: string,
   defaultValue: number,
-): number => {
-  const raw = value?.trim();
-  if (raw === undefined || raw.length === 0) {
-    return defaultValue;
-  }
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`${label} must be a non-negative integer.`);
-  }
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    throw new Error(`${label} must be a safe non-negative integer.`);
-  }
-  return parsed;
-};
+): number => parseEnvInteger(value, label, defaultValue, 0);
 
 export const parsePositiveNumber = (
   value: string | undefined,
@@ -62,35 +79,13 @@ export const parsePositiveBigInt = (
   value: string | undefined,
   label: string,
   defaultValue: bigint,
-): bigint => {
-  const raw = value?.trim();
-  if (raw === undefined || raw.length === 0) {
-    return defaultValue;
-  }
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`${label} must be a positive integer.`);
-  }
-  const parsed = BigInt(raw);
-  if (parsed <= 0n) {
-    throw new Error(`${label} must be greater than zero.`);
-  }
-  return parsed;
-};
+): bigint => parseEnvBigInt(value, label, defaultValue, 1n);
 
 export const parseNonNegativeBigInt = (
   value: string | undefined,
   label: string,
   defaultValue: bigint,
-): bigint => {
-  const raw = value?.trim();
-  if (raw === undefined || raw.length === 0) {
-    return defaultValue;
-  }
-  if (!/^\d+$/.test(raw)) {
-    throw new Error(`${label} must be a non-negative integer.`);
-  }
-  return BigInt(raw);
-};
+): bigint => parseEnvBigInt(value, label, defaultValue, 0n);
 
 export const parseMode = (value: string | undefined): E2EL2StressMode => {
   const normalized = value?.trim() || "serial-chain";

@@ -64,12 +64,6 @@ const fundedWallet = async (context: DeploymentContext, seedPhrase: string) => {
 };
 
 describe("preprod-emulator-curated operator allow-list and catalogue", () => {
-  it("has one list, admitting exactly the seeded operator", () => {
-    expect(SELECTED_DEPLOYMENT_PROFILE.allow_lists).toEqual({
-      operators: [curatedKeyHash(CURATED_EMULATOR_SEEDS.operator)],
-    });
-  });
-
   it("registers only a listed operator, and refuses a thread claimed with another category's catalogue membership proof", async () => {
     const context = await buildProvedFixtureDeploymentContext(0n, false, {
       funder: CURATED_EMULATOR_SEEDS.operator,

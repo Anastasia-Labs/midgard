@@ -50,7 +50,6 @@ import {
   resolveMintDeclaredFieldCarriage,
 } from "../src/mint-declared-asset-limit/submit-step-02.js";
 import { mintDeclaredFoldSnapshotData } from "../src/mint-declared-asset-limit/submit-step-03.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildCountedRoot } from "../src/transition-trace/phas.js";
 import { submitCapturedTransaction } from "../src/workflow/transaction-boundary.js";
 import { expectPositiveMargins } from "./mint-declared-asset-limit-lifecycle.expect-positive-margins.js";
@@ -79,6 +78,7 @@ import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";

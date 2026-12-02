@@ -176,13 +176,8 @@ export const createValidationTraceRemoval = ({
     adapters.set(headerHash, adapter);
     return adapter;
   };
-  const headerOf = (context: FraudProofWorkflowAdapterContext) => {
-    if (context.identity.target.kind !== "state_queue_header")
-      throw new Error("validation-trace removal needs a state-queue block");
-    return context.identity.target.headerHash;
-  };
   const forContext = (context: FraudProofWorkflowAdapterContext) =>
-    adapterFor(headerOf(context));
+    adapterFor(context.identity.target.headerHash);
   return {
     /** With our record on chain, the shared remove stage decides: it removes
      * the block, or reports the removal complete. An L1 view that still
@@ -193,7 +188,7 @@ export const createValidationTraceRemoval = ({
     ): Promise<FraudProofWorkflowObservation> => {
       const observed = await forContext(context).observe(context);
       if (observed.kind === "completed" || observed.kind === "conflict")
-        adapters.delete(headerOf(context));
+        adapters.delete(context.identity.target.headerHash);
       return observed.kind === "action_required" &&
         !(
           isRemoval(observed.action) && observed.action.input.stage === "remove"

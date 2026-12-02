@@ -299,10 +299,6 @@ describe("executionSourceScriptDecoding installed cursor actuator", () => {
         h.emulator.awaitBlock();
         confirmed.add(preflight.txHash);
       }
-      console.log(
-        `executionSourceScriptDecoding installed ${scenarioCase.name} stages`,
-        stages.join(","),
-      );
       expect(stages[0]).toBe("init");
       expect(stages.at(-2)).toBe("step_03");
       expect(stages.at(-1)).toBe("remove");

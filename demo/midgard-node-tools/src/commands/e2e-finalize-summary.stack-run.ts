@@ -44,11 +44,11 @@ export type StackRunExpectation = {
  * `collectStackDatabase`): its settlement job and attempts and the payout
  * token's outputs; undefined when the database holds none.
  */
-export type WithdrawalOnL1 = (
+type WithdrawalOnL1 = (
   eventId: string,
 ) => Promise<SettlementObservation | undefined>;
 
-export type StackRunRecords = {
+type StackRunRecords = {
   /** The journal, when it exists and belongs to this configuration. */
   readonly journal: StackJournal | undefined;
   readonly db: readonly DbEvidence[];

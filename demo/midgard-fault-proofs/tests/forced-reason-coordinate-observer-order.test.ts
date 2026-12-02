@@ -245,8 +245,5 @@ describe("forced ObserverOrderInvalid negative ordinal", () => {
         VAN_ROSSEM_MAX_CPU_UNITS,
       );
     }
-    console.info(
-      `max-shape negative observer ordinal (${maximum.observerCount.toString()} observers, ${MAXIMUM_FIELD_BYTES.toString()} bytes): step-01 mem=${bound.measurement.executionMemory.toString()} cpu=${bound.measurement.executionSteps.toString()}; step-02 mem=${opened.measurement.executionMemory.toString()} cpu=${opened.measurement.executionSteps.toString()}; step-03 mem=${scanned.measurement.executionMemory.toString()} cpu=${scanned.measurement.executionSteps.toString()}; step-04 mem=${minted.measurement.executionMemory.toString()} cpu=${minted.measurement.executionSteps.toString()}`,
-    );
   }, 1_800_000);
 });

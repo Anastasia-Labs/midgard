@@ -7,10 +7,7 @@
  * ranked after the unused-witness audit for a transaction with an unused
  * witness.
  */
-import { outRefLabel } from "@al-ft/midgard-core";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDK from "@al-ft/midgard-sdk/fraud-proof";
-import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,15 +16,14 @@ import {
   UnusedScriptWitnessHonestLeaf,
 } from "../src/unused-script-witness/prover.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
+import { convictDirectWalk } from "./support/direct-walk-conviction.js";
 import {
   driveDirectWalkThread,
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { removeDirectWalkBlock } from "./support/direct-walk-removal.js";
-import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import {
   type IntegritySource,
@@ -50,53 +46,21 @@ const witnessReason = (script_index: bigint): SDKCore.RejectionReason => ({
 });
 
 /** Drives a convicting thread to its terminal and checks the token. */
-const convictAndCheck = async (
+const convictAndCheck = (
   shape: IntegritySubjectShape,
   source: IntegritySource,
-  label: string,
-) => {
-  const harness = await makeDirectWalkHarness(
-    UNUSED_SCRIPT_WITNESS_DIRECT_WALK,
-  );
-  const scenario = await setupIntegrityScenario({ harness, shape, source });
-  const references = await publishDirectWalkRoles(
-    harness,
-    UNUSED_SCRIPT_WITNESS_DIRECT_WALK,
-  );
-  const run = await driveDirectWalkThread({
+) =>
+  convictDirectWalk({
     walk: UNUSED_SCRIPT_WITNESS_DIRECT_WALK,
     prepare: prepareUnusedScriptWitnessProof,
-    harness,
-    scenario,
-    references,
+    setup: (harness) => setupIntegrityScenario({ harness, shape, source }),
   });
-  expect(run.prepared.convicts).toBe(true);
-  const outcome = await run.terminal();
-  console.log(`USW ${label} steps`, JSON.stringify(stepTable(run.steps)));
-  expectWithinBounds(run.steps);
-  expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
-  const token = await expectSingleUtxoWithUnit(
-    harness.proverLucid,
-    harness.direct.fraudProof.spendingScriptAddress,
-    outcome.fraudProofUnit,
-  );
-  expect(outRefLabel(token)).toBe(outcome.fraudProofOutRef);
-  expect(Data.from(token.datum!, SDK.FraudProofTokenDatum)).toStrictEqual({
-    fraud_prover: harness.proverSigner.paymentKeyHash,
-  });
-  for (const step of harness.direct.steps)
-    await expect(
-      harness.proverLucid.utxosAtWithUnit(step.spendingScriptAddress, run.unit),
-    ).resolves.toHaveLength(0);
-  return { harness, scenario, run };
-};
 
 describe("unused-script-witness genuine-Init verticals", () => {
   it("A-N: convicts an accepted transaction carrying a witness no purpose executes and removes its block", async () => {
     const { harness, scenario, run } = await convictAndCheck(
       everyPurposeWith([plutusScript(15)]),
       { kind: "normal" },
-      "A-N every purpose",
     );
     expect(run.prepared.scriptIndex).toBe(EVERY_PURPOSE_FIRST_EXTRA);
     expect(run.prepared.unused).toBe(true);
@@ -107,7 +71,6 @@ describe("unused-script-witness genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       admissibleForcedWith([holdingNativeScript(2)]),
       { kind: "forced", verdict: "ForcedTxValid" },
-      "A-F",
     );
     expect(run.prepared.scriptIndex).toBe(0n);
     expect(run.prepared.unused).toBe(true);
@@ -117,7 +80,6 @@ describe("unused-script-witness genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       nativeLockedForced(),
       rejectedFor(witnessReason(0n)),
-      "R-F used",
     );
     expect(run.prepared.scriptIndex).toBe(0n);
     expect(run.prepared.unused).toBe(false);
@@ -127,7 +89,6 @@ describe("unused-script-witness genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       nativeLockedForced(),
       rejectedFor(witnessReason(3n)),
-      "R-F absent",
     );
     expect(run.prepared.scriptIndex).toBe(3n);
     expect(run.prepared.selection).toBe(null);
@@ -138,7 +99,6 @@ describe("unused-script-witness genuine-Init verticals", () => {
     const { run } = await convictAndCheck(
       admissibleForcedWith([holdingNativeScript(2)]),
       rejectedFor("ValueNotPreserved"),
-      "R-F later reason",
     );
     expect(run.prepared.scriptIndex).toBe(0n);
     expect(run.prepared.unused).toBe(true);

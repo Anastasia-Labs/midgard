@@ -20,7 +20,7 @@ const LIBP2P_PORT = 39002;
 const STACK_NODE = "l2-peer-stack";
 const ATTACHED_NODE = "l2-peer-attached";
 
-export type L2PeerRoute = NonNullable<ReturnType<typeof l2PeerRoute>>;
+type L2PeerRoute = NonNullable<ReturnType<typeof l2PeerRoute>>;
 
 /** The network and the node's name on it; undefined with no instance attached on the host. */
 export function l2PeerRoute(config: StackConfig) {

@@ -22,8 +22,8 @@ import { type E2EL2StressLoadModel } from "./types.js";
  * limits; `node` is the capacity run straight at the node's Unix socket with
  * the node's rate limiter on, its load spread over synthetic clients.
  */
-export const E2E_L2_STRESS_ROUTES = ["public-ingress", "node"] as const;
-export type E2EL2StressRouteKind = (typeof E2E_L2_STRESS_ROUTES)[number];
+const E2E_L2_STRESS_ROUTES = ["public-ingress", "node"] as const;
+type E2EL2StressRouteKind = (typeof E2E_L2_STRESS_ROUTES)[number];
 
 /** The evidence label of each route, per the benchmark reference. */
 export const E2E_L2_STRESS_ROUTE_LABELS = {

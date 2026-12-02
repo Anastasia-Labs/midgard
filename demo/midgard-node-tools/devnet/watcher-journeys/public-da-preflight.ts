@@ -24,7 +24,7 @@ export type OpenJourneyPublicDaRuntime = typeof createWatcherRetainedDaRuntime;
  * A committee's retained copy can trail its L1 apply, so an attached stack
  * waits; without one, a single answer decides.
  */
-export type JourneyPublicDaAvailability = Readonly<{
+type JourneyPublicDaAvailability = Readonly<{
   waitMs: number;
   now?: () => number;
   pause?: () => Promise<void>;

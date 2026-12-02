@@ -58,12 +58,8 @@ describe("validation-trace dispute runner: driving a thread at a CEK builtin ste
 
   it("moves the thread through the rest of the chain to the award within the transaction limits, each move carrying the operand, and closes it", async () => {
     await drive.awards();
-    for (const label of CARRIERS) {
+    for (const label of CARRIERS)
       expect(drive.bytesOf(label)).toBeGreaterThan(OPERAND_BYTES);
-      console.info(
-        `fee ${label}: ${drive.feeOf(label).toString()} lovelace, ${drive.bytesOf(label).toString()} bytes`,
-      );
-    }
   }, 1_200_000);
 
   it(

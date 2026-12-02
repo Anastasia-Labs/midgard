@@ -54,10 +54,7 @@ import {
   expectWithinWalletMoveShape,
   landedMoveFee,
 } from "./support/validation-trace-dispute-move-fees.js";
-import {
-  reportFit,
-  revealAsDefender,
-} from "./support/validation-trace-dispute-scripted-defender.js";
+import { revealAsDefender } from "./support/validation-trace-dispute-scripted-defender.js";
 
 const RECEIPT_LOVELACE = BigInt(
   SELECTED_DEPLOYMENT_PROFILE.limits.fraud_proof_output_lovelace,
@@ -275,18 +272,6 @@ describe("validation-trace dispute wallet-paid thread moves under the prover fun
       });
       // Each wallet-paid move is within the shape the reserve is priced at.
       await expectWithinWalletMoveShape(scene, [timeout!, close!]);
-      reportFit(
-        "funded wallet-paid timeout",
-        journey.moves
-          .filter(({ kind }) => kind === "timeout")
-          .map(({ signed }) => signed.toCBOR()),
-      );
-      reportFit(
-        "funded wallet-paid close_thread",
-        journey.moves
-          .filter(({ kind }) => kind === "close_thread")
-          .map(({ signed }) => signed.toCBOR()),
-      );
     },
     TIMEOUT,
   );

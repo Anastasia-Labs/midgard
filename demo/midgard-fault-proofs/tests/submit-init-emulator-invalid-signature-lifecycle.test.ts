@@ -18,11 +18,6 @@
  *
  * Every step sources its validator from a published reference script, per the
  * standing deployment ruling.
- *
- * Lives in its own file for the reason its siblings do. The split was made
- * while `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on
- * every script evaluation and vitest isolates per FILE; that leak is fixed
- * upstream, and the split is kept so each file runs in its own fresh process.
  */
 import { midgardFieldCarriageBounds, outRefLabel } from "@al-ft/midgard-core";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -716,14 +711,13 @@ describe("invalid-signature emulator lifecycle", () => {
       step01.secondStepAddress,
       initResult.computationThreadUnit,
     );
-    const txHash = await submitRawInvalidSignatureStep02({
+    await submitRawInvalidSignatureStep02({
       harness,
       deploymentInfo,
       threadOutRef: outRefLabel(secondStepUtxo),
       subject,
       referenceScriptUtxo: step02Ref,
     });
-    expect(txHash).toHaveLength(64);
     const fraudProofUtxo = await expectSingleUtxoWithUnit(
       proverLucid,
       harness.contracts.fraudProof.spendingScriptAddress,

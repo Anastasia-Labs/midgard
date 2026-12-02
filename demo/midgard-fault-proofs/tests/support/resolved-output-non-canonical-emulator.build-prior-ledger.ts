@@ -59,9 +59,7 @@ const address = Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 1)]);
 
 const lovelaceOnly = { lovelace: 2_000_000n, assets: new Map() } as const;
 
-// ---------------------------------------------------------------------------
 // Retained prior-ledger output shapes
-// ---------------------------------------------------------------------------
 
 /** A canonical two-entry output shorter than one chunk. */
 export const smallCanonicalOutput = (): Buffer =>
@@ -255,9 +253,7 @@ export const buildPriorLedger = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // The challenged transaction
-// ---------------------------------------------------------------------------
 
 /**
  * A native transaction whose field 0 (spend inputs) and field 1 (reference
@@ -315,9 +311,7 @@ export const resolvedOutputReason = (
   },
 });
 
-// ---------------------------------------------------------------------------
 // Harness, registered chain and block commitment
-// ---------------------------------------------------------------------------
 
 export type ResolvedOutputContext = Awaited<
   ReturnType<typeof makeResolvedOutputContext>

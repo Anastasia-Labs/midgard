@@ -11,11 +11,7 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import { type SubmitStep01TxInclusion } from "../step-support.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import { requireManifestBoundReferenceScriptUtxo } from "../workflow/deployment-manifest-binding.js";
-import {
-  SPEND_INPUT_SIGNER_MISSING_BLUEPRINT_TITLES,
-  type SpendInputSignerMissingContracts,
-} from "./contracts.js";
+import { type SpendInputSignerMissingContracts } from "./contracts.js";
 import { type SpendInputSignerMissingEvidence } from "./spend-input-signer-missing.js";
 import { type SpendInputSignerPreStateSource } from "./submit-step-01-pre-state.js";
 import { type SpendInputSignerStage } from "./workflow.js";
@@ -80,77 +76,6 @@ export type LoadManifestBoundSpendInputSignerMissingConfig = Readonly<{
   referenceScripts: SpendInputSignerMissingReferenceScripts;
 }>;
 
-const bindReference = ({
-  binding,
-  contractName,
-  utxo,
-}: {
-  readonly binding: SpendInputSignerMissingDeploymentBinding;
-  readonly contractName: string;
-  readonly utxo: UTxO;
-}): UTxO =>
-  requireManifestBoundReferenceScriptUtxo({ binding, contractName, utxo });
-
-export const bindSpendInputSignerMissingReferenceScripts = ({
-  binding,
-  referenceScripts,
-}: {
-  readonly binding: SpendInputSignerMissingDeploymentBinding;
-  readonly referenceScripts: SpendInputSignerMissingReferenceScripts;
-}): SpendInputSignerMissingReferenceScripts => {
-  const names = SPEND_INPUT_SIGNER_MISSING_MANIFEST_CONTRACTS;
-  return Object.freeze({
-    step01: bindReference({
-      binding,
-      contractName: names.step01,
-      utxo: referenceScripts.step01,
-    }),
-    step01PreState: bindReference({
-      binding,
-      contractName: names.step01PreState,
-      utxo: referenceScripts.step01PreState,
-    }),
-    step02: bindReference({
-      binding,
-      contractName: names.step02,
-      utxo: referenceScripts.step02,
-    }),
-    step03: bindReference({
-      binding,
-      contractName: names.step03,
-      utxo: referenceScripts.step03,
-    }),
-    step04: bindReference({
-      binding,
-      contractName: names.step04,
-      utxo: referenceScripts.step04,
-    }),
-    fieldPreimageCertificateMint: bindReference({
-      binding,
-      contractName: names.fieldPreimageCertificateMint,
-      utxo: referenceScripts.fieldPreimageCertificateMint,
-    }),
-    witnesses: Object.freeze({
-      ...referenceScripts.witnesses,
-      computationThreadMint: bindReference({
-        binding,
-        contractName: names.computationThreadMint,
-        utxo: referenceScripts.witnesses.computationThreadMint,
-      }),
-      fraudProofMint: bindReference({
-        binding,
-        contractName: names.fraudProofMint,
-        utxo: referenceScripts.witnesses.fraudProofMint,
-      }),
-      phasMembershipWithdraw: bindReference({
-        binding,
-        contractName: names.phasMembershipWithdraw,
-        utxo: referenceScripts.witnesses.phasMembershipWithdraw,
-      }),
-    }),
-  });
-};
-
 export const createSpendInputSignerMissingBoundConfig = (
   input: LoadManifestBoundSpendInputSignerMissingConfig,
   binding: FraudProofWorkflowDeploymentBinding<"spendInputSignerMissing">,
@@ -158,42 +83,16 @@ export const createSpendInputSignerMissingBoundConfig = (
   const localContracts = binding.resolvedContracts.contracts as unknown as {
     readonly spendInputSignerMissing?: SpendInputSignerMissingContracts;
   };
-  const chain = localContracts.spendInputSignerMissing;
-  const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 5) {
-    throw new Error(
-      "spendInputSignerMissing deployment changed its five-step topology",
-    );
-  }
-  if (certificate === null) {
-    throw new Error(
-      "spendInputSignerMissing deployment omitted field-preimage certificate",
-    );
-  }
-  const referenceScripts = bindSpendInputSignerMissingReferenceScripts({
-    binding: binding as unknown as SpendInputSignerMissingDeploymentBinding,
-    referenceScripts: input.referenceScripts,
-  });
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift and a missing certificate.
+  const chain = localContracts.spendInputSignerMissing!;
+  const certificate = binding.fieldPreimageCertificate!;
   return Object.freeze({
     schemaVersion: SPEND_INPUT_SIGNER_MISSING_WORKFLOW,
     lucid: input.lucid,
     signer: input.signer,
     binding: binding as unknown as SpendInputSignerMissingDeploymentBinding,
     contracts: {
-      steps: chain.steps.map((step, index) => {
-        const reference = [
-          referenceScripts.step01,
-          referenceScripts.step01PreState,
-          referenceScripts.step02,
-          referenceScripts.step03,
-          referenceScripts.step04,
-        ][index]!;
-        return {
-          ...step,
-          blueprintTitle: SPEND_INPUT_SIGNER_MISSING_BLUEPRINT_TITLES[index]!,
-          referenceOutRef: `${reference.txHash}#${reference.outputIndex.toString()}`,
-        };
-      }) as unknown as SpendInputSignerMissingContracts["steps"],
+      steps: chain.steps,
       computationThread: binding.resolvedContracts.contracts.computationThread,
       fraudProof: binding.resolvedContracts.contracts.fraudProof,
       hubOraclePolicyId: binding.contractEntries.hubOracleMint!.scriptHash,
@@ -201,7 +100,7 @@ export const createSpendInputSignerMissingBoundConfig = (
       fieldPreimageCertificatePolicyId: certificate.policyId,
       fieldPreimageCertificateMintingScript: certificate.mintingScript,
     },
-    referenceScripts,
+    referenceScripts: input.referenceScripts,
   });
 };
 

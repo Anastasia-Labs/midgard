@@ -37,7 +37,6 @@ import { requireFabricatedReferenceScript } from "./fabricated-reference-script.
 import { parseHex, readJsonFile, requireRecord } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
@@ -369,21 +368,20 @@ export const buildFabricatedWithdrawalStep03 = async ({
 
 export const submitFabricatedWithdrawalStep03FromFiles = async (
   config: SubmitFabricatedWithdrawalStep03CliConfig & {
+    readonly lucid: LucidEvolution;
     readonly contracts: FabricatedWithdrawalContracts;
     readonly referenceScriptUtxo: UTxO;
   },
 ): Promise<SubmitFabricatedWithdrawalStep03Result> => {
-  const [authenticContentJson, lucid] = await Promise.all([
+  const authenticContentJson =
     config.authenticContentPath === undefined
-      ? Promise.resolve(undefined)
-      : readJsonFile(config.authenticContentPath),
-    makeLucidForSubmit(config),
-  ]);
+      ? undefined
+      : await readJsonFile(config.authenticContentPath);
   const signer = resolveProverSigner(config);
   return await submitFaultProofTurns(
     buildFabricatedWithdrawalStep03,
     {
-      lucid,
+      lucid: config.lucid,
       contracts: config.contracts,
       signer,
       threadOutRef: config.threadOutRef,

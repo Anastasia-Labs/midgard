@@ -1,3 +1,5 @@
+import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
+
 import {
   FIELD_ITEM_WIDTH_ILLEGAL_FAMILY_APPLICATION_RECORD,
   FIELD_PREIMAGE_LENGTH_MISMATCH_FAMILY_APPLICATION_RECORD,
@@ -48,14 +50,13 @@ import {
   NETWORK_ID_FAMILY_APPLICATION_RECORD,
   VALUE_NOT_PRESERVED_FAMILY_APPLICATION_RECORD,
 } from "./family-application-registry.value-not-preserved-family-application-record.js";
-import { type InstalledFraudProofCategory } from "./installed-categories.js";
 
 /**
  * Every installed category's record, keyed by the record's own category: an
  * omitted or misnamed family fails typecheck here.
  */
 export const FAMILY_APPLICATION_REGISTRY: {
-  readonly [Category in InstalledFraudProofCategory]: FamilyApplicationRegistryEntry<Category>;
+  readonly [Category in FraudProofCatalogueCategoryName]: FamilyApplicationRegistryEntry<Category>;
 } = Object.freeze({
   ...LINEAR_FAMILY_APPLICATION_RECORDS,
   doubleSpend: DOUBLE_SPEND_FAMILY_APPLICATION_RECORD,

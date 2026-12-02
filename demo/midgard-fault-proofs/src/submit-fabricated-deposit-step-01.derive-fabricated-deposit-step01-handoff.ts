@@ -177,8 +177,6 @@ export const deriveFabricatedDepositStep01Handoff = async ({
 };
 
 export type SubmitFabricatedDepositStep01CliConfig = SubmitProviderConfig & {
-  readonly blueprintPath: string;
-  readonly deploymentInfoPath: string;
   readonly walletSeedPhrase?: string;
   readonly walletSeedPhraseEnv?: string;
   readonly walletPrivateKey?: string;

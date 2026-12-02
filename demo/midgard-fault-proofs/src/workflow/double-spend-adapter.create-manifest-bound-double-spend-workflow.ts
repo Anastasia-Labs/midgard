@@ -1,6 +1,5 @@
 import { deploymentFamilyStepNames } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
-  type AuthenticatedStateQueueHeaderObservation,
   DoubleSpendStep02Datum,
   DoubleSpendStep03Datum,
   DoubleSpendStep04Datum,
@@ -30,13 +29,11 @@ import type {
   ManifestBoundDoubleSpendWorkflowConfig,
 } from "./double-spend-adapter.preflight-of.js";
 import { observeFraudProofWorkflowHeader } from "./family-l1-observation.js";
-import type { FraudProofFamilyWorkflowAdapter } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowRunResult } from "./orchestrator.fraud-proof-workflow-run-result.js";
 import {
   createFraudProofWorkflowRegistry,
   runFraudProofWorkflowFromRetainedDa,
 } from "./orchestrator.js";
-import type { FraudProofReleaseFinalityAuthority } from "./release-finality-policy.js";
 import type { WorkflowRun } from "./workflow-run.js";
 
 /**
@@ -150,63 +147,15 @@ export const createManifestBoundDoubleSpendWorkflow = async (
   };
 };
 
-/** Run/resume surface for supported constrained shapes; not production-ready. */
-export const runOrResumeConstrainedDoubleSpendWorkflow = async ({
-  hubOraclePolicyId,
-  observation,
-  sources,
-  run,
-  adapterConfig,
-  releaseFinalityAuthority,
-  adapter: bound,
-  maxSubmissionAttempts,
-  maxActions,
-}: {
-  readonly hubOraclePolicyId: string;
-  readonly observation: AuthenticatedStateQueueHeaderObservation;
-  readonly sources: readonly RetainedDaPayloadSource[];
-  readonly run: WorkflowRun;
-  readonly adapterConfig: DoubleSpendConstrainedWorkflowAdapterConfig;
-  readonly releaseFinalityAuthority: FraudProofReleaseFinalityAuthority;
-  /** The adapter to run, in place of the bare one over `adapterConfig`. */
-  readonly adapter?: FraudProofFamilyWorkflowAdapter;
-  readonly maxSubmissionAttempts?: number;
-  readonly maxActions?: number;
-}): Promise<FraudProofWorkflowRunResult> => {
-  const adapter =
-    bound ?? createDoubleSpendConstrainedWorkflowAdapter(adapterConfig);
-  return await runFraudProofWorkflowFromRetainedDa({
-    hubOraclePolicyId,
-    observation,
-    sources,
-    replayer: DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
-    registry: createFraudProofWorkflowRegistry({
-      adapters: [adapter],
-      launchScope: ["doubleSpend"],
-    }),
-    run,
-    releaseFinalityAuthority,
-    terminalVerifier: createDoubleSpendAuthenticatedL1TerminalVerifier(
-      adapterConfig.l1,
-    ),
-    ...(maxSubmissionAttempts === undefined ? {} : { maxSubmissionAttempts }),
-    ...(maxActions === undefined ? {} : { maxActions }),
-  });
-};
-
 /** Production run/resume with the L1 header derived from admitted raw bytes. */
 export const runOrResumeManifestBoundDoubleSpendWorkflow = async ({
   workflow,
   sources,
   run,
-  maxSubmissionAttempts,
-  maxActions,
 }: {
   readonly workflow: ManifestBoundDoubleSpendWorkflow;
   readonly sources: readonly RetainedDaPayloadSource[];
   readonly run: WorkflowRun;
-  readonly maxSubmissionAttempts?: number;
-  readonly maxActions?: number;
 }): Promise<FraudProofWorkflowRunResult> => {
   const observeHeader = workflow.adapterConfig.l1.observeHeader;
   if (observeHeader === undefined) {
@@ -221,16 +170,18 @@ export const runOrResumeManifestBoundDoubleSpendWorkflow = async ({
     },
     { headerHash: workflow.binding.definition.headerHash },
   );
-  return await runOrResumeConstrainedDoubleSpendWorkflow({
+  return await runFraudProofWorkflowFromRetainedDa({
     hubOraclePolicyId: workflow.binding.hubOraclePolicyId,
     observation,
     sources,
-    run,
-    adapterConfig: workflow.adapterConfig,
-    releaseFinalityAuthority: workflow.releaseFinalityAuthority,
+    replayer: DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
     // The workflow's own adapter, with any reclaim of our threads in front.
-    adapter: workflow.adapter,
-    ...(maxSubmissionAttempts === undefined ? {} : { maxSubmissionAttempts }),
-    ...(maxActions === undefined ? {} : { maxActions }),
+    registry: createFraudProofWorkflowRegistry({
+      adapters: [workflow.adapter],
+      launchScope: ["doubleSpend"],
+    }),
+    run,
+    releaseFinalityAuthority: workflow.releaseFinalityAuthority,
+    terminalVerifier: workflow.terminalVerifier,
   });
 };

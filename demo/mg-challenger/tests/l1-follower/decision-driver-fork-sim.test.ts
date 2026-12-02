@@ -332,7 +332,6 @@ describe("decision driver over the follower: rollbacks", () => {
     const server = await startWatcherOperationsHttpServer({
       endpoint: "http://127.0.0.1:0",
       observability,
-      unsafeAllowEphemeralPortForTest: true,
     });
     opened.push(async () => {
       await server.close();
@@ -419,7 +418,6 @@ describe("decision driver over the follower: rollbacks", () => {
     const server = await startWatcherOperationsHttpServer({
       endpoint: "http://127.0.0.1:0",
       observability,
-      unsafeAllowEphemeralPortForTest: true,
     });
     opened.push(async () => {
       await server.close();

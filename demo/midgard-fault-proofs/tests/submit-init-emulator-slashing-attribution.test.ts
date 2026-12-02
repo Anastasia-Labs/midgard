@@ -254,17 +254,5 @@ it("refuses unrelated active retired and absent operators and prunes active and 
     expect(Data.from(finalScheduler.datum!, SDK.SchedulerDatum)).toEqual({
       ActiveOperator: expect.objectContaining({ operator: honest.keyHash }),
     });
-    console.info(
-      "[slashing-attribution]",
-      JSON.stringify(
-        {
-          descendantStatus,
-          removed: capture.result.transactions,
-          measurements: capture.measurements,
-          publications: fixture.removalReferenceScriptPublications.measurements,
-        },
-        (_, value) => (typeof value === "bigint" ? value.toString() : value),
-      ),
-    );
   }
 }, 600_000);

@@ -11,14 +11,8 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-  E2E_MANAGED_SERVICE_SCHEMA_VERSION,
-  parseManagedServiceSummary,
-} from "../src/commands/e2e-service.js";
-import {
   classifyServiceError,
-  E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
   inspectPidFile,
-  parseServiceSupervisorSummary,
   probeHttpEndpoint,
   superviseHostProcess,
 } from "../src/e2e/service-supervisor.js";
@@ -108,69 +102,11 @@ describe("e2e host process supervisor", () => {
     });
 
     expect(summary.status).toBe("exited_success");
-    expect(parseServiceSupervisorSummary(summary)).toEqual(summary);
     expect(summary.restartCount).toBe(1);
     expect(summary.attempts).toHaveLength(2);
     expect(summary.attempts[0]?.classification.class).toBe(
       "transient_provider",
     );
-    const { service: _service, ...missingService } = summary;
-    expect(() => parseServiceSupervisorSummary(missingService)).toThrow(
-      "missing required field",
-    );
-    expect(() =>
-      parseServiceSupervisorSummary({ ...summary, unexpected: true }),
-    ).toThrow("unknown field");
-    expect(() =>
-      parseServiceSupervisorSummary({
-        ...summary,
-        schemaVersion: "midgard-e2e-service-supervisor-v0",
-      }),
-    ).toThrow(E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION);
-    expect(() =>
-      parseServiceSupervisorSummary({
-        ...summary,
-        restartCount: 0,
-      }),
-    ).toThrow("terminal verdict or attempt history is inconsistent");
-    expect(() =>
-      parseServiceSupervisorSummary({
-        ...summary,
-        status: "failed",
-      }),
-    ).toThrow("terminal verdict or attempt history is inconsistent");
-
-    const [firstAttempt, secondAttempt] = summary.attempts;
-    // A wall clock that steps back between attempts (NTP step) starts the
-    // second attempt before the first one finished; attempt order is the
-    // attempt index, not the timestamps.
-    const steppedStartMs = Date.parse(firstAttempt!.finishedAt) - 60_000;
-    const clockStepped = {
-      ...summary,
-      attempts: [
-        firstAttempt!,
-        {
-          ...secondAttempt!,
-          startedAt: new Date(steppedStartMs).toISOString(),
-          finishedAt: new Date(
-            steppedStartMs + secondAttempt!.durationMs,
-          ).toISOString(),
-        },
-      ],
-    };
-    expect(parseServiceSupervisorSummary(clockStepped)).toEqual(clockStepped);
-    expect(() =>
-      parseServiceSupervisorSummary({
-        ...summary,
-        attempts: [firstAttempt!, { ...secondAttempt!, attempt: 3 }],
-      }),
-    ).toThrow("terminal verdict or attempt history is inconsistent");
-    expect(() =>
-      parseServiceSupervisorSummary({
-        ...summary,
-        attempts: [secondAttempt!, firstAttempt!],
-      }),
-    ).toThrow("terminal verdict or attempt history is inconsistent");
   });
 
   it("does not restart fatal configuration failures", async () => {
@@ -322,75 +258,6 @@ describe("e2e host process supervisor", () => {
 });
 
 describe("e2e service probes", () => {
-  it("accepts only the exact managed-service V1 shape", () => {
-    const probe = {
-      label: "node:ready",
-      url: "http://127.0.0.1:3000/readyz",
-      status: "healthy",
-      statusCode: 200,
-      latencyMs: 1,
-      json: { ready: true },
-      error: null,
-    } as const;
-    const summary = {
-      schemaVersion: E2E_MANAGED_SERVICE_SCHEMA_VERSION,
-      service: "node",
-      pid: 123,
-      rawLogPath: "logs/node.log",
-      pidFile: {
-        path: "logs/node.pid",
-        status: "runner_owned",
-        pid: 123,
-      },
-      ready: probe,
-      command: {
-        command: "node",
-        args: ["dist/index.js"],
-        cwd: "/tmp",
-        envKeys: [],
-        envFiles: [],
-        envInheritance: "none",
-      },
-    } as const;
-    expect(parseManagedServiceSummary(summary)).toEqual(summary);
-    const { pid: _pid, ...missingPid } = summary;
-    expect(() => parseManagedServiceSummary(missingPid)).toThrow(
-      "missing required field",
-    );
-    expect(() =>
-      parseManagedServiceSummary({ ...summary, unexpected: true }),
-    ).toThrow("unknown field");
-    expect(() =>
-      parseManagedServiceSummary({
-        ...summary,
-        schemaVersion: "midgard-e2e-managed-service-v0",
-      }),
-    ).toThrow(E2E_MANAGED_SERVICE_SCHEMA_VERSION);
-    expect(() =>
-      parseManagedServiceSummary({
-        ...summary,
-        ready: { ...probe, unexpected: true },
-      }),
-    ).toThrow("unknown field");
-    expect(() =>
-      parseManagedServiceSummary({
-        ...summary,
-        pidFile: { ...summary.pidFile, pid: 124 },
-      }),
-    ).toThrow("pid ownership or readiness evidence is inconsistent");
-    expect(() =>
-      parseManagedServiceSummary({
-        ...summary,
-        ready: {
-          ...probe,
-          status: "not_ready",
-          statusCode: 503,
-          json: { ready: false },
-        },
-      }),
-    ).toThrow("pid ownership or readiness evidence is inconsistent");
-  });
-
   it("samples JSON HTTP health endpoints", async () => {
     const server = createServer((_request, response) => {
       response.writeHead(503, { "content-type": "application/json" });

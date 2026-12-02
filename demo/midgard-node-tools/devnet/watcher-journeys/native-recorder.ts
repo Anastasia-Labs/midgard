@@ -13,7 +13,7 @@ import {
   watcherNativeChainSyncAuthorityDetails,
   type WatcherNativeChainSyncEvent,
 } from "../../src/devnet-stack/native-chain-sync.exact-record.js";
-import { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 
 export const startJourneyNativeRecorder = async (input: {
   directory: string;

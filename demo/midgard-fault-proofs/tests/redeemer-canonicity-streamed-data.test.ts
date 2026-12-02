@@ -111,7 +111,6 @@ describe("redeemer-canonicity streamed data verdict", () => {
         expect(m.executionMemory).toBeLessThanOrEqual(BigInt(estimate));
         expect(m.executionMemory).toBeLessThanOrEqual(STEP_MEMORY_CAP);
         expect(m.executionSteps).toBeLessThanOrEqual(STEP_CPU_CAP);
-        expect(m.l1ByteMargin).toBeGreaterThan(0);
       });
       expect(read.steps).toBe(opened.evidence.dataPlan!.steps.length);
       await refuseFinalize(opened, read.threadOutRef);

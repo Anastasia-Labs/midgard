@@ -30,7 +30,6 @@ import {
   publishOutputFieldCarriage,
   submitOutputStep04Raw,
 } from "./support/transaction-output-non-canonical-emulator.publish-output-field-carriage.js";
-import { record } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
   type Evidence,
   evidenceOf,
@@ -114,7 +113,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
       inclusion: Inclusion,
       nativeTx: NativeTx,
       evidence: Evidence,
-      label: string,
     ) => {
       const carriage = await publishOutputFieldCarriage({
         lucid: harness.proverLucid,
@@ -128,7 +126,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
         certificateReferenceScriptUtxo: certificateReference,
       });
       const init = await registered.init(setup.fraudulentBlockOutRef);
-      record(`${label}-init`, init.measurement);
       const threadUtxo = await registered.threadUtxoOf(
         init.result.txHash,
         init.result.firstStepOutputIndex,
@@ -152,7 +149,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           witnessReferenceScripts: harness.witnessReferenceScripts,
         }),
       );
-      record(`${label}-step01`, bound.measurement);
       const opened = await captureEmulatorSubmission(harness.emulator, () =>
         submitTurns(buildTransactionOutputNonCanonicalStep02, {
           lucid: harness.proverLucid,
@@ -169,7 +165,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           certificateReferenceScriptUtxo: certificateReference,
         }),
       );
-      record(`${label}-step02`, opened.measurement);
       return opened.result.nextThreadOutRef;
     };
     const mint = async (threadOutRef: string, evidence: Evidence) =>
@@ -194,7 +189,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
         overCapInclusion,
         overCapTx,
         overCapEvidence,
-        "over-cap",
       ),
       evidence: overCapEvidence,
       rederive: () =>
@@ -203,7 +197,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           overCapTx,
           0,
         ),
-      label: "over-cap-step03",
       nativeTxCompactCbor: "",
       witnessSetCompactCbor: "",
     });
@@ -216,18 +209,12 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
     expect(overCapTerminal.control.cursor).toBeGreaterThan(4_095n);
     const minted = await mint(overCapScan.threadOutRef, overCapEvidence);
     expect(minted.result.fraudProofUnit).toBeTruthy();
-    record("over-cap-step04-proof-mint", minted.measurement);
 
     // ## The 5,000-byte twin scans to its canonical terminal and the proof
     // mint refuses, through the builder and on chain.
     const atCapScan = await scanToTerminal({
       registered,
-      threadOutRef: await authenticate(
-        atCapInclusion,
-        atCapTx,
-        atCapEvidence,
-        "at-cap",
-      ),
+      threadOutRef: await authenticate(atCapInclusion, atCapTx, atCapEvidence),
       evidence: atCapEvidence,
       rederive: () =>
         evidenceOf(
@@ -235,7 +222,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           atCapTx,
           0,
         ),
-      label: "at-cap-step03",
       nativeTxCompactCbor: "",
       witnessSetCompactCbor: "",
     });
@@ -258,7 +244,6 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
     await registered.cancel(atCapScan.threadOutRef, 4);
 
     // ## The permanent proof token removes the block.
-    const removed = await registered.removal(setup.headerHash);
-    record("over-cap-remove-fraudulent-block", removed.measurement);
+    await registered.removal(setup.headerHash);
   }, 900_000);
 });

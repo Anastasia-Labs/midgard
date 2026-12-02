@@ -1,9 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 /** Apply current ledger parameters at genesis; retain this isolated chain's keys. */
-export function applyPreprodConfiguration(genesis, profile) {
+function applyPreprodConfiguration(genesis, profile) {
   const p = profile.protocolParameters;
   const shelley = {
     ...genesis.shelley,
@@ -93,23 +92,21 @@ export function applyPreprodConfiguration(genesis, profile) {
   return { shelley, alonzo, conway, byron };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const directory = process.argv[2];
-  if (!directory)
-    throw new Error("Usage: apply-configuration.mjs <genesis directory>");
-  const profile = JSON.parse(
-    await readFile(new URL("configuration.json", import.meta.url), "utf8"),
+const directory = process.argv[2];
+if (!directory)
+  throw new Error("Usage: apply-configuration.mjs <genesis directory>");
+const profile = JSON.parse(
+  await readFile(new URL("configuration.json", import.meta.url), "utf8"),
+);
+const genesis = {};
+for (const era of ["shelley", "alonzo", "conway", "byron"])
+  genesis[era] = JSON.parse(
+    await readFile(resolve(directory, `${era}-genesis.json`), "utf8"),
   );
-  const genesis = {};
-  for (const era of ["shelley", "alonzo", "conway", "byron"])
-    genesis[era] = JSON.parse(
-      await readFile(resolve(directory, `${era}-genesis.json`), "utf8"),
-    );
-  for (const [era, value] of Object.entries(
-    applyPreprodConfiguration(genesis, profile),
-  ))
-    await writeFile(
-      resolve(directory, `${era}-genesis.json`),
-      `${JSON.stringify(value, null, 2)}\n`,
-    );
-}
+for (const [era, value] of Object.entries(
+  applyPreprodConfiguration(genesis, profile),
+))
+  await writeFile(
+    resolve(directory, `${era}-genesis.json`),
+    `${JSON.stringify(value, null, 2)}\n`,
+  );

@@ -113,7 +113,6 @@ export const normalizeWorkflowTerminal = ({
     throw new Error("workflow terminal has an unsupported schema");
   }
   if (
-    identity.target.kind !== "state_queue_header" ||
     terminal.category !== identity.category ||
     terminal.headerHash !== identity.target.headerHash
   ) {

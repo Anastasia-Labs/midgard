@@ -16,7 +16,6 @@ import {
   deepSourceInputs,
   deepSourceLedgerDepths,
   deepSourcePageSizes,
-  deepSourcePeak,
 } from "./support/direct-purpose-deep-source.js";
 import {
   expectWithinBounds,
@@ -79,17 +78,6 @@ describe("receive-purpose-language source walk over a deep ledger", () => {
       spend: deepSourcePageSizes(run.steps, 0, DEEP_SOURCE_SPENDS),
       reference: deepSourcePageSizes(run.steps, 1, DEEP_SOURCE_REFERENCES),
     };
-    const source = run.steps.filter(({ label }) => /^field [01] /u.test(label));
-    console.log(
-      "receive-purpose-language deep source walk",
-      JSON.stringify({
-        ledgerDepth: [Math.min(...ledgerDepths), Math.max(...ledgerDepths)],
-        pageSizes: sizes,
-        sourcePeak: deepSourcePeak(source),
-        peak: deepSourcePeak(run.steps),
-        transactions: run.steps.length,
-      }),
-    );
     expectWithinBounds(run.steps);
     expect(sizes.spend.reduce((sum, size) => sum + size, 0)).toBe(
       DEEP_SOURCE_SPENDS,

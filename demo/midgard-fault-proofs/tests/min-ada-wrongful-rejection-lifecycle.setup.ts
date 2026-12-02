@@ -43,8 +43,6 @@ import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/
 import { buildAndSubmit } from "./support/submit-steps.js";
 import { syntheticDeepMembershipProof } from "./support/synthetic-deep-proof.js";
 
-export let scenarioSequence = 0;
-
 /**
  * `transactionOf` replaces the filler transaction built around the outputs,
  * and `namedOutputIndex` names an output other than the last one. A suite
@@ -62,12 +60,10 @@ export const setup = async ({
   outputBytes = 0,
   fieldBytes = 0,
   above = 0n,
-  cancelAt = "",
   assetCount = 0,
   prefixCount = 0,
   datumHex = undefined as string | undefined,
 } = {}) => {
-  const scenarioId = scenarioSequence++;
   const h = await makeMinAdaEmulatorHarness();
   const assets = new Map<string, Map<string, bigint>>();
   if (assetCount > 0) {
@@ -286,19 +282,10 @@ export const setup = async ({
     categoryId: h.category.categoryId,
     signer: h.proverSigner,
   };
-  const shape = `scenario-${scenarioId}${accepted ? "-accepted" : ""}-assets-${assetCount}-cancel-${cancelAt}-output-${outputCbor.length}-field-${encodeMidgardFieldPreimage(outputs).length}-mpf-${depth}-above-${above}`;
-  const capture = async <T>(name: string, operation: () => Promise<T>) => {
-    const captured = await captureEmulatorSubmission(
-      h.emulator,
-      operation,
-    ).catch((error) => {
-      console.error("MIN_ADA_PHASE", name, shape);
-      throw error;
-    });
-    return captured.result;
-  };
+  const capture = async <T>(operation: () => Promise<T>) =>
+    (await captureEmulatorSubmission(h.emulator, operation)).result;
   const initialize = () =>
-    capture("init", () =>
+    capture(() =>
       buildAndSubmit(buildMinAdaInit, {
         lucid: h.proverLucid,
         blueprint: h.realBlueprint,

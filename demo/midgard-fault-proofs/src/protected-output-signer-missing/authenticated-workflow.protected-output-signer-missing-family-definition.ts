@@ -99,7 +99,6 @@ export const PROTECTED_OUTPUT_SIGNER_MISSING_FAMILY_DEFINITION = defineFamily<
         portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category,
         prepare: material.prepare,
-        validatePreparedArtifact: material.validatePreparedArtifact,
         capture: async ({ action, artifact, holder }) => {
           const input = cursorFamilyActionInput({ category, action });
           if (input.stage === "remove")

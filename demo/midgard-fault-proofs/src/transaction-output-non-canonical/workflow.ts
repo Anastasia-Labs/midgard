@@ -21,7 +21,6 @@ export {
   TRANSACTION_OUTPUT_NON_CANONICAL_FAMILY_DEFINITION,
 } from "./workflow.run-or-resume-manifest-bound-transaction-output-non-canonical-workflow.js";
 export {
-  bindTransactionOutputNonCanonicalReferenceScripts,
   type LoadManifestBoundTransactionOutputNonCanonicalConfig,
   type ManifestBoundTransactionOutputNonCanonicalConfig,
   TRANSACTION_OUTPUT_NON_CANONICAL_MANIFEST_CONTRACTS,

@@ -177,7 +177,6 @@ export type WatcherFaultProofApplicationConstructionOptions = Omit<
     replayedLedger?: WatcherReplayedLedger;
     deploymentAuthority?: VerifiedWatcherDeploymentAuthority;
     fundingProfileOverlay?: WatcherWorkflowFundingProfileOverlay;
-    unsafeTransportOptionsForTest?: WatcherRetainedDaRuntimeOptions["unsafeTransportOptionsForTest"];
     unsafeTransportFactoryForTest?: WatcherRetainedDaRuntimeOptions["unsafeTransportFactoryForTest"];
   }>;
 

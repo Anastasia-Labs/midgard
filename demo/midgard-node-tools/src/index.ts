@@ -6,7 +6,7 @@
  * these commands belong in the operator's `dist/index.js` (AGENTS.md: demo and
  * benchmark behavior must be explicit, isolated, and unavailable by default).
  *
- * midgard-node is compiled into this bundle from source through its
+ * mg-sequencer is compiled into this bundle from source through its
  * `midgard-source` exports condition; the operator package publishes no
  * per-module dist for anything else to resolve.
  */

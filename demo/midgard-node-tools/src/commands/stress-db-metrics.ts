@@ -25,7 +25,7 @@ export const ownCommitColumns = (sql: SqlClient.SqlClient) =>
 const finalized = (sql: SqlClient.SqlClient) =>
   PendingBlockFinalizationsDB.appliedOrFolded(sql, "pending");
 
-export type StageWindowQuery = {
+type StageWindowQuery = {
   readonly windowStart: string;
   readonly windowEnd: string;
   readonly txHashSample?: readonly string[];
@@ -34,14 +34,14 @@ export type StageWindowQuery = {
   readonly calibrationProofRef?: string | null;
 };
 
-export type StagePercentiles = {
+type StagePercentiles = {
   readonly p50Ms: number | null;
   readonly p95Ms: number | null;
   readonly p99Ms: number | null;
   readonly sampleCount: number;
 };
 
-export type SteadyStateStageResult = {
+type SteadyStateStageResult = {
   readonly stage: string;
   readonly offeredCount: number;
   readonly rawCount: number;

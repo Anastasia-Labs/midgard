@@ -1,6 +1,6 @@
-export type StressCorpusShape = "fanout" | "chain" | "mixed";
+type StressCorpusShape = "fanout" | "chain" | "mixed";
 
-export type StressCorpusPlanInput = {
+type StressCorpusPlanInput = {
   readonly targetRateTps: number;
   readonly durationMs: number;
   readonly warmupCount?: number;

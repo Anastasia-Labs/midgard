@@ -50,7 +50,7 @@ describe("raw L1 observation port step count", () => {
 
   it("refuses a thread longer than any installed family", async () => {
     expect(await portFor(MAX_COMPUTATION_THREAD_STEPS + 1)).toThrow(
-      /raw L1 observation authority is incomplete/u,
+      /canonically ordered computation steps/u,
     );
   });
 });

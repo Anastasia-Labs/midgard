@@ -11,8 +11,7 @@ export type InputNoIdxRejectionCode =
   | "producing_tx_not_committed"
   | "no_violating_input"
   | "input_exists_in_producing_tx"
-  | "malformed_native_output"
-  | "preimage_commitment_mismatch";
+  | "malformed_native_output";
 
 /** Deterministic, value-free rejection; `detail` carries only public data. */
 export class InputNoIdxRejection extends Error {

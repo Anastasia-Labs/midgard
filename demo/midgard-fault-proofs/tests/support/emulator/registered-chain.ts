@@ -6,17 +6,13 @@ import { type Script } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
 
 /**
- * The step shape every family-local `contracts.ts` declares: the registered
- * SDK spending validator plus the blueprint title it was applied from and a
- * placeholder reference out-ref (the emulator suites publish their own
- * reference UTxOs).
+ * The step shape every family-local `contracts.ts` declares: the script,
+ * hash and address of the registered SDK spending validator.
  */
 export type RegisteredFamilyStep = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 
 type RegisteredStep = Pick<
@@ -35,13 +31,11 @@ export const familyStepsFromRegisteredChain = <
     throw new Error(
       `registered chain has ${steps.length.toString()} steps but ${titles.length.toString()} blueprint titles were declared`,
     );
-  return steps.map((step, index) =>
+  return steps.map((step) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"00".repeat(32)}#${index.toString()}`,
     }),
   ) as unknown as { readonly [Index in keyof Steps]: RegisteredFamilyStep };
 };

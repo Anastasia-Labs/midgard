@@ -4,7 +4,10 @@ import { buildTransactionOutputNonCanonicalStep03 } from "../src/transaction-out
 import { buildTransactionOutputNonCanonicalStep03Datum } from "../src/transaction-output-non-canonical/submit-step-03-datum.js";
 import { transactionOutputScanControlData } from "../src/transaction-output-non-canonical/transaction-output-non-canonical.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
+import {
+  captureEmulatorSubmission,
+  type CompleteSignedTransactionMeasurement,
+} from "./support/emulator/measurement.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 import {
   readOutputScanState,
@@ -12,7 +15,6 @@ import {
   scanWindowAt,
 } from "./support/transaction-output-non-canonical-emulator.continue-raw.js";
 import { submitOutputStep03Raw } from "./support/transaction-output-non-canonical-emulator.publish-output-field-carriage.js";
-import { record } from "./transaction-output-non-canonical-lifecycle.record-fit.js";
 import {
   controlCbor,
   coverage,
@@ -32,7 +34,6 @@ export const scanToTerminal = async ({
   threadOutRef,
   evidence,
   rederive,
-  label,
   nativeTxCompactCbor,
   witnessSetCompactCbor,
 }: {
@@ -40,7 +41,6 @@ export const scanToTerminal = async ({
   readonly threadOutRef: string;
   readonly evidence: Evidence;
   readonly rederive: () => Evidence;
-  readonly label: string;
   readonly nativeTxCompactCbor: string;
   readonly witnessSetCompactCbor: string;
 }) => {
@@ -65,21 +65,13 @@ export const scanToTerminal = async ({
     );
     scans += 1;
     current = scan.result.nextThreadOutRef;
-    if (scans === 1) record(`${label}-scan-first`, scan.measurement);
     if (scan.result.terminal) {
-      record(`${label}-scan-final`, scan.measurement);
       if (scan.result.nextStage !== "step03Datum")
-        return {
-          threadOutRef: current,
-          scans,
-          datumSteps: 0,
-          costliest: undefined,
-        };
+        return { threadOutRef: current, scans, datumSteps: 0 };
       const datum = await datumToVerdict({
         registered,
         threadOutRef: current,
         evidence,
-        label,
       });
       return { scans, ...datum };
     }
@@ -143,28 +135,25 @@ export const scanToTerminal = async ({
 
 /**
  * Drives the datum step from its first checkpoint to the verdict, one planned
- * read per transaction, recording the first, final and costliest read.
+ * read per transaction.
  */
 export const datumToVerdict = async ({
   registered,
   threadOutRef,
   evidence,
-  label,
   onStep,
 }: {
   readonly registered: Registered;
   readonly threadOutRef: string;
   readonly evidence: Evidence;
-  readonly label: string;
   /** Sees each datum step's measurement with its index from this thread. */
   readonly onStep?: (
-    measurement: Parameters<typeof record>[1],
+    measurement: CompleteSignedTransactionMeasurement,
     index: number,
   ) => void;
 }) => {
   let current = threadOutRef;
   let datumSteps = 0;
-  let costliest: Parameters<typeof record>[1] | undefined;
   for (;;) {
     const step = await captureEmulatorSubmission(
       registered.harness.emulator,
@@ -182,15 +171,6 @@ export const datumToVerdict = async ({
     onStep?.(step.measurement, datumSteps);
     datumSteps += 1;
     current = step.result.nextThreadOutRef;
-    if (
-      costliest === undefined ||
-      step.measurement.executionMemory > costliest.executionMemory
-    )
-      costliest = step.measurement;
-    if (datumSteps === 1) record(`${label}-datum-first`, step.measurement);
-    if (step.result.finished) {
-      record(`${label}-datum-final`, step.measurement);
-      return { threadOutRef: current, datumSteps, costliest };
-    }
+    if (step.result.finished) return { threadOutRef: current, datumSteps };
   }
 };

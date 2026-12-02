@@ -31,7 +31,6 @@ import { fabricatedProofValidity } from "./fabricated-proof-validity.js";
 import { requireFabricatedReferenceScript } from "./fabricated-reference-script.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
   type ResolvedProverSigner,
@@ -333,16 +332,16 @@ export const buildFabricatedWithdrawalStep02 = async ({
 
 export const submitFabricatedWithdrawalStep02FromFiles = async (
   config: SubmitFabricatedWithdrawalStep02CliConfig & {
+    readonly lucid: LucidEvolution;
     readonly contracts: FabricatedWithdrawalContracts;
     readonly referenceScriptUtxo: UTxO;
   },
 ): Promise<SubmitFabricatedWithdrawalStep02Result> => {
-  const lucid = await makeLucidForSubmit(config);
   const signer = resolveProverSigner(config);
   return await submitFaultProofTurns(
     buildFabricatedWithdrawalStep02,
     {
-      lucid,
+      lucid: config.lucid,
       contracts: config.contracts,
       network: config.network,
       signer,

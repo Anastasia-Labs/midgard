@@ -113,7 +113,7 @@ const tail = (text: string): string =>
 
 /**
  * Writes the plan's keys, then runs the real generator (`command` is the
- * built `midgard-node` entry, for example `[node, dist/index.js]`). Refuses a
+ * built `mg-sequencer` entry, for example `[node, dist/index.js]`). Refuses a
  * non-zero exit, a missing output, and an output whose local member is not the
  * observer. Refuses before any key is written if the output already exists.
  */

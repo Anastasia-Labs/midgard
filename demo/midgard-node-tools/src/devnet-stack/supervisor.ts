@@ -400,6 +400,5 @@ export const superviseServices = async (
 export {
   type InProcessMaintainer,
   keepMaintaining,
-  MAINTAINER_RESTART_MS,
   superviseWithMaintainers,
 } from "./service-maintenance.js";

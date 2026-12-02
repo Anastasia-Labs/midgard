@@ -758,19 +758,6 @@ describe("production fault decision bridge", () => {
     expect(h.enqueued).toEqual([]);
   });
 
-  it("rejects a pending-availability claim for an unattested header", async () => {
-    const current = observation([headerFixture("01")]);
-    const first = current.finalizedHeaders[0]!;
-    const currentHarness = harness({
-      current,
-      categoryByHeader: {},
-      pendingAvailabilityHeaders: () => new Set([first.headerHash]),
-    });
-    await expect(
-      currentHarness.bridge.reconcileAndDispatch(current),
-    ).rejects.toThrow("authenticated challengeable header");
-  });
-
   it("journals every header but dispatches only the first canonical Idle target", async () => {
     const current = observation([headerFixture("01"), headerFixture("02")]);
     const [first, second] = current.finalizedHeaders;

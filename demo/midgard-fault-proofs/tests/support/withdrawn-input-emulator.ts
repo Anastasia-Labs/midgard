@@ -52,7 +52,7 @@ export type WithdrawnInputFixtureMode =
   | "honestDifferentWithdrawal"
   | "invalidWithdrawal";
 
-export type WithdrawnInputBlockFixture = {
+type WithdrawnInputBlockFixture = {
   readonly mode: WithdrawnInputFixtureMode;
   readonly transactionsRoot: string;
   readonly committedTransactionsRoot: string;
@@ -104,7 +104,7 @@ const withdrawalInfo = ({
   validity,
 });
 
-export const buildWithdrawnInputBlockFixture = async (
+const buildWithdrawnInputBlockFixture = async (
   mode: WithdrawnInputFixtureMode,
   { decoySpendInputCount = 0 }: { readonly decoySpendInputCount?: number } = {},
 ): Promise<WithdrawnInputBlockFixture> => {

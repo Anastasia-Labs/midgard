@@ -1,8 +1,7 @@
 /** Double-spend steps 03 and 04 built under the watcher's restricted prover
- * wallet. Both read published reference scripts, which once made them hand
- * Lucid a preset; Lucid then takes collateral only from among the preset.
- * Each step must still spend and post as collateral only the plain coins
- * the restricted wallet offers. */
+ * wallet. Lucid takes collateral only from among preset wallet inputs, so
+ * each step must spend and post as collateral only the plain coins the
+ * restricted wallet offers. */
 import { outRefLabel } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 

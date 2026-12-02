@@ -2,7 +2,7 @@
 
 End-to-end, stress, and acceptance tooling that drives a Midgard node from the
 outside. It is a separate package with its own binary on purpose: none of these
-commands ship in the operator's `mg-sequencer/dist/index.js`, which keeps these entrypoints outside the operator CLI. Runtime benchmark
+commands ship in the operator's `mg-sequencer/dist/index.js`. Runtime benchmark
 options still require their explicit configuration gates.
 
 ## What This Package Holds
@@ -17,17 +17,17 @@ options still require their explicit configuration gates.
   `devnet-stack` run on (see its [README](devnet/isolated-chain/README.md)).
 - `tests/`: the suites for all of the above.
 
-## How It Relates To `midgard-node`
+## How It Relates To `mg-sequencer`
 
-The tooling compiles the operator package from source. `midgard-node`'s
+The tooling compiles the operator package from source. `mg-sequencer`'s
 `exports` map carries only the `midgard-source` condition
-(`midgard-node/<subpath>` for `src/`, `mg-sequencer/tests/<subpath>` for test
+(`mg-sequencer/<subpath>` for `src/`, `mg-sequencer/tests/<subpath>` for test
 helpers); tsc, typescript-eslint, and vitest resolve it directly, and `tsup`
-inlines every `midgard-node` module this bundle imports. The operator package
+inlines every `mg-sequencer` module this bundle imports. The operator package
 never grows a per-module dist for anyone to resolve, and the operator CLI does not register these tooling commands.
 
 Neither package has a `@/` alias: use relative specifiers inside a package and
-`midgard-node/<subpath>` from here. ESLint enforces both.
+`mg-sequencer/<subpath>` from here. ESLint enforces both.
 
 ## Build And Run
 
@@ -144,7 +144,7 @@ pnpm run lint
 pnpm test
 ```
 
-The vitest suite reuses `midgard-node`'s per-worker Postgres shard scheme under
+The vitest suite reuses `mg-sequencer`'s per-worker Postgres shard scheme under
 its own database prefix (`midgard_tools_test_w<N>`), so it never shares a
 database with a concurrently running node suite. `pnpm test` also runs the
 isolated-chain asset tests (`test:isolated-chain:assets`).

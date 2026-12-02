@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 import {
   config,
   INTERSECTION,

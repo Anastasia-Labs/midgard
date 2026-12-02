@@ -140,7 +140,7 @@ export const sparseTrace = (
 };
 
 /** Bisection rounds the game plays when the sides first differ after `agreedUpTo`. */
-export const bisectionRounds = (stepCount: number, agreedUpTo: number) => {
+const bisectionRounds = (stepCount: number, agreedUpTo: number) => {
   let low = 0;
   let high = stepCount;
   let rounds = 0;
@@ -158,7 +158,7 @@ export const bisectionRounds = (stepCount: number, agreedUpTo: number) => {
  * the bisection turns both ways, and placed so the game plays all `depth`
  * rounds.
  */
-export const fullDepthBoundary = (depth: number) => {
+const fullDepthBoundary = (depth: number) => {
   const stepCount = 2 ** depth - 1;
   for (let agreed = Math.floor((2 * stepCount) / 3); agreed > 0; agreed -= 1) {
     if (bisectionRounds(stepCount, agreed) === depth) return agreed;

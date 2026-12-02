@@ -7,11 +7,7 @@ export {
   E2E_L2_STRESS_CONFIG_SCHEMA_VERSION,
   E2E_L2_STRESS_SUMMARY_SCHEMA_VERSION,
 } from "./constants.js";
-export {
-  clientPaceMs,
-  installRouteHttpClient,
-  publicIngressDispatcher,
-} from "./public-ingress-client.js";
+export { installRouteHttpClient } from "./public-ingress-client.js";
 export {
   E2E_L2_STRESS_ROUTE_LABELS,
   nodeRateLimitsFromEnv,

@@ -123,53 +123,14 @@ export const createCursorFamilyWorkflowAdapter = <
     ...(transactions.prepareRaw === undefined
       ? {}
       : { prepareRaw: transactions.prepareRaw }),
-    ...(transactions.validatePreparedRawArtifact === undefined
-      ? {}
-      : {
-          validatePreparedRawArtifact: transactions.validatePreparedRawArtifact,
-        }),
-    ...(transactions.validatePreparedArtifact === undefined
-      ? {}
-      : {
-          validatePreparedArtifact: async ({
-            evidence,
-            classification,
-            replayContext,
-            artifact,
-          }: Parameters<
-            NonNullable<
-              FraudProofFamilyWorkflowAdapter["validatePreparedArtifact"]
-            >
-          >[0]) => {
-            if (classification.category !== category)
-              throw new Error(
-                `${category} prepared validation received another classification`,
-              );
-            await transactions.validatePreparedArtifact!({
-              evidence,
-              artifact,
-              ...(replayContext === undefined ? {} : { replayContext }),
-              classification: classification as Extract<
-                CanonicalBlockClassification,
-                { readonly decision: "fault_detected" }
-              > & { readonly category: Category },
-            });
-          },
-        }),
     observe: async ({ identity, artifact }) => {
-      if (
-        identity.category !== category ||
-        identity.target.kind !== "state_queue_header"
-      ) {
+      if (identity.category !== category) {
         throw new Error(`${category} adapter received another identity`);
       }
       return (await current(identity.target.headerHash, artifact)).workflow;
     },
     preflight: async ({ identity, workflowId, artifact, action }) => {
-      if (
-        identity.category !== category ||
-        identity.target.kind !== "state_queue_header"
-      ) {
+      if (identity.category !== category) {
         throw new Error(`${category} preflight changed workflow identity`);
       }
       const snapshot = await current(identity.target.headerHash, artifact);

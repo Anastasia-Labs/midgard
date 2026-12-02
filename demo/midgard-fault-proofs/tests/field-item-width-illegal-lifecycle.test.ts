@@ -10,7 +10,6 @@ import "./support/emulator/setup-tx.js";
 import "./support/field-item-width-illegal-shapes.build-accepted-width-inclusions.js";
 import "./support/field-item-width-illegal-shapes.submit-width-step02-raw.js";
 import "./support/field-item-width-illegal-shapes.build-width-forced-fixture.js";
-import "./support/lifecycle-coverage.js";
 import "./support/submit-init/removal.js";
 import "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
 import "./field-item-width-illegal-lifecycle.record.js";
@@ -27,7 +26,6 @@ import {
   type FieldItemWidthFinding,
   prepareFieldItemWidthEvidence,
 } from "../src/field-item-width-illegal/field-item-width-illegal.evidence.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import {
   acceptedBlock,
   acceptedEvidence,
@@ -57,6 +55,7 @@ import {
   mintFieldTx,
   nonEmptyMintItemShape,
 } from "./support/field-item-width-illegal-shapes.build-accepted-width-inclusions.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 
 describe("fieldItemWidthIllegal registered-chain lifecycle", () => {
   it("convicts the widest accepted output a maximum field can carry: cancels every step, refuses every step-02 seam, the adjacent item coordinate and the honest bound, then mints and removes", async () => {

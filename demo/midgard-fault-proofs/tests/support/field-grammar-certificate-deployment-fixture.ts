@@ -18,15 +18,14 @@ import {
 } from "./emulator/blueprints.js";
 import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.js";
 
-let blueprint: Blueprint | undefined;
 const validators = new Map<
   string,
   ReturnType<typeof SDKFraudProof.buildFieldGrammarCertificateValidator>
 >();
 
-/** The compiled blueprint, read once per test worker. */
+/** The compiled blueprint. */
 export const realFaultProofBlueprint = (): Blueprint =>
-  (blueprint ??= readBlueprint(realBlueprintPath));
+  readBlueprint(realBlueprintPath);
 
 /**
  * The field grammar certificate the compiled blueprint applies over a

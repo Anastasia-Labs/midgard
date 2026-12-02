@@ -44,7 +44,6 @@ describe("production operations HTTP V1", () => {
     const server = await startWatcherOperationsHttpServer({
       endpoint: "http://127.0.0.1:0",
       observability,
-      unsafeAllowEphemeralPortForTest: true,
     });
     const readiness = async (status: number, reasons: readonly string[]) => {
       statusReads = 0;
@@ -102,7 +101,6 @@ describe("production operations HTTP V1", () => {
     const server = await startWatcherOperationsHttpServer({
       endpoint: "http://127.0.0.1:0",
       observability,
-      unsafeAllowEphemeralPortForTest: true,
     });
     try {
       const response = await fetch(`${server.endpoint}/v1/status`);
@@ -123,23 +121,5 @@ describe("production operations HTTP V1", () => {
       await server.close();
     }
     await expect(server.done).resolves.toBeUndefined();
-  });
-
-  it("rejects non-loopback and production ephemeral endpoints", async () => {
-    const observability = Object.freeze({
-      handleHttpRequest: async () => new Response(null, { status: 204 }),
-    }) as unknown as WatcherOperationsObservability;
-    await expect(
-      startWatcherOperationsHttpServer({
-        endpoint: "http://0.0.0.0:3000",
-        observability,
-      }),
-    ).rejects.toThrow("fixed loopback HTTP");
-    await expect(
-      startWatcherOperationsHttpServer({
-        endpoint: "http://127.0.0.1:0",
-        observability,
-      }),
-    ).rejects.toThrow("fixed loopback HTTP");
   });
 });

@@ -9,6 +9,7 @@
  * (support/validation-trace-dispute-one-step-phase-step.ts). */
 import { describe, expect, it } from "vitest";
 
+import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../src/proof-fit/van-rossem.js";
 import { betweenSignersNativeScript } from "./helpers/native-script-shapes.js";
 import { extraSignerKeyHash } from "./helpers/plutus-execution-block-fixture.js";
 import { ownerKeyHash } from "./helpers/plutus-execution-seeds.js";
@@ -28,7 +29,6 @@ const CHUNK_BYTES = 4_095;
  * chunks. */
 const FROM = 657;
 
-const MAX_TX_SIZE = 16_384;
 const SIZE_RESERVE = 512;
 
 const signers = [
@@ -104,7 +104,7 @@ describe("validation-trace dispute runner: the largest native-script token witne
       "Verify phaseANativeScripts 12",
     ])
       expect(drive.bytesOf(label)).toBeLessThanOrEqual(
-        MAX_TX_SIZE - SIZE_RESERVE,
+        VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
       );
   });
 });

@@ -56,11 +56,7 @@ import {
   workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
 
-/**
- * Constrained adapter over the existing double-spend init/step/removal
- * builders. Its transaction boundary is real, but it is not production
- * registered until tier-3 carriage and raw L1 authentication are closed.
- */
+/** The double-spend family's workflow adapter over its init/step/removal builders. */
 export const createDoubleSpendConstrainedWorkflowAdapter = (
   config: DoubleSpendConstrainedWorkflowAdapterConfig,
 ): FraudProofFamilyWorkflowAdapter => {

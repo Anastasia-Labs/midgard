@@ -10,7 +10,7 @@ export const PROOF_MATERIALS_SWEEP =
   "midgard-proof-materials-sweep-v1" as const;
 export const PROOF_MATERIALS_SWEEP_STAGE = "proof_materials_sweep" as const;
 /** What every sweep's action id starts with. */
-export const PROOF_MATERIALS_SWEEP_ACTION_PREFIX = "proof-materials-sweep:";
+const PROOF_MATERIALS_SWEEP_ACTION_PREFIX = "proof-materials-sweep:";
 
 /**
  * The most materials one sweep spends. An input adds about 36 bytes to the

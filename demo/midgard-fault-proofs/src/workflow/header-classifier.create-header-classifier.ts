@@ -26,7 +26,6 @@ import {
 } from "./header-classifier.authenticated-state-queue-observation-digest.js";
 import { normalizeHubOraclePolicyId } from "./identity.js";
 import {
-  FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY,
   type FraudProofReleaseFinalityAuthority,
   validateVerifiedFraudProofReleaseFinalityPolicy,
 } from "./release-finality-policy.js";
@@ -55,14 +54,6 @@ export const createHeaderClassifier = async ({
         "Transition classifier requires admitted raw L1 event authority",
       );
     requireTransitionTraceEventAuthority(transitionTraceEventAuthority);
-  }
-  if (
-    releaseFinalityAuthority.authorityVersion !==
-    FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY
-  ) {
-    throw new Error(
-      "production classifier requires the admitted replay and release-finality authorities",
-    );
   }
   validateVerifiedFraudProofReleaseFinalityPolicy(
     await releaseFinalityAuthority.verifyForWorkflow({

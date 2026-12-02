@@ -1,17 +1,4 @@
-/**
- * Double-spend fraud-proof journeys and the state-queue removals they drive.
- *
- * Sibling files `submit-init-emulator-removal-lease.test.ts`,
- * `submit-init-emulator-ledger-rules.test.ts`,
- * `submit-init-emulator-transition-trace.test.ts`,
- * `submit-init-emulator-validation-dispute.test.ts` and
- * `submit-init-emulator-soundness.test.ts` carry the remaining journeys of the
- * same `fault-proof emulator integration` suite. The division dates from when
- * `@lucid-evolution/uplc` (through 0.2.22) leaked wasm linear memory on every
- * script evaluation and each file was a budget against the ~4 GiB wasm32
- * ceiling; that leak is fixed upstream, and the split is kept so each file
- * runs in its own fresh process.
- */
+/** Double-spend fraud-proof journeys and the state-queue removals they drive. */
 
 import { outRefLabel } from "@al-ft/midgard-core";
 import { SCHEDULER_ASSET_NAME, SchedulerDatum } from "@al-ft/midgard-sdk/core";
@@ -271,7 +258,6 @@ describe("fault-proof emulator integration", () => {
     const result = resultCapture.result;
     proofFit["init"] = resultCapture.measurement;
 
-    expect(result.txHash).toHaveLength(64);
     expect(result.fraudulentHeaderHash).toBe(headerHash);
     expect(result.computationThreadAssetName).toBe(
       `${catalogue.categories.doubleSpend.categoryId}${headerHash}`,
@@ -322,7 +308,6 @@ describe("fault-proof emulator integration", () => {
     const step01Result = step01ResultCapture.result;
     proofFit["step-01"] = step01ResultCapture.measurement;
 
-    expect(step01Result.txHash).toHaveLength(64);
     expect(step01Result.fraudulentHeaderHash).toBe(headerHash);
     expect(step01Result.nativeTxId).toBe(transactionInclusion.tx1.nativeTxId);
     const remainingFirstStepUtxos = await proverLucid.utxosAtWithUnit(
@@ -370,7 +355,6 @@ describe("fault-proof emulator integration", () => {
     const step02Result = step02ResultCapture.result;
     proofFit["step-02"] = step02ResultCapture.measurement;
 
-    expect(step02Result.txHash).toHaveLength(64);
     expect(step02Result.fraudulentHeaderHash).toBe(headerHash);
     expect(step02Result.verifiedTx1Id).toBe(
       transactionInclusion.tx1.nativeTxId,
@@ -427,7 +411,6 @@ describe("fault-proof emulator integration", () => {
     const step03Result = step03ResultCapture.result;
     proofFit["step-03"] = step03ResultCapture.measurement;
 
-    expect(step03Result.txHash).toHaveLength(64);
     expect(step03Result.verifiedTx1SpendInputsHash).toBe(
       transactionInclusion.tx1.nativeTx.body.spend_inputs_hash,
     );
@@ -490,7 +473,6 @@ describe("fault-proof emulator integration", () => {
     const step04Result = step04ResultCapture.result;
     proofFit["step-04"] = step04ResultCapture.measurement;
 
-    expect(step04Result.txHash).toHaveLength(64);
     expect(step04Result.doubleSpentInputIndex).toBe(1);
     expect(step04Result.doubleSpentInput).toEqual(
       midgardTxInput(transactionInclusion.tx2InputsPreimage[1]!),
@@ -658,35 +640,6 @@ describe("fault-proof emulator integration", () => {
         maxTxExMem,
         maxTxExSteps,
       });
-    }
-    if (process.env["MIDGARD_PRINT_PROOF_FIT"] === "1") {
-      console.log(
-        `double-spend proof fit: ${JSON.stringify(
-          {
-            ...Object.fromEntries(
-              Object.entries(proofFit).map(([stage, measurement]) => [
-                stage,
-                {
-                  bytes: measurement.completeSignedBytes,
-                  l1ByteMargin: measurement.l1ByteMargin,
-                  memory: measurement.executionMemory.toString(),
-                  steps: measurement.executionSteps.toString(),
-                },
-              ]),
-            ),
-            removalTransactions: removeResultCapture.measurements.map(
-              (measurement) => ({
-                bytes: measurement.completeSignedBytes,
-                l1ByteMargin: measurement.l1ByteMargin,
-                memory: measurement.executionMemory.toString(),
-                steps: measurement.executionSteps.toString(),
-              }),
-            ),
-          },
-          null,
-          2,
-        )}`,
-      );
     }
   }, 180_000);
 

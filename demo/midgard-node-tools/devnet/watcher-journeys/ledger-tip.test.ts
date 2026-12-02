@@ -3,12 +3,11 @@ import type { AddressInfo } from "node:net";
 
 import { describe, expect, it } from "vitest";
 
+import { awaitLedgerTipSlot, readOgmiosTipSlot } from "./ledger-tip.js";
 import {
-  awaitLedgerTipSlot,
-  readOgmiosTipSlot,
-  retryOgmiosTransport,
-} from "./ledger-tip.js";
-import { isTransientTransportError } from "./transport-failure.js";
+  isTransientTransportError,
+  readThroughTransportFailures,
+} from "./transport-failure.js";
 
 const fetchFailed = () =>
   new TypeError("fetch failed", { cause: new Error("ECONNREFUSED") });
@@ -105,56 +104,39 @@ describe("transport retry", () => {
     expect(isTransientTransportError("fetch failed")).toBe(false);
   });
 
-  it("retries a transport error until the read answers", async () => {
-    let calls = 0;
-    await expect(
-      retryOgmiosTransport(
-        async () => {
-          calls += 1;
-          if (calls < 3) throw fetchFailed();
-          return 7;
-        },
-        { now: () => 0, sleep: async () => undefined },
-      ),
-    ).resolves.toBe(7);
-    expect(calls).toBe(3);
-  });
-
   it("rethrows any other error at once", async () => {
     let calls = 0;
     const answer = new Error("Ogmios did not report a block height");
     await expect(
-      retryOgmiosTransport(
+      readThroughTransportFailures(
         async () => {
           calls += 1;
           throw answer;
         },
-        { now: () => 0, sleep: async () => undefined },
+        { boundMs: 5_000, pause: async () => undefined, now: () => 0 },
       ),
     ).rejects.toBe(answer);
     expect(calls).toBe(1);
   });
 
-  it("gives up after the outage cap with the last blip as its cause", async () => {
+  it("gives up at the bound by rethrowing the last transport failure", async () => {
     let clock = 0;
-    const failure = await retryOgmiosTransport(
+    const failures: Error[] = [];
+    const failure = await readThroughTransportFailures(
       async () => {
-        throw fetchFailed();
+        const error = fetchFailed();
+        failures.push(error);
+        throw error;
       },
       {
-        maxOutageMs: 5_000,
-        pollMs: 1_000,
-        now: () => clock,
-        sleep: async (ms) => {
-          clock += ms;
+        boundMs: 5_000,
+        pause: async () => {
+          clock += 1_000;
         },
+        now: () => clock,
       },
     ).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe(
-      "Ogmios stayed unreachable for 5000ms",
-    );
-    expect(((failure as Error).cause as Error).message).toBe("fetch failed");
+    expect(failure).toBe(failures.at(-1));
     expect(clock).toBe(5_000);
   });
 

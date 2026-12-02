@@ -25,7 +25,6 @@ import {
   verifySource,
 } from "./support/validation-trace-dispute-open-scene.js";
 import { passingTrace } from "./support/validation-trace-dispute-passing-trace.js";
-import { measureWithinTransactionLimits } from "./support/validation-trace-dispute-transaction-limits.js";
 
 /** 2^32 - 1 steps: a 32-level trace tree, the deepest the case admits. */
 const MAX_STEP_COUNT = 2 ** 32 - 1;
@@ -69,8 +68,8 @@ describe("validation-trace dispute Defend at the deepest case", () => {
     return caseUtxo!;
   };
 
-  /** Lands the Defend of a new deepest case with `defense`; its measurement. */
-  const defendDeepest = async (defense: DefenseTrace, label: string) => {
+  /** Lands the Defend of a new deepest case with `defense`. */
+  const defendDeepest = async (defense: DefenseTrace) => {
     expect(defense.lastStateProof.siblings).toHaveLength(32);
     const caseUtxo = await openDeepest();
     const { tx } = await defendTx(
@@ -85,11 +84,6 @@ describe("validation-trace dispute Defend at the deepest case", () => {
       .complete();
     const txHash = await signed.submit();
     await operator.lucid.awaitTx(txHash);
-    const measured = measureWithinTransactionLimits(signed.toCBOR());
-    console.info(
-      `fit Defend ${label} S=${MAX_STEP_COUNT.toString()}: bytes=${measured.completeSignedBytes.toString()} mem=${measured.executionMemory.toString()} steps=${measured.executionSteps.toString()}`,
-    );
-    return measured;
   };
 
   beforeAll(async () => {
@@ -113,14 +107,11 @@ describe("validation-trace dispute Defend at the deepest case", () => {
       l1SlotConfig,
     });
     if (material.kind !== "defend") throw new Error(material.kind);
-    await defendDeepest(
-      {
-        root: material.root,
-        lastState: material.stateAtS,
-        lastStateProof: material.proofAtS,
-      },
-      "honest",
-    );
+    await defendDeepest({
+      root: material.root,
+      lastState: material.stateAtS,
+      lastStateProof: material.proofAtS,
+    });
   }, 300_000);
 
   it("lands the Defend of a state whose every field is at its largest encoding at the deepest step count", async () => {
@@ -140,13 +131,10 @@ describe("validation-trace dispute Defend at the deepest case", () => {
       ],
       MAX_STEP_COUNT,
     );
-    await defendDeepest(
-      {
-        root: trace.descriptor.traceRoot.toString("hex"),
-        lastState: largest,
-        lastStateProof: trace.proofAt(MAX_STEP_COUNT),
-      },
-      "largest-state",
-    );
+    await defendDeepest({
+      root: trace.descriptor.traceRoot.toString("hex"),
+      lastState: largest,
+      lastStateProof: trace.proofAt(MAX_STEP_COUNT),
+    });
   }, 300_000);
 });

@@ -14,7 +14,6 @@ import { describe, expect, it } from "vitest";
 import {
   coverage,
   DATUM_SEAMS,
-  progress,
   record,
 } from "./resolved-output-non-canonical-lifecycle.record-carriage.js";
 import { refuseDatumSeams } from "./resolved-output-non-canonical-lifecycle.refuse-datum-seams.js";
@@ -224,9 +223,6 @@ describe("resolvedOutputNonCanonical inline-datum verdict", () => {
         (captured, index) => keep(captured, index + 1),
       );
       expect(read.steps + 1).toBe(plan.steps.length);
-      progress(
-        `${shape}: ${walked.transitions.toString()} envelope and ${plan.steps.length.toString()} datum transactions`,
-      );
       const minted = await stages.step05(read.threadOutRef, evidence);
       expect(minted.result.fraudProofUnit).toBeTruthy();
       coverage.reason(RESOLVED_OUTPUT_REASON_ARM, "forced_rejection_wrong");

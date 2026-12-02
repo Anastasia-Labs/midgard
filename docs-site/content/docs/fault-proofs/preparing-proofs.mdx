@@ -9,21 +9,14 @@ fixtures do not become authoritative because a caller labels them trusted.
 
 ## Current CLI boundary
 
-The executable retains names such as `prepare-double-spend`,
-`prepare-invalid-range`, `prepare-non-existent-input`, `prepare-input-no-idx`,
-and `prepare-zero-input`, but their old `--midgard-node-url`,
-`--transactions-file`, and `--sample-double-spend` routes are diagnostic inputs
-and are rejected before proof construction. They are not working preparation
-recipes.
-
-Use the installed workflow surfaces described in the
-[challenger runbook](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/challenger-runbook.md).
+`prepare-transition-trace` is the only preparation command the executable
+offers. Other families prepare their evidence through the installed workflow
+surfaces described in the [challenger runbook](https://github.com/Anastasia-Labs/midgard/blob/main/docs/fault-proofs/challenger-runbook.md).
 
 ## Retained-DA transition preparation
 
-`prepare-transition-trace` has a dedicated path before the generic preparation
-rejection gate. It reads a retained DA envelope and authenticates its bytes by
-reconstructing the caller-pinned header hash:
+`prepare-transition-trace` reads a retained DA envelope and authenticates its
+bytes by reconstructing the caller-pinned header hash:
 
 ```text
 midgard-fault-proofs prepare-transition-trace \

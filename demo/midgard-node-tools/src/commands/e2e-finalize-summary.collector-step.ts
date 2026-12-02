@@ -114,7 +114,7 @@ export const collectorStep = ({
   id: "collect-final-evidence",
   status: "success",
   command: {
-    command: "midgard-node e2e-finalize-summary",
+    command: "midgard-node-tools e2e-finalize-summary",
     args: [],
     cwd: process.cwd(),
     envKeys: [],

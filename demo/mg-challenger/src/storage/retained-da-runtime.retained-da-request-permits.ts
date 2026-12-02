@@ -4,7 +4,6 @@ import {
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { WatcherLedgerSnapshotPeer } from "@al-ft/midgard-replica/da";
 
-import { assertWatcherL1AvailabilityPayloadSource } from "../availability/published-payload.js";
 import {
   type PerHeaderAlert,
   perHeaderAlert,
@@ -14,10 +13,7 @@ import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-id
 import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
 import { watcherDaFetchAlertSubject } from "../runtime/operations-observability.alert-book.js";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
-import {
-  WatcherPublicDaLibp2pTransport,
-  type WatcherPublicDaLibp2pTransportOptions,
-} from "./public-da-libp2p-transport.js";
+import { WatcherPublicDaLibp2pTransport } from "./public-da-libp2p-transport.js";
 
 export const WATCHER_RETAINED_DA_RUNTIME =
   "midgard-watcher-production-retained-da-runtime-v1" as const;
@@ -46,11 +42,6 @@ export const bindWatcherL1AvailabilityPayloadSource = (input: {
   deploymentIdentity: VerifiedWatcherDeploymentIdentity;
   source: RetainedDaPayloadSource;
 }): Readonly<{ close(): void }> => {
-  assertVerifiedWatcherDeploymentIdentity(input.deploymentIdentity);
-  assertWatcherL1AvailabilityPayloadSource(
-    input.source,
-    input.deploymentIdentity,
-  );
   if (l1AvailabilitySourceByDeploymentIdentity.has(input.deploymentIdentity))
     throw new Error("L1 availability source is already bound");
   l1AvailabilitySourceByDeploymentIdentity.set(
@@ -188,10 +179,7 @@ export type WatcherRetainedDaRuntimeOptions = Readonly<{
   /** Must already have passed the signed deployment-identity verifier. */
   deploymentIdentity: VerifiedWatcherDeploymentIdentity;
   /** Unsafe test-only transport construction seam. Production omits it. */
-  unsafeTransportOptionsForTest?: WatcherPublicDaLibp2pTransportOptions;
-  unsafeTransportFactoryForTest?: (
-    options?: WatcherPublicDaLibp2pTransportOptions,
-  ) => Promise<WatcherPublicDaLibp2pTransport>;
+  unsafeTransportFactoryForTest?: () => Promise<WatcherPublicDaLibp2pTransport>;
 }>;
 
 /**
@@ -291,45 +279,20 @@ export type RetainedDaTransportScope = Readonly<{
 
 export type AdmittedRuntimeOptions = Readonly<{
   deploymentIdentity: VerifiedWatcherDeploymentIdentity;
-  unsafeTransportOptionsForTest?: WatcherPublicDaLibp2pTransportOptions;
-  unsafeTransportFactoryForTest?: (
-    options?: WatcherPublicDaLibp2pTransportOptions,
-  ) => Promise<WatcherPublicDaLibp2pTransport>;
+  unsafeTransportFactoryForTest?: () => Promise<WatcherPublicDaLibp2pTransport>;
 }>;
 
 /**
  * Snapshots the caller-owned construction object before any asynchronous
- * boundary. The verified identity itself is immutable and module-admitted;
- * the test-only transport options are copied so later property replacement
- * cannot cross-bind a workflow invocation to another runtime authority.
+ * boundary. The verified identity itself is immutable and module-admitted.
  */
 export const admitRuntimeOptions = (
   options: Omit<WatcherRetainedDaRuntimeOptions, "watcherConfig">,
 ): AdmittedRuntimeOptions => {
-  const {
-    deploymentIdentity,
-    unsafeTransportFactoryForTest,
-    unsafeTransportOptionsForTest,
-  } = options;
+  const { deploymentIdentity, unsafeTransportFactoryForTest } = options;
   assertVerifiedWatcherDeploymentIdentity(deploymentIdentity);
-  const transportOptions =
-    unsafeTransportOptionsForTest === undefined
-      ? undefined
-      : Object.freeze({
-          ...(unsafeTransportOptionsForTest.libp2pFactory === undefined
-            ? {}
-            : {
-                libp2pFactory: unsafeTransportOptionsForTest.libp2pFactory,
-              }),
-          ...(unsafeTransportOptionsForTest.maxFrameBytes === undefined
-            ? {}
-            : { maxFrameBytes: unsafeTransportOptionsForTest.maxFrameBytes }),
-        });
   return Object.freeze({
     deploymentIdentity,
-    ...(transportOptions === undefined
-      ? {}
-      : { unsafeTransportOptionsForTest: transportOptions }),
     ...(unsafeTransportFactoryForTest === undefined
       ? {}
       : { unsafeTransportFactoryForTest }),

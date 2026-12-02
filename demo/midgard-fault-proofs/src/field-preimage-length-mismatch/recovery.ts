@@ -1,8 +1,5 @@
 import { WorkflowActionChangedError } from "../workflow/action-changed.js";
-import {
-  encodeWorkflowArtifact,
-  requireWorkflowArtifactMatches,
-} from "../workflow/artifact-codec.js";
+import { encodeWorkflowArtifact } from "../workflow/artifact-codec.js";
 import {
   CURSOR_FAMILY_TRANSACTION_PORT,
   type CursorFamilyTransactionPort,
@@ -60,15 +57,11 @@ export const createFieldPreimageLengthRecoveryPorts = (
   let current:
     | { digest: string; evidence: FieldPreimageLengthWorkflowEvidence }
     | undefined;
-  const admit = (
-    evidence: FieldPreimageLengthWorkflowEvidence,
-    artifact?: WorkflowJsonObject,
-  ) => {
+  const admit = (evidence: FieldPreimageLengthWorkflowEvidence) => {
     if (evidence.prepared.headerHash !== binding.definition.headerHash)
       throw new Error(`${CATEGORY} recovery evidence changed target`);
     const fresh = proofMaterial(evidence);
-    const value = artifact ?? encodeWorkflowArtifact(fresh);
-    if (artifact !== undefined) requireWorkflowArtifactMatches(artifact, fresh);
+    const value = encodeWorkflowArtifact(fresh);
     current = { digest: workflowJsonDigest(value), evidence: fresh };
     return value;
   };
@@ -94,31 +87,11 @@ export const createFieldPreimageLengthRecoveryPorts = (
         ),
       );
     },
-    validatePreparedArtifact: async ({
-      evidence,
-      classification,
-      artifact,
-    }) => {
-      current = undefined;
-      admit(
-        await fieldPreimageLengthEvidenceFromCanonicalBlock(
-          evidence,
-          classification.selected,
-        ),
-        artifact,
-      );
-    },
     prepareRaw: async (routed) => {
       current = undefined;
       if (routed.kind !== "field_preimage_length_mismatch")
         throw new Error(`${CATEGORY} raw evidence changed family`);
       return admit(routed.evidence);
-    },
-    validatePreparedRawArtifact: async ({ routed, artifact }) => {
-      current = undefined;
-      if (routed.kind !== "field_preimage_length_mismatch")
-        throw new Error(`${CATEGORY} raw evidence changed family`);
-      admit(routed.evidence, artifact);
     },
     capture: async ({ action, artifact, holder }) => {
       const input = cursorFamilyActionInput({ category: CATEGORY, action });

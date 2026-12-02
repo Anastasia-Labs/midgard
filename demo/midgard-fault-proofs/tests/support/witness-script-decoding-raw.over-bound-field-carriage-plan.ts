@@ -25,10 +25,6 @@ import {
 
 export const FAMILY = "witness-script-decoding";
 
-// ---------------------------------------------------------------------------
-// Shapes
-// ---------------------------------------------------------------------------
-
 /** The consensus bound on one retained field preimage (`[items]`). */
 export const MAXIMUM_FIELD_BYTES = 32_768;
 

@@ -46,14 +46,6 @@ const scanStepsOf = (output: Buffer) =>
     0,
   );
 
-const report = (
-  label: string,
-  log: Awaited<ReturnType<typeof runForcedLeaf>>,
-) =>
-  console.info(
-    `${label}: ${log.transactions.toString()} transactions, ${log.scans.toString()} step-03 scans; peak ${log.peakMemory.toString()} memory, ${log.peakSteps.toString()} CPU, ${log.peakBytes.toString()} signed bytes`,
-  );
-
 describe("transactionOutputNonCanonical repeated key at the maximum shape", () => {
   it("fills the value cap with assets, the repeat at the very last name", () => {
     const repeated = repeatedAt(MAXIMUM_ASSET_OUTPUT_BYTES);
@@ -97,7 +89,7 @@ describe("transactionOutputNonCanonical repeated key at the maximum shape", () =
   });
 
   it("convicts an accepted output repeating its last asset name at the value cap, refuses the twin, then removes the block", async () => {
-    const log = await runAcceptedBlock([
+    await runAcceptedBlock([
       {
         label: "repeated last name",
         output: repeatedAt(MAXIMUM_ASSET_OUTPUT_BYTES),
@@ -109,7 +101,6 @@ describe("transactionOutputNonCanonical repeated key at the maximum shape", () =
         repeated: false,
       },
     ]);
-    report("accepted maximum", log);
   }, 3_600_000);
 
   it("admits the forced maximum; the node's rejection is refused at step 04 and a leaf accepting it is convicted and removed", async () => {
@@ -123,13 +114,7 @@ describe("transactionOutputNonCanonical repeated key at the maximum shape", () =
         reason: { OutputNonCanonical: { output_index: 0n } },
       },
     });
-    report(
-      "forced maximum rejection",
-      await runForcedLeaf({ transaction: forced.transaction, accepted: false }),
-    );
-    report(
-      "forced maximum acceptance",
-      await runForcedLeaf({ transaction: forced.transaction, accepted: true }),
-    );
+    await runForcedLeaf({ transaction: forced.transaction, accepted: false });
+    await runForcedLeaf({ transaction: forced.transaction, accepted: true });
   }, 3_600_000);
 });

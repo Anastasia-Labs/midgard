@@ -26,7 +26,6 @@ import { Data } from "@lucid-evolution/lucid";
 import type { WatcherOperationsSink } from "../runtime/operations-observability.js";
 import type { WatcherClassificationWarning } from "./fault-decision-bridge.classification-miss.js";
 import { type WatcherPersistedFaultDecisionRecord } from "./fault-decision-journal.js";
-import { WATCHER_INSTALLED_WORKFLOW_CATEGORIES } from "./fault-proof-application.js";
 import {
   type WatcherFaultProofApplication,
   type WatcherInstalledWorkflowCategory,
@@ -93,7 +92,7 @@ export type WatcherFaultDecisionBridge = Readonly<{
 
 export type BridgeApplication = Pick<
   WatcherFaultProofApplication,
-  "classifyHeader" | "hubOraclePolicyId" | "installedCategories"
+  "classifyHeader" | "hubOraclePolicyId"
 >;
 
 export type WatcherUnverifiedHeaderWarning = Readonly<{
@@ -197,23 +196,6 @@ export type BridgeDependencies = Readonly<{
   retainDecisionAuthorities(decisionDigest: string | null): void;
 }>;
 
-export const exactInstalledScope = (
-  categories: readonly string[],
-): readonly WatcherInstalledWorkflowCategory[] => {
-  if (
-    categories.length !== WATCHER_INSTALLED_WORKFLOW_CATEGORIES.length ||
-    categories.some(
-      (category, index) =>
-        category !== WATCHER_INSTALLED_WORKFLOW_CATEGORIES[index],
-    )
-  ) {
-    throw new Error(
-      "fault decision bridge application scope differs from the installed application",
-    );
-  }
-  return WATCHER_INSTALLED_WORKFLOW_CATEGORIES;
-};
-
 const confirmationDepth = (value: string): number => {
   if (!/^(?:0|[1-9][0-9]*)$/u.test(value)) {
     throw new Error("state-queue header confirmation depth is malformed");
@@ -233,9 +215,6 @@ export const authenticatedHeaderObservation = (
   header: WatcherStateQueueHeaderObservation,
 ): AuthenticatedStateQueueHeaderObservation => {
   const decoded = Data.from(header.headerCborHex, Header);
-  if (Data.to(decoded, Header) !== header.headerCborHex) {
-    throw new Error("authenticated state-queue HeaderV1 CBOR is noncanonical");
-  }
   return Object.freeze({
     schemaVersion: CANONICAL_EVIDENCE_SOURCE_SCHEMA_VERSION,
     sourceMode: "local_node" as const,

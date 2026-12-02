@@ -14,11 +14,9 @@ export const OBSERVER_ORDER_INVALID_BLUEPRINT_TITLES = Object.freeze([
 ] as const);
 
 export type ObserverOrderInvalidStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 
 export type ObserverOrderInvalidContracts = Readonly<{
@@ -80,19 +78,11 @@ export const applyObserverOrderInvalidScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const titles = Object.values(OBSERVER_ORDER_INVALID_BLUEPRINT_TITLES);
-  const adapt = (step: SpendingValidator, index: number) =>
+  const adapt = (step: SpendingValidator) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"0".repeat(64)}#0`,
     });
-  return [
-    adapt(steps[0], 0),
-    adapt(steps[1], 1),
-    adapt(steps[2], 2),
-    adapt(steps[3], 3),
-  ];
+  return [adapt(steps[0]), adapt(steps[1]), adapt(steps[2]), adapt(steps[3])];
 };

@@ -11,7 +11,7 @@ import { join } from "node:path";
  * current head. Every other checkpoint resumes, and the resume path verifies
  * the chain itself.
  */
-export type StagedCheckpointDisposition = "resume" | "superseded";
+type StagedCheckpointDisposition = "resume" | "superseded";
 
 export const classifyStagedCheckpoint = (input: {
   readonly checkpoint: {

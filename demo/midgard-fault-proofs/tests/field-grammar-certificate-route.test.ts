@@ -88,14 +88,7 @@ describe("field grammar route", () => {
     );
   });
 
-  it("carries no certificate on the walked route", () => {
-    expect(WALKED_FIELD_GRAMMAR_ROUTE.referenceInputs).toEqual([]);
-    expect(
-      WALKED_FIELD_GRAMMAR_ROUTE.grammarRefInputIndex([utxo("7e", 0)]),
-    ).toBe(null);
-  });
-
-  it("walks, as before, when the caller deploys no field grammar certificate", async () => {
+  it("walks when the caller deploys no field grammar certificate", async () => {
     // Nothing is read off these on the walked route.
     const unused = undefined as never;
     for (const tier of ["Inline", "RawUtxo", "Certified"] as const) {

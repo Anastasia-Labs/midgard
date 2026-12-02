@@ -29,7 +29,6 @@ import { requireFabricatedReferenceScript } from "./fabricated-reference-script.
 import { readJsonFile } from "./json-file.js";
 import {
   fetchUtxoByOutRef,
-  makeLucidForSubmit,
   outRefLabel,
   parseOutRef,
   requireSingletonUtxo,
@@ -274,19 +273,19 @@ export const buildFabricatedWithdrawalStep01 = async ({
 
 export const submitFabricatedWithdrawalStep01FromFiles = async (
   config: SubmitFabricatedWithdrawalStep01CliConfig & {
+    readonly lucid: LucidEvolution;
     readonly contracts: FabricatedWithdrawalContracts;
     readonly referenceScriptUtxo: UTxO;
   },
 ): Promise<SubmitFabricatedWithdrawalStep01Result> => {
-  const [withdrawalInclusionJson, lucid] = await Promise.all([
-    readJsonFile(config.withdrawalInclusionPath),
-    makeLucidForSubmit(config),
-  ]);
+  const withdrawalInclusionJson = await readJsonFile(
+    config.withdrawalInclusionPath,
+  );
   const signer = resolveProverSigner(config);
   return await submitFaultProofTurns(
     buildFabricatedWithdrawalStep01,
     {
-      lucid,
+      lucid: config.lucid,
       contracts: config.contracts,
       network: config.network,
       signer,

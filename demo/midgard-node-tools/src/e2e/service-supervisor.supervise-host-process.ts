@@ -10,8 +10,6 @@ import {
   E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
   type HostProcessServiceSpec,
   type HttpProbeSample,
-  parseHttpProbeSample,
-  parsePidFileObservation,
   type PidFileObservation,
   type ServiceAttemptSummary,
   type ServiceErrorClassification,
@@ -19,7 +17,6 @@ import {
 } from "./service-supervisor.parse-http-probe-sample.js";
 import {
   classifyServiceError,
-  parseServiceSupervisorSummary,
   redactedCommand,
 } from "./service-supervisor.parse-service-supervisor-summary.js";
 
@@ -44,7 +41,7 @@ export const probeHttpEndpoint = async ({
     try {
       json = await response.json();
     } catch {
-      return parseHttpProbeSample({
+      return {
         label,
         url,
         status: "malformed_json",
@@ -52,9 +49,9 @@ export const probeHttpEndpoint = async ({
         latencyMs,
         json: null,
         error: "response body was not JSON",
-      });
+      };
     }
-    return parseHttpProbeSample({
+    return {
       label,
       url,
       status: response.ok ? "healthy" : "not_ready",
@@ -62,9 +59,9 @@ export const probeHttpEndpoint = async ({
       latencyMs,
       json,
       error: null,
-    });
+    };
   } catch (error) {
-    return parseHttpProbeSample({
+    return {
       label,
       url,
       status:
@@ -75,7 +72,7 @@ export const probeHttpEndpoint = async ({
       latencyMs: Date.now() - started,
       json: null,
       error: error instanceof Error ? error.message : String(error),
-    });
+    };
   } finally {
     clearTimeout(timeout);
   }
@@ -101,28 +98,28 @@ export const inspectPidFile = async ({
   try {
     raw = await readFile(path, "utf8");
   } catch {
-    return parsePidFileObservation({
+    return {
       path,
       status: "absent",
       pid: null,
-    });
+    };
   }
   const pid = Number(raw.trim());
   if (!Number.isSafeInteger(pid) || pid <= 0) {
-    return parsePidFileObservation({
+    return {
       path,
       status: "invalid",
       pid: null,
-    });
+    };
   }
   if (!pidAlive(pid)) {
-    return parsePidFileObservation({ path, status: "stale", pid });
+    return { path, status: "stale", pid };
   }
-  return parsePidFileObservation({
+  return {
     path,
     status: runnerOwnedPids.has(pid) ? "runner_owned" : "foreign",
     pid,
-  });
+  };
 };
 
 const runAttempt = async (
@@ -236,7 +233,7 @@ export const superviseHostProcess = async (
       !summary.timedOut &&
       summary.outputTermination === null
     ) {
-      return parseServiceSupervisorSummary({
+      return {
         schemaVersion: E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
         service: spec.service,
         command: redactedCommand(spec, resolvedEnv.provenance),
@@ -245,10 +242,10 @@ export const superviseHostProcess = async (
         attempts,
         restartCount,
         terminalClassification,
-      });
+      };
     }
     if (!summary.classification.restartable) {
-      return parseServiceSupervisorSummary({
+      return {
         schemaVersion: E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
         service: spec.service,
         command: redactedCommand(spec, resolvedEnv.provenance),
@@ -262,10 +259,10 @@ export const superviseHostProcess = async (
         attempts,
         restartCount,
         terminalClassification,
-      });
+      };
     }
     if (restartCount >= maxRestarts) {
-      return parseServiceSupervisorSummary({
+      return {
         schemaVersion: E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
         service: spec.service,
         command: redactedCommand(spec, resolvedEnv.provenance),
@@ -274,13 +271,13 @@ export const superviseHostProcess = async (
         attempts,
         restartCount,
         terminalClassification,
-      });
+      };
     }
     restartCount += 1;
     await sleep(restartBackoffMs * 2 ** (restartCount - 1));
   }
 
-  return parseServiceSupervisorSummary({
+  return {
     schemaVersion: E2E_SERVICE_SUPERVISOR_SCHEMA_VERSION,
     service: spec.service,
     command: redactedCommand(spec, resolvedEnv.provenance),
@@ -289,5 +286,5 @@ export const superviseHostProcess = async (
     attempts,
     restartCount,
     terminalClassification,
-  });
+  };
 };

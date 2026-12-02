@@ -31,16 +31,7 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   let inputExistenceArtifactPath: string | undefined;
   let inputExistenceReferencesPath: string | undefined;
   let txInclusionPath: string | undefined;
-  let tx1InputsPath: string | undefined;
-  let tx2InputsPath: string | undefined;
-  let doubleSpentInputIndex: string | undefined;
-  let midgardNodeUrl: string | undefined;
-  let transactionsPath: string | undefined;
-  let sampleDoubleSpend = false;
   let headerHash: string | undefined;
-  let expectedTransactionsRoot: string | undefined;
-  let tx1Id: string | undefined;
-  let tx2Id: string | undefined;
   let outputDir: string | undefined;
   let daPayloadEnvelopePath: string | undefined;
   let transitionFaultProofPath: string | undefined;
@@ -48,20 +39,12 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
   const referenceInputOutRefs: string[] = [];
   let awaitConfirmation = true;
   let fraudCategory: SubmitInitFraudCategory | undefined;
-  let blockSlot: string | undefined;
-  let txId: string | undefined;
-  let badTxId: string | undefined;
-  let badInputIndex: string | undefined;
-  let prevHeaderHash: string | undefined;
-  let prevUtxosRoot: string | undefined;
   let inputsPreimagePath: string | undefined;
   let depositInclusionPath: string | undefined;
   let withdrawalInclusionPath: string | undefined;
   let eventOutRef: string | undefined;
   let authenticContentPath: string | undefined;
   let outputsPreimagePath: string | undefined;
-  let ledgerNonMembershipProofPath: string | undefined;
-  let txsNonMembershipProofPath: string | undefined;
   let referenceInputsPreimagePath: string | undefined;
   let badReferenceInputIndex: string | undefined;
   let witnessSetCompactPath: string | undefined;
@@ -138,35 +121,8 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
       case "--tx-inclusion":
         txInclusionPath = rest[++index];
         break;
-      case "--tx1-inputs":
-        tx1InputsPath = rest[++index];
-        break;
-      case "--tx2-inputs":
-        tx2InputsPath = rest[++index];
-        break;
-      case "--double-spent-input-index":
-        doubleSpentInputIndex = rest[++index];
-        break;
-      case "--midgard-node-url":
-        midgardNodeUrl = rest[++index];
-        break;
-      case "--transactions-file":
-        transactionsPath = rest[++index];
-        break;
-      case "--sample-double-spend":
-        sampleDoubleSpend = true;
-        break;
       case "--header-hash":
         headerHash = rest[++index];
-        break;
-      case "--expected-transactions-root":
-        expectedTransactionsRoot = rest[++index];
-        break;
-      case "--tx1-id":
-        tx1Id = rest[++index];
-        break;
-      case "--tx2-id":
-        tx2Id = rest[++index];
         break;
       case "--output-dir":
         outputDir = rest[++index];
@@ -193,24 +149,6 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
       case "--fraud-category":
         fraudCategory = parseFraudCategory(rest[++index]);
         break;
-      case "--block-slot":
-        blockSlot = rest[++index];
-        break;
-      case "--tx-id":
-        txId = rest[++index];
-        break;
-      case "--bad-tx-id":
-        badTxId = rest[++index];
-        break;
-      case "--bad-input-index":
-        badInputIndex = rest[++index];
-        break;
-      case "--prev-header-hash":
-        prevHeaderHash = rest[++index];
-        break;
-      case "--prev-utxos-root":
-        prevUtxosRoot = rest[++index];
-        break;
       case "--inputs-preimage":
         inputsPreimagePath = rest[++index];
         break;
@@ -228,12 +166,6 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
         break;
       case "--outputs-preimage":
         outputsPreimagePath = rest[++index];
-        break;
-      case "--ledger-non-membership-proof":
-        ledgerNonMembershipProofPath = rest[++index];
-        break;
-      case "--txs-non-membership-proof":
-        txsNonMembershipProofPath = rest[++index];
         break;
       case "--reference-inputs-preimage":
         referenceInputsPreimagePath = rest[++index];
@@ -295,16 +227,7 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     inputExistenceArtifactPath,
     inputExistenceReferencesPath,
     txInclusionPath,
-    tx1InputsPath,
-    tx2InputsPath,
-    doubleSpentInputIndex,
-    midgardNodeUrl,
-    transactionsPath,
-    sampleDoubleSpend,
     headerHash,
-    expectedTransactionsRoot,
-    tx1Id,
-    tx2Id,
     outputDir,
     daPayloadEnvelopePath,
     transitionFaultProofPath,
@@ -312,20 +235,12 @@ export const parseArgs = (argv: readonly string[]): ParsedArgs => {
     referenceInputOutRefs,
     awaitConfirmation,
     fraudCategory,
-    blockSlot,
-    txId,
-    badTxId,
-    badInputIndex,
-    prevHeaderHash,
-    prevUtxosRoot,
     inputsPreimagePath,
     depositInclusionPath,
     withdrawalInclusionPath,
     eventOutRef,
     authenticContentPath,
     outputsPreimagePath,
-    ledgerNonMembershipProofPath,
-    txsNonMembershipProofPath,
     referenceInputsPreimagePath,
     badReferenceInputIndex,
     witnessSetCompactPath,

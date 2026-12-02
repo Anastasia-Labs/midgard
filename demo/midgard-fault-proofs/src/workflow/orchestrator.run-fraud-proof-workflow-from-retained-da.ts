@@ -1,7 +1,4 @@
-import {
-  admitAuthenticatedStateQueueHeaderObservation,
-  type AuthenticatedStateQueueHeaderObservation,
-} from "@al-ft/midgard-sdk/fraud-proof";
+import type { AuthenticatedStateQueueHeaderObservation } from "@al-ft/midgard-sdk/fraud-proof";
 
 import type { CanonicalBlockEvidence } from "../evidence/canonical-block-evidence.js";
 import { canonicalDecodabilityArtifactFromRawEvidence } from "../evidence/canonical-decodability-raw-evidence.js";
@@ -48,7 +45,6 @@ export const runFraudProofWorkflowFromRetainedDa = async ({
   run,
   terminalVerifier,
   releaseFinalityAuthority,
-  retries,
   maxActions,
 }: {
   readonly hubOraclePolicyId: string;
@@ -65,7 +61,6 @@ export const runFraudProofWorkflowFromRetainedDa = async ({
   readonly run: WorkflowRun;
   readonly terminalVerifier: FraudProofWorkflowTerminalVerifier;
   readonly releaseFinalityAuthority: FraudProofReleaseFinalityAuthority;
-  readonly retries?: number;
   readonly maxActions?: number;
 }): Promise<FraudProofWorkflowRunResult> => {
   const registryScope = [...registry.keys()];
@@ -79,14 +74,6 @@ export const runFraudProofWorkflowFromRetainedDa = async ({
       `production retained-DA replay launch scope differs from exact workflow registry order: replay=${replayer.launchScope.join(",")} registry=${registryScope.join(",")}`,
     );
   }
-  if (
-    releaseFinalityAuthority.authorityVersion !==
-    FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY
-  ) {
-    throw new Error(
-      "workflow requires the deployment-manifest release finality authority",
-    );
-  }
   const normalizedHubOraclePolicyId =
     normalizeHubOraclePolicyId(hubOraclePolicyId);
   const releaseFinality = validateVerifiedFraudProofReleaseFinalityPolicy(
@@ -94,15 +81,9 @@ export const runFraudProofWorkflowFromRetainedDa = async ({
       hubOraclePolicyId: normalizedHubOraclePolicyId,
     }),
   );
-  const admittedObservation =
-    await admitAuthenticatedStateQueueHeaderObservation({
-      observation,
-      minimumConfirmationDepth: 1,
-    });
   const routed = await fetchFraudProofEvidence({
-    observation: admittedObservation,
+    observation,
     sources,
-    ...(retries === undefined ? {} : { retries }),
     minimumConfirmationDepth: 1,
   });
   if (routed.kind === "canonical_decodability") {

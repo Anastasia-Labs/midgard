@@ -364,7 +364,6 @@ export const mintItemSharedRunnerIdentity = async () => {
       config,
       material: {
         prepare: unexpected,
-        validatePreparedArtifact: unexpected,
         require: () => material,
       },
     } as never,

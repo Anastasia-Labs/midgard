@@ -22,49 +22,46 @@ import {
   type WatcherAvailabilityL1,
 } from "./follower-reads.js";
 
-const admitted = new WeakMap<object, VerifiedWatcherDeploymentIdentity>();
-export const assertWatcherL1AvailabilityPayloadSource = (
-  source: RetainedDaPayloadSource,
-  identity: VerifiedWatcherDeploymentIdentity,
-): void => {
-  if (admitted.get(source) !== identity)
-    throw new Error(
-      "L1 availability source was not admitted from this deployment's canonical publication history",
-    );
-};
+type DecodedTransaction = Readonly<{
+  outputs: UTxO[];
+  /** The outrefs the transaction spends. */
+  spent: string[];
+  ttl: bigint | undefined;
+}>;
 
-const outputs = (transaction: FraudProofRawL1Transaction): UTxO[] => {
-  const body = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor);
-  return Array.from({ length: body.outputs().len() }, (_, outputIndex) => {
-    const output = coreToTxOutput(body.outputs().get(outputIndex));
-    // The ledger admits equivalent CBOR encodings. Re-encode the decoded
-    // Plutus Data before passing it to the SDK's canonical wire codecs.
-    return {
-      ...output,
-      ...(output.datum == null
-        ? {}
-        : { datum: Data.to(Data.from(output.datum)) }),
-      txHash: transaction.txHash,
-      outputIndex,
-    };
-  });
-};
-const ref = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
-  `${utxo.txHash}#${utxo.outputIndex}`;
-
-/** The outrefs a transaction spends, read from its body. */
-const spentOutRefs = (transaction: FraudProofRawL1Transaction): string[] => {
+const decodeTransaction = (
+  transaction: FraudProofRawL1Transaction,
+): DecodedTransaction => {
   const body = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor);
   try {
+    const outs = body.outputs();
     const inputs = body.inputs();
-    return Array.from({ length: inputs.len() }, (_, index) => {
-      const input = inputs.get(index);
-      return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
-    });
+    return {
+      outputs: Array.from({ length: outs.len() }, (_, outputIndex) => {
+        const output = coreToTxOutput(outs.get(outputIndex));
+        // The ledger admits equivalent CBOR encodings. Re-encode the decoded
+        // Plutus Data before passing it to the SDK's canonical wire codecs.
+        return {
+          ...output,
+          ...(output.datum == null
+            ? {}
+            : { datum: Data.to(Data.from(output.datum)) }),
+          txHash: transaction.txHash,
+          outputIndex,
+        };
+      }),
+      spent: Array.from({ length: inputs.len() }, (_, index) => {
+        const input = inputs.get(index);
+        return `${input.transaction_id().to_hex()}#${input.index().toString()}`;
+      }),
+      ttl: body.ttl(),
+    };
   } finally {
     body.free();
   }
 };
+const ref = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
+  `${utxo.txHash}#${utxo.outputIndex}`;
 
 /** Pure history decoding; only the concrete source below admits its provenance. */
 export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
@@ -78,6 +75,15 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
   readHistory(unit: string): Promise<readonly FraudProofRawL1Transaction[]>;
   slotToUnixTime(slot: number): number;
 }): Promise<Buffer> => {
+  const decodedByTxHash = new Map<string, DecodedTransaction>();
+  const decode = (transaction: FraudProofRawL1Transaction) => {
+    let decoded = decodedByTxHash.get(transaction.txHash);
+    if (decoded === undefined) {
+      decoded = decodeTransaction(transaction);
+      decodedByTxHash.set(transaction.txHash, decoded);
+    }
+    return decoded;
+  };
   const history = await input.readHistory(
     input.stateQueuePolicyId +
       SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
@@ -96,7 +102,7 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
       }
     | undefined;
   for (const transaction of history) {
-    for (const output of outputs(transaction)) {
+    for (const output of decode(transaction).outputs) {
       if (
         output.address !== address ||
         output.datum == null ||
@@ -137,7 +143,7 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
   }
   // The DACH identity derives from the challenger funding input OpenChallenge
   // consumed; exactly one spent input may derive it.
-  const fundingInputs = spentOutRefs(opened.transaction).filter((outRef) => {
+  const fundingInputs = decode(opened.transaction).spent.filter((outRef) => {
     const [transactionId, outputIndex] = outRef.split("#");
     return (
       SDKDa.daAvailabilityChallengeAssetName({
@@ -167,13 +173,23 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
         challengeAssetName: record.challenge_asset_name,
         trancheIndex: Number(descriptor.tranche_index),
       });
-    const transactions = await input.readHistory(unit);
-    const initial = outputs(opened.transaction).filter(
+    const spenders = new Map<string, FraudProofRawL1Transaction[]>();
+    for (const transaction of await input.readHistory(unit)) {
+      for (const outRef of new Set(decode(transaction).spent)) {
+        const spending = spenders.get(outRef);
+        if (spending === undefined) spenders.set(outRef, [transaction]);
+        else spending.push(transaction);
+      }
+    }
+    const initial = decode(opened.transaction).outputs.filter(
       (output) => output.address === address && output.assets[unit] === 1n,
     );
     if (initial.length !== 1)
       throw new Error("Challenge has no unique initial tranche output");
     let thread = initial[0]!;
+    let state:
+      | ReturnType<typeof SDKDa.parseDaAvailabilityTrancheDatumCbor>
+      | undefined;
     const publications: SDKDa.DaAvailabilityTrancheEvidence["publications"][number][] =
       [];
     const visited = new Set<string>();
@@ -181,17 +197,15 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
       if (thread.datum == null || visited.has(ref(thread)))
         throw new Error("L1 tranche history is malformed or cyclic");
       visited.add(ref(thread));
-      const state = SDKDa.parseDaAvailabilityTrancheDatumCbor(thread.datum);
+      state ??= SDKDa.parseDaAvailabilityTrancheDatumCbor(thread.datum);
       if ("Receipt" in state) break;
-      const successors = transactions.filter((transaction) =>
-        spentOutRefs(transaction).includes(ref(thread)),
-      );
+      const successors = spenders.get(ref(thread)) ?? [];
       if (successors.length !== 1)
         throw new Error(
           "Published tranche has missing or conflicting canonical successor",
         );
-      const transaction = successors[0]!;
-      const next = outputs(transaction).filter(
+      const transaction = decode(successors[0]!);
+      const next = transaction.outputs.filter(
         (output) => output.address === address && output.assets[unit] === 1n,
       );
       if (next.length !== 1 || next[0]!.datum == null)
@@ -199,18 +213,16 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
           "Published tranche was settled without complete public bytes",
         );
       thread = next[0]!;
-      const nextDatum = SDKDa.parseDaAvailabilityTrancheDatumCbor(
-        thread.datum!,
-      );
+      state = SDKDa.parseDaAvailabilityTrancheDatumCbor(thread.datum!);
       const carrierIndex =
-        "Active" in nextDatum
-          ? nextDatum.Active.latest_carrier_output_index
-          : nextDatum.Receipt.terminal_carrier_output_index;
+        "Active" in state
+          ? state.Active.latest_carrier_output_index
+          : state.Receipt.terminal_carrier_output_index;
       if (carrierIndex === null)
         throw new Error(
           "Published tranche continuation lacks its carrier index",
         );
-      const carrier = outputs(transaction)[Number(carrierIndex)];
+      const carrier = transaction.outputs[Number(carrierIndex)];
       if (
         carrier?.address !== address ||
         carrier.datum == null ||
@@ -220,7 +232,7 @@ export const reconstructWatcherAvailabilityPublishedPayload = async (input: {
           "Canonical publication carrier is not the exact protected output",
         );
       }
-      const ttl = CML.TransactionBody.from_cbor_hex(transaction.bodyCbor).ttl();
+      const { ttl } = transaction;
       if (ttl === undefined || ttl > BigInt(Number.MAX_SAFE_INTEGER))
         throw new Error("Canonical publication lacks bounded validity");
       publications.push({
@@ -369,6 +381,5 @@ export const createWatcherL1AvailabilityPayloadSource = (input: {
       };
     },
   };
-  admitted.set(source, input.identity);
   return source;
 };

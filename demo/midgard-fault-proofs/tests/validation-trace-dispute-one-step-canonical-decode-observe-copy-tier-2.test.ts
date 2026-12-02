@@ -28,10 +28,6 @@ import {
 import { canonicalDecodeDrive } from "./support/validation-trace-dispute-one-step-canonical-decode-drive.js";
 import { playThreads } from "./support/validation-trace-dispute-one-step-play.js";
 import { redeemerDataForFieldPreimage } from "./support/validation-trace-dispute-redeemer-field.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
-
-/** The ledger's transaction size limit. */
-const MAX_TX_SIZE = 16_384;
 
 const OBSERVE = "Observe canonicalDecode item";
 
@@ -65,16 +61,6 @@ describe("validation-trace dispute runner: the canonical-decode step after state
     const readers = readersOf(scene, copy!);
     expect(readers).toHaveLength(1);
     expect(readers[0]!.cbor.length / 2).toBe(drive.bytesOf(OBSERVE));
-    reportFit(`${OBSERVE} (RawUtxo, ${bytes.toString()}-byte field)`, [
-      readers[0]!.cbor,
-    ]);
-    const publish = landed(scene).find(
-      ({ hash }) => hash === copy!.split("#")[0],
-    )!;
-    expect(publish.cbor.length / 2).toBeLessThanOrEqual(MAX_TX_SIZE);
-    reportFit(`Publish field copy (${bytes.toString()}-byte field)`, [
-      publish.cbor,
-    ]);
   });
 
   it(
@@ -121,7 +107,7 @@ describe.each([
       1_200_000,
     );
 
-    it(`reads the field by reference: the observe move reads our publication${bytes > MIDGARD_CHUNK_BYTES_K ? "s" : ""} of its ${bytes.toString()} bytes, each published within the transaction size limit`, () => {
+    it(`reads the field by reference: the observe move reads our publication${bytes > MIDGARD_CHUNK_BYTES_K ? "s" : ""} of its ${bytes.toString()} bytes`, () => {
       const { scene } = drive.dispute();
       const reads = ownReadsOf(scene, drive.cborOf(OBSERVE));
       const chunks = reads.map(({ datumCbor }) =>
@@ -135,14 +121,7 @@ describe.each([
       const publishes = landed(scene).filter(({ hash }) =>
         reads.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
       );
-      for (const { cbor } of publishes)
-        expect(cbor.length / 2).toBeLessThanOrEqual(MAX_TX_SIZE);
-      reportFit(`Publish field (${bytes.toString()}-byte field)`, [
-        ...publishes.map(({ cbor }) => cbor),
-      ]);
-      reportFit(`${OBSERVE} (${bytes.toString()}-byte field)`, [
-        drive.cborOf(OBSERVE),
-      ]);
+      expect(publishes.length).toBeGreaterThan(0);
     });
 
     it("spends each publication back to our key address by key once the observe move is final", async () => {

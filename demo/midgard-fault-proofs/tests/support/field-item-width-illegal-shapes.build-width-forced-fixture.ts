@@ -43,10 +43,8 @@ import {
   transitionTraceRawEntry,
 } from "./submit-init/transaction-material.js";
 
-// ---------------------------------------------------------------------------
 // Forced block: one forced leaf, rejected for the typed reason or accepted
 // when the reason is null
-// ---------------------------------------------------------------------------
 
 export const buildWidthForcedFixture = async ({
   operatorVkey,

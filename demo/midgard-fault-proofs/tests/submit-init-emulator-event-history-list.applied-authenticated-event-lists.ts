@@ -113,7 +113,7 @@ describe("applied authenticated event lists", { timeout: 60_000 }, () => {
     { kind: "Withdrawal", mode: "settle" },
     { kind: "Withdrawal", mode: "refund" },
   ] as const)(
-    "CP3 combined maximum $kind $mode preserves nine wide assets through retirement and reclaim",
+    "combined maximum $kind $mode preserves nine wide assets through retirement and reclaim",
     async ({ kind, mode }) =>
       journey(
         kind,
@@ -198,7 +198,7 @@ describe("applied authenticated event lists", { timeout: 60_000 }, () => {
 // Bypass SDK preflight only to exercise the applied validator's independent
 // authentication rules. Existing positive journeys use the public builders.
 describe(
-  "CP3 applied admission authentication refusals",
+  "applied admission authentication refusals",
   { timeout: 60_000 },
   () => {
     for (const kind of ["Deposit", "Withdrawal"] as const) {
@@ -236,7 +236,7 @@ describe(
 );
 
 describe(
-  "CP3 applied finalized-frontier retirement refusals",
+  "applied finalized-frontier retirement refusals",
   { timeout: 60_000 },
   () => {
     for (const kind of ["Deposit", "Withdrawal"] as const) {

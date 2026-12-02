@@ -1,14 +1,3 @@
-import "./support/emulator/blueprints.js";
-import "./support/emulator/family-history.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/native-tx.js";
-import "./support/submit-steps.diagnostic.js";
-import "./support/submit-init-emulator-fixtures.js";
-import "./support/submit-init-emulator-shared.js";
-import "./support/transition-trace-yields.js";
-import "./submit-init-emulator-transition-trace-subvariants.setup-challenge.js";
-import "./submit-init-emulator-transition-trace-subvariants.remove-and-assert-permanent-proof.js";
-
 import {
   computeMidgardForcedTxProofCommitment,
   computeMidgardNativeTxId,

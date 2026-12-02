@@ -177,9 +177,7 @@ export const publishValueNotPreservedReferenceScripts = async ({
   return published as unknown as readonly [UTxO, UTxO, UTxO, UTxO];
 };
 
-// ---------------------------------------------------------------------------
 // The honest thread, one call: init → bind → fold* → finish [→ 03 [→ 04]]
-// ---------------------------------------------------------------------------
 
 /**
  * Runs the honest submitters over a committed scenario, capturing per-step

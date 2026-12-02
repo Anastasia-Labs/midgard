@@ -325,13 +325,8 @@ const createProgressAuthority = (
     supersede,
     admit: async (request) => {
       assertWatcherStateQueueObservation(request.observation);
-      if (
-        request.observation.hubOraclePolicyId !== input.hubOraclePolicyId ||
-        !/^(0|[1-9][0-9]*)$/u.test(request.rollbackGeneration)
-      )
-        throw new Error(
-          "proof progress observation has a foreign deployment or generation",
-        );
+      if (request.observation.hubOraclePolicyId !== input.hubOraclePolicyId)
+        throw new Error("proof progress observation has a foreign deployment");
       const startedEpoch = epoch;
       admissions += 1;
       await initializeOnce();
@@ -497,7 +492,6 @@ const createProgressAuthority = (
       if (epoch === startedEpoch)
         await releaseAtTip(input.retention, request.observation, owned);
       if (epoch !== startedEpoch) return [];
-      assertWatcherStateQueueObservation(request.observation);
       lastObservation = observationKey;
       pruneDecisions();
       input.onAdmitted?.(request.observation, contexts);

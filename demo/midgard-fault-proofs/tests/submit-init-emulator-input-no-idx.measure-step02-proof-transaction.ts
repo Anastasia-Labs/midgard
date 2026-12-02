@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { outRefLabel } from "@al-ft/midgard-core";
 import { CML, PROTOCOL_PARAMETERS_DEFAULT } from "@lucid-evolution/lucid";
 import { expect } from "vitest";
@@ -7,7 +5,6 @@ import { expect } from "vitest";
 import { buildInit } from "../src/submit-init.submit-init.js";
 import { buildInputNoIdxStep01 } from "../src/submit-input-no-idx-step-01.js";
 import {
-  HALF_CANONICAL_MATURITY_MS,
   type InputNoIdxBlockFixture,
   makeEmulatorHarness,
   STEP02_RELEASE_CPU_LIMIT,
@@ -29,11 +26,9 @@ import { buildAndSubmit } from "./support/submit-steps.js";
 export const measureStep02ProofTransaction = ({
   transactionCbor,
   outputIndex,
-  elapsedMs,
 }: {
   readonly transactionCbor: string;
   readonly outputIndex: number;
-  readonly elapsedMs?: number;
 }) => {
   const transaction = CML.Transaction.from_cbor_hex(transactionCbor);
   const body = transaction.body();
@@ -48,13 +43,8 @@ export const measureStep02ProofTransaction = ({
   }
   const signedTxBytes = transactionCbor.length / 2;
   const outputValueBytes = output.amount().to_cbor_bytes().length;
-  const localBuildSubmitConfirmWallMs =
-    elapsedMs === undefined ? undefined : Number(elapsedMs.toFixed(3));
   return {
     signedTxBytes,
-    signedTxSha256: createHash("sha256")
-      .update(Buffer.from(transactionCbor, "hex"))
-      .digest("hex"),
     txByteMargin: PROTOCOL_PARAMETERS_DEFAULT.maxTxSize - signedTxBytes,
     fee: body.fee(),
     executionMemory,
@@ -74,13 +64,6 @@ export const measureStep02ProofTransaction = ({
     ),
     outputValueBytes,
     valueByteMargin: PROTOCOL_PARAMETERS_DEFAULT.maxValSize - outputValueBytes,
-    ...(localBuildSubmitConfirmWallMs === undefined
-      ? {}
-      : {
-          localBuildSubmitConfirmWallMs,
-          localHalfMaturityMarginMs:
-            HALF_CANONICAL_MATURITY_MS - localBuildSubmitConfirmWallMs,
-        }),
   };
 };
 
@@ -96,10 +79,6 @@ export const expectStep02ProofFit = (
   expect(measurement.valueByteMargin).toBeGreaterThanOrEqual(0);
   expect(measurement.vkeyWitnessCount).toBe(1);
   expect(measurement.redeemerCount).toBe(1);
-  if (measurement.localBuildSubmitConfirmWallMs !== undefined) {
-    expect(measurement.localBuildSubmitConfirmWallMs).toBeGreaterThan(0);
-    expect(measurement.localHalfMaturityMarginMs).toBeGreaterThan(0);
-  }
 };
 
 export const startInputNoIdxStep02Thread = async ({

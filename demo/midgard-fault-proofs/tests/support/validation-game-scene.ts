@@ -31,7 +31,6 @@ import {
 
 import { applyBlueprintParamsExact } from "../../src/runtime.js";
 import {
-  type Blueprint,
   network,
   readBlueprint,
   realBlueprintPath,
@@ -93,16 +92,17 @@ export type SeededGameScene = GameScene & {
   readonly threadPolicy: Script;
 };
 
-let blueprint: Blueprint | undefined;
-
 export const deploy = (
   title: string,
   params: readonly Data[],
 ): DeployedScript => {
-  blueprint ??= readBlueprint(realBlueprintPath);
   const script: Script = {
     type: "PlutusV3",
-    script: applyBlueprintParamsExact({ blueprint, title, params }),
+    script: applyBlueprintParamsExact({
+      blueprint: readBlueprint(realBlueprintPath),
+      title,
+      params,
+    }),
   };
   return {
     script,

@@ -9,19 +9,10 @@ import {
 import { type Data, type Network, type Script } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-export const REDEEMER_CANONICITY_BLUEPRINT_TITLES = Object.freeze([
-  "fraud_proofs/redeemer_canonicity/step_01.main.spend",
-  "fraud_proofs/redeemer_canonicity/step_02.main.spend",
-  "fraud_proofs/redeemer_canonicity/step_02_data.main.spend",
-  "fraud_proofs/redeemer_canonicity/step_03.main.spend",
-] as const);
-
 export type RedeemerCanonicityStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 
 export type RedeemerCanonicityContracts = Readonly<{
@@ -88,19 +79,11 @@ export const applyRedeemerCanonicityScripts = ({
       }).policyId,
     }),
   );
-  const titles = Object.values(REDEEMER_CANONICITY_BLUEPRINT_TITLES);
-  const adapt = (step: SpendingValidator, index: number) =>
+  const adapt = (step: SpendingValidator) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"0".repeat(64)}#0`,
     });
-  return [
-    adapt(steps[0], 0),
-    adapt(steps[1], 1),
-    adapt(steps[2], 2),
-    adapt(steps[3], 3),
-  ];
+  return [adapt(steps[0]), adapt(steps[1]), adapt(steps[2]), adapt(steps[3])];
 };

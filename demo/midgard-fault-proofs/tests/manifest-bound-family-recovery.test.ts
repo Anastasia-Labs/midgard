@@ -12,9 +12,7 @@ import {
 import {
   normalizeWorkflowJson,
   workflowJsonDigest,
-  type WorkflowJsonObject,
 } from "../src/workflow/identity.js";
-import { createCanonicalFamilyArtifactPort } from "../src/workflow/manifest-bound-family-recovery.js";
 import {
   FRAUD_PROOF_WORKFLOW_ADAPTER,
   FRAUD_PROOF_WORKFLOW_SAFETY,
@@ -136,60 +134,5 @@ it("refuses a different decision before opening the target", async () => {
   expect(refusal).toBeInstanceOf(Error);
   expect((refusal as Error).message).toBe(
     "production workflow actuation permit identity mismatch at runner_start",
-  );
-});
-
-it("re-admits exact typed material after restart without deserializing saved JSON", async () => {
-  const fresh = () => ({
-    value: 9_007_199_254_740_993n,
-    bytes: Buffer.from("cafe", "hex"),
-  });
-  // This isolated port test supplies the derivation result; family tests own canonical replay.
-  const input = {} as Parameters<
-    ReturnType<typeof createCanonicalFamilyArtifactPort>["prepare"]
-  >[0];
-  const first = createCanonicalFamilyArtifactPort(async () => fresh());
-  const artifact = await first.prepare(input);
-  const saved = JSON.parse(JSON.stringify(artifact)) as WorkflowJsonObject;
-  const restarted = createCanonicalFamilyArtifactPort(async () => fresh());
-  expect(() => restarted.require(saved)).toThrow("was not admitted");
-  await restarted.validatePreparedArtifact({ ...input, artifact: saved });
-  expect(restarted.require(saved)).toEqual(fresh());
-  expect(Buffer.isBuffer(restarted.require(saved).bytes)).toBe(true);
-});
-
-it("refuses changed replay material and discards prior admission after a failed recheck", async () => {
-  let value = 1n;
-  const port = createCanonicalFamilyArtifactPort(async () => ({ value }));
-  const input = {} as Parameters<typeof port.prepare>[0];
-  const artifact = await port.prepare(input);
-  value = 2n;
-  await expect(
-    port.validatePreparedArtifact({ ...input, artifact }),
-  ).rejects.toThrow("freshly authenticated material");
-  expect(() => port.require(artifact)).toThrow("was not admitted");
-});
-
-it("compares an explicit durable projection while retaining only newly derived typed material", async () => {
-  class Authentication {
-    constructor(readonly bytes: Buffer) {}
-  }
-  const derive = async () => ({
-    authentication: new Authentication(Buffer.from("cafe", "hex")),
-  });
-  const port = () =>
-    createCanonicalFamilyArtifactPort(derive, (material) => ({
-      authentication: material.authentication.bytes.toString("hex"),
-    }));
-  const first = port();
-  const input = {} as Parameters<typeof first.prepare>[0];
-  const saved = JSON.parse(JSON.stringify(await first.prepare(input)));
-  const restarted = port();
-  await restarted.validatePreparedArtifact({ ...input, artifact: saved });
-  expect(restarted.require(saved).authentication).toBeInstanceOf(
-    Authentication,
-  );
-  expect(restarted.require(saved).authentication.bytes.toString("hex")).toBe(
-    "cafe",
   );
 });

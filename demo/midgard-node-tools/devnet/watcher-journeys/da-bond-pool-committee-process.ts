@@ -16,12 +16,7 @@
  * clock, reads and process as dependencies, so both polarities are testable
  * without a node.
  */
-
-import "./da-bond-pool-process-evidence.js";
 import "./ledger-tip.js";
-import "./da-bond-pool-committee-process.build-da-bond-pool-committee-env.js";
-import "./da-bond-pool-committee-process.spawn-da-bond-pool-committee-node.js";
-import "./da-bond-pool-committee-process.create-da-bond-pool-committee-observer.js";
 export {
   buildDaBondPoolCommitteeEnv,
   DA_BOND_POOL_COMMITTEE_OWNED_ENV,

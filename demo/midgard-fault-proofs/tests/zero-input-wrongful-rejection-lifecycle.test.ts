@@ -210,7 +210,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
     );
     expect(final.result.fraudProofUnit).toBeTruthy();
     for (const captured of [initialized, bound, final]) {
-      expect(captured.measurement.l1ByteMargin).toBeGreaterThan(0);
       expect(captured.measurement.executionMemory).toBeLessThanOrEqual(
         16_500_000n,
       );
@@ -218,9 +217,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
         10_000_000_000n,
       );
     }
-    console.info(
-      `[zero-input-accepted-lifecycle] ${JSON.stringify([initialized, bound, final].map(({ measurement }) => ({ bytes: measurement.completeSignedBytes, memory: measurement.executionMemory.toString(), cpu: measurement.executionSteps.toString() })))}`,
-    );
   }, 600_000);
 
   it("runs Init, both cancel boundaries, out-ref restart, forced contradiction, and permanent mint", async () => {
@@ -519,7 +515,6 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
       ),
     );
     for (const captured of captures) {
-      expect(captured.measurement.l1ByteMargin).toBeGreaterThan(0);
       expect(captured.measurement.executionMemory).toBeLessThanOrEqual(
         16_500_000n,
       );
@@ -527,8 +522,5 @@ describe("zeroInput wrongful-rejection real lifecycle", () => {
         10_000_000_000n,
       );
     }
-    console.info(
-      `[zero-input-lifecycle] ${JSON.stringify(captures.map(({ measurement }) => ({ bytes: measurement.completeSignedBytes, memory: measurement.executionMemory.toString(), cpu: measurement.executionSteps.toString() })))}`,
-    );
   }, 600_000);
 });

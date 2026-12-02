@@ -1,7 +1,3 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import {
   computeHash32,
   encodeCbor,
@@ -16,10 +12,6 @@ import { h28, h32 } from "@al-ft/midgard-test-support/hex";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  prepareReferenceInputNoIdxFromFile,
-  prepareReferenceInputNoIdxFromNode,
-} from "../src/prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-node.js";
 import { prepareReferenceInputNoIdxFromTransactions } from "../src/prepare-reference-input-no-idx.prepare-reference-input-no-idx-from-transactions.js";
 import {
   inputCbor,
@@ -106,15 +98,6 @@ const phantomTx = makeNativeTx({
   fee: 3n,
 });
 const phantomTxPayload = payloadFromTx(phantomTx);
-
-const withTempDir = async <A>(run: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = await mkdtemp(join(tmpdir(), "midgard-reference-input-no-idx-"));
-  try {
-    return await run(dir);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-};
 
 describe("prepare-reference-input-no-idx", () => {
   it("prepares the four submit-step artifacts for an out-of-range reference input", async () => {
@@ -256,92 +239,5 @@ describe("prepare-reference-input-no-idx", () => {
       matches: true,
     });
     expect(verified.committedTransactionsRoot).toBe(committedRoot);
-  });
-
-  it("writes deterministic submit-step files from an explicit transactions file", async () => {
-    await withTempDir(async (dir) => {
-      const transactionsPath = join(dir, "block-transactions.json");
-      await writeFile(
-        transactionsPath,
-        JSON.stringify([badTxPayload, producingTxPayload]),
-      );
-
-      const output = await prepareReferenceInputNoIdxFromFile({
-        headerHash: h28(0xaa),
-        transactionsPath,
-        badTxId: badTxPayload.nodeTxId,
-        outputDir: dir,
-      });
-
-      expect(output.files?.badTxInclusionPath).toBe(
-        join(dir, "reference-input-no-idx-bad-tx-inclusion.json"),
-      );
-      expect(output.files?.referenceInputsPreimagePath).toBe(
-        join(dir, "reference-input-no-idx-reference-inputs-preimage.json"),
-      );
-      expect(output.files?.producingTxInclusionPath).toBe(
-        join(dir, "reference-input-no-idx-producing-tx-inclusion.json"),
-      );
-      expect(output.files?.outputsPreimagePath).toBe(
-        join(dir, "reference-input-no-idx-outputs-preimage.json"),
-      );
-      expect(output.files?.planPath).toBe(
-        join(dir, "reference-input-no-idx-plan.json"),
-      );
-
-      const outputsPreimage = JSON.parse(
-        await readFile(
-          join(dir, "reference-input-no-idx-outputs-preimage.json"),
-          "utf8",
-        ),
-      ) as readonly string[];
-      expect(outputsPreimage).toEqual([h32(0xc4)]);
-
-      const plan = JSON.parse(
-        await readFile(join(dir, "reference-input-no-idx-plan.json"), "utf8"),
-      ) as {
-        readonly badTxId: string;
-        readonly badReferenceInputIndex: number;
-        readonly producingTxId: string;
-      };
-      expect(plan).toMatchObject({
-        badTxId: badTxPayload.nodeTxId,
-        badReferenceInputIndex: 0,
-        producingTxId: PRODUCING_TX_ID,
-      });
-    });
-  });
-
-  it("fetches node block transactions before preparing reference-input-no-idx material", async () => {
-    const fetchImpl = async (input: string | URL): Promise<Response> => {
-      const url = new URL(String(input));
-      if (url.pathname === "/block") {
-        return new Response(
-          JSON.stringify({
-            hashes: [badTxPayload.nodeTxId, producingTxPayload.nodeTxId],
-          }),
-          { status: 200 },
-        );
-      }
-      if (url.pathname === "/tx") {
-        const txId = url.searchParams.get("tx_hash");
-        const tx =
-          txId === producingTxPayload.nodeTxId
-            ? producingTxPayload.txCbor
-            : badTxPayload.txCbor;
-        return new Response(JSON.stringify({ tx }), { status: 200 });
-      }
-      return new Response("not found", { status: 404 });
-    };
-
-    const output = await prepareReferenceInputNoIdxFromNode({
-      midgardNodeUrl: "http://node.local/",
-      headerHash: h28(0xaa),
-      badTxId: badTxPayload.nodeTxId,
-      fetchImpl,
-    });
-
-    expect(output.badTxId).toBe(badTxPayload.nodeTxId);
-    expect(output.producingTxId).toBe(PRODUCING_TX_ID);
   });
 });

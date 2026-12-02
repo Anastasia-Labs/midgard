@@ -45,7 +45,6 @@ import {
 import { BOND_LOVELACE } from "./support/validation-trace-dispute-open-scene.js";
 import {
   isTurn,
-  reportFit,
   revealAsDefender,
   threadOf,
 } from "./support/validation-trace-dispute-scripted-defender.js";
@@ -286,9 +285,4 @@ describe("validation-trace dispute runner: conviction after both defenders lose 
         ),
       ).toStrictEqual([]);
   }, 900_000);
-
-  it("fits the machine arm's move within the transaction limits", () => {
-    const moves = confirmedOneStepMoves(convicted).slice(7);
-    reportFit("VerifyArm machine", [signedCbor(moves[4]!.txHash)]);
-  });
 });

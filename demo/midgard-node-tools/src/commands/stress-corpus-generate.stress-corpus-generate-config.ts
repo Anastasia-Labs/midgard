@@ -59,7 +59,7 @@ export type StressCorpusGenerateResult = {
   };
 };
 
-export type SerializedStressCorpusPlan = Omit<
+type SerializedStressCorpusPlan = Omit<
   StressCorpusPlan,
   | "amountLovelace"
   | "estimatedFeePerTxLovelace"

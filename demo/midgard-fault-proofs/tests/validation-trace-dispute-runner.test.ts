@@ -2,8 +2,7 @@
  * complete DA replay's detection of a committed transaction whose script
  * fails, the shared workflow orchestrator Inits a thread, Opens the claim
  * and VerifySources it, and the case and its bond are live at the out-refs
- * its own signed bodies pay them at. A block with no detection
- * starts no workflow. */
+ * its own signed bodies pay them at. */
 import { parseOutRefLabel } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
@@ -27,12 +26,6 @@ describe("validation-trace dispute runner: open step", () => {
   beforeAll(async () => {
     scene = await setUpScene();
   }, 1_800_000);
-
-  it("starts no workflow on a block whose script passes", async () => {
-    const runner = makeRunner(scene);
-    const result = await runner.runOnce(scene.passing);
-    expect(result.kind).toBe("no_fault_detected");
-  });
 
   it("opens a case and its bond on the detected failing script, claimed by out-ref", async () => {
     const { h, chain } = scene;

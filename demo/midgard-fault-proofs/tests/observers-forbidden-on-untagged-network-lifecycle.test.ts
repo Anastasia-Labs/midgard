@@ -10,7 +10,6 @@ import {
   observersForbiddenEvidenceCloses,
   type ObserversForbiddenFinding,
 } from "../src/observers-forbidden-on-untagged-network/family.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { submitCapturedTransaction } from "../src/workflow/transaction-boundary.js";
 import {
   acceptedBlock,
@@ -38,6 +37,7 @@ import {
 } from "./observers-forbidden-on-untagged-network-lifecycle.record.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import {
   compactCborHex,
   mutateCertifiedCarriage,

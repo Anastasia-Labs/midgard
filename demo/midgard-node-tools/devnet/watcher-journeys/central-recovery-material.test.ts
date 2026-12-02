@@ -10,10 +10,7 @@ import { prepareResolvedOutputNonCanonicalRecoveryMaterial } from "@al-ft/midgar
 import { prepareSpendInputSignerMissingRecoveryMaterial } from "@al-ft/midgard-fault-proofs/spend-input-signer-missing";
 import { prepareTransactionOutputNonCanonicalRecoveryMaterial } from "@al-ft/midgard-fault-proofs/transaction-output-non-canonical";
 import { prepareWitnessScriptDecodingRecoveryMaterial } from "@al-ft/midgard-fault-proofs/witness-script-decoding";
-import {
-  encodeWorkflowArtifact,
-  requireWorkflowArtifactMatches,
-} from "@al-ft/midgard-fault-proofs/workflow/artifact-codec";
+import { encodeWorkflowArtifact } from "@al-ft/midgard-fault-proofs/workflow/artifact-codec";
 import { readPublishedDepositHistory } from "mg-challenger/tests/support/published-deposit-history";
 import type { PublishedDepositTraceCheckpoint } from "mg-challenger/tests/support/published-deposit-trace";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -211,13 +208,7 @@ describe.skipIf(stagedPath === undefined || !existsSync(stagedPath))(
           JSON.stringify(encodeWorkflowArtifact(material)),
         );
         const fresh = await prepare();
-        expect(requireWorkflowArtifactMatches(recorded, fresh)).toBe(fresh);
-        expect(() =>
-          requireWorkflowArtifactMatches(recorded, {
-            ...fresh,
-            detectionId: "changed",
-          }),
-        ).toThrow("freshly authenticated material");
+        expect(encodeWorkflowArtifact(fresh)).toEqual(recorded);
       },
       120_000,
     );

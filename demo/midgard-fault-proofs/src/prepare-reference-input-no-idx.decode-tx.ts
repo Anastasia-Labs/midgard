@@ -14,7 +14,6 @@ import {
 import { parseHex } from "./json-file.js";
 import {
   deriveL2TransactionSourceCbor,
-  type FetchLike,
   type NodeTransactionPayload,
 } from "./prepare-double-spend.encode-l2-transaction-source-value.js";
 import { spendInputsWitnessFromCbors } from "./spend-input-witness.js";
@@ -41,25 +40,6 @@ export type PreparedReferenceInputNoIdxTxInclusionJson = {
   // against the header's counted `transactions_root`.
   readonly transactionsPhasRoot: string;
   readonly txMembershipProofCbor: string;
-};
-
-export type PrepareReferenceInputNoIdxCliConfig = {
-  readonly midgardNodeUrl: string;
-  readonly headerHash: string;
-  readonly badTxId?: string;
-  readonly badReferenceInputIndex?: string | number;
-  readonly expectedTransactionsRoot?: string;
-  readonly outputDir?: string;
-  readonly fetchImpl?: FetchLike;
-};
-
-export type PrepareReferenceInputNoIdxFromFileConfig = {
-  readonly transactionsPath: string;
-  readonly headerHash: string;
-  readonly badTxId?: string;
-  readonly badReferenceInputIndex?: string | number;
-  readonly expectedTransactionsRoot?: string;
-  readonly outputDir?: string;
 };
 
 export type PreparedReferenceInputNoIdxOutput = {

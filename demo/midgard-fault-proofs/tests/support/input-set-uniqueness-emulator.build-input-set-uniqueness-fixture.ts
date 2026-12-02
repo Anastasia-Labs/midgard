@@ -44,9 +44,7 @@ import { publishPlainReferenceScriptUtxo } from "./emulator/reference-scripts.pu
 import { submitSetupTx } from "./emulator/setup-tx.submit-setup-tx.js";
 import { countedTransactionsRoot } from "./submit-init/transaction-material.js";
 
-// ---------------------------------------------------------------------------
 // The committed transaction and its MPF inclusion
-// ---------------------------------------------------------------------------
 
 /** A readable fixture out-ref: `tx_id` is one byte repeated 32 times. */
 export const isuOutRef = (
@@ -189,9 +187,7 @@ export const buildInputSetUniquenessFixture = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Harness, committed header, reference scripts, removal category
-// ---------------------------------------------------------------------------
 
 export const makeInputSetUniquenessEmulatorHarness = async () => {
   const harness = await makeFaultProofEmulatorHarness({

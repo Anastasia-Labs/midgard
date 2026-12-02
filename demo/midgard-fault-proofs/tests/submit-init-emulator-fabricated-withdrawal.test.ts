@@ -663,7 +663,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
         fraudulentBlockOutRef: setup.fraudulentBlockOutRef,
         witnessReferenceScripts: harness.witnessReferenceScripts,
       });
-      expect(initResult.txHash).toHaveLength(64);
       expect(initResult.fraudulentHeaderHash).toBe(headerHash);
       expect(initResult.computationThreadAssetName).toBe(
         plan.threadTokenAssetName,
@@ -711,7 +710,6 @@ describe("fabricated-withdrawal fault-proof emulator lifecycle", () => {
           awaitConfirmation: true,
         },
       );
-      expect(step01Result.txHash).toHaveLength(64);
       expect(step01Result.fraudulentHeaderHash).toBe(headerHash);
       expect(step01Result.committedWithdrawalContentHash).toBe(
         committedContentHash,

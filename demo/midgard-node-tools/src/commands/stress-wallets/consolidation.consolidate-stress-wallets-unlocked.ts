@@ -10,10 +10,6 @@ import {
 } from "mg-sequencer/commands/command-utils";
 import { sleep } from "mg-sequencer/sleep";
 
-import {
-  parseStressWalletConsolidationReport,
-  parseStressWalletConsolidationResult,
-} from "./artifacts.js";
 import { assertConsolidationTransferIntent } from "./consolidation.assert-consolidation-transfer-intent.js";
 import {
   parseStressWalletConsolidationJournal,
@@ -33,7 +29,6 @@ import {
 } from "./constants.js";
 import {
   assertFileGeneration,
-  readFileGeneration,
   sha256Bytes,
   writePrivateFileAtomic,
 } from "./files.js";
@@ -150,9 +145,9 @@ export const consolidateStressWalletsUnlocked = async (
 
   const statePath = join(outDir, "consolidation-state.json");
   const readinessPath = join(outDir, "consolidation-readiness.jsonl");
-  let expectedStateSha256 = await readFileGeneration(statePath);
-  const priorState = await readConsolidationState(statePath);
-  await assertFileGeneration(statePath, expectedStateSha256);
+  const stored = await readConsolidationState(statePath);
+  let expectedStateSha256 = stored?.generation;
+  const priorState = stored?.state;
   if (
     priorState !== undefined &&
     (priorState.treasuryAddress !== treasuryAddress ||
@@ -251,9 +246,7 @@ export const consolidateStressWalletsUnlocked = async (
       const contents = `${formatJson(document)}\n`;
       await assertFileGeneration(statePath, expectedStateSha256);
       await writePrivateFileAtomic(statePath, contents);
-      const writtenSha256 = sha256Bytes(Buffer.from(contents, "utf8"));
-      await assertFileGeneration(statePath, writtenSha256);
-      expectedStateSha256 = writtenSha256;
+      expectedStateSha256 = sha256Bytes(Buffer.from(contents, "utf8"));
     });
     await persistQueue;
   };
@@ -606,7 +599,6 @@ export const consolidateStressWalletsUnlocked = async (
     alreadyConsolidatedCount,
     reportPath,
   };
-  parseStressWalletConsolidationResult(result);
   const report = {
     ...result,
     schemaVersion: STRESS_WALLET_CONSOLIDATION_REPORT_SCHEMA_VERSION,
@@ -625,7 +617,6 @@ export const consolidateStressWalletsUnlocked = async (
         : {}),
     })),
   };
-  parseStressWalletConsolidationReport(report);
   await writeFile(reportPath, `${formatJson(report)}\n`, {
     encoding: "utf8",
     flag: "wx",

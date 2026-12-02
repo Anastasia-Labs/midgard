@@ -8,10 +8,9 @@ import {
 } from "@al-ft/midgard-core/codec/forced";
 import { materializeMidgardForcedTxFromCanonical } from "@al-ft/midgard-core/codec/forced";
 import { forcedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
-  createNetworkIdWrongfulRejectionPlanner,
   detectNetworkIdWrongfulRejections,
   networkIdWrongfulRejectionCloses,
   type NetworkIdWrongfulRejectionEvidence,
@@ -101,14 +100,6 @@ describe("networkId wrongful-rejection V1", () => {
     expect(() =>
       detectNetworkIdWrongfulRejections({ block, expectedNetworkId: 0n }),
     ).toThrow(/preimage differs/u);
-  });
-
-  it("uses a callback-free production authority surface", () => {
-    const planner = createNetworkIdWrongfulRejectionPlanner(0n);
-    expect(planner).toHaveLength(1);
-    expectTypeOf<
-      keyof Parameters<typeof planner>[0]
-    >().toEqualTypeOf<"block">();
   });
 
   it("the pure terminal predicate refuses a forged mismatch", () => {

@@ -138,10 +138,9 @@ export const createNetworkIdWorkflowAdapter = (
         : undefined;
 
   /**
-   * What the *final* step opens. The forced direction opens nothing there any
-   * more: `forced_scan` certifies field 2 in batches and step 02 takes its
-   * terminal state as established, so re-opening the field at finalization
-   * would put back exactly the single-transaction budget the scan escapes.
+   * What the final step opens. Forced finalization opens nothing: forced_scan
+   * certifies field 2 in batches, and re-opening it here would bring back the
+   * single-transaction budget the scan avoids.
    */
   const finalStepOutputsOpeningPlanFor = (
     admitted: AdmittedNetworkIdArtifact,

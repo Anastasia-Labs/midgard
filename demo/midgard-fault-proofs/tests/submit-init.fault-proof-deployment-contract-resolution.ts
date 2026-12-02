@@ -435,110 +435,78 @@ describe("fault-proof deployment contract resolution", () => {
     );
   });
 
-  it("does not gate double-spend submit-init on stale invalid-range deployment readiness", async () => {
-    const blueprint = readBlueprint();
-    const contracts = await buildAllFaultProofContracts(blueprint);
-    const fraudProofCatalogue = await catalogueFor({
-      doubleSpend: contracts.doubleSpend.firstStep.spendingScriptHash,
-      invalidRange: contracts.invalidRange.firstStep.spendingScriptHash,
-    });
-    const fakeLucid = {
-      utxosAtWithUnit: async () => {
-        throw new Error("fetch attempted after double-spend readiness");
-      },
-      utxosByOutRef: async () => [],
-    };
-
-    await expect(
-      buildAndSubmit(buildInit, {
-        lucid: fakeLucid as never,
-        blueprint,
-        deploymentInfo: deploymentManifest({
-          hubOracleMint: { scriptHash: h28 },
-          stateQueueMint: { scriptHash: "33".repeat(28) },
-          fraudProofCatalogueMint: {
-            scriptHash: h28b,
-            fraudProofCatalogue,
-          },
-          fraudProofCatalogueSpend: { scriptHash: "44".repeat(28) },
-          fraudProofMint: { scriptHash: contracts.fraudProof.policyId },
-          fraudProofSpend: {
-            scriptHash: contracts.fraudProof.spendingScriptHash,
-          },
-          fraudProofDoubleSpend: {
-            scriptHash: contracts.doubleSpend.firstStep.spendingScriptHash,
-          },
-          ...laterStepEntries("doubleSpend", contracts.doubleSpend.steps),
-          fraudProofInvalidRange: {
-            scriptHash: placeholderInvalidRange,
-          },
-        }),
-        network: "Preprod",
-        signer: {
-          source: "test",
-          address:
-            "addr_test1vqz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3d7t0s7uqthvq7n",
-          proofMaterialsAddress: proofMaterialsAddress("Preprod", h28),
-          paymentKeyHash: h28,
-          selectWallet: () => undefined,
+  it.each([
+    {
+      title:
+        "does not gate double-spend submit-init on stale invalid-range deployment readiness",
+      family: "doubleSpend",
+      entry: "fraudProofDoubleSpend",
+      otherEntry: "fraudProofInvalidRange",
+      fraudCategory: undefined,
+      label: "double-spend",
+    },
+    {
+      title:
+        "does not gate invalid-range submit-init on stale double-spend deployment readiness",
+      family: "invalidRange",
+      entry: "fraudProofInvalidRange",
+      otherEntry: "fraudProofDoubleSpend",
+      fraudCategory: "invalidRange",
+      label: "invalid-range",
+    },
+  ] as const)(
+    "$title",
+    async ({ family, entry, otherEntry, fraudCategory, label }) => {
+      const blueprint = readBlueprint();
+      const contracts = await buildAllFaultProofContracts(blueprint);
+      const fraudProofCatalogue = await catalogueFor({
+        doubleSpend: contracts.doubleSpend.firstStep.spendingScriptHash,
+        invalidRange: contracts.invalidRange.firstStep.spendingScriptHash,
+      });
+      const fakeLucid = {
+        utxosAtWithUnit: async () => {
+          throw new Error(`fetch attempted after ${label} readiness`);
         },
-        fraudulentBlockOutRef: `${"aa".repeat(32)}#0`,
-        awaitConfirmation: false,
-      }),
-    ).rejects.toThrow("fetch attempted after double-spend readiness");
-  }, 30_000);
+        utxosByOutRef: async () => [],
+      };
 
-  it("does not gate invalid-range submit-init on stale double-spend deployment readiness", async () => {
-    const blueprint = readBlueprint();
-    const contracts = await buildAllFaultProofContracts(blueprint);
-    const fraudProofCatalogue = await catalogueFor({
-      doubleSpend: contracts.doubleSpend.firstStep.spendingScriptHash,
-      invalidRange: contracts.invalidRange.firstStep.spendingScriptHash,
-    });
-    const fakeLucid = {
-      utxosAtWithUnit: async () => {
-        throw new Error("fetch attempted after invalid-range readiness");
-      },
-      utxosByOutRef: async () => [],
-    };
-
-    await expect(
-      buildAndSubmit(buildInit, {
-        lucid: fakeLucid as never,
-        blueprint,
-        deploymentInfo: deploymentManifest({
-          hubOracleMint: { scriptHash: h28 },
-          stateQueueMint: { scriptHash: "33".repeat(28) },
-          fraudProofCatalogueMint: {
-            scriptHash: h28b,
-            fraudProofCatalogue,
+      await expect(
+        buildAndSubmit(buildInit, {
+          lucid: fakeLucid as never,
+          blueprint,
+          deploymentInfo: deploymentManifest({
+            hubOracleMint: { scriptHash: h28 },
+            stateQueueMint: { scriptHash: "33".repeat(28) },
+            fraudProofCatalogueMint: {
+              scriptHash: h28b,
+              fraudProofCatalogue,
+            },
+            fraudProofCatalogueSpend: { scriptHash: "44".repeat(28) },
+            fraudProofMint: { scriptHash: contracts.fraudProof.policyId },
+            fraudProofSpend: {
+              scriptHash: contracts.fraudProof.spendingScriptHash,
+            },
+            [entry]: {
+              scriptHash: contracts[family].firstStep.spendingScriptHash,
+            },
+            ...laterStepEntries(family, contracts[family].steps),
+            [otherEntry]: { scriptHash: placeholderInvalidRange },
+          }),
+          network: "Preprod",
+          signer: {
+            source: "test",
+            address:
+              "addr_test1vqz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3d7t0s7uqthvq7n",
+            proofMaterialsAddress: proofMaterialsAddress("Preprod", h28),
+            paymentKeyHash: h28,
+            selectWallet: () => undefined,
           },
-          fraudProofCatalogueSpend: { scriptHash: "44".repeat(28) },
-          fraudProofMint: { scriptHash: contracts.fraudProof.policyId },
-          fraudProofSpend: {
-            scriptHash: contracts.fraudProof.spendingScriptHash,
-          },
-          fraudProofDoubleSpend: {
-            scriptHash: placeholderInvalidRange,
-          },
-          fraudProofInvalidRange: {
-            scriptHash: contracts.invalidRange.firstStep.spendingScriptHash,
-          },
-          ...laterStepEntries("invalidRange", contracts.invalidRange.steps),
+          ...(fraudCategory === undefined ? {} : { fraudCategory }),
+          fraudulentBlockOutRef: `${"aa".repeat(32)}#0`,
+          awaitConfirmation: false,
         }),
-        network: "Preprod",
-        signer: {
-          source: "test",
-          address:
-            "addr_test1vqz2fxv2umyhttkxyxp8x0dlpdt3k6cwng5pxj3d7t0s7uqthvq7n",
-          proofMaterialsAddress: proofMaterialsAddress("Preprod", h28),
-          paymentKeyHash: h28,
-          selectWallet: () => undefined,
-        },
-        fraudCategory: "invalidRange",
-        fraudulentBlockOutRef: `${"aa".repeat(32)}#0`,
-        awaitConfirmation: false,
-      }),
-    ).rejects.toThrow("fetch attempted after invalid-range readiness");
-  }, 30_000);
+      ).rejects.toThrow(`fetch attempted after ${label} readiness`);
+    },
+    30_000,
+  );
 });

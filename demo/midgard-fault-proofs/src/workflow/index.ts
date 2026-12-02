@@ -1,9 +1,6 @@
 export * from "./actuation-permit.js";
 export * from "./adapters.js";
-export {
-  encodeWorkflowArtifact,
-  requireWorkflowArtifactMatches,
-} from "./artifact-codec.js";
+export { encodeWorkflowArtifact } from "./artifact-codec.js";
 export * from "./canonical-decodability.js";
 export * from "./catalogue-replay.js";
 export * from "./classification.js";
@@ -30,7 +27,6 @@ export * from "./funding-requirements.js";
 export * from "./header-classifier.js";
 export * from "./identity.js";
 export * from "./input-set-uniqueness.js";
-export * from "./installed-categories.js";
 export * from "./l1-source.js";
 export * from "./ledger-absence-artifact.js";
 export * from "./linear-family-adapter.js";

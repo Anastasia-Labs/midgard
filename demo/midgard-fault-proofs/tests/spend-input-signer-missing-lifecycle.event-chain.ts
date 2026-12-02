@@ -22,27 +22,7 @@ import {
   FAMILY,
   type Family,
   type Harness,
-  recordMeasurements,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
-
-/** Submits the pre-state step through `operation`, records its L1 byte
- * margin, and logs its cost beside its script's compiled size. */
-export const measuredPreState = async <T>(
-  harness: Harness,
-  family: Family,
-  direction: string,
-  operation: () => Promise<T>,
-): Promise<T> => {
-  const captured = await captureEmulatorSubmission(harness.emulator, operation);
-  recordMeasurements(`${direction}-step01-pre-state`, captured);
-  const { executionMemory, executionSteps, completeSignedBytes } =
-    captured.measurement;
-  console.info(
-    `[spend-input-signer-missing-pre-state] ${direction} mem=${executionMemory.toString()} cpu=${executionSteps.toString()} txBytes=${completeSignedBytes.toString()} scriptBytes=${(family.contracts.steps[1].spendingScript.script.length / 2).toString()}`,
-  );
-  return captured.result;
-};
 
 /** A forced transaction that applies: the seed owner spends the seed into an
  * output locked to the same key. */
@@ -129,7 +109,6 @@ export const openChainThread = async ({
     harness,
     family,
     `${FAMILY}-${label}`,
-    false,
   );
   const run = familyDriver(harness, family, references, certificateReference);
   const thread = await run.initThread(chain.blockOutRef);

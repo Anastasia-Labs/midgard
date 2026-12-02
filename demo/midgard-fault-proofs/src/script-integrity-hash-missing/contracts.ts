@@ -1,11 +1,9 @@
 import type { Script } from "@lucid-evolution/lucid";
 
 export type ScriptIntegrityHashMissingStepContract = {
-  readonly blueprintTitle?: string;
   readonly spendingScript: Script;
   readonly spendingScriptHash: string;
   readonly spendingScriptAddress: string;
-  readonly referenceOutRef?: string;
 };
 
 export type ScriptIntegrityHashMissingContracts = {

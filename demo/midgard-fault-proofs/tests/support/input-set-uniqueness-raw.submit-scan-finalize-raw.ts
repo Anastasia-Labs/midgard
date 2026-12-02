@@ -15,7 +15,7 @@ import { buildAndSubmit } from "./submit-steps.js";
  * check runs on whether the scan is complete or the accused pair names no
  * duplicate.
  */
-export const submitRawInputSetUniquenessScanFinalize = async ({
+const submitRawInputSetUniquenessScanFinalize = async ({
   harness,
   threadOutRef,
   referenceScriptUtxo,

@@ -3,8 +3,6 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import type { DaAvailabilityReadScope } from "@al-ft/midgard-sdk/da";
 
-import { assertWatcherL1AvailabilityPayloadSource } from "../availability/published-payload.js";
-import { assertVerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.js";
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 
 const reads = new AsyncLocalStorage<
@@ -20,9 +18,6 @@ export const withWatcherRetainedDaReadScope = async <T>(
   input: NonNullable<ReturnType<typeof reads.getStore>>,
   read: () => Promise<T>,
 ): Promise<T> => {
-  assertVerifiedWatcherDeploymentIdentity(input.identity);
-  if (input.l1Source !== undefined)
-    assertWatcherL1AvailabilityPayloadSource(input.l1Source, input.identity);
   input.scope.assertCurrent();
   return await reads.run(input, async () => {
     const result = await input.scope.read(read);

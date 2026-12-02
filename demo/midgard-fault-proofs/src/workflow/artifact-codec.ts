@@ -1,6 +1,5 @@
 import {
   normalizeWorkflowJson,
-  workflowJsonDigest,
   type WorkflowJsonObject,
   type WorkflowJsonValue,
 } from "./identity.js";
@@ -83,20 +82,4 @@ export const encodeWorkflowArtifact = (value: unknown): WorkflowJsonObject => {
     encoding: ENCODING,
     value: encode(value),
   }) as WorkflowJsonObject;
-};
-
-/** Persisted material never becomes a typed object by assertion. Return only
- * fresh, independently reconstructed material after checking its exact encoding. */
-export const requireWorkflowArtifactMatches = <T>(
-  artifact: WorkflowJsonObject,
-  fresh: T,
-): T => {
-  if (
-    workflowJsonDigest(artifact) !==
-    workflowJsonDigest(encodeWorkflowArtifact(fresh))
-  )
-    throw new Error(
-      "prepared workflow artifact differs from freshly authenticated material",
-    );
-  return fresh;
 };

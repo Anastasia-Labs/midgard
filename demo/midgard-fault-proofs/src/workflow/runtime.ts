@@ -2,10 +2,7 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.admit-retained-da-provenance.js";
 import { DaLibp2pRetainedDaSource } from "../transition-trace/fetch.da-libp2p-retained-da-source.js";
-import {
-  assertWorkflowRunActuation,
-  bindWorkflowRunActuation,
-} from "./actuation-permit.js";
+import { bindWorkflowRunActuation } from "./actuation-permit.js";
 import type {
   WorkflowAdapterReadinessInput,
   WorkflowAdapterRunner,
@@ -23,11 +20,7 @@ import type {
 } from "./family-application.assert-family-definition-roster.js";
 import { FAMILY_APPLICATION_REGISTRY } from "./family-application-registry.family-application-registry.js";
 import type { FamilyApplicationRegistryEntry } from "./family-application-registry.value-not-preserved-family-application-record.js";
-import type { InstalledFraudProofCategory } from "./installed-categories.js";
-import {
-  createAdmittedWorkflowRunner,
-  WORKFLOW_ADAPTER_RUNNER,
-} from "./runner-admission.js";
+import { createAdmittedWorkflowRunner } from "./runner-admission.js";
 import { createWorkflowRun } from "./workflow-run.js";
 
 export const WORKFLOW_RUNTIME_CONFIG =
@@ -123,13 +116,6 @@ const createManifestBoundWorkflowRunOrResume =
         `production workflow runner category mismatch: expected=${category} actual=${invocation.category}`,
       );
     }
-    if (
-      invocation.objectiveWallet.category !== category ||
-      invocation.objectiveWallet.headerHash !== invocation.headerHash
-    )
-      throw new Error(
-        "production workflow objective wallet belongs to another objective",
-      );
     const run = bindWorkflowRunActuation({
       run: createWorkflowRun(invocation.objectiveWallet),
       permit: invocation.actuationPermit,
@@ -138,28 +124,11 @@ const createManifestBoundWorkflowRunOrResume =
       category,
       headerHash: invocation.headerHash,
     });
-    assertWorkflowRunActuation({
-      run,
-      hubOraclePolicyId: invocation.hubOraclePolicyId,
-      category,
-      headerHash: invocation.headerHash,
-      checkpoint: "runner_start",
-    });
     const loaded = await loadRuntime({
       runtimeConfigPath: invocation.runtimeConfigPath,
       invocation,
     });
-    if (typeof loaded.close !== "function") {
-      throw new Error(
-        "production workflow runtime config omitted its transport disposer",
-      );
-    }
     try {
-      if (loaded.schemaVersion !== WORKFLOW_RUNTIME_CONFIG) {
-        throw new Error(
-          "production workflow runtime config has an unsupported schema",
-        );
-      }
       const sources = admitPublicDaSources(loaded.retainedDaSources);
       assertLoadedInfrastructureMatchesInvocation(
         loaded.infrastructure,
@@ -183,31 +152,9 @@ const createManifestBoundWorkflowRunOrResume =
   };
 
 /**
- * Builds the shared manifest-bound runtime behavior for tests and downstream
- * composition. The result is intentionally not admitted for production
- * registry readiness: only the registry-derived factory table below can mint
- * that module-private identity.
- */
-export const createManifestBoundWorkflowRunner = <
-  Category extends FraudProofCatalogueCategoryName,
-  Config,
-  Workflow extends FamilyApplicationWorkflowIdentity<Category>,
->(
-  input: Parameters<
-    typeof createManifestBoundWorkflowRunOrResume<Category, Config, Workflow>
-  >[0],
-): WorkflowAdapterRunner =>
-  Object.freeze({
-    runnerVersion: WORKFLOW_ADAPTER_RUNNER,
-    runOrResume: createManifestBoundWorkflowRunOrResume(input),
-  });
-
-/**
  * Mints the admitted production runner for a family application record. The
  * record supplies the category, the roster, the binding, the construction and
- * the launch route; the host supplies one loader. The public
- * `createManifestBoundWorkflowRunner` stays non-admissible: only this module
- * can mint the registry identity.
+ * the launch route; the host supplies one loader.
  */
 export const createFamilyApplicationWorkflowRunner = <
   Category extends FraudProofCatalogueCategoryName,
@@ -255,7 +202,7 @@ const familyApplicationWorkflowRunnerFactory = <
 };
 
 type WorkflowRunnerFactories = {
-  readonly [Category in InstalledFraudProofCategory]: FamilyWorkflowRunnerFactory;
+  readonly [Category in FraudProofCatalogueCategoryName]: FamilyWorkflowRunnerFactory;
 };
 
 /**

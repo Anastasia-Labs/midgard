@@ -42,7 +42,7 @@ export function assertWithdrawalDebit(
 }
 
 /** Fee and change headroom the user's L1 wallet must hold above each deposit. */
-export const DEPOSIT_FEE_HEADROOM_LOVELACE = 5_000_000n;
+const DEPOSIT_FEE_HEADROOM_LOVELACE = 5_000_000n;
 export function assertDepositFunding(available: bigint, deposit: bigint) {
   if (available < deposit + DEPOSIT_FEE_HEADROOM_LOVELACE)
     throw new Error(

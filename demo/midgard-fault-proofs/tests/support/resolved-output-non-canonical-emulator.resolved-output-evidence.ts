@@ -98,10 +98,6 @@ export const forcedSourceOf = (
   };
 };
 
-// ---------------------------------------------------------------------------
-// Stages
-// ---------------------------------------------------------------------------
-
 export type Captured<T> = Awaited<
   ReturnType<typeof captureEmulatorSubmission<T>>
 >;

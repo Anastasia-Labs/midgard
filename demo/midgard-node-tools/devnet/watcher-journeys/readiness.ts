@@ -18,7 +18,7 @@ import {
   verifyJourneyResultEvidence,
 } from "./readiness-evidence.js";
 
-export const JOURNEY_READINESS_REASONS = {
+const JOURNEY_READINESS_REASONS = {
   fixture_missing: "No staging adapter implements this family.",
   local_gate_pending:
     "Full installed classifier, exact proof material and accepted-control gate has not passed.",

@@ -14,9 +14,9 @@ import { createCanonicalMidgardLedgerDescriptorResolver } from "@al-ft/midgard-v
 import { deriveCanonicalOriginalDepositTransitionEffect } from "@al-ft/midgard-validation/transition-effect";
 import { type Assets, Data } from "@lucid-evolution/lucid";
 
-import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import {
   buildCanonicalBlockFixture,
+  countedEntriesRoot,
   reencodeFixturePayload,
 } from "../helpers/canonical-block-evidence-fixture.js";
 import { withPlaceholderWithdrawalBlock } from "../helpers/canonical-block-evidence-fixture.with-placeholder-withdrawal.js";
@@ -174,16 +174,6 @@ export const depositEventsRetainedBlock = async (input: {
   }
   for (const values of Object.values(entries))
     values.sort(([a], [b]) => a.localeCompare(b));
-  const root = async (domain: SDK.RootDomain, values: SDKDa.DaPayloadEntry[]) =>
-    (
-      await buildCountedRoot(
-        domain,
-        values.map(([key, value]) => ({
-          key: Buffer.from(key, "hex"),
-          value: Buffer.from(value, "hex"),
-        })),
-      )
-    ).root;
   const counts = {
     ...base.payload.block_body.counts,
     depositCount: BigInt(events.length),
@@ -199,12 +189,15 @@ export const depositEventsRetainedBlock = async (input: {
       input.endTime,
       input.blockSlot,
     ),
-    depositsRoot: await root(SDK.ROOT_DOMAINS.deposits, entries.deposits),
-    eventToStepRoot: await root(
+    depositsRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.deposits,
+      entries.deposits,
+    ),
+    eventToStepRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.eventToStep,
       entries.event_to_step,
     ),
-    transitionTraceRoot: await root(
+    transitionTraceRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.transitionTrace,
       entries.transition_trace,
     ),

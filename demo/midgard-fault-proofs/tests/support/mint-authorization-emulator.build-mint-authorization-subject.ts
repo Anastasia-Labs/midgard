@@ -99,9 +99,7 @@ export const buildMintAuthorizationSubject = ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Harness, committed header, reference scripts, removal category
-// ---------------------------------------------------------------------------
 
 export const makeMintAuthorizationEmulatorHarness = async ({
   useScalusEvaluator = true,
@@ -241,9 +239,7 @@ export const publishMintAuthorizationReferenceScripts = async ({
   ];
 };
 
-// ---------------------------------------------------------------------------
 // The step-04 ResolveNext pre-state ledger trie (one reference input)
-// ---------------------------------------------------------------------------
 
 /**
  * A pre-state ledger trie holding one scanned outpoint's descriptor under its
@@ -265,12 +261,10 @@ export const buildMintAuthorizationLedgerFixture = async ({
     referenceScriptLanguage: 0,
   });
 
-// ---------------------------------------------------------------------------
 // Raw guard-bypassing builder — a step-02 mint-door open against TAMPERED
 // predeployed carriage, so the on-chain §8.8 commitment re-hash refuses. The
 // honest builders locate publications BY CONTENT and can never reach tampered
 // bytes, so the adversarial path constructs the RawUtxo opening directly.
-// ---------------------------------------------------------------------------
 
 /** Flips one byte of a field preimage — a publication the door must reject. */
 export const tamperFieldPreimageBytes = (preimage: Buffer): Buffer => {

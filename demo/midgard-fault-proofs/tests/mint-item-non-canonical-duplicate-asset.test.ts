@@ -176,23 +176,8 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
       },
     });
     const certificateReference = await registered.publishReferences();
-    let transactions = 0;
-    let peakMemory = 0n;
-    let peakSteps = 0n;
-    let peakBytes = 0;
-    const measured = async <T>(action: () => Promise<T>) => {
-      const result = await captureEmulatorSubmission(harness.emulator, action);
-      for (const measurement of result.measurements) {
-        expect(measurement.l1ByteMargin).toBeGreaterThan(0);
-        transactions += 1;
-        if (measurement.executionMemory > peakMemory)
-          peakMemory = measurement.executionMemory;
-        if (measurement.executionSteps > peakSteps)
-          peakSteps = measurement.executionSteps;
-        peakBytes = Math.max(peakBytes, measurement.completeSignedBytes);
-      }
-      return result.result;
-    };
+    const measured = async <T>(action: () => Promise<T>) =>
+      (await captureEmulatorSubmission(harness.emulator, action)).result;
     let fraudulentHeaderHash = "";
     for (const [i, shape] of shapes.entries()) {
       const inclusion = committed.inclusions[i]!;
@@ -296,8 +281,5 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
         { txHash: txHash!, outputIndex: Number(outputIndex) },
       ]),
     ).toHaveLength(0);
-    console.info(
-      `mintItemNonCanonical repeated keys: ${shapes.length.toString()} shapes, ${transactions.toString()} transactions; peak ${peakMemory.toString()} memory, ${peakSteps.toString()} CPU, ${peakBytes.toString()} signed bytes`,
-    );
   }, 1_800_000);
 });

@@ -24,16 +24,7 @@ export type ParsedArgs = {
   readonly inputExistenceArtifactPath: string | undefined;
   readonly inputExistenceReferencesPath: string | undefined;
   readonly txInclusionPath: string | undefined;
-  readonly tx1InputsPath: string | undefined;
-  readonly tx2InputsPath: string | undefined;
-  readonly doubleSpentInputIndex: string | undefined;
-  readonly midgardNodeUrl: string | undefined;
-  readonly transactionsPath: string | undefined;
-  readonly sampleDoubleSpend: boolean;
   readonly headerHash: string | undefined;
-  readonly expectedTransactionsRoot: string | undefined;
-  readonly tx1Id: string | undefined;
-  readonly tx2Id: string | undefined;
   readonly outputDir: string | undefined;
   readonly daPayloadEnvelopePath: string | undefined;
   readonly transitionFaultProofPath: string | undefined;
@@ -41,20 +32,12 @@ export type ParsedArgs = {
   readonly referenceInputOutRefs: readonly string[];
   readonly awaitConfirmation: boolean;
   readonly fraudCategory: SubmitInitFraudCategory | undefined;
-  readonly blockSlot: string | undefined;
-  readonly txId: string | undefined;
-  readonly badTxId: string | undefined;
-  readonly badInputIndex: string | undefined;
-  readonly prevHeaderHash: string | undefined;
-  readonly prevUtxosRoot: string | undefined;
   readonly inputsPreimagePath: string | undefined;
   readonly depositInclusionPath: string | undefined;
   readonly withdrawalInclusionPath: string | undefined;
   readonly eventOutRef: string | undefined;
   readonly authenticContentPath: string | undefined;
   readonly outputsPreimagePath: string | undefined;
-  readonly ledgerNonMembershipProofPath: string | undefined;
-  readonly txsNonMembershipProofPath: string | undefined;
   readonly referenceInputsPreimagePath: string | undefined;
   readonly badReferenceInputIndex: string | undefined;
   readonly witnessSetCompactPath: string | undefined;
@@ -68,8 +51,6 @@ export type ParsedArgs = {
 const fraudCategoryUsage = FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.join("|");
 
 export const usage = `Usage:
-  prepare-* security-grade execution consumes CanonicalBlockEvidenceV1 through executeCanonicalPrepareCommandV1.
-  --midgard-node-url, --transactions-file, and --sample-double-spend are labelled diagnostics only and are rejected before proof construction.
   remove-* coordinate state-queue mutation locally and never contact a Midgard node. A non-tail removal that loses a race to a competing commit or merge fails and must be re-run; the watcher's workflow orchestrator retries it until confirmed.
   midgard-fault-proofs workflow-readiness [--fraud-category <${fraudCategoryUsage}>]
   midgard-fault-proofs run-workflow --fraud-category <${fraudCategoryUsage}> --hub-oracle-policy-id <28-byte hex> --header-hash <28-byte hex> --workflow-runtime-config <versioned-infrastructure-config.json>

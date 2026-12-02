@@ -1,4 +1,5 @@
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import type { LucidEvolution, Network } from "@lucid-evolution/lucid";
 
 import { type FabricatedHistoryEnvironment } from "../fabricated-history-witness.js";
@@ -65,7 +66,6 @@ import {
 } from "./complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { createFabricatedDepositEvidenceAuthority } from "./fabricated-deposit-evidence.js";
 import { createFabricatedWithdrawalEvidenceAuthority } from "./fabricated-withdrawal-evidence.js";
-import { INSTALLED_FRAUD_PROOF_CATEGORY_ORDER } from "./installed-categories.js";
 
 /**
  * Every installed category, with live event evidence and per-header replay
@@ -162,10 +162,10 @@ export const createCatalogueCompleteCanonicalReplay = (input: {
   ];
   const replay = createCompleteCanonicalReplayUnion(members, input.isolation);
   if (
-    replay.launchScope.length !== INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.length ||
+    replay.launchScope.length !== FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.length ||
     replay.launchScope.some(
       (category, index) =>
-        category !== INSTALLED_FRAUD_PROOF_CATEGORY_ORDER[index],
+        category !== FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER[index],
     )
   )
     throw new Error("Catalogue replay omits or reorders an installed category");

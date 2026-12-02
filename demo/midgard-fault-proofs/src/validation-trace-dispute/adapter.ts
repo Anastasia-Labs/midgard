@@ -143,11 +143,7 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
   const claimHeld = heldClaimBuildAlarm({ lucid, deployment, now });
   // Each block's claim material, as its saved artifact was last validated.
   const materials = new Map<string, ValidationTraceClaimMaterial>();
-  const artifactCheck = validationTraceArtifactCheck({
-    l1SlotConfig,
-    materials,
-    held: claimHeld,
-  });
+  const artifactCheck = validationTraceArtifactCheck({ materials });
   const materialOf = (headerHash: string) => materials.get(headerHash);
   const ownView =
     viewOf ??
@@ -375,12 +371,10 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
             classification,
             l1SlotConfig,
             onMaterial: (material) => {
-              artifactCheck.prepared(evidence.headerHash);
               materials.set(evidence.headerHash, material);
             },
           }).catch(claimHeld(evidence.headerHash)),
       ),
-    validatePreparedArtifact: artifactCheck.check,
     observe,
     unfunded: validationTraceUnfunded({ lucid, deadlines, ourCase, ownView }),
     preflight: async (context) => {

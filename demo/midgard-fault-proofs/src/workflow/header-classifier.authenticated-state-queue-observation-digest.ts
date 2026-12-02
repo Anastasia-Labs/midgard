@@ -22,7 +22,6 @@ import {
   type CompleteCanonicalReplay,
   type CompleteCanonicalReplayContext,
 } from "./complete-replay.replay-context-identity.js";
-import { type InstalledFraudProofCategory } from "./installed-categories.js";
 
 export const HEADER_CLASSIFIER =
   "midgard-production-header-classifier-v1" as const;
@@ -162,7 +161,7 @@ type CommonDecision = Readonly<{
 export type HeaderFaultDecision = CommonDecision &
   Readonly<{
     decision: "fault_detected";
-    category: InstalledFraudProofCategory;
+    category: FraudProofCatalogueCategoryName;
     violationId: string;
     detectionId: string;
     position: string;

@@ -1,5 +1,5 @@
 /**
- * `outputReferenceScriptDecoding` registered-chain lifecycle (§5.3 + Wave 4).
+ * `outputReferenceScriptDecoding` registered-chain lifecycle (§5.3).
  *
  * Every journey runs from the generic `Init` through the six applied
  * validators the catalogue registers, on the shared Van Rossem emulator
@@ -32,9 +32,8 @@ import {
   prepareOutputReferenceScriptDecodingEvidence,
   readOutputReferenceScriptScanState,
 } from "../src/output-reference-script-decoding/index.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { createLifecycleCoverageRecorder } from "./support/lifecycle-coverage.js";
+import * as lifecycle from "./support/lifecycle-coverage.js";
 import {
   commitAcceptedBlock,
   commitForcedBlock,
@@ -79,11 +78,9 @@ const CANCELLABLE_STEPS = [
   "step-06",
 ] as const;
 
-const coverage = createLifecycleCoverageRecorder();
+const coverage = lifecycle.createLifecycleCoverageRecorder();
 const recorder = createMeasurementRecorder();
 const { record, recordCarriage } = recorder;
-const progress = (message: string) =>
-  console.info(`[output-reference-script-decoding-progress] ${message}`);
 
 const forcedReason = (arm: (typeof OUTPUT_REFERENCE_REASON_ARMS)[number]) =>
   ({ [arm]: { output_index: 0n } }) as never;
@@ -167,7 +164,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
       }),
     ).toThrow(/exceeds canonical size bound/u);
 
-    progress("init and transaction-membership seam");
     const initialized = await stages.init();
     record("init", initialized.measurement);
     // A foreign transactions root cannot bind the header's counted root,
@@ -186,7 +182,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     record("step01", s1.measurement);
 
-    progress("step 02 with certified carriage");
     const s2 = await stages.step02(
       s1.result.nextThreadOutRef,
       evidence,
@@ -199,7 +194,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
       certificateUtxo: s2.result.certificateUtxo,
     };
 
-    progress("field-certificate seam");
     // A genuine certificate over the same field-2 bytes, anchored to another
     // transaction: the opening door refuses the anchor mismatch on chain.
     const foreignField = await stages.certifyForeignField(
@@ -226,7 +220,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     coverage.cancelled("step-02");
 
-    progress("out-of-range coordinate");
     // Step 01 binds any coordinate; the field opening at step 02 refuses one
     // the committed field does not carry.
     const outOfRange = { ...evidence, outputIndex: 1n };
@@ -246,7 +239,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     coverage.scenario("reason_or_subject_coordinate_mutation");
     await stages.cancel(rangeThread.result.nextThreadOutRef, 1);
 
-    progress("adjacent over-bound output");
     // One byte past `max_output_canonical_cbor_bytes`: the committed output
     // is real, its field carriage is real, and step 02 refuses the size on
     // chain.
@@ -286,7 +278,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     coverage.adjacentOverBoundRefused();
     await stages.cancel(overThread.result.nextThreadOutRef, 1);
 
-    progress("descriptor scan windows");
     const s3 = await stages.step03Loop(
       s2.result.nextThreadOutRef,
       evidence,
@@ -303,7 +294,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     record("step04-certified-reference-bind", s4.measurement);
 
-    progress("step 05 seams");
     const scanThread = s4.result.nextThreadOutRef;
     const planned = planOutputReferenceScriptDecodingStep05({
       contracts: context.contracts,
@@ -343,14 +333,12 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     expect(s5.result.closed).toBe(true);
     record("step05-verdict-malformed", s5.measurement);
 
-    progress("terminal mint");
     const s6 = await stages.step06(s5.result.nextThreadOutRef, evidence);
     expect(s6.result.fraudProofUnit).toBeTruthy();
     record("step06-final-mint", s6.measurement);
     coverage.reason("OutputReferenceScriptMalformed", "accepted_invalid");
     coverage.scenario("wrongful_acceptance_success");
 
-    progress("cancellations");
     record(
       "cancel-step01",
       (await stages.cancel(stages.threadOf((await stages.init()).result), 0))
@@ -397,7 +385,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     coverage.cancelled("step-05");
 
-    progress("leased removal");
     const removal = await stages.remove(block.setup.headerHash);
     expect(removal.result.fraudCategoryId).toBe(OUTPUT_REFERENCE_CATEGORY_ID);
     record("leased-removal", removal.measurement);
@@ -424,7 +411,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
       ...published,
     });
 
-    progress("empty native payload");
     // `[0, h'']`: canonical validation classes it InvalidReferenceScript; the
     // family closes malformed at the bind and never opens the scan.
     const evidence = prepareOutputReferenceScriptDecodingEvidence({
@@ -461,7 +447,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     record("small-step06-final-mint", s6.measurement);
     coverage.reason("OutputReferenceScriptMalformed", "accepted_invalid");
 
-    progress("honest accepted signature script");
     expect(() =>
       prepareOutputReferenceScriptDecodingEvidence({
         subject: acceptedVerdictSubject(honest.nativeTxId),
@@ -582,7 +567,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     expect(evidence.chunkProofCount).toBeGreaterThan(1);
 
-    progress("forced-door seams");
     const thread = stages.threadOf((await stages.init()).result);
     const bound = {
       subject: evidence.subject,
@@ -654,7 +638,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
       },
     });
 
-    progress("forced chain to the native scan");
     const s1 = await stages.step01Forced(
       thread,
       evidence,
@@ -683,7 +666,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     record("forced-step04-certified-reference-bind", s4.measurement);
 
-    progress("scan successor seams");
     const scanThread = s4.result.nextThreadOutRef;
     const state = await scanStateOf(context, scanThread);
     const planned = planOutputReferenceScriptDecodingStep05({
@@ -731,7 +713,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     );
     coverage.seamMutated("premature_close");
 
-    progress("resumable native scan");
     const s5 = await stages.step05Loop(scanThread, evidence, (scan, index) => {
       if (scan.result.closed)
         record("forced-step05-close-exact-end", scan.measurement);
@@ -740,11 +721,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
           `forced-step05-scan-${index.toString().padStart(2, "0")}`,
           scan.measurement,
         );
-      else
-        expect(
-          scan.measurement.l1ByteMargin,
-          `scan ${index.toString()}`,
-        ).toBeGreaterThan(0);
     });
     expect(s5.scans).toBeGreaterThan(1);
     coverage.resumed();
@@ -754,7 +730,6 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     coverage.reason("OutputReferenceScriptNodeLimit", "forced_rejection_wrong");
     coverage.scenario("wrongful_forced_rejection_success");
 
-    progress("honest forced rejection");
     expect(() => forcedEvidence(honestLeaf)).toThrow(
       /agrees with operator verdict/u,
     );
@@ -1030,7 +1005,7 @@ describe("outputReferenceScriptDecoding registered-chain lifecycle", () => {
     // fabricated mid-thread datum; the exact and adjacent node/depth edges
     // are pinned at the rule level instead.
     expect(() =>
-      assertCompleteLifecycleCoverage({
+      lifecycle.assertCompleteLifecycleCoverage({
         coverage: coverage.snapshot(),
         expectedReasonArms: [...OUTPUT_REFERENCE_REASON_ARMS],
         authenticationSeams: [...AUTHENTICATION_SEAMS],

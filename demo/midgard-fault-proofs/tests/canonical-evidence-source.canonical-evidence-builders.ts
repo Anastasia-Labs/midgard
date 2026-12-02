@@ -7,7 +7,6 @@ import {
   type CanonicalBlockEvidence,
 } from "../src/evidence/canonical-block-evidence.js";
 import {
-  executeCanonicalPrepareCommand,
   prepareDoubleSpendFromCanonicalEvidence,
   prepareInvalidRangeFromCanonicalEvidence,
   prepareMinFeeFromCanonicalEvidence,
@@ -82,8 +81,7 @@ describe("canonical-evidence builders", () => {
     const doubleSpend = await evidenceFor(await doubleSpendBlock());
     expect(
       (
-        await executeCanonicalPrepareCommand({
-          request: { command: "prepare-double-spend" },
+        await prepareDoubleSpendFromCanonicalEvidence({
           evidence: doubleSpend,
         })
       ).txCount,
@@ -94,8 +92,7 @@ describe("canonical-evidence builders", () => {
     });
     expect(
       (
-        await executeCanonicalPrepareCommand({
-          request: { command: "prepare-zero-input" },
+        await prepareZeroInputFromCanonicalEvidence({
           evidence: await evidenceFor(zeroInputFixture),
         })
       ).txCount,
@@ -110,16 +107,10 @@ describe("canonical-evidence builders", () => {
         }),
       ],
     });
-    const minFee = await executeCanonicalPrepareCommand({
-      request: {
-        command: "prepare-min-fee",
-        categoryId: "00000013",
-      },
+    const minFee = await prepareMinFeeFromCanonicalEvidence({
       evidence: await evidenceFor(minFeeFixture),
+      categoryId: "00000013",
     });
-    if (!("threadTokenAssetName" in minFee) || !("tx" in minFee)) {
-      throw new Error("prepare-min-fee router returned a different family");
-    }
     expect(minFee.tx.minimumFee).toBe(2n);
     expect(minFee.threadTokenAssetName).toBe(
       `00000013${minFeeFixture.headerHash}`,
@@ -139,8 +130,7 @@ describe("canonical-evidence builders", () => {
     });
     expect(
       (
-        await executeCanonicalPrepareCommand({
-          request: { command: "prepare-invalid-range" },
+        await prepareInvalidRangeFromCanonicalEvidence({
           evidence: await evidenceFor(invalidRangeFixture),
         })
       ).txCount,
@@ -156,8 +146,7 @@ describe("canonical-evidence builders", () => {
     });
     expect(
       (
-        await executeCanonicalPrepareCommand({
-          request: { command: "prepare-non-existent-input" },
+        await prepareNonExistentInputFromCanonicalEvidence({
           evidence: await evidenceFor(nonExistentInputFixture),
         })
       ).txCount,
@@ -202,7 +191,7 @@ describe("canonical-evidence builders", () => {
     }
   });
 
-  it("applies the provenance gate before the inclusion gate", async () => {
+  it("refuses evidence whose L1 record was downgraded to diagnostic", async () => {
     const fixture = await doubleSpendBlock();
     const evidence = await evidenceFor(fixture);
     const downgraded: CanonicalBlockEvidence = {

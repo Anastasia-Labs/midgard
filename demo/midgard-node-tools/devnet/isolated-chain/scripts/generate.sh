@@ -8,7 +8,6 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 require_command docker
 require_command jq
 require_command node
-require_command sha256sum
 
 : "${MIDGARD_ISOLATED_CHAIN_RUN_DIR:?MIDGARD_ISOLATED_CHAIN_RUN_DIR is required}"
 case "$MIDGARD_ISOLATED_CHAIN_RUN_DIR" in
@@ -119,9 +118,8 @@ jq -n \
   --arg alonzo "$alonzo_hash" --arg conway "$conway_hash" --arg dijkstra "$dijkstra_hash" \
   '{Protocol:"Cardano",ConsensusMode:"PraosMode",RequiresNetworkMagic:"RequiresMagic",ByronGenesisFile:"/genesis/byron-genesis.json",ByronGenesisHash:$byron,ShelleyGenesisFile:"/genesis/shelley-genesis.json",ShelleyGenesisHash:$shelley,AlonzoGenesisFile:"/genesis/alonzo-genesis.json",AlonzoGenesisHash:$alonzo,ConwayGenesisFile:"/genesis/conway-genesis.json",ConwayGenesisHash:$conway,DijkstraGenesisFile:"/genesis/dijkstra-genesis.json",DijkstraGenesisHash:$dijkstra,"LastKnownBlockVersion-Major":2,"LastKnownBlockVersion-Minor":0,"LastKnownBlockVersion-Alt":0,TestShelleyHardForkAtEpoch:0,TestAllegraHardForkAtEpoch:0,TestMaryHardForkAtEpoch:0,TestAlonzoHardForkAtEpoch:0,TestBabbageHardForkAtEpoch:0,TestConwayHardForkAtEpoch:0,ExperimentalHardForksEnabled:true,TxSubmissionInitDelay:0,TraceOptions:{"":{severity:"Warning",detail:"DNormal",backends:["Stdout MachineFormat"]}}}' \
   >"$MIDGARD_ISOLATED_CHAIN_RUN_DIR/config/config.json"
-"$script_dir/validate-custom-chain-config.sh" \
-  "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/genesis/shelley-genesis.json" \
-  "$MIDGARD_ISOLATED_CHAIN_RUN_DIR/config/config.json"
+jq -e --argjson major "$ISOLATED_CHAIN_TARGET_PROTOCOL_MAJOR" '.protocolParams.protocolVersion.major == $major' "$shelley_genesis" >/dev/null \
+  || die "generated genesis must carry protocol major $ISOLATED_CHAIN_TARGET_PROTOCOL_MAJOR"
 printf '%s\n' '{"localRoots":[],"publicRoots":[],"useLedgerAfterSlot":-1}' >"$MIDGARD_ISOLATED_CHAIN_RUN_DIR/config/topology.json"
 
 cat >"$MIDGARD_ISOLATED_CHAIN_RUN_DIR/run.env" <<EOF
@@ -129,7 +127,6 @@ MIDGARD_ISOLATED_CHAIN_RUN_ID=$slug
 MIDGARD_ISOLATED_CHAIN_RUN_DIR=$MIDGARD_ISOLATED_CHAIN_RUN_DIR
 MIDGARD_ISOLATED_CHAIN_COMPOSE_PROJECT=$compose_project
 MIDGARD_ISOLATED_CHAIN_NETWORK_MAGIC=$network_magic
-MIDGARD_ISOLATED_CHAIN_PROTOCOL_MAJOR=$ISOLATED_CHAIN_TARGET_PROTOCOL_MAJOR
 MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT=$ogmios_port
 MIDGARD_ISOLATED_CHAIN_KUPO_PORT=$kupo_port
 MIDGARD_ISOLATED_CHAIN_POSTGRES_PORT=$postgres_port
@@ -137,8 +134,6 @@ MIDGARD_ISOLATED_CHAIN_POSTGRES_USER=$postgres_user
 MIDGARD_ISOLATED_CHAIN_POSTGRES_PASSWORD=$postgres_password
 MIDGARD_ISOLATED_CHAIN_POSTGRES_DATABASE=$postgres_database
 MIDGARD_ISOLATED_CHAIN_CARDANO_NODE_IMAGE=$ISOLATED_CHAIN_CARDANO_NODE_IMAGE
-MIDGARD_ISOLATED_CHAIN_OGMIOS_IMAGE=$ISOLATED_CHAIN_OGMIOS_IMAGE
-MIDGARD_ISOLATED_CHAIN_KUPO_IMAGE=$ISOLATED_CHAIN_KUPO_IMAGE
 MIDGARD_ISOLATED_CHAIN_POSTGRES_IMAGE=$ISOLATED_CHAIN_POSTGRES_IMAGE
 EOF
 

@@ -4,11 +4,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
 import {
-  exactRecord,
-  nonEmptyString,
-  positiveInteger,
-} from "mg-sequencer/artifact-schema";
-import {
   buildE2EProcessEnv,
   type E2EEnvInheritance,
   type E2EEnvProvenance,
@@ -16,7 +11,6 @@ import {
 import { sleep } from "mg-sequencer/sleep";
 
 import {
-  parseRedactedCommand,
   redactArg,
   type RedactedCommand,
   redactEnvKeys,
@@ -24,8 +18,6 @@ import {
 import {
   type HttpProbeSample,
   inspectPidFile,
-  parseHttpProbeSample,
-  parsePidFileObservation,
   type PidFileObservation,
   probeHttpEndpoint,
 } from "../e2e/service-supervisor.js";
@@ -33,7 +25,7 @@ import {
 export const E2E_MANAGED_SERVICE_SCHEMA_VERSION =
   "midgard-e2e-managed-service-v1";
 
-export type StartServiceOptions = {
+type StartServiceOptions = {
   readonly service: string;
   readonly command: string;
   readonly args: readonly string[];
@@ -49,7 +41,7 @@ export type StartServiceOptions = {
   readonly pollIntervalMs: number;
 };
 
-export type StartServiceSummary = {
+type StartServiceSummary = {
   readonly schemaVersion: typeof E2E_MANAGED_SERVICE_SCHEMA_VERSION;
   readonly service: string;
   readonly pid: number;
@@ -58,55 +50,6 @@ export type StartServiceSummary = {
   readonly ready: HttpProbeSample;
   readonly health?: HttpProbeSample;
   readonly command: RedactedCommand;
-};
-
-export const parseManagedServiceSummary = (
-  value: unknown,
-): StartServiceSummary => {
-  const label = "managed service summary";
-  const input = exactRecord(
-    value,
-    label,
-    [
-      "schemaVersion",
-      "service",
-      "pid",
-      "rawLogPath",
-      "pidFile",
-      "ready",
-      "command",
-    ],
-    ["health"],
-  );
-  if (input.schemaVersion !== E2E_MANAGED_SERVICE_SCHEMA_VERSION) {
-    throw new Error(
-      `${label}.schemaVersion must be ${E2E_MANAGED_SERVICE_SCHEMA_VERSION}`,
-    );
-  }
-  const parsed: StartServiceSummary = {
-    schemaVersion: E2E_MANAGED_SERVICE_SCHEMA_VERSION,
-    service: nonEmptyString(input.service, `${label}.service`),
-    pid: positiveInteger(input.pid, `${label}.pid`),
-    rawLogPath: nonEmptyString(input.rawLogPath, `${label}.rawLogPath`),
-    pidFile: parsePidFileObservation(input.pidFile, `${label}.pidFile`),
-    ready: parseHttpProbeSample(input.ready, `${label}.ready`),
-    ...(input.health === undefined
-      ? {}
-      : {
-          health: parseHttpProbeSample(input.health, `${label}.health`),
-        }),
-    command: parseRedactedCommand(input.command, `${label}.command`),
-  };
-  if (
-    parsed.pidFile.status !== "runner_owned" ||
-    parsed.pidFile.pid !== parsed.pid ||
-    parsed.ready.status !== "healthy"
-  ) {
-    throw new Error(
-      `${label} pid ownership or readiness evidence is inconsistent`,
-    );
-  }
-  return parsed;
 };
 
 const processAlive = (pid: number): boolean => {
@@ -210,19 +153,25 @@ export const startManagedService = async (
             label: `${options.service}:health`,
             url: options.healthUrl,
           });
-    return parseManagedServiceSummary({
+    const pidFile = await inspectPidFile({
+      path: options.pidFilePath,
+      runnerOwnedPids: new Set([pid]),
+    });
+    if (pidFile.status !== "runner_owned" || pidFile.pid !== pid) {
+      throw new Error(
+        `${options.service} pid file ${options.pidFilePath} is not owned by started pid ${pid.toString()}`,
+      );
+    }
+    return {
       schemaVersion: E2E_MANAGED_SERVICE_SCHEMA_VERSION,
       service: options.service,
       pid,
       rawLogPath: options.rawLogPath,
-      pidFile: await inspectPidFile({
-        path: options.pidFilePath,
-        runnerOwnedPids: new Set([pid]),
-      }),
+      pidFile,
       ready,
       ...(health === undefined ? {} : { health }),
       command,
-    });
+    };
   } finally {
     closeSync(logFd);
   }

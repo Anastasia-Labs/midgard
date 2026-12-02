@@ -25,7 +25,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { network } from "./support/emulator/blueprints.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
@@ -142,7 +141,6 @@ describe("missing-redeemer accepted forced transaction", () => {
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.redeemer_missing).toBe(true);
     const outcome = await run.terminal();
-    console.log("MR A-F steps", JSON.stringify(stepTable(run.steps)));
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(

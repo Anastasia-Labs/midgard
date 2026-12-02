@@ -26,7 +26,7 @@ import { makeHeader } from "./emulator/header-fixtures.js";
 import { measureCompleteSignedTransaction } from "./emulator/measurement.js";
 import { EMULATOR_PROTOCOL_PARAMETERS } from "./emulator/protocol-parameters.js";
 
-export const completedFraudBlueprintBytes = readFileSync(realBlueprintPath);
+const completedFraudBlueprintBytes = readFileSync(realBlueprintPath);
 const blueprint = SDK.parseFaultProofBlueprint(
   JSON.parse(completedFraudBlueprintBytes.toString()),
 );

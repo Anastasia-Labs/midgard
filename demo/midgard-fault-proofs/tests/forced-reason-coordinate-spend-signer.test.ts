@@ -156,7 +156,6 @@ const setupScenario = async (
     harness,
     family,
     `${FAMILY}-coordinate`,
-    false,
   );
   const run = familyDriver(harness, family, references, certificateReference);
   const resolved = await prior.resolved(Number(inputIndex));

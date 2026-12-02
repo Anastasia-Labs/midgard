@@ -4,15 +4,11 @@ import type {
   EvidenceProvenance,
 } from "@al-ft/midgard-sdk/fraud-proof";
 
-import { MAX_COMPUTATION_THREAD_STEPS } from "./computation-thread-steps.js";
 import {
   confirmRemoval,
   type RemovalConfirmation,
 } from "./family-l1-observation.confirm-removal.js";
-import {
-  FRAUD_PROOF_WORKFLOW_TERMINAL_SCHEMA_VERSION,
-  type FraudProofWorkflowTerminal,
-} from "./identity.js";
+import type { FraudProofWorkflowTerminal } from "./identity.js";
 import type { FraudProofL1Source } from "./l1-source.js";
 import {
   FRAUD_PROOF_WORKFLOW_TERMINAL_VERIFIER,
@@ -40,10 +36,9 @@ import {
   createFraudProofAuthenticatedPublicationObserver,
   type FraudProofAuthenticatedPublicationObserver,
 } from "./raw-l1-publication-observation.js";
-import {
-  FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
-  type FraudProofRawL1Point,
-  type FraudProofRawL1SnapshotAuthority,
+import type {
+  FraudProofRawL1Point,
+  FraudProofRawL1SnapshotAuthority,
 } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.js";
 import type { VerifiedFraudProofReleaseEconomicsPolicy } from "./release-economics-policy.js";
@@ -151,15 +146,6 @@ export const createFraudProofFamilyRawL1ObservationPort = <
     readonly category: Category;
   };
 }): FraudProofFamilyL1ObservationPort<Category> => {
-  if (
-    authority.authorityVersion !== FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY ||
-    definition.computationThread.steps.length === 0 ||
-    definition.computationThread.steps.length > MAX_COMPUTATION_THREAD_STEPS
-  ) {
-    throw new Error(
-      `${definition.category} raw L1 observation authority is incomplete`,
-    );
-  }
   const request = fraudProofRawL1SnapshotRequestForFamily({
     definition,
     releaseFinality,
@@ -312,10 +298,7 @@ export const createFraudProofFamilyAuthenticatedL1TerminalVerifier = <
     const minimumDepth = inclusionOnly
       ? 1
       : releaseFinality.policy.confirmationDepth;
-    if (
-      identity.category !== l1.category ||
-      identity.target.kind !== "state_queue_header"
-    ) {
+    if (identity.category !== l1.category) {
       throw new Error(
         `${l1.category} terminal requires its exact state-queue header target`,
       );
@@ -331,7 +314,6 @@ export const createFraudProofFamilyAuthenticatedL1TerminalVerifier = <
       );
     }
     if (
-      terminal.schemaVersion !== FRAUD_PROOF_WORKFLOW_TERMINAL_SCHEMA_VERSION ||
       terminal.category !== l1.category ||
       !sameTerminal(terminal, candidate)
     ) {

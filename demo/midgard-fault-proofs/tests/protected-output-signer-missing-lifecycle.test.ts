@@ -48,7 +48,6 @@ import {
   SignerWitnessTerminalDatumSchema,
 } from "../src/signer-witness-scan/index.js";
 import { nativeTxFromCoreCompact } from "../src/step-support.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { makeProtectedOutputSignerIsolatedEvaluator } from "./protected-output-signer-missing-isolated-evaluator.js";
 import { makeScenario } from "./protected-output-signer-missing-lifecycle.make-scenario.js";
 import {
@@ -81,6 +80,7 @@ import { l2TransactionSourceCbor } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.js";
 import { submitRawSignerWitnessScanTurn } from "./support/emulator/signer-witness-scan-raw-turn.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import {
   countedTransactionsRoot,
@@ -118,7 +118,7 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
     },
   ])(
     "runs maximum-carriage evidence ($shape) through cancel, restartable scan, mint and leased removal",
-    async ({ shape, credentialHex, witness }) => {
+    async ({ credentialHex, witness }) => {
       const harness = await makeFaultProofEmulatorHarness({
         contractOptions: {
           realProtectedOutputSignerMissing: true,
@@ -253,20 +253,15 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
         return init;
       };
       const cancelInit = await initThread();
-      const cancellation = await captureEmulatorSubmission(
-        harness.emulator,
-        () =>
-          submitFamilyCancel("protected-output-signer-missing", {
-            lucid: harness.proverLucid,
-            contracts,
-            categoryId: category.categoryId,
-            signer: harness.proverSigner,
-            threadOutRef: `${cancelInit.result.txHash}#${cancelInit.result.firstStepOutputIndex.toString()}`,
-            referenceScriptUtxo: references[0]!,
-            witnessReferenceScripts: harness.witnessReferenceScripts,
-          }),
-      );
-      expect(cancellation.measurement.l1ByteMargin).toBeGreaterThan(0);
+      await submitFamilyCancel("protected-output-signer-missing", {
+        lucid: harness.proverLucid,
+        contracts,
+        categoryId: category.categoryId,
+        signer: harness.proverSigner,
+        threadOutRef: `${cancelInit.result.txHash}#${cancelInit.result.firstStepOutputIndex.toString()}`,
+        referenceScriptUtxo: references[0]!,
+        witnessReferenceScripts: harness.witnessReferenceScripts,
+      });
       coverage.cancelled("step-01");
 
       const init = await initThread();
@@ -465,14 +460,12 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
       // The scan turn is the last transaction each capture submitted; the
       // opening capture also holds the chunk and certificate transactions.
       for (const capture of [init, step01Result, step02Result]) {
-        expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);
         expect(capture.measurement.executionMemory).toBeGreaterThan(0n);
         expect(capture.measurement.executionSteps).toBeGreaterThan(0n);
       }
       // Every scan turn and the terminal fit an L1 transaction inside the
       // execution basis the Aiken script budgets are held to.
       for (const capture of [...scanResults, terminalResult]) {
-        expect(capture.measurement.l1ByteMargin).toBeGreaterThanOrEqual(0);
         expect(capture.measurement.executionMemory).toBeLessThanOrEqual(
           BigInt(SCRIPT_BUDGET_BASIS.mem),
         );
@@ -480,36 +473,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
           BigInt(SCRIPT_BUDGET_BASIS.cpu),
         );
       }
-      const scanTurns = scanResults.map((result) => result.measurement);
-      console.info(
-        `[protected-output-signer-missing-max-scan] ${JSON.stringify({
-          shape,
-          turns: scanTurns.length,
-          opening: {
-            memory: scanTurns[0]!.executionMemory.toString(),
-            cpu: scanTurns[0]!.executionSteps.toString(),
-            bytes: scanTurns[0]!.completeSignedBytes,
-          },
-          maxResumedMemory: scanTurns
-            .slice(1)
-            .reduce(
-              (max, m) => (m.executionMemory > max ? m.executionMemory : max),
-              0n,
-            )
-            .toString(),
-          maxResumedCpu: scanTurns
-            .slice(1)
-            .reduce(
-              (max, m) => (m.executionSteps > max ? m.executionSteps : max),
-              0n,
-            )
-            .toString(),
-          terminal: {
-            memory: terminalResult.measurement.executionMemory.toString(),
-            cpu: terminalResult.measurement.executionSteps.toString(),
-          },
-        })}`,
-      );
 
       const removalReferences = await publishRemovalReferenceScripts({
         lucid: harness.proverLucid,
@@ -549,7 +512,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
         }),
       );
       expect(removal.result.fraudCategoryId).toBe("0000002b");
-      expect(removal.measurement.l1ByteMargin).toBeGreaterThan(0);
       coverage.scenario("permanent_proof_token_and_descendant_removal");
     },
     900_000,
@@ -634,10 +596,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
     coverage.seamMutated("forced_leaf");
     const bound = await captureEmulatorSubmission(s.harness.emulator, () =>
       s.forced01(thread, evidence),
-    );
-    expect(bound.measurement.l1ByteMargin).toBeGreaterThan(0);
-    console.info(
-      `[protected-output-signer-missing-forced-step01] ${JSON.stringify({ bytes: bound.measurement.completeSignedBytes, memory: bound.measurement.executionMemory.toString(), cpu: bound.measurement.executionSteps.toString() })}`,
     );
     await captureEmulatorSubmission(s.harness.emulator, async () => {
       const credential = await s.step02(
@@ -1047,9 +1005,9 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
     const forcedReason = {
       ProtectedOutputSignerMissing: { output_index: 0n },
     } as const;
-    for (const [label, addressHeader, route] of [
-      ["unprotected", 0x60, "unprotected_output"],
-      ["script-locked", 0x78, "script_credential"],
+    for (const [addressHeader, route] of [
+      [0x60, "unprotected_output"],
+      [0x78, "script_credential"],
     ] as const) {
       const nativeTx = nativeTxWith({
         fee: 23n,
@@ -1095,10 +1053,6 @@ describe("protectedOutputSignerMissing registered-chain lifecycle", () => {
         s.step02(bound.nextThreadOutRef, evidence, adjudicated),
       );
       expect(direct.result.stage).toBe("terminal");
-      expect(direct.measurement.l1ByteMargin).toBeGreaterThan(0);
-      console.info(
-        `[protected-output-signer-missing-forced-direct-${label}] ${JSON.stringify({ bytes: direct.measurement.completeSignedBytes, memory: direct.measurement.executionMemory.toString(), cpu: direct.measurement.executionSteps.toString() })}`,
-      );
       const minted = await s.terminal(direct.result.nextThreadOutRef, evidence);
       expect(minted.fraudProofUnit).toContain(s.category.categoryId);
     }

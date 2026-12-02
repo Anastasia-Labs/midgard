@@ -520,9 +520,7 @@ export function parseE2EL2StressSummary(value: unknown): E2EL2StressSummary {
       submission.scheduleSlipMs.p50 > submission.scheduleSlipMs.p95 ||
       submission.scheduleSlipMs.p95 > submission.scheduleSlipMs.p99 ||
       submission.scheduleSlipMs.p99 > submission.scheduleSlipMs.max ||
-      placement.validForUpperBoundClaim !==
-        (!placement.insideMidgardNodeProcess &&
-          !placement.insideMidgardNodeContainer)
+      placement.validForUpperBoundClaim !== !placement.insideMidgardNodeProcess
     ) {
       throw new Error(`${label}.openLoop evidence is internally inconsistent`);
     }

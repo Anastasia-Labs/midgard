@@ -35,10 +35,7 @@ import {
   cursorStepContractNames,
   defineFamily,
 } from "../workflow/family-definition.family-definition.js";
-import {
-  workflowJsonDigest,
-  type WorkflowJsonObject,
-} from "../workflow/identity.js";
+import type { WorkflowJsonObject } from "../workflow/identity.js";
 import { type FraudProofWorkflowAction } from "../workflow/orchestrator.js";
 import {
   proofMaterialsAccess,
@@ -369,16 +366,6 @@ const createRedeemerCanonicityTransactionPort = (
 ): CursorFamilyTransactionPort<"redeemerCanonicity"> => ({
   portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "redeemerCanonicity",
-  validatePreparedArtifact: async ({ evidence, artifact }) => {
-    if (
-      workflowJsonDigest(
-        await prepareRedeemerCanonicityWorkflowArtifact(evidence),
-      ) !== workflowJsonDigest(artifact)
-    )
-      throw new Error(
-        "prepared family artifact differs from retained evidence",
-      );
-  },
   prepare: async ({ evidence }) =>
     await prepareRedeemerCanonicityWorkflowArtifact(evidence),
   capture: async ({ action, artifact, holder }) =>

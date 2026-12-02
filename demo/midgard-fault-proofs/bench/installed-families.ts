@@ -3,6 +3,7 @@
  * events admitted for the header. The benchmark blocks hold only normal
  * transactions: no fabricated-event authority is asked for chain history. */
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import { FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER } from "@al-ft/midgard-sdk/core";
 import {
   credentialToAddress,
   type LucidEvolution,
@@ -11,7 +12,6 @@ import {
 import * as completeReplay from "../src/workflow/complete-replay.js";
 import { createFabricatedDepositEvidenceAuthority } from "../src/workflow/fabricated-deposit-evidence.js";
 import { createFabricatedWithdrawalEvidenceAuthority } from "../src/workflow/fabricated-withdrawal-evidence.js";
-import { INSTALLED_FRAUD_PROOF_CATEGORY_ORDER } from "../src/workflow/installed-categories.js";
 
 const unusedEventProvider = new Proxy(
   {},
@@ -68,7 +68,7 @@ export const installedFamiliesWithoutTransitionTrace = () => {
       const replay = value as completeReplay.CompleteCanonicalReplay;
       byCategory.set(replay.launchScope[0]!, replay);
     }
-  return INSTALLED_FRAUD_PROOF_CATEGORY_ORDER.filter(
+  return FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.filter(
     (category) => category !== "transitionTrace",
   ).map((category) => {
     const member = byCategory.get(category);

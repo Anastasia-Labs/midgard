@@ -19,7 +19,7 @@
  * Nothing here forces a §8.4 carriage tier. Field 1 is the disputed
  * transaction's own reference-input list, so its §5.1 preimage size is a
  * property of the committed data; a caller that wants tier 2 commits a fat
- * list and `planMidgardFieldCarriageV1` selects `RawUtxo` on its own.
+ * list and `planMidgardFieldCarriage` selects `RawUtxo` on its own.
  */
 import {
   computeMidgardNativeTxId,
@@ -53,7 +53,7 @@ export const noReferenceInputOutRef = (
  * a caller can compute its id before building the subject transaction that
  * references it — which is exactly what an honest block looks like.
  */
-export const noReferenceInputCompanionTx = (fee: bigint): MidgardNativeTxFull =>
+const noReferenceInputCompanionTx = (fee: bigint): MidgardNativeTxFull =>
   decodingSubjectTransaction({
     spendInputCbors: [
       SDK.encodeMidgardTxInputCanonical(
@@ -63,7 +63,7 @@ export const noReferenceInputCompanionTx = (fee: bigint): MidgardNativeTxFull =>
     fee,
   });
 
-export const noReferenceInputTxId = (tx: MidgardNativeTxFull): string =>
+const noReferenceInputTxId = (tx: MidgardNativeTxFull): string =>
   computeMidgardNativeTxId(tx).toString("hex");
 
 export type NoReferenceInputFixture = {

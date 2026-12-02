@@ -8,7 +8,6 @@ import type {
   DaBondPoolJourneyBlockStatus,
 } from "./da-bond-pool-journey.js";
 import {
-  DA_BOND_POOL_AWAIT_TIME_SLACK_MS,
   type DaBondJourneyHeldKey,
   DaBondJourneySigningMaterialError,
 } from "./da-bond-pool-live-port.select-da-bond-pool-challenger-coins.js";
@@ -157,7 +156,7 @@ export type JourneyProcess = Readonly<{
 
 const WATCHER_CLI = /(?:midgard-watcher|mg-challenger)[\\/]dist[\\/]cli\.js$/u;
 
-export const COMMITTEE_NODE = /da-committee-node/u;
+const COMMITTEE_NODE = /da-committee-node/u;
 
 /**
  * Journey daemons that must not run: a watcher CLI
@@ -271,13 +270,6 @@ export const nextJourneyBlockInterval = (input: {
       proposed > startTime ? proposed : (startTime / 1000n + 1n) * 1000n + 999n,
   };
 };
-
-/** How long `awaitTime` lets the tip take to reach `targetMs`. */
-export const awaitTimeBudgetMs = (
-  targetMs: number,
-  nowMs: number,
-  slackMs: number = DA_BOND_POOL_AWAIT_TIME_SLACK_MS,
-): number => Math.max(0, targetMs - nowMs) + slackMs;
 
 /** One decoded transaction output. */
 export type DaBondPoolJourneyOutput = Readonly<{

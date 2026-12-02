@@ -91,24 +91,7 @@
  * BOTH families through the full admissible 296-input Cardano spend shape and
  * fits, publications included, and does the same at the 365-input shape the
  * ladder routes on size alone.
- *
- * Lives in its own file so it runs in its own fresh process.
  */
-
-import "./support/submit-init/inclusion.js";
-import "./support/submit-init/transaction-material.js";
-import "./support/submit-init/non-existent-input.js";
-import "./support/emulator/protocol-parameters.js";
-import "./support/emulator/proof-fit.js";
-import "./support/emulator/emulator-context.js";
-import "./support/emulator/removal-deployment.build-removal-deployment-info.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/harness.js";
-import "./support/emulator/header-fixtures.js";
-import "./support/emulator/blueprints.js";
-import "./support/emulator/setup-tx.submit-setup-tx.js";
-import "./submit-init-emulator-spend-input-cardinality.run-double-spend-cardinality-journey.js";
-import "./submit-init-emulator-spend-input-cardinality.run-no-input-cardinality-journey.js";
 
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import { describe, expect, it } from "vitest";

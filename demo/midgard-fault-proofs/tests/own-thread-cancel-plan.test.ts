@@ -4,7 +4,10 @@
  * roles is cancellable; a validation-trace thread past the opener is not,
  * and is named so; a thread no registered family or script names is
  * unavailable. */
-import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
+import {
+  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
+  type FraudProofCatalogueCategoryName,
+} from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { PAST_THE_OPENER } from "../src/validation-trace-dispute/own-thread-reclaim.js";
@@ -15,11 +18,10 @@ import {
   ownThreadCategory,
   planOwnThreadCancel,
 } from "../src/workflow/family-application-registry.own-thread-cancel.js";
-import type { InstalledFraudProofCategory } from "../src/workflow/installed-categories.js";
 
 const CATEGORIES = Object.keys(
   FAMILY_APPLICATION_REGISTRY,
-) as InstalledFraudProofCategory[];
+) as FraudProofCatalogueCategoryName[];
 
 /** Distinct script hashes for every contract a roster names. */
 const hashesOf = (

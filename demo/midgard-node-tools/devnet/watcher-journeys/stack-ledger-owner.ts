@@ -44,14 +44,14 @@ export type StackLedgerOwnerDeposit = Readonly<{
 }>;
 
 /** A deposit built and signed but not yet recorded or submitted. */
-export type StackLedgerOwnerBuiltDeposit = StackLedgerOwnerDeposit &
+type StackLedgerOwnerBuiltDeposit = StackLedgerOwnerDeposit &
   Readonly<{
     /** Record the deposit, then submit it. */
     submit(): Promise<void>;
   }>;
 
 /** Where a recorded deposit stands on the stack's chain. */
-export type StackLedgerOwnerDepositStatus = "landed" | "expired" | "pending";
+type StackLedgerOwnerDepositStatus = "landed" | "expired" | "pending";
 
 /** What funding the drill's L2 ledger owner reads and does. */
 export type StackLedgerOwnerFundingPorts = {
@@ -248,7 +248,7 @@ export class StackLedgerOwnerUnfundedRefusal extends Error {
 }
 
 /** The drill's L2 ledger owner: its payment key hash and wallet address. */
-export type StackLedgerOwner = Readonly<{ keyHash: string; address: string }>;
+type StackLedgerOwner = Readonly<{ keyHash: string; address: string }>;
 
 /**
  * The L2 address the ledger owner's funding deposit pays: the owner's

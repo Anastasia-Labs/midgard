@@ -61,7 +61,7 @@ import {
 import { isWorkflowFundingShortfall } from "./workflow-funding-shortfall.js";
 
 /** How long a signed script-decode transaction stays valid. */
-export const SCRIPT_DECODE_VALIDITY_MS = 15 * 60_000;
+const SCRIPT_DECODE_VALIDITY_MS = 15 * 60_000;
 
 const outRefOf = (utxo: UTxO): string =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;

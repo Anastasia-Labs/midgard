@@ -152,10 +152,8 @@ const buildScenario = async () => {
     lucid: harness.proverLucid,
     signer: harness.proverSigner,
     referenceScripts,
+    fieldGrammar: grammar.fieldGrammar,
   });
-  expect(config.fieldGrammar.certificateReferenceScriptUtxo).toBe(
-    grammar.referenceScriptUtxo,
-  );
 
   let stage: TransactionOutputNonCanonicalStage = {
     fraudulentBlockOutRef: setup.fraudulentBlockOutRef,

@@ -90,7 +90,7 @@ files with `WATCHER_ROLLBACK_KEY_FILE`, `WATCHER_PROVER_KEY_FILE`,
 newline. The prover and availability files must hold the seeds of the
 corresponding funded wallets. The stack's watcher keeps its SQLite stores in
 the project-scoped volume `<node project>_watcher-state`, separate from any
-standalone `midgard-watcher` deployment.
+standalone `mg-challenger` deployment.
 
 For an existing deployment, `releaseDirectory` holds the signed watcher release
 artifacts named by the process template; set `releaseInput` to `null` when no

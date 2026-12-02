@@ -141,13 +141,11 @@ export const exerciseForcedLifecycle = async ({
     header: { ...base.header, forcedTransactionsRoot: forcedRoot.root },
   });
   const header = setup.header;
-  console.info("[isu-frontier] setup");
   const references = await publishInputSetUniquenessReferenceScripts({
     lucid: harness.funderLucid,
     contracts: harness.family,
   });
   expect(references).toHaveLength(4);
-  console.info("[isu-frontier] references");
   const plan = (fieldIndex: number, itemCbors: readonly string[]) =>
     planFaultProofFieldOpening({
       anchorSourceKind: 1n,
@@ -177,7 +175,6 @@ export const exerciseForcedLifecycle = async ({
         label: "input-set-uniqueness frontier reference",
       }),
   );
-  console.info("[isu-frontier] carriage");
   expect(spendPublication.result).toHaveLength(0);
   expect(referencePublication.result).toHaveLength(
     referencePlan.plan.publications.length,
@@ -216,7 +213,6 @@ export const exerciseForcedLifecycle = async ({
     referencePlan,
     referencePublication.result,
   );
-  console.info("[isu-frontier] certificate");
   const measurements: CompleteSignedTransactionMeasurement[] = [];
   const observedCursors: bigint[] = [];
   const initialize = async () => {
@@ -343,22 +339,17 @@ export const exerciseForcedLifecycle = async ({
   }
 
   const initializedThread = await initialize();
-  console.info("[isu-frontier] init");
   const boundThread = await bind(initializedThread);
-  console.info("[isu-frontier] bind");
   let threadOutRef = await seed(boundThread);
-  console.info("[isu-frontier] seed");
   const visitedOutRefs = new Set([threadOutRef]);
   const expectedCursors: bigint[] = [];
   let cursor = 0;
   const terminalCursor = finalizeAtSeed ? 0 : complete ? frontier.length : 1;
   while (cursor < terminalCursor) {
-    console.info(`[isu-frontier] advance-start ${cursor.toString()}`);
     threadOutRef = await advance(threadOutRef, cursor);
     expect(visitedOutRefs.has(threadOutRef)).toBe(false);
     visitedOutRefs.add(threadOutRef);
     cursor = Number(observedCursors.at(-1));
-    console.info(`[isu-frontier] advance-end ${cursor.toString()}`);
     expectedCursors.push(BigInt(cursor));
   }
   expect(observedCursors.slice(-expectedCursors.length)).toStrictEqual(
@@ -457,33 +448,5 @@ export const exerciseForcedLifecycle = async ({
       maxTxExSteps: harness.emulator.protocolParameters.maxTxExSteps,
     });
   }
-  console.info(
-    `[input-set-uniqueness-wrongful-rejection] ${JSON.stringify({
-      transactions: measurements.length,
-      maxBytes: Math.max(
-        ...measurements.map((measurement) =>
-          Number(measurement.completeSignedBytes),
-        ),
-      ),
-      maxMemory: measurements
-        .reduce(
-          (maximum, measurement) =>
-            measurement.executionMemory > maximum
-              ? measurement.executionMemory
-              : maximum,
-          0n,
-        )
-        .toString(),
-      maxCpu: measurements
-        .reduce(
-          (maximum, measurement) =>
-            measurement.executionSteps > maximum
-              ? measurement.executionSteps
-              : maximum,
-          0n,
-        )
-        .toString(),
-    })}`,
-  );
   return measurements;
 };

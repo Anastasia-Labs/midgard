@@ -172,25 +172,14 @@ describe("native script decoding artifact predecessor witness", () => {
     );
   });
 
-  it("refuses the previous schema version", async () => {
+  it("refuses another schema version", async () => {
     const { artifact } = await scene(AFTER_A_SPEND, predecessorWith(0));
-    const { predecessorWitness: _, ...rest } = artifact;
-    for (const previous of [
-      {
-        ...rest,
-        schemaVersion: "midgard-native-script-decoding-workflow-artifact-v2",
-        predecessorLedger: [],
-      },
-      {
+    await expect(
+      admitNativeScriptDecodingWorkflowArtifact({
         ...artifact,
         schemaVersion: "midgard-native-script-decoding-workflow-artifact-v2",
-      },
-    ])
-      await expect(
-        admitNativeScriptDecodingWorkflowArtifact(
-          previous as WorkflowJsonObject,
-        ),
-      ).rejects.toThrow("nativeScriptDecoding artifact shape changed");
+      } as WorkflowJsonObject),
+    ).rejects.toThrow("nativeScriptDecoding artifact shape changed");
   });
 
   it("refuses a null witness for a block that starts from a non-empty ledger", async () => {

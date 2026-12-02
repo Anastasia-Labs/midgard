@@ -9,8 +9,6 @@ export {
 export {
   classifyNextSafeAction,
   createE2ERunSummary,
-  hasUnresolvedTransactionRisk,
-  parseE2ERunSummary,
 } from "./summary.parse-e2-erun-summary.js";
 export {
   type CleanRunGate,

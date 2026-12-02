@@ -23,7 +23,7 @@ import type { FraudProofWorkflowRunResult } from "../src/workflow/orchestrator.j
 import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-derivation.js";
 import { FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY } from "../src/workflow/release-finality-policy.js";
 import {
-  createManifestBoundWorkflowRunner,
+  createFamilyApplicationWorkflowRunner,
   WORKFLOW_RUNTIME_CONFIG,
 } from "../src/workflow/runtime.js";
 import {
@@ -54,43 +54,6 @@ import {
 } from "./support/workflow-process.js";
 
 afterEach(() => vi.restoreAllMocks());
-
-it("readmits exact raw proof material after durable JSON roundtrip and clears rejected material", async () => {
-  const routed = await material();
-  const headerHash = routed.evidence.prepared.headerHash;
-  const fixture = await bound(headerHash, {
-    value: { kind: "not_started", stateQueueBlockOutRef: outRef("66") },
-  });
-  const first = createFieldPreimageLengthRecoveryAdapter(fixture.workflow);
-  const artifact = await first.transactions.prepareRaw!(routed);
-  const restarted = createFieldPreimageLengthRecoveryAdapter(fixture.workflow);
-  await restarted.transactions.validatePreparedRawArtifact!({
-    routed,
-    artifact: JSON.parse(JSON.stringify(artifact)),
-  });
-  await expect(
-    restarted.adapter.observe(context(headerHash, artifact)),
-  ).resolves.toMatchObject({
-    kind: "action_required",
-    action: { input: { stage: "init" } },
-  });
-  await expect(
-    restarted.transactions.validatePreparedRawArtifact!({
-      routed,
-      artifact: { ...artifact, changed: true },
-    }),
-  ).rejects.toThrow("differs from freshly authenticated");
-  await expect(
-    restarted.transactions.capture({
-      holder: TEST_PROOF_MATERIALS_HOLDER,
-      action: required(headerHash, {
-        kind: "not_started",
-        stateQueueBlockOutRef: outRef("66"),
-      }),
-      artifact,
-    }),
-  ).rejects.toThrow("not freshly authenticated");
-});
 
 it.each(["init", "dispatch", "authenticate", "finalize"] as const)(
   "captures the existing accepted %s builder from exact cursor state",
@@ -304,8 +267,8 @@ it.each(["fresh authorizing decision", "wrong authorizing decision"] as const)(
     const close = vi.fn(async () => undefined);
     // A restarted process: it has sent nothing.
     const process = createTestWorkflowProcess();
-    const runner = createManifestBoundWorkflowRunner({
-      record: recordingRecord(
+    const runner = createFamilyApplicationWorkflowRunner(
+      recordingRecord(
         defineFamilyApplication({
           category,
           roster: {},
@@ -327,7 +290,7 @@ it.each(["fresh authorizing decision", "wrong authorizing decision"] as const)(
         }),
         process.recording,
       ),
-      loadRuntime: async ({ invocation }) => {
+      async ({ invocation }) => {
         if (
           !("decisionDigest" in invocation) ||
           typeof invocation.decisionDigest !== "string"
@@ -346,7 +309,7 @@ it.each(["fresh authorizing decision", "wrong authorizing decision"] as const)(
           close,
         };
       },
-    });
+    );
     const resume = async () =>
       (await runner.runOrResume({
         category,

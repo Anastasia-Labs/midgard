@@ -40,7 +40,7 @@ export type ThreadMoveArgs = {
 };
 
 /** One thread carried to its successor at output 0, keeping its value. */
-export const threadMove = (args: ThreadMoveArgs): Move => ({
+const threadMove = (args: ThreadMoveArgs): Move => ({
   spends: [
     {
       utxo: args.thread,
@@ -130,7 +130,7 @@ export const gameMove = (
     ...options,
   });
 
-export const RESOLVER_INDEX = {
+const RESOLVER_INDEX = {
   canonicalDecode: 0,
   compactBinding: 1,
   staticLedgerRules: 2,

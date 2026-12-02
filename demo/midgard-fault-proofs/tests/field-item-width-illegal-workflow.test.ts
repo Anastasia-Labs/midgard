@@ -11,21 +11,11 @@ import {
   encodeMidgardForcedTxCanonical,
 } from "@al-ft/midgard-core/codec/forced";
 import { acceptedVerdictSubject } from "@al-ft/midgard-sdk/fraud-proof";
-import {
-  type Script,
-  type UTxO,
-  validatorToScriptHash,
-} from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import { prepareFieldItemWidthEvidence } from "../src/field-item-width-illegal/field-item-width-illegal.js";
 import { detectFieldItemWidthIllegalCompleteReplay } from "../src/field-item-width-illegal/replay.js";
-import {
-  bindFieldItemWidthIllegalReferenceScripts,
-  createFieldItemWidthIllegalRawL1StageResolver,
-  FIELD_ITEM_WIDTH_ILLEGAL_MANIFEST_CONTRACTS,
-  type FieldItemWidthIllegalReferenceScripts,
-} from "../src/field-item-width-illegal/workflow.create-field-item-width-illegal-raw-l1-stage-resolver.js";
+import { createFieldItemWidthIllegalRawL1StageResolver } from "../src/field-item-width-illegal/workflow.create-field-item-width-illegal-raw-l1-stage-resolver.js";
 import {
   deriveFieldItemWidthIllegalAuthenticatedSource,
   deriveFieldItemWidthIllegalEvidenceFromCanonicalBlock,
@@ -35,62 +25,8 @@ import {
   decodeTransactionMaterial,
   transactionSourceTrieItem,
 } from "../src/prepare-double-spend.resolve-double-spend-pair.js";
-import type { FraudProofWorkflowDeploymentBinding } from "../src/workflow/deployment-manifest-binding.js";
 import { committedFieldShapeScenarioMaterial } from "./support/committed-field-shape-emulator.committed-field-shape-scenario-material.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
-
-const script = (byte: string): Script => ({
-  type: "PlutusV3",
-  script: byte.repeat(8),
-});
-
-const utxo = (byte: string, outputIndex: number): UTxO => ({
-  txHash: byte.repeat(64),
-  outputIndex,
-  address: "addr_test1vr0productionbinding",
-  assets: { lovelace: 2_000_000n },
-  scriptRef: script(byte),
-});
-
-const references = (): FieldItemWidthIllegalReferenceScripts => ({
-  step01: utxo("1", 0),
-  step02: utxo("2", 1),
-  step03: utxo("3", 2),
-  fieldPreimageCertificateMint: utxo("4", 3),
-  fieldGrammarCertificateSpend: utxo("8", 7),
-  witnesses: {
-    computationThreadMint: utxo("5", 4),
-    fraudProofMint: utxo("6", 5),
-    phasMembershipWithdraw: utxo("7", 6),
-  },
-});
-
-const bindingFor = (
-  value: FieldItemWidthIllegalReferenceScripts,
-): FraudProofWorkflowDeploymentBinding<"fieldItemWidthIllegal"> => {
-  const names = FIELD_ITEM_WIDTH_ILLEGAL_MANIFEST_CONTRACTS;
-  const entries = [
-    [names.step01, value.step01],
-    [names.step02, value.step02],
-    [names.step03, value.step03],
-    [names.fieldPreimageCertificateMint, value.fieldPreimageCertificateMint],
-    [names.fieldGrammarCertificateSpend, value.fieldGrammarCertificateSpend],
-    [names.computationThreadMint, value.witnesses.computationThreadMint],
-    [names.fraudProofMint, value.witnesses.fraudProofMint],
-    [names.phasMembershipWithdraw, value.witnesses.phasMembershipWithdraw],
-  ] as const;
-  return {
-    referenceScriptsByContract: Object.fromEntries(
-      entries.map(([name, reference]) => [
-        name,
-        {
-          outRef: `${reference.txHash}#${reference.outputIndex.toString()}`,
-          scriptHash: validatorToScriptHash(reference.scriptRef!),
-        },
-      ]),
-    ),
-  } as unknown as FraudProofWorkflowDeploymentBinding<"fieldItemWidthIllegal">;
-};
 
 const evidence = (() => {
   const preimage = encodeMidgardFieldPreimage([Buffer.alloc(16_385, 7)]);
@@ -106,49 +42,6 @@ const evidence = (() => {
 })();
 
 describe("fieldItemWidthIllegal manifest-bound production workflow", () => {
-  it("names and binds every family/shared reference role", () => {
-    expect(Object.values(FIELD_ITEM_WIDTH_ILLEGAL_MANIFEST_CONTRACTS)).toEqual([
-      "fraudProofFieldItemWidthIllegal",
-      "fraudProofFieldItemWidthIllegalStep02",
-      "fraudProofFieldItemWidthIllegalStep03",
-      "computationThreadMint",
-      "fraudProofMint",
-      "phasMembershipWithdraw",
-      "fieldPreimageCertificateMint",
-      "fieldGrammarCertificateSpend",
-    ]);
-    const supplied = references();
-    expect(
-      bindFieldItemWidthIllegalReferenceScripts({
-        binding: bindingFor(supplied),
-        referenceScripts: supplied,
-      }),
-    ).toStrictEqual(supplied);
-  });
-
-  it("rejects deployment out-ref and script substitutions", () => {
-    const supplied = references();
-    const binding = bindingFor(supplied);
-    expect(() =>
-      bindFieldItemWidthIllegalReferenceScripts({
-        binding,
-        referenceScripts: {
-          ...supplied,
-          step02: { ...supplied.step02, outputIndex: 99 },
-        },
-      }),
-    ).toThrow(/differs from finalized manifest identity/u);
-    expect(() =>
-      bindFieldItemWidthIllegalReferenceScripts({
-        binding,
-        referenceScripts: {
-          ...supplied,
-          step03: { ...supplied.step03, scriptRef: script("a") },
-        },
-      }),
-    ).toThrow(/script differs from finalized manifest identity/u);
-  });
-
   it("constructs the finding only from canonical retained-DA transaction bytes", () => {
     const material = committedFieldShapeScenarioMaterial(
       "field-item-width-illegal",

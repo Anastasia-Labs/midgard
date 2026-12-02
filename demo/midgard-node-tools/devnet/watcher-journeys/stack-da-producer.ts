@@ -163,8 +163,6 @@ export const stackDaProducer = (
   });
 };
 
-export type StackDaProducer = ReturnType<typeof stackDaProducer>;
-
 /** The producer manifest the stack writes for a node publishing from the host. */
 export const stackDaProducerManifestPath = (stackRunDirectory: string) =>
   join(stackRunDirectory, "services/producer-host.json");

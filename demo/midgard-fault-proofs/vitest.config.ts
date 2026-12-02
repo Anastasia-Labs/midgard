@@ -54,7 +54,6 @@ const config = defineConfig({
     // Every project extends this config, so every emulator submission in the
     // suite is held to the Van Rossem limits and the publication target.
     setupFiles: ["./tests/support/emulator/van-rossem-submit-guard.ts"],
-    // Refuses the run when onchain/aiken/plutus.json is stale.
     projects: [
       // Workspace packages load from a per-run source bundle; files that need
       // them module-by-module run in `testing-profile:source`.
@@ -119,15 +118,6 @@ const config = defineConfig({
       tablePath: durationTablePath,
       reporters: ["verbose"],
     }),
-    // The one-process-per-file requirement, and why `isolate` must stay
-    // `true`, are stated once in `isolatedForksPool`; 7c7162cb, which moved
-    // this suite off one shared fork for every file, is the same story.
-    //
-    // This suite's own choice is only the scheduling cap. 5b9982a8 serialized
-    // it outright for a 2-core CI runner; that is now expressed as a cap
-    // rather than as `--no-file-parallelism`, so such a runner pins
-    // `MIDGARD_FAULT_PROOF_FORKS=1` (or 2) instead of forcing every machine
-    // down to one file at a time.
     ...isolatedForksPool({ maxForks }),
   },
   environments: midgardSourceEnvironments(),

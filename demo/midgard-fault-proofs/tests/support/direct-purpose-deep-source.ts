@@ -7,7 +7,7 @@
 import type { MidgardVersionedScript } from "@al-ft/midgard-core";
 
 import { clusterPadding, intoCluster } from "./deep-ledger-trie.js";
-import { type StepMeasurement, stepTable } from "./direct-walk-emulator.js";
+import type { StepMeasurement } from "./direct-walk-emulator.js";
 import {
   missingRedeemerLedgerEntries,
   type MissingRedeemerScenario,
@@ -235,13 +235,4 @@ export const deepSourcePageSizes = (
     label.startsWith(prefix) ? [Number(label.slice(prefix.length))] : [],
   );
   return starts.map((start, index) => (starts[index + 1] ?? count) - start);
-};
-
-/** The measured row with the highest memory. */
-export const deepSourcePeak = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  return table.reduce(
-    (best, row) => (BigInt(row.memory) > BigInt(best.memory) ? row : best),
-    table[0]!,
-  );
 };

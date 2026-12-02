@@ -28,7 +28,7 @@ export class WorkflowActionUnbuiltError extends WorkflowActionChangedError {
 }
 
 /** Matched by tag: the package ships more than one entry bundle. */
-export const isWorkflowActionUnbuiltError = (
+const isWorkflowActionUnbuiltError = (
   error: unknown,
 ): error is WorkflowActionUnbuiltError =>
   typeof error === "object" &&

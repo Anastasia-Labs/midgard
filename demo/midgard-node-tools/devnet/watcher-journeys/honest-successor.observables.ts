@@ -291,7 +291,7 @@ export const assertNoHonestHeaderOnFault = async (
 };
 
 /** One shift of our operator's that the scheduler held on L1. */
-export type OperatorShiftOnFault = Readonly<{
+type OperatorShiftOnFault = Readonly<{
   txHash: string;
   startTime: number;
   endTime: number;

@@ -29,7 +29,7 @@ const INITIAL_CAPITAL_ADA: Record<WalletRole, bigint> = {
  * 4,320/day is one transaction per mean Cardano block (20 seconds); the 5x
  * margin covers variation. Reference publication is paid from initial capital
  * (397 observed transactions/deploy); the cosigner signs off-chain only. */
-export const roleTransactionsPerDay = (role: WalletRole): number => {
+const roleTransactionsPerDay = (role: WalletRole): number => {
   switch (role) {
     case "referenceScript":
     case "daCosigner":

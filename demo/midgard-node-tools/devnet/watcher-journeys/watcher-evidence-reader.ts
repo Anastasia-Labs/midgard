@@ -20,7 +20,7 @@ export const WATCHER_CONTAINER_PROCESS_CONFIG_PATH =
  * host tells a named failure from a busy journal (`errcode` 5). Its one
  * argument is the request.
  */
-export const WATCHER_EVIDENCE_READER_SCRIPT = `
+const WATCHER_EVIDENCE_READER_SCRIPT = `
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -58,7 +58,7 @@ try {
 `;
 
 /** One evidence read, as the reader script receives it. */
-export type WatcherEvidenceRequest = Readonly<{
+type WatcherEvidenceRequest = Readonly<{
   read: "decisions";
   processConfigPath: string;
   hubOraclePolicyId: string;
@@ -134,7 +134,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const DECISIONS = new Set(["healthy", "unprovable", "fault_detected"]);
 
 /** What a journey reads from its watcher's decision journal, wherever it lives. */
-export type JourneyWatcherEvidence = Readonly<{
+type JourneyWatcherEvidence = Readonly<{
   readDecisions(): Promise<readonly HeaderDecision[]>;
 }>;
 

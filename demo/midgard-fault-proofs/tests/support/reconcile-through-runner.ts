@@ -10,7 +10,7 @@ import type {
 } from "../../src/workflow/orchestrator.js";
 import type { FraudProofReleaseFinalityAuthority } from "../../src/workflow/release-finality-policy.js";
 import {
-  createManifestBoundWorkflowRunner,
+  createFamilyApplicationWorkflowRunner,
   WORKFLOW_RUNTIME_CONFIG,
 } from "../../src/workflow/runtime.js";
 import {
@@ -50,8 +50,8 @@ export const prepareReconcileThroughRunner = ({
     category,
     headerHash,
   });
-  const runner = createManifestBoundWorkflowRunner({
-    record: defineFamilyApplication({
+  const runner = createFamilyApplicationWorkflowRunner(
+    defineFamilyApplication({
       category,
       roster: {},
       requires: [],
@@ -70,7 +70,7 @@ export const prepareReconcileThroughRunner = ({
         throw new Error("reconciliation reached fresh execution");
       },
     }),
-    loadRuntime: async () => ({
+    async () => ({
       schemaVersion: WORKFLOW_RUNTIME_CONFIG,
       infrastructure: familyCommonInfrastructureForTest({
         headerHash,
@@ -90,7 +90,7 @@ export const prepareReconcileThroughRunner = ({
       ],
       close: async () => undefined,
     }),
-  });
+  );
   return async () =>
     (await runner.runOrResume({
       category,

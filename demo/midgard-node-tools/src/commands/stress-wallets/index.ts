@@ -1,15 +1,4 @@
 export {
-  parseStressWalletConsolidationReadinessEvidence,
-  parseStressWalletConsolidationReport,
-  parseStressWalletConsolidationResult,
-  parseStressWalletCreateResult,
-  parseStressWalletFanoutReport,
-  parseStressWalletFanoutResult,
-  parseStressWalletPrepareResult,
-  parseStressWalletTerminalDrainReport,
-  parseStressWalletTerminalDrainResult,
-} from "./artifacts.js";
-export {
   consolidateStressWallets,
   type ConsolidationState,
   type ConsolidationStateEntry,

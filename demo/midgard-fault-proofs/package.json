@@ -352,10 +352,6 @@
       "midgard-source": "./src/workflow/input-set-uniqueness.ts",
       "import": "./dist/workflow/input-set-uniqueness.js"
     },
-    "./workflow/installed-categories": {
-      "midgard-source": "./src/workflow/installed-categories.ts",
-      "import": "./dist/workflow/installed-categories.js"
-    },
     "./workflow/identity": {
       "midgard-source": "./src/workflow/identity.ts",
       "import": "./dist/workflow/identity.js"
@@ -671,7 +667,6 @@
             "src/workflow/funding-requirements.ts",
             "src/workflow/header-classifier.ts",
             "src/workflow/input-set-uniqueness.ts",
-            "src/workflow/installed-categories.ts",
             "src/workflow/identity.ts",
             "src/workflow/l1-source.ts",
             "src/workflow/orchestrator.ts",

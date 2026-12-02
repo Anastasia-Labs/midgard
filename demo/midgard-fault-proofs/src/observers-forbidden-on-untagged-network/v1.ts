@@ -21,7 +21,6 @@ import {
 } from "../workflow/family-definition.family-definition.js";
 import { observeFraudProofWorkflowHeader } from "../workflow/family-l1-observation.js";
 import type { FieldCarriagePrerequisitePort } from "../workflow/field-carriage-prerequisite.js";
-import { workflowJsonDigest } from "../workflow/identity.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import { assembleManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import type { FraudProofWorkflowRunResult } from "../workflow/orchestrator.fraud-proof-workflow-run-result.js";
@@ -42,10 +41,7 @@ import {
   admitObserversForbiddenArtifact,
   type ObserversForbiddenArtifact,
 } from "./artifact.js";
-import {
-  OBSERVERS_FORBIDDEN_BLUEPRINT_TITLES,
-  type ObserversForbiddenContracts,
-} from "./contracts.js";
+import { type ObserversForbiddenContracts } from "./contracts.js";
 import { OBSERVERS_FORBIDDEN_ON_UNTAGGED_NETWORK_CATEGORY } from "./family.js";
 import {
   prepareObserversForbiddenAcceptedArtifact,
@@ -101,7 +97,6 @@ type WorkflowExtension = Readonly<{
 }>;
 const bindFamily = (context: BoundContext) => {
   const { binding, references } = context;
-  const { steps } = references;
   const resolved = binding.resolvedContracts as unknown as {
     category: { categoryId: string };
     hubOraclePolicyId: string;
@@ -116,27 +111,20 @@ const bindFamily = (context: BoundContext) => {
       };
     };
   };
-  const chain = resolved.contracts.observersForbiddenOnUntaggedNetwork;
-  const certificate = binding.fieldPreimageCertificate;
-  if (
-    chain === undefined ||
-    chain.steps.length !== 2 ||
-    certificate === null ||
-    resolved.stateQueuePolicyId === undefined
-  )
-    throw new Error("observersForbidden manifest omitted required contracts");
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift,
+  // a missing certificate and a missing state-queue policy.
+  const chain = resolved.contracts.observersForbiddenOnUntaggedNetwork!;
+  const certificate = binding.fieldPreimageCertificate!;
   const contracts: ObserversForbiddenContracts = Object.freeze({
-    steps: chain.steps.map((step, index) => ({
-      blueprintTitle: OBSERVERS_FORBIDDEN_BLUEPRINT_TITLES[index]!,
+    steps: chain.steps.map((step) => ({
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${steps[index]!.txHash}#${steps[index]!.outputIndex.toString()}`,
     })) as unknown as ObserversForbiddenContracts["steps"],
     computationThread: resolved.contracts.computationThread,
     fraudProof: resolved.contracts.fraudProof,
     hubOraclePolicyId: resolved.hubOraclePolicyId,
-    stateQueuePolicyId: resolved.stateQueuePolicyId,
+    stateQueuePolicyId: resolved.stateQueuePolicyId!,
     fieldPreimageCertificatePolicyId: certificate.policyId,
     fieldPreimageCertificateMintingScript: certificate.mintingScript,
   });
@@ -170,26 +158,6 @@ const createTransactionPort = (
       if (routed.kind !== "observers_forbidden_on_untagged_network")
         throw new Error("raw family route changed");
       return await prepareObserversForbiddenAcceptedArtifact(routed.evidence);
-    },
-    validatePreparedRawArtifact: async ({ routed, artifact }) => {
-      if (routed.kind !== "observers_forbidden_on_untagged_network")
-        throw new Error("raw family route changed");
-      if (
-        workflowJsonDigest(
-          await prepareObserversForbiddenAcceptedArtifact(routed.evidence),
-        ) !== workflowJsonDigest(artifact)
-      )
-        throw new Error("prepared raw artifact differs from retained evidence");
-    },
-    validatePreparedArtifact: async ({ evidence, artifact }) => {
-      if (
-        workflowJsonDigest(
-          await prepareObserversForbiddenForcedArtifact(evidence),
-        ) !== workflowJsonDigest(artifact)
-      )
-        throw new Error(
-          "prepared family artifact differs from retained evidence",
-        );
     },
     prepare: async ({ evidence }) =>
       await prepareObserversForbiddenForcedArtifact(evidence),

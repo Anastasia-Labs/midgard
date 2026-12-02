@@ -1,5 +1,4 @@
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
-import type { InstalledFraudProofCategory } from "@al-ft/midgard-fault-proofs/workflow/installed-categories";
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import type { createPublishedWatcherBlockActor } from "mg-challenger/tests/support/published-block-actor";
 
@@ -17,7 +16,7 @@ import type { StackDaOutcome } from "./stack-da-publication.js";
 export const JOURNEY_HEADER_END_AHEAD_MS = 59_999;
 
 /** A category with an installed off-chain workflow. */
-export type JourneyCategory = InstalledFraudProofCategory;
+export type JourneyCategory = SDK.FraudProofCatalogueCategoryName;
 
 export type JourneyContext = Awaited<ReturnType<typeof loadJourneyContext>>;
 

@@ -1,17 +1,15 @@
 /** Canonical transaction and trace material shared by emulator fixtures. Deployment and emulator resource ownership live in their scenario modules. */
 import {
-  aikenSerialisedPlutusDataCborPreservingMapOrder,
   computeMidgardNativeTxId,
   decodeMidgardNativeByteListPreimage,
   encodeMidgardSpendInputItem,
-  encodeMidgardTxOutput,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core";
 import {
   commitCountedRootProgram,
   ROOT_DOMAINS,
 } from "@al-ft/midgard-sdk/core";
-import { CML, type UTxO } from "@lucid-evolution/lucid";
+import { type UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { nativeTxFromCoreCompact } from "../../../src/step-support.js";
@@ -118,25 +116,6 @@ export const outputReferenceCbor = (outRef: TestOutputReference): Buffer =>
   encodeMidgardSpendInputItem({
     txId: Buffer.from(outRef.transactionId, "hex"),
     outputIndex: Number(outRef.outputIndex),
-  });
-
-export const largeFittingOutputCbor = (
-  inlineDatumPayloadBytes: number = 13_600,
-): Buffer =>
-  encodeMidgardTxOutput({
-    address: Buffer.concat([Buffer.from([0x60]), Buffer.alloc(28, 0x55)]),
-    value: { lovelace: 100_000_000n, assets: new Map() },
-    datum: {
-      kind: "inline",
-      cbor: Buffer.from(
-        aikenSerialisedPlutusDataCborPreservingMapOrder(
-          CML.PlutusData.new_bytes(
-            Buffer.alloc(inlineDatumPayloadBytes, 0xa5),
-          ).to_cbor_hex(),
-        ),
-        "hex",
-      ),
-    },
   });
 
 export const midgardTxInput = (outRef: TestOutputReference) => ({

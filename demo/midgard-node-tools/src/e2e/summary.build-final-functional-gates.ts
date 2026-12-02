@@ -55,11 +55,7 @@ const txLabelFromObservation = (observation: TxObservation): string => {
   return observation.stepId.replace(/^submit-/, "").replace(/^project-/, "");
 };
 
-export const evidenceStatuses = new Set([
-  "submitted",
-  "confirmed",
-  "committed",
-]);
+const evidenceStatuses = new Set(["submitted", "confirmed", "committed"]);
 
 export const transactionEvidenceFromStepSummaries = (
   steps: readonly StepSummary[],

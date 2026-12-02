@@ -15,10 +15,7 @@ import {
 import { TransactionOutputScanControlSchema } from "../src/transaction-output-non-canonical/schemas.js";
 import { prepareTransactionOutputEvidence } from "../src/transaction-output-non-canonical/transaction-output-non-canonical.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./support/emulator/measurement.js";
+import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -99,22 +96,14 @@ export const registeredContracts = async (harness: Harness) => {
   // Published only after the fraudulent block is set up: setup consumes the
   // harness nonce, which reference publication must not spend first.
   const references: UTxO[] = [];
-  const publishReferences = async (
-    onPublication?: (
-      stepIndex: StepIndex,
-      measurement: CompleteSignedTransactionMeasurement,
-    ) => void,
-  ): Promise<UTxO> => {
+  const publishReferences = async (): Promise<UTxO> => {
     for (const [index, step] of steps.entries()) {
-      const published = await captureEmulatorSubmission(harness.emulator, () =>
-        publishPlainReferenceScriptUtxo({
-          lucid: harness.funderLucid,
-          script: step.spendingScript,
-          label: `transaction-output-non-canonical-${index.toString()}`,
-        }),
-      );
-      references.push(published.result.utxo);
-      onPublication?.(index as StepIndex, published.measurement);
+      const published = await publishPlainReferenceScriptUtxo({
+        lucid: harness.funderLucid,
+        script: step.spendingScript,
+        label: `transaction-output-non-canonical-${index.toString()}`,
+      });
+      references.push(published.utxo);
     }
     return (
       await publishPlainReferenceScriptUtxo({

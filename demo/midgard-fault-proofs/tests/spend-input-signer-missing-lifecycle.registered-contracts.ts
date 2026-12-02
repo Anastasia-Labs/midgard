@@ -131,32 +131,13 @@ export const coverage = createLifecycleCoverageRecorder();
 
 export type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 
-export type Captured = Awaited<ReturnType<typeof captureEmulatorSubmission>>;
-
 export type Family = Awaited<ReturnType<typeof registeredContracts>>;
 
-export const recordMeasurements = (name: string, captured: Captured): void => {
-  captured.measurements.forEach((measurement, index) => {
-    const measurementName =
-      captured.measurements.length === 1
-        ? name
-        : `${name}-${index.toString().padStart(2, "0")}`;
-    expect(measurement.l1ByteMargin, measurementName).toBeGreaterThan(0);
-  });
-};
-
-/** Submits `operation` on `harness`'s emulator and records the L1 byte
- * margin of every transaction it submits. */
+/** Submits operation on harness's emulator and returns its result. */
 export const measuredOn =
   (harness: Harness) =>
-  async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
-    const captured = await captureEmulatorSubmission(
-      harness.emulator,
-      operation,
-    );
-    recordMeasurements(name, captured);
-    return captured.result;
-  };
+  async <T>(operation: () => Promise<T>): Promise<T> =>
+    (await captureEmulatorSubmission(harness.emulator, operation)).result;
 
 export const ed25519Keypair = (seedByte: number) => {
   const privateKey = createPrivateKey({

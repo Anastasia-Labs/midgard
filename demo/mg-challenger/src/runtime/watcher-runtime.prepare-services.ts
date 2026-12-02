@@ -17,7 +17,6 @@ import {
   createWatcherStartupProgress,
   WatcherStartupStageHeld,
 } from "./startup-progress.js";
-import { assertWatcherFaultProofLaunchScope } from "./watcher-runtime.launch-checks.js";
 import { prepareWatcherRuntimeAuthority } from "./watcher-runtime.prepare-authority.js";
 /**
  * Holds startup, process up, until the L1 follower has initialized its store
@@ -87,9 +86,6 @@ export const prepareWatcherRuntimeWorkflows = async (
       faultDetectorAlert,
     });
     onAllocated(faultProofApplication);
-    assertWatcherFaultProofLaunchScope(
-      faultProofApplication.installedCategories,
-    );
     const faultProofReadiness: WatcherFaultProofStartupReadiness[] = [];
     for (const category of WATCHER_INSTALLED_WORKFLOW_CATEGORIES) {
       // Readiness only reads L1 and builds nothing: an L1 transient

@@ -191,12 +191,7 @@ const frozenBaseAction = (
  * requirement to tell the two apart, so the publication action records which
  * encoding it published under.
  */
-export const PUBLICATION_ENCODINGS = [
-  "nothing_but_bytes",
-  "structured_data",
-] as const;
-
-export type PublicationEncoding = (typeof PUBLICATION_ENCODINGS)[number];
+export type PublicationEncoding = "nothing_but_bytes" | "structured_data";
 
 const publicationEncoding = (requirement: Requirement): PublicationEncoding =>
   "kind" in requirement && requirement.kind === "structured_data_preimage"

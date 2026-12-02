@@ -14,11 +14,9 @@ export const MINT_DECLARED_ASSET_LIMIT_BLUEPRINT_TITLES = Object.freeze([
 ] as const);
 
 export type MintDeclaredAssetLimitStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 
 export type MintDeclaredAssetLimitContracts = Readonly<{
@@ -80,19 +78,11 @@ export const applyMintDeclaredAssetLimitScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const titles = Object.values(MINT_DECLARED_ASSET_LIMIT_BLUEPRINT_TITLES);
-  const adapt = (step: SpendingValidator, index: number) =>
+  const adapt = (step: SpendingValidator) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"0".repeat(64)}#0`,
     });
-  return [
-    adapt(steps[0], 0),
-    adapt(steps[1], 1),
-    adapt(steps[2], 2),
-    adapt(steps[3], 3),
-  ];
+  return [adapt(steps[0]), adapt(steps[1]), adapt(steps[2]), adapt(steps[3])];
 };

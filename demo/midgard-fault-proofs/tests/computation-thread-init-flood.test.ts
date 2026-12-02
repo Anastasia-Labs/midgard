@@ -27,10 +27,9 @@ describe("computation-thread Init flood against an honest block", () => {
     };
     const blockOutRef = () =>
       successors.at(-1)?.continuedAnchorOutRef ?? staged.fraudulentBlockOutRef;
-    const threads: { outRef: string; lovelace: bigint; fee: bigint }[] = [];
+    const threads: { outRef: string; lovelace: bigint }[] = [];
     const flood = async () => {
       for (let index = 0; index < THREADS_PER_ROUND; index += 1) {
-        const before = await walletLovelace();
         const init = await buildAndSubmit(buildInit, {
           lucid,
           blueprint: staged.realBlueprint,
@@ -46,12 +45,7 @@ describe("computation-thread Init flood against an honest block", () => {
         const [thread] = await lucid.utxosByOutRef([
           parseOutRef(outRef, "thread"),
         ]);
-        const lovelace = thread!.assets.lovelace;
-        threads.push({
-          outRef,
-          lovelace,
-          fee: before - (await walletLovelace()) - lovelace,
-        });
+        threads.push({ outRef, lovelace: thread!.assets.lovelace });
       }
     };
 
@@ -88,19 +82,5 @@ describe("computation-thread Init flood against an honest block", () => {
     }
     const reclaimed = threads.reduce((sum, { lovelace }) => sum + lovelace, 0n);
     expect((await walletLovelace()) - before).toBe(reclaimed - cancelFees);
-
-    const initFees = threads.map(({ fee }) => fee);
-    const lockedPerThread = [
-      ...new Set(threads.map(({ lovelace }) => lovelace)),
-    ];
-    console.info(
-      `[computation-thread-init-flood] ${JSON.stringify({
-        threads: threads.length,
-        initFeeMin: String(initFees.reduce((a, b) => (a < b ? a : b))),
-        initFeeMax: String(initFees.reduce((a, b) => (a > b ? a : b))),
-        lockedPerThread: lockedPerThread.map(String),
-        cancelFeeMean: String(cancelFees / BigInt(threads.length)),
-      })}`,
-    );
   }, 600_000);
 });

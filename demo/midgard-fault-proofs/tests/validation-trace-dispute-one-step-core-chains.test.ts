@@ -3,15 +3,12 @@
  * for a byte-string, string, signature, integer or bitwise builtin and to
  * the material hop for the rest of the protocol version 10 builtins, as the
  * on-chain roots route them by tag, and refuses a later builtin; and the staged semantic stage the budget hop routes a staged builtin to. */
-import { DEPLOYMENT_MANIFEST_CONTRACT_NAMES } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { CEK_CORE_CHAIN } from "@al-ft/midgard-sdk/fraud-proof";
 import type { MidgardCekCoreStepWitness } from "@al-ft/midgard-validation/cek-machine";
 import { MIDGARD_CEK_WRITE_BITS_LOOP_INPUT_WORDS } from "@al-ft/midgard-validation/cek-write-bits";
 import { describe, expect, it } from "vitest";
 
 import {
-  CEK_CORE_ARM_CONTRACT_NAMES,
-  CEK_CORE_BUILTIN_ARM_HOLDERS,
   cekCoreArmHops,
   cekCoreStagedSemanticStage,
 } from "../src/validation-trace-dispute/one-step-core-chains.js";
@@ -100,16 +97,6 @@ describe("group 7's arm chain", () => {
       ),
     ).toThrow(/another witness/u);
   });
-
-  it("installs the staged failure hop as a builtin arm under its manifest name", () => {
-    expect(CEK_CORE_BUILTIN_ARM_HOLDERS).toContain("stagedFailure");
-    expect(CEK_CORE_ARM_CONTRACT_NAMES.stagedFailure).toBe(
-      "validationTraceDisputeCekCoreStagedFailure",
-    );
-    expect(DEPLOYMENT_MANIFEST_CONTRACT_NAMES).toContain(
-      CEK_CORE_ARM_CONTRACT_NAMES.stagedFailure,
-    );
-  });
 });
 
 describe("the staged route's semantic stage", () => {
@@ -127,8 +114,6 @@ describe("the staged route's semantic stage", () => {
     [83n, "stagedConversion"],
   ] as const)("routes builtin %s to %s", (tag, stage) => {
     expect(cekCoreStagedSemanticStage(tag)).toBe(stage);
-    const name = `validationTraceDisputeCekCore${stage[0]!.toUpperCase()}${stage.slice(1)}`;
-    expect(DEPLOYMENT_MANIFEST_CONTRACT_NAMES).toContain(name);
   });
 
   it.each([52n, 80n, 81n, 26n])("gives builtin %s no staged stage", (tag) => {

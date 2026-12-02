@@ -2,8 +2,7 @@
  * Canonical evidence-source API — transport and block-evidence layer.
  *
  * Builders consume verified `DaPayloadV1`/proof bundles and authenticated L1
- * observations, not operator-private REST/DB/files except labelled
- * diagnostics.
+ * observations, not operator-private REST/DB/files.
  *
  * Every function here produces evidence from exactly two security inputs:
  *
@@ -15,8 +14,7 @@
  * which are cross-checked by `reconstructDaPayload`: it re-derives every
  * counted root and count from the payload and requires them to equal the
  * L1-committed header. Operator REST/DB/file inputs are not reachable from this
- * module; the labelled-diagnostic escape hatch lives in
- * `./diagnostic-evidence.ts` and cannot be admitted as security evidence.
+ * module.
  */
 import { computeDaSha256Hash } from "@al-ft/midgard-core/da-transport";
 import { type Header } from "@al-ft/midgard-sdk/core";

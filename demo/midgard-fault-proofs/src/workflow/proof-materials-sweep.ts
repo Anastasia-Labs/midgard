@@ -39,7 +39,6 @@ import {
 } from "../funding/proof-materials-address.js";
 import { withOwnKeyActions } from "../validation-trace-dispute/own-key-actions.js";
 import { WorkflowActionChangedError } from "./action-changed.js";
-import type { FraudProofWorkflowIdentity } from "./identity.js";
 import type { FraudProofWorkflowAdapterContext } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type {
   FraudProofFamilyWorkflowAdapter,
@@ -52,10 +51,7 @@ import {
   proofMaterialsSweepAction,
   proofMaterialsSweepInputs,
 } from "./proof-materials-sweep.action.js";
-import type {
-  ProofMaterialsObjective,
-  ProofMaterialsView,
-} from "./proof-materials-view.js";
+import type { ProofMaterialsView } from "./proof-materials-view.js";
 import { isFraudProofResolvedByAnotherRecordError } from "./resolved-by-another-record.js";
 
 const label = (utxo: UTxO) => `${utxo.txHash}#${utxo.outputIndex.toString()}`;
@@ -117,14 +113,6 @@ export const lucidProofMaterialsSweepPort = ({
   });
 };
 
-/** The objective a header workflow serves; none for another target. */
-const objectiveOf = (
-  identity: FraudProofWorkflowIdentity,
-): ProofMaterialsObjective | undefined =>
-  identity.target.kind === "state_queue_header"
-    ? { category: identity.category, headerHash: identity.target.headerHash }
-    : undefined;
-
 /**
  * `base` with the sweep of unneeded proof materials in front of its ending.
  * `final(depth)` says whether an ending observed `depth` blocks deep is
@@ -155,8 +143,8 @@ export const withProofMaterialsSweep = ({
     return sweeping;
   };
   const observedBy = (context: FraudProofWorkflowAdapterContext): void => {
-    const objective = objectiveOf(context.identity);
-    if (objective !== undefined) view()?.observed(objective);
+    const { category, target } = context.identity;
+    view()?.observed({ category, headerHash: target.headerHash });
   };
   const observing: FraudProofFamilyWorkflowAdapter = {
     ...base,

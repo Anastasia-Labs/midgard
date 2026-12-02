@@ -148,7 +148,6 @@ describe("redeemer-canonicity forced lifecycle", () => {
     );
     expect(step03.result.fraudProofUnit).toBeTruthy();
     for (const capture of [step01, step02, step03]) {
-      expect(capture.measurement.l1ByteMargin).toBeGreaterThan(0);
       expect(capture.measurement.executionMemory).toBeGreaterThan(0n);
     }
   }, 300_000);

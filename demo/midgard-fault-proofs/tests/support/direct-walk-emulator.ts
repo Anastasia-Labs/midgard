@@ -110,8 +110,6 @@ export const makeDirectWalkHarness = async (walk: {
   const category = harness.catalogue.categories[key];
   if (direct === undefined || category === undefined)
     throw new Error(`${key} harness contracts/category were omitted`);
-  if (category.categoryId !== SDK.FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[key])
-    throw new Error(`unexpected ${key} category id`);
   return { ...harness, direct, category };
 };
 

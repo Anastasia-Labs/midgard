@@ -29,7 +29,6 @@ export type OpenLoopPlacementProof = {
   readonly processPid: number;
   readonly cwd: string;
   readonly insideMidgardNodeProcess: boolean;
-  readonly insideMidgardNodeContainer: boolean;
   readonly validForUpperBoundClaim: boolean;
   readonly notes: readonly string[];
 };
@@ -83,37 +82,26 @@ export type NoOpCalibrationSummary = OpenLoopSubmitSummary & {
 // own `dist/index.js` is a separate process by construction and must not
 // disqualify an upper-bound claim.
 const OPERATOR_BINARY_PATTERN =
-  /(?:^|[\\/])(?:midgard-node|mg-sequencer)[\\/]dist[\\/]index\.js$/;
+  /(?:^|[\\/])mg-sequencer[\\/]dist[\\/]index\.js$/;
 
 export const buildOpenLoopPlacementProof = ({
   cwd = process.cwd(),
-  env = process.env,
   argv = process.argv,
 }: {
   readonly cwd?: string;
-  readonly env?: NodeJS.ProcessEnv;
   readonly argv?: readonly string[];
 } = {}): OpenLoopPlacementProof => {
   const insideMidgardNodeProcess = argv.some(
     (arg) => arg.includes("listen") || OPERATOR_BINARY_PATTERN.test(arg),
   );
-  const insideMidgardNodeContainer =
-    env.MIDGARD_NODE_CONTAINER === "1" ||
-    env.HOSTNAME?.includes("midgard-node") === true ||
-    env.HOSTNAME?.includes("mg-sequencer") === true;
-  const notes = [
-    ...(insideMidgardNodeProcess ? ["load_generator_inside_node_process"] : []),
-    ...(insideMidgardNodeContainer
-      ? ["load_generator_inside_midgard_node_container"]
-      : []),
-  ];
   return {
     processPid: process.pid,
     cwd,
     insideMidgardNodeProcess,
-    insideMidgardNodeContainer,
-    validForUpperBoundClaim: notes.length === 0,
-    notes,
+    validForUpperBoundClaim: !insideMidgardNodeProcess,
+    notes: insideMidgardNodeProcess
+      ? ["load_generator_inside_node_process"]
+      : [],
   };
 };
 

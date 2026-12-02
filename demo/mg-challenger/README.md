@@ -192,20 +192,14 @@ never read again.
 The watcher keeps no record of the transactions it sends: on every pass it
 reads each proof's progress from the chain with the L1 node's mempool
 applied, so a transaction still in the mempool counts as sent and the next
-step is built on its outputs, after a restart as before it. The watcher
-never opens a `watcher.sqlite` file at the configured storage path; one left
-there by an earlier release is unused and may be deleted.
+step is built on its outputs, after a restart as before it.
 
 Every watcher SQLite file, the journals included, must sit on a local disk,
 never a network filesystem (NFS, SMB and the like): those break SQLite's file
 locking and its write-ahead log.
 
 The launch deployment starts with a fresh data directory; before reusing an older one, follow
-[state reset rules](../../docs/agents/state-reset.md). Upgrading a watcher to
-this release needs a fresh watcher journal. When `/v1/status` shows no
-queued or active proof, stop the watcher, move `watcher-journals.sqlite` and
-its `-wal` and `-shm` files aside, and start it; otherwise start it on a fresh
-data directory.
+[state reset rules](../../docs/agents/state-reset.md).
 
 ## Configuration and trust boundaries
 
@@ -227,7 +221,6 @@ the process configuration. This optional file is a flat mapping of existing
 environment variable names to nonempty strings. Quote every value, including
 numbers and booleans; nested objects and YAML numeric/boolean values are not
 accepted. Values already present in the process environment take precedence.
-In the node CLI, the same YAML bootstrap runs before dotenv loading.
 
 | Control                                          | Behavior                                                                                                                                       |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -510,8 +503,7 @@ Prerequisites on the host:
   [.env.example](.env.example) to `.env` and point each variable at its file.
 
 Then `docker compose up -d`. The service restarts `unless-stopped`: restarting
-is the supervision, so do not cap restarts. The healthcheck treats a 401 as
-alive; it carries no bearer.
+is the supervision, so do not cap restarts.
 
 Known gap (belongs to the shared L1 stack work): on public networks the
 Mithril-bootstrapped node image keeps its node config and genesis inside the

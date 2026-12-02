@@ -12,13 +12,7 @@ import test from "node:test";
 import { root, run, temporaryRoot } from "./assets.run.mjs";
 
 test("all shell assets parse", async () => {
-  for (const name of [
-    "common.sh",
-    "generate.sh",
-    "up.sh",
-    "down.sh",
-    "validate-custom-chain-config.sh",
-  ]) {
+  for (const name of ["common.sh", "generate.sh", "up.sh", "down.sh"]) {
     const result = await run("sh", ["-n", join(root, "scripts", name)]);
     assert.equal(result.status, 0, `${name}: ${result.stderr}`);
   }
@@ -55,12 +49,7 @@ const generatedNames = async (gitEntry, env = {}) => {
       "demo/midgard-node-tools/devnet/isolated-chain/scripts",
     );
     const binaries = join(checkout, "bin");
-    for (const directory of [
-      scripts,
-      binaries,
-      join(checkout, "demo/mg-sequencer"),
-      join(checkout, "scripts/lib"),
-    ])
+    for (const directory of [scripts, binaries, join(checkout, "scripts/lib")])
       mkdirSync(directory, { recursive: true });
     for (const name of ["common.sh", "generate.sh"]) {
       copyFileSync(join(root, "scripts", name), join(scripts, name));
@@ -71,11 +60,9 @@ const generatedNames = async (gitEntry, env = {}) => {
     );
     if (gitEntry === "directory") mkdirSync(join(checkout, ".git"));
     else writeFileSync(join(checkout, ".git"), "gitdir: /elsewhere\n");
-    for (const name of ["jq", "sha256sum"]) {
-      writeFileSync(join(binaries, name), "#!/bin/sh\nexit 0\n", {
-        mode: 0o755,
-      });
-    }
+    writeFileSync(join(binaries, "jq"), "#!/bin/sh\nexit 0\n", {
+      mode: 0o755,
+    });
     writeFileSync(
       join(binaries, "docker"),
       `#!/bin/sh\nexit ${String(DOCKER_REACHED_STATUS)}\n`,

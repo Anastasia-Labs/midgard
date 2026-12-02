@@ -25,10 +25,6 @@ import {
 } from "../../src/step-support.js";
 import { l2TransactionSourceCbor } from "./emulator/native-tx.js";
 
-// ---------------------------------------------------------------------------
-// Shapes
-// ---------------------------------------------------------------------------
-
 /** §5.4 aggregate field ceiling; the largest field the carriage can open. */
 export const MAXIMUM_FIELD_BYTES = 32_768;
 
@@ -206,9 +202,7 @@ export const witnessSetCompactCborHex = (
     deriveMidgardNativeTxWitnessSetCompact(nativeTx.witnessSet),
   ).toString("hex");
 
-// ---------------------------------------------------------------------------
 // Accepted block: one transactions root over every committed transaction
-// ---------------------------------------------------------------------------
 
 export const buildAcceptedWidthInclusions = async (
   transactions: readonly (

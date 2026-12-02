@@ -12,11 +12,9 @@ export const OBSERVERS_FORBIDDEN_BLUEPRINT_TITLES = Object.freeze([
 ] as const);
 
 export type ObserversForbiddenStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 
 export type ObserversForbiddenContracts = Readonly<{
@@ -75,14 +73,11 @@ export const applyObserversForbiddenScripts = ({
       fieldPreimageCertificatePolicyId,
     }),
   );
-  const titles = Object.values(OBSERVERS_FORBIDDEN_BLUEPRINT_TITLES);
-  const adapt = (step: SpendingValidator, index: number) =>
+  const adapt = (step: SpendingValidator) =>
     Object.freeze({
-      blueprintTitle: titles[index]!,
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${"0".repeat(64)}#0`,
     });
-  return [adapt(steps[0], 0), adapt(steps[1], 1)];
+  return [adapt(steps[0]), adapt(steps[1])];
 };

@@ -27,7 +27,6 @@ import {
 import {
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepSummary,
 } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
@@ -141,10 +140,6 @@ describe("receive-purpose-language consensus-maximum receive shape", () => {
     const last = receiveCoordinate(BigInt(dimensions.count - 1));
     const { run } = await convictAndCheck(harness, scenario, "max-shape", last);
     expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
-    console.log(
-      "RPL max-shape conviction",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
   }, 3_600_000);
 
   it("fixture-only: refuses the same transaction under the node's own forced verdict, which the admission screen never admits", async () => {
@@ -187,10 +182,6 @@ describe("receive-purpose-language consensus-maximum receive shape", () => {
       observed: last,
     });
     expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
-    console.log(
-      "RPL max-shape honest",
-      JSON.stringify({ dimensions, ...stepSummary(run.steps) }),
-    );
     await expectTerminalRefusal(harness, run);
   }, 3_600_000);
 });

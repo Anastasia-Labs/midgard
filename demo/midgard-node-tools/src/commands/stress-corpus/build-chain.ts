@@ -30,7 +30,7 @@ export type CorpusFeeParams = {
   readonly minFeeB: bigint;
 };
 
-export type BuildCorpusChainInput = {
+type BuildCorpusChainInput = {
   readonly seedPhrase: string;
   readonly walletId: string;
   readonly fundingUtxo: CorpusFundingUtxo;
@@ -45,7 +45,7 @@ export type BuildCorpusChainInput = {
   readonly terminalChangeFloorLovelace?: bigint;
 };
 
-export type BuiltCorpusChain = {
+type BuiltCorpusChain = {
   readonly walletId: string;
   readonly rows: readonly OpenLoopCorpusRow[];
   readonly terminalChangeLovelace: bigint;

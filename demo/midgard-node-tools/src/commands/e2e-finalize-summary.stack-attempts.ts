@@ -22,7 +22,7 @@ const SOURCE = "e2e-stack";
 const ATTEMPT_FILE =
   /^(.+)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(json|log)$/;
 
-export type StackAttempts = {
+type StackAttempts = {
   /** Attempt records whose command ran to an outcome. */
   readonly finished: readonly StepSummary[];
   /** Command ids of logs without a record: the controller stopped mid-command. */

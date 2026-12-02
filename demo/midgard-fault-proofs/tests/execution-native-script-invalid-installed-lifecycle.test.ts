@@ -294,10 +294,6 @@ describe("executionNativeScriptInvalid installed cursor actuator", () => {
         h.emulator.awaitBlock();
         confirmed.add(preflight.txHash);
       }
-      console.log(
-        `executionNativeScriptInvalid installed ${scenarioCase.name} stages`,
-        stages.join(","),
-      );
       expect(stages[0]).toBe("init");
       expect(stages.at(-2)).toBe("step_28");
       expect(stages.at(-1)).toBe("remove");

@@ -117,7 +117,7 @@ const FEE_HEADROOM = 5_000_000n;
  * while the stack runs. Reads and confirmation go through Kupo alone, which
  * applies a block's spends and outputs together.
  */
-export const productionFloatDeps = (
+const productionFloatDeps = (
   layout: Layout,
   run: RunEnv,
   signal?: AbortSignal,
@@ -315,7 +315,7 @@ export const provisionReserveFloat = async (
 };
 
 /** Every endurance reason of a running stack, for status and readiness. */
-export type EnduranceInputs = {
+type EnduranceInputs = {
   readonly layout: Layout;
   readonly run: RunEnv;
   readonly wallets: Record<WalletRole, WalletInfo>;
@@ -387,7 +387,7 @@ export const abortableSleep =
     });
 
 /** How often the maintainer looks: a payout drains the float in one block. */
-export const MAINTAINER_INTERVAL_MS = 60_000;
+const MAINTAINER_INTERVAL_MS = 60_000;
 
 /**
  * The long-running maintainer for a supervised service: keeps the reserve

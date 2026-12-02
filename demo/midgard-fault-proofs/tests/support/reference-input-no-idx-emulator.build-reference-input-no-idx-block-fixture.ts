@@ -29,10 +29,8 @@ import { trieRootHex } from "./emulator/catalogue.js";
 import { makeFaultProofEmulatorHarness } from "./emulator/harness.js";
 import { l2TransactionSourceCbor as l2TransactionSourceCborV1 } from "./emulator/native-tx.js";
 
-// ---------------------------------------------------------------------------
 // §8.4 tier selection arithmetic — the counts below are DERIVED from the
 // published bound, never asserted into being by a force flag.
-// ---------------------------------------------------------------------------
 
 /**
  * §5.1 wraps each item in a definite-bytes head. A §5.3 out-ref item is a fixed
@@ -72,9 +70,7 @@ export const REFERENCE_INPUT_NO_IDX_TIER2_REFERENCE_INPUT_COUNT =
 export const REFERENCE_INPUT_NO_IDX_TIER2_PRODUCING_OUTPUT_COUNT =
   firstCountAboveTier1(PRODUCING_OUTPUT_ITEM_STRIDE_BYTES);
 
-// ---------------------------------------------------------------------------
 // The committed two-transaction block
-// ---------------------------------------------------------------------------
 
 /** One canonical native output: enterprise pubkey address, lovelace only. */
 export const nativeOutputCbor = (
@@ -312,9 +308,7 @@ export const buildReferenceInputNoIdxBlockFixture = async ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Harness and reference-script publication
-// ---------------------------------------------------------------------------
 
 export const makeReferenceInputNoIdxEmulatorHarness = async () =>
   await makeFaultProofEmulatorHarness({

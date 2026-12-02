@@ -1,10 +1,8 @@
 import type { Script } from "@lucid-evolution/lucid";
 export type InvalidRangeStepContract = Readonly<{
-  blueprintTitle: string;
   spendingScript: Script;
   spendingScriptHash: string;
   spendingScriptAddress: string;
-  referenceOutRef: string;
 }>;
 export type InvalidRangeContracts = Readonly<{
   steps: readonly [InvalidRangeStepContract, InvalidRangeStepContract];

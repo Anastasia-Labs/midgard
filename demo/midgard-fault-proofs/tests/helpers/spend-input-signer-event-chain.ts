@@ -20,7 +20,6 @@ import { Data } from "@lucid-evolution/lucid";
 
 import { canonicalBlockEvidenceFromVerifiedPayload } from "../../src/evidence/canonical-block-evidence.js";
 import { type LedgerEntry } from "../../src/ledger-at.js";
-import { buildCountedRoot } from "../../src/transition-trace/phas.js";
 import { admitCompleteCanonicalReplayPredecessor } from "../../src/workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import { createCompleteCanonicalReplayUnion } from "../../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import type { CompleteCanonicalReplay } from "../../src/workflow/complete-replay.replay-context-identity.js";
@@ -30,6 +29,7 @@ import {
   authenticatedHeaderObservation,
   buildCanonicalBlockFixture,
   buildFixtureTransaction,
+  countedEntriesRoot,
   type FixtureTransaction,
   type FixtureTransactionInput,
   outRefCbor,
@@ -43,7 +43,6 @@ import {
 const SEEDS = chronologySeedEntries();
 /** Owner-locked seed outputs of the predecessor ledger. */
 export const SEED = SEEDS[0]!.outRef;
-export const SECOND_SEED = SEEDS[1]!.outRef;
 /** An output locked to the seed owner's key, of the seed's value. */
 export const OWNED_OUTPUT = SEEDS[0]!.output;
 /** An out-ref no ledger of the chain holds. */
@@ -214,16 +213,6 @@ export const spendSignerEventChain = async (
     prevHeaderHash: header?.prevHeaderHash ?? predecessorFixture.headerHash,
     prevUtxosRoot: predecessorFixture.header.utxosRoot,
   });
-  const root = async (domain: SDK.RootDomain, rows: SDKDa.DaPayloadEntry[]) =>
-    (
-      await buildCountedRoot(
-        domain,
-        rows.map(([key, value]) => ({
-          key: Buffer.from(key, "hex"),
-          value: Buffer.from(value, "hex"),
-        })),
-      )
-    ).root;
   const committed: SDK.Header = {
     ...base.header,
     ...(header === undefined
@@ -239,12 +228,18 @@ export const spendSignerEventChain = async (
     transitionStepCount: BigInt(trace.length),
     validationTraceCount: 0n,
     utxosRoot: await oracleLedgerRoot([...entries.values()]),
-    forcedTransactionsRoot: await root(
+    forcedTransactionsRoot: await countedEntriesRoot(
       SDK.ROOT_DOMAINS.forcedTransactionsV1,
       forced,
     ),
-    transitionTraceRoot: await root(SDK.ROOT_DOMAINS.transitionTrace, trace),
-    eventToStepRoot: await root(SDK.ROOT_DOMAINS.eventToStep, events),
+    transitionTraceRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.transitionTrace,
+      trace,
+    ),
+    eventToStepRoot: await countedEntriesRoot(
+      SDK.ROOT_DOMAINS.eventToStep,
+      events,
+    ),
     validationTracesRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
   };
   const headerHash = computeHash28(SDK.encodeHeaderCbor(committed)).toString(

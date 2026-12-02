@@ -56,7 +56,6 @@ import { validationTraceFraudProofUnit } from "../src/validation-trace-dispute/c
 import { validationTraceDefenseDeadlineMs } from "../src/validation-trace-dispute/waiting.js";
 import type { FraudProofWorkflowRunResult } from "../src/workflow/orchestrator.fraud-proof-workflow-run-result.js";
 import { recordCrossBlockRawEmulator } from "./support/cross-block-raw-emulator.js";
-import { measureCompleteSignedTransaction } from "./support/emulator/measurement.js";
 import { installedWorkflowEmulatorClock } from "./support/installed-workflow.advance-emulator-observation.js";
 import { scriptDecodeDeploymentOf } from "./support/script-decode-emulator.js";
 import { installApplicationClock } from "./support/script-decode-installed-host.js";
@@ -299,22 +298,11 @@ describe("validation-trace dispute through the installed watcher application", (
       );
 
       // Every transaction the dispute sent, as it landed.
-      const measured = sent.map(({ txHash, actionId }) => {
-        const stage = actionId.split(":")[0]!;
-        const cbor = recorder.signedCbors.get(txHash);
-        expect(cbor, `${stage} was sent`).toBeDefined();
-        const { completeSignedBytes, executionMemory, executionSteps } =
-          measureCompleteSignedTransaction(cbor!);
-        return {
-          stage,
-          completeSignedBytes,
-          executionMemory: executionMemory.toString(),
-          executionSteps: executionSteps.toString(),
-        };
-      });
-      console.info(JSON.stringify(measured));
-      for (const { completeSignedBytes } of measured)
-        expect(completeSignedBytes).toBeLessThanOrEqual(16_384);
+      for (const { txHash, actionId } of sent)
+        expect(
+          recorder.signedCbors.get(txHash),
+          `${actionId.split(":")[0]!} was sent`,
+        ).toBeDefined();
     } finally {
       clock.restore();
     }

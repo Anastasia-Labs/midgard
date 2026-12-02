@@ -46,10 +46,6 @@ import {
   publishFieldCarriage,
 } from "./submit-steps.js";
 
-// ---------------------------------------------------------------------------
-// Raw submitters
-// ---------------------------------------------------------------------------
-
 /**
  * Step 02 with the opening exposed. Carriage is published and certified the
  * way the production builder does it; `mutateOpening` then rewrites the

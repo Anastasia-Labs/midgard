@@ -55,7 +55,6 @@ export const makeStages = (
     return captured.result;
   };
   const initialize = async () => {
-    console.info("[network-id-forced-stage] init");
     const result = record(
       "init",
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -86,7 +85,6 @@ export const makeStages = (
       | PreparedNetworkIdAcceptedForced,
     referenceScriptUtxo: UTxO = step01Ref,
   ) => {
-    console.info("[network-id-forced-stage] dispatch");
     return record(
       "dispatch",
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -107,7 +105,6 @@ export const makeStages = (
     prepared: PreparedNetworkIdWrongfulRejection,
     referenceScriptUtxo: UTxO = forcedRef,
   ) => {
-    console.info("[network-id-forced-stage] bind");
     return record(
       "bind",
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -129,7 +126,6 @@ export const makeStages = (
     prepared: PreparedNetworkIdAcceptedForced,
     unsafeSkipLocalViolationCheckForTest = false,
   ) => {
-    console.info("[network-id-forced-stage] accepted-bind");
     return record(
       "accepted-bind",
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -165,7 +161,6 @@ export const makeStages = (
     const label = `scan-${step.kind}${
       "ordinal" in step ? `-${step.ordinal.toString()}` : ""
     }`;
-    console.info(`[network-id-forced-stage] ${label}`);
     return record(
       label,
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -235,7 +230,6 @@ export const makeStages = (
     outputsOpeningPlan?: FaultProofFieldOpeningPlan,
     unsafeSkipLocalViolationCheckForTest = false,
   ) => {
-    console.info("[network-id-forced-stage] finalize");
     return record(
       "finalize",
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -258,7 +252,6 @@ export const makeStages = (
     threadOutRef: string,
     expected: "step01" | "forcedStep" | "forcedScan" | "step02",
   ) => {
-    console.info(`[network-id-forced-stage] cancel-${expected}`);
     const result = record(
       `cancel-${expected}`,
       await captureEmulatorSubmission(harness.emulator, () =>
@@ -283,7 +276,6 @@ export const makeStages = (
     expect(result.cancelledStep).toBe(expected);
   };
   const remove = async () => {
-    console.info("[network-id-forced-stage] remove");
     const removalRefs = await publishRemovalReferenceScripts({
       lucid: harness.proverLucid,
       contracts: harness.contracts,
@@ -341,17 +333,6 @@ export const makeStages = (
         maxTxExSteps: harness.emulator.protocolParameters.maxTxExSteps,
       });
     }
-    console.info(
-      `[network-id-forced-lifecycle:${label}] ${JSON.stringify(
-        measurements.map(({ stage, measurement }) => ({
-          stage,
-          bytes: measurement.completeSignedBytes,
-          margin: measurement.l1ByteMargin,
-          memory: measurement.executionMemory.toString(),
-          cpu: measurement.executionSteps.toString(),
-        })),
-      )}`,
-    );
   };
   return {
     initialize,
@@ -375,21 +356,13 @@ export const makeHarness = async () => {
     lucid: harness.proverLucid,
     contracts: harness.networkId,
   });
-  for (const { name, scriptHash, measurement } of published.measurements) {
+  for (const { name, measurement } of published.measurements) {
     expectProofFit({
       stage: `publication:${name}`,
       measurement,
       maxTxExMem: harness.emulator.protocolParameters.maxTxExMem,
       maxTxExSteps: harness.emulator.protocolParameters.maxTxExSteps,
     });
-    console.info(
-      `[network-id-forced-publication] ${JSON.stringify({
-        name,
-        scriptHash,
-        bytes: measurement.completeSignedBytes,
-        margin: measurement.l1ByteMargin,
-      })}`,
-    );
   }
   return { harness, refs: published.utxos };
 };

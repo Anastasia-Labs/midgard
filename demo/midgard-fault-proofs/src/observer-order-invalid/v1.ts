@@ -28,7 +28,6 @@ import {
 } from "../workflow/family-definition.family-definition.js";
 import { observeFraudProofWorkflowHeader } from "../workflow/family-l1-observation.js";
 import type { FieldCarriagePrerequisitePort } from "../workflow/field-carriage-prerequisite.js";
-import { workflowJsonDigest } from "../workflow/identity.js";
 import type { FraudProofL1Source } from "../workflow/l1-source.js";
 import { assembleManifestBoundFamilyWorkflow } from "../workflow/manifest-bound-family-assembly.assemble-bound-manifest-bound-family-workflow.js";
 import type { FraudProofWorkflowRunResult } from "../workflow/orchestrator.fraud-proof-workflow-run-result.js";
@@ -49,10 +48,7 @@ import {
   admitObserverOrderInvalidArtifact,
   type ObserverOrderInvalidArtifact,
 } from "./artifact.js";
-import {
-  OBSERVER_ORDER_INVALID_BLUEPRINT_TITLES,
-  type ObserverOrderInvalidContracts,
-} from "./contracts.js";
+import { type ObserverOrderInvalidContracts } from "./contracts.js";
 import {
   detectObserverOrderInvalidAcceptedRawReplay,
   OBSERVER_ORDER_INVALID_RAW_EVIDENCE,
@@ -154,24 +150,16 @@ type WorkflowExtension = Readonly<{
 }>;
 const bindFamily = (context: BoundContext) => {
   const { binding, references } = context;
-  const { steps } = references;
-  const chain = binding.resolvedContracts.contracts[CATEGORY];
-  const certificate = binding.fieldPreimageCertificate;
-  const stateQueuePolicyId = binding.resolvedContracts.stateQueuePolicyId;
-  if (
-    chain === undefined ||
-    chain.steps.length !== 4 ||
-    certificate === null ||
-    stateQueuePolicyId === undefined
-  )
-    throw new Error("observerOrderInvalid manifest omitted required contracts");
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift,
+  // a missing certificate and a missing state-queue policy.
+  const chain = binding.resolvedContracts.contracts[CATEGORY]!;
+  const certificate = binding.fieldPreimageCertificate!;
+  const stateQueuePolicyId = binding.resolvedContracts.stateQueuePolicyId!;
   const contracts: ObserverOrderInvalidContracts = Object.freeze({
-    steps: chain.steps.map((step, index) => ({
-      blueprintTitle: OBSERVER_ORDER_INVALID_BLUEPRINT_TITLES[index]!,
+    steps: chain.steps.map((step) => ({
       spendingScript: step.spendingScript,
       spendingScriptHash: step.spendingScriptHash,
       spendingScriptAddress: step.spendingScriptAddress,
-      referenceOutRef: `${steps[index]!.txHash}#${steps[index]!.outputIndex.toString()}`,
     })) as unknown as ObserverOrderInvalidContracts["steps"],
     computationThread: binding.resolvedContracts.contracts.computationThread,
     fraudProof: {
@@ -212,16 +200,6 @@ const createTransactionPort = (
   return {
     portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category: CATEGORY,
-    validatePreparedArtifact: async ({ evidence, artifact }) => {
-      if (
-        workflowJsonDigest(
-          await prepareObserverOrderWorkflowArtifact(evidence),
-        ) !== workflowJsonDigest(artifact)
-      )
-        throw new Error(
-          "prepared family artifact differs from retained evidence",
-        );
-    },
     prepare: async ({ evidence }) =>
       await prepareObserverOrderWorkflowArtifact(evidence),
     capture: async ({ action, artifact, holder }) =>

@@ -12,7 +12,7 @@ import {
   type WatcherNativeChainSyncEventReceipt,
   watcherNativeChainSyncEventReceipt,
 } from "../src/devnet-stack/native-chain-sync.exact-record.js";
-import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 import {
   config,
   GENESIS,

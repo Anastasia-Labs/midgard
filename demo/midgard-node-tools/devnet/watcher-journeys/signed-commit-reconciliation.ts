@@ -8,7 +8,7 @@ import {
 /** Exact signed header commitment bytes persisted before submission. */
 export type SignedCommitAttempt = { txHash: string; signedCbor: string };
 
-export type SignedCommitDisposition =
+type SignedCommitDisposition =
   | { kind: "included"; txHash: string }
   | { kind: "retired"; reason: string };
 

@@ -256,7 +256,7 @@ describe("the committee node accepts the generated runtime", () => {
     );
   });
 
-  it("the built midgard-node CLI writes the same runtime manifest from the adapter's arguments", async () => {
+  it("the built mg-sequencer CLI writes the same runtime manifest from the adapter's arguments", async () => {
     // The live adapter's exact path: fresh keys, then the real process.
     const cliRun = await freshDirectory("cli");
     await mkdir(join(cliRun, "secrets"));

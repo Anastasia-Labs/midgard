@@ -78,11 +78,9 @@ export const publishReferenceInputNoIdxReferenceScripts = async ({
   return [step01, step02, step03, step04];
 };
 
-// ---------------------------------------------------------------------------
 // Raw builders — the honest submitters' transactions WITHOUT their local
 // fail-closed guards, so the adversarial suite watches the VALIDATOR refuse.
 // Production code never takes these paths.
-// ---------------------------------------------------------------------------
 
 export type RawStepConfig = {
   readonly lucid: LucidEvolution;

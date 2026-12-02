@@ -11,8 +11,6 @@
  * init → step-01 bind → step-02 claim (direction 1) → step-03
  * EvaluateUnsatisfied → step-05 permanent fraud-proof token →
  * fraudulent-block removal.
- *
- * Its own file for the wasm-leak isolation reason its siblings cite.
  */
 import { outRefLabel } from "@al-ft/midgard-core";
 import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";

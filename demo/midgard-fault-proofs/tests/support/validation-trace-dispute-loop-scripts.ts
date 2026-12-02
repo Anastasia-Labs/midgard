@@ -160,12 +160,6 @@ export const serialiseListScript = (copies: number, length: number): string =>
     ),
   );
 
-/** STEP: `[(builtin byteStringToInteger) True B]`, B the 16,384 bytes of
- * the 64-byte pattern built at run time. */
-export const CONVERSION_SCRIPT = failing(
-  call(BYTES_TO_INTEGER, bool(true), builtBytes(16_384)),
-);
-
 /** STEP: `[(builtin byteStringToInteger) True B]`, B `length` bytes of the
  * 64-byte pattern built at run time. */
 export const conversionScript = (length: number): string =>

@@ -23,7 +23,7 @@ const STACK_DA_IMAGE = "midgard-stack-da:${COMPOSE_PROJECT_NAME}";
 
 /** The public retained-DA reader's login and the only tables it may read. */
 export const STACK_DA_READER_ROLE = "midgard_da_reader";
-export const STACK_DA_READER_TABLES = [
+const STACK_DA_READER_TABLES = [
   "committee_da_payloads",
   "committee_state_queue_headers",
 ] as const;

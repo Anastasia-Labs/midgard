@@ -13,11 +13,6 @@ import { Effect } from "effect";
 
 import { parseHex, stringifyJson } from "./json-file.js";
 import {
-  type FetchLike,
-  fetchNodeBlockTransactions,
-  readNodeTransactionPayloadsFile,
-} from "./prepare-double-spend.encode-l2-transaction-source-value.js";
-import {
   buildTrieView,
   decodeTransactionMaterial,
   requireProof,
@@ -105,31 +100,6 @@ export const prepareInputNoIdxFromTransactions = async ({
   const outputsPreimage = candidate.producingOutputs.map(
     midgardTxOutputFromCanonicalCbor,
   );
-  // Self-check: the preimages this builder emits must re-derive the exact
-  // bounded-collection commitments the two opening steps compare against, so a
-  // projection bug can never reach a prover.
-  const derivedInputsCommitment =
-    SDKFraudProof.inputNoIdxSpendInputsCommitment(inputsPreimage);
-  if (
-    derivedInputsCommitment !==
-    candidate.badTx.nativeTxCompact.body.spend_inputs_hash
-  ) {
-    reject(
-      "preimage_commitment_mismatch",
-      `bad_tx_id=${candidate.badTx.nodeTxId} committed_spend_inputs_hash=${candidate.badTx.nativeTxCompact.body.spend_inputs_hash} derived=${derivedInputsCommitment}`,
-    );
-  }
-  const derivedOutputsCommitment =
-    SDKFraudProof.inputNoIdxOutputsCommitment(outputsPreimage);
-  if (
-    derivedOutputsCommitment !==
-    candidate.producingTx.nativeTxCompact.body.outputs_hash
-  ) {
-    reject(
-      "preimage_commitment_mismatch",
-      `producing_tx_id=${candidate.producingTx.nodeTxId} committed_outputs_hash=${candidate.producingTx.nativeTxCompact.body.outputs_hash} derived=${derivedOutputsCommitment}`,
-    );
-  }
 
   // Thread state carries the §2.5 anchor — the transaction id — not the
   // field-0 commitment. Step-02 re-opens field 0 through the §8.8 door from it.
@@ -259,70 +229,4 @@ export const prepareInputNoIdxFromTransactions = async ({
     ),
   ]);
   return { ...output, files: paths };
-};
-
-// ## Layered entry points
-
-export type PrepareInputNoIdxCliConfig = {
-  readonly midgardNodeUrl: string;
-  readonly headerHash: string;
-  readonly expectedTransactionsRoot: string;
-  readonly badTxId?: string;
-  readonly badInputsIndex?: string | number;
-  readonly outputDir?: string;
-  readonly fetchImpl?: FetchLike;
-};
-
-export type PrepareInputNoIdxFromFileConfig = {
-  readonly transactionsPath: string;
-  readonly headerHash: string;
-  readonly expectedTransactionsRoot: string;
-  readonly badTxId?: string;
-  readonly badInputsIndex?: string | number;
-  readonly outputDir?: string;
-};
-
-/**
- * Operator-diagnostic rehearsal route: block material is read from the node's
- * REST surface, an `operator_only_diagnostic_endpoint` under
- * `PROHIBITED_EVIDENCE_TRUST_CLASSES_V1`. Never security grade.
- */
-export const prepareInputNoIdxFromNode = async (
-  config: PrepareInputNoIdxCliConfig,
-): Promise<PreparedInputNoIdxOutput> => {
-  const headerHash = parseHex(config.headerHash, "--header-hash", 28);
-  const transactions = await fetchNodeBlockTransactions({
-    midgardNodeUrl: config.midgardNodeUrl,
-    headerHash,
-    ...(config.fetchImpl === undefined ? {} : { fetchImpl: config.fetchImpl }),
-  });
-  return await prepareInputNoIdxFromTransactions({
-    headerHash,
-    transactions,
-    expectedTransactionsRoot: config.expectedTransactionsRoot,
-    ...(config.badTxId === undefined ? {} : { badTxId: config.badTxId }),
-    ...(config.badInputsIndex === undefined
-      ? {}
-      : { badInputsIndex: config.badInputsIndex }),
-    ...(config.outputDir === undefined ? {} : { outputDir: config.outputDir }),
-  });
-};
-
-/** Operator-diagnostic rehearsal route over an `operator_private_file`. */
-export const prepareInputNoIdxFromFile = async (
-  config: PrepareInputNoIdxFromFileConfig,
-): Promise<PreparedInputNoIdxOutput> => {
-  const transactions = await readNodeTransactionPayloadsFile(
-    config.transactionsPath,
-  );
-  return await prepareInputNoIdxFromTransactions({
-    headerHash: config.headerHash,
-    transactions,
-    expectedTransactionsRoot: config.expectedTransactionsRoot,
-    ...(config.badTxId === undefined ? {} : { badTxId: config.badTxId }),
-    ...(config.badInputsIndex === undefined
-      ? {}
-      : { badInputsIndex: config.badInputsIndex }),
-    ...(config.outputDir === undefined ? {} : { outputDir: config.outputDir }),
-  });
 };

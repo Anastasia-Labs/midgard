@@ -18,7 +18,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
@@ -47,7 +46,7 @@ describe("missing-redeemer genuine-Init rows under a later recorded reason", () 
     ["UnusedRedeemer", { UnusedRedeemer: { redeemer_index: 0n } }],
   ] as const)(
     "reaches a fraud-proof token for a missing redeemer under a recorded %s",
-    async (label, reason) => {
+    async (_label, reason) => {
       const { harness, scenario } = await rejectedFor(reason);
       const references = await publishDirectWalkRoles(
         harness,
@@ -65,7 +64,6 @@ describe("missing-redeemer genuine-Init rows under a later recorded reason", () 
         run.prepared.final.context.observed?.authenticated.selection.coordinate,
       ).toStrictEqual({ kind: 2n, index: 0n });
       const outcome = await run.terminal();
-      console.log(`MR ${label} steps`, JSON.stringify(stepTable(run.steps)));
       expectWithinBounds(run.steps);
       expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
       await expectSingleUtxoWithUnit(

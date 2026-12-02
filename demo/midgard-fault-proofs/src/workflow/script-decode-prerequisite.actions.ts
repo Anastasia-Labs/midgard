@@ -54,7 +54,7 @@ const actionIdSuffix = (fields: StageFields[ScriptDecodeStage]): string => {
   return "runOutRef" in fields ? fields.runOutRef : "first";
 };
 
-export const scriptDecodeActionId = <S extends ScriptDecodeStage>(
+const scriptDecodeActionId = <S extends ScriptDecodeStage>(
   stage: S,
   baseAction: FraudProofWorkflowAction,
   scriptHashHex: string,

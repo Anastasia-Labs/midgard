@@ -44,7 +44,7 @@ export type JourneyOperator2Node = Readonly<{
  * - `stack`: a running e2e-stack's deployment, whose services play every role
  *   but the adversary.
  */
-export type JourneyDeploymentSource =
+type JourneyDeploymentSource =
   | Readonly<{
       mode: "devnet";
       runDirectory: string;

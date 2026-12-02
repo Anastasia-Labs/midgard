@@ -72,60 +72,20 @@ export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
   signer: ResolvedProverSigner;
   referenceScripts: ResolvedOutputNonCanonicalReferenceScripts;
 }): ManifestBoundResolvedOutputNonCanonicalConfig => {
-  const { binding, referenceScripts } = input;
+  const { binding } = input;
   const localContracts = binding.resolvedContracts.contracts as unknown as {
     readonly resolvedOutputNonCanonical?: ResolvedOutputNonCanonicalContracts;
   };
-  const chain = localContracts.resolvedOutputNonCanonical;
-  const certificate = binding.fieldPreimageCertificate;
-  if (chain === undefined || chain.steps.length !== 7) {
-    throw new Error(
-      "resolvedOutputNonCanonical deployment changed its seven-step topology",
-    );
-  }
-  if (certificate === null) {
-    throw new Error(
-      "resolvedOutputNonCanonical deployment omitted field-preimage certificate",
-    );
-  }
+  // bindManifestBoundFamilyWorkflow refused a missing chain, step-count drift and a missing certificate.
+  const chain = localContracts.resolvedOutputNonCanonical!;
+  const certificate = binding.fieldPreimageCertificate!;
   return Object.freeze({
     schemaVersion: RESOLVED_OUTPUT_NON_CANONICAL_WORKFLOW,
     lucid: input.lucid,
     signer: input.signer,
     binding,
     contracts: {
-      steps: chain.steps.map((step, index) => ({
-        ...step,
-        blueprintTitle: [
-          "fraud_proofs/resolved_output_non_canonical/step_01.main.spend",
-          "fraud_proofs/resolved_output_non_canonical/step_01_pre_state.main.spend",
-          "fraud_proofs/resolved_output_non_canonical/step_02.main.spend",
-          "fraud_proofs/resolved_output_non_canonical/step_03.main.spend",
-          "fraud_proofs/resolved_output_non_canonical/step_04.main.spend",
-          "fraud_proofs/resolved_output_non_canonical/step_04_datum.main.spend",
-          "fraud_proofs/resolved_output_non_canonical/step_05.main.spend",
-        ][index]!,
-        referenceOutRef: [
-          referenceScripts.step01,
-          referenceScripts.step01PreState,
-          referenceScripts.step02,
-          referenceScripts.step03,
-          referenceScripts.step04,
-          referenceScripts.step04Datum,
-          referenceScripts.step05,
-        ][index]!.txHash.concat(
-          "#",
-          [
-            referenceScripts.step01,
-            referenceScripts.step01PreState,
-            referenceScripts.step02,
-            referenceScripts.step03,
-            referenceScripts.step04,
-            referenceScripts.step04Datum,
-            referenceScripts.step05,
-          ][index]!.outputIndex.toString(),
-        ),
-      })) as unknown as ResolvedOutputNonCanonicalContracts["steps"],
+      steps: chain.steps,
       computationThread: binding.resolvedContracts.contracts.computationThread,
       fraudProof: binding.resolvedContracts.contracts.fraudProof,
       hubOraclePolicyId: binding.contractEntries.hubOracleMint!.scriptHash,
@@ -133,7 +93,7 @@ export const resolvedOutputNonCanonicalConfigFromBinding = (input: {
       fieldPreimageCertificatePolicyId: certificate.policyId,
       fieldPreimageCertificateMintingScript: certificate.mintingScript,
     },
-    referenceScripts,
+    referenceScripts: input.referenceScripts,
   });
 };
 

@@ -17,7 +17,7 @@ export const metricFromArtifactRange = (
 ): StressMetricWindow =>
   computeMetricWindow({ ...input, precision: "artifact_timestamp" });
 
-export const metricFromDbRange = (
+const metricFromDbRange = (
   input: Omit<MetricRangeInput, "precision">,
 ): StressMetricWindow =>
   computeMetricWindow({ ...input, precision: "db_timestamp" });

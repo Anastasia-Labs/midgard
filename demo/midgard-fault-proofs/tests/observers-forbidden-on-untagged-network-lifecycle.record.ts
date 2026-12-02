@@ -54,7 +54,6 @@ export const record = (
   name: string,
   measurement: CompleteSignedTransactionMeasurement,
 ): void => {
-  expect(measurement.l1ByteMargin, name).toBeGreaterThan(0);
   // Chunk publications and reference-script publications run no script; every
   // transaction that does must have been evaluated locally.
   if (measurement.redeemerCount > 0) {

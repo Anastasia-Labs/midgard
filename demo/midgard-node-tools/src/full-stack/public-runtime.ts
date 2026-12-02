@@ -77,7 +77,7 @@ export const publicPostgresPasswordPath = (config: StackConfig) =>
  * port: it serves HTTP only on its socket, behind the TLS ingress. The DA
  * port serves the stack's own committee, which dials the loopback.
  */
-export async function writePublicRoles(processes: StackProcesses) {
+async function writePublicRoles(processes: StackProcesses) {
   const { env, config } = processes;
   const loopback = "127.0.0.1:";
   const node = {
@@ -285,7 +285,7 @@ export function publicReleaseStep(processes: StackProcesses): StackStep {
 }
 
 /** The private configuration the public node container reads, in the run directory. */
-export const publicNodeConfigPath = (servicesDirectory: string) =>
+const publicNodeConfigPath = (servicesDirectory: string) =>
   join(servicesDirectory, "node-config.json");
 
 /** Writes the node container's private configuration: its secrets and DA identity. */
@@ -358,7 +358,7 @@ export async function publicNodeEnvironment(
  * and the ingress, which both run as the host user. Mode 0700: no other
  * user on the host can reach the socket.
  */
-export const publicHttpSocketDirectory = (servicesDirectory: string) =>
+const publicHttpSocketDirectory = (servicesDirectory: string) =>
   join(servicesDirectory, "http-socket");
 
 /**

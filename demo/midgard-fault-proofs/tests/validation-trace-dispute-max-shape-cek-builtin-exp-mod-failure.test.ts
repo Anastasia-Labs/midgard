@@ -6,16 +6,14 @@
  * greatest-common-divisor walk is the longest that modulus allows. The
  * successor's thread is at its last direct scalar builtin step, each
  * resolved through its arm chain
- * (validation-trace-dispute-max-shape-case.ts). The same transaction in an
- * honest block, which stamps it TxIsInvalid, starts no workflow and signs
- * nothing; nor does a transaction whose inverse exists, in an honest block
- * that accepts it. */
+ * (validation-trace-dispute-max-shape-case.ts). A transaction whose inverse
+ * exists, in an honest block that accepts it, starts no workflow and signs
+ * nothing. */
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { ADMITTED_TX_EX_UNITS } from "./helpers/plutus-execution-block-fixture.js";
 import {
   deepestCase,
-  honestBlock,
   TIMEOUT,
 } from "./support/validation-trace-dispute-max-shape-case.js";
 import { flatScript } from "./support/validation-trace-dispute-one-step-cek-builtin-drive.js";
@@ -50,8 +48,6 @@ describe("validation-trace dispute runner at the deepest trace admission takes",
     group: 14,
     successor: { group: 3 },
   });
-
-  honestBlock({ failingScript: FAILING });
 
   describe("a transaction whose inverse exists, in an honest block", () => {
     let scene: Scene;

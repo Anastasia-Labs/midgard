@@ -1,3 +1,4 @@
+import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { expect, it } from "vitest";
 
 import { FIELD_ITEM_WIDTH_ILLEGAL_CURSOR_SPEC } from "../src/field-item-width-illegal/workflow-spec.js";
@@ -14,12 +15,11 @@ import { SPEND_INPUT_SIGNER_MISSING_CURSOR_SPEC } from "../src/spend-input-signe
 import { TRANSACTION_OUTPUT_NON_CANONICAL_CURSOR_SPEC } from "../src/transaction-output-non-canonical/workflow-spec.js";
 import { WITNESS_SCRIPT_DECODING_CURSOR_SPEC } from "../src/witness-script-decoding/workflow-spec.js";
 import type { CursorFamilySpec } from "../src/workflow/cursor-family-state.js";
-import type { InstalledFraudProofCategory } from "../src/workflow/installed-categories.js";
 import { workflowPreflightTransaction } from "../src/workflow/transaction-boundary.js";
 import { prepareRegisteredFamilyReconciliation } from "./support/bound-family-recovery-fixture.js";
 import { customWorkflowRecoveryFixture as fixture } from "./support/custom-workflow-recovery.js";
 /** The cursor spec a family's definition lays its adapter out from. */
-const cursorSpecOf = <Category extends InstalledFraudProofCategory>({
+const cursorSpecOf = <Category extends FraudProofCatalogueCategoryName>({
   adapter,
 }: Readonly<{
   adapter: Readonly<{ kind: string; spec?: CursorFamilySpec<Category> }>;

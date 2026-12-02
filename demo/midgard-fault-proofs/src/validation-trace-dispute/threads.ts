@@ -104,7 +104,7 @@ export type ValidationTraceResolvingThread = Readonly<{
   holder: Exclude<ValidationTraceOneStepHolder, "boundary">;
 }>;
 
-const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
+export const outRefOf = (utxo: Pick<UTxO, "txHash" | "outputIndex">) =>
   `${utxo.txHash}#${utxo.outputIndex.toString()}`;
 
 /**

@@ -1,4 +1,5 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
+import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 import { CML } from "@lucid-evolution/lucid";
 import { vi } from "vitest";
 
@@ -25,7 +26,6 @@ import {
   normalizeWorkflowJson,
   workflowJsonDigest,
 } from "../../src/workflow/identity.js";
-import type { InstalledFraudProofCategory } from "../../src/workflow/installed-categories.js";
 import type { FraudProofRawL1FamilyStage } from "../../src/workflow/raw-l1-family-derivation.js";
 import { FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER } from "../../src/workflow/raw-l1-publication-observation.js";
 import {
@@ -103,7 +103,7 @@ const signedTransaction = () => {
   };
 };
 export const customWorkflowRecoveryFixture = async (
-  spec: CursorFamilySpec<InstalledFraudProofCategory>,
+  spec: CursorFamilySpec<FraudProofCatalogueCategoryName>,
 ) => {
   const category = spec.category,
     built = signedTransaction();

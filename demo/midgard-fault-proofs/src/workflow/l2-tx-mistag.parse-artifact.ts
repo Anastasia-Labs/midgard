@@ -25,11 +25,7 @@ import {
   type LinearFamilyAssemblyContext,
   type LinearFamilyReferenceScripts,
 } from "./family-definition.family-adapter-arm.js";
-import {
-  normalizeWorkflowJson,
-  workflowJsonDigest,
-  type WorkflowJsonObject,
-} from "./identity.js";
+import { normalizeWorkflowJson, type WorkflowJsonObject } from "./identity.js";
 import {
   canonicalHex,
   EVEN_HEX,
@@ -294,21 +290,6 @@ export const prepareL2TxMistagRawArtifact = async (
     headerHash: evidence.headerHash,
     inclusion: evidence.selected,
   });
-};
-
-/** Rebuilds the raw-route artifact and requires the durable one to match. */
-export const validatePreparedL2TxMistagRawArtifact = async ({
-  routed,
-  artifact,
-}: {
-  readonly routed: WorkflowRawFamilyEvidence;
-  readonly artifact: WorkflowJsonObject;
-}): Promise<void> => {
-  const expected = await prepareL2TxMistagRawArtifact(routed);
-  if (workflowJsonDigest(expected) !== workflowJsonDigest(artifact))
-    throw new Error(
-      "l2-tx-mistag durable artifact differs from authenticated raw evidence",
-    );
 };
 
 export const WITNESS_ROLES = CHUNKED_VERIFY_WITNESS_ROLES;

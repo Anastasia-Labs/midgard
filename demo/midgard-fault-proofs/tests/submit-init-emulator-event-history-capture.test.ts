@@ -1,12 +1,5 @@
 /** Actual list mutations and fabricated proof stages 02/03. The hub and initial
  * CT issuer are native fixtures: this does not claim full installed-family acceptance. */
-import "./support/emulator/blueprints.js";
-import "./support/emulator/history-pair.js";
-import "./support/emulator/measurement.js";
-import "./support/emulator/protocol-parameters.js";
-import "./submit-init-emulator-event-history-capture.setup-proof.js";
-import "./submit-init-emulator-event-history-capture.build-capture.js";
-import "./submit-init-emulator-event-history-capture.submit-production-classification.js";
 
 import * as SDK from "@al-ft/midgard-sdk";
 import { type UTxO } from "@lucid-evolution/lucid";

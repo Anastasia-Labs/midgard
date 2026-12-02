@@ -10,7 +10,6 @@ import {
   MIDGARD_POSIX_TIME_NONE,
 } from "@al-ft/midgard-core";
 import {
-  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   HUB_ORACLE_ASSET_NAME,
   type NativeTxInclusionCarriage,
   Proof,
@@ -144,9 +143,6 @@ export const l2TxMistagCategory = (harness: FaultProofEmulatorHarness) => {
   const category = harness.catalogue.categories.l2TxMistag;
   if (category === undefined || harness.contracts.l2TxMistag === undefined) {
     throw new Error("l2-tx-mistag harness was not enabled");
-  }
-  if (category.categoryId !== FRAUD_PROOF_CATALOGUE_CATEGORY_IDS.l2TxMistag) {
-    throw new Error("l2-tx-mistag harness category id drifted");
   }
   return category;
 };

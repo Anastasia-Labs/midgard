@@ -16,9 +16,7 @@ import {
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
-// ---------------------------------------------------------------------------
 // §5.6 mint items and §5.5 native scripts
-// ---------------------------------------------------------------------------
 
 /** One §5.6 single-asset mint policy item's canonical bytes, hex. */
 export const mintItemCborV1 = ({
@@ -38,7 +36,7 @@ export const mintItemCborV1 = ({
   ).toString("hex");
 
 /** A readable 28-byte policy id: `byte` repeated. */
-export const policyIdByte = (byte: number): Buffer => Buffer.alloc(28, byte);
+const policyIdByte = (byte: number): Buffer => Buffer.alloc(28, byte);
 
 /** A distinct ascending 28-byte policy id: `index` in the trailing four bytes. */
 const ascendingPolicyId = (index: number): Buffer => {
@@ -264,9 +262,7 @@ export const referenceInputItemCbor = ({
     }),
   ).toString("hex");
 
-// ---------------------------------------------------------------------------
 // The committed transaction and its block fixture
-// ---------------------------------------------------------------------------
 
 export const fieldPreimageOf = (itemCbors: readonly string[]): Buffer =>
   itemCbors.length === 0

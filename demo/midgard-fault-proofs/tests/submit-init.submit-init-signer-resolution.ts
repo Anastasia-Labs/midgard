@@ -1,26 +1,15 @@
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-import { Store, Trie } from "@aiken-lang/merkle-patricia-forestry";
-import { deploymentFraudProofCatalogueCategories } from "@al-ft/midgard-core/deployment-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
-import { asLucidSchema } from "@al-ft/midgard-core/lucid-data";
 import {
-  EMPTY_MERKLE_TREE_ROOT,
   type FaultProofBlueprint,
-  FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER,
-  FRAUD_PROOF_CATALOGUE_ID_BYTE_COUNT,
   type FraudProofCatalogueDeploymentInfo,
+  type FraudProofs,
   parseFaultProofBlueprint,
-  ScriptHashSchema,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import { REFERENCE_SCRIPT_AUTH_TOKEN_NAMES } from "@al-ft/midgard-sdk/state-queue";
 import {
   CML,
-  Data,
   Emulator,
   Lucid,
   type UTxO,
@@ -31,15 +20,14 @@ import { describe, expect, it } from "vitest";
 
 import { resolveFraudulentHeaderHash } from "../src/runtime.resolve-fraudulent-header-hash.js";
 import { resolveProverSigner } from "../src/runtime.resolve-prover-signer.js";
+import {
+  readBlueprint as readRawBlueprint,
+  realBlueprintPath,
+} from "./support/emulator/blueprints.js";
+import { buildCatalogueDeploymentInfo } from "./support/emulator/catalogue.js";
 
 const seedPhrase =
   "test test test test test test test test test test test junk";
-
-const moduleDir = dirname(fileURLToPath(import.meta.url));
-
-const repoRoot = resolve(moduleDir, "../../..");
-
-const blueprintPath = resolve(repoRoot, "onchain/aiken/plutus.json");
 
 export const h28 = "11".repeat(28);
 
@@ -73,9 +61,7 @@ export const deploymentManifest = (contracts: Record<string, unknown>) => ({
 });
 
 export const readBlueprint = (): FaultProofBlueprint =>
-  parseFaultProofBlueprint(
-    JSON.parse(readFileSync(blueprintPath, "utf8")) as unknown,
-  );
+  parseFaultProofBlueprint(readRawBlueprint(realBlueprintPath));
 
 export const filterBlueprint = (
   blueprint: FaultProofBlueprint,
@@ -89,73 +75,21 @@ export const filterBlueprint = (
   };
 };
 
-const encodeCatalogueKey = (id: string): Buffer =>
-  Buffer.from(
-    Data.to(
-      id,
-      asLucidSchema(
-        Data.Bytes({
-          minLength: FRAUD_PROOF_CATALOGUE_ID_BYTE_COUNT,
-          maxLength: FRAUD_PROOF_CATALOGUE_ID_BYTE_COUNT,
-        }),
-      ),
-    ),
-    "hex",
-  );
-
-const encodeCatalogueValue = (scriptHash: string): Buffer =>
-  Buffer.from(Data.to(scriptHash, asLucidSchema(ScriptHashSchema)), "hex");
-
-const trieRootHex = (trie: Trie): string =>
-  trie.hash == null
-    ? EMPTY_MERKLE_TREE_ROOT
-    : Buffer.from(trie.hash).toString("hex");
-
-export const catalogueFor = async (
+export const catalogueFor = (
   scriptHashes: Partial<Record<string, string>>,
-): Promise<FraudProofCatalogueDeploymentInfo> => {
-  // The deployment's catalogue is the selected profile's set.
-  const catalogueCategories = deploymentFraudProofCatalogueCategories();
-  const categories = Object.fromEntries(
-    catalogueCategories.map((name) => [
-      name,
-      {
-        categoryId: FRAUD_PROOF_CATALOGUE_CATEGORY_IDS[name],
-        scriptHash:
-          scriptHashes[name] ??
-          `${(FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.indexOf(name) + 3).toString(16).padStart(2, "0")}`.repeat(
-            28,
-          ),
-        membershipProofCbor: "",
-      },
-    ]),
-  ) as FraudProofCatalogueDeploymentInfo["categories"];
-
-  const store = new Store(undefined);
-  await store.ready();
-  const trie = new Trie(store);
-  for (const name of catalogueCategories) {
-    const category = categories[name]!;
-    await trie.insert(
-      encodeCatalogueKey(category.categoryId),
-      encodeCatalogueValue(category.scriptHash),
-    );
-  }
-  const withProofs = { ...categories };
-  for (const name of catalogueCategories) {
-    const category = categories[name]!;
-    const proof = await trie.prove(encodeCatalogueKey(category.categoryId));
-    withProofs[name] = {
-      ...category,
-      membershipProofCbor: proof.toCBOR().toString("hex"),
-    };
-  }
-
-  return {
-    root: trieRootHex(trie),
-    categories: withProofs,
-  };
-};
+): Promise<FraudProofCatalogueDeploymentInfo> =>
+  buildCatalogueDeploymentInfo(
+    Object.fromEntries(
+      FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.map((name, index) => [
+        name,
+        {
+          spendingScriptHash:
+            scriptHashes[name] ??
+            (index + 3).toString(16).padStart(2, "0").repeat(28),
+        },
+      ]),
+    ) as unknown as FraudProofs,
+  );
 
 const expectedSeedPaymentKeyHash = (): string =>
   CML.PrivateKey.from_bech32(

@@ -47,9 +47,7 @@ import {
 import { network as emulatorNetwork } from "./emulator/blueprints.js";
 import { type ValueNotPreservedHarness } from "./value-not-preserved-emulator.commit-header-after-anchor-block.js";
 
-// ---------------------------------------------------------------------------
 // Tampered tier-2 publication
-// ---------------------------------------------------------------------------
 
 /**
  * Publishes `bytes` under the exact §8.5 nothing-but-bytes publication datum
@@ -96,11 +94,9 @@ export const publishTamperedFieldPreimagePublication = async ({
   return published;
 };
 
-// ---------------------------------------------------------------------------
 // Raw builders — the honest submitters' transactions WITHOUT their local
 // fail-closed guards, so the adversarial suite can watch the VALIDATOR refuse
 // (see `expectOnchainRefusal`). Production code never takes these paths.
-// ---------------------------------------------------------------------------
 
 /**
  * A raw step-01 bind: the honest submitter's inclusion transaction minus its

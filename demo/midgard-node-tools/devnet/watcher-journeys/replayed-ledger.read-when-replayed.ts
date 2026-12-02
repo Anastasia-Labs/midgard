@@ -3,7 +3,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { isWatcherReplaySourcePending } from "mg-challenger/replayed-ledger";
 
 /** How long a journey replay read waits on a follower that does not move. */
-export const JOURNEY_REPLAY_STALL_MS = 90_000;
+const JOURNEY_REPLAY_STALL_MS = 90_000;
 
 /** The journey replay follower's state as a read waits on it. */
 export type JourneyReplayFollowerView = Readonly<{

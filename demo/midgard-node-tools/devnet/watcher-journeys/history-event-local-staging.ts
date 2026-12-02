@@ -48,7 +48,7 @@ export type StagedLocalHistoryEvent = StagedHistoryEvent & {
 type LocalDeployment = Awaited<ReturnType<typeof publishWorkflowDeployment>>;
 
 /** The confirmed state a committed local history must chain from. */
-export type LocalConfirmedState = {
+type LocalConfirmedState = {
   headerHash: string;
   utxoRoot: string;
   endTime: bigint;

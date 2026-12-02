@@ -10,9 +10,9 @@ import type { WatcherConfig } from "mg-challenger";
 export const WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION =
   "midgard-watcher-native-chain-sync-v1" as const;
 
-export const HEX_32 = /^[0-9a-f]{64}$/u;
+const HEX_32 = /^[0-9a-f]{64}$/u;
 
-export const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
+const NATURAL = /^(?:0|[1-9][0-9]*)$/u;
 
 export const MAX_BLOCK_CBOR_HEX = 8 * 1024 * 1024;
 
@@ -51,7 +51,7 @@ export type WatcherNativeChainSyncRollForward = Readonly<{
   tip: NativeTip;
 }>;
 
-export type WatcherNativeChainSyncRollBackward = Readonly<{
+type WatcherNativeChainSyncRollBackward = Readonly<{
   schemaVersion: typeof WATCHER_NATIVE_CHAIN_SYNC_SCHEMA_VERSION;
   kind: "roll_backward";
   point: WatcherNativeChainSyncPoint;
@@ -67,7 +67,7 @@ export type WatcherNativeChainSyncAuthority = Readonly<{
   authorityDigest: string;
 }>;
 
-export type WatcherNativeChainSyncAuthorityDetails = Readonly<{
+type WatcherNativeChainSyncAuthorityDetails = Readonly<{
   network: WatcherConfig["targetNetwork"];
   authorityNodeId: string;
   genesisIdentitySha256: string;
@@ -147,7 +147,7 @@ export const readWatcherNativeChainSyncEventReceipt = (
   return state.value;
 };
 
-export const exactRecord = (
+const exactRecord = (
   value: unknown,
   keys: readonly string[],
   label: string,
@@ -175,18 +175,14 @@ export const exactRecord = (
   return record;
 };
 
-export const string = (
-  value: unknown,
-  pattern: RegExp,
-  label: string,
-): string => {
+const string = (value: unknown, pattern: RegExp, label: string): string => {
   if (typeof value !== "string" || !pattern.test(value)) {
     throw new Error(`${label} is invalid`);
   }
   return value;
 };
 
-export const parseTip = (value: unknown): NativeTip => {
+const parseTip = (value: unknown): NativeTip => {
   if (
     typeof value === "object" &&
     value !== null &&

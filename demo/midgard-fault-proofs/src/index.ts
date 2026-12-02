@@ -111,7 +111,6 @@ export * from "./submit-reference-input-no-idx-step-02.js";
 export * from "./submit-reference-input-no-idx-step-03.js";
 export * from "./submit-reference-input-no-idx-step-04.js";
 export * from "./submit-transition-trace-proof.js";
-export * from "./testing/complete-lifecycle.js";
 export * from "./transaction-output-non-canonical/index.js";
 export * from "./transition-trace/index.js";
 export * from "./unused-redeemer/index.js";

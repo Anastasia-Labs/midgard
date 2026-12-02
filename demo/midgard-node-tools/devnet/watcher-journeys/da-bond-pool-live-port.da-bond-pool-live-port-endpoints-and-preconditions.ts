@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   daBondPoolJourneyDirectory,
   findJourneyDaemons,
-  journeyEndpointsFromRunEnv,
   kupoMatchesEverything,
 } from "./da-bond-pool-live-port.js";
 
@@ -39,29 +38,6 @@ export const coin = (
 });
 
 describe("DA bond pool live port: endpoints and preconditions", () => {
-  it("builds Kupo and Ogmios URLs from run.env ports and rejects bad ports", () => {
-    expect(
-      journeyEndpointsFromRunEnv({
-        MIDGARD_ISOLATED_CHAIN_KUPO_PORT: "31442",
-        MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT: "31337",
-      }),
-    ).toEqual({
-      kupoUrl: "http://127.0.0.1:31442",
-      ogmiosUrl: "http://127.0.0.1:31337",
-    });
-    expect(() =>
-      journeyEndpointsFromRunEnv({
-        MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT: "31337",
-      }),
-    ).toThrow("MIDGARD_ISOLATED_CHAIN_KUPO_PORT must be a TCP port");
-    expect(() =>
-      journeyEndpointsFromRunEnv({
-        MIDGARD_ISOLATED_CHAIN_KUPO_PORT: "70000",
-        MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT: "31337",
-      }),
-    ).toThrow("MIDGARD_ISOLATED_CHAIN_KUPO_PORT must be a TCP port");
-  });
-
   it("accepts Kupo only when it matches every address", () => {
     expect(kupoMatchesEverything(["*"])).toBe(true);
     expect(kupoMatchesEverything(["addr_test1*", "*"])).toBe(true);

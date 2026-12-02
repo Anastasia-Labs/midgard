@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { parse } from "dotenv";
 import {
   WATCHER_CONFIG_SCHEMA_VERSION,
   type WatcherConfig,
@@ -12,7 +13,7 @@ import {
   watcherNativeChainSyncAuthorityDetails,
   type WatcherNativeChainSyncRollForward,
 } from "../../src/devnet-stack/native-chain-sync.exact-record.js";
-import { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.js";
+import { startWatcherNativeChainSync } from "../../src/devnet-stack/native-chain-sync.start-native-supervisor.js";
 import { journeyNativeNodeQuery } from "./native-node.js";
 
 const runDirectory = process.env.MIDGARD_WATCHER_JOURNEY_RUN_DIR;
@@ -68,10 +69,9 @@ it.skipIf(runDirectory === undefined)(
         proofSubmitMs: 120_000,
       },
     };
-    const runEnv = await readFile(join(runDirectory, "run.env"), "utf8");
-    const port = /^MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT=([0-9]+)$/mu.exec(
-      runEnv,
-    )?.[1];
+    const port = parse(
+      await readFile(join(runDirectory, "run.env")),
+    ).MIDGARD_ISOLATED_CHAIN_OGMIOS_PORT;
     if (port === undefined) throw new Error("Run omitted its Ogmios port");
     const response = await fetch(`http://127.0.0.1:${port}/health`, {
       signal: AbortSignal.timeout(10_000),

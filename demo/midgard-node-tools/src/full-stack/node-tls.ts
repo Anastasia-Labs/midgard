@@ -7,7 +7,7 @@ export const NODE_TLS_CA_ENV = "MIDGARD_STACK_NODE_TLS_CA_FILE";
 export const NODE_TLS_SERVERNAME_ENV = "MIDGARD_STACK_NODE_TLS_SERVERNAME";
 
 /** The connection options that trust the public node's certificate authority. */
-export const nodeTlsConnect = (caFile: string, servername: string) => ({
+const nodeTlsConnect = (caFile: string, servername: string) => ({
   ca: readFileSync(caFile),
   servername,
 });
@@ -41,7 +41,7 @@ export const publicOriginHost = (
 ) => new URL(env.MIDGARD_PUBLIC_API_ORIGIN!).hostname;
 
 /** The TLS a host process trusts to reach a stack's node API. */
-export type StackNodeTls = Readonly<{ caFile: string; servername: string }>;
+type StackNodeTls = Readonly<{ caFile: string; servername: string }>;
 
 /**
  * The TLS trust a host process needs to reach a stack's node API: none for

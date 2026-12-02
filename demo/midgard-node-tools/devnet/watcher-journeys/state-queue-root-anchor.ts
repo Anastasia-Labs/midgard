@@ -38,7 +38,7 @@ export type QueueRootState = Pick<
 >;
 
 /** The queue as one read sees it: its root's state and its blocks, in order. */
-export type StateQueueRead<Entry> = Readonly<{
+type StateQueueRead<Entry> = Readonly<{
   root: QueueRootState;
   blocks: readonly Entry[];
 }>;

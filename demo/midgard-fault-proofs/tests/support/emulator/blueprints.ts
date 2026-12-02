@@ -52,9 +52,17 @@ export type Blueprint = {
   readonly validators: readonly BlueprintValidator[];
 };
 
-/** Keep loading raw JSON: production family callers normalize it themselves. */
-export const readBlueprint = (path: string): Blueprint =>
-  JSON.parse(readFileSync(path, "utf8")) as Blueprint;
+const blueprints = new Map<string, Blueprint>();
+
+/** Raw JSON, read once per path: production family callers normalize it themselves. */
+export const readBlueprint = (path: string): Blueprint => {
+  let blueprint = blueprints.get(path);
+  if (blueprint === undefined) {
+    blueprint = JSON.parse(readFileSync(path, "utf8")) as Blueprint;
+    blueprints.set(path, blueprint);
+  }
+  return blueprint;
+};
 
 /** Delegate bare loading to the same strict zero-parameter boundary as production. */
 export const getCompiledScript = (

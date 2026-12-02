@@ -386,10 +386,7 @@ export const createFabricatedDepositEvidenceAuthority = ({
 export const requireFabricatedDepositEvidenceAuthority = (
   authority: FabricatedDepositEvidenceAuthority,
 ): FabricatedDepositEvidenceAuthority => {
-  if (
-    !admittedAuthorities.has(authority) ||
-    authority.authorityVersion !== FABRICATED_DEPOSIT_EVIDENCE_AUTHORITY
-  ) {
+  if (!admittedAuthorities.has(authority)) {
     throw new Error(
       "fabricated-deposit production evidence authority is not admitted",
     );

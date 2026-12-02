@@ -31,7 +31,6 @@ import {
   verifySource,
 } from "./support/validation-trace-dispute-open-scene.js";
 import { passingTrace } from "./support/validation-trace-dispute-passing-trace.js";
-import { measureWithinTransactionLimits } from "./support/validation-trace-dispute-transaction-limits.js";
 
 let scene: Scene;
 
@@ -59,7 +58,6 @@ describe("validation-trace dispute: Open and VerifySource", () => {
     const signed = await (await verification.build()).sign
       .withWallet()
       .complete();
-    measureWithinTransactionLimits(signed.toCBOR());
     const txHash = await signed.submit();
     await h.proverLucid.awaitTx(txHash);
 
@@ -218,7 +216,6 @@ describe("validation-trace dispute: Open and VerifySource", () => {
     const signed = await (await verification.build()).sign
       .withWallet()
       .complete();
-    measureWithinTransactionLimits(signed.toCBOR());
     const txHash = await signed.submit();
     await h.proverLucid.awaitTx(txHash);
     const [caseOutput] = await h.proverLucid.utxosAtWithUnit(

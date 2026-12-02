@@ -263,7 +263,6 @@ export const createManifestBoundValueConservationWorkflow = async (
     const admitted = await admit(context.artifact);
     if (
       context.identity.category !== "valueNotPreserved" ||
-      context.identity.target.kind !== "state_queue_header" ||
       context.identity.target.headerHash !== config.headerHash ||
       admitted.headerHash !== config.headerHash
     )

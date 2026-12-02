@@ -24,7 +24,7 @@ const outRefLabel = ({ txHash, outputIndex }: UTxO): string =>
   `${txHash}#${outputIndex.toString()}`;
 
 /** The summed value of `utxos`, as a wallet's `getBalance` reports it. */
-export const balanceCbor = (utxos: readonly UTxO[]): string => {
+const balanceCbor = (utxos: readonly UTxO[]): string => {
   const assets: Record<string, bigint> = {};
   for (const utxo of utxos)
     for (const [unit, quantity] of Object.entries(utxo.assets))

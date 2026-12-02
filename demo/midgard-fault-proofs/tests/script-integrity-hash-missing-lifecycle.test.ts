@@ -60,7 +60,6 @@ import {
   decodeFieldSemanticCheckpoint,
   initialFieldSemanticCheckpoint,
 } from "../src/staged-field-walk/semantic-checkpoint.js";
-import { assertCompleteLifecycleCoverage } from "../src/testing/complete-lifecycle.js";
 import { buildForcedTransactionLeafMembershipProof } from "../src/transition-trace/witnesses.build-source-membership-proof.js";
 import { CURSOR_FAMILY_ACTION } from "../src/workflow/cursor-family-state.js";
 import type { FraudProofWorkflowDeploymentBinding } from "../src/workflow/deployment-manifest-binding.js";
@@ -96,6 +95,7 @@ import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-sc
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
 import { installFieldCarriage } from "./support/install-field-carriage.js";
+import { assertCompleteLifecycleCoverage } from "./support/lifecycle-coverage.js";
 import { submitFamilyCancel } from "./support/linear-fault-cancel.js";
 import { buildDecodingBlockFixture } from "./support/native-script-decoding-emulator.build-decoding-block-fixture.js";
 import { TEST_PROOF_MATERIALS_HOLDER } from "./support/proof-materials-holder.js";
@@ -521,12 +521,6 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     coverage.reason(REASON, "accepted_invalid");
     coverage.scenario("wrongful_acceptance_success");
     coverage.scenario("permanent_proof_token_and_descendant_removal");
-    console.info(
-      `[script-integrity-hash-missing-publication] ${JSON.stringify(publication)}`,
-    );
-    console.info(
-      `[script-integrity-hash-missing-rows] ${JSON.stringify(rows)}`,
-    );
   }, 600_000);
 
   it("proves an exact forced ScriptIntegrityHashMissing rejection", async () => {
@@ -805,25 +799,8 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       contractOptions: { realScriptIntegrityHashMissing: true },
     });
     const { family, category } = await registeredFamily(harness);
-    const measured = async <T>(
-      name: string,
-      operation: () => Promise<T>,
-    ): Promise<T> => {
-      const captured = await captureEmulatorSubmission(
-        harness.emulator,
-        operation,
-      );
-      captured.measurements.forEach((measurement, index) => {
-        const measurementName =
-          captured.measurements.length === 1
-            ? name
-            : `${name}-${index.toString().padStart(2, "0")}`;
-        console.info(
-          `[script-integrity-max-row] ${JSON.stringify({ name: measurementName, bytes: measurement.completeSignedBytes, memory: measurement.executionMemory.toString(), cpu: measurement.executionSteps.toString() })}`,
-        );
-      });
-      return captured.result;
-    };
+    const measured = async <T>(operation: () => Promise<T>): Promise<T> =>
+      (await captureEmulatorSubmission(harness.emulator, operation)).result;
     const itemBudget = 24;
     const scriptItems = Array.from({ length: 224 }, (_, index) =>
       encodeMidgardVersionedScript({
@@ -881,19 +858,17 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     for (const [index, step] of family.steps.entries())
       refs.push(
         (
-          await measured(
-            `reference-script-${(index + 1).toString().padStart(2, "0")}`,
-            () =>
-              publishPlainReferenceScriptUtxo({
-                lucid: harness.funderLucid,
-                script: step.spendingScript,
-                label: `max integrity ${index + 1}`,
-              }),
+          await measured(() =>
+            publishPlainReferenceScriptUtxo({
+              lucid: harness.funderLucid,
+              script: step.spendingScript,
+              label: `max integrity ${index + 1}`,
+            }),
           )
         ).utxo,
       );
     const certificateRef = (
-      await measured("field-certificate-reference-script", () =>
+      await measured(() =>
         publishPlainReferenceScriptUtxo({
           lucid: harness.funderLucid,
           script: harness.contracts.fieldPreimageCertificate.mintingScript,
@@ -941,33 +916,25 @@ describe("script-integrity-hash-missing real lifecycle", () => {
     // The field's carriage lands through the production prerequisite, and
     // the port finds it at the proof-materials address by content.
     const publishAndCertify = async (planned: typeof scriptPlan) => {
-      console.info(
-        `[script-integrity-max] installing field ${planned.plan.fieldIndex.toString()}`,
-      );
-      const installed = await measured(
-        `field-${planned.plan.fieldIndex.toString()}-carriage`,
-        () =>
-          installFieldCarriage({
-            category: "scriptIntegrityHashMissing",
-            headerHash: setup.headerHash,
-            lucid: harness.proverLucid,
-            emulator: harness.emulator,
-            network,
-            signer: harness.proverSigner,
-            requirement: {
-              planned,
-              compactCbor,
-              witnessSetCompactCbor: witnessSetCbor,
-              certificate: {
-                policyId: family.fieldPreimageCertificatePolicyId,
-                mintingScript: family.fieldPreimageCertificateMintingScript!,
-                referenceScriptUtxo: certificateRef,
-              },
+      const installed = await measured(() =>
+        installFieldCarriage({
+          category: "scriptIntegrityHashMissing",
+          headerHash: setup.headerHash,
+          lucid: harness.proverLucid,
+          emulator: harness.emulator,
+          network,
+          signer: harness.proverSigner,
+          requirement: {
+            planned,
+            compactCbor,
+            witnessSetCompactCbor: witnessSetCbor,
+            certificate: {
+              policyId: family.fieldPreimageCertificatePolicyId,
+              mintingScript: family.fieldPreimageCertificateMintingScript!,
+              referenceScriptUtxo: certificateRef,
             },
-          }),
-      );
-      console.info(
-        `[script-integrity-max] installed field ${planned.plan.fieldIndex.toString()}`,
+          },
+        }),
       );
       if (installed.certificate === undefined)
         throw new Error("the certified field has no certificate");
@@ -1102,7 +1069,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         { fraud_prover: owner, data } as never,
         ScriptIntegrityStepDatums[index] as never,
       );
-    const init = await measured("init", () =>
+    const init = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingInit, {
         lucid: harness.proverLucid,
         blueprint: harness.realBlueprint,
@@ -1120,8 +1087,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    console.info("[script-integrity-max] initialized");
-    const bound = await measured("step01", () =>
+    const bound = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingStep01Accepted, {
         lucid: harness.proverLucid,
         blueprint: harness.realBlueprint,
@@ -1136,7 +1102,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         witnessReferenceScripts: harness.witnessReferenceScripts,
       }),
     );
-    const subjectState = await measured("step02", () =>
+    const subjectState = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingStep02Accepted, {
         lucid: harness.proverLucid,
         contracts: family,
@@ -1149,9 +1115,6 @@ describe("script-integrity-hash-missing real lifecycle", () => {
           nativeTx.compact.transactionWitnessSetHash.toString("hex"),
         referenceScriptUtxo: refs[1]!,
       }),
-    );
-    console.info(
-      "[script-integrity-max] source bound; submitting first staged transition",
     );
     let grammar = advanceFieldGrammarCheckpoint({
       checkpoint: initialFieldGrammarCheckpoint({
@@ -1172,15 +1135,12 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         },
       },
     };
-    let transition = await measured("step03-start-staged", () =>
+    let transition = await measured(() =>
       productionTransition("step_03", 3, subjectState.nextThreadOutRef, 4),
     );
-    console.info("[script-integrity-max] first staged transition confirmed");
     let outRef = transition.nextThreadOutRef;
     let grammarResumeIndex = 0;
     while (grammar.nextItemIndex < scriptItems.length) {
-      if (grammarResumeIndex === 0)
-        console.info("[script-integrity-max] submitting first grammar resume");
       const prior = grammar;
       grammar = advanceFieldGrammarCheckpoint({
         checkpoint: grammar,
@@ -1195,37 +1155,34 @@ describe("script-integrity-hash-missing real lifecycle", () => {
           },
         },
       };
-      transition = await measured(
-        `script-grammar-resume-${grammarResumeIndex.toString().padStart(2, "0")}`,
-        () =>
-          grammarResumeIndex === 0
-            ? productionTransition("step_04", 4, outRef, 4)
-            : buildAndSubmit(buildScriptIntegrityHashMissingScriptGrammar, {
-                lucid: harness.proverLucid,
-                contracts: family,
-                categoryId: category.categoryId,
-                signer: harness.proverSigner,
-                threadOutRef: outRef,
-                referenceScriptUtxo: refs[3]!,
-                authenticatedCarriageUtxos: carriage(scriptPublished),
-                closes: false,
-                nextDatum: datum(3, state),
-                buildArgs: ({ input_index, output_index }) => ({
-                  Resume: {
-                    input_index,
-                    output_index,
-                    opening: opening(scriptPlan, scriptPublished, refs[3]!),
-                    checkpoint_bytes:
-                      encodeFieldGrammarCheckpoint(prior).toString("hex"),
-                    item_budget: BigInt(itemBudget),
-                  },
-                }),
+      transition = await measured(() =>
+        grammarResumeIndex === 0
+          ? productionTransition("step_04", 4, outRef, 4)
+          : buildAndSubmit(buildScriptIntegrityHashMissingScriptGrammar, {
+              lucid: harness.proverLucid,
+              contracts: family,
+              categoryId: category.categoryId,
+              signer: harness.proverSigner,
+              threadOutRef: outRef,
+              referenceScriptUtxo: refs[3]!,
+              authenticatedCarriageUtxos: carriage(scriptPublished),
+              closes: false,
+              nextDatum: datum(3, state),
+              buildArgs: ({ input_index, output_index }) => ({
+                Resume: {
+                  input_index,
+                  output_index,
+                  opening: opening(scriptPlan, scriptPublished, refs[3]!),
+                  checkpoint_bytes:
+                    encodeFieldGrammarCheckpoint(prior).toString("hex"),
+                  item_budget: BigInt(itemBudget),
+                },
               }),
+            }),
       );
       grammarResumeIndex += 1;
       outRef = transition.nextThreadOutRef;
       if (grammarResumeIndex === 1) {
-        console.info("[script-integrity-max] first grammar resume confirmed");
         // A real interruption: the next resume starts from nothing but the
         // durable checkpoint bytes the previous transaction committed.
         grammar = decodeFieldGrammarCheckpoint(
@@ -1278,7 +1235,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         },
       },
     };
-    transition = await measured("script-grammar-close-start-scan", () =>
+    transition = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingScriptGrammar, {
         lucid: harness.proverLucid,
         contracts: family,
@@ -1323,28 +1280,26 @@ describe("script-integrity-hash-missing real lifecycle", () => {
               },
             },
       };
-      transition = await measured(
-        `script-scan-${scanResumeIndex.toString().padStart(2, "0")}`,
-        () =>
-          buildAndSubmit(buildScriptIntegrityHashMissingScriptScan, {
-            lucid: harness.proverLucid,
-            contracts: family,
-            categoryId: category.categoryId,
-            signer: harness.proverSigner,
-            threadOutRef: outRef,
-            referenceScriptUtxo: refs[4]!,
-            authenticatedCarriageUtxos: carriage(scriptPublished),
-            closes,
-            nextDatum: datum(closes ? 5 : 4, state),
-            buildArgs: ({ input_index, output_index }) => ({
-              input_index,
-              output_index,
-              opening: opening(scriptPlan, scriptPublished, refs[4]!),
-              checkpoint_bytes:
-                encodeFieldSemanticCheckpoint(prior).toString("hex"),
-              item_budget: BigInt(itemBudget),
-            }),
+      transition = await measured(() =>
+        buildAndSubmit(buildScriptIntegrityHashMissingScriptScan, {
+          lucid: harness.proverLucid,
+          contracts: family,
+          categoryId: category.categoryId,
+          signer: harness.proverSigner,
+          threadOutRef: outRef,
+          referenceScriptUtxo: refs[4]!,
+          authenticatedCarriageUtxos: carriage(scriptPublished),
+          closes,
+          nextDatum: datum(closes ? 5 : 4, state),
+          buildArgs: ({ input_index, output_index }) => ({
+            input_index,
+            output_index,
+            opening: opening(scriptPlan, scriptPublished, refs[4]!),
+            checkpoint_bytes:
+              encodeFieldSemanticCheckpoint(prior).toString("hex"),
+            item_budget: BigInt(itemBudget),
           }),
+        }),
       );
       scanResumeIndex += 1;
       if (scanResumeIndex === 1) {
@@ -1373,7 +1328,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         },
       },
     };
-    transition = await measured("redeemer-grammar-start", () =>
+    transition = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingRedeemerGrammar, {
         lucid: harness.proverLucid,
         contracts: family,
@@ -1412,29 +1367,27 @@ describe("script-integrity-hash-missing real lifecycle", () => {
           },
         },
       };
-      transition = await measured(
-        `redeemer-grammar-resume-${redeemerResumeIndex.toString().padStart(2, "0")}`,
-        () =>
-          buildAndSubmit(buildScriptIntegrityHashMissingRedeemerGrammar, {
-            lucid: harness.proverLucid,
-            contracts: family,
-            categoryId: category.categoryId,
-            signer: harness.proverSigner,
-            threadOutRef: outRef,
-            referenceScriptUtxo: refs[5]!,
-            authenticatedCarriageUtxos: carriage(redeemerPublished),
-            closes: false,
-            nextDatum: datum(5, state),
-            buildArgs: ({ input_index, output_index }) => ({
-              Resume: {
-                input_index,
-                output_index,
-                opening: opening(redeemerPlan, redeemerPublished, refs[5]!),
-                checkpoint_bytes: encodeField8(prior).toString("hex"),
-                item_budget: BigInt(itemBudget),
-              },
-            }),
+      transition = await measured(() =>
+        buildAndSubmit(buildScriptIntegrityHashMissingRedeemerGrammar, {
+          lucid: harness.proverLucid,
+          contracts: family,
+          categoryId: category.categoryId,
+          signer: harness.proverSigner,
+          threadOutRef: outRef,
+          referenceScriptUtxo: refs[5]!,
+          authenticatedCarriageUtxos: carriage(redeemerPublished),
+          closes: false,
+          nextDatum: datum(5, state),
+          buildArgs: ({ input_index, output_index }) => ({
+            Resume: {
+              input_index,
+              output_index,
+              opening: opening(redeemerPlan, redeemerPublished, refs[5]!),
+              checkpoint_bytes: encodeField8(prior).toString("hex"),
+              item_budget: BigInt(itemBudget),
+            },
           }),
+        }),
       );
       redeemerResumeIndex += 1;
       if (redeemerResumeIndex === 1) {
@@ -1455,7 +1408,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       contains_non_native_script: true,
       has_redeemers: true,
     };
-    transition = await measured("redeemer-grammar-finish", () =>
+    transition = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingRedeemerGrammar, {
         lucid: harness.proverLucid,
         contracts: family,
@@ -1476,7 +1429,7 @@ describe("script-integrity-hash-missing real lifecycle", () => {
         }),
       }),
     );
-    const final = await measured("step04-mint", () =>
+    const final = await measured(() =>
       buildAndSubmit(buildScriptIntegrityHashMissingStep04, {
         lucid: harness.proverLucid,
         contracts: family,
@@ -1488,14 +1441,14 @@ describe("script-integrity-hash-missing real lifecycle", () => {
       }),
     );
     expect(final.fraudProofUnit).toContain(category.categoryId);
-    const removalRefs = await measured("removal-reference-scripts", () =>
+    const removalRefs = await measured(() =>
       publishRemovalReferenceScripts({
         lucid: harness.proverLucid,
         contracts: harness.contracts,
       }),
     );
     const now = BigInt(harness.emulator.now());
-    await measured("state-queue-removal", () =>
+    await measured(() =>
       submitRemoveFraudulentBlock({
         lucid: harness.proverLucid,
         blueprint: harness.realBlueprint,

@@ -2,13 +2,11 @@ import type { FraudProofCatalogueCategoryName } from "@al-ft/midgard-sdk/core";
 
 import {
   admittedPermits,
-  admittedRevocationErrors,
   assertPermit,
   runPermits,
-  WORKFLOW_ACTUATION_PERMIT,
+  throwRevoked,
   type WorkflowActuationCheckpoint,
   type WorkflowActuationPermit,
-  WorkflowActuationRevokedError,
 } from "./actuation-permit.create-workflow-reconciliation-permit-controller.js";
 import type { HeaderFaultDecision } from "./header-classifier.js";
 import { normalizeWorkflowJson, workflowJsonDigest } from "./identity.js";
@@ -37,10 +35,7 @@ export const assertWorkflowActuationPermitIdentity = ({
   authority: "submission" | "reconciliation";
 }> => {
   const state = admittedPermits.get(permit);
-  if (
-    permit.permitVersion !== WORKFLOW_ACTUATION_PERMIT ||
-    state === undefined
-  ) {
+  if (state === undefined) {
     throw new Error("production workflow actuation permit was not admitted");
   }
   if (
@@ -49,17 +44,7 @@ export const assertWorkflowActuationPermitIdentity = ({
   ) {
     throw new Error("production workflow actuation permit identity mismatch");
   }
-  if (state.revokedReason !== undefined) {
-    const error = new WorkflowActuationRevokedError({
-      decisionDigest: state.decisionDigest,
-      rollbackGeneration: state.rollbackGeneration,
-      checkpoint: "runner_start",
-      revocationReason: state.revokedReason,
-    });
-    admittedRevocationErrors.add(error);
-    Object.freeze(error);
-    throw error;
-  }
+  if (state.revokedReason !== undefined) throwRevoked(state, "runner_start");
   return Object.freeze({
     decisionDigest: state.decisionDigest,
     executionDecisionDigest: state.executionDecisionDigest,

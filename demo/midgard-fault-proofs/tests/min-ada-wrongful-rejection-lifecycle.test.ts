@@ -49,7 +49,7 @@ describe("minimum-Ada forced rejection", () => {
       const reopened = await admitMinAdaForcedArtifact(
         JSON.parse(JSON.stringify(workflowArtifact)),
       );
-      const bound = await f.capture("bind", () =>
+      const bound = await f.capture(() =>
         buildAndSubmit(buildMinAdaStep01Forced, {
           ...f.common,
           threadOutRef: f.threadOutRef,
@@ -70,7 +70,7 @@ describe("minimum-Ada forced rejection", () => {
         publish: true,
         label: "min-ada outputs",
       });
-      const carriage = await f.capture("field-publications", () =>
+      const carriage = await f.capture(() =>
         publishFieldCarriage({
           lucid: f.h.proverLucid,
           signer: f.h.proverSigner,
@@ -81,14 +81,14 @@ describe("minimum-Ada forced rejection", () => {
       );
       let certificateUtxo: import("@lucid-evolution/lucid").UTxO | undefined;
       if (planned.plan.tier === "Certified") {
-        const ref = await f.capture("certificate-publication", () =>
+        const ref = await f.capture(() =>
           publishPlainReferenceScriptUtxo({
             lucid: f.h.funderLucid,
             script: f.h.contracts.fieldPreimageCertificate.mintingScript,
             label: "min-ada field certificate",
           }),
         );
-        const certified = await f.capture("certificate", () =>
+        const certified = await f.capture(() =>
           certifyFieldCarriage({
             lucid: f.h.proverLucid,
             network,
@@ -108,7 +108,7 @@ describe("minimum-Ada forced rejection", () => {
         );
         certificateUtxo = certified.certificateUtxo;
       }
-      const opened = await f.capture("open", () =>
+      const opened = await f.capture(() =>
         submitTurns(buildMinAdaTxStep02, {
           ...f.common,
           threadOutRef: bound.nextThreadOutRef,
@@ -124,7 +124,7 @@ describe("minimum-Ada forced rejection", () => {
       if (options.cancelAt === "opened" || options.cancelAt === "scan") {
         if (options.cancelAt === "scan") {
           // Only the first scan checkpoint is submitted before the restart.
-          await f.capture("scan-checkpoint", async () => {
+          await f.capture(async () => {
             const scan = await buildMinAdaStep03({
               ...f.common,
               threadOutRef: predicateThread,
@@ -143,7 +143,7 @@ describe("minimum-Ada forced rejection", () => {
           expect(live).toHaveLength(1);
           predicateThread = `${live[0]!.txHash}#${live[0]!.outputIndex}`;
         }
-        await f.capture("cancel", () =>
+        await f.capture(() =>
           submitFamilyCancel("min-ada", {
             ...f.common,
             threadOutRef: predicateThread,
@@ -155,7 +155,7 @@ describe("minimum-Ada forced rejection", () => {
         const retained = await admitMinAdaForcedArtifact(
           JSON.parse(JSON.stringify(f.artifact)),
         );
-        const rebound = await f.capture("restart-bind", () =>
+        const rebound = await f.capture(() =>
           buildAndSubmit(buildMinAdaStep01Forced, {
             ...f.common,
             threadOutRef: `${restart.txHash}#${restart.firstStepOutputIndex}`,
@@ -164,7 +164,7 @@ describe("minimum-Ada forced rejection", () => {
             referenceScriptUtxo: f.refs[0]!,
           }),
         );
-        const reopened = await f.capture("restart-open", () =>
+        const reopened = await f.capture(() =>
           submitTurns(buildMinAdaTxStep02, {
             ...f.common,
             threadOutRef: rebound.nextThreadOutRef,
@@ -178,7 +178,7 @@ describe("minimum-Ada forced rejection", () => {
         );
         predicateThread = reopened.nextThreadOutRef;
       }
-      const checked = await f.capture("predicate", () =>
+      const checked = await f.capture(() =>
         submitTurns(buildMinAdaStep03, {
           ...f.common,
           threadOutRef: predicateThread,
@@ -186,7 +186,7 @@ describe("minimum-Ada forced rejection", () => {
           referenceScriptUtxo: f.refs[2]!,
         }),
       );
-      const proof = await f.capture("mint", () =>
+      const proof = await f.capture(() =>
         buildAndSubmit(buildMinAdaStep04, {
           ...f.common,
           threadOutRef: checked.nextThreadOutRef,
@@ -195,14 +195,14 @@ describe("minimum-Ada forced rejection", () => {
         }),
       );
       expect(proof.txHash).toHaveLength(64);
-      const removal = await f.capture("removal-publications", () =>
+      const removal = await f.capture(() =>
         publishRemovalReferenceScripts({
           lucid: f.h.proverLucid,
           contracts: f.h.contracts,
         }),
       );
       const now = BigInt(f.h.emulator.now());
-      await f.capture("remove", () =>
+      await f.capture(() =>
         submitRemoveFraudulentBlock({
           lucid: f.h.proverLucid,
           blueprint: f.h.realBlueprint,
@@ -282,7 +282,7 @@ describe("minimum-Ada forced rejection", () => {
         ),
       ).toBe(0n);
       expect(reopened.evidence.subject).toStrictEqual(f.prepared.subject);
-      const bound = await f.capture("bind", () =>
+      const bound = await f.capture(() =>
         buildAndSubmit(buildMinAdaStep01Forced, {
           ...f.common,
           threadOutRef: f.threadOutRef,
@@ -291,7 +291,7 @@ describe("minimum-Ada forced rejection", () => {
           referenceScriptUtxo: f.refs[0]!,
         }),
       );
-      const opened = await f.capture("open", () =>
+      const opened = await f.capture(() =>
         submitTurns(buildMinAdaTxStep02, {
           ...f.common,
           threadOutRef: bound.nextThreadOutRef,
@@ -301,7 +301,7 @@ describe("minimum-Ada forced rejection", () => {
             f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
         }),
       );
-      const checked = await f.capture("predicate", () =>
+      const checked = await f.capture(() =>
         submitTurns(buildMinAdaStep03, {
           ...f.common,
           threadOutRef: opened.nextThreadOutRef,
@@ -309,7 +309,7 @@ describe("minimum-Ada forced rejection", () => {
           referenceScriptUtxo: f.refs[2]!,
         }),
       );
-      const proof = await f.capture("mint", () =>
+      const proof = await f.capture(() =>
         buildAndSubmit(buildMinAdaStep04, {
           ...f.common,
           threadOutRef: checked.nextThreadOutRef,
@@ -317,14 +317,14 @@ describe("minimum-Ada forced rejection", () => {
           witnessReferenceScripts: f.h.witnessReferenceScripts,
         }),
       );
-      const removal = await f.capture("removal-publications", () =>
+      const removal = await f.capture(() =>
         publishRemovalReferenceScripts({
           lucid: f.h.proverLucid,
           contracts: f.h.contracts,
         }),
       );
       const now = BigInt(f.h.emulator.now());
-      await f.capture("remove", () =>
+      await f.capture(() =>
         submitRemoveFraudulentBlock({
           lucid: f.h.proverLucid,
           blueprint: f.h.realBlueprint,

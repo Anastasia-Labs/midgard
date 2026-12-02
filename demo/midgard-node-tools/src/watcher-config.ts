@@ -16,13 +16,13 @@ import type {
  * and its own parser. `devnet-stack` passes the module it loads from the
  * watcher's dist, the others the package import.
  */
-export type WatcherConfigModule = Readonly<{
+type WatcherConfigModule = Readonly<{
   WATCHER_CONFIG_SCHEMA_VERSION: WatcherConfig["schemaVersion"];
   parseWatcherConfig: (value: unknown) => WatcherConfig;
 }>;
 
 /** Request timeouts, concurrency and deadlines. */
-export type WatcherLimits = Readonly<{
+type WatcherLimits = Readonly<{
   l1: Pick<WatcherConfig["l1"], "requestTimeoutMs" | "maxConcurrency">;
   da: Pick<WatcherConfig["da"], "requestTimeoutMs" | "maxConcurrency">;
   deadlines: WatcherConfig["deadlines"];
@@ -41,7 +41,7 @@ export const DEVNET_WATCHER_LIMITS: WatcherLimits = {
 };
 
 /** What the caller knows about its run; every field is required. */
-export type WatcherConfigFacts = Readonly<{
+type WatcherConfigFacts = Readonly<{
   mode: WatcherConfigMode;
   network: Pick<WatcherConfig, "targetNetwork" | "customNetwork">;
   source: WatcherL1SourceConfig;

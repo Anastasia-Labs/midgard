@@ -1,42 +1,24 @@
 import "./workflow.resumable-workflow.js";
 
-import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   credentialToAddress,
   type UTxO,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { parseArgs } from "../src/bin.js";
 import { proofMaterialsAddress } from "../src/funding/proof-materials-address.js";
 import { sealManifestBoundNetworkIdRuntime } from "../src/network-id/workflow-adapter.seal-manifest-bound-network-id-runtime.js";
-import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.js";
 import { WORKFLOW_ACTUATION_PERMIT } from "../src/workflow/actuation-permit.create-workflow-reconciliation-permit-controller.js";
 import {
   MissingWorkflowAdaptersError,
-  validateWorkflowAdapterCoverage,
   WORKFLOW_ADAPTER_REGISTRATIONS,
-  WORKFLOW_ADAPTER_RUNNER,
 } from "../src/workflow/adapters.js";
 import { runFraudProofWorkflowCli } from "../src/workflow/cli.js";
-import { DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
 import { requireManifestBoundReferenceScriptUtxo } from "../src/workflow/deployment-manifest-binding.assert-deployment-info-matches-manifest.js";
-import type { FraudProofFamilyWorkflowAdapter } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
-import { createFraudProofWorkflowRegistry } from "../src/workflow/orchestrator.immutable-fraud-proof-workflow-registry.js";
-import { runFraudProofWorkflowFromRetainedDa } from "../src/workflow/orchestrator.run-fraud-proof-workflow-from-retained-da.js";
-import { WORKFLOW_RUNNER_FACTORIES } from "../src/workflow/runtime.js";
-import {
-  authenticatedHeaderObservation,
-  buildCanonicalBlockFixture,
-} from "./helpers/canonical-block-evidence-fixture.js";
 import { createTestWorkflowProcess } from "./support/workflow-process.js";
-import {
-  HUB_ORACLE_POLICY_ID,
-  makeAdapter,
-  releaseFinalityAuthority,
-  terminalVerifier,
-} from "./workflow.make-adapter.js";
+import { HUB_ORACLE_POLICY_ID } from "./workflow.make-adapter.js";
 
 describe("compiled production workflow boundary", () => {
   // The signer's identities: proof-materials-address.test.ts.
@@ -245,161 +227,11 @@ describe("compiled production workflow boundary", () => {
     }
   });
 
-  it("rejects omitted, duplicate, and unknown production registrations", () => {
-    expect(() =>
-      validateWorkflowAdapterCoverage(
-        WORKFLOW_ADAPTER_REGISTRATIONS.slice(0, -1),
-      ),
-    ).toThrow("cardinality mismatch");
-    expect(() =>
-      validateWorkflowAdapterCoverage([
-        ...WORKFLOW_ADAPTER_REGISTRATIONS.slice(0, -1),
-        WORKFLOW_ADAPTER_REGISTRATIONS[0]!,
-      ]),
-    ).toThrow("duplicates doubleSpend");
-    expect(() =>
-      validateWorkflowAdapterCoverage([
-        ...WORKFLOW_ADAPTER_REGISTRATIONS.slice(0, -1),
-        { category: "forgedFamily" },
-      ]),
-    ).toThrow("actual=forgedFamily");
-    expect(() =>
-      validateWorkflowAdapterCoverage([
-        {
-          ...WORKFLOW_ADAPTER_REGISTRATIONS[0]!,
-          status: "ready",
-        },
-        ...WORKFLOW_ADAPTER_REGISTRATIONS.slice(1),
-      ]),
-    ).toThrow("has no compiled executable runner");
-  });
-
-  it("seals registry keys and adapter methods against post-construction mutation", () => {
-    const original = makeAdapter();
-    const registry = createFraudProofWorkflowRegistry({
-      adapters: [original],
-      launchScope: ["doubleSpend"],
-    });
-    const admitted = registry.get("doubleSpend")!;
-    expect(Object.isFrozen(registry)).toBe(true);
-    expect(Object.isFrozen(admitted)).toBe(true);
-    expect(Object.isFrozen(admitted.safety)).toBe(true);
-    expect("set" in registry).toBe(false);
-    expect("delete" in registry).toBe(false);
-
-    const substitutedObserve = vi.fn(async () => ({
-      kind: "conflict" as const,
-      reason: "substituted",
-    }));
-    expect(Reflect.set(original, "category", "networkId")).toBe(true);
-    expect(Reflect.set(original, "observe", substitutedObserve)).toBe(true);
-    expect([...registry.keys()]).toEqual(["doubleSpend"]);
-    expect(admitted.category).toBe("doubleSpend");
-    expect(admitted.observe).not.toBe(substitutedObserve);
-    expect(Reflect.set(admitted, "category", "networkId")).toBe(false);
-  });
-
-  it("cannot mutate the workflow registry during awaited retained-DA fetch", async () => {
-    const fixture = await buildCanonicalBlockFixture({ transactions: [] });
-    const original = makeAdapter();
-    const registry = createFraudProofWorkflowRegistry({
-      adapters: [original],
-      launchScope: ["doubleSpend"],
-    });
-    const before = registry.get("doubleSpend")!;
-    let mutationAttempted = false;
-    const source: RetainedDaPayloadSource = {
-      sourceId: "libp2p-hostile",
-      fetchPayloadByHeaderHash: async () => {
-        mutationAttempted = true;
-        expect(() =>
-          (
-            registry as unknown as Map<
-              SDK.FraudProofCatalogueCategoryName,
-              FraudProofFamilyWorkflowAdapter
-            >
-          ).set("networkId", {
-            ...makeAdapter(),
-            category: "networkId",
-          }),
-        ).toThrow();
-        Reflect.set(original, "observe", async () => ({
-          kind: "conflict" as const,
-          reason: "substituted during fetch",
-        }));
-        return {
-          ok: true,
-          provenance: {
-            trustClass: "public_or_permissionless_da" as const,
-            sourceId: "libp2p-hostile/peer-hostile",
-            grade: "security" as const,
-          },
-          sourceId: "libp2p-hostile",
-          sourcePeerId: "peer-hostile",
-          payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-          attempts: [],
-        };
-      },
-    };
-    await expect(
-      runFraudProofWorkflowFromRetainedDa({
-        hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-        observation: authenticatedHeaderObservation(fixture),
-        sources: [source],
-        replayer: DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY,
-        registry,
-        run: createTestWorkflowProcess().run({
-          category: "doubleSpend",
-          headerHash: fixture.headerHash,
-        }),
-        terminalVerifier,
-        releaseFinalityAuthority: releaseFinalityAuthority(),
-      }),
-    ).resolves.toMatchObject({ kind: "no_fault_detected" });
-    expect(mutationAttempted).toBe(true);
-    expect(registry.get("doubleSpend")).toBe(before);
-  });
-
-  it("deep-freezes registry rows and rejects forged or cross-category runners", () => {
+  it("deep-freezes registry rows", () => {
     const first = WORKFLOW_ADAPTER_REGISTRATIONS[0]!;
     expect(Object.isFrozen(first)).toBe(true);
     expect(Reflect.set(first, "status", "ready")).toBe(false);
     expect(first.status).toBe("missing");
-    expect(Object.isFrozen(first.existingSurface)).toBe(true);
-    expect(Reflect.set(first.existingSurface, 0, "forged-surface")).toBe(false);
-
-    const forgedRunner = {
-      runnerVersion: WORKFLOW_ADAPTER_RUNNER,
-      runOrResume: async () => "forged",
-    };
-    expect(() =>
-      validateWorkflowAdapterCoverage(
-        WORKFLOW_ADAPTER_REGISTRATIONS.map((registration) =>
-          registration.category === "doubleSpend"
-            ? { ...registration, status: "ready", runner: forgedRunner }
-            : registration,
-        ),
-      ),
-    ).toThrow("no compiled executable runner admitted for its exact category");
-
-    const admittedDoubleSpend = WORKFLOW_RUNNER_FACTORIES.doubleSpend(
-      async () => {
-        throw new Error("runner loader is not invoked during admission");
-      },
-    );
-    expect(() =>
-      validateWorkflowAdapterCoverage(
-        WORKFLOW_ADAPTER_REGISTRATIONS.map((registration) =>
-          registration.category === "networkId"
-            ? {
-                ...registration,
-                status: "ready",
-                runner: admittedDoubleSpend,
-              }
-            : registration,
-        ),
-      ),
-    ).toThrow("no compiled executable runner admitted for its exact category");
   });
 
   it("parses run/resume workflow identity flags in the compiled CLI", () => {

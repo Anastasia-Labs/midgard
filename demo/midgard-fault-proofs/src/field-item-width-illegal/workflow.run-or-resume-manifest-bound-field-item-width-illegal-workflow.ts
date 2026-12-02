@@ -1,3 +1,4 @@
+import { requireFaultProofFieldGrammarDeployment } from "../field-grammar-certificate.resolve-fault-proof-field-grammar-deployment.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { type FraudProofWorkflowDeploymentBinding } from "../workflow/deployment-manifest-binding.js";
@@ -73,6 +74,10 @@ export const createManifestBoundFieldItemWidthIllegalWorkflow = async (
   const config = createFieldItemWidthIllegalBoundConfig(
     input,
     deployment.binding,
+    requireFaultProofFieldGrammarDeployment(
+      deployment.fieldGrammar,
+      "fieldItemWidthIllegal",
+    ),
   );
   const l1 = deployment.l1;
   return withManifestBoundFamilyRecovery(

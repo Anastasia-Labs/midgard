@@ -12,7 +12,7 @@ import {
 } from "@al-ft/midgard-test-support/vitest";
 import { configDefaults, defineConfig } from "vitest/config";
 
-// The shard vocabulary is midgard-node's: tooling tests reuse its per-worker
+// The shard vocabulary is mg-sequencer's: tooling tests reuse its per-worker
 // Postgres sharding and its schema. This is a config-time import, so
 // it reaches the file directly; test-time code imports the same helpers by
 // package name (`mg-sequencer/tests/test-env`).
@@ -23,17 +23,18 @@ import {
 } from "../mg-sequencer/tests/test-env.js";
 
 // Own database shards, so a tooling run can never share a database with a
-// concurrently running midgard-node suite (tests/test-env.ts explains why two
-// database-touching files must never share one). A linked git worktree gets a
-// worktree-specific family; the main checkout keeps `midgard_tools_test`.
+// concurrently running mg-sequencer suite (mg-sequencer/tests/test-env.ts
+// explains why two database-touching files must never share one). A linked git
+// worktree gets a worktree-specific family; the main checkout keeps
+// `midgard_tools_test`.
 process.env.MIDGARD_TEST_DATABASE_PREFIX ??=
   defaultTestDatabasePrefix("midgard_tools_test");
 
 const bail = parsePositiveInteger(process.env.MIDGARD_NODE_TEST_BAIL);
 
-// midgard-node's shard pin: each file runs on its worker's own shard of this
+// mg-sequencer's shard pin: each file runs on its worker's own shard of this
 // package's family, whatever it imports. Declared on every project rather
-// than the root, so the workspace bundle serves the midgard-node code it
+// than the root, so the workspace bundle serves the mg-sequencer code it
 // imports (see `workspaceBundleProjects`).
 const setupFiles = ["../mg-sequencer/tests/pin-database-shard.ts"];
 
@@ -101,7 +102,7 @@ export default defineConfig({
           extends: true,
           test: {
             name: "midgard-node-tools",
-            // On the project, so the bundle serves the midgard-node helpers it
+            // On the project, so the bundle serves the mg-sequencer helpers it
             // imports (see `workspaceBundleProjects`).
             globalSetup: ["./tests/global-setup.ts"],
             setupFiles,

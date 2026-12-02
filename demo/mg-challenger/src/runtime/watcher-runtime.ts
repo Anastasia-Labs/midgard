@@ -7,7 +7,6 @@ export {
   type WatcherDecisionReadiness,
 } from "./watcher-runtime.decision-driver.js";
 export {
-  assertWatcherFaultProofLaunchScope,
   WATCHER_RUNTIME_SCHEMA_VERSION,
   type WatcherRuntime,
 } from "./watcher-runtime.launch-checks.js";

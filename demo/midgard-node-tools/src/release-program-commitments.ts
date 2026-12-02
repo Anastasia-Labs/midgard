@@ -3,8 +3,7 @@ import { createHash } from "node:crypto";
 import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 
 /** The program commitment every Midgard release binds. */
-export const COMPUTATION_THREAD_POLICY_COMMITMENT =
-  "computation-thread-policy-v1";
+const COMPUTATION_THREAD_POLICY_COMMITMENT = "computation-thread-policy-v1";
 
 /**
  * The proof-program commitments a release of this deployment signs: the

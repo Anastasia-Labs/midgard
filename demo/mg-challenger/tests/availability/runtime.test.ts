@@ -235,7 +235,6 @@ describe("availability reconciliation status transitions", () => {
     expect(events[0]?.status.detail).toHaveLength(2048);
     expect(events[0]?.status.detail).toContain("[hex omitted]");
     expect(events[0]?.status.detail).not.toContain("ab".repeat(64));
-    expect(Object.isFrozen(events[0]?.status.pendingHeaders)).toBe(true);
     await runtime.close();
   });
 

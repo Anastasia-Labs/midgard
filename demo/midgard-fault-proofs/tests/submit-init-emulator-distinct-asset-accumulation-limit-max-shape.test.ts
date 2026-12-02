@@ -29,9 +29,6 @@ import {
   expectWithinBounds,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
-  type StepMeasurement,
-  stepSummary,
-  stepTable,
 } from "./support/direct-walk-emulator.js";
 import {
   DEEP_CLUSTER,
@@ -121,28 +118,6 @@ const maximumShape = (): Dimensions => {
   );
   return { inputs, outputs, mintPolicies };
 };
-
-/** Each page's size (its label's parenthesised count), by label prefix. */
-const pages = (steps: readonly StepMeasurement[], prefix: string) => {
-  const sizes = steps.flatMap(({ label }) =>
-    label.startsWith(`${prefix} `) && label.endsWith(")")
-      ? [Number(label.slice(label.lastIndexOf("(") + 1, -1))]
-      : [],
-  );
-  return {
-    pages: sizes.length,
-    max: Math.max(...sizes),
-    min: Math.min(...sizes),
-  };
-};
-
-const summary = (steps: readonly StepMeasurement[]) => ({
-  ...stepSummary(steps),
-  inputsTake: pages(steps, "inputs take"),
-  inputsResolve: pages(steps, "inputs resolve"),
-  outputs: pages(steps, "outputs"),
-  mint: pages(steps, "mint"),
-});
 
 /** Most reference inputs the field admits. */
 const maximumReferences = (): number =>
@@ -250,10 +225,6 @@ describe("distinct-asset-accumulation-limit consensus-maximum shape", () => {
       mintIndex: BigInt(mintEntries),
     });
     const outcome = await run.terminal();
-    console.log(
-      "DAAL max-shape conviction",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
-    );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -293,10 +264,6 @@ describe("distinct-asset-accumulation-limit consensus-maximum shape", () => {
     });
     expect(run.prepared.convicts).toBe(false);
     expect(run.prepared.crossing).toBe(null);
-    console.log(
-      "DAAL max-shape honest",
-      JSON.stringify({ dimensions, ...summary(run.steps) }),
-    );
     expectWithinBounds(run.steps);
     await expectOnchainRefusal(() => run.terminal(false), {
       refusedBy: "fraud_proofs/distinct_asset_accumulation_limit/terminal",
@@ -341,16 +308,6 @@ describe("distinct-asset-accumulation-limit consensus-maximum shape", () => {
       assetIndex,
     });
     const outcome = await run.terminal();
-    console.log(
-      "DAAL max-shape input crossing",
-      JSON.stringify({
-        spends,
-        references: referenceCount,
-        heavySpends: shape.inputs.filter((count) => count > 1).length,
-        ...summary(run.steps),
-        rank: stepTable(run.steps).find((row) => row.label === "input rank"),
-      }),
-    );
     expectWithinBounds(run.steps);
     expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
     await expectSingleUtxoWithUnit(
@@ -400,22 +357,6 @@ describe("distinct-asset-accumulation-limit consensus-maximum shape", () => {
     const outcome = await run.terminal();
     const resolve = run.steps.filter(({ label }) =>
       label.startsWith("inputs resolve "),
-    );
-    const peak = (key: "executionMemory" | "executionSteps") =>
-      resolve.reduce((best, step) =>
-        step.measurement[key] > best.measurement[key] ? step : best,
-      );
-    console.log(
-      "DAAL max-shape deep-ledger input crossing",
-      JSON.stringify({
-        spends,
-        references: referenceCount,
-        heavySpends: heavySpends.length,
-        cluster: DEEP_CLUSTER,
-        inputsResolve: pages(run.steps, "inputs resolve"),
-        peakMemory: stepTable([peak("executionMemory")])[0],
-        peakCpu: stepTable([peak("executionSteps")])[0],
-      }),
     );
     expectWithinBounds(run.steps);
     // The fit keeps every page inside the 20% reserve below the ledger's

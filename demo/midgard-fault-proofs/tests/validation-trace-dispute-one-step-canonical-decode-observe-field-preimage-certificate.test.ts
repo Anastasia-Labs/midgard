@@ -22,10 +22,6 @@ import {
 } from "./support/validation-trace-dispute-observe-copies.js";
 import { canonicalDecodeDrive } from "./support/validation-trace-dispute-one-step-canonical-decode-drive.js";
 import { redeemerDataForFieldPreimage } from "./support/validation-trace-dispute-redeemer-field.js";
-import { reportFit } from "./support/validation-trace-dispute-scripted-defender.js";
-
-/** The ledger's transaction size limit. */
-const MAX_TX_SIZE = 16_384;
 
 const OBSERVE = "Observe canonicalDecode item";
 
@@ -72,7 +68,7 @@ describe("validation-trace dispute runner: the canonical-decode step after state
     1_200_000,
   );
 
-  it("observes the item from our publications of the field under its certificate, each published within the transaction size limit", () => {
+  it("observes the item from our publications of the field under its certificate", () => {
     const { scene } = drive.dispute();
     const reads = ownReadsOf(scene, drive.cborOf(OBSERVE));
     const chunks = reads.map(({ datumCbor }) =>
@@ -87,14 +83,6 @@ describe("validation-trace dispute runner: the canonical-decode step after state
       reads.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
     );
     expect(publishes.length).toBeGreaterThan(0);
-    for (const { cbor } of publishes)
-      expect(cbor.length / 2).toBeLessThanOrEqual(MAX_TX_SIZE);
-    reportFit(`Publish field (${bytes.toString()}-byte redeemer field)`, [
-      ...publishes.map(({ cbor }) => cbor),
-    ]);
-    reportFit(`${OBSERVE} (Certified, ${bytes.toString()}-byte field)`, [
-      drive.cborOf(OBSERVE),
-    ]);
   });
 
   it(

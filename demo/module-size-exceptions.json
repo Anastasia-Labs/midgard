@@ -156,8 +156,8 @@
   },
   {
     "file": "midgard-fault-proofs/src/bin.main.ts",
-    "max": 1422,
-    "reason": "main is the dominant indivisible declaration (1668 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The cap is the exact current line count."
+    "max": 817,
+    "reason": "main is the dominant indivisible declaration. Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The cap is the exact current line count."
   },
   {
     "file": "midgard-fault-proofs/src/input-set-uniqueness/submit-input-set-uniqueness-step-02.submit-input-set-uniqueness-step02.ts",
@@ -220,11 +220,6 @@
     "reason": "createDoubleSpendConstrainedWorkflowAdapter is the dominant indivisible declaration (957 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
-    "file": "midgard-fault-proofs/tests/bin.test.ts",
-    "max": 703,
-    "reason": "Test registration “fault-proof CLI argument parsing” (625 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "midgard-fault-proofs/tests/field-preimage-length-mismatch-lifecycle.test.ts",
     "max": 907,
     "reason": "Test registration “field-preimage-length-mismatch registered-chain lifecycle” (831 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
@@ -258,16 +253,6 @@
     "file": "midgard-fault-proofs/tests/network-id-wrongful-rejection-lifecycle.test.ts",
     "max": 836,
     "reason": "Test registration “networkId wrongful-rejection real lifecycle” (747 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
-    "file": "midgard-fault-proofs/tests/no-reference-input-wrongful-rejection-lifecycle.test.ts",
-    "max": 669,
-    "reason": "Test registration “noReferenceInput wrongful rejection registered lifecycle” (581 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. The maximum-depth shape publishes its event and transition proofs as chunks; the cap is the exact current line count."
-  },
-  {
-    "file": "midgard-fault-proofs/tests/non-existent-input-wrongful-rejection-lifecycle.test.ts",
-    "max": 666,
-    "reason": "Test registration “nonExistentInput wrongful rejection registered lifecycle” (576 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. The maximum-depth shape publishes its event and transition proofs as chunks; the cap is the exact current line count."
   },
   {
     "file": "midgard-fault-proofs/tests/observer-order-invalid-lifecycle.make-harness.ts",
@@ -383,6 +368,11 @@
     "file": "midgard-fault-proofs/tests/support/emulator/contracts.build-minimal-fault-proof-contracts.ts",
     "max": 1290,
     "reason": "Builds the direct purpose chains (missing-redeemer, missing-script-source, unused-redeemer, receive-purpose-language, distinct-asset-accumulation-limit) side by side over shared contract state."
+  },
+  {
+    "file": "midgard-fault-proofs/tests/support/input-existence-wrongful-rejection-lifecycle-cases.ts",
+    "max": 632,
+    "reason": "Test registration “<family> wrongful rejection registered lifecycle” (565 lines), shared by the noReferenceInput and nonExistentInput lifecycle suites: callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. The maximum-depth shape publishes its event and transition proofs as chunks; the cap is the exact current line count."
   },
   {
     "file": "midgard-fault-proofs/tests/support/invalid-signature-wrongful-emulator.run-invalid-signature-wrongful-rejection-scenario.ts",
@@ -558,11 +548,6 @@
     "file": "midgard-node-tools/tests/e2e-summary.test.ts",
     "max": 608,
     "reason": "Test registration “e2e run summary” (593 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
-    "file": "midgard-node-tools/tests/stress-corpus.stress-corpus-generation.ts",
-    "max": 564,
-    "reason": "Test registration “stress corpus generation” (536 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-node-tools/tests/stress-wallets.test.ts",

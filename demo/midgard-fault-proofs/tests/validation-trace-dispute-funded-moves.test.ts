@@ -51,7 +51,6 @@ import {
 import {
   isTurn,
   liveThread,
-  reportFit,
   revealAsDefender,
   threadOf,
 } from "./support/validation-trace-dispute-scripted-defender.js";
@@ -316,14 +315,4 @@ describe("validation-trace dispute thread moves under the watcher's prover fundi
     },
     TIMEOUT,
   );
-
-  it("fits each funded move within the transaction limits", () => {
-    for (const kind of ["reveal", "timeout", "close_thread"])
-      reportFit(
-        `funded ${kind}`,
-        journey.moves
-          .filter((move) => move.kind === kind)
-          .map(({ signed }) => signed.toCBOR()),
-      );
-  });
 });

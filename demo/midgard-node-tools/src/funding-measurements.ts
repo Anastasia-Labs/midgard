@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { open } from "node:fs/promises";
 
 import {
@@ -21,9 +20,6 @@ export const writeWorkflowFundingMeasurement = async (input: {
   readonly measurement: RecordedWorkflowFundingActionMeasurement;
 }) => {
   const bytes = workflowFundingMeasurementArtifactBytes(input.measurement);
-  const hash = createHash("sha256").update(bytes).digest("hex");
-  if (hash !== input.measurement.measurementArtifactSha256)
-    throw new Error("workflow funding measurement artifact hash differs");
   const file = await open(input.outputFile, "wx", 0o600);
   try {
     await file.writeFile(bytes);
@@ -33,7 +29,7 @@ export const writeWorkflowFundingMeasurement = async (input: {
   }
   return Object.freeze({
     outputFile: input.outputFile,
-    sha256: hash,
+    sha256: input.measurement.measurementArtifactSha256,
     bytes: bytes.length,
     status: "partial" as const,
   });

@@ -135,7 +135,7 @@ export const stackRegistryPath = (config: StackConfig) =>
 export const completedProvenancePath = (config: StackConfig) =>
   join(config.runDirectory, "release-provenance.json");
 /** The release input a public stack signs with: the operator's, completed for this deployment. */
-export const completedReleaseInputPath = (config: StackConfig) =>
+const completedReleaseInputPath = (config: StackConfig) =>
   join(config.runDirectory, "release-input.json");
 /**
  * Completes a public operator's release input for the deployment that now

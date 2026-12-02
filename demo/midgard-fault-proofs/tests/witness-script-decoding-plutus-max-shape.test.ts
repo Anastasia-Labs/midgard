@@ -73,7 +73,6 @@ describe("witnessScriptDecoding Plutus maximum shape", () => {
     });
     const { emulator } = h.harness;
     const journal = createTransactionJournal(emulator, h.lucid);
-    const recordedFrom = emulator.now();
     const recorded = await journal.stage(
       "record",
       () =>
@@ -91,7 +90,6 @@ describe("witnessScriptDecoding Plutus maximum shape", () => {
     expect(recorded.record).toEqual(decoded.record);
     expect(recorded.walks.length).toBeGreaterThan(100);
     expect(recorded.walks.length).toBeLessThanOrEqual(WALK_CEILING);
-    const recordVirtualMs = emulator.now() - recordedFrom;
 
     // The operator accepts it; the watcher's replay of the committed block
     // finds the undecodable item.
@@ -108,7 +106,6 @@ describe("witnessScriptDecoding Plutus maximum shape", () => {
       "witness-plutus-script-undecodable",
     ]);
 
-    const openedAt = emulator.now();
     const published = await journal.stage("field carriage", () =>
       h.publishField(shape, null),
     );
@@ -152,14 +149,5 @@ describe("witnessScriptDecoding Plutus maximum shape", () => {
       h.remove(setup.headerHash, "plutus-maximum-remove"),
     );
     journal.report("kind 0 conviction");
-    console.info(
-      `[script-decode-plutus-max-shape] kind 0 ${JSON.stringify({
-        scriptBytes: script.length,
-        walks: recorded.walks.length,
-        ticks: recorded.walks.reduce((sum, walk) => sum + walk.fuel, 0),
-        recordVirtualMs,
-        convictionVirtualMs: emulator.now() - openedAt,
-      })}`,
-    );
   }, 7_200_000);
 });

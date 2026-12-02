@@ -31,9 +31,7 @@ import {
   makeNativeTx,
 } from "./emulator/native-tx.js";
 
-// ---------------------------------------------------------------------------
 // Building blocks: out-refs, values, outputs
-// ---------------------------------------------------------------------------
 
 /** A readable fixture out-ref: `tx_id` is one byte repeated 32 times. */
 export const vnpOutRef = (
@@ -119,9 +117,7 @@ export const vnpOutput = ({
     : {}),
 });
 
-// ---------------------------------------------------------------------------
 // The committed transaction, its MPF inclusion, and the pre-state ledger
-// ---------------------------------------------------------------------------
 
 /** One spend input of the fixture transaction with its pre-state value. */
 export type ValueNotPreservedFixtureSpentInput = {

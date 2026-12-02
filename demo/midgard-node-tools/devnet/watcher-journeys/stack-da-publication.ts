@@ -214,7 +214,7 @@ export const classifyStackDaRemoval = async (input: {
   };
 };
 
-export type StackDaPublicationPorts = {
+type StackDaPublicationPorts = {
   readTarget(): Promise<StackDaTarget>;
   /**
    * What the block is to the drill. A history block that merged was

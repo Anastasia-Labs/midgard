@@ -86,7 +86,6 @@ export const harness = (input: {
   const supersessions: { prior: string; fresh: string }[] = [];
   const application = {
     hubOraclePolicyId: input.current.hubOraclePolicyId,
-    installedCategories: WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
     classifyHeader: vi.fn(async ({ observation: header }) => {
       const category = input.categoryByHeader[header.headerHash];
       if (

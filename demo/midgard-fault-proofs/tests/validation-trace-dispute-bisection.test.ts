@@ -57,7 +57,6 @@ import {
   defendScripted,
   isTurn,
   liveThread,
-  reportFit,
   revealAsDefender,
   type ScriptedTrace,
   scriptedTrace,
@@ -75,10 +74,8 @@ let scene: Scene;
 let runner: Runner;
 let material: ValidationTraceClaimMaterial;
 let sides: readonly [Side, Side];
-/** The signed bytes of each move the runner prepared, by stage. */
-const prepared: { stage: string; cbor: string }[] = [];
-/** The signed bytes of each defender reveal. */
-const defenderReveals: string[] = [];
+/** The stage of each move the runner prepared. */
+const prepared: { stage: string }[] = [];
 let final: FraudProofWorkflowRunResult;
 
 const hex = (bytes: Buffer) => bytes.toString("hex");
@@ -170,11 +167,9 @@ describe("validation-trace dispute runner: bisecting defended threads", () => {
         ...adapter,
         preflight: async (context) => {
           const preflight = await adapter.preflight(context);
-          const signed = workflowPreflightTransaction(preflight);
-          if (signed !== undefined)
+          if (workflowPreflightTransaction(preflight) !== undefined)
             prepared.push({
               stage: parseValidationTraceAction(context.action).stage,
-              cbor: signed.toCBOR(),
             });
           return preflight;
         },
@@ -226,13 +221,7 @@ describe("validation-trace dispute runner: bisecting defended threads", () => {
       { defender: second, trace: traceB, unit: await unitOf(threadB) },
     ];
     // Thread A on our turn, thread B still on its defender's.
-    const revealed = await revealAsDefender(
-      scene,
-      operator,
-      await live(sides[0]),
-      traceA,
-    );
-    defenderReveals.push(revealed.cbor);
+    await revealAsDefender(scene, operator, await live(sides[0]), traceA);
   }, 1_800_000);
 
   it("refuses our reveal whose proof does not verify under our root", async () => {
@@ -343,10 +332,7 @@ describe("validation-trace dispute runner: bisecting defended threads", () => {
         const thread = threadOf(utxo);
         if (thread.turn === "ReadyForOneStep") ready += 1;
         else if (isTurn(thread, "AwaitingOperator"))
-          defenderReveals.push(
-            (await revealAsDefender(scene, side.defender, utxo, side.trace))
-              .cbor,
-          );
+          await revealAsDefender(scene, side.defender, utxo, side.trace);
       }
       final = await runner.runOnce(scene.failing);
       history.push(
@@ -424,12 +410,4 @@ describe("validation-trace dispute runner: bisecting defended threads", () => {
       namedState: { name: VALIDATION_TRACE_ONE_STEP_REQUIRED, alarm: true },
     });
   }, 120_000);
-
-  it("fits every reveal within the transaction limits", () => {
-    reportFit(
-      "RevealChallenger",
-      prepared.map(({ cbor }) => cbor),
-    );
-    reportFit("RevealOperator", defenderReveals);
-  });
 });

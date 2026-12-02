@@ -27,10 +27,7 @@ import {
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import {
-  captureEmulatorSubmission,
-  type CompleteSignedTransactionMeasurement,
-} from "./support/emulator/measurement.js";
+import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { nodeForcedVerdict } from "./support/emulator/node-forced-verdict.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -56,47 +53,14 @@ const harnessOptions = {
   },
 } as const;
 
-/**
- * Every submitted transaction of one run: how many there were, how many were
- * step-03 scans, and the largest memory, CPU and signed size any of them used.
- */
-export const measurementLog = () => {
-  const log = {
-    transactions: 0,
-    scans: 0,
-    peakMemory: 0n,
-    peakSteps: 0n,
-    peakBytes: 0,
-  };
-  const measured = async <T>(
-    registered: Registered,
-    operation: () => Promise<T>,
-    scan = false,
-  ): Promise<T> => {
-    const captured = await captureEmulatorSubmission(
-      registered.harness.emulator,
-      operation,
-    );
-    for (const measurement of captured.measurements) note(measurement, scan);
-    return captured.result;
-  };
-  const note = (
-    measurement: CompleteSignedTransactionMeasurement,
-    scan: boolean,
-  ) => {
-    expect(measurement.l1ByteMargin).toBeGreaterThan(0);
-    log.transactions += 1;
-    if (scan) log.scans += 1;
-    if (measurement.executionMemory > log.peakMemory)
-      log.peakMemory = measurement.executionMemory;
-    if (measurement.executionSteps > log.peakSteps)
-      log.peakSteps = measurement.executionSteps;
-    log.peakBytes = Math.max(log.peakBytes, measurement.completeSignedBytes);
-  };
-  return { log, measured };
-};
+const measured = async <T>(
+  registered: Registered,
+  operation: () => Promise<T>,
+): Promise<T> =>
+  (await captureEmulatorSubmission(registered.harness.emulator, operation))
+    .result;
 
-type Measured = ReturnType<typeof measurementLog>["measured"];
+type Measured = typeof measured;
 
 /** Step 04 against a terminal the subject does not contradict: refused. */
 const expectStep04Refused = async (
@@ -200,18 +164,15 @@ const openAndScan = async ({
   let current = authenticated.nextThreadOutRef;
   let scans = 0;
   for (;;) {
-    const scanned = await measured(
-      registered,
-      () =>
-        buildAndSubmit(buildTransactionOutputNonCanonicalStep03, {
-          ...step,
-          threadOutRef: current,
-          evidence,
-          nativeTxCompactCbor,
-          witnessSetCompactCbor,
-          referenceScriptUtxo: references[2]!,
-        }),
-      true,
+    const scanned = await measured(registered, () =>
+      buildAndSubmit(buildTransactionOutputNonCanonicalStep03, {
+        ...step,
+        threadOutRef: current,
+        evidence,
+        nativeTxCompactCbor,
+        witnessSetCompactCbor,
+        referenceScriptUtxo: references[2]!,
+      }),
     );
     scans += 1;
     current = scanned.nextThreadOutRef;
@@ -241,7 +202,6 @@ export const runAcceptedBlock = async (
     readonly repeated: boolean;
   }[],
 ) => {
-  const { log, measured } = measurementLog();
   const harness = await makeFaultProofEmulatorHarness(harnessOptions);
   const registered = await registeredContracts(harness);
   const txs = shapes.map(({ output }, index) =>
@@ -325,7 +285,6 @@ export const runAcceptedBlock = async (
     }
   }
   await removeBlock(setup.fraudulentBlockOutRef, fraudulentHeaderHash);
-  return log;
 };
 
 /**
@@ -368,7 +327,6 @@ export const runForcedLeaf = async ({
   >["transaction"];
   readonly accepted: boolean;
 }) => {
-  const { log, measured } = measurementLog();
   const harness = await makeFaultProofEmulatorHarness(harnessOptions);
   const registered = await registeredContracts(harness);
   const funderCredential = getAddressDetails(
@@ -438,7 +396,7 @@ export const runForcedLeaf = async ({
   });
   if (removeBlock === undefined) {
     await expectStep04Refused(registered, terminal.threadOutRef);
-    return log;
+    return;
   }
   const minted = await measured(registered, () =>
     buildAndSubmit(buildTransactionOutputNonCanonicalStep04, {
@@ -451,5 +409,4 @@ export const runForcedLeaf = async ({
   );
   expect(minted.fraudProofUnit).toBeTruthy();
   await removeBlock(setup.fraudulentBlockOutRef, setup.headerHash);
-  return log;
 };

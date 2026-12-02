@@ -9,7 +9,6 @@ import {
 } from "@al-ft/midgard-fault-proofs/workflow/runtime";
 import { WatcherRetainedDaTransportUnavailableError } from "@al-ft/midgard-replica/da";
 
-import { parseWatcherConfig } from "../runtime/config.parse-watcher-config.js";
 import type { WatcherConfig } from "../runtime/config.watcher-config.js";
 import {
   createWatcherPublicDaLibp2pTransport,
@@ -68,7 +67,7 @@ export const createWatcherRetainedDaRuntimeOwner = (
     const attempt = (
       admitted.unsafeTransportFactoryForTest ??
       createWatcherPublicDaLibp2pTransport
-    )(admitted.unsafeTransportOptionsForTest).then(
+    )().then(
       (started) => {
         consecutiveFailures = 0;
         if (transportState.state === "opening") {
@@ -210,19 +209,15 @@ export const createWatcherWorkflowRuntimeLoader = (
     runtimeOwner,
     deploymentIdentity,
     unsafeTransportFactoryForTest,
-    unsafeTransportOptionsForTest,
   } = options;
   if (typeof buildInfrastructure !== "function") {
     throw new Error(
       "production workflow runtime omitted its infrastructure builder",
     );
   }
-  const watcherConfig = parseWatcherConfig(options.watcherConfig);
+  const watcherConfig = options.watcherConfig;
   const admittedRuntimeOptions = admitRuntimeOptions({
     deploymentIdentity,
-    ...(unsafeTransportOptionsForTest === undefined
-      ? {}
-      : { unsafeTransportOptionsForTest }),
     ...(unsafeTransportFactoryForTest === undefined
       ? {}
       : { unsafeTransportFactoryForTest }),

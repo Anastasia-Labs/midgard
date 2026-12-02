@@ -48,7 +48,7 @@ type JourneyCorrectionContext = Readonly<{
 }>;
 
 /** Where the journey reads the exact bytes of a confirmed transaction. */
-export type JourneyTransactions = {
+type JourneyTransactions = {
   transaction(txHash: string): Promise<{ readonly cbor: string }>;
 };
 

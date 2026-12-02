@@ -9,7 +9,7 @@ import type { LocallyEvaluatedTransaction } from "./transaction-boundary.js";
 import { WorkflowFundingUnavailableError } from "./workflow-funding-shortfall.js";
 
 /** The reason prefix of a record the prover cannot advance on its own. */
-export const SCRIPT_DECODE_RECORD_HELD = "script-decode-record-held" as const;
+const SCRIPT_DECODE_RECORD_HELD = "script-decode-record-held" as const;
 
 /** The reason prefix of a record paused until the prover wallet is funded. */
 export const SCRIPT_DECODE_RECORD_UNDERFUNDED =

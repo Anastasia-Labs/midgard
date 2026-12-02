@@ -3,7 +3,6 @@ import { writeFile } from "node:fs/promises";
 import { formatJson } from "mg-sequencer/commands/command-utils";
 import { sleep } from "mg-sequencer/sleep";
 
-import { parseStressWalletConsolidationReadinessEvidence } from "./artifacts.js";
 import { STRESS_WALLET_CONSOLIDATION_READINESS_SCHEMA_VERSION } from "./constants.js";
 import {
   type ConsolidationReadinessSnapshot,
@@ -61,7 +60,6 @@ export const waitForConsolidationReadiness = async ({
         error: error instanceof Error ? error.message : String(error),
         response,
       };
-      parseStressWalletConsolidationReadinessEvidence(evidence);
       await writeFile(readinessPath, JSON.stringify(evidence) + "\n", {
         encoding: "utf8",
         flag: "a",
@@ -79,7 +77,6 @@ export const waitForConsolidationReadiness = async ({
       fullReady,
       snapshot,
     };
-    parseStressWalletConsolidationReadinessEvidence(evidence);
     await writeFile(readinessPath, JSON.stringify(evidence) + "\n", {
       encoding: "utf8",
       flag: "a",

@@ -11,10 +11,7 @@ import { deriveFraudProofRawL1CompletedTerminal } from "./raw-l1-family-derivati
 import { fraudProofRawL1SnapshotRequestForFamily } from "./raw-l1-family-derivation.derive-terminal.js";
 import { fraudProofRawL1HistoryReader } from "./raw-l1-family-derivation.lost-defense-slash.js";
 import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.admit-fraud-proof-raw-l1-snapshot.js";
-import {
-  FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY,
-  type FraudProofRawL1SnapshotAuthority,
-} from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
+import type { FraudProofRawL1SnapshotAuthority } from "./raw-l1-snapshot.compute-fraud-proof-raw-l1-snapshot-evidence-digest.js";
 
 export type FraudProofCompletedVerification =
   | Readonly<{ kind: "applicable"; terminal: FraudProofWorkflowTerminal }>
@@ -45,8 +42,6 @@ export const verifyCompletedFraudProofWorkflow = async ({
   readonly decisionDigest: string;
   readonly terminal?: FraudProofWorkflowTerminal;
 }): Promise<FraudProofCompletedVerification> => {
-  if (authority.authorityVersion !== FRAUD_PROOF_RAW_L1_SNAPSHOT_AUTHORITY)
-    throw new Error("completed workflow changed raw L1 or release authority");
   const identity = normalizeFraudProofWorkflowIdentity({
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId: binding.hubOraclePolicyId,

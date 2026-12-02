@@ -7,7 +7,7 @@
  *   decision, after its whole fault, proof and correction
  *   (`createJourneyVerifiedHeaders`, verified-headers.ts). The watcher keeps
  *   these records only in memory, at most 10,000 of them
- *   (midgard-watcher operations-observability.sink.ts).
+ *   (mg-challenger operations-observability.sink.ts).
  * - On an idle stack every block merges, so the first family's predecessor
  *   is the block the queue's root holds (state-queue-root-anchor.ts), which
  *   may be hours old. A watcher restarted after that merge records it
@@ -102,7 +102,7 @@ export type StackVerifiedPredecessorPorts = Readonly<{
   onStage(name: string): void;
 }>;
 
-export type StackVerifiedPredecessorRefusalReason =
+type StackVerifiedPredecessorRefusalReason =
   | "tail-not-healthy"
   | "funded-tail-unverified"
   | "payload-mismatch"

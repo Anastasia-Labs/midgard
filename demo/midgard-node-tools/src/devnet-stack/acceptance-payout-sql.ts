@@ -8,7 +8,7 @@ import {
 import { requireAcceptance } from "./acceptance-payout-types.js";
 import type { RunEnv } from "./layout.js";
 
-export type AcceptanceSettlementRow = {
+type AcceptanceSettlementRow = {
   event_id: string;
   tx_hash: string;
   phase: "initialize" | "fund" | "conclude";
