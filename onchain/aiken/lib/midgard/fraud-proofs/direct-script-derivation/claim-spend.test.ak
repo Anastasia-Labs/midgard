@@ -154,10 +154,7 @@ fn spend_fixture(key: Bool, claimed_index: Int) {
     2,
     opening,
     value,
-    RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedMembership { membership_proof: [] },
     1,
     [],
     [fixture.phas_withdraw_redeemer_entry(pre_root, key, value)],
@@ -187,10 +184,7 @@ fn open_with_budget(budget: Int) {
     2,
     opening,
     value,
-    RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedMembership { membership_proof: [] },
     budget,
     [],
     [
@@ -281,10 +275,7 @@ test wrong_raw_item_cannot_reuse_the_descriptor() fail {
     1,
     opening,
     value,
-    RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedMembership { membership_proof: [] },
     1,
     [],
     [
@@ -305,10 +296,7 @@ test wrong_membership_root_cannot_prove_a_key_credential() fail {
     2,
     opening,
     value,
-    RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedMembership { membership_proof: [] },
     1,
     [],
     [fixture.phas_withdraw_redeemer_entry(root, key, value)],

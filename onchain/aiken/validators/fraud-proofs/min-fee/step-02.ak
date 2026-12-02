@@ -100,15 +100,7 @@ validator main(
           redeemers,
         )
 
-        expect
-            Some(State {
-              subject,
-              bad_tx,
-              bad_tx_body_fee,
-              bad_tx_id,
-              min_fee_a,
-              min_fee_b,
-            })
+        expect Some(State { subject, bad_tx, bad_tx_id, min_fee_a, min_fee_b })
           = m_input_state_data
 
         expect substrate.subject_is_canonical_v1(subject)
@@ -204,7 +196,7 @@ validator main(
         expect
           substrate.terminal_contradiction_v1(
             subject,
-            bad_tx_body_fee < min_fee_lovelace_v1(
+            bad_tx.body.fee < min_fee_lovelace_v1(
               min_fee_a,
               min_fee_b,
               canonical_tx_size,
@@ -253,7 +245,6 @@ fn state_for(
       body: block.compact.body,
       witness_set_hash: block.compact.witness_set_hash,
     },
-    bad_tx_body_fee: block.compact.body.fee,
     bad_tx_id: block.tx_id,
     min_fee_a,
     min_fee_b,

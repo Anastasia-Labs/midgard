@@ -93,18 +93,9 @@ fn get_authenticated_state_queue_policy_id(
   state_queue_policy_id
 }
 
-fn output_at_index(outputs: List<Output>, output_index: Int) -> Output {
-  outputs |> list.expect_at(output_index)
-}
-
 fn expect_script_hash(address: Address) -> PolicyId {
   expect Script(script_hash) = address.payment_credential
   script_hash
-}
-
-fn expect_script_hash_from_output(output: Output) -> PolicyId {
-  let Output { address, .. } = output
-  expect_script_hash(address)
 }
 
 fn validate_init_output(
@@ -250,7 +241,7 @@ fn validate_rescue_refund(
   rescue_beneficiary: Address,
 ) -> Bool {
   let Output { address: refund_address, value: refund_value, .. } = outputs
-    |> output_at_index(refund_output_index)
+    |> list.expect_at(refund_output_index)
 
   // Refunding back into this script would re-strand the ADA rather than
   // release it: every spend path requires the UTxO to carry its DAAT, and the
@@ -277,9 +268,9 @@ fn validate_burn_binding(
   mint_redeemer_index: Int,
   expect_rescue: Bool,
 ) -> Bool {
-  let own_policy_id = tx.inputs
-    |> resolve_input(own_ref)
-    |> expect_script_hash_from_output
+  let own_policy_id = expect_script_hash(
+    resolve_input(tx.inputs, own_ref).address,
+  )
 
   let mint_redeemer_data = tx.redeemers
     |> utils.get_redeemer_at(Mint(own_policy_id), mint_redeemer_index)
@@ -319,12 +310,10 @@ pub fn validate_add_signatures(
       Output {
         address: input_address,
         value: input_value,
-        datum: InlineDatum(input_datum_data),
+        datum: InlineDatum(_),
         reference_script: None,
       }
     = tx.inputs |> resolve_input(own_ref)
-  let expected_input_datum_data: Data = input_datum
-  expect input_datum_data == expected_input_datum_data
 
   let own_policy_id = expect_script_hash(input_address)
   let attestation_asset = attestation_asset_name(input_datum.header_hash)
@@ -337,7 +326,7 @@ pub fn validate_add_signatures(
         datum: InlineDatum(output_datum_data),
         reference_script: None,
       }
-    = tx.outputs |> output_at_index(output_index)
+    = tx.outputs |> list.expect_at(output_index)
   expect output_address == input_address
   expect output_value == input_value
 
@@ -416,7 +405,7 @@ validator da_attestation(
         )
 
         let attestation_asset = tx.outputs
-          |> output_at_index(output_index)
+          |> list.expect_at(output_index)
           |> validate_init_output(
               own_policy_id,
               params,
@@ -473,9 +462,6 @@ validator da_attestation(
           attestation_datum.header_hash,
         )
         expect expect_sole_burn(tx, own_policy_id, attestation_asset)
-
-        expect da_attestation_input_index != state_queue_input_index
-        expect refund_output_index != state_queue_output_index
 
         // The pooled committee bond backs every attestation: the authentic
         // pool must be `Bonded` and hold at least one `da_bond_lovelace` above
@@ -617,13 +603,6 @@ validator da_attestation(
     fail
   }
 }
-
-// midgard:test-fixtures-below
-//
-// Everything below this line is fixture and test code. The committee-hash
-// re-derivation claim ("re-derived exactly once per params read") is scoped to
-// the code *above* it, so fixtures — which legitimately call `blake2b_256` to
-// build params — sit outside that count.
 
 // ---------------------------------------------------------------------------
 // Fixtures — non-retroactive committee rotation and partial-attestation
@@ -1863,11 +1842,7 @@ test da_attestation_apply_rejects_refund_with_extra_token() fail {
   )
 }
 
-/// Refused first by `refund_output_index != state_queue_output_index`: the
-/// redeemer names the node continuation as the refund. The check is defence in
-/// depth, not the sole guard: the refund's address and exact lovelace-only
-/// value also refuse it (the node sits at the state-queue script and carries
-/// its block NFT), so no output can satisfy both roles.
+/// Refused by the refund address and lovelace-only value in `validate_rescue_refund`.
 test da_attestation_apply_rejects_refund_index_aliasing_state_queue_output() fail {
   test_apply_mint_with(
     test_apply_mint_redeemer_at(0, 2, 0),
@@ -1875,10 +1850,7 @@ test da_attestation_apply_rejects_refund_index_aliasing_state_queue_output() fai
   )
 }
 
-/// The redeemer names the node input as the attestation. The attestation read
-/// refuses it first (the node is not at the DA script);
-/// `da_attestation_input_index != state_queue_input_index` is defence in depth,
-/// since no input can hold both a DAAT-only value and the node's block NFT.
+/// Refused by the attestation read: the node is not at the DA script (`has_nft_strict`).
 test da_attestation_apply_rejects_attestation_index_aliasing_state_queue_input() fail {
   test_apply_mint_with(
     test_apply_mint_redeemer_at(1, 2, 1),

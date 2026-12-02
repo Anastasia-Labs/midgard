@@ -1,11 +1,3 @@
-import "./helpers/real-midgard-contracts.js";
-import "./helpers/redeemer-inspection.js";
-import "./reserve-payout-builders.submit-with-wallet.js";
-import "./reserve-payout-builders.make-reserve-payout-builder-fixture.js";
-import "./reserve-payout-builders.make-user-event-builder-fixture.js";
-import "./reserve-payout-builders.make-reserve-lifecycle-builder-fixture.js";
-import "./reserve-payout-builders.expect-add-funds-redeemer-layout.js";
-
 import { compareOutRefs } from "@al-ft/midgard-core/out-ref";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";

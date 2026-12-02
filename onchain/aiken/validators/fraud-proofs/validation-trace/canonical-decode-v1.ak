@@ -3,7 +3,7 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{ProverOnly, cancel, continue_validation_trace}
+use midgard/fraud_proofs/common.{ProverOnly, continue_validation_trace}
 use midgard/validation_machine/machine_types.{
   NoAuxiliaryWitness, ValidationOneStepWitnessV1,
 }
@@ -80,8 +80,6 @@ fn prepare_selected(
         evidence_hash,
       }
       and {
-        semantic_resolver_index >= 0,
-        semantic_resolver_index < 2,
         state.pre_state.phase == CanonicalDecode,
         output_script_hash == semantic_resolver_script_hash,
         output_state == expected_output_state,
@@ -100,34 +98,25 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(PrepareSelected {
-        input_index,
-        output_index,
-        semantic_resolver_index,
-        transition,
-      }) ->
-        prepare_selected(
-          semantic_resolver_script_hashes,
-          computation_thread_policy_id,
-          datum,
+    expect
+        ct.Continue(PrepareSelected {
           input_index,
           output_index,
           semantic_resolver_index,
           transition,
-          own_out_ref,
-          tx,
-        )
-    }
+        })
+      = redeemer
+    prepare_selected(
+      semantic_resolver_script_hashes,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      semantic_resolver_index,
+      transition,
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {

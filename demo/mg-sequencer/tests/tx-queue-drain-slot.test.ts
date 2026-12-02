@@ -41,30 +41,6 @@ const drainOnce = (afterSlotClaimed: () => Effect.Effect<void>) =>
     Globals | NodeConfig
   >;
 
-describe("claiming a slot before the release is attached", () => {
-  // The pre-fix shape: the release is attached only after the window.
-  const claimThenEnsure = (
-    slots: Ref.Ref<number>,
-    window: Effect.Effect<void>,
-  ) =>
-    Effect.gen(function* () {
-      yield* Ref.update(slots, (n) => n + 1);
-      yield* window;
-      yield* Effect.void.pipe(Effect.ensuring(Ref.update(slots, (n) => n - 1)));
-    });
-
-  it("leaks the slot when a defect strikes in the window", async () => {
-    const leaked = await Effect.runPromise(
-      Effect.gen(function* () {
-        const slots = yield* Ref.make(0);
-        yield* claimThenEnsure(slots, Effect.die("defect")).pipe(Effect.exit);
-        return yield* Ref.get(slots);
-      }),
-    );
-    expect(leaked).toBe(1);
-  });
-});
-
 describe("tx-queue drain slot", () => {
   it("returns the slot when a defect strikes right after the claim", async () => {
     const { result, active } = await runDrain(() =>

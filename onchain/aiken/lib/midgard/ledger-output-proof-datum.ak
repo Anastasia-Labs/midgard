@@ -2,6 +2,7 @@ use aiken/builtin
 use aiken/collection/list
 use aiken/primitive/bytearray
 use midgard/blake2b_256_trace_v1 as blake256
+use midgard/blake2b_trace_v1
 use midgard/cbor_deserialise
 use midgard/cek_blob_frontier_v1 as blob_frontier
 use midgard/cek_data_bytes_v1 as bytes_control
@@ -563,7 +564,7 @@ fn claimed_blake256(data: Data) -> blake256.Blake2b256TraceControlV1 {
         active_block_length, working_value, round,
       ]
     = fields
-  blake256.Blake2b256TraceControlV1 {
+  blake2b_trace_v1.Blake2bTraceControlV1 {
     version: builtin.un_i_data(version),
     stage: builtin.un_i_data(stage),
     cursor: builtin.un_i_data(cursor),
@@ -693,7 +694,7 @@ fn frame_blake256(data: Data) -> blake256.Blake2b256TraceControlV1 {
         active_block_length, working_value, round,
       ]
     = builtin.un_list_data(data)
-  blake256.Blake2b256TraceControlV1 {
+  blake2b_trace_v1.Blake2bTraceControlV1 {
     version: builtin.un_i_data(version),
     stage: builtin.un_i_data(stage),
     cursor: builtin.un_i_data(cursor),

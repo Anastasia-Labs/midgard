@@ -1,5 +1,6 @@
 use aiken/builtin
 use midgard/cek_blob_frontier_v1
+use midgard/cek_data_v1
 use midgard/cek_proof_v1
 
 test reproduces_a_left_balanced_three_leaf_blob_root() {
@@ -7,13 +8,13 @@ test reproduces_a_left_balanced_three_leaf_blob_root() {
   let second = builtin.replicate_byte(4095, 106)
   let final = #"6a"
   let left = cek_proof_v1.hash_blob_branch_v1(
-    cek_proof_v1.hash_blob_chunk_v1(first),
-    cek_proof_v1.hash_blob_chunk_v1(second),
+    cek_data_v1.hash_blob_chunk_v1(first),
+    cek_data_v1.hash_blob_chunk_v1(second),
     8190,
   )
   let expected = cek_proof_v1.hash_blob_branch_v1(
     left,
-    cek_proof_v1.hash_blob_chunk_v1(final),
+    cek_data_v1.hash_blob_chunk_v1(final),
     8191,
   )
   cek_blob_frontier_v1.root_from_chunks_v1([first, second, final]) == Some(
@@ -36,7 +37,7 @@ test encodes_the_typescript_three_leaf_frontier_canonically() {
 
 test appends_an_authenticated_chunk_root_without_retaining_its_bytes() {
   let chunk = builtin.replicate_byte(4095, 106)
-  let root = cek_proof_v1.hash_blob_chunk_v1(chunk)
+  let root = cek_data_v1.hash_blob_chunk_v1(chunk)
   expect Some(from_bytes) = cek_blob_frontier_v1.append_chunk_v1(
     cek_blob_frontier_v1.empty_frontier_v1(),
     chunk,

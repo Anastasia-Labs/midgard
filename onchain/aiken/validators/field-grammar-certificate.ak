@@ -29,6 +29,7 @@
 //// The only parameter is the field-preimage certificate policy, which the
 //// door needs to open a tier-3 field.
 
+use aiken/builtin
 use aiken/collection/dict
 use aiken/collection/list
 use aiken/primitive/bytearray
@@ -56,19 +57,14 @@ use midgard/native_tx_machine_walk_v1.{
   resume_materialised_field_grammar_certification_from_commitment,
 }
 
-/// The output `output_index` names is a certificate output holding exactly
-/// one token of this policy and inline datum `expected`.
+/// `output` is a certificate output holding exactly one token of this policy
+/// and inline datum `expected`.
 fn is_certificate_output(
-  tx: Transaction,
-  output_index: Int,
+  output: Output,
   own_policy_id: PolicyId,
   expected: Data,
 ) -> Bool {
-  expect output_index >= 0
-  expect Some(Output { address, value, datum, reference_script }) = list.at(
-    tx.outputs,
-    output_index,
-  )
+  let Output { address, value, datum, reference_script } = output
   and {
     address.payment_credential == Script(own_policy_id),
     address.stake_credential == None,
@@ -108,17 +104,16 @@ validator field_grammar_certificate(
         expect minted_quantity == 1
         // 2. The new certificate names its owner, transaction and field.
         //    Every other value of it is computed below.
-        expect Some(Output { datum: InlineDatum(datum), .. }) = list.at(
-          tx.outputs,
-          output_index,
-        )
-        expect named: FieldGrammarCertificateV1 = datum
-        let Pair(owner, Pair(tx_id, field_index)) = when named is {
-          InProgress { owner, tx_id, field_index, .. } ->
-            Pair(owner, Pair(tx_id, field_index))
-          Complete { owner, tx_id, field_index, .. } ->
-            Pair(owner, Pair(tx_id, field_index))
-        }
+        //    Both constructors hold them in their first three fields; the
+        //    output's equality to `expected` below checks the whole datum.
+        expect Some(output) = list.at(tx.outputs, output_index)
+        expect InlineDatum(datum) = output.datum
+        expect [owner_data,
+              tx_id_data,
+              field_index_data, ..] = builtin.un_constr_data(datum).2nd
+        let owner = builtin.un_b_data(owner_data)
+        let tx_id = builtin.un_b_data(tx_id_data)
+        let field_index = builtin.un_i_data(field_index_data)
         expect bytearray.length(owner) == 28
         // 3. The binding: the tx-id is re-derived from the compact structure,
         //    and the door reads the field's commitment positionally from it
@@ -149,7 +144,7 @@ validator field_grammar_certificate(
           #"",
           batch,
         )
-        is_certificate_output(tx, output_index, own_policy_id, expected)
+        is_certificate_output(output, own_policy_id, expected)
       }
 
       // Burning only. The spend handler releasing the token checks the owner.
@@ -247,7 +242,7 @@ validator field_grammar_certificate(
         )
         expect Some(continuing) = list.at(tx.outputs, output_index)
         and {
-          is_certificate_output(tx, output_index, own_policy_id, expected),
+          is_certificate_output(continuing, own_policy_id, expected),
           assets.lovelace_of(continuing.value) >= assets.lovelace_of(
             own_input.output.value,
           ),

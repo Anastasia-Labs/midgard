@@ -73,7 +73,6 @@ pub fn open_spend_credential_v1(
     index,
     descriptor_cbor,
     membership,
-    reference_inputs,
     redeemers,
   )
 }
@@ -86,7 +85,6 @@ pub fn spend_credential_in_view_v1(
   index: Int,
   descriptor_cbor: ByteArray,
   membership: MembershipCarriage,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> SpendCredentialV1 {
   // This index addresses the authenticated raw field. It becomes a pointer
@@ -107,7 +105,6 @@ pub fn spend_credential_in_view_v1(
       bound.event_pre_root,
       ledger_outref_key(out_ref),
       descriptor_cbor,
-      reference_inputs,
       redeemers,
     )
   let descriptor = ledger_output_commitment_v1.decode(descriptor_cbor)

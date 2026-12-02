@@ -3,6 +3,7 @@ use aiken/crypto
 use aiken/merkle_patricia_forestry.{Leaf, Proof}
 use env
 use midgard/ledger_state
+use midgard/mpf_proof_v1
 use midgard/transition_trace
 
 const single_raw_root =
@@ -22,9 +23,7 @@ const raw_non_membership_proof: Proof =
     },
   ]
 
-fn sample_transition_step_v1(
-  schema_version: Int,
-) -> ledger_state.TransitionStepV1 {
+fn sample_transition_step_v1(schema_version: Int) -> ledger_state.TransitionStep {
   ledger_state.TransitionStep {
     schema_version,
     step_index: 2,
@@ -87,20 +86,23 @@ test raw_membership_refuses_a_wrong_key() {
 }
 
 test accepts_typescript_raw_non_membership_fixture() {
-  transition_trace.verify_root_non_membership_raw(
-    single_raw_root,
-    1,
-    #"02",
-    raw_non_membership_proof,
-  )
+  mpf_proof_v1.does_not_have(single_raw_root, #"02", raw_non_membership_proof)
 }
 
 test accepts_empty_midgard_root_non_membership_fixture() {
-  transition_trace.verify_root_non_membership_raw(
+  transition_trace.verify_root_non_membership_with_key_bytes(
+    transition_trace.RootNonMembershipProof {
+      domain: transition_trace.DepositsRootDomain,
+      root: env.empty_merkle_tree_root,
+      phas_root: env.empty_merkle_tree_root,
+      count: 0,
+      key: #"01",
+      proof: empty_proof,
+    },
+    transition_trace.DepositsRootDomain,
     env.empty_merkle_tree_root,
     0,
     #"01",
-    empty_proof,
   )
 }
 

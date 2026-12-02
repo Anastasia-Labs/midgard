@@ -4,7 +4,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   CanonicalDecodabilityStep01Datum,
@@ -217,12 +216,6 @@ export const submitCanonicalDecodabilityStep01Raw = async ({
                     txInclusion.l2TransactionSourceCbor,
                   transactions_phas_root: txInclusion.transactionsPhasRoot,
                   tx_membership_proof: txInclusion.txMembershipProof,
-                  inclusion_proof_script_withdraw_redeemer_index:
-                    requireWithdrawalRedeemerIndex(
-                      ctx,
-                      phasRewardAddress,
-                      "raw canonical step-01 membership",
-                    ),
                 },
               ],
             },

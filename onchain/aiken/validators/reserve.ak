@@ -70,7 +70,6 @@ validator spend(hub_oracle: ScriptHash) {
         payout.AddFunds {
           reserve_input_index: payout_redeemer_reserve_input_index,
           payout_input_index: payout_redeemer_payout_input_index,
-          reserve_spend_redeemer_index,
           hub_ref_input_index: payout_redeemer_hub_ref_input_index,
           payout_spend_redeemer_index: payout_redeemer_payout_spend_redeemer_index,
           ..
@@ -86,15 +85,6 @@ validator spend(hub_oracle: ScriptHash) {
     expect payout_redeemer_hub_ref_input_index == hub_ref_input_index
     expect
       payout_redeemer_payout_spend_redeemer_index == payout_spend_redeemer_index
-
-    expect
-        reserve.Spend { reserve_input_index: self_reserve_input_index, .. }: reserve.SpendRedeemer
-      = utils.get_redeemer_at(
-      redeemers,
-      Spend(own_out_ref),
-      reserve_spend_redeemer_index,
-    )
-    expect self_reserve_input_index == reserve_input_index
 
     expect mint == assets.zero
 

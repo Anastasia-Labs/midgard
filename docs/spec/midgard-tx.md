@@ -1459,33 +1459,28 @@ uses a fresh report.
 §9's conformance item 5 requires every refusal on the walk's operational path
 to be either isolated by a vector or listed as a backstop with the earlier
 check that makes it unreachable. This is that list, for the reference
-implementation. Twenty-three refusals: sixteen isolated, seven backstops.
+implementation. Eighteen refusals: sixteen isolated, two backstops.
 
-| #   | refusal                                                     | isolated by / backstop because                                                                                                                            |
-| --- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | §10.2 item 1 — `tx_id` matches the resuming transaction     | `resume_rejects_a_checkpoint_from_another_transaction`                                                                                                    |
-| 2   | §10.2 item 3 — `total_length` matches the view              | `resume_rejects_a_forged_total_length`                                                                                                                    |
-| 3   | §10.2 item 3 — `item_count` matches the view                | `resume_rejects_a_forged_item_count`                                                                                                                      |
-| 4   | §10.2 item 4 — `next_item_index ≥ 0`                        | backstop: §10.3's decoder re-encodes before the binding check runs, and the encoder asserts the same condition                                            |
-| 5   | §10.2 item 4 — `next_item_index ≤ item_count`               | backstop: same, the encoder asserts the same condition on the same two fields                                                                             |
-| 6   | §10.2 item 4 — `next_offset ≥ header_len`                   | `resume_rejects_an_offset_inside_the_array_header`                                                                                                        |
-| 7   | §10.2 item 4 — `next_offset ≤ total_length`                 | backstop: the encoder asserts it against the checkpoint's own `total_length`, which guard 2 pins to the view's                                            |
-| 8   | §10.2 item 5 — a completed walk sits at `total_length`      | `resume_rejects_a_walk_that_declares_itself_finished_early`                                                                                               |
-| 9   | §10.2 item 6 — fixed-stride offset recompute                | `resume_rejects_a_forged_fixed_stride_offset`                                                                                                             |
-| 10  | §10.2 item 7 — the item at the offset ends inside the field | `resume_rejects_a_position_whose_item_runs_past_the_field`                                                                                                |
-| 11  | §10.6 — the position hashes to the thread's commitment      | `resume_rejects_a_position_the_thread_did_not_commit`                                                                                                     |
-| 12  | §10.3 — the wire form has one admissible spelling           | `checkpoint_decode_refuses_a_non_canonical_spelling`                                                                                                      |
-| 13  | §10.4 — a completed checkpoint cannot be stepped            | backstop: every obtainable complete checkpoint sits at `total_length`, where the §5.1 head read refuses first (see §10.6 on why no other can be obtained) |
-| 14  | §10.4 — the wrapper declares `stride − 2` bytes             | `walk_next_refuses_a_wrapper_whose_length_misses_the_stride`                                                                                              |
-| 15  | §10.4 — the wrapper's payload begins two bytes in           | backstop: §5.1 heads are minimal-width, so the payload offset is a function of the declared length and guard 14 already pins that                         |
-| 16  | §10.4 — the advance stays inside the authenticated bytes    | backstop: the §8.8 read that follows refuses every extent outside the bytes                                                                               |
-| 17  | §10.4 — the final advance lands exactly on `total_length`   | `walk_next_refuses_a_final_advance_that_misses_the_end`                                                                                                   |
-| 18  | §10.4 — a relocation stops at `item_count`                  | `walk_skip_refuses_to_pass_the_item_count_on_a_fixed_stride_field`                                                                                        |
-| 19  | §10.4 — a relocation moves forward                          | `walk_skip_refuses_a_negative_relocation`                                                                                                                 |
-| 20  | §10.4 — a fold's budget is a count of items                 | `walk_fold_refuses_a_negative_budget`                                                                                                                     |
-| 21  | §10.5 — the input accessor is guarded on the stride         | `spend_input_at_refuses_a_variable_width_view_of_input_shaped_items`                                                                                      |
-| 22  | §10.5 — an input item is `spend_input_item_bytes` wide      | backstop: given guard 21, §7.4's extent already pins the width to `stride − 2`; it is the line that notices if the two constants stop agreeing            |
-| 23  | §10.5 — the count accessor is guarded on the stride         | `spend_input_count_refuses_a_variable_width_view`                                                                                                         |
+| #   | refusal                                                     | isolated by / backstop because                                                                                                                 |
+| --- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | §10.2 item 1 — `tx_id` matches the resuming transaction     | `resume_rejects_a_checkpoint_from_another_transaction`                                                                                         |
+| 2   | §10.2 item 3 — `total_length` matches the view              | `resume_rejects_a_forged_total_length`                                                                                                         |
+| 3   | §10.2 item 3 — `item_count` matches the view                | `resume_rejects_a_forged_item_count`                                                                                                           |
+| 4   | §10.2 item 4 — `next_offset ≥ header_len`                   | `resume_rejects_an_offset_inside_the_array_header`                                                                                             |
+| 5   | §10.2 item 5 — a completed walk sits at `total_length`      | `resume_rejects_a_walk_that_declares_itself_finished_early`                                                                                    |
+| 6   | §10.2 item 6 — fixed-stride offset recompute                | `resume_rejects_a_forged_fixed_stride_offset`                                                                                                  |
+| 7   | §10.2 item 7 — the item at the offset ends inside the field | `resume_rejects_a_position_whose_item_runs_past_the_field`                                                                                     |
+| 8   | §10.6 — the position hashes to the thread's commitment      | `resume_rejects_a_position_the_thread_did_not_commit`                                                                                          |
+| 9   | §10.3 — the wire form has one admissible spelling           | `checkpoint_decode_refuses_a_non_canonical_spelling`                                                                                           |
+| 10  | §10.4 — the wrapper declares `stride − 2` bytes             | `walk_next_refuses_a_wrapper_whose_length_misses_the_stride`                                                                                   |
+| 11  | §10.4 — the advance stays inside the authenticated bytes    | backstop: the §8.8 read that follows refuses every extent outside the bytes                                                                    |
+| 12  | §10.4 — the final advance lands exactly on `total_length`   | `walk_next_refuses_a_final_advance_that_misses_the_end`                                                                                        |
+| 13  | §10.4 — a relocation stops at `item_count`                  | `walk_skip_refuses_to_pass_the_item_count_on_a_fixed_stride_field`                                                                             |
+| 14  | §10.4 — a relocation moves forward                          | `walk_skip_refuses_a_negative_relocation`                                                                                                      |
+| 15  | §10.4 — a fold's budget is a count of items                 | `walk_fold_refuses_a_negative_budget`                                                                                                          |
+| 16  | §10.5 — the input accessor is guarded on the stride         | `spend_input_at_refuses_a_variable_width_view_of_input_shaped_items`                                                                           |
+| 17  | §10.5 — an input item is `spend_input_item_bytes` wide      | backstop: given guard 16, §7.4's extent already pins the width to `stride − 2`; it is the line that notices if the two constants stop agreeing |
+| 18  | §10.5 — the count accessor is guarded on the stride         | `spend_input_count_refuses_a_variable_width_view`                                                                                              |
 
 Four vectors in the suite are composites. They are marked as such in the suite
 and are not counted above, because each of them is the _natural_ shape of an
@@ -1493,21 +1488,21 @@ attack and the isolating vector is the contrived one — dropping them would los
 the realistic case:
 
 - `resume_rejects_a_reshaped_view` disagrees with the fresh view on guards 2, 3
-  and 9 at once;
-- `walk_next_refuses_to_step_past_the_end` is the ordinary shape of guard 13 and
-  inherits its redundancy;
-- `walk_next_refuses_a_one_byte_wrapper_on_a_fixed_stride_field` trips guard 14
-  on its way to guard 15, which is what makes guard 15 unisolable;
-- `walk_skip_refuses_to_pass_the_item_count` runs guard 18's bound on the
-  variable-width path, where over-relocating walks into guard 13 instead.
+  and 6 at once;
+- `walk_next_refuses_to_step_past_the_end` steps a completed walk, which sits at
+  `total_length`, where the §5.1 head read refuses;
+- `walk_next_refuses_a_one_byte_wrapper_on_a_fixed_stride_field` trips guard 10
+  with a wrapper whose head is also the wrong width;
+- `walk_skip_refuses_to_pass_the_item_count` runs guard 13's bound on the
+  variable-width path, where over-relocating runs off the end into the head
+  read instead.
 
 The ten range assertions in `encode_field_walk_checkpoint` are the wire form's
 construction domain and are not itemised here. They are re-run on every decode —
-that is what makes the decoder fail-closed, and guard 12 is what proves the
-re-encode load-bearing — and three of them are the reason guards 4, 5 and 7 are
-backstops. They are not separately vectored, because each is the same condition
-as the guard it makes redundant, checked one step earlier: no fixture can
-attribute a refusal to one site rather than the other.
+that is what makes the decoder fail-closed, and guard 9 is what proves the
+re-encode load-bearing. They also bound `next_item_index` to
+`0..item_count` and `next_offset` to `total_length` before guard 2 runs, which
+is why the binding check does not repeat those bounds.
 
 ### 10.9 Current grammar-certification continuation
 

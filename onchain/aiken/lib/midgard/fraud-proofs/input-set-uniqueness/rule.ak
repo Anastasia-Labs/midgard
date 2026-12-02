@@ -185,30 +185,6 @@ pub fn scan_state_is_authentic_v1(state: UniqueScanStateV1) -> Bool {
   }
 }
 
-pub fn advance_unique_scan_v1(
-  state: UniqueScanStateV1,
-  item: ByteArray,
-  next_script_hash: ByteArray,
-) -> UniqueScanStateV1 {
-  // The spending validator authenticates the input checkpoint once before it
-  // opens the field. Repeating the same hash here would add no binding and
-  // doubles the hottest operation across every one-item continuation.
-  expect state.cursor < state.spend_count + state.reference_count
-  expect bytearray.length(item) == 38
-  expect or {
-      state.cursor == 0,
-      bytearray.compare(state.previous_item, item) == Less,
-    }
-  state_with(
-    state.bound,
-    state.spend_count,
-    state.reference_count,
-    state.cursor + 1,
-    item,
-    next_script_hash,
-  )
-}
-
 pub fn advance_unique_batch_v1(
   state: UniqueScanStateV1,
   items: List<ByteArray>,

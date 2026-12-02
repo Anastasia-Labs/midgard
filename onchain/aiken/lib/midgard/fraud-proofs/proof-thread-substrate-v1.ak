@@ -8,7 +8,7 @@
 
 use aiken/cbor
 use aiken/primitive/bytearray
-use cardano/transaction.{Input, Redeemer, ScriptPurpose}
+use cardano/transaction.{Redeemer, ScriptPurpose}
 use midgard/common/types.{Proof} as common_types
 use midgard/common/utils
 use midgard/fraud_proof_catalogue
@@ -24,7 +24,7 @@ use midgard/fraud_proofs/native_tx/types.{
 }
 use midgard/ledger_state
 use midgard/rejection_reason_v1.{
-  ForcedTxInvalid, ForcedTxValid, OperatorVerdictV1, RejectionReasonV1,
+  ForcedTxInvalid, ForcedTxValid, RejectionReasonV1,
 }
 use midgard/transition_trace
 
@@ -264,15 +264,6 @@ fn forced_leaf_is_member_v1(
   }
 }
 
-/// The authenticated leaf's verdict, including the exact rejection reason.
-pub fn subject_verdict_v1(subject: VerdictSubjectV1) -> OperatorVerdictV1 {
-  expect subject_is_canonical_v1(subject)
-  when subject.rejection_reason is {
-    None -> ForcedTxValid
-    Some(reason) -> ForcedTxInvalid { reason }
-  }
-}
-
 /// Binds the event key to the subject independently of its proof carriage.
 pub fn event_key_matches_subject_v1(
   key: ledger_state.EventKey,
@@ -446,7 +437,6 @@ pub fn subject_event_step_index_v1(
     ledger_state.EventKey,
     ledger_state.EventToStepValue,
   >,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> Int {
   let
@@ -468,7 +458,6 @@ pub fn subject_event_step_index_v1(
         total_event_count,
         cbor.serialise(key),
         cbor.serialise(value),
-        reference_inputs,
         redeemers,
       ),
       phase == phase_for_event_key_v1(key),
@@ -481,14 +470,13 @@ pub fn subject_event_step_index_v1(
 /// Physical transition door. `selected_step_index` must be carried from the
 /// event door's authenticated output, never read from a prover's hint. That
 /// door bounds it to `[0, header.transition_step_count)`, and the counted
-/// membership below binds `step_membership.count` to the same header count,
-/// so the selected key needs no second range check here.
+/// membership below is verified under that same header count, so the selected
+/// key needs no second range check here.
 pub fn subject_selected_event_pre_state_v1(
   header: ledger_state.HeaderV1,
   subject: VerdictSubjectV1,
   selected_step_index: Int,
   step_membership: CarriedCountedMembershipV1<Int, ledger_state.TransitionStep>,
-  reference_inputs: List<Input>,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
 ) -> EventPreStateV1 {
   let step = step_membership.value
@@ -500,7 +488,6 @@ pub fn subject_selected_event_pre_state_v1(
         header.transition_step_count,
         cbor.serialise(step_membership.key),
         cbor.serialise(step),
-        reference_inputs,
         redeemers,
       ),
       selected_step_index == step_membership.key,

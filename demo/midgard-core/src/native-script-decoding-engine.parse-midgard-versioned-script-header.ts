@@ -61,7 +61,7 @@ type MidgardVersionedScriptHeader = {
 /// language in {0, 3, 128}, definite bytes header whose payload ends exactly
 /// at `itemLength`) from the first authenticated chunk. The codec readers
 /// enforce the same canonical-minimal head rules as the Aiken
-/// `canonical_head` and reject indefinite/reserved additional-info values.
+/// `head_at_v1` and reject indefinite/reserved additional-info values.
 export const parseMidgardVersionedScriptHeader = (
   firstChunk: Uint8Array,
   itemLength: number,

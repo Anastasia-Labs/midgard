@@ -2,7 +2,7 @@
 //// from demo/midgard-core/tests/fixtures/canonical-cbor-head-v1.vectors.mjs.
 //// Do not edit; run `pnpm --dir demo/midgard-core run fixtures:cek-data-canonical-corpus-v1:sync`.
 ////
-//// Every canonical CBOR head reader gives each vector's head under the
+//// The canonical CBOR head reader gives each vector's head under the
 //// vector's major type and refuses it under every other major type. The data
 //// summary walk's head gives the same head, or argument -1 for an indefinite
 //// one, at every offset that is not negative. Where a vector has a permissive
@@ -15,9 +15,8 @@ use aiken/primitive/bytearray
 use midgard/canonical_cbor_scan_v1
 use midgard/cbor_deserialise
 use midgard/data_summary_walk_v1
-use midgard/native_script_scan_v1
 
-/// Whether every canonical head reader, asked for each major type in turn,
+/// Whether the canonical head reader, asked for each major type in turn,
 /// gives `expected` (major type, argument, next offset) for its own major type
 /// and `None` for the others.
 fn reads(
@@ -37,16 +36,10 @@ fn reads(
           }
         None -> None
       }
-      and {
-        option.map(
-          canonical_cbor_scan_v1.head_at_v1(source, offset, major),
-          fn(head) { (head.value, head.next_offset) },
-        ) == wanted,
-        option.map(
-          native_script_scan_v1.canonical_head(source, offset, major),
-          fn(head) { (head.value, head.next_offset) },
-        ) == wanted,
-      }
+      option.map(
+        canonical_cbor_scan_v1.head_at_v1(source, offset, major),
+        fn(head) { (head.value, head.next_offset) },
+      ) == wanted
     },
   )
 }

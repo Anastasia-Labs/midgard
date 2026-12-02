@@ -282,11 +282,10 @@ validator spend(
           hub_oracle_ref_input_index,
         )
 
-        // 2. The indices specified in the spending redeemer of the scheduler
-        //    script must match with the indices in the redeemer here.
+        // 2. The skipped node index in the scheduler's spending redeemer must
+        //    match the active node index here.
         expect
             scheduler.SpendRedeemer {
-              scheduler_input_index: scheduler_input_index_from_scheduler_redeemer,
               advancing_approach: scheduler_advancing_approach,
               ..
             }
@@ -306,12 +305,7 @@ validator spend(
             scheduler.GoToNextDueToSkippedOperator {
               skipped_operator_node_input_index,
               ..
-            } ->
-              // TODO: One of these two might suffice.
-              and {
-                scheduler_input_index == scheduler_input_index_from_scheduler_redeemer,
-                active_node_input_index == skipped_operator_node_input_index,
-              }
+            } -> active_node_input_index == skipped_operator_node_input_index
             _ -> False
           }
 
@@ -697,7 +691,6 @@ fn spend_for_updating_bond_unlock_time(
 
     // 5. The fresh bond unlock time must be equal to the transaction's
     //    validity range upper bound plus the maturity duration.
-    //    TODO: Does inclusivity of the upper bound matter here?
     let valid_to = utils.get_inclusive_upper_bound_of_interval(validity_range)
     let new_bond_unlock_time = valid_to + ledger_state.block_maturity_duration_v1
 
@@ -771,15 +764,8 @@ fn validate_scheduler_syncs_with_operator_removal(
         redeemers,
       )
       expect scheduler.ActiveOperator { operator, .. } = scheduler_datum_data
-      expect
-          scheduler.SpendRedeemer {
-            scheduler_input_index: input_index_from_scheduler_redeemer,
-            advancing_approach,
-            ..
-          }
-        = scheduler_redeemer_data
+      expect scheduler.SpendRedeemer { advancing_approach, .. } = scheduler_redeemer_data
       expect operator == subject_operator
-      expect scheduler_input_index == input_index_from_scheduler_redeemer
       expect
         when advancing_approach is {
           scheduler.GoToNextDueToOperatorRemoval { .. } |

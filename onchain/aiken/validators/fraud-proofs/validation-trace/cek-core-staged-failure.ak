@@ -8,7 +8,6 @@ use midgard/cek_proof_v1 as proof
 use midgard/cek_semantic_chain as chain
 use midgard/cek_staged_arm_v1 as staged
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 
 validator main(
   settle_script_hash: ScriptHash,
@@ -20,57 +19,43 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(action) -> {
-        expect Some(step) = datum
-        expect Some(bound) = step.data
-        expect bound.group == 7
-        expect bound.pre.mode == machine.mode_builtin
-        expect Pair(36, [tag_data,
-              arguments_data,
-              material_data]) = builtin.un_constr_data(action.witness)
-        expect tag: Int = tag_data
-        expect arguments: List<builtin_witness.ValueWitnessV1> = arguments_data
-        expect bound.arm == 36
-        expect material: staged.StagedMaterialV1 = material_data
-        let budget = staged.staged_failure_budget_v1(
-          tag,
-          arguments,
-          material,
-          tx.reference_inputs,
-        )
-        expect
-          bound.post == machine.exact_state(
-            bound.pre,
-            machine.mode_halt_error,
-            proof.hash_error_term_v1(),
-            proof.empty_environment_root_v1,
-            proof.empty_continuation_root_v1,
-            machine.error_builtin_failure,
-            budget.cpu,
-            budget.memory,
-          )
-        chain.continue_core(
-          settle_script_hash,
-          computation_thread_policy_id,
-          step,
-          action,
-          1,
-          bound.facts,
-          own_out_ref,
-          tx,
-        )
-      }
-    }
+    expect ct.Continue(action) = redeemer
+    expect Some(step) = datum
+    expect Some(bound) = step.data
+    expect bound.group == 7
+    expect Pair(36, [tag_data,
+          arguments_data,
+          material_data]) = builtin.un_constr_data(action.witness)
+    expect tag: Int = tag_data
+    expect arguments: List<builtin_witness.ValueWitnessV1> = arguments_data
+    expect material: staged.StagedMaterialV1 = material_data
+    let budget = staged.staged_failure_budget_v1(
+      tag,
+      arguments,
+      material,
+      tx.reference_inputs,
+    )
+    expect
+      bound.post == machine.exact_state(
+        bound.pre,
+        machine.mode_halt_error,
+        proof.hash_error_term_v1(),
+        proof.empty_environment_root_v1,
+        proof.empty_continuation_root_v1,
+        machine.error_builtin_failure,
+        budget.cpu,
+        budget.memory,
+      )
+    chain.continue_core(
+      settle_script_hash,
+      computation_thread_policy_id,
+      step,
+      action,
+      1,
+      bound.facts,
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {

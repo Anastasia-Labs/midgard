@@ -25,20 +25,13 @@ pub fn next_observer(
   let context = staged.context
   let midgard = context.language_tag == 128
   let next = when opening is {
-    EmptyObservers -> {
-      expect observer_context_is_pristine(context)
-      CekContextControlV1 {
-        ..context,
-        stage: 6,
-        observer_summary: finalize_cek_observer_items_v1(
-          context.observer_items,
-          midgard,
-        ),
-      }
-    }
-    FinishedObservers -> {
+    EmptyObservers | FinishedObservers -> {
       expect
-        context.observer_count > 0 && context.observer_items.length == context.observer_count
+        if opening == EmptyObservers {
+          observer_context_is_pristine(context)
+        } else {
+          context.observer_count > 0 && context.observer_items.length == context.observer_count
+        }
       CekContextControlV1 {
         ..context,
         stage: 6,

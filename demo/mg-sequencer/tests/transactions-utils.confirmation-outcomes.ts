@@ -1,10 +1,10 @@
 /**
  * How the confirmation wait of a submitted transaction ends besides
- * confirmation: phase-2 invalid, expired (its upper bound lies the
- * confirmation depth under the tip with every input unspent), or settled
- * past the bound with an input spent by another transaction. Lucid and its
- * provider are faked; the node's wait is exercised as is. The emulator's
- * tip is its slot, so one poll a slot observes one new tip a slot.
+ * confirmation: expired (its upper bound lies the confirmation depth under
+ * the tip with every input unspent), or settled past the bound with an
+ * input spent by another transaction. Lucid and its provider are faked; the
+ * node's wait is exercised as is. The emulator's tip is its slot, so one
+ * poll a slot observes one new tip a slot.
  */
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { Emulator } from "@lucid-evolution/lucid";
@@ -18,35 +18,6 @@ import { signedTxCbor } from "./transactions-utils.parse-outside-validity-interv
 const SETTLED_SLOT = 3 + DEPLOYMENT_MANIFEST_L1_FINALITY.confirmationDepth - 1;
 
 describe("submitted transaction confirmation outcomes", () => {
-  it("fails at once on a transaction that landed phase-2 invalid", async () => {
-    const result = await Effect.runPromise(
-      Effect.either(
-        awaitSubmittedTransactionConfirmation(
-          {
-            config: () => ({ provider: undefined }),
-            transactionStatus: async (txHash: string) => ({
-              status: "failed" as const,
-              txHash,
-              reason: "phase-2 script failure",
-            }),
-            wallet: () => ({}),
-          } as never,
-          { txHash: "tx-phase-two-invalid", signedTxCbor: "00" },
-        ),
-      ),
-    );
-
-    expect(result._tag).toBe("Left");
-    if (result._tag !== "Left") throw new Error("expected a failure");
-    expect(result.left).toMatchObject({
-      _tag: "TxConfirmError",
-      txHash: "tx-phase-two-invalid",
-    });
-    expect(String(result.left.cause)).toContain(
-      "Transaction tx-phase-two-invalid failed",
-    );
-  });
-
   it("reports a bounded transaction expired once its bound lies the confirmation depth under the tip with every input unspent", async () => {
     const emulator = new Emulator([]);
     const inputReadSlots: number[] = [];

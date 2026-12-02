@@ -32,7 +32,7 @@ const fail = (message: string): never => {
 
 type Head = { readonly next: number; readonly value: bigint };
 
-/** `canonical_head`: a minimally encoded CBOR head of `major`. */
+/** `head_at_v1`: a minimally encoded CBOR head of `major`. */
 const canonicalHead = (bytes: Buffer, offset: number, major: number): Head => {
   if (offset < 0 || offset >= bytes.length) return fail("head out of range");
   const first = bytes[offset]!;

@@ -13,7 +13,6 @@ import {
 import { runL1ProviderPreflight } from "../src/commands/l1-provider-preflight.js";
 import { withScheduledMergeControlPlaneWait } from "../src/fibers/merge.registered-merge-due-work-skip.js";
 import { makeAwaitedWorkerTerminator } from "../src/fibers/worker-lifecycle.js";
-import { runCombinedL1ReadinessProbe } from "../src/l1-provider-readiness-probe.js";
 import {
   Globals,
   L1ControlPlaneTimeoutError,
@@ -364,66 +363,6 @@ describe("L1 control-plane serialization", () => {
       lastFailure: null,
       lastLedgerSlot: ledgerSlot,
     });
-  });
-
-  it("runs HubOracle and Ogmios as one fail-closed exact readiness probe", async () => {
-    const ledgerSlot = {
-      source: "l1_node_tip" as const,
-      currentSlot: 456,
-      observedAtMs: 100_000,
-      slotLengthMs: 1_000,
-    };
-    const calls: string[] = [];
-    const success = await Effect.runPromise(
-      runCombinedL1ReadinessProbe(
-        Effect.sync(() => calls.push("hub")),
-        Effect.sync(() => {
-          calls.push("ogmios");
-          return ledgerSlot;
-        }),
-      ),
-    );
-    expect(success).toEqual(ledgerSlot);
-    expect(calls).toEqual(["hub", "ogmios"]);
-
-    calls.length = 0;
-    const hubFailure = await Effect.runPromise(
-      Effect.either(
-        runCombinedL1ReadinessProbe(
-          Effect.try({
-            try: () => {
-              calls.push("hub");
-              throw new Error("hub failed");
-            },
-            catch: (cause) => cause,
-          }),
-          Effect.sync(() => {
-            calls.push("ogmios");
-            return ledgerSlot;
-          }),
-        ),
-      ),
-    );
-    expect(hubFailure._tag).toBe("Left");
-    expect(calls).toEqual(["hub"]);
-
-    calls.length = 0;
-    const ogmiosFailure = await Effect.runPromise(
-      Effect.either(
-        runCombinedL1ReadinessProbe(
-          Effect.sync(() => calls.push("hub")),
-          Effect.try({
-            try: () => {
-              calls.push("ogmios");
-              throw new Error("ogmios failed");
-            },
-            catch: (cause) => cause,
-          }),
-        ),
-      ),
-    );
-    expect(ogmiosFailure._tag).toBe("Left");
-    expect(calls).toEqual(["hub", "ogmios"]);
   });
 
   it("returns a concurrent request immediately from the cache while one direct probe publishes success", async () => {

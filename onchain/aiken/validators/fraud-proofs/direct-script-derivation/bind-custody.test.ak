@@ -120,8 +120,8 @@ fn event_step(direction: Int, changed_output: Bool) -> Bool {
       cbor.serialise(membership.value),
     ),
   ]
-  let opening = carriage.direct_carried_membership_v1(membership, 0)
-  let selected = bind.select_event_v1(bound, opening, [], redeemers)
+  let opening = carriage.direct_carried_membership_v1(membership)
+  let selected = bind.select_event_v1(bound, opening, redeemers)
   let expected: Data = if changed_output {
     EventSelectedV1 { ..selected, step_index: selected.step_index + 1 }
   } else {
@@ -172,8 +172,7 @@ fn pre_step_context(
   ]
   let selected = bind.select_event_v1(
     bound,
-    carriage.direct_carried_membership_v1(event, 0),
-    [],
+    carriage.direct_carried_membership_v1(event),
     event_redeemers,
   )
   let selected = if changed_index {
@@ -205,7 +204,7 @@ fn pre_step_context(
       pre_door.Args {
         input_index: 0,
         output_index: 0,
-        transition_opening: carriage.direct_carried_membership_v1(step, 0),
+        transition_opening: carriage.direct_carried_membership_v1(step),
       },
     ),
     fixture.own_out_ref(),

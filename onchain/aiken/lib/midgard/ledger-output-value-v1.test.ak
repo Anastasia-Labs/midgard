@@ -1,5 +1,4 @@
 use aiken/builtin
-use aiken/primitive/bytearray
 use midgard/cek_data_v1
 use midgard/ledger_output_commitment_v1
 use midgard/ledger_output_value_v1
@@ -459,60 +458,11 @@ test empty_value_map_is_supported() {
   )
 }
 
-/// A control is only ever written well formed, which is what lets a thread
-/// read its own control back without re-checking it.
+/// A control is only ever written well formed.
 test encoding_refuses_a_malformed_control() fail {
   let malformed = ledger_output_value_v1.LedgerOutputValueControlV1 {
     ..ledger_output_value_v1.initial_control_v1(0),
     current_policy: #"00",
   }
   ledger_output_value_v1.encode_control_v1(malformed) != #""
-}
-
-/// Controls written by `encode_control_v1`, with and without a result, read
-/// back unchanged without the checks `decode_control_v1` repeats.
-test written_control_reads_back_unchanged() {
-  let reads_back = fn(cbor) {
-    ledger_output_value_v1.decode_written_control_v1(cbor) == ledger_output_value_v1.decode_control_v1(
-      cbor,
-    )
-  }
-  and {
-    reads_back(terminal_control),
-    reads_back(typescript_maximum_value_pre_terminal_control),
-    reads_back(
-      ledger_output_value_v1.encode_control_v1(
-        ledger_output_value_v1.initial_control_v1(3),
-      ),
-    ),
-  }
-}
-
-/// The widest byte strings a well-formed control carries are a 28-byte policy
-/// and 32-byte sequence roots; the TypeScript pre-terminal control carries
-/// both and reads back through both readers.
-test written_control_at_its_widest_fields_reads_back_unchanged() {
-  let control = ledger_output_value_v1.decode_written_control_v1(
-    typescript_maximum_value_pre_terminal_control,
-  )
-  and {
-    bytearray.length(control.current_policy) == 28,
-    bytearray.length(control.current_assets.root) == 32,
-    bytearray.length(control.value_entries.root) == 32,
-    control == ledger_output_value_v1.decode_control_v1(
-      typescript_maximum_value_pre_terminal_control,
-    ),
-  }
-}
-
-test written_control_refuses_truncated_bytes() fail {
-  ledger_output_value_v1.decode_written_control_v1(
-    bytearray.take(terminal_control, bytearray.length(terminal_control) - 1),
-  ) == ledger_output_value_v1.decode_control_v1(terminal_control)
-}
-
-test written_control_refuses_trailing_bytes() fail {
-  ledger_output_value_v1.decode_written_control_v1(
-    bytearray.concat(terminal_control, #"00"),
-  ) == ledger_output_value_v1.decode_control_v1(terminal_control)
 }

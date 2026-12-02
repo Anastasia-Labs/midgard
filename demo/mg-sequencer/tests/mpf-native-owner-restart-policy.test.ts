@@ -127,14 +127,6 @@ describe("native MPF owner restart policy", () => {
     );
   });
 
-  it("treats a restart limit of zero as one", () => {
-    const { policy } = policyAt(0);
-    expect(policy.held()).toBeUndefined();
-    expect(
-      policy.recordFailure(new Error("child would not start"), "restart"),
-    ).toBe(true);
-  });
-
   it("keys a failure on its message without the child's stderr", () => {
     expect(nativeOwnerFailureKey(death("a\nb"))).toBe(
       "Native MPF owner exited: code=null,signal=SIGKILL",

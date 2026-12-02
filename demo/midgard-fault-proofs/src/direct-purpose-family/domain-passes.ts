@@ -70,20 +70,9 @@ export const directPurposeSpendEvidence = async (
         spend.descriptorCbor,
       ),
     },
-    carriage: ({
-      ctx,
-      membershipRewardAddress,
-    }: DirectPurposeRedeemerArgs): SDK.MembershipCarriage => ({
-      RedeemerCarriedMembership: {
-        membership_proof: spend.proof,
-        membership_proof_script_redeemer_index:
-          SDK.requireWithdrawalRedeemerIndex(
-            ctx,
-            membershipRewardAddress,
-            "direct purpose spend membership",
-          ),
-      },
-    }),
+    carriage: {
+      RedeemerCarriedMembership: { membership_proof: spend.proof },
+    } satisfies SDK.MembershipCarriage,
   };
 };
 

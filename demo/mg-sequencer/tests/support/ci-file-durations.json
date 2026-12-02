@@ -129,7 +129,6 @@
     "tests/deployment-status-keyed.test.ts": 30,
     "tests/deposit-admission-network-id-emulator.test.ts": 3.9,
     "tests/deposit-flow-emulator-commit-selection.test.ts": 104.4,
-    "tests/deposit-flow-emulator-fixture-isolation.test.ts": 3.7,
     "tests/deposit-flow-emulator-input-resolution.test.ts": 42.3,
     "tests/deposit-flow-emulator-merge-payout.test.ts": 148.4,
     "tests/deposit-flow-emulator-submission.test.ts": 22.4,

@@ -722,7 +722,6 @@ test attestation_timeout_append_fence_pins_boundary_and_marker_identity() {
         block_time: head_header.end_time,
         da_attestation: state_queue.no_da_attestation,
       },
-      da_attestation_policy,
       between(boundary - 1_000, boundary - 1),
     ),
     !state_queue_validator.state_queue_head_allows_append_v1(
@@ -732,7 +731,6 @@ test attestation_timeout_append_fence_pins_boundary_and_marker_identity() {
         block_time: head_header.end_time,
         da_attestation: state_queue.no_da_attestation,
       },
-      da_attestation_policy,
       between(boundary - 1_000, boundary),
     ),
     state_queue_validator.state_queue_head_allows_append_v1(
@@ -742,7 +740,6 @@ test attestation_timeout_append_fence_pins_boundary_and_marker_identity() {
         block_time: head_header.end_time,
         da_attestation: availability.Attested { commitment_hash },
       },
-      da_attestation_policy,
       between(boundary, boundary + 1_000),
     ),
     !state_queue_validator.state_queue_head_allows_append_v1(
@@ -755,7 +752,6 @@ test attestation_timeout_append_fence_pins_boundary_and_marker_identity() {
           challenge_asset_name,
         },
       },
-      da_attestation_policy,
       between(boundary - 1_000, boundary - 1),
     ),
   }
@@ -782,7 +778,6 @@ fn append_window() -> transaction.ValidityRange {
 test append_fence_accepts_attested_head() {
   state_queue_validator.state_queue_head_allows_append_v1(
     append_head_with_status(availability.Attested { commitment_hash }),
-    da_attestation_policy,
     append_window(),
   )
 }
@@ -792,7 +787,6 @@ test append_fence_accepts_published_head() {
     append_head_with_status(
       availability.Published { terminal_commitment: commitment_hash },
     ),
-    da_attestation_policy,
     append_window(),
   )
 }
@@ -804,7 +798,6 @@ test append_fence_refuses_challenged_head() {
     append_head_with_status(
       availability.Challenged { commitment_hash, challenge_asset_name },
     ),
-    da_attestation_policy,
     append_window(),
   )
 }
@@ -1818,7 +1811,6 @@ test completed_fraud_marked_head_cannot_append() {
       da_attestation: availability.Attested { commitment_hash },
       proven_fraud: Some(completed_fraud_asset()),
     },
-    da_attestation_policy,
     between(3_000, 4_000),
   )
 }
@@ -2375,12 +2367,10 @@ test append_fence_runs_from_block_time() {
   and {
     state_queue_validator.state_queue_head_allows_append_v1(
       head,
-      da_attestation_policy,
       between(boundary - 1_000, boundary - 1),
     ),
     !state_queue_validator.state_queue_head_allows_append_v1(
       head,
-      da_attestation_policy,
       between(boundary - 1_000, boundary),
     ),
   }

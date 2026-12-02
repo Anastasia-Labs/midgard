@@ -25,7 +25,6 @@ validator projection(
   retention_address: Address,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
 ) {
   withdraw(output_hash: ByteArray, _credential: Credential, tx: Transaction) {
     let (datum, args) = delegation.dispatch(dispatcher, tx.inputs, tx.redeemers)
@@ -85,7 +84,6 @@ validator projection(
         source.key,
         inline_limit,
         max_payload_bytes,
-        max_payload_nodes,
         args.deposit_event_ref_index,
         args.deposit_external_ref_index,
       )

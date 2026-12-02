@@ -316,18 +316,15 @@ fn disprove_redeemer(operator: VerificationKeyHash) -> Redeemer {
     unresolved_event_ref_input_index: 1,
     unresolved_event_asset_name: #"c1",
     event_type: settlement.Deposit,
-    membership_proof: settlement.DepositMembership {
-      witness: transition_trace.RootMembershipProof {
-        domain: transition_trace.DepositsRootDomain,
-        root: #"",
-        phas_root: #"",
-        count: 1,
-        key: #"",
-        value: #"",
-        proof: [],
-      },
+    membership_proof: transition_trace.RootMembershipProof {
+      domain: transition_trace.DepositsRootDomain,
+      root: #"",
+      phas_root: #"",
+      count: 1,
+      key: #"",
+      value: #"",
+      proof: [],
     },
-    inclusion_proof_script_withdraw_redeemer_index: 1,
   }
   let redeemer_data: Data = redeemer
   redeemer_data

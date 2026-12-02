@@ -45,10 +45,6 @@ use midgard/native_tx_field_access_v1.{
   FieldViewV1, field_item_header_at, field_read_range, field_total_length,
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 /// The number of items between two waypoints. A protocol constant: changing
 /// it changes every certificate's bytes, so it is part of the wire format.
 pub const field_grammar_waypoint_interval: Int = 16
@@ -65,10 +61,6 @@ pub const field_grammar_waypoint_bytes: Int = 2
 /// over a datum the validator computed.
 pub const field_grammar_certificate_asset_name: AssetName =
   "MIDGARD_FIELD_GRAMMAR_CERT"
-
-// ---------------------------------------------------------------------------
-// The datum — constructor order is frozen wire format
-// ---------------------------------------------------------------------------
 
 /// A field grammar certificate. `InProgress` is Constr 0 and `Complete`
 /// Constr 1.
@@ -113,10 +105,6 @@ pub opaque type CertifiedFieldGrammarV1 {
   waypoints: ByteArray,
 }
 
-// ---------------------------------------------------------------------------
-// Binding
-// ---------------------------------------------------------------------------
-
 /// Binds a certificate to the field a consumer authenticated. Fails unless the
 /// certificate is `Complete` and its `tx_id`, `field_index`, `field_hash` and
 /// `total_length` equal the arguments. `field_hash` must be the commitment the
@@ -154,7 +142,6 @@ pub fn field_grammar_certificate_at(
   cert_ref_input_index: Int,
   grammar_certificate_policy_id: PolicyId,
 ) -> FieldGrammarCertificateV1 {
-  expect cert_ref_input_index >= 0
   expect Some(cert_input) = list.at(reference_inputs, cert_ref_input_index)
   let output = cert_input.output
   expect
@@ -192,10 +179,6 @@ pub fn certified_field_grammar_at(
     total_length,
   )
 }
-
-// ---------------------------------------------------------------------------
-// Reading
-// ---------------------------------------------------------------------------
 
 /// The certified item count of the bound field.
 pub fn certified_field_item_count(certified: CertifiedFieldGrammarV1) -> Int {
@@ -238,13 +221,10 @@ pub fn certified_field_item_at(
 }
 
 /// The wrapper offset of item `waypoint · field_grammar_waypoint_interval`.
-/// Fails unless that item exists.
-pub fn certified_field_waypoint_offset(
+fn certified_field_waypoint_offset(
   certified: CertifiedFieldGrammarV1,
   waypoint: Int,
 ) -> Int {
-  expect waypoint >= 0
-  expect waypoint * field_grammar_waypoint_interval < certified.item_count
   let start = waypoint * field_grammar_waypoint_bytes
   bytearray.to_int_big_endian(
     bytearray.slice(

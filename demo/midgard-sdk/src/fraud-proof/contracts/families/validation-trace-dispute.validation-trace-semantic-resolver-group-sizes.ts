@@ -1,12 +1,9 @@
 /**
  * The semantic-resolver group each prepare validator routes into, in
- * {@link VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.prepares} order, and the
- * cardinality each validator's `expected_semantic_resolver_count` argument
- * mirrors on chain (`validators/fraud-proofs/validation-trace/<phase>-v1.ak`,
- * `lib/midgard/validation-resolver-v1.ak`). The validators do not re-check
- * the deployed list against that count on every execution — deployment
- * parameterization is trusted on chain — so the builder asserts it here, once,
- * before the list is applied.
+ * {@link VALIDATION_TRACE_DISPUTE_FAULT_PROOF_TITLES.prepares} order, and its
+ * size. The validators trust the deployed list and do not check its size on
+ * chain, so the builder asserts each group size here, once, before the list
+ * is applied.
  */
 export const VALIDATION_TRACE_SEMANTIC_RESOLVER_GROUP_SIZES = {
   canonicalDecode: 2,

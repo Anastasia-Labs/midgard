@@ -54,7 +54,3 @@ test raw_refuses_foreign_constructor() fail {
 test raw_refuses_noncanonical_control() fail {
   expect _ = raw.open(#"9f01000001a0ffffff")
 }
-
-test raw_refuses_replace_out_of_range() fail {
-  expect _ = raw.replace(raw.open(long_terminal), 17, builtin.i_data(0))
-}

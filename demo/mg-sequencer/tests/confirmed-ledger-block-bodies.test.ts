@@ -338,8 +338,7 @@ describe("an own block's bodies live until its fold is final", () => {
         yield* markApplied([s.a.hash]);
 
         // The merge again reads the oldest block's bodies and decodes them.
-        const read = yield* fetchFirstBlockTxs(s.unmerged.nodes[0]!.element);
-        expect(hex(read.headerHash)).toBe(s.a.hash);
+        const read = yield* fetchFirstBlockTxs(Buffer.from(s.a.hash, "hex"));
         expect(read.txHashes.map(hex)).toEqual([hex(s.tx.txId)]);
         expect(
           diagnoseMissingBlockTxs(read.txHashes.length, read.txs.length),

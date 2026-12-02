@@ -10,21 +10,6 @@ use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, Input, Output}
 use midgard/da_attestation_types.{DaParamsDatum, da_params_asset_name}
 
-pub fn has_key(
-  keys: List<VerificationKeyHash>,
-  key: VerificationKeyHash,
-) -> Bool {
-  when keys is {
-    [] -> False
-    [current, ..rest] ->
-      if current == key {
-        True
-      } else {
-        has_key(rest, key)
-      }
-  }
-}
-
 /// Counts the owners that signed, walking `owners` rather than the signer list,
 /// so a signer listed twice is still counted once. Owners are sorted and unique
 /// because the governor validates every datum it writes.
@@ -40,7 +25,7 @@ pub fn owner_quorum_met(
     when owners is {
       [] -> False
       [owner, ..rest] -> {
-        let next_count = if has_key(signers, owner) {
+        let next_count = if list.has(signers, owner) {
           count + 1
         } else {
           count
@@ -85,8 +70,6 @@ pub fn get_da_params(
   // *pre-rotation* hash would satisfy every such comparison while signatures
   // verify against the new keys. Re-deriving it once, here, is what makes
   // `committee` and `committee_signers_hash` a single fact for every caller.
-  // This is the sole re-derivation site for a params read, and it is paid once
-  // per read.
   expect blake2b_256(datum.committee) == datum.committee_signers_hash
 
   datum

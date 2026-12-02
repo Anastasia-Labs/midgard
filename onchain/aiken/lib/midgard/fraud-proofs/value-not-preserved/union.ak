@@ -72,7 +72,7 @@ pub fn apply_contribution(
       opening,
     )
   } else {
-    mpf_proof_v1.update_root(
+    mpf_proof_v1.update_root_paired_fold(
       root,
       unit,
       cbor.serialise(old_delta),

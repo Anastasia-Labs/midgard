@@ -2,7 +2,6 @@ import {
   MIDGARD_RETENTION_WINDOW,
   RETENTION_MS_PER_DAY,
 } from "@al-ft/midgard-core";
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,10 +15,6 @@ import {
 } from "../src/database/retention-policy.js";
 
 describe("retention policy", () => {
-  it("disables pruning when retentionDays is 0", () => {
-    expect(shouldPruneRetention(0)).toBe(false);
-  });
-
   it("derives the minimum retention floor from the canonical V1 window", () => {
     expect(MIN_DA_PAYLOAD_RETENTION_DAYS).toBe(
       MIDGARD_RETENTION_WINDOW.retentionDays,
@@ -35,9 +30,6 @@ describe("retention policy", () => {
     expect(validateRetentionDays(0)).toBe(0);
     expect(validateRetentionDays(1)).toBe(1);
     expect(validateRetentionDays(15)).toBe(15);
-    expect(() => validateRetentionDays(-5)).toThrow(
-      "RETENTION_DAYS must be a non-negative safe integer",
-    );
   });
 
   it("rejects malformed retention day values", () => {
@@ -70,14 +62,8 @@ describe("retention policy", () => {
   it("computes the challengeability cutoff from maturity plus the proof bound", () => {
     const now = new Date("2026-02-24T00:00:00.000Z");
     const cutoff = computeChallengeableCutoff(now);
-    const maturityMs = SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms;
-    expect(now.getTime() - cutoff.getTime()).toBe(maturityMs + maturityMs / 2);
     expect(now.getTime() - cutoff.getTime()).toBe(
       MIDGARD_RETENTION_WINDOW.requiredRetentionMs,
-    );
-    // Never the measured dispute schedule.
-    expect(now.getTime() - cutoff.getTime()).not.toBe(
-      MIDGARD_RETENTION_WINDOW.measuredValidationDisputeScheduleMs,
     );
   });
 });

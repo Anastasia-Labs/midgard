@@ -3,7 +3,6 @@ import {
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import { type FieldOpening } from "@al-ft/midgard-sdk/fraud-proof";
 import {
@@ -266,14 +265,6 @@ export const buildSpendInputSignerMissingStep02 = async ({
             membership: {
               RedeemerCarriedMembership: {
                 membership_proof: resolved?.membershipProof ?? [],
-                membership_proof_script_redeemer_index:
-                  resolved === undefined
-                    ? 0n
-                    : requireWithdrawalRedeemerIndex(
-                        ctx,
-                        membershipAddress,
-                        "spend-input-signer-missing membership",
-                      ),
               },
             },
           },

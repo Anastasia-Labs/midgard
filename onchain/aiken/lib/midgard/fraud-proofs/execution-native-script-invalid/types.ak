@@ -5,7 +5,6 @@
 //// evaluated over the transaction's address-witness signers and validity
 //// interval.
 
-use midgard/computation_thread as ct
 use midgard/fraud_proofs/direct_script_derivation/cursor
 use midgard/fraud_proofs/direct_script_derivation/types.{BoundV1}
 use midgard/fraud_proofs/first_fault_v1.{PurposeCoordinateV1}
@@ -55,6 +54,3 @@ pub type SpendRankV1 {
   rank: Int,
   complete: Bool,
 }
-
-pub type FinalDatum =
-  ct.StepDatum<FinalV1>

@@ -2,7 +2,7 @@ use aiken/builtin
 use aiken/crypto.{blake2b_256}
 use aiken/primitive/bytearray
 use midgard/blake2b_256_trace_v1
-use midgard/cek_proof_v1
+use midgard/cek_data_v1
 use midgard/fraud_proofs/native_tx/codec.{encode_definite_bytes}
 
 const cross_language_terminal_control_cbor =
@@ -52,7 +52,7 @@ test streamed_framing_matches_the_cek_blob_leaf_hash() {
   )
   let terminal = finish_one_block(initial, message, 14)
   blake2b_256_trace_v1.digest_v1(terminal) == Some(
-    cek_proof_v1.hash_blob_chunk_v1(chunk),
+    cek_data_v1.hash_blob_chunk_v1(chunk),
   )
 }
 

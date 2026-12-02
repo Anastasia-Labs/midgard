@@ -6,7 +6,6 @@ import {
   requireInputIndex,
   requireOwnSpendPurpose,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   type BuildTxWithRedeemer,
@@ -170,12 +169,6 @@ export const buildResolvedOutputNonCanonicalStep03 = async ({
             membership: {
               RedeemerCarriedMembership: {
                 membership_proof: evidence.resolved.membershipProof,
-                membership_proof_script_redeemer_index:
-                  requireWithdrawalRedeemerIndex(
-                    ctx,
-                    membershipAddress,
-                    "resolved-output-non-canonical membership",
-                  ),
               },
             },
           },

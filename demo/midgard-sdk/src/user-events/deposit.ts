@@ -52,7 +52,6 @@ export const DepositSpendRedeemerSchema = Data.Object({
   settlement_ref_input_index: Data.Integer(),
   mint_redeemer_index: Data.Integer(),
   membership_proof: RawRootMembershipProofSchema,
-  inclusion_proof_script_withdraw_redeemer_index: Data.Integer(),
 });
 export type DepositSpendRedeemer = Data.Static<
   typeof DepositSpendRedeemerSchema

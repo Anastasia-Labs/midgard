@@ -7,7 +7,7 @@ use aiken/builtin
 use aiken/collection/list
 use aiken/math
 use cardano/address.{Script}
-use cardano/assets.{AssetName, PolicyId, Value}
+use cardano/assets.{AssetName, PolicyId}
 use cardano/transaction.{InlineDatum, Input, Output}
 use midgard/availability_challenge as availability
 use midgard/common/types.{PosixTime}
@@ -58,10 +58,6 @@ pub fn lovelace_backing(
   parameters: availability.ParametersV1,
 ) -> Int {
   math.max(0, lovelace - parameters.da_bond_pool_floor_lovelace)
-}
-
-pub fn pool_backing(value: Value, parameters: availability.ParametersV1) -> Int {
-  lovelace_backing(assets.lovelace_of(value), parameters)
 }
 
 /// The authentic pool read as a reference input: it sits at

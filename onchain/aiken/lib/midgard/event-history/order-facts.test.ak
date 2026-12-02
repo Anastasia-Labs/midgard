@@ -112,11 +112,12 @@ fn admit_within(
   max_payload_nodes: Int,
   external_index: Option<Int>,
 ) -> (Facts, Payload, assets.Value) {
+  expect Some(output) = list.at(tx.outputs, 0)
   order_facts.admit(
     Deposit,
     tx,
     policy,
-    address.from_script(policy),
+    ordering.authenticate(output, policy, address.from_script(policy)),
     address.from_script(retention),
     limit,
     15000,
@@ -289,7 +290,6 @@ test open_payload_rejects_total_byte_limit_even_below_inline_limit() fail {
     address.from_script(retention),
     1000,
     1,
-    1024,
     None,
   )
   True
@@ -430,7 +430,6 @@ fn capture(tx: Transaction) -> order_facts.Commitment {
     nonce,
     1000,
     15000,
-    1024,
     0,
     None,
   )
@@ -505,11 +504,12 @@ fn withdrawal_facts() -> Facts {
 }
 
 fn admit_withdrawal(tx: Transaction) -> (Facts, Payload, assets.Value) {
+  expect Some(output) = list.at(tx.outputs, 0)
   order_facts.admit(
     order_facts.Withdrawal,
     tx,
     policy,
-    address.from_script(policy),
+    ordering.authenticate(output, policy, address.from_script(policy)),
     address.from_script(retention),
     1000,
     15000,

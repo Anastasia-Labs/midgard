@@ -211,7 +211,6 @@ export const makeMinFeeWrongfulRejectionScenario = async (
       rejectionReason: "FeeBelowMinimum",
     }),
     bad_tx: forcedTxFromCoreCompact(tx.compact),
-    bad_tx_body_fee: 1_000n,
     bad_tx_id: transactionId,
     min_fee_a: minFeeA,
     min_fee_b: minFeeB,

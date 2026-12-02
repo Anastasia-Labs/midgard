@@ -48,7 +48,8 @@ pub fn out_ref_to_nonce(out_ref: OutputReference) -> AssetName {
 // ## Validation Abstractions
 
 /// `valid_to_of` binds the inclusive upper bound of the transaction's validity
-/// range; it fails on a range its event type does not admit.
+/// range; it fails on a range its event type does not admit. `event_validator`
+/// receives the nonce, the event output's value and its whole inline datum.
 pub fn validate_mint(
   hub_oracle: ScriptHash,
   event_address_getter: fn(hub.Datum) -> Address,
@@ -77,7 +78,6 @@ pub fn validate_mint(
           }
         = tx
 
-      // Grab hub oracle datum.
       let hub_datum = hub.get_datum(
         reference_inputs,
         hub_oracle,
@@ -126,7 +126,6 @@ fn authenticate_new_event(
   redeemers: Pairs<ScriptPurpose, Redeemer>,
   event_validator: fn(AssetName, Value, Data) -> Bool,
 ) -> Bool {
-  // Grab output reference of the specified nonce input.
   expect Some(Input { output_reference: nonce_input_out_ref, .. }) = inputs
     |> list.at(nonce_input_index)
 
@@ -134,23 +133,19 @@ fn authenticate_new_event(
   // serialized nonce output reference to get the 32 bytes long nonce.
   let nonce = out_ref_to_nonce(nonce_input_out_ref)
 
-  // 1. Authenticate exactly one event NFT under this policy. Other policy
-  // mints do not authorize additional events under this event policy.
+  // Other policy mints do not authorize additional events under this event
+  // policy.
   expect [Pair(minted_asset_name, 1)] = mint
     |> assets.tokens(own_policy)
     |> dict.to_pairs
   expect minted_asset_name == nonce
 
-  // Script hash of the witness script, required to be registered in this
-  // transaction.
   let expected_witness_script_hash = parameter_validation.apply_prehashed_param(
     version: env.plutus_version,
     prefix: env.user_events_witness_script_prefix,
     param: nonce,
   )
 
-  // 2. Validate this script hash is being registered.
-  // 3. Validate the policy ID passed in its redeemer is correct.
   expect
     validate_witness_redeemer(
       expected_witness_script_hash: expected_witness_script_hash,
@@ -160,8 +155,6 @@ fn authenticate_new_event(
       redeemers: redeemers,
     )
 
-  // Event's produced UTxO, with an inline datum and no reference script
-  // attached.
   expect
       Some(Output {
         address: output_event_address,
@@ -171,7 +164,6 @@ fn authenticate_new_event(
       })
     = outputs |> list.at(event_output_index)
 
-  // Extracting common data shared between all event datums.
   expect [event_data,
         inclusion_time_data,
         witness_data, ..] = builtin.unconstr_fields(output_event_datum_data)
@@ -182,29 +174,23 @@ fn authenticate_new_event(
 
   let output_event_witness: ScriptHash = builtin.un_b_data(witness_data)
 
-  let Pair(event_id, event_info) = ledger_state.unsafe_event_to_key_value_pair(
+  let Pair(event_id, _) = ledger_state.unsafe_event_to_key_value_pair(
     event_data,
   )
 
   let nonce_input_out_ref_data: Data = nonce_input_out_ref
 
-  // 4. Event's ID must be the same as the specified spent input.
   expect event_id == nonce_input_out_ref_data
 
-  // 5. Event UTxO must be produced at the provided script's address from hub
-  //    oracle.
   expect output_event_address == event_address
 
-  // 6. Specified inclusion time of the event must be some time in the future.
+  // Inclusion time is pinned to exactly valid_to + event_wait_duration.
   expect output_event_inclusion_time == valid_to + env.event_wait_duration
 
-  // 7. Recorded witness must be correct.
   expect output_event_witness == expected_witness_script_hash
 
-  // 8. The provided validation function must pass.
-  expect event_validator(nonce, output_event_value, event_info)
+  expect event_validator(nonce, output_event_value, output_event_datum_data)
 
-  // Done.
   True
 }
 
@@ -221,17 +207,11 @@ fn validate_event_nft_burn(
     param: nonce_asset_name,
   )
 
-  // 1. The specified NFT must be burnt, and it must be the only mint/burn
-  //    under this event policy.
   expect [Pair(burned_asset_name, -1)] = mint
     |> assets.tokens(own_policy)
     |> dict.to_pairs
   expect burned_asset_name == nonce_asset_name
 
-  // 2. Witness staking script corresponding to the NFT must be getting
-  //    unregistered.
-  // 3. `PublishRedeemer` for unregistration must be equal to
-  //    `own_policy`
   expect
     validate_witness_redeemer(
       expected_witness_script_hash: expected_witness_script_hash,
@@ -241,6 +221,5 @@ fn validate_event_nft_burn(
       redeemers: redeemers,
     )
 
-  // Done.
   True
 }

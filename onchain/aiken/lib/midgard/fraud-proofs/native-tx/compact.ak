@@ -16,9 +16,6 @@ use midgard/validation_trace_v1.{Forced, Normal, ValidationSourceKind}
 const native_tx_body_v1_domain: ByteArray =
   #"4d6964676172644e61746976655478426f64795631"
 
-const native_tx_full_v1_domain: ByteArray =
-  #"4d6964676172644e6174697665547846756c6c5631"
-
 const native_tx_proof_source_v1_domain: ByteArray =
   #"4d6964676172644e6174697665547850726f6f66536f757263655631"
 
@@ -32,16 +29,6 @@ pub fn native_tx_id_for_version(version: Int, body_cbor: ByteArray) -> ByteArray
   native_tx_body_v1_domain
     |> bytearray.concat(cbor.serialise(version))
     |> bytearray.concat(body_cbor)
-    |> blake2b_256
-}
-
-/// Hashes exact canonical native-V1 transaction bytes, including every witness
-/// preimage. Callers must first decode the bytes with the exact-V1 decoder;
-/// this helper only defines the domain-separated consensus commitment.
-pub fn native_tx_full_hash_v1(native_tx_cbor: ByteArray) -> ByteArray {
-  native_tx_full_v1_domain
-    |> bytearray.concat(cbor.serialise(native_tx_version_v1))
-    |> bytearray.concat(native_tx_cbor)
     |> blake2b_256
 }
 

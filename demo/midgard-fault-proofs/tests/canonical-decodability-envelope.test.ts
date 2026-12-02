@@ -89,7 +89,6 @@ describe("canonical-decodability envelope and deployment frontiers", () => {
               {
                 ...common,
                 tx_membership_proof: fixture.txInclusion.txMembershipProof,
-                inclusion_proof_script_withdraw_redeemer_index: 0n,
               },
             ],
           },
@@ -118,9 +117,9 @@ describe("canonical-decodability envelope and deployment frontiers", () => {
     const publishedBytes = dataBytes(
       Data.to(publishedChunk, CanonicalDecodabilityStep01SpendRedeemer),
     );
-    // A single-leaf proof has no branch steps, so replacing that empty proof
-    // with one reference-input index is intentionally within one byte here.
-    expect(Math.abs(carriedBytes - publishedBytes)).toBeLessThanOrEqual(1);
+    // A single-leaf proof has no branch steps: its empty proof is one byte,
+    // where the one-index chunk list is three.
+    expect(publishedBytes - carriedBytes).toBe(2);
     expect(carriedBytes + 2_048).toBeLessThanOrEqual(
       MIDGARD_CONSENSUS_LIMITS.minSupportedL1MaxTxBytes,
     );

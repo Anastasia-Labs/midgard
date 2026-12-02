@@ -22,7 +22,7 @@ const PATH_NIBBLE_COUNT = 64;
 // The terminal step's neighbour is the one the excluding root reads as the
 // node the proven path collapses into, so a non-membership proof pins it to
 // the honest trie's shape (the twin of `terminal_leaf_neighbor_is_canonical`
-// and `terminal_fork_prefix_ends_inside_the_path` in `mpf-proof-v1.ak`, which
+// and `fork_neighbor_is_well_formed` in `mpf-proof-v1.ak`, which
 // `does_not_have` applies). A terminal Leaf shares the skipped nibbles with
 // the proven path, and a terminal Fork neighbour's own branching nibble lies
 // inside the path. A leaf read as a Fork cannot match the authenticated root,

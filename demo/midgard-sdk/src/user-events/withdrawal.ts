@@ -79,7 +79,6 @@ export const WithdrawalSpendRedeemerSchema = Data.Object({
   burn_redeemer_index: Data.Integer(),
   payout_mint_redeemer_index: Data.Integer(),
   membership_proof: RawRootMembershipProofSchema,
-  inclusion_proof_script_withdraw_redeemer_index: Data.Integer(),
   purpose: WithdrawalSpendPurposeSchema,
 });
 export type WithdrawalSpendRedeemer = Data.Static<

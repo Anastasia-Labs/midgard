@@ -5,9 +5,8 @@
  * those of the owner's own ledger at the same root. A request that does not
  * name node hashes is refused.
  */
-import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -25,6 +24,7 @@ import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-dige
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
+  nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
 import {
@@ -58,9 +58,7 @@ describe.skipIf(!binaryPresent)("worker reads through the owner port", () => {
       levelPath,
       {
         binaryPath: nativeOwnerBinaryPath,
-        binarySha256: createHash("sha256")
-          .update(await readFile(nativeOwnerBinaryPath))
-          .digest("hex"),
+        binarySha256: nativeOwnerBinarySha256(),
       },
       outputs,
     );

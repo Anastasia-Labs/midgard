@@ -88,18 +88,10 @@ afterEach(async () => {
 const statusOf = async (node: PeerNode, txId: Buffer) =>
   (await node.admissions()).find((row) => row.tx_id.equals(txId))?.status;
 
-describe("libp2p l2-peer/txs/v1 and l2-peer/inventory/v1 (#1007)", () => {
-  it("admits a signed parent-and-child batch in order (including zstd) and rejects HTTP /peer/* with 404", async () => {
+describe("libp2p l2-peer/txs/v1 and l2-peer/inventory/v1", () => {
+  it("admits a signed parent-and-child batch in order (including zstd)", async () => {
     const { parent, child } = await buildChain();
     const node = await startReceiver();
-
-    // HTTP /peer/* routes are permanently removed (#1007).
-    expect(
-      (await post(`${node.url}/peer/txs`, Buffer.alloc(0), {})).status,
-    ).toBe(404);
-    expect(
-      (await post(`${node.url}/peer/inventory`, Buffer.alloc(0), {})).status,
-    ).toBe(404);
 
     const reply = await signedPeerRequest(
       node.peerMultiaddr,

@@ -29,7 +29,6 @@ import {
   SettlementMintRedeemer,
   SettlementSpendRedeemer,
 } from "../src/settlement.js";
-import { EventSettlementMembershipProof } from "../src/transition-trace.js";
 import {
   DepositDatum,
   DepositSpendRedeemer,
@@ -123,7 +122,7 @@ export const vectors: readonly Vector[] = [
     schema: DepositDatum,
   },
   {
-    label: "deposit spend record/7",
+    label: "deposit spend record/6",
     value: {
       input_index: 1n,
       output_index: 2n,
@@ -131,7 +130,6 @@ export const vectors: readonly Vector[] = [
       settlement_ref_input_index: 4n,
       mint_redeemer_index: 5n,
       membership_proof: RAW_DEPOSIT_PROOF,
-      inclusion_proof_script_withdraw_redeemer_index: 6n,
     },
     schema: DepositSpendRedeemer,
   },
@@ -155,7 +153,7 @@ export const vectors: readonly Vector[] = [
     schema: WithdrawalSpendPurpose,
   },
   {
-    label: "withdrawal spend record/9",
+    label: "withdrawal spend record/8",
     value: {
       input_index: 1n,
       output_index: 2n,
@@ -164,7 +162,6 @@ export const vectors: readonly Vector[] = [
       burn_redeemer_index: 5n,
       payout_mint_redeemer_index: 6n,
       membership_proof: RAW_WITHDRAWAL_PROOF,
-      inclusion_proof_script_withdraw_redeemer_index: 7n,
       purpose: "InitializePayout",
     },
     schema: WithdrawalSpendRedeemer,
@@ -631,36 +628,6 @@ export const vectors: readonly Vector[] = [
     schema: EventType,
   },
   {
-    label: "settlement membership deposit tag0/1",
-    value: {
-      DepositMembership: {
-        witness: RAW_DEPOSIT_PROOF,
-      },
-    },
-    schema: EventSettlementMembershipProof,
-  },
-  {
-    label: "settlement membership withdrawal tag1/1",
-    value: {
-      WithdrawalMembership: {
-        witness: RAW_WITHDRAWAL_PROOF,
-      },
-    },
-    schema: EventSettlementMembershipProof,
-  },
-  {
-    label: "settlement membership tx order tag2/1",
-    value: {
-      TxOrderMembership: {
-        witness: {
-          ...RAW_DEPOSIT_PROOF,
-          domain: "TransactionsV1RootDomain",
-        },
-      },
-    },
-    schema: EventSettlementMembershipProof,
-  },
-  {
     label: "settlement spend attach tag0/7",
     value: {
       AttachResolutionClaim: {
@@ -676,7 +643,7 @@ export const vectors: readonly Vector[] = [
     schema: SettlementSpendRedeemer,
   },
   {
-    label: "settlement spend disprove tag1/11",
+    label: "settlement spend disprove tag1/10",
     value: {
       DisproveResolutionClaim: {
         settlement_input_index: 1n,
@@ -688,12 +655,7 @@ export const vectors: readonly Vector[] = [
         unresolved_event_ref_input_index: 5n,
         unresolved_event_asset_name: "aa",
         event_type: "Deposit",
-        membership_proof: {
-          DepositMembership: {
-            witness: RAW_DEPOSIT_PROOF,
-          },
-        },
-        inclusion_proof_script_withdraw_redeemer_index: 6n,
+        membership_proof: RAW_DEPOSIT_PROOF,
       },
     },
     schema: SettlementSpendRedeemer,

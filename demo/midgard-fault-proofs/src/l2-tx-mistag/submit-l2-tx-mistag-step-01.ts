@@ -5,7 +5,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   type BuildTxWithRedeemer,
@@ -255,12 +254,6 @@ export const buildL2TxMistagStep01 = async ({
             {
               ...common,
               tx_membership_proof: txInclusion.txMembershipProof,
-              inclusion_proof_script_withdraw_redeemer_index:
-                requireWithdrawalRedeemerIndex(
-                  ctx,
-                  phasRewardAddress,
-                  `${STEP_LABEL} membership`,
-                ),
             },
           ],
         };

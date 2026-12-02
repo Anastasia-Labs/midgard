@@ -64,8 +64,7 @@ export const nativeMpfOwnerSupervisorFiber = (
       health?.restartsInWindow ?? 0,
     );
     const high =
-      health !== undefined &&
-      health.restartsInWindow >= Math.max(1, health.restartLimit);
+      health !== undefined && health.restartsInWindow >= health.restartLimit;
     if (high && !restartRateHigh)
       yield* Effect.logWarning(
         `Native MPF owner child restarted ${health.restartsInWindow.toString()} time(s) within ${health.restartWindowMs.toString()} ms`,

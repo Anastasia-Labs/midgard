@@ -1,4 +1,3 @@
-use aiken/builtin
 use aiken/cbor
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/native_tx/types.{
@@ -48,17 +47,6 @@ pub fn validity_to_code(validity: MidgardTxValidity) -> Int {
     TxIsValid -> 0
     TxIsInvalid -> 1
   }
-}
-
-/// Explicit bridge between the scalar native-transaction validity language
-/// and the corresponding nullary PlutusData constructor language.
-pub fn validity_to_plutus_data(validity: MidgardTxValidity) -> Data {
-  builtin.constr_data(validity_to_code(validity), [])
-}
-
-pub fn validity_from_plutus_data(data: Data) -> MidgardTxValidity {
-  expect builtin.unconstr_fields(data) == []
-  validity_from_code(builtin.unconstr_index(data))
 }
 
 pub fn expect_network_id(value: Int) -> Int {

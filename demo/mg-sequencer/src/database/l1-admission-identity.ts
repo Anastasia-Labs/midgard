@@ -1,8 +1,7 @@
 /**
  * The follower admission identity an event row carries: the
  * event key and the immutable admission output, as the L1 follower's
- * never-reuse key set `l1_event_keys` records them. It replaces the
- * event-history journal's incarnation association. An admission is canonical
+ * never-reuse key set `l1_event_keys` records them. An admission is canonical
  * while `l1_event_keys` holds the same (kind, key, origin_outref), live or
  * retired; a follower rewind past it deletes the key, which orphans the row.
  * The follower store shares the node database, so every check here runs in
@@ -28,11 +27,6 @@ export type AdmissionIdentity = Readonly<{
   l1_event_key: Buffer | null;
   l1_origin_outref: Buffer | null;
 }>;
-
-export const NO_IDENTITY: AdmissionIdentity = {
-  l1_event_key: null,
-  l1_origin_outref: null,
-};
 
 /** The admission kind of each event row table. */
 export const ADMISSION_KIND_OF: Readonly<Record<string, AdmissionKind>> = {

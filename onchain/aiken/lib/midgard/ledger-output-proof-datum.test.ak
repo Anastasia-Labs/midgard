@@ -17,6 +17,7 @@ use aiken/collection/list
 use aiken/crypto
 use aiken/primitive/bytearray
 use midgard/blake2b_256_trace_v1 as blake256
+use midgard/blake2b_trace_v1
 use midgard/bounded_item_v1
 use midgard/cbor_deserialise
 use midgard/cek_blob_frontier_v1 as blob_frontier
@@ -2171,7 +2172,7 @@ test value_of_5001_bytes_of_long_asset_names_is_refused_where_the_typescript_sca
 // with a wrong option tag is refused.
 
 const frame_hash =
-  blake256.Blake2b256TraceControlV1 {
+  blake2b_trace_v1.Blake2bTraceControlV1 {
     version: 1,
     stage: blake256.stage_ready,
     cursor: 128,

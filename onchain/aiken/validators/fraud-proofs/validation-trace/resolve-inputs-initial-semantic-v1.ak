@@ -2,7 +2,6 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/validation_machine/machine_types.{
   NoAuxiliaryWitness, ValidationOneStepWitnessV1,
 }
@@ -33,44 +32,25 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(VerifyInitial { input_index, output_index, transition }) -> {
-        let auxiliary_data: Data = NoAuxiliaryWitness
-        continue_winning(
-          ResolveInputs,
-          award_script_hash,
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          output_index,
-          transition,
-          auxiliary_data,
-          verify_resolve_inputs_initial_semantics_v1(
-            datum |> semantic_pre_state,
-            transition,
-          ),
-          own_out_ref,
-          tx,
-        )
-      }
-    }
+    expect ct.Continue(VerifyInitial { input_index, output_index, transition })
+      = redeemer
+    let auxiliary_data: Data = NoAuxiliaryWitness
+    continue_winning(
+      ResolveInputs,
+      award_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      auxiliary_data,
+      fn(pre) { verify_resolve_inputs_initial_semantics_v1(pre, transition) },
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {
     fail
   }
-}
-
-fn semantic_pre_state(datum: Option<Datum>) {
-  expect Some(ct.StepDatum { data: Some(state), .. }) = datum
-  state.resolution.pre_state
 }

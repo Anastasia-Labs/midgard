@@ -209,7 +209,6 @@ export const submitRawInputExistenceStep = async ({
   let queue: UTxO | undefined;
   let eventCarriage: InputExistenceStepCarriagePlan["eventCarriage"];
   let transitionCarriage: InputExistenceStepCarriagePlan["transitionCarriage"];
-  let absenceAddress: string | undefined;
   let absencePublished = false;
   if (stepIndex === 0 && prepared.source.kind === "accepted") {
     if (stateQueueBlockOutRef === undefined)
@@ -249,7 +248,6 @@ export const submitRawInputExistenceStep = async ({
       attach,
       eventCarriage,
       transitionCarriage,
-      absenceAddress,
       absencePublished,
     } = prepareInputExistenceStepCarriage({
       stepIndex,
@@ -388,12 +386,6 @@ export const submitRawInputExistenceStep = async ({
               : {
                   RedeemerCarriedNonMembership: {
                     non_membership_proof: evidence.Absent.proof,
-                    non_membership_proof_script_redeemer_index:
-                      SDK.requireWithdrawalRedeemerIndex(
-                        ctx,
-                        absenceAddress!,
-                        family,
-                      ),
                   },
                 },
           },

@@ -274,11 +274,7 @@ export const buildAvailabilityChallengeValidator = (
   const encodedParameters = Data.from(
     encodeDaAvailabilityParameters(parameters),
   );
-  const dispatcherParameters = [
-    hubOraclePolicyId,
-    referenceScriptAuthPolicyId,
-    encodedParameters,
-  ];
+  const dispatcherParameters = [referenceScriptAuthPolicyId, encodedParameters];
   const dispatcher = buildAuthenticatedBlueprintValidator(
     blueprint,
     network,

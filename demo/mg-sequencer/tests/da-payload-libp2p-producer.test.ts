@@ -746,20 +746,6 @@ describe("DA payload libp2p producer publication", () => {
     });
   });
 
-  it("rejects HTTP-shaped DA manifest fields in libp2p mode", () => {
-    const manifest = manifestFixture();
-    (
-      (manifest.da_committee as Record<string, unknown>).members as Record<
-        string,
-        unknown
-      >[]
-    )[0]!.baseUrls = ["http://127.0.0.1:8787"];
-
-    expect(() => parseDaProducerPublicationManifest(manifest)).toThrow(
-      /baseUrls/,
-    );
-  });
-
   it("rejects an unsupported runtime-manifest schema", () => {
     const manifest = manifestFixture();
     manifest.schemaVersion = "midgard-da-libp2p-runtime-manifest-v999";
@@ -803,6 +789,14 @@ describe("DA payload libp2p producer publication", () => {
           delete committee.members[0]!.roles;
         },
         error: /members\[0\]\.roles is required/u,
+      },
+      {
+        mutate: (manifest) => {
+          (
+            manifest.da_committee as { members: Record<string, unknown>[] }
+          ).members[0]!.baseUrls = ["http://127.0.0.1:8787"];
+        },
+        error: /members\[0\]\.baseUrls is unexpected/u,
       },
     ];
 

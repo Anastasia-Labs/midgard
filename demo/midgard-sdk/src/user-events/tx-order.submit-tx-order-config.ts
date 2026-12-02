@@ -102,7 +102,6 @@ export const TxOrderSpendRedeemerSchema = Data.Object({
   settlement_ref_input_index: Data.Integer(),
   burn_redeemer_index: Data.Integer(),
   membership_proof: RawRootMembershipProofSchema,
-  inclusion_proof_script_withdraw_redeemer_index: Data.Integer(),
   validity_override: OperatorVerdictSchema,
 });
 

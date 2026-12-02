@@ -19,7 +19,6 @@ use midgard/ledger_state.{
 }
 use midgard/script_context_v1.{L1SlotConfigV1, slot_to_posix_time_v1}
 
-/// TODO: It might be better to be space-conscious and use an empty name.
 pub const confirmed_state_asset_name: AssetName = "MIDGARD_CONFIRMED_STATE"
 
 /// Short for "Midgard Block". In hex it will be: #"4d424c43"
@@ -55,9 +54,6 @@ pub type StateQueueNode {
   /// Completed fraud, never proof initiation. The marked header cannot merge.
   proven_fraud: Option<AssetName>,
 }
-
-pub type StateQueueNodeV1 =
-  StateQueueNode
 
 pub type HeaderView =
   HeaderV1
@@ -355,12 +351,7 @@ pub fn get_confirmed_state(
     coerced_confirmed_state
   }
   linked_list_eval
-    |> linked_list.run_element_with(
-        state_queue_policy,
-        confirmed_state_asset_name,
-        block_asset_name_prefix,
-        block_asset_name_prefix_length,
-      )
+    |> finalize_linked_list(state_queue_policy)
 }
 
 pub fn get_block_datum_v1(
@@ -388,25 +379,11 @@ pub fn get_state_queue_node(
 ) -> result {
   expect Some(Input { output, .. }) = reference_inputs
     |> list.at(state_queue_node_ref_input_index)
-  let linked_list_eval = {
-    let
-        _state_queue_element_address,
-        _state_queue_element_lovelace,
-        m_state_queue_element_key,
-        state_queue_element_data,
-        _state_queue_element_link
-      <- linked_list.get_element_info(output)
-    expect Some(header_hash) = m_state_queue_element_key
-    expect state_queue_node: StateQueueNode = state_queue_element_data
-    return(state_queue_node, header_hash)
-  }
-  linked_list_eval
-    |> linked_list.run_element_with(
-        state_queue_policy,
-        confirmed_state_asset_name,
-        block_asset_name_prefix,
-        block_asset_name_prefix_length,
-      )
+  get_node_info(
+    output,
+    state_queue_policy,
+    fn(_lovelace, header_hash, node, _link) { return(node, header_hash) },
+  )
 }
 
 /// Authenticate the singleton confirmed-state root and expose its current
@@ -433,12 +410,7 @@ pub fn get_confirmed_state_root(
     return(confirmed_state, head_link)
   }
   linked_list_eval
-    |> linked_list.run_element_with(
-        state_queue_policy,
-        confirmed_state_asset_name,
-        block_asset_name_prefix,
-        block_asset_name_prefix_length,
-      )
+    |> finalize_linked_list(state_queue_policy)
 }
 
 fn get_node_info(
@@ -455,12 +427,7 @@ fn get_node_info(
     return(lovelace, header_hash, state_queue_node, link)
   }
   linked_list_eval
-    |> linked_list.run_element_with(
-        state_queue_policy,
-        confirmed_state_asset_name,
-        block_asset_name_prefix,
-        block_asset_name_prefix_length,
-      )
+    |> finalize_linked_list(state_queue_policy)
 }
 
 /// Unattested→Attested: the DA policy attaches the hash of the burned,
@@ -697,9 +664,9 @@ pub fn require_completed_fraud_witness(
 }
 
 pub fn finalize_linked_list(
-  eval: linked_list.ElementEval<Bool>,
+  eval: linked_list.ElementEval<a>,
   state_queue_policy: PolicyId,
-) -> Bool {
+) -> a {
   eval
     |> linked_list.run_element_with(
         state_queue_policy,

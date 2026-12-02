@@ -2,10 +2,7 @@
 ////
 //// ## Why this exists
 ////
-//// The four foundational proof families (double-spend, no-input,
-//// invalid-range, zero-input) open the challenged block's `transactions_root`
-//// — and, for no-input, its `prev_utxos_root` and `transactions_root` again —
-//// by carrying the MPF proof inside the step transaction itself. That route
+//// A fault-proof step that carries its MPF opening inside the step transaction
 //// pays ~276 complete-signed-transaction bytes per forced branch level, so the
 //// preserved 16,384-byte envelope is exhausted at branch level 21..23 and an
 //// adversary grinding sibling keys at 2^4 work per level can censor the honest
@@ -15,10 +12,9 @@
 //// transaction that verifies it: the same canonical `mpf.ProofStep` list is
 //// published across bounded, inert UTxOs and the verifying transaction names
 //// their order as indices into `tx.reference_inputs`. This module is the one
-//// place where that mechanism meets a fault-proof step. It is deliberately
-//// thin at the interface and complete underneath: two predicates, membership
-//// and non-membership, each taking the carriage the step redeemer carried and
-//// the commitment the step already authenticated.
+//// place where that mechanism meets a fault-proof step. Membership and
+//// non-membership each take the carriage the step redeemer carried and the
+//// commitment the step already authenticated.
 ////
 //// ## What a step gains, and what it does not
 ////
@@ -51,7 +47,6 @@
 //// step-03 whose `prev_utxos_root` is the empty sentinel (a first block over a
 //// genesis confirmed state) be proved through published-chunk carriage.
 
-use aiken/collection/list
 use aiken/crypto.{ScriptHash, blake2b_256}
 use aiken/merkle_patricia_forestry as mpf
 use cardano/transaction.{Input, Redeemer, ScriptPurpose}
@@ -150,19 +145,15 @@ pub fn delegated_chunk_non_membership(
 /// Reassembles the published proof, or fails closed.
 ///
 /// Every bound the publication mechanism names is applied here and nowhere
-/// else: bounded, in-range, duplicate-free indices; a strictly decoded, well
-/// formed chunk datum per index; and the protocol-wide 64-step ceiling on the
-/// concatenation.
+/// else: a bounded index count; a strictly decoded, well formed chunk datum per
+/// index; and the protocol-wide 64-step ceiling on the concatenation.
 fn published_proof(
   reference_inputs: List<Input>,
   carriage: PublishedProofCarriage,
 ) -> Option<mpf.Proof> {
   let PublishedProofCarriage { ordered_chunk_reference_input_indices: indices }
     = carriage
-  if mpf_chunked_proof_v1.chunk_indices_are_well_formed(
-    indices,
-    list.length(reference_inputs),
-  ) {
+  if mpf_chunked_proof_v1.chunk_indices_are_well_formed(indices) {
     when
       mpf_chunked_proof_v1.concatenate_published_steps(
         reference_inputs,
@@ -185,30 +176,9 @@ fn published_proof(
   }
 }
 
-/// Membership of `key_bytes -> value_bytes` under `merkle_root`, proved by the
-/// published chunks the carriage names.
-///
-/// The value's preimage is already in the step transaction (a step cannot act
-/// on a transaction it has not decoded), so it is hashed here and the walk runs
-/// against the digest. Equivalent to `mpf_proof_v1.has` on the same proof.
-pub fn published_chunk_membership(
-  reference_inputs: List<Input>,
-  carriage: PublishedProofCarriage,
-  merkle_root: ByteArray,
-  key_bytes: ByteArray,
-  value_bytes: ByteArray,
-) -> Bool {
-  published_chunk_membership_by_digest(
-    reference_inputs,
-    carriage,
-    merkle_root,
-    key_bytes,
-    blake2b_256(value_bytes),
-  )
-}
-
-/// The same membership check taking the value's digest, which is what a
-/// delegated claim carries: the merkelized verifier never sees the preimage.
+/// Membership of `key_bytes -> value_hash` under `merkle_root`, proved by the
+/// published chunks the carriage names. Takes the value's digest, which is what
+/// a delegated claim carries.
 pub fn published_chunk_membership_by_digest(
   reference_inputs: List<Input>,
   carriage: PublishedProofCarriage,

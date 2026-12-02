@@ -1,5 +1,5 @@
 use aiken/builtin
-use midgard/cek_proof_v1
+use midgard/cek_data_v1
 use midgard/cek_source_blob_v1
 use midgard/fraud_proofs/native_tx/codec.{slice_len}
 
@@ -47,7 +47,7 @@ test streams_an_authenticated_source_span_into_the_canonical_blob_root() {
     first_span.absolute_start == 73,
     first_span.length == 64,
     cek_source_blob_v1.finalize_v1(terminal) == Some(
-      cek_proof_v1.hash_blob_chunk_v1(source),
+      cek_data_v1.hash_blob_chunk_v1(source),
     ),
   }
 }

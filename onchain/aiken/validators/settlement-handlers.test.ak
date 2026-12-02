@@ -1,8 +1,7 @@
 //// Executable handler coverage for `validators/settlement.ak`.
 ////
 //// The settlement `spend` and `mint` handlers run only here: the other
-//// settlement tests are the redeemer-decoder unit tests in `settlement.ak` and
-//// the four `stdlib_token_shape_*` tests, which exercise the Aiken stdlib.
+//// settlement tests are the redeemer-decoder unit tests in `settlement.ak`.
 ////
 //// Fixture convention is copied from
 //// `lib/midgard/fraud-proofs/transition-trace/proof.test.ak` and
@@ -843,10 +842,7 @@ fn disprove_redeemer(
     unresolved_event_ref_input_index: 1,
     unresolved_event_asset_name,
     event_type: settlement.Deposit,
-    membership_proof: settlement.DepositMembership {
-      witness: deposit_witness(witness_root, phas_root),
-    },
-    inclusion_proof_script_withdraw_redeemer_index: 1,
+    membership_proof: deposit_witness(witness_root, phas_root),
   }
 }
 

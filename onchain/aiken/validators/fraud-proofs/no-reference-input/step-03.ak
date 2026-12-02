@@ -148,8 +148,7 @@ fn run_pre_state_in_v1(
   let selected_step_index = substrate.subject_event_step_index_v1(
     claim.header,
     subject,
-    carriage_fixture.direct_carried_membership_v1(event, 0),
-    event_tx.reference_inputs,
+    carriage_fixture.direct_carried_membership_v1(event),
     event_tx.redeemers,
   )
   let selected_input = Some(fixture.absent_midgard_tx_input())
@@ -193,7 +192,6 @@ fn run_pre_state_in_v1(
         output_index: 0,
         transition_membership: carriage_fixture.direct_carried_membership_v1(
           step,
-          0,
         ),
       },
     ),

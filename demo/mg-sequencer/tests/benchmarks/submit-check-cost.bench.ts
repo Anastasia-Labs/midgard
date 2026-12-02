@@ -69,7 +69,7 @@ const twoDecodes = (txCbor: Uint8Array): boolean => {
 
 const VARIANTS: Readonly<Record<string, (txCbor: Uint8Array) => boolean>> = {
   check: (txCbor) =>
-    checkSubmittedTransaction(txCbor, MAX_TX_BYTES, RULES, Date.now()).ok,
+    checkSubmittedTransaction(txCbor, MAX_TX_BYTES, RULES, Date.now()).check.ok,
   twoDecodes,
 };
 

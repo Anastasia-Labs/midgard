@@ -1,6 +1,3 @@
-import "./midgard-output-helpers.js";
-import "./midgard-local-script-eval.make-midgard-context-probe-redeemer-cbor-hex.js";
-
 import {
   decodeMidgardAddressBytes,
   decodeMidgardTxOutput,

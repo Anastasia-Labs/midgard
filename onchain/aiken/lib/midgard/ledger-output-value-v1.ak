@@ -128,7 +128,6 @@ pub fn initial_control_v1(asset_count: Int) -> LedgerOutputValueControlV1 {
 }
 
 fn encode_sequence(summary: cek_data_v1.DataSequenceSummaryV1) -> ByteArray {
-  expect sequence_is_well_formed(summary)
   encode_definite_array_header(4)
     |> bytearray.concat(encode_definite_bytes(summary.root))
     |> bytearray.concat(cbor.serialise(summary.length))
@@ -137,7 +136,6 @@ fn encode_sequence(summary: cek_data_v1.DataSequenceSummaryV1) -> ByteArray {
 }
 
 fn encode_summary(summary: cek_data_v1.DataSummaryV1) -> ByteArray {
-  expect summary_is_well_formed(summary)
   encode_definite_array_header(3)
     |> bytearray.concat(encode_definite_bytes(summary.root))
     |> bytearray.concat(cbor.serialise(summary.cbor_length))
@@ -171,25 +169,21 @@ pub fn encode_control_v1(control: LedgerOutputValueControlV1) -> ByteArray {
 fn sequence_from_data(data: Data) -> cek_data_v1.DataSequenceSummaryV1 {
   expect [root_data,
         length_data, payload_data, memory_data] = builtin.un_list_data(data)
-  let summary = cek_data_v1.DataSequenceSummaryV1 {
+  cek_data_v1.DataSequenceSummaryV1 {
     root: builtin.un_b_data(root_data),
     length: builtin.un_i_data(length_data),
     payload_cbor_length: builtin.un_i_data(payload_data),
     memory: builtin.un_i_data(memory_data),
   }
-  expect sequence_is_well_formed(summary)
-  summary
 }
 
 fn summary_from_data(data: Data) -> cek_data_v1.DataSummaryV1 {
   expect [root_data, cbor_length_data, memory_data] = builtin.un_list_data(data)
-  let summary = cek_data_v1.DataSummaryV1 {
+  cek_data_v1.DataSummaryV1 {
     root: builtin.un_b_data(root_data),
     cbor_length: builtin.un_i_data(cbor_length_data),
     memory: builtin.un_i_data(memory_data),
   }
-  expect summary_is_well_formed(summary)
-  summary
 }
 
 fn optional_summary_from_data(data: Data) -> Option<cek_data_v1.DataSummaryV1> {
@@ -229,63 +223,6 @@ pub fn decode_control_v1(control_cbor: ByteArray) -> LedgerOutputValueControlV1 
   let control = control_from_data_v1(data)
   expect encode_control_v1(control) == control_cbor
   control
-}
-
-fn written_sequence(data: Data) -> cek_data_v1.DataSequenceSummaryV1 {
-  expect [root_data,
-        length_data, payload_data, memory_data] = builtin.un_list_data(data)
-  cek_data_v1.DataSequenceSummaryV1 {
-    root: builtin.un_b_data(root_data),
-    length: builtin.un_i_data(length_data),
-    payload_cbor_length: builtin.un_i_data(payload_data),
-    memory: builtin.un_i_data(memory_data),
-  }
-}
-
-fn written_optional_summary(data: Data) -> Option<cek_data_v1.DataSummaryV1> {
-  let Pair(index, fields) = builtin.un_constr_data(data)
-  if index == 1 {
-    None
-  } else {
-    expect [summary_data] = fields
-    expect [root_data,
-          cbor_length_data, memory_data] = builtin.un_list_data(summary_data)
-    Some(
-      cek_data_v1.DataSummaryV1 {
-        root: builtin.un_b_data(root_data),
-        cbor_length: builtin.un_i_data(cbor_length_data),
-        memory: builtin.un_i_data(memory_data),
-      },
-    )
-  }
-}
-
-/// Reads back a control that `encode_control_v1` wrote, without repeating
-/// its checks: for bytes that a computation thread carries between its own
-/// steps, the writing step's `encode_control_v1` already proved the control
-/// well formed and its bytes canonical, and the thread admits no other writer.
-///
-/// The bytes are Midgard wire that `encode_control_v1` writes by hand, not a
-/// Plutus Data value, so they are read through the envelope entry.
-pub fn decode_written_control_v1(
-  control_cbor: ByteArray,
-) -> LedgerOutputValueControlV1 {
-  let data <- cbor_deserialise.expect_deserialise_envelope(control_cbor)
-  expect
-      [
-        version_data, stage_data, asset_remaining_data, current_policy_data,
-        current_assets_data, value_entries_data, result_data,
-      ]
-    = builtin.un_list_data(data)
-  LedgerOutputValueControlV1 {
-    version: builtin.un_i_data(version_data),
-    stage: builtin.un_i_data(stage_data),
-    asset_remaining: builtin.un_i_data(asset_remaining_data),
-    current_policy: builtin.un_b_data(current_policy_data),
-    current_assets: written_sequence(current_assets_data),
-    value_entries: written_sequence(value_entries_data),
-    result: written_optional_summary(result_data),
-  }
 }
 
 fn bounded_integer_summary(integer: Int) -> cek_data_v1.DataSummaryV1 {

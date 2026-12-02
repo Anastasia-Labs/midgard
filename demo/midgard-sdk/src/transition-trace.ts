@@ -245,31 +245,6 @@ export const forcedLeafMembershipV1 = ({
   proof,
 });
 
-export const EventSettlementMembershipProofSchema = Data.Enum([
-  Data.Object({
-    DepositMembership: Data.Object({
-      witness: RawRootMembershipProofSchema,
-    }),
-  }),
-  Data.Object({
-    WithdrawalMembership: Data.Object({
-      witness: RawRootMembershipProofSchema,
-    }),
-  }),
-  Data.Object({
-    TxOrderMembership: Data.Object({
-      witness: RawRootMembershipProofSchema,
-    }),
-  }),
-]);
-export type EventSettlementMembershipProof = Data.Static<
-  typeof EventSettlementMembershipProofSchema
->;
-export const EventSettlementMembershipProof =
-  asDataType<EventSettlementMembershipProof>(
-    EventSettlementMembershipProofSchema,
-  );
-
 export const RawRootNonMembershipProofSchema = rootNonMembershipProofSchema(
   Data.Bytes(),
 );

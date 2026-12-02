@@ -4,8 +4,7 @@
  * keeps to its budget, and a node the store lacks is named. Roots are checked
  * against a scratch `MidgardMpf`.
  */
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +18,7 @@ import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-dige
 import {
   nativeOwnerBinaryPath,
   nativeOwnerBinaryPresent,
+  nativeOwnerBinarySha256,
   warnNativeOwnerBinaryAbsent,
 } from "./helpers/native-owner-binary.js";
 import {
@@ -47,9 +47,7 @@ describe.skipIf(!binaryPresent)("native MPF owner node cache", () => {
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = createHash("sha256")
-      .update(await readFile(binaryPath))
-      .digest("hex");
+    binarySha256 = nativeOwnerBinarySha256();
   });
 
   afterEach(async () => {

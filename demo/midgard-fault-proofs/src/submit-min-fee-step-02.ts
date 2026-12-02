@@ -195,11 +195,6 @@ export const buildMinFeeStep02 = async ({
     schema: MinFeeStep02Datum,
     stepIndex: 1,
   });
-  if (state.bad_tx_body_fee !== state.bad_tx.body.fee) {
-    throw minFeeSubmitError(
-      "step-02 state fee disagrees with its compact body.",
-    );
-  }
   const plans = planFields({
     state,
     nativeTxCompactCbor,
@@ -224,7 +219,7 @@ export const buildMinFeeStep02 = async ({
     minFeeB: state.min_fee_b,
   });
   const violation = hasMinFeeViolation({
-    fee: state.bad_tx_body_fee,
+    fee: state.bad_tx.body.fee,
     minFeeA: state.min_fee_a,
     minFeeB: state.min_fee_b,
     canonicalTxSize: boundary.canonicalTxSize,
@@ -234,7 +229,7 @@ export const buildMinFeeStep02 = async ({
     !unsafeSkipLocalViolationCheckForTest
   ) {
     throw minFeeSubmitError(
-      `fee ${state.bad_tx_body_fee.toString()} and exact minimum ${boundary.minimumFee.toString()} do not contradict the authenticated verdict.`,
+      `fee ${state.bad_tx.body.fee.toString()} and exact minimum ${boundary.minimumFee.toString()} do not contradict the authenticated verdict.`,
     );
   }
 
@@ -429,7 +424,7 @@ export const buildMinFeeStep02 = async ({
     fraudulentHeaderHash: threadToken.fraudulentHeaderHash,
     canonicalTxSize: boundary.canonicalTxSize,
     minimumFee: boundary.minimumFee,
-    fee: state.bad_tx_body_fee,
+    fee: state.bad_tx.body.fee,
     fieldPreimageLengths: plans.map((plan) => plan.preimage.length),
     fieldCarriageTiers: plans.map((plan) => plan.plan.tier),
     inputIndex: Number(spendLayout.inputIndex),

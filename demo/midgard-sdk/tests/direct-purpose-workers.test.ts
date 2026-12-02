@@ -110,7 +110,6 @@ describe("direct purpose wire custody", () => {
               membership: {
                 RedeemerCarriedMembership: {
                   membership_proof: [],
-                  membership_proof_script_redeemer_index: 4n,
                 },
               },
             },
@@ -118,6 +117,6 @@ describe("direct purpose wire custody", () => {
         },
         DirectSpendSelectRedeemer,
       ),
-    ).toBe("d87a9fd8799f010203d8799f41a1d8799f41b2ffff41c3d8799f8004ffffff");
+    ).toBe("d87a9fd8799f010203d8799f41a1d8799f41b2ffff41c3d8799f80ffffff");
   });
 });

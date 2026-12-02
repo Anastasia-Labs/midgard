@@ -170,7 +170,6 @@ describe("fault-proof contract builder", () => {
           Data.from<Data>(Data.to(depositRetentionData, AddressData)),
           512n,
           5000n,
-          512n,
         ],
       ),
     );

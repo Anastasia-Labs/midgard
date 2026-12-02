@@ -160,8 +160,6 @@ pub fn verify_script_integrity_finalize(
   and {
     auxiliary == NoAuxiliaryWitness,
     stage == 3,
-    bytearray.length(script_integrity_hash) == 32,
-    bytearray.length(redeemer_tx_wits_hash) == 32,
     witness.work_witness_cbor == encode_script_integrity_finalize_witness_v1(
       control,
       script_integrity_hash,

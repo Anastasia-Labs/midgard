@@ -29,7 +29,7 @@ const lucidSubmitFailure = (cause: unknown) => ({
  */
 const submitWith = async (
   sends: readonly unknown[],
-  statuses: readonly ("confirmed" | "pending" | "not_found" | "failed")[],
+  statuses: readonly ("confirmed" | "pending" | "not_found")[],
 ) => {
   const submitProgram = vi.fn(() => {
     const answer = sends[submitProgram.mock.calls.length - 1];
@@ -94,19 +94,6 @@ describe("submit recovery after a send whose outcome is unknown", () => {
 
     expect((result as { readonly left: unknown }).left).toBe(first);
     expect(submitProgram).toHaveBeenCalledTimes(2);
-  });
-
-  it("fails without sending again once the transaction landed phase-2 invalid", async () => {
-    const first = outcomeUnknown();
-    const { result, submitProgram } = await submitWith([first], ["failed"]);
-
-    expect(result._tag).toBe("Left");
-    const failure = (result as { readonly left: Error }).left;
-    expect(failure.message).toBe(
-      `Tx ${TX_HASH} landed phase-2 invalid after a submit with an unknown outcome`,
-    );
-    expect(failure.cause).toBe(first);
-    expect(submitProgram).toHaveBeenCalledTimes(1);
   });
 
   it("reads no status after a send whose outcome is known", async () => {

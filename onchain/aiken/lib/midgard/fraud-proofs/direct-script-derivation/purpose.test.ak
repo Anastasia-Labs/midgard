@@ -94,10 +94,7 @@ fn ascending_purpose(
       list.map(inputs, encode_midgard_tx_input),
     ),
     value,
-    RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedMembership { membership_proof: [] },
     [],
     [fixture.phas_withdraw_redeemer_entry(pre_root, key, value)],
     fixture.test_certificate_policy_id,

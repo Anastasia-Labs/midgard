@@ -422,7 +422,7 @@ test mpf_chunked_proof_v1_rejects_an_oversized_chunk() {
 
 test mpf_chunked_proof_v1_rejects_more_steps_than_the_protocol_bound() {
   // 80 steps is past the 64-nibble MPF path, so no root exists that such a
-  // proof could prove: the total-step bound must reject before the walk.
+  // proof could prove: the walk refuses the 65th step.
   let steps = branch_steps(80)
   let reference_inputs = publish(steps)
   and {
@@ -445,7 +445,6 @@ test mpf_chunked_proof_v1_rejects_more_chunks_than_the_chunk_bound() {
     list.length(single_step_chunks) == 9,
     !mpf_chunked_proof_v1.chunk_indices_are_well_formed(
       indices_of(single_step_chunks),
-      9,
     ),
     !verify(
       single_step_chunks,

@@ -190,7 +190,6 @@ it.each(["A-N", "A-F", "R-F"] as const)(
           thread,
           unit,
           nextAddress,
-          carriage: { directRewardAddress: reward },
         })) satisfies BuildTxWithRedeemer;
       const badDatum = Data.to(
         new Constr(0, [prover, new Constr(0, [new Constr(0, [])])]),
@@ -220,7 +219,6 @@ it.each(["A-N", "A-F", "R-F"] as const)(
                     event_opening: carriedCountedMembership({
                       witness: material.eventMembership,
                       ctx,
-                      directRewardAddress: reward,
                       label: "event adversary",
                     }),
                   },
@@ -236,7 +234,6 @@ it.each(["A-N", "A-F", "R-F"] as const)(
                     transition_opening: carriedCountedMembership({
                       witness: material.transitionMembership,
                       ctx,
-                      directRewardAddress: reward,
                       label: "transition adversary",
                     }),
                   },

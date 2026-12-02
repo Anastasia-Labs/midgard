@@ -73,11 +73,8 @@ pub fn init(
 ) -> Bool {
   let Transaction { outputs, mint, .. } = tx
 
-  // 1. An output must exist at specified index.
   expect Some(root_output) = outputs |> list.at(output_index)
 
-  // 2. Linked list must be initiated with a void root data, and
-  //    validation that a hub oracle NFT is getting minted.
   linked_list.init(
     nonce_validated: assets.quantity_of(
       mint,
@@ -101,11 +98,8 @@ pub fn deinit(
 ) -> Bool {
   let Transaction { inputs, mint, .. } = tx
 
-  // 1. Hub oracle NFT must be getting burnt.
   expect assets.quantity_of(mint, hub_oracle_script_hash, hub.asset_name) == -1
 
-  // 2. Linked list de-initialization must be valid. No other validations
-  //    required.
   linked_list.deinit(
     inputs: inputs,
     tx_mint: mint,
@@ -291,7 +285,6 @@ pub fn validate_transferred_operator_insertion(
   ) ->
     Bool,
 ) -> linked_list.ElementEval<Bool> {
-  // 1. The minting redeemer of the origin operators list must be invoked.
   let origin_list_redeemer_data = redeemers
     |> utils.get_redeemer_at(
         expected_purpose: Mint(origin_list_policy_id),
@@ -302,17 +295,13 @@ pub fn validate_transferred_operator_insertion(
     origin_list_redeemer_data,
   )
 
-  // 2. The operator from target list's redeemer must agree with the one
-  //    extracted from the origin list's redeemer.
   expect operator == operator_from_origin_list_redeemer
 
-  // 3. Specified outputs related to the linked list must exist.
   expect Some(target_list_anchor_element_output) = outputs
     |> list.at(target_list_anchor_element_output_index)
   expect Some(target_list_inserted_node) = outputs
     |> list.at(target_list_inserted_node_output_index)
 
-  // 4. Ordered insertion in the linked list must be proper.
   let
       _anchor_input,
       anchor_lovelace_change,
@@ -329,7 +318,6 @@ pub fn validate_transferred_operator_insertion(
     tx_mint: mint,
   )
 
-  // 5. ADA of anchor element must be preserved.
   expect anchor_lovelace_change >= 0
 
   expect
@@ -338,12 +326,8 @@ pub fn validate_transferred_operator_insertion(
       must_penalize,
     )
 
-  // 7. The newly inserted node must carry the same operator as the one
-  //    provided via the redeemer as its key.
   expect inserted_node_key == operator
 
-  // 8. Inserted node's data and insertion context must pass the custom
-  //    validation.
   expect
     validate_target_insertion(
       inserted_node_data,
@@ -351,7 +335,6 @@ pub fn validate_transferred_operator_insertion(
       inserted_node_link,
     )
 
-  // Done.
   True
 }
 
@@ -503,7 +486,6 @@ pub fn slash_fraudulent_operator_and_get_info(
           slashing_directory,
         )
 
-      // Done.
       True
     }
     SlashOperatorForBadSettlement {

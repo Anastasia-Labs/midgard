@@ -7,36 +7,6 @@ import { isolatedDb } from "./fixtures.environment.js";
 
 export const registerInitializationTests = () => {
   describe("Database: initialization and basic operations", () => {
-    it.effect("initialize and flush", (_) =>
-      isolatedDb(
-        Effect.gen(function* () {
-          // Smoke select to ensure connection works
-          const sql = yield* SqlClient.SqlClient;
-          const now = yield* sql<Date>`SELECT NOW()`;
-          expect(now.length).toBeGreaterThan(0);
-        }),
-      ),
-    );
-
-    it.effect(
-      "requires every active mempool row to carry canonical transaction bytes",
-      () =>
-        isolatedDb(
-          Effect.gen(function* () {
-            const sql = yield* SqlClient.SqlClient;
-            const columns = yield* sql<{
-              readonly is_nullable: "YES" | "NO";
-            }>`SELECT is_nullable
-            FROM information_schema.columns
-            WHERE table_schema = 'public'
-              AND table_name = 'mempool'
-              AND column_name = 'tx'`;
-            expect(columns).toHaveLength(1);
-            expect(columns[0]?.is_nullable).toBe("NO");
-          }),
-        ),
-    );
-
     it.effect(
       "keeps only the rebuildable transaction-delta cache unlogged",
       () =>

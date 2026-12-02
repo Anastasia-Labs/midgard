@@ -19,7 +19,6 @@ validator main(
     prepare_selected(
       Cek,
       semantic_resolver_script_hashes,
-      4,
       computation_thread_policy_id,
       datum,
       redeemer,

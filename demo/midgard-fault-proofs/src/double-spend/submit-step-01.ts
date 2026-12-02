@@ -16,7 +16,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   DoubleSpendStep01SpendRedeemer,
@@ -306,12 +305,6 @@ export const buildStep01 = async ({
             {
               ...common,
               tx_membership_proof: txInclusion.txMembershipProof,
-              inclusion_proof_script_withdraw_redeemer_index:
-                requireWithdrawalRedeemerIndex(
-                  ctx,
-                  phasRewardAddress,
-                  "double-spend step 01 PHAS membership",
-                ),
             },
           ],
         };

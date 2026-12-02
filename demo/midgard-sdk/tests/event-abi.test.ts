@@ -40,7 +40,6 @@ import {
   SettlementMintRedeemer,
   SettlementSpendRedeemer,
 } from "../src/settlement.js";
-import { EventSettlementMembershipProof } from "../src/transition-trace.js";
 import {
   DepositDatum,
   DepositSpendRedeemer,
@@ -157,11 +156,6 @@ describe("canonical event and operator V1 ABI", () => {
       ["payout mint adjacent tag", "d87b80", PayoutMintRedeemer],
       ["settlement datum wrong arity", "d8799f01020304ff", SettlementDatum],
       ["settlement event adjacent tag", "d87c80", EventType],
-      [
-        "settlement membership adjacent tag",
-        "d87c80",
-        EventSettlementMembershipProof,
-      ],
       ["settlement spend adjacent tag", "d87c80", SettlementSpendRedeemer],
       ["settlement mint adjacent tag", "d87b80", SettlementMintRedeemer],
     ];

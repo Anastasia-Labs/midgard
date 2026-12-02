@@ -24,7 +24,6 @@ pub fn authenticated_absence(
   address: Address,
   target: ByteArray,
 ) -> Bool {
-  expect ordering.valid_key(target)
   let link = ordering.authenticate(output, policy, address)
   expect content: Content<Data> = link.payload
   // Keep this Boolean guard in the calling scope. A decoded value whose use

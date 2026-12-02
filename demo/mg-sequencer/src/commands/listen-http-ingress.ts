@@ -89,12 +89,10 @@ export const httpClientIdentity = (
   if (Option.isNone(request.remoteAddress)) return undefined;
   const peer = socketPeer(
     request.remoteAddress.value,
-    config.HTTP_TRUSTED_PROXY_PEERS ?? NO_PEERS,
+    config.HTTP_TRUSTED_PROXY_PEERS,
   );
   return peer.trusted ? named() : peer.socket;
 };
-
-const NO_PEERS: readonly string[] = [];
 
 type SocketPeer = {
   readonly raw: string;
@@ -252,7 +250,7 @@ export const httpIngressFor = (
   let controller = controllers.get(config);
   if (controller === undefined) {
     controller = createHttpIngress({
-      policy: config.HTTP_RATE_LIMITS ?? DEFAULT_HTTP_RATE_LIMITS,
+      policy: config.HTTP_RATE_LIMITS,
       submitActiveMax: config.SUBMIT_INGRESS_WORKER_QUEUE,
     });
     controllers.set(config, controller);

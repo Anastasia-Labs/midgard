@@ -72,7 +72,6 @@ pub fn presence(
     target,
     params.inline_limit,
     params.max_payload_bytes,
-    params.max_payload_nodes,
     event_reference_index,
     external_reference_index,
   )

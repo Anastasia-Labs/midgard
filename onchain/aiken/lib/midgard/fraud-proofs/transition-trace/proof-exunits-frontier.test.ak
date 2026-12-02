@@ -20,11 +20,8 @@
 //// accepted-transaction final streams it one ledger witness per step, and
 //// those steps are measured by the final's own emulator suites.
 ////
-//// An Aiken `test` reading is a whole-test upper bound. That is why the
-//// baselines exist and why the ledger's derived rows, not these tests, carry
-//// the arm-cost claims: `scripts/verify-transition-trace-descriptor-exec-
-//// ledger-v1.mjs` recomputes every difference from the measured readings and
-//// fails if a hand-written figure drifts from the arithmetic.
+//// An Aiken `test` reading is a whole-test upper bound; that is why the
+//// `_fixture_only` baselines exist.
 ////
 //// Fixture construction is deliberately shared between a row and its twin
 //// through a single `*_parts` builder whose every field is consumed by both
@@ -60,9 +57,6 @@ const h32_a =
 
 const h32_b =
   #"2222222222222222222222222222222222222222222222222222222222222222"
-
-const h32_c =
-  #"3333333333333333333333333333333333333333333333333333333333333333"
 
 const fraud_category_id = #"00000004"
 
@@ -279,13 +273,6 @@ fn ledger_insert_witness(
   value: ByteArray,
 ) -> proof.LedgerInsertWitness {
   proof.LedgerInsertWitness { key, value, insert_proof: [] }
-}
-
-fn ledger_delete_witness(
-  key: ByteArray,
-  value: ByteArray,
-) -> proof.LedgerDeleteWitness {
-  proof.LedgerDeleteWitness { key, value, opening: #"", delete_proof: [] }
 }
 
 // ---------------------------------------------------------------------------

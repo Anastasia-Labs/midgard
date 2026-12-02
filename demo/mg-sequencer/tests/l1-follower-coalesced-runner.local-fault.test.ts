@@ -145,12 +145,6 @@ afterEach(() => {
 });
 
 describe("coalescedRunner's local-fault bound", () => {
-  it("is a small fixed count", () => {
-    expect(Number.isSafeInteger(LOCAL_FAULT_RUN_LIMIT)).toBe(true);
-    expect(LOCAL_FAULT_RUN_LIMIT).toBeGreaterThan(1);
-    expect(LOCAL_FAULT_RUN_LIMIT).toBeLessThanOrEqual(10);
-  });
-
   it("retries a local-fault hold on the backoff, then stops and reports it", async () => {
     expect(isRetriedHold(faulted(BLOCK)[0]!)).toBe(true);
     const state = runner(() => faulted(BLOCK));

@@ -1,9 +1,7 @@
 use aiken/crypto.{ScriptHash}
-use aiken/primitive/bytearray
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/script_sources_descriptor as descriptor
 use midgard/validation_machine/machine_types.{
   RedeemerScanBeginWitness, ValidationOneStepWitnessV1,
@@ -48,15 +46,7 @@ validator main(
     tx: Transaction,
   ) {
     when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
+      ct.Cancel { .. } -> False
       ct.Continue(VerifyRedeemerItemStep {
         input_index,
         output_index,
@@ -64,8 +54,7 @@ validator main(
         claim,
         yield_to_ref_input_index,
       }) -> {
-        expect Some(ct.StepDatum { data: Some(state), .. }) = datum
-        let h = yielding.require_semantic_yield_v1(
+        expect _ = yielding.require_semantic_yield_v1(
           tx,
           reference_script_auth_policy_id,
           "V1VtSsRedeemerItemStepYield",
@@ -81,11 +70,7 @@ validator main(
           output_index,
           transition,
           auxiliary,
-          bytearray.length(h) == 28 && semantics.verify_descriptor_used(
-            state.resolution.pre_state,
-            transition,
-            claim,
-          ),
+          fn(pre) { semantics.verify_descriptor_used(pre, transition, claim) },
           own_out_ref,
           tx,
         )
@@ -100,7 +85,6 @@ validator main(
         item_commitment,
         siblings,
       }) -> {
-        expect Some(ct.StepDatum { data: Some(state), .. }) = datum
         let auxiliary: Data = RedeemerScanBeginWitness {
           item_index,
           item_count,
@@ -117,15 +101,17 @@ validator main(
           output_index,
           transition,
           auxiliary,
-          semantics.verify_descriptor_begin_twelve(
-            state.resolution.pre_state,
-            transition,
-            item_index,
-            item_count,
-            total_length,
-            item_commitment,
-            siblings,
-          ),
+          fn(pre) {
+            semantics.verify_descriptor_begin_twelve(
+              pre,
+              transition,
+              item_index,
+              item_count,
+              total_length,
+              item_commitment,
+              siblings,
+            )
+          },
           own_out_ref,
           tx,
         )

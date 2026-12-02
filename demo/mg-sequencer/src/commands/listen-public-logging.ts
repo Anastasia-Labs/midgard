@@ -186,8 +186,8 @@ export const redactPublicLogger = <O>(
   logger: Logger.Logger<unknown, O>,
   env: NodeJS.ProcessEnv,
 ): Logger.Logger<unknown, O> => {
+  const redact = createPublicLogRedactor(env);
   return Logger.mapInputOptions(logger, (options) => {
-    const redact = createPublicLogRedactor(env);
     const tags = [
       ...Cause.failures(options.cause),
       ...Cause.defects(options.cause),

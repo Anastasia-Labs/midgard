@@ -63,7 +63,7 @@ export const directPurposeBindTransitions = (
           Data.to(material.eventMembership.value, SDK.EventToStepValue),
         ),
       },
-      redeemer: ({ ctx, thread, unit, nextAddress, membershipRewardAddress }) =>
+      redeemer: ({ ctx, thread, unit, nextAddress }) =>
         directBindEventRedeemer({
           material,
           fraudProver: prover,
@@ -71,7 +71,6 @@ export const directPurposeBindTransitions = (
           thread,
           unit,
           nextAddress,
-          carriage: { directRewardAddress: membershipRewardAddress },
         }),
     },
     {
@@ -91,7 +90,7 @@ export const directPurposeBindTransitions = (
           Data.to(material.transitionMembership.value, SDK.TransitionStep),
         ),
       },
-      redeemer: ({ ctx, thread, unit, nextAddress, membershipRewardAddress }) =>
+      redeemer: ({ ctx, thread, unit, nextAddress }) =>
         directBindPreStateRedeemer({
           material,
           fraudProver: prover,
@@ -99,7 +98,6 @@ export const directPurposeBindTransitions = (
           thread,
           unit,
           nextAddress,
-          carriage: { directRewardAddress: membershipRewardAddress },
         }),
     },
   ];

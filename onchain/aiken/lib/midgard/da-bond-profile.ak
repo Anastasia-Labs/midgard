@@ -21,23 +21,11 @@ pub fn challenge_window_is_ordered_v1(
 
 /// The withdrawal delay covers the challenge path of every block the pool is
 /// still liable for: the last applied block ends at most one validity range
-/// after BeginWithdraw, its open lands inside the challenge window, the
-/// response deadline is one full response window later, and the timeout gets
-/// the slash grace.
-pub fn withdraw_delay_covers_challenge_v1(
-  withdraw_delay: Int,
-  max_validity_range: Int,
-  challenge_window: Int,
-  full_response_window: Int,
-  slash_grace: Int,
-) -> Bool {
-  withdraw_delay >= max_validity_range + challenge_window + full_response_window + slash_grace
-}
-
-/// The enforced, stronger form. An unavailable block is timed out only once it
-/// is the queue head, and its predecessors merge no earlier than its end time
-/// plus block maturity, so the slash grace starts at the later of the response
-/// deadline and maturity. It implies `withdraw_delay_covers_challenge_v1`.
+/// after BeginWithdraw, its open lands inside the challenge window, and the
+/// response deadline is one full response window later. An unavailable block
+/// is timed out only once it is the queue head, and its predecessors merge no
+/// earlier than its end time plus block maturity, so the slash grace starts at
+/// the later of the response deadline and maturity.
 pub fn withdraw_delay_covers_head_removal_v1(
   withdraw_delay: Int,
   max_validity_range: Int,

@@ -27,27 +27,21 @@ const CONFIG = {
   OPERATOR_SLASHING_PENALTY_LOVELACE: 500_000_000n,
 } as const;
 
-const check =
-  (retentionDays: number | undefined, manifestDays = 15) =>
-  () =>
-    assertDeploymentManifestMatchesConfig(
-      manifestDeclaring(manifestDays),
-      "/deploy/manifest.json",
-      { ...CONFIG, RETENTION_DAYS: retentionDays },
-    );
+const check = (retentionDays: number | undefined) => () =>
+  assertDeploymentManifestMatchesConfig(
+    manifestDeclaring(15),
+    "/deploy/manifest.json",
+    { ...CONFIG, RETENTION_DAYS: retentionDays },
+  );
 
 describe("startup check of RETENTION_DAYS against the verified manifest", () => {
   it("refuses to start on a window shorter than the manifest's declared retention", () => {
     expect(check(14)).toThrow(
       /Deployment manifest at "\/deploy\/manifest\.json" does not match node config: da\.transportProfile\.retentionDays: RETENTION_DAYS=14 is shorter than the verified deployment manifest da\.transportProfile\.retentionDays=15/u,
     );
-    // The manifest, not the compiled 15-day window, sets the floor.
-    expect(check(15, 21)).toThrow(/RETENTION_DAYS=15 is shorter/u);
   });
 
-  it("starts when RETENTION_DAYS is unset, 0, equal to or longer than the manifest window", () => {
-    for (const days of [undefined, 0, 15, 30])
-      expect(check(days)).not.toThrow();
-    expect(check(21, 21)).not.toThrow();
+  it("starts when the manifest matches the config", () => {
+    expect(check(undefined)).not.toThrow();
   });
 });

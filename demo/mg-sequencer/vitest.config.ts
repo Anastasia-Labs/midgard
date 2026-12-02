@@ -74,7 +74,7 @@ const config = defineConfig({
     // three minutes each while most files take seconds, so a giant that starts
     // last sets a fork's wall time by itself.
     // The table is keyed by package-relative path, so a file weighs the same in
-    // `midgard-node` and `midgard-node:source`. Each CI shard is its own job
+    // `mg-sequencer` and `mg-sequencer:source`. Each CI shard is its own job
     // with its own Postgres service, so the per-worker database scheme above
     // holds inside every shard unchanged. The table refreshes itself from CI;
     // see `@al-ft/midgard-test-support/duration-shards`.
@@ -83,7 +83,7 @@ const config = defineConfig({
       reporters: [["default", { summary: false }]],
     }),
     // Workspace packages load from a per-run source bundle; files that need
-    // them module-by-module run in the `midgard-node:source` project. The
+    // them module-by-module run in the `mg-sequencer:source` project. The
     // projects inherit everything else here.
     projects: [
       ...workspaceBundleProjects(

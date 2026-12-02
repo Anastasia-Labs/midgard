@@ -118,7 +118,6 @@ export const prepareInputExistenceStepCarriage = ({
         typeof prepareCountedMembershipCarriage<bigint, SDK.TransitionStep>
       >
     | undefined;
-  let absenceAddress: string | undefined;
   let absencePublished = false;
   if (stepIndex === 1) {
     eventCarriage = prepareCountedMembershipCarriage({
@@ -179,7 +178,6 @@ export const prepareInputExistenceStepCarriage = ({
       referenceUtxo: reference,
       label: `${family} ledger exclusion`,
     });
-    absenceAddress = phasMembershipRewardAddress(network, script);
     referenceInputs = [
       ...referenceInputs,
       ...publishedProofChunks.map(({ utxo }) => utxo),
@@ -188,7 +186,7 @@ export const prepareInputExistenceStepCarriage = ({
     const keyBytes =
       SDKFraudProof.encodeMidgardTxInputCanonical(selected).toString("hex");
     const proofCbor = Data.to(prepared.ledgerEvidence.Absent.proof, SDK.Proof);
-    const address = absenceAddress;
+    const address = phasMembershipRewardAddress(network, script);
     candidates.push({
       role: `${family} ledger exclusion`,
       utxo: reference,
@@ -225,7 +223,6 @@ export const prepareInputExistenceStepCarriage = ({
     attach,
     eventCarriage,
     transitionCarriage,
-    absenceAddress,
     absencePublished,
   };
 };

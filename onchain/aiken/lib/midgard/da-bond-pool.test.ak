@@ -5,7 +5,7 @@
 ////
 //// GUARD -> TEST MAP
 ////
-//// lovelace_backing / pool_backing
+//// lovelace_backing
 ////   `max(0, lovelace - floor)`
 ////     -> da_bond_pool_backing_clamps_at_zero
 ////
@@ -121,16 +121,10 @@ fn read_pool(output: Output) -> (pool.DaBondPoolDatum, Int) {
 
 test da_bond_pool_backing_clamps_at_zero() {
   and {
-    pool.pool_backing(assets.from_lovelace(0), parameters()) == 0,
-    pool.pool_backing(assets.from_lovelace(pool_floor - 1), parameters()) == 0,
-    pool.pool_backing(assets.from_lovelace(pool_floor), parameters()) == 0,
-    pool.pool_backing(assets.from_lovelace(pool_floor + 7), parameters()) == 7,
-    pool.pool_backing(
-      assets.from_lovelace(pool_floor + 7)
-        |> assets.add(pool_policy, pool.da_bond_pool_asset_name, 1),
-      parameters(),
-    ) == 7,
+    pool.lovelace_backing(0, parameters()) == 0,
     pool.lovelace_backing(pool_floor - 1, parameters()) == 0,
+    pool.lovelace_backing(pool_floor, parameters()) == 0,
+    pool.lovelace_backing(pool_floor + 7, parameters()) == 7,
   }
 }
 

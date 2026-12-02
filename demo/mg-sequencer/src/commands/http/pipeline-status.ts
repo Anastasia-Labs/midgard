@@ -11,9 +11,8 @@ import { Globals } from "../../services/globals.globals.js";
 import { ContractDeploymentIdentity } from "../../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool } from "../../services/pending-pool.js";
 import { publicReadinessPresentation } from "../listen-readiness-public-presentation.js";
-import { failWith500 } from "../listen-response.js";
+import { internalError500 } from "../listen-response.js";
 import { TX_STATUS_COMMITTED_MEANINGS } from "../tx-status.js";
-import { PIPELINE_STATUS_ENDPOINT } from "./routes.js";
 
 type PipelineStatusCountRow = {
   readonly status: PendingBlockFinalizationsDB.OwnBlockStatus;
@@ -189,15 +188,8 @@ export const getPipelineStatusHandler = Effect.gen(function* () {
     }),
   );
 }).pipe(
-  Effect.catchTag("HttpBodyError", (e) =>
-    failWith500("GET", PIPELINE_STATUS_ENDPOINT, e),
-  ),
-  Effect.catchTag("SqlError", (e) =>
-    failWith500(
-      "GET",
-      PIPELINE_STATUS_ENDPOINT,
-      e.cause,
-      "pipeline status query failed",
-    ),
-  ),
+  Effect.catchTags({
+    HttpBodyError: () => internalError500,
+    SqlError: () => internalError500,
+  }),
 );

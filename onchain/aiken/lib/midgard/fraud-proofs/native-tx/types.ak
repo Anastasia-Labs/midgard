@@ -103,49 +103,6 @@ pub type MidgardTransaction {
   witness_set: MidgardTransactionWitnessSet,
 }
 
-pub type MidgardTransactionBodyPartialView {
-  inputs: Option<List<MidgardTxInput>>,
-  reference_inputs: Option<List<MidgardTxInput>>,
-  outputs: Option<List<MidgardTxOutput>>,
-  fee: Option<Int>,
-  validity_interval_start: Option<Int>,
-  validity_interval_end: Option<Int>,
-  required_observers: Option<List<ByteArray>>,
-  required_signers: Option<List<ByteArray>>,
-  mint: Option<Data>,
-  script_integrity_hash: Option<ByteArray>,
-  auxiliary_data_hash: Option<ByteArray>,
-  network_id: Option<Int>,
-}
-
-pub type MidgardTransactionWitnessSetPartialView {
-  addr_tx_wits: Option<List<MidgardAddressWitness>>,
-  script_tx_wits: Option<List<MidgardScriptWitness>>,
-  redeemer_tx_wits: Option<List<MidgardRedeemerWitness>>,
-}
-
-pub type MidgardTransactionPartialView {
-  version: Option<Int>,
-  validity: Option<MidgardTxValidity>,
-  body: Option<MidgardTransactionBodyPartialView>,
-  witness_set: Option<MidgardTransactionWitnessSetPartialView>,
-}
-
-pub type MidgardTransactionBodyPartialPreimages {
-  inputs: Option<ByteArray>,
-  reference_inputs: Option<ByteArray>,
-  outputs: Option<ByteArray>,
-  required_observers: Option<ByteArray>,
-  required_signers: Option<ByteArray>,
-  mint: Option<ByteArray>,
-}
-
-pub type MidgardTransactionWitnessSetPartialPreimages {
-  addr_tx_wits: Option<ByteArray>,
-  script_tx_wits: Option<ByteArray>,
-  redeemer_tx_wits: Option<ByteArray>,
-}
-
 pub type NativeTxBodyCompact {
   spend_inputs_hash: ByteArray,
   reference_inputs_hash: ByteArray,
@@ -195,13 +152,6 @@ pub type VerifiedTxSourceView {
   tx_id: ByteArray,
   version: Int,
   tx_compact: TxCompactView,
-}
-
-pub type VerifiedMidgardTransaction {
-  tx_id: ByteArray,
-  transaction: MidgardTransaction,
-  compact: NativeTxCompact,
-  compact_cbor: ByteArray,
 }
 
 /// Immutable forced-submission material has no validity claim.

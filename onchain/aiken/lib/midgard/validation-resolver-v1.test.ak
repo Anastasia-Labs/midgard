@@ -1,4 +1,5 @@
 use aiken/builtin
+use aiken/collection/list
 use aiken/crypto.{ScriptHash}
 use cardano/address.{Address}
 use cardano/assets.{PolicyId}
@@ -13,7 +14,7 @@ use midgard/fraud_proofs/native_tx/types.{
   MidgardTxInput, TxIsValid, native_tx_version_v1,
 }
 use midgard/validation_machine/machine_types as vm_machine_types
-use midgard/validation_machine/one_step as vm_one_step
+use midgard/validation_machine/phase_a_script_preconditions as vm_phase_a_script_preconditions
 use midgard/validation_machine/witness as vm_witness
 use midgard/validation_machine_field_door_v1 as field_door
 use midgard/validation_merkle_v1
@@ -431,33 +432,27 @@ fn semantic_transaction(
   }
 }
 
-fn resolver_at(group: List<ScriptHash>, count: Int, index: Int) -> ScriptHash {
-  expect Some(script_hash) = validation_resolver_v1.select_semantic_resolver(
-    group,
-    count,
-    index,
-  )
+fn resolver_at(group: List<ScriptHash>, index: Int) -> ScriptHash {
+  expect Some(script_hash) = list.at(group, index)
   script_hash
 }
 
 fn every_route_uses_the_deployed_hash(
   expected_phase: validation_trace_v1.ValidationPhase,
   group: List<ScriptHash>,
-  count: Int,
   state: validation_resolution_v1.ValidationResolutionStateV1,
   transition: vm_machine_types.ValidationOneStepWitnessV1,
   auxiliary: Data,
   index: Int,
 ) -> Bool {
-  if index == count {
+  if index == list.length(group) {
     True
   } else {
-    let output_script_hash = resolver_at(group, count, index)
+    let output_script_hash = resolver_at(group, index)
     and {
       validation_resolver_v1.prepare_selected(
         expected_phase,
         group,
-        count,
         computation_thread_policy,
         Some(step_datum(state)),
         prepare_redeemer(index, transition, auxiliary),
@@ -467,7 +462,6 @@ fn every_route_uses_the_deployed_hash(
       every_route_uses_the_deployed_hash(
         expected_phase,
         group,
-        count,
         state,
         transition,
         auxiliary,
@@ -493,7 +487,6 @@ test phase_a_applied_group_routes_through_the_production_prepare_path() {
   every_route_uses_the_deployed_hash(
     validation_trace_v1.PhaseAScriptPreconditions,
     group,
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
     state,
     transition,
     auxiliary,
@@ -514,7 +507,6 @@ test script_sources_applied_group_routes_through_the_production_prepare_path() {
   every_route_uses_the_deployed_hash(
     validation_trace_v1.ScriptSources,
     group,
-    validation_resolver_v1.script_sources_semantic_resolver_count,
     state,
     transition,
     auxiliary,
@@ -535,15 +527,10 @@ test production_prepare_rejects_a_wrong_semantic_resolver_index() fail {
   let state = resolution_state(pre, transition)
   let auxiliary = no_auxiliary_data()
   let group = phase_a_script_precondition_resolvers()
-  let index_one_output = resolver_at(
-    group,
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
-    1,
-  )
+  let index_one_output = resolver_at(group, 1)
   validation_resolver_v1.prepare_selected(
     validation_trace_v1.PhaseAScriptPreconditions,
     group,
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
     computation_thread_policy,
     Some(step_datum(state)),
     prepare_redeemer(0, transition, auxiliary),
@@ -564,15 +551,10 @@ test production_prepare_rejects_a_wrong_output_script_hash() {
   }
   let state = resolution_state(pre, transition)
   let auxiliary = no_auxiliary_data()
-  let wrong_output_script_hash = resolver_at(
-    input_sets_resolvers(),
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
-    0,
-  )
+  let wrong_output_script_hash = resolver_at(input_sets_resolvers(), 0)
   !validation_resolver_v1.prepare_selected(
     validation_trace_v1.PhaseAScriptPreconditions,
     phase_a_script_precondition_resolvers(),
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
     computation_thread_policy,
     Some(step_datum(state)),
     prepare_redeemer(1, transition, auxiliary),
@@ -596,22 +578,15 @@ test production_prepare_refuses_a_third_party() fail {
   let state = resolution_state(pre, transition)
   let auxiliary = no_auxiliary_data()
   let group = phase_a_script_precondition_resolvers()
-  let count = validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count
   validation_resolver_v1.prepare_selected(
     validation_trace_v1.PhaseAScriptPreconditions,
     group,
-    count,
     computation_thread_policy,
     Some(step_datum(state)),
     prepare_redeemer(0, transition, auxiliary),
     own_out_ref,
     Transaction {
-      ..prepare_transaction(
-        state,
-        transition,
-        auxiliary,
-        resolver_at(group, count, 0),
-      ),
+      ..prepare_transaction(state, transition, auxiliary, resolver_at(group, 0)),
       extra_signatories: [],
     },
   )
@@ -630,15 +605,10 @@ test production_prepare_rejects_same_cardinality_group_substitution() {
   let state = resolution_state(pre, transition)
   let auxiliary = no_auxiliary_data()
   let deployed_group = phase_a_script_precondition_resolvers()
-  let deployed_output = resolver_at(
-    deployed_group,
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
-    1,
-  )
+  let deployed_output = resolver_at(deployed_group, 1)
   !validation_resolver_v1.prepare_selected(
     validation_trace_v1.PhaseAScriptPreconditions,
     input_sets_resolvers(),
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
     computation_thread_policy,
     Some(step_datum(state)),
     prepare_redeemer(1, transition, auxiliary),
@@ -658,19 +628,16 @@ test semantic_handoff_accepts_exact_prepared_phase_a_evidence() {
     auxiliary_data,
   )
   let group = phase_a_script_precondition_resolvers()
-  let input_script_hash = resolver_at(
-    group,
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
-    0,
-  )
+  let input_script_hash = resolver_at(group, 0)
   let evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
     transition,
     auxiliary,
   }
   and {
-    vm_one_step.verify_phase_a_script_preconditions_semantics_v1(
+    vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
       pre,
-      evidence,
+      evidence.transition,
+      evidence.auxiliary,
       inline_field_door(),
     ),
     validation_semantic_v1.continue_winning(
@@ -682,11 +649,14 @@ test semantic_handoff_accepts_exact_prepared_phase_a_evidence() {
       0,
       transition,
       auxiliary_data,
-      vm_one_step.verify_phase_a_script_preconditions_semantics_v1(
-        pre,
-        evidence,
-        inline_field_door(),
-      ),
+      fn(_) {
+        vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
+          pre,
+          evidence.transition,
+          evidence.auxiliary,
+          inline_field_door(),
+        )
+      },
       own_out_ref,
       semantic_transaction(prepared_state, input_script_hash),
     ),
@@ -705,7 +675,6 @@ test semantic_handoff_rejects_script_sources_auxiliary_substitution() {
   )
   let input_script_hash = resolver_at(
     phase_a_script_precondition_resolvers(),
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
     0,
   )
   let committed_evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
@@ -717,9 +686,10 @@ test semantic_handoff_rejects_script_sources_auxiliary_substitution() {
     auxiliary: script_sources_auxiliary(),
   }
   and {
-    vm_one_step.verify_phase_a_script_preconditions_semantics_v1(
+    vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
       pre,
-      committed_evidence,
+      committed_evidence.transition,
+      committed_evidence.auxiliary,
       inline_field_door(),
     ),
     !validation_semantic_v1.continue_winning(
@@ -731,11 +701,14 @@ test semantic_handoff_rejects_script_sources_auxiliary_substitution() {
       0,
       transition,
       committed_auxiliary_data,
-      vm_one_step.verify_phase_a_script_preconditions_semantics_v1(
-        pre,
-        cross_family_evidence,
-        inline_field_door(),
-      ),
+      fn(_) {
+        vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
+          pre,
+          cross_family_evidence.transition,
+          cross_family_evidence.auxiliary,
+          inline_field_door(),
+        )
+      },
       own_out_ref,
       semantic_transaction(prepared_state, input_script_hash),
     ),
@@ -767,7 +740,6 @@ test semantic_handoff_rejects_cross_family_action_substitution() {
   )
   let input_script_hash = resolver_at(
     phase_a_script_precondition_resolvers(),
-    validation_resolver_v1.phase_a_script_preconditions_semantic_resolver_count,
     0,
   )
   let committed_evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
@@ -779,9 +751,10 @@ test semantic_handoff_rejects_cross_family_action_substitution() {
     auxiliary: committed_auxiliary,
   }
   and {
-    vm_one_step.verify_phase_a_script_preconditions_semantics_v1(
+    vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
       pre,
-      committed_evidence,
+      committed_evidence.transition,
+      committed_evidence.auxiliary,
       inline_field_door(),
     ),
     !validation_semantic_v1.continue_winning(
@@ -793,11 +766,14 @@ test semantic_handoff_rejects_cross_family_action_substitution() {
       0,
       committed_transition,
       committed_auxiliary_data,
-      vm_one_step.verify_phase_a_script_preconditions_semantics_v1(
-        pre,
-        cross_family_evidence,
-        inline_field_door(),
-      ),
+      fn(_) {
+        vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
+          pre,
+          cross_family_evidence.transition,
+          cross_family_evidence.auxiliary,
+          inline_field_door(),
+        )
+      },
       own_out_ref,
       semantic_transaction(prepared_state, input_script_hash),
     ),

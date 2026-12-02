@@ -146,14 +146,6 @@ test native_source_adds_no_language_but_reaches_the_probe() {
   ) == scan.FactsV1 { language_bitmap: 0, probe: Some(c), probe_reached: True }
 }
 
-test native_execution_is_reported_native() {
-  and {
-    scan.is_native_v1(scan.ExecutionV1 { script_hash: a, language_tag: 0 }),
-    !scan.is_native_v1(scan.ExecutionV1 { script_hash: a, language_tag: 3 }),
-    !scan.is_native_v1(scan.ExecutionV1 { script_hash: a, language_tag: 128 }),
-  }
-}
-
 test repeated_languages_set_each_bit_once() {
   let facts = list.foldl(
     [3, 3, 128, 0, 128, 3],

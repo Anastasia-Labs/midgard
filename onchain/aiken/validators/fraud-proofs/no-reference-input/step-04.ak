@@ -135,10 +135,7 @@ fn run_terminal_absence_direct(
   run_terminal_absence_with(
     missing_reference_input,
     blocks_prev_utxos_root,
-    RedeemerCarriedNonMembership {
-      non_membership_proof: proof,
-      non_membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedNonMembership { non_membership_proof: proof },
     [
       fixture.pexcludes_withdraw_redeemer_entry(
         claimed_root,
@@ -348,7 +345,6 @@ test event_ledger_terminal_rejects_presence_evidence_for_an_out_of_domain_input(
     state,
     Present { value_hash: blake2b_256(#"d87980"), proof: [] },
     [],
-    [],
   )
 }
 
@@ -358,7 +354,7 @@ test event_ledger_terminal_convicts_a_forced_rejection_with_no_named_input() {
     None,
     env.empty_merkle_tree_root,
   )
-  terminal.verdict_contradiction_v1(state, OutOfDomain, [], [])
+  terminal.verdict_contradiction_v1(state, OutOfDomain, [])
 }
 
 test event_ledger_terminal_refuses_honest_rejection_of_an_absent_input() {
@@ -369,15 +365,11 @@ test event_ledger_terminal_refuses_honest_rejection_of_an_absent_input() {
     env.empty_merkle_tree_root,
   )
   let evidence = Absent {
-    non_membership: RedeemerCarriedNonMembership {
-      non_membership_proof: [],
-      non_membership_proof_script_redeemer_index: 0,
-    },
+    non_membership: RedeemerCarriedNonMembership { non_membership_proof: [] },
   }
   !terminal.verdict_contradiction_v1(
     state,
     evidence,
-    [],
     [
       fixture.pexcludes_withdraw_redeemer_entry(
         env.empty_merkle_tree_root,
@@ -396,15 +388,11 @@ test event_ledger_terminal_convicts_forced_acceptance_of_an_absent_input() {
     env.empty_merkle_tree_root,
   )
   let evidence = Absent {
-    non_membership: RedeemerCarriedNonMembership {
-      non_membership_proof: [],
-      non_membership_proof_script_redeemer_index: 0,
-    },
+    non_membership: RedeemerCarriedNonMembership { non_membership_proof: [] },
   }
   terminal.verdict_contradiction_v1(
     state,
     evidence,
-    [],
     [
       fixture.pexcludes_withdraw_redeemer_entry(
         env.empty_merkle_tree_root,
@@ -427,7 +415,6 @@ fn presence_against_rejection_reason_v1(kind: Int, index: Int) -> Bool {
   terminal.verdict_contradiction_v1(
     ledger_state_v1(subject, Some(input), root),
     Present { value_hash: blake2b_256(#"d87980"), proof: [] },
-    [],
     [],
   )
 }

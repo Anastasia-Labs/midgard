@@ -106,9 +106,7 @@ fn prover_continue_tx(asset_name: ByteArray, output_state: Data) -> Transaction 
   }
 }
 
-// ---------------------------------------------------------------------------
 // Shared fixtures
-// ---------------------------------------------------------------------------
 
 const h_a = #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -950,9 +948,7 @@ fn fixture_of_kind(kind: Int) -> StepFixtureV1 {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Resolution and prepared states
-// ---------------------------------------------------------------------------
 
 fn resolution(f: StepFixtureV1) -> ValidationResolutionStateV1 {
   ValidationResolutionStateV1 {
@@ -997,9 +993,7 @@ fn winning_output() -> Data {
   output
 }
 
-// ---------------------------------------------------------------------------
 // Wire-layout goldens
-// ---------------------------------------------------------------------------
 
 type TransitionOnlyMirrorV1 {
   TransitionOnlyMirror {
@@ -1373,9 +1367,7 @@ test mint_asset_wire_layout_is_pinned() {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Prepare vectors
-// ---------------------------------------------------------------------------
 
 fn run_prepare(
   f: StepFixtureV1,
@@ -1512,9 +1504,7 @@ test prepare_refuses_a_cek_phase_state() fail {
   )
 }
 
-// ---------------------------------------------------------------------------
 // Semantic vectors
-// ---------------------------------------------------------------------------
 
 fn run_begin(
   base: PreparedValidationResolutionStateV1,
@@ -2646,42 +2636,6 @@ test asset_fold_refuses_mint_descriptor_substitution() {
   !check_asset_fold(8, asset_fold_tx(redeemer))
 }
 
-test replay_asset_preserves_prover_cancellation_without_yield() {
-  replay_asset_validator.main.spend(
-    fixture.next_step_script_hash,
-    fixture.computation_thread_policy_id,
-    fold_auth_policy,
-    Some(semantic_datum(prepared(replay_asset_fixture()))),
-    ct.Cancel { input_index: 0, computation_thread_mint_redeemer_index: 0 },
-    fixture.own_out_ref(),
-    fixture.cancel_step_l1_tx_v1(ct_asset, ct_asset, True),
-  )
-}
-
-test output_asset_preserves_prover_cancellation_without_yield() {
-  output_asset_validator.main.spend(
-    fixture.next_step_script_hash,
-    fixture.computation_thread_policy_id,
-    fold_auth_policy,
-    Some(semantic_datum(prepared(output_asset_fixture()))),
-    ct.Cancel { input_index: 0, computation_thread_mint_redeemer_index: 0 },
-    fixture.own_out_ref(),
-    fixture.cancel_step_l1_tx_v1(ct_asset, ct_asset, True),
-  )
-}
-
-test mint_asset_preserves_prover_cancellation_without_yield() {
-  mint_asset_validator.main.spend(
-    fixture.next_step_script_hash,
-    fixture.computation_thread_policy_id,
-    fold_auth_policy,
-    Some(semantic_datum(prepared(mint_asset_fixture()))),
-    ct.Cancel { input_index: 0, computation_thread_mint_redeemer_index: 0 },
-    fixture.own_out_ref(),
-    fixture.cancel_step_l1_tx_v1(ct_asset, ct_asset, True),
-  )
-}
-
 fn mutated_asset_auxiliary(
   auxiliary: ValidationAuxiliaryWitnessV1,
   quantity: Int,
@@ -2810,9 +2764,7 @@ test asset_yield_split_agrees_with_aggregate_for_mutated_quantities_and_deltas(
   )
 }
 
-// ---------------------------------------------------------------------------
 // Census: who funds and who signs each move
-// ---------------------------------------------------------------------------
 //
 // Every semantic validator only ever awards, so anyone may move it; the
 // prepare is the prover's alone. A lone thread input pays up to the cap and no

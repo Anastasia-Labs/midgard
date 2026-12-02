@@ -37,7 +37,7 @@ const makeSigner = (): Readonly<{
   };
 };
 
-describe("sequencer soft-feed publisher & libp2p L2 peer hardening (#1006, #1007)", () => {
+describe("sequencer soft-feed publisher & libp2p L2 peer hardening", () => {
   it("batches soft deltas with monotonic seq per parentHeaderHash and isolates signer/parent errors", async () => {
     const { signer, operatorKeyHash } = makeSigner();
     const published: { topic: string; batch: SoftFeedBatch }[] = [];

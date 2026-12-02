@@ -47,7 +47,6 @@ export const NativeTxInclusionArgsSchema = Data.Object({
   // `NativeTxInclusionArgs` type.
   transactions_phas_root: H32Schema,
   tx_membership_proof: ProofSchema,
-  inclusion_proof_script_withdraw_redeemer_index: Data.Integer(),
 });
 export type NativeTxInclusionArgs = Data.Static<
   typeof NativeTxInclusionArgsSchema
@@ -108,7 +107,6 @@ export const NonMembershipCarriageSchema = Data.Enum([
   Data.Object({
     RedeemerCarriedNonMembership: Data.Object({
       non_membership_proof: ProofSchema,
-      non_membership_proof_script_redeemer_index: Data.Integer(),
     }),
   }),
   Data.Object({
@@ -121,7 +119,6 @@ export const MembershipCarriageSchema = Data.Enum([
   Data.Object({
     RedeemerCarriedMembership: Data.Object({
       membership_proof: ProofSchema,
-      membership_proof_script_redeemer_index: Data.Integer(),
     }),
   }),
   Data.Object({

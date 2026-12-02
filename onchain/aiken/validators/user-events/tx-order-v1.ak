@@ -1,10 +1,7 @@
-use aiken/collection/list
 use aiken/crypto.{ScriptHash}
 use aiken_design_patterns/singular_utxo_indexer
 use cardano/assets.{PolicyId, add}
-use cardano/transaction.{
-  InlineDatum, Input, Mint, Output, OutputReference, Transaction,
-}
+use cardano/transaction.{Input, Mint, Output, OutputReference, Transaction}
 use env
 use midgard/common/utils
 use midgard/hub_oracle as hub
@@ -34,7 +31,6 @@ validator spend(hub_oracle: ScriptHash) {
           settlement_ref_input_index,
           burn_redeemer_index,
           membership_proof,
-          inclusion_proof_script_withdraw_redeemer_index,
           validity_override,
         }
       = redeemer
@@ -116,7 +112,6 @@ validator spend(hub_oracle: ScriptHash) {
         key: tx_order_id,
         value: forced_inclusion_tx,
         redeemers: redeemers,
-        inclusion_proof_script_withdraw_redeemer_index: inclusion_proof_script_withdraw_redeemer_index,
       )
 
     True
@@ -144,7 +139,7 @@ validator mint(
     // refuting negative — this module has no test harness.
     expect material_carriage_matches_event(event, material_carriage)
 
-    let l1_id, output_tx_order_value, _tx_order_payload_data <- user_events.validate_mint(
+    let l1_id, output_tx_order_value, order_data <- user_events.validate_mint(
       hub_oracle,
       fn(hub_datum) {
         let hub.Datum { tx_order_addr, .. } = hub_datum
@@ -168,14 +163,8 @@ validator mint(
     )
     expect output_tx_order_nft_triplet == (own_policy, l1_id, 1)
 
-    // `validate_mint` read only the first three fields of this output's datum.
-    // The whole datum is held here to the type the spend handler and the
-    // omission proof cast it to, with a refund address and datum the ledger can
-    // pay. The payload checked below is read from that typed datum: it is the
-    // field `validate_mint` passed on, so it needs no second cast.
-    expect user_events.AuthenticateEvent { event_output_index, .. } = event
-    expect Some(Output { datum: InlineDatum(order_data), .. }) = tx.outputs
-      |> list.at(event_output_index)
+    // validate_mint checked only the first three datum fields; hold the whole
+    // datum to the admitted order type.
     let order = admitted_order_datum(order_data)
     forced_tx_is_admissible_v1(
       verify_order_material(

@@ -41,13 +41,12 @@ fn exact_inputs(
   }
 }
 
-fn protection(tx: Transaction, duration: Int) -> (Int, Int, Int) {
+fn protection(tx: Transaction, duration: Int) -> (Int, Int) {
   let (lower, upper) = utils.get_inclusive_bounds_of_a_short_validity_range(
     tx.validity_range,
   )
   // Deployment application fixes and validates the positive duration.
-  expect lower >= 0
-  (lower, upper, upper + duration)
+  (lower, upper + duration)
 }
 
 /// One-shot initialization creates exactly the empty root. The one-shot is a
@@ -70,7 +69,7 @@ pub fn initialize(
     policy,
     address,
   )
-  let (_, _, protected_until) = protection(tx, duration)
+  let (_, protected_until) = protection(tx, duration)
   expect root.position == Root
   expect root.next == None
   expect root.protected_until == protected_until
@@ -95,8 +94,8 @@ pub fn insert(
   let predecessor = ordering.authenticate(input.output, policy, address)
   let node = ordering.authenticate(added, policy, address)
   expect Key(key) = node.position
-  let (lower, upper, protected_until) = protection(tx, duration)
-  expect horizon.mutation_permitted(predecessor.protected_until, lower, upper)
+  let (lower, protected_until) = protection(tx, duration)
+  expect horizon.mutation_permitted(predecessor.protected_until, lower)
   expect exact_inputs(tx, address, [input.output_reference])
   expect predecessor_output_index != new_output_index
   let mint = tx.mint |> assets.tokens(policy) |> dict.to_pairs
@@ -132,8 +131,8 @@ pub fn replace(
   let before = ordering.authenticate(input.output, policy, address)
   let after = ordering.authenticate(output, policy, address)
   expect Key(_) = before.position
-  let (lower, upper, protected_until) = protection(tx, duration)
-  expect horizon.mutation_permitted(before.protected_until, lower, upper)
+  let (lower, protected_until) = protection(tx, duration)
+  expect horizon.mutation_permitted(before.protected_until, lower)
   expect exact_inputs(tx, address, [input.output_reference])
   expect dict.is_empty(assets.tokens(tx.mint, policy))
   expect after.position == before.position
@@ -164,9 +163,9 @@ pub fn remove(
   )
   let removed = ordering.authenticate(removed_input.output, policy, address)
   expect Key(key) = removed.position
-  let (lower, upper, protected_until) = protection(tx, duration)
-  expect horizon.mutation_permitted(predecessor.protected_until, lower, upper)
-  expect horizon.mutation_permitted(removed.protected_until, lower, upper)
+  let (lower, protected_until) = protection(tx, duration)
+  expect horizon.mutation_permitted(predecessor.protected_until, lower)
+  expect horizon.mutation_permitted(removed.protected_until, lower)
   expect
     exact_inputs(
       tx,

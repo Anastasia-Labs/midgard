@@ -19,7 +19,6 @@ validator main(
     prepare_selected(
       NativeScripts,
       semantic_resolver_script_hashes,
-      3,
       computation_thread_policy_id,
       datum,
       redeemer,

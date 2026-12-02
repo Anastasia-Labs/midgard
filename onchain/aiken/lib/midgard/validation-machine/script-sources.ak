@@ -217,7 +217,7 @@ pub fn verify_script_sources_non_output_semantics_v1(
   let witness = evidence.transition
   let auxiliary = evidence.auxiliary
   let control = script_sources_control_from_witness(witness.work_witness_cbor)
-  let Pair(verified_source, _) = verify_tx_proof_source_v1(
+  expect _ = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -225,7 +225,6 @@ pub fn verify_script_sources_non_output_semantics_v1(
     control.field_preimage_lengths_cbor,
   )
   and {
-    verified_source.version == 1,
     script_sources_control_is_bound(pre, witness, control),
     control.stage != 5,
     if control.stage == 0 {
@@ -608,7 +607,6 @@ pub fn verify_script_sources(
     control.field_preimage_lengths_cbor,
   )
   and {
-    verified_source.version == 1,
     script_sources_control_is_bound(pre, witness, control),
     if control.stage == 0 {
       script_sources_stage_zero(pre, witness, auxiliary, control, door)

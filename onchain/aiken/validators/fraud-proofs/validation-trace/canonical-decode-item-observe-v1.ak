@@ -7,7 +7,7 @@ use cardano/transaction.{
 }
 use midgard/canonical_decode_item_staging_v1 as staging
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{ProverOnly, cancel, continue_validation_trace}
+use midgard/fraud_proofs/common.{ProverOnly, continue_validation_trace}
 use midgard/native_tx_field_access_v1.{FieldCarriageV1, Inline}
 use midgard/validation_machine/canonical_decode.{
   observe_canonical_decode_item_routed_v1,
@@ -58,15 +58,7 @@ validator main(
     tx: Transaction,
   ) {
     when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
+      ct.Cancel { .. } -> False
       ct.Continue(Observe { input_index, output_index, carriage, route }) ->
         observe_item(
           proof_verifier_script_hash,

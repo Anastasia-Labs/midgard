@@ -19,7 +19,5 @@
  * rewinds.
  */
 
-import "./helpers/operator-inactivity.js";
-import "./operator-inactivity-emulator.expect-neglected-event-strike.js";
 import "./operator-inactivity-emulator.stalled-operator-strike-and-takeover.js";
 import "./operator-inactivity-emulator.inactivity-takeover-planner.js";

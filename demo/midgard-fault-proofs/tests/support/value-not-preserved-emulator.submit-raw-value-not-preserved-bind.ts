@@ -4,7 +4,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import { fieldPreimagePublicationDatumCbor } from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -227,12 +226,6 @@ export const submitRawValueNotPreservedBind = async ({
               l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
               transactions_phas_root: txInclusion.transactionsPhasRoot,
               tx_membership_proof: txInclusion.txMembershipProof,
-              inclusion_proof_script_withdraw_redeemer_index:
-                requireWithdrawalRedeemerIndex(
-                  ctx,
-                  phasRewardAddress,
-                  "raw value-not-preserved PHAS membership",
-                ),
             },
             claimed_asset: claimedAsset,
             claimed_direction: claimedDirection,

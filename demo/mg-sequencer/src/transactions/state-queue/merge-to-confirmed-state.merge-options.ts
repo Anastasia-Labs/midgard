@@ -60,7 +60,7 @@ export type MergeErrorCode =
   | "E_MERGE_UPLC_EVAL_FAILED";
 
 type MissingBlockTxsDiagnosis = {
-  readonly reason: "IMMUTABLE_DB_TX_LOOKUP_INCOMPLETE";
+  readonly reason: "DA_PAYLOAD_TX_PREIMAGES_INCOMPLETE";
   readonly txHashesFound: number;
   readonly txsResolved: number;
 };
@@ -71,7 +71,7 @@ export const diagnoseMissingBlockTxs = (
 ): MissingBlockTxsDiagnosis | undefined => {
   if (txsResolved !== txHashesFound) {
     return {
-      reason: "IMMUTABLE_DB_TX_LOOKUP_INCOMPLETE",
+      reason: "DA_PAYLOAD_TX_PREIMAGES_INCOMPLETE",
       txHashesFound,
       txsResolved,
     };

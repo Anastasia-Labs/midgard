@@ -4,7 +4,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   acceptedVerdictSubject,
@@ -186,12 +185,6 @@ export const buildFieldPreimageLengthAcceptedDispatch = async ({
           l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
           transactions_phas_root: txInclusion.transactionsPhasRoot,
           tx_membership_proof: txInclusion.txMembershipProof,
-          inclusion_proof_script_withdraw_redeemer_index:
-            requireWithdrawalRedeemerIndex(
-              ctx,
-              phasAddress,
-              `${LABEL} PHAS membership`,
-            ),
         },
       ],
     };

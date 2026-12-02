@@ -13,20 +13,16 @@ export type StateQueueProjectionConfig = Readonly<{
   address: string;
   /** The state-queue NFT policy (56 hex). */
   policyId: string;
-  /** The node cap: more live nodes make the queue unhealthy (`over_cap`). */
-  maxNodes: number;
 }>;
 
 /** The config of a deployment's state queue (its authenticated validator). */
 export const stateQueueProjectionConfig = (
   stateQueue: Readonly<{ spendingScriptAddress: string; policyId: string }>,
-  maxNodes: number = STATE_QUEUE_MAX_NODES,
 ): StateQueueProjectionConfig => ({
   address: getAddressDetails(
     stateQueue.spendingScriptAddress,
   ).address.hex.toLowerCase(),
   policyId: stateQueue.policyId.toLowerCase(),
-  maxNodes,
 });
 
 /**

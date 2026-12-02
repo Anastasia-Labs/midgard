@@ -86,7 +86,6 @@ pub fn open_v1(
     raw_item_index,
     descriptor_cbor,
     membership,
-    reference_inputs,
     redeemers,
   )
   let Pair(rank, advanced) = workers.fold_spend_rank_v1(

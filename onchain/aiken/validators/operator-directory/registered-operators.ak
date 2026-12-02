@@ -106,12 +106,12 @@ validator mint(
                 active_operators_mint_script_hash,
               )
 
-        // 4. Linked list prepend outputs must exist at specified indices.
+        // 4. Linked list insertion outputs must exist at specified indices.
         expect Some(root_output) = outputs |> list.at(root_output_index)
         expect Some(registered_node_output) = outputs
           |> list.at(registered_node_output_index)
 
-        // 5. Prepending to the head of the linked list must be proper.
+        // 5. Inserting the new node into the linked list must be proper.
         //
         //    NOTE: "Prepending" is the *intended* scenario. However, since the
         //          upper bound of the transaction's validity range determines

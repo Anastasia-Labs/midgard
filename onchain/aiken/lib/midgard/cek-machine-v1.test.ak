@@ -99,19 +99,19 @@ test semantic_map_conversion_scans_one_pair_then_finishes() {
   let key_cbor = cbor.serialise(builtin.i_data(1))
   let key = cek_data_v1.integer_data_summary_v1(
     1,
-    cek_proof_v1.hash_blob_chunk_v1(key_cbor),
+    cek_data_v1.hash_blob_chunk_v1(key_cbor),
   )
   let key_node = cek_data_v1.IntegerData {
-    cbor_root: cek_proof_v1.hash_blob_chunk_v1(key_cbor),
+    cbor_root: cek_data_v1.hash_blob_chunk_v1(key_cbor),
     cbor_length: key.cbor_length,
     memory: key.memory,
   }
   let value = cek_data_v1.bytes_data_summary_v1(
     1,
-    cek_proof_v1.hash_blob_chunk_v1(#"aa"),
+    cek_data_v1.hash_blob_chunk_v1(#"aa"),
   )
   let value_node = cek_data_v1.BytesData {
-    bytes_root: cek_proof_v1.hash_blob_chunk_v1(#"aa"),
+    bytes_root: cek_data_v1.hash_blob_chunk_v1(#"aa"),
     bytes_length: 1,
     cbor_length: value.cbor_length,
     memory: value.memory,
@@ -1102,7 +1102,7 @@ fn halting_constant(
   type_cbor: ByteArray,
 ) -> cek_machine_v1.MachineValueWitnessV1 {
   cek_machine_v1.ConstantValue {
-    type_root: cek_proof_v1.hash_blob_chunk_v1(type_cbor),
+    type_root: cek_data_v1.hash_blob_chunk_v1(type_cbor),
     payload_root: h_02,
     payload_length: 1,
     semantic_root: h_03,
@@ -1112,7 +1112,7 @@ fn halting_constant(
 
 fn halting_constant_root(type_cbor: ByteArray) -> ByteArray {
   cek_proof_v1.hash_constant_value_v1(
-    cek_proof_v1.hash_blob_chunk_v1(type_cbor),
+    cek_data_v1.hash_blob_chunk_v1(type_cbor),
     h_02,
     1,
     h_03,

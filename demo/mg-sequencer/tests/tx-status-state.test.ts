@@ -6,77 +6,40 @@ import {
 } from "../src/commands/tx-status.js";
 
 describe("resolveTxStatus", () => {
-  it("returns rejected when rejection entry exists", () => {
-    const status = resolveTxStatus({
-      admissionStatus: null,
-      txIdHex: "ab",
-      rejection: {
-        rejectCode: "E_MIN_FEE",
-        rejectDetail: "10 < 20",
-        createdAtIso: "2026-01-01T00:00:00.000Z",
-      },
-      inImmutable: false,
-      inMempool: false,
-      inProcessedMempool: false,
-    });
+  const base = {
+    admissionStatus: null,
+    txIdHex: "ab",
+    rejection: null,
+    inImmutable: false,
+    inMempool: false,
+    inProcessedMempool: false,
+  };
 
-    expect(status.status).toBe("rejected");
+  it.each([
+    [
+      "rejected",
+      {
+        rejection: {
+          rejectCode: "E_MIN_FEE",
+          rejectDetail: "10 < 20",
+          createdAtIso: "2026-01-01T00:00:00.000Z",
+        },
+      },
+      "rejected",
+    ],
+    ["committed", { inImmutable: true }, "committed"],
+    ["pending_commit", { inProcessedMempool: true }, "pending_commit"],
+    ["accepted", { inMempool: true }, "accepted"],
+    ["not_found", {}, "not_found"],
+  ] as const)("returns %s", (_name, overrides, expected) => {
+    expect(resolveTxStatus({ ...base, ...overrides }).status).toBe(expected);
   });
 
-  it("returns committed when immutable hit exists", () => {
-    const status = resolveTxStatus({
-      admissionStatus: null,
-      txIdHex: "ab",
-      rejection: null,
-      inImmutable: true,
-      inMempool: false,
-      inProcessedMempool: false,
-    });
-
-    expect(status.status).toBe("committed");
-    expect(status).toMatchObject({
+  it("marks committed as immutable inclusion, not a finalized ledger merge", () => {
+    expect(resolveTxStatus({ ...base, inImmutable: true })).toMatchObject({
       committedMeaning: "immutable_db_inclusion_not_confirmed_ledger_merge",
       confirmedLedgerFinalized: false,
     });
-  });
-
-  it("returns pending_commit when tx is in processed mempool", () => {
-    const status = resolveTxStatus({
-      admissionStatus: null,
-      txIdHex: "ab",
-      rejection: null,
-      inImmutable: false,
-      inMempool: false,
-      inProcessedMempool: true,
-    });
-
-    expect(status.status).toBe("pending_commit");
-  });
-
-  it("returns accepted when tx is in mempool", () => {
-    const status = resolveTxStatus({
-      admissionStatus: null,
-      txIdHex: "ab",
-      rejection: null,
-      inImmutable: false,
-      inMempool: true,
-      inProcessedMempool: false,
-    });
-
-    expect(status.status).toBe("accepted");
-  });
-
-  it("returns not_found when tx is unknown", () => {
-    const status = resolveTxStatus({
-      admissionStatus: null,
-      txIdHex: "ab",
-      rejection: null,
-      inImmutable: false,
-      inMempool: false,
-      inProcessedMempool: false,
-    });
-
-    expect(status.status).toBe("not_found");
   });
 
   it("resolves batch statuses with the same priority as single status", () => {

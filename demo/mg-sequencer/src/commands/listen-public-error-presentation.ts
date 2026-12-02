@@ -23,6 +23,3 @@ export const publicSubmissionDiagnostic = (
   code: PublicSubmissionDiagnosticCode,
   profileName: string = SELECTED_DEPLOYMENT_PROFILE.name,
 ): string => (isPublicDeploymentProfile(profileName) ? code : detail);
-
-export const includePrivateHttpDiagnosticDetails = (): boolean =>
-  !isPublicDeploymentProfile(SELECTED_DEPLOYMENT_PROFILE.name);

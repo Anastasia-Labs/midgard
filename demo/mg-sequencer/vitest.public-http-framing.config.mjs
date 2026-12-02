@@ -16,7 +16,7 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: "midgard-node-public-http-framing",
+          name: "mg-sequencer-public-http-framing",
           include: ["./tests/public-http-release-framing.acceptance.test.ts"],
         },
       },

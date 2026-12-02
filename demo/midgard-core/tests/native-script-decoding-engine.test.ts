@@ -111,7 +111,7 @@ describe("native script decoding engine V1", () => {
       kind: MidgardNativeScriptDecodingBindKinds.NonNative,
       languageTag: 128,
     });
-    // A non-minimal language head (`18 00` for 0) fails `canonical_head`.
+    // A non-minimal language head (`18 00` for 0) fails `head_at_v1`.
     expect(
       bindMidgardNativeScriptDecodingMachine({
         firstChunk: Buffer.from("821800410a", "hex"),

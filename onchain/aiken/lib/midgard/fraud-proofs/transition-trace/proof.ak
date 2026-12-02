@@ -1079,8 +1079,8 @@ pub fn validate_valid_deposit_transition(
     evidence.transaction.validity_range,
   )
   // Coverage only. The merge deadline is enforced at the terminal by
-  // `state_queue.require_completed_fraud_witness` (state-queue.ak:621-653),
-  // which deposit-v1.ak:97 calls against the node's block_time.
+  // `state_queue.require_completed_fraud_witness`, which deposit-v1.ak calls
+  // against the node's block_time.
   expect horizon.captured_after_coverage(header.end_time, lower, upper)
   let (_, payload, original_assets) = order_facts.capture_open(
     evidence.transaction,
@@ -1091,7 +1091,6 @@ pub fn validate_valid_deposit_transition(
     source_membership.key,
     evidence.history_data.inline_limit,
     evidence.history_data.max_payload_bytes,
-    evidence.history_data.max_payload_nodes,
     evidence.reference.order_index,
     evidence.reference.external_data_index,
   )

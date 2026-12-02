@@ -395,8 +395,6 @@ export const makeForcedOrderSettlementScenario = async (
             "order burn",
           ),
           membership_proof: witness,
-          inclusion_proof_script_withdraw_redeemer_index:
-            SDK.requireWithdrawalRedeemerIndex(ctx, phasAddress, "membership"),
           validity_override: claimedVerdict,
         },
         SDKUsers.TxOrderSpendRedeemer,

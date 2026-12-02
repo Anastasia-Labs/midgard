@@ -682,11 +682,11 @@ export const USER_EVENT_WITNESS_SCRIPT_PREFIX =
 /** The delegated verifier script hashes pinned in every profile's Aiken env. */
 export const VERIFIER_SCRIPT_HASHES = Object.freeze({
   plutarch_phas_validator_hash:
-    "540660a975f99e74f17236217d218494ff0b0eca85e8fc74398464e2",
+    "e36568649e8f53381836961561781c1fa250eb4939791b65922827eb",
   plutarch_pexcludes_validator_hash:
-    "b0d2d7144f6f349ed9bf7a6c5b5c709203e79f686743163c3c0e243b",
+    "35463869b54dc6da169fac1c8d3d8a2d6c6319cff45bf186a31a4a30",
   mpf_chunked_verify_validator_hash:
-    "39f64e95ef5c8d243ae9287a8b13ba22360009c96e1913328d543065",
+    "6df33af5dd319d4cd42f0dd954c65397ba0be8a8e74da4f4ca60badf",
 } as const);
 
 export const SELECTED_DEPLOYMENT_PROFILE =

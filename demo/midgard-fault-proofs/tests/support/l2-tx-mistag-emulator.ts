@@ -18,7 +18,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   type BuildTxWithRedeemer,
@@ -293,12 +292,6 @@ export const forceL2TxMistagStep01ForAdversarialTest = async ({
       l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
       transactions_phas_root: txInclusion.transactionsPhasRoot,
       tx_membership_proof: txInclusion.txMembershipProof,
-      inclusion_proof_script_withdraw_redeemer_index:
-        requireWithdrawalRedeemerIndex(
-          ctx,
-          rewardAddress,
-          "forced step-01 membership",
-        ),
     };
     const carriage: NativeTxInclusionCarriage = {
       RedeemerCarriedInclusion: [common],

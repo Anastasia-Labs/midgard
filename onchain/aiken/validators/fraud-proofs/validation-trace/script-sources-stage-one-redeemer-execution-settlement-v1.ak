@@ -2,7 +2,7 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{Anyone, cancel, continue_validation_trace}
+use midgard/fraud_proofs/common.{Anyone, continue_validation_trace}
 use midgard/script_sources_redeemer_normalization_v1 as normalization
 
 pub type Datum =
@@ -33,52 +33,41 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
+    expect ct.Continue(SettleExecution { input_index, output_index, envelope })
+      = redeemer
+    expect Some(step_datum) = datum
+    continue_validation_trace(
+      computation_thread_policy_id,
+      step_datum,
+      input_index,
+      output_index,
+      own_out_ref,
+      tx,
+      Anyone,
+      fn(
+        input_script_hash,
+        _computation_thread_token_asset_name,
+        _fraud_prover,
+        input_state,
+        output_script_hash,
+        output_state,
+      ) {
+        expect Some(state) = input_state
+        normalization.execution_attestation_settlement_is_exact_v1(
+          state,
+          envelope,
+          deployment_id,
+          state.envelope_binder_script_hash,
+          expected_traversal_normalizer_script_hash,
+          expected_outer_normalizer_script_hash,
+          expected_executor_script_hashes,
+          input_script_hash,
+          expected_award_script_hash,
+          output_script_hash,
+          output_state,
         )
-      ct.Continue(SettleExecution { input_index, output_index, envelope }) -> {
-        expect Some(step_datum) = datum
-        continue_validation_trace(
-          computation_thread_policy_id,
-          step_datum,
-          input_index,
-          output_index,
-          own_out_ref,
-          tx,
-          Anyone,
-          fn(
-            input_script_hash,
-            _computation_thread_token_asset_name,
-            _fraud_prover,
-            input_state,
-            output_script_hash,
-            output_state,
-          ) {
-            expect Some(state) = input_state
-            normalization.execution_attestation_settlement_is_exact_v1(
-              state,
-              envelope,
-              deployment_id,
-              state.envelope_binder_script_hash,
-              expected_traversal_normalizer_script_hash,
-              expected_outer_normalizer_script_hash,
-              expected_executor_script_hashes,
-              input_script_hash,
-              expected_award_script_hash,
-              output_script_hash,
-              output_state,
-            )
-          },
-        )
-      }
-    }
+      },
+    )
   }
 
   else(_) {

@@ -17,11 +17,6 @@ test exact_node_limit_includes_containers_and_map_keys() {
   }
 }
 
-test wide_data_far_past_the_bound_is_refused() {
-  let data: Data = list.repeat(0, 14_000)
-  !data_budget.within_nodes(data, 1024)
-}
-
 test scalar_byte_length_does_not_count_as_data_nodes() {
   let data: Data = #"0102030405060708090a"
   and {

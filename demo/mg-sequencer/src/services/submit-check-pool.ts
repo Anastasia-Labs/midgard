@@ -142,6 +142,7 @@ export const createSubmitCheckPool = ({
   onWorkerStopped,
 }: SubmitCheckPoolOptions): SubmitCheckPool => {
   const workerData: SubmitCheckWorkerInit = { config };
+  const phaseARulesKey = phaseACacheRulesKey(config.rules);
   const slots: Slot[] = Array.from({ length: size }, (_, index) => ({
     index,
     worker: null,
@@ -253,7 +254,7 @@ export const createSubmitCheckPool = ({
         item.settle(
           result === undefined
             ? { kind: "failed", detail: "submit check worker skipped a body" }
-            : outcomeOf(result),
+            : outcomeOf(result, phaseARulesKey),
         );
       });
     });

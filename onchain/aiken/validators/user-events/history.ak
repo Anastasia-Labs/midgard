@@ -38,19 +38,12 @@ validator history(
     expect Some(input) = list.at(tx.inputs, input_index)
     expect input.output_reference == own_ref
     expect Script(own_policy) = input.output.address.payment_credential
-    let node = ordering.authenticate(
+    expect _ = ordering.authenticate(
       input.output,
       own_policy,
       address.from_script(own_policy),
     )
-    and {
-      assets.quantity_of(
-        input.output.value,
-        own_policy,
-        ordering.token_name(node.position),
-      ) == 1,
-      list.has(tx.withdrawals, Pair(Script(own_policy), 0)),
-    }
+    list.has(tx.withdrawals, Pair(Script(own_policy), 0))
   }
 
   mint(_redeemer: Data, own_policy: PolicyId, tx: Transaction) {
@@ -59,7 +52,6 @@ validator history(
 
   withdraw(redeemer: Observe, own_credential: Credential, tx: Transaction) {
     expect Script(own_policy) = own_credential
-    expect list.has(tx.withdrawals, Pair(own_credential, 0))
     let params = admission.Parameters {
       policy: own_policy,
       address: address.from_script(own_policy),

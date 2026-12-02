@@ -10,7 +10,6 @@ import {
   requireOwnMintPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk";
 import { withExactRequestReuse } from "@al-ft/midgard-test-support/evaluator-reuse";
 import {
@@ -213,11 +212,6 @@ export const submitFabricatedFamilyInit = async ({
             ctx,
             catalogueUtxo,
             `${familyLabel} init fraud-proof catalogue`,
-          ),
-          inclusion_proof_script_redeemer_index: requireWithdrawalRedeemerIndex(
-            ctx,
-            phasRewardAddress,
-            `${familyLabel} init PHAS membership`,
           ),
           hub_oracle_ref_input_index: requireReferenceInputIndex(
             ctx,

@@ -26,7 +26,7 @@ const runWithGlobals = <A, E>(effect: Effect.Effect<A, E, Globals>) =>
   Effect.runPromise(effect.pipe(Effect.provide(Globals.Default)));
 
 describe("commitment hold budget", () => {
-  it("keeps the old 180 s budget for an empty or small batch", () => {
+  it("uses the base budget for an empty batch", () => {
     expect(
       commitHoldBudgetMs({
         mempoolTxCount: 0,
@@ -68,12 +68,6 @@ describe("commitment hold budget", () => {
       consecutiveHoldTimeouts: 0,
     });
     expect(farAboveCap).toBe(atCap);
-    // One block carries up to the consensus caps of each user-event kind.
-    expect(COMMIT_HOLD_MAX_COUNTED_USER_EVENTS).toBe(
-      MIDGARD_CONSENSUS_LIMITS.maxDepositCount +
-        MIDGARD_CONSENSUS_LIMITS.maxForcedTransactionCount +
-        MIDGARD_CONSENSUS_LIMITS.maxWithdrawalCount,
-    );
   });
 
   it("doubles after hold timeouts, at most twice", () => {

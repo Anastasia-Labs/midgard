@@ -169,7 +169,6 @@ export const prepareResolutionMove = (
             {
               PrepareResolution: {
                 ...indices,
-                resolver_index: BigInt(resolverIndex),
                 evidence: {
                   pre_state: validationMachineStateDataFromCore(preState),
                 },

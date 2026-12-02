@@ -33,7 +33,7 @@ validator main(step_04_hash: ScriptHash, thread_policy: PolicyId) {
         descriptor_cbor,
         membership,
       }) -> {
-        let Transaction { inputs, outputs, reference_inputs, redeemers, .. } = tx
+        let Transaction { inputs, outputs, redeemers, .. } = tx
         expect Some(step_datum) = datum
         let _, _, _, state, next_hash, next_state <- continue(
           thread_policy,
@@ -52,7 +52,6 @@ validator main(step_04_hash: ScriptHash, thread_policy: PolicyId) {
             authenticated.prior_root,
             ledger_outref_key(authenticated.out_ref),
             descriptor_cbor,
-            reference_inputs,
             redeemers,
           )
         let descriptor = ledger_output_commitment_v1.decode(descriptor_cbor)

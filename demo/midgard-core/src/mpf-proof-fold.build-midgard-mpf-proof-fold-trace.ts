@@ -24,9 +24,8 @@ import { buildMidgardValidationMerkleMembership } from "./validation-merkle.js";
 
 // The terminal frame's neighbour is the one the including and excluding roots
 // read two ways, so its shape is pinned to the honest trie's (the twin of
-// `terminal_leaf_neighbor_is_canonical`,
-// `terminal_fork_prefix_ends_inside_the_path` and
-// `terminal_fork_neighbor_is_canonical` in `mpf-proof-v1.ak`). A terminal Leaf
+// `terminal_leaf_neighbor_is_canonical` and `fork_neighbor_is_well_formed` in
+// `mpf-proof-v1.ak`). A terminal Leaf
 // shares the skipped nibbles with the proven path. A terminal Fork's own
 // branching nibble lies inside the path. On a deletion the excluding root is
 // not compared with an authenticated root, so there the Fork neighbour must

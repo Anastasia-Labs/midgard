@@ -255,7 +255,7 @@ pub fn control_from_data_v1(data: Data) -> LedgerOutputScanControlV1 {
 
 pub fn decode_control_v1(control_cbor: ByteArray) -> LedgerOutputScanControlV1 {
   let data <- cbor_deserialise.expect_deserialise(control_cbor)
-  let control = control_from_data_v1(data)
+  let control = control_fields_v1(data)
   expect encode_control_v1(control) == control_cbor
   control
 }

@@ -2234,7 +2234,7 @@ fn verify_builtin_type_failure_step(
   arguments: List<cek_builtin_v1.RuntimeValueWitnessV1>,
 ) -> Bool {
   // The library derives the builtin value root from `arguments` and checks it
-  // against the pre-state focus (cek-builtin-v1.ak:3326-3336).
+  // against the pre-state focus (`verify_builtin_type_failure_v1`).
   and {
     cek_builtin_v1.verify_builtin_type_failure_v1(
       tag,

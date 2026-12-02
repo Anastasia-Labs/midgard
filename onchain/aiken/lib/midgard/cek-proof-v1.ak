@@ -331,14 +331,12 @@ pub fn hash_environment_node_v1(
 }
 
 pub fn hash_force_continuation_v1(tail: ByteArray) -> ByteArray {
-  continuation_node_domain
-    |> bytearray.concat(
-        #"83"
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(cbor.serialise(0))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
-      )
-    |> blake2b_256
+  hash_continuation_node_v1(
+    #"83"
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(cbor.serialise(0))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
+  )
 }
 
 pub fn hash_apply_argument_continuation_v1(
@@ -346,33 +344,27 @@ pub fn hash_apply_argument_continuation_v1(
   environment: ByteArray,
   tail: ByteArray,
 ) -> ByteArray {
-  continuation_node_domain
-    |> bytearray.concat(
-        #"85"
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(argument)))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(environment)))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
-      )
-    |> blake2b_256
+  hash_continuation_node_v1(
+    #"85"
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(argument)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(environment)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
+  )
 }
 
 pub fn hash_apply_function_continuation_v1(
   function_value: ByteArray,
   tail: ByteArray,
 ) -> ByteArray {
-  continuation_node_domain
-    |> bytearray.concat(
-        #"84"
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(cbor.serialise(2))
-          |> bytearray.concat(
-              encode_definite_bytes(expect_hash(function_value)),
-            )
-          |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
-      )
-    |> blake2b_256
+  hash_continuation_node_v1(
+    #"84"
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(cbor.serialise(2))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(function_value)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
+  )
 }
 
 pub fn hash_constr_continuation_v1(
@@ -384,24 +376,20 @@ pub fn hash_constr_continuation_v1(
   environment: ByteArray,
   tail: ByteArray,
 ) -> ByteArray {
-  continuation_node_domain
-    |> bytearray.concat(
-        encode_definite_array_header(9)
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(cbor.serialise(3))
-          |> bytearray.concat(cbor.serialise(expect_uint64(tag)))
-          |> bytearray.concat(
-              cbor.serialise(expect_uint32(remaining_terms_count)),
-            )
-          |> bytearray.concat(
-              encode_definite_bytes(expect_hash(remaining_terms_root)),
-            )
-          |> bytearray.concat(cbor.serialise(expect_uint32(values_count)))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(values_root)))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(environment)))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
-      )
-    |> blake2b_256
+  hash_continuation_node_v1(
+    encode_definite_array_header(9)
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(cbor.serialise(3))
+      |> bytearray.concat(cbor.serialise(expect_uint64(tag)))
+      |> bytearray.concat(cbor.serialise(expect_uint32(remaining_terms_count)))
+      |> bytearray.concat(
+          encode_definite_bytes(expect_hash(remaining_terms_root)),
+        )
+      |> bytearray.concat(cbor.serialise(expect_uint32(values_count)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(values_root)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(environment)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
+  )
 }
 
 pub fn hash_case_continuation_v1(
@@ -425,15 +413,13 @@ pub fn hash_apply_value_continuation_v1(
   value: ByteArray,
   tail: ByteArray,
 ) -> ByteArray {
-  continuation_node_domain
-    |> bytearray.concat(
-        #"84"
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(cbor.serialise(5))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(value)))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
-      )
-    |> blake2b_256
+  hash_continuation_node_v1(
+    #"84"
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(cbor.serialise(5))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(value)))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(tail))),
+  )
 }
 
 pub fn hash_case_select_continuation_v1(
@@ -455,22 +441,15 @@ pub fn hash_case_apply_continuation_v1(
   environment: ByteArray,
   built_continuation: ByteArray,
 ) -> ByteArray {
-  continuation_node_domain
-    |> bytearray.concat(
-        #"84"
-          |> bytearray.concat(cbor.serialise(1))
-          |> bytearray.concat(cbor.serialise(7))
-          |> bytearray.concat(encode_definite_bytes(expect_hash(environment)))
-          |> bytearray.concat(
-              encode_definite_bytes(expect_hash(built_continuation)),
-            ),
-      )
-    |> blake2b_256
-}
-
-// The data module's chunk hash, so a script reaching both carries it once.
-pub fn hash_blob_chunk_v1(chunk: ByteArray) -> ByteArray {
-  cek_data_v1.hash_blob_chunk_v1(chunk)
+  hash_continuation_node_v1(
+    #"84"
+      |> bytearray.concat(cbor.serialise(1))
+      |> bytearray.concat(cbor.serialise(7))
+      |> bytearray.concat(encode_definite_bytes(expect_hash(environment)))
+      |> bytearray.concat(
+          encode_definite_bytes(expect_hash(built_continuation)),
+        ),
+  )
 }
 
 pub fn hash_blob_branch_v1(
@@ -492,7 +471,7 @@ pub fn bounded_blob_root_v1(bytes: ByteArray) -> ByteArray {
   let length = bytearray.length(bytes)
   expect length <= max_bounded_blob_bytes
   if length <= max_blob_chunk_bytes {
-    hash_blob_chunk_v1(bytes)
+    cek_data_v1.hash_blob_chunk_v1(bytes)
   } else {
     let first = slice_len(bytes, 0, max_blob_chunk_bytes)
     let remaining = length - max_blob_chunk_bytes
@@ -503,8 +482,8 @@ pub fn bounded_blob_root_v1(bytes: ByteArray) -> ByteArray {
     }
     let second = slice_len(bytes, max_blob_chunk_bytes, second_length)
     let left = hash_blob_branch_v1(
-      hash_blob_chunk_v1(first),
-      hash_blob_chunk_v1(second),
+      cek_data_v1.hash_blob_chunk_v1(first),
+      cek_data_v1.hash_blob_chunk_v1(second),
       max_blob_chunk_bytes + second_length,
     )
     if remaining <= max_blob_chunk_bytes {
@@ -516,7 +495,7 @@ pub fn bounded_blob_root_v1(bytes: ByteArray) -> ByteArray {
         max_blob_chunk_bytes + second_length,
         third_length,
       )
-      hash_blob_branch_v1(left, hash_blob_chunk_v1(third), length)
+      hash_blob_branch_v1(left, cek_data_v1.hash_blob_chunk_v1(third), length)
     }
   }
 }

@@ -127,7 +127,7 @@ const spendDomain = async (
                   raw_item_index: spend.rawItemIndex,
                   opening: args.open(0),
                   descriptor_cbor: spend.descriptorCbor,
-                  membership: spend.carriage(args),
+                  membership: spend.carriage,
                   budget: BigInt(first),
                 },
               ],

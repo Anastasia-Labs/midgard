@@ -417,7 +417,7 @@ pub fn constant_root_v1(witness: ConstantWitnessV1) -> ByteArray {
   expect payload_matches_type(constant_type, payload)
   let semantic = cek_data_v1.semantic_data_summary_v1(payload)
   cek_proof_v1.hash_constant_value_v1(
-    cek_proof_v1.hash_blob_chunk_v1(witness.type_cbor),
+    cek_data_v1.hash_blob_chunk_v1(witness.type_cbor),
     semantic.root,
     semantic.cbor_length,
     semantic.root,
@@ -441,7 +441,7 @@ pub fn semantic_constant_root_v1(
   expect summary.memory >= 0
   expect memory >= 0
   cek_proof_v1.hash_constant_value_v1(
-    cek_proof_v1.hash_blob_chunk_v1(type_cbor),
+    cek_data_v1.hash_blob_chunk_v1(type_cbor),
     summary.root,
     summary.cbor_length,
     summary.root,

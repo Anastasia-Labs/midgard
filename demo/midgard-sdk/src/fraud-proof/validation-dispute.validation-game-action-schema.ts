@@ -220,7 +220,6 @@ export const ValidationBoundaryActionSchema = Data.Enum([
     PrepareResolution: Data.Object({
       input_index: Data.Integer(),
       output_index: Data.Integer(),
-      resolver_index: Data.Integer(),
       evidence: ValidationBoundaryEvidenceSchema,
     }),
   }),

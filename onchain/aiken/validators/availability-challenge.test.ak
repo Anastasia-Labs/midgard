@@ -268,10 +268,6 @@ fn state_queue_input_for(committed: availability.CommitmentV1) -> Input {
   }
 }
 
-fn state_queue_input() -> Input {
-  state_queue_input_for(commitment())
-}
-
 fn state_queue_input_with_status(
   status: availability.StateQueueStatusV1,
 ) -> Input {
@@ -331,12 +327,20 @@ fn maximum_record_input(claimant: ByteArray) -> Input {
   }
 }
 
-fn initial_tranche_output(claimant: ByteArray, opened_at: Int) -> Output {
-  expect Some(lovelace) = availability.tranche_initial_lovelace_v1(
-    commitment(),
-    parameters(),
-    0,
+fn tranche_initial_lovelace(
+  commitment: availability.CommitmentV1,
+  parameters: availability.ParametersV1,
+  tranche_index: Int,
+) -> Int {
+  expect Some(lovelaces) = availability.tranche_initial_lovelaces_v1(
+    commitment,
+    parameters,
   )
+  list.expect_at(lovelaces, tranche_index)
+}
+
+fn initial_tranche_output(claimant: ByteArray, opened_at: Int) -> Output {
+  let lovelace = tranche_initial_lovelace(commitment(), parameters(), 0)
   let datum: availability.TrancheDatumV1 = availability.Active {
     deployment_identity: hub_policy,
     header_hash: header_hash(),
@@ -365,8 +369,7 @@ fn initial_terminal_accumulator_output(
   claimant: ByteArray,
   opened_at: Int,
 ) -> Output {
-  expect Some(lovelace) = availability.terminal_accumulator_initial_lovelace_v1(
-    commitment(),
+  let lovelace = availability.terminal_accumulator_reserve_lovelace_v1(
     parameters(),
   )
   let datum: availability.TerminalAccumulatorDatumV1 = availability.TerminalAccumulatorDatumV1 {
@@ -632,13 +635,8 @@ fn settlement_redeemer(
 }
 
 fn receipt_settlement_transaction(fee: Int) -> Transaction {
-  expect Some(thread_lovelace) = availability.tranche_initial_lovelace_v1(
-    commitment(),
-    parameters(),
-    0,
-  )
-  expect Some(terminal_lovelace) = availability.terminal_accumulator_initial_lovelace_v1(
-    commitment(),
+  let thread_lovelace = tranche_initial_lovelace(commitment(), parameters(), 0)
+  let terminal_lovelace = availability.terminal_accumulator_reserve_lovelace_v1(
     parameters(),
   )
   let carrier_lovelace = 2_000_000
@@ -687,13 +685,8 @@ fn active_timeout_settlement_transaction(
   fee: Int,
   validity_lower_bound: Int,
 ) -> Transaction {
-  expect Some(thread_lovelace) = availability.tranche_initial_lovelace_v1(
-    commitment(),
-    parameters(),
-    0,
-  )
-  expect Some(terminal_lovelace) = availability.terminal_accumulator_initial_lovelace_v1(
-    commitment(),
+  let thread_lovelace = tranche_initial_lovelace(commitment(), parameters(), 0)
+  let terminal_lovelace = availability.terminal_accumulator_reserve_lovelace_v1(
     parameters(),
   )
   let start = availability.tranche_start_accumulator_v1(
@@ -971,26 +964,8 @@ fn maximum_sized_chunk(byte: Int) -> ByteArray {
       )
 }
 
-fn maximum_receipt_inputs(first_input_index: Int, lovelace: Int) -> List<Input> {
-  list.map(
-    list.range(0, 15),
-    fn(index) {
-      maximum_receipt_input(index, first_input_index + index, lovelace)
-    },
-  )
-}
-
-fn maximum_carrier_inputs(first_input_index: Int, lovelace: Int) -> List<Input> {
-  list.map(
-    list.range(0, 15),
-    fn(index) {
-      maximum_carrier_input(index, first_input_index + index, lovelace)
-    },
-  )
-}
-
 fn maximum_last_tranche_lovelace() -> Int {
-  expect Some(lovelace) = availability.tranche_initial_lovelace_v1(
+  let lovelace = tranche_initial_lovelace(
     maximum_commitment(),
     parameters(),
     15,
@@ -1063,7 +1038,8 @@ fn maximum_partial_accumulator() -> ByteArray {
     header_hash(),
     15,
     descriptor.start_offset,
-    maximum_partial_chunk(),
+    bytearray.length(maximum_partial_chunk()),
+    crypto.blake2b_256(maximum_partial_chunk()),
     availability.tranche_start_accumulator_v1(
       hub_policy,
       header_hash(),
@@ -1269,7 +1245,6 @@ fn maximum_publication_chunk() -> ByteArray {
 
 fn maximum_publication_transaction() -> Transaction {
   let descriptor = maximum_publication_descriptor()
-  let committed = maximum_publication_commitment()
   let chunk = maximum_publication_chunk()
   let start = availability.tranche_start_accumulator_v1(
     hub_policy,
@@ -1281,7 +1256,8 @@ fn maximum_publication_transaction() -> Transaction {
     header_hash(),
     0,
     0,
-    chunk,
+    bytearray.length(chunk),
+    crypto.blake2b_256(chunk),
     start,
   )
   let current_datum: availability.TrancheDatumV1 = availability.Active {
@@ -1369,7 +1345,6 @@ fn validates_maximum_publication(tx: Transaction) -> Bool {
   expect [input] = tx.inputs
   expect InlineDatum(datum) = input.output.datum
   availability_validator.availability_challenge.spend(
-    hub_policy,
     miscellaneous_policy,
     maximum_publication_parameters(),
     Some(datum),
@@ -1727,7 +1702,6 @@ fn validates_close(
   let yielded_tx = authenticated_yield_transaction(tx, bound_redeemer)
   and {
     availability_validator.availability_challenge.mint(
-      hub_policy,
       miscellaneous_policy,
       parameters(),
       bound_redeemer,
@@ -1746,7 +1720,6 @@ fn validates_coordinate_input(
   expect Some(input) = list.at(tx.inputs, input_index)
   expect InlineDatum(datum) = input.output.datum
   availability_validator.availability_challenge.spend(
-    hub_policy,
     miscellaneous_policy,
     parameters(),
     Some(datum),
@@ -2475,7 +2448,6 @@ fn validates_yield_dispatch(
   redeemer: availability.MintRedeemerV1,
 ) -> Bool {
   availability_validator.availability_challenge.mint(
-    hub_policy,
     miscellaneous_policy,
     parameters(),
     redeemer,

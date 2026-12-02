@@ -12,7 +12,6 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { Effect, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { buildListenRouter } from "../src/commands/http/router.js";
 import {
   claimAdminMutation,
   getAdminSessionHandler,
@@ -282,62 +281,6 @@ describe("HTTP admission quotas and admin replay", () => {
         }),
       ).toBe(429);
       expect(invoked).toBe(60);
-    } finally {
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-    }
-  });
-  it("serves no merge or public read/evaluate routes: the sequencer router answers them with 404", async () => {
-    // Only the ingress runs: it refuses an unknown target before any handler
-    // reaches the services left unprovided here.
-    const router = buildListenRouter().pipe(
-      Effect.provideService(NodeConfig, config),
-    ) as unknown as Effect.Effect<
-      HttpServerResponse.HttpServerResponse,
-      never,
-      HttpServerRequest.HttpServerRequest
-    >;
-    const server = createServer(
-      Effect.runSync(NodeHttpServer.makeHandler(router)),
-    );
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const port = (server.address() as AddressInfo).port;
-    const call = (path: string, method: string, headers = {}) =>
-      new Promise<number>((resolve, reject) => {
-        const req = httpRequest(
-          { hostname: "127.0.0.1", port, path, method, headers },
-          (res) => {
-            res.resume();
-            res.once("end", () => resolve(res.statusCode!));
-          },
-        );
-        req.once("error", reject);
-        req.end();
-      });
-    try {
-      const signedMerge = signed(await session(), "/merge");
-      expect(await call("/merge", "POST", signedMerge)).toBe(404);
-      expect(await call("/merge", "POST")).toBe(404);
-      expect(await call("/merge", "GET")).toBe(404);
-      for (const [method, path] of [
-        ["GET", "/utxos"],
-        ["POST", "/utxos"],
-        ["GET", "/utxo"],
-        ["GET", "/txs"],
-        ["GET", "/tx"],
-        ["GET", "/block"],
-        ["GET", "/blocks"],
-        ["GET", "/deposit-status"],
-        ["POST", "/tx/evaluate"],
-        ["GET", "/tx-status"],
-        ["POST", "/tx-status"],
-      ] as const) {
-        expect(await call(path, method), `${method} ${path}`).toBe(404);
-      }
-      // A route that exists answers a wrong method with 405, not 404.
-      expect(await call("/commit", "GET")).toBe(405);
     } finally {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

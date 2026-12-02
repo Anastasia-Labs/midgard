@@ -204,7 +204,7 @@ test("the CLI prints what it derives for this checkout", () => {
 });
 
 // Render the real compose files, from a copy of this directory named
-// `midgard-node` so compose picks today's default project name, with
+// `mg-sequencer` so compose picks today's default project name, with
 // `.env.example` standing in for the operator's `.env`.
 const dockerCompose = spawnSync("docker", ["compose", "version"]);
 const dockerMissing = dockerCompose.status !== 0 && !process.env.CI;

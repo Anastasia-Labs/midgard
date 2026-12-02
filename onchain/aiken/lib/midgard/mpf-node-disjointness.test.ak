@@ -4,23 +4,20 @@
 //// prefix, with its merkle root, so no node hashes both ways. These tests pin
 //// the rule, the honest proofs around it in both directions, and the checks
 //// that still read a neighbour's bytes: the neighbour nibble bound, the
-//// neighbour root length, the first-byte check on a deletion's terminal Fork,
-//// and the two-children rule on a deletion's terminal Branch.
+//// neighbour root length, the neighbour prefix nibble check, and the
+//// two-children rule on a deletion's terminal Branch.
 ////
 //// Every construction reads the odd-cursor marker back from `suffix`, so the
 //// module does not restate the marker's value.
 
 use aiken/builtin.{blake2b_256, index_bytearray, slice_bytearray}
-use aiken/collection/list
 use aiken/merkle_patricia_forestry as mpf
 use aiken/merkle_patricia_forestry/helpers.{combine, nibble, nibbles, suffix}
 use aiken/merkle_patricia_forestry/merkling.{
   merkle_16, null_hash, null_hash_4, null_hash_8, sparse_merkle_16,
 }
 use aiken/primitive/bytearray
-use midgard/mpf_proof_fold_v1 as fold
 use midgard/mpf_proof_v1
-use midgard/validation_merkle_v1 as merkle
 
 // ## Shared
 
@@ -54,111 +51,6 @@ fn merkle_16_nb(slot: Int, node: ByteArray) {
 
 fn under_root_branch(prefix: ByteArray, slot: Int, node: ByteArray) {
   combine(prefix, merkle_16_nb(slot, node))
-}
-
-fn frame(index: Int, cursor: Int, step: mpf.ProofStep) {
-  let skip = when step is {
-    mpf.Branch { skip, .. } -> skip
-    mpf.Fork { skip, .. } -> skip
-    mpf.Leaf { skip, .. } -> skip
-  }
-  fold.ProofFrameV1 {
-    version: 1,
-    frame_index: index,
-    cursor,
-    next_cursor: cursor + 1 + skip,
-    step,
-  }
-}
-
-fn build_frames(
-  steps: List<mpf.ProofStep>,
-  index: Int,
-  cursor: Int,
-) -> List<fold.ProofFrameV1> {
-  when steps is {
-    [] -> []
-    [step, ..rest] -> {
-      let this = frame(index, cursor, step)
-      [this, ..build_frames(rest, index + 1, this.next_cursor)]
-    }
-  }
-}
-
-fn fold_back(
-  key: ByteArray,
-  descriptor: fold.ProofDescriptorV1,
-  control: fold.ProofFoldControlV1,
-  frames: List<fold.ProofFrameV1>,
-  hashes: List<ByteArray>,
-  deletion_opening: Option<ByteArray>,
-) -> Option<fold.ProofFoldControlV1> {
-  when frames is {
-    [] -> Some(control)
-    [this, ..rest] -> {
-      let siblings = when hashes is {
-        [_] -> []
-        [first, second] ->
-          if this.frame_index == 0 {
-            [second]
-          } else {
-            [first]
-          }
-        _ -> fail @"at most two frames"
-      }
-      when
-        fold.fold_proof_frame_v1(
-          key,
-          descriptor,
-          control,
-          this,
-          siblings,
-          deletion_opening,
-        )
-      is {
-        Some(next) ->
-          fold_back(key, descriptor, next, rest, hashes, deletion_opening)
-        None -> None
-      }
-    }
-  }
-}
-
-// (including_root, excluding_root) of the resumable fold, or None.
-fn fold_steps(
-  key: ByteArray,
-  v: ByteArray,
-  steps: List<mpf.ProofStep>,
-  deletion_opening: Option<ByteArray>,
-) -> Option<(ByteArray, ByteArray)> {
-  let frames = build_frames(steps, 0, 0)
-  let hashes = list.map(frames, fold.proof_frame_leaf_hash_v1)
-  expect Some(last) = list.last(frames)
-  let descriptor = fold.ProofDescriptorV1 {
-    version: 1,
-    frame_count: list.length(frames),
-    terminal_cursor: last.next_cursor,
-    peaks: merkle.build_frontier(hashes).peaks,
-  }
-  expect Some(initial) = fold.initial_fold_control_v1(key, v, descriptor)
-  when
-    fold_back(
-      key,
-      descriptor,
-      initial,
-      list.reverse(frames),
-      hashes,
-      deletion_opening,
-    )
-  is {
-    Some(c) ->
-      if fold.fold_is_complete_v1(c) {
-        Some((c.including_root, c.excluding_root))
-      } else {
-        None
-      }
-    None -> None
-  }
 }
 
 // ## The rule: a leaf preimage never opens with a nibble
@@ -269,7 +161,6 @@ test honest_insertion_is_accepted() {
     value,
     a_honest(p, m),
   )
-  expect Some(_) = fold_steps(y, value, a_honest(p, m), None)
   True
 }
 
@@ -298,18 +189,6 @@ test present_key_cannot_be_proven_absent_on_insert() {
   is {
     None -> True
     Some(f) -> f == h
-  }
-}
-
-test present_key_cannot_be_proven_absent_in_the_fold() {
-  let (p, _q, m, root, k) = a_setup()
-  expect Some((h, hx)) = fold_steps(y, value, a_honest(p, m), None)
-  and {
-    hx == root,
-    when fold_steps(y, value, a_leaf_reading(m, k), None) is {
-      None -> True
-      Some((f, fx)) -> fx != root || f == h
-    },
   }
 }
 
@@ -347,7 +226,6 @@ fn b_setup() {
 test honest_leaf_insertion_is_accepted() {
   let (root, honest, _fork) = b_setup()
   expect Some(_) = mpf_proof_v1.insert_root_paired_fold(root, y, value, honest)
-  expect Some(_) = fold_steps(y, value, honest, None)
   mpf_proof_v1.does_not_have(root, y, honest)
 }
 
@@ -357,15 +235,6 @@ test leaf_neighbour_cannot_be_read_as_a_fork() {
   when mpf_proof_v1.insert_root_paired_fold(root, y, value, fork) is {
     None -> True
     Some(f) -> f == h
-  }
-}
-
-test leaf_neighbour_cannot_be_read_as_a_fork_in_the_fold() {
-  let (root, honest, fork) = b_setup()
-  expect Some((h, _)) = fold_steps(y, value, honest, None)
-  when fold_steps(y, value, fork, None) is {
-    None -> True
-    Some((f, fx)) -> fx != root || f == h
   }
 }
 
@@ -500,24 +369,11 @@ test honest_leaf_deletion_is_accepted() {
   )
 }
 
-test honest_leaf_deletion_is_accepted_in_the_fold() {
-  let (_kpath, root, successor, honest, _fork, _split) = c_setup()
-  fold_steps(d, value, honest, Some(#"")) == Some((root, successor))
-}
-
 test deletion_refuses_a_fork_reading_of_the_neighbour() {
   let (_kpath, root, successor, _honest, fork, _split) = c_setup()
   when mpf_proof_v1.delete_root_paired_fold(root, d, value, fork, #"") is {
     None -> True
     Some(f) -> f == successor
-  }
-}
-
-test deletion_refuses_a_fork_reading_of_the_neighbour_in_the_fold() {
-  let (_kpath, root, successor, _honest, fork, _split) = c_setup()
-  when fold_steps(d, value, fork, Some(#"")) is {
-    None -> True
-    Some((i, f)) -> i != root || f == successor
   }
 }
 
@@ -652,11 +508,9 @@ test long_prefix_branch_neighbour_is_accepted() {
       successor,
     ),
     mpf_proof_v1.insert_root(root, yl, value, proof) == Some(successor),
-    fold_steps(yl, value, proof, None) == Some((successor, root)),
     mpf_proof_v1.delete_root_paired_fold(successor, yl, value, proof, #"") == Some(
       root,
     ),
-    fold_steps(yl, value, proof, Some(#"")) == Some((successor, root)),
   }
 }
 
@@ -692,10 +546,7 @@ fn b0_setup() {
 
 test deletion_beside_an_empty_prefix_branch_is_accepted() {
   let (root, successor, proof) = b0_setup()
-  and {
-    mpf_proof_v1.delete_root_paired_fold(root, db, value, proof, #"") == Some(
-      successor,
-    ),
-    fold_steps(db, value, proof, Some(#"")) == Some((root, successor)),
-  }
+  mpf_proof_v1.delete_root_paired_fold(root, db, value, proof, #"") == Some(
+    successor,
+  )
 }

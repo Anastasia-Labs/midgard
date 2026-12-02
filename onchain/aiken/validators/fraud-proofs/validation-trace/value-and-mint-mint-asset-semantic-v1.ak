@@ -2,7 +2,6 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/state_queue_yield.{require_authenticated_zero_yield}
 use midgard/validation_asset_fold.{asset_fold_role}
 use midgard/validation_machine/machine_types.{
@@ -40,71 +39,58 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(VerifyMintAsset {
-        claim,
-        input_index,
-        output_index,
-        transition,
-        mint_index,
-        siblings,
-        yield_to_ref_input_index,
-      }) -> {
-        let yield_hash = require_authenticated_zero_yield(
-          tx.reference_inputs,
-          tx.withdrawals,
-          tx.redeemers,
-          reference_script_auth_policy_id,
-          asset_fold_role,
-          yield_to_ref_input_index,
-        )
-        let auxiliary = ValueMintAssetWitness {
-          mint_index,
-          siblings,
-          policy_id: claim.policy_id,
-          asset_name: claim.asset_name,
-          quantity: claim.quantity,
-          mutation: claim.mutation,
-        }
-        let auxiliary_data: Data = auxiliary
-        continue_winning(
-          ValueAndMint,
-          award_script_hash,
-          computation_thread_policy_id,
-          datum,
+    expect
+        ct.Continue(VerifyMintAsset {
+          claim,
           input_index,
           output_index,
           transition,
-          auxiliary_data,
-          yield_hash != #"" && verify_value_and_mint_mint_asset_dispatch(
-            datum |> semantic_pre_state,
-            transition,
-            mint_index,
-            siblings,
-            claim,
-          ),
-          own_out_ref,
-          tx,
-        )
-      }
+          mint_index,
+          siblings,
+          yield_to_ref_input_index,
+        })
+      = redeemer
+    expect _ = require_authenticated_zero_yield(
+      tx.reference_inputs,
+      tx.withdrawals,
+      tx.redeemers,
+      reference_script_auth_policy_id,
+      asset_fold_role,
+      yield_to_ref_input_index,
+    )
+    let auxiliary = ValueMintAssetWitness {
+      mint_index,
+      siblings,
+      policy_id: claim.policy_id,
+      asset_name: claim.asset_name,
+      quantity: claim.quantity,
+      mutation: claim.mutation,
     }
+    let auxiliary_data: Data = auxiliary
+    continue_winning(
+      ValueAndMint,
+      award_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      auxiliary_data,
+      fn(pre) {
+        verify_value_and_mint_mint_asset_dispatch(
+          pre,
+          transition,
+          mint_index,
+          siblings,
+          claim,
+        )
+      },
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {
     fail
   }
-}
-
-fn semantic_pre_state(datum: Option<Datum>) {
-  expect Some(ct.StepDatum { data: Some(state), .. }) = datum
-  state.resolution.pre_state
 }

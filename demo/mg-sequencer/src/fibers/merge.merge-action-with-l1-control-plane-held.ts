@@ -15,7 +15,6 @@ import { Lucid } from "../services/lucid.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { PendingPool } from "../services/pending-pool.js";
 import {
-  DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING,
   mergeSubmitValidityEvidence,
   planMergePreflight,
 } from "../transactions/state-queue/merge-readiness.js";
@@ -97,9 +96,7 @@ export const mergeActionWithL1ControlPlaneHeld = (
       stateQueueAddress: stateQueueAuthValidator.spendingScriptAddress,
       stateQueuePolicyId: stateQueueAuthValidator.policyId,
     };
-    const minQueueLength =
-      nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING ??
-      DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING;
+    const minQueueLength = nodeConfig.MIN_QUEUE_LENGTH_FOR_MERGING;
     const preLeaseCandidate = yield* fetchCanonicalMergeCandidateReadiness(
       lucid.api,
       fetchConfig,

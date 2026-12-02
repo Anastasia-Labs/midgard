@@ -15,14 +15,10 @@
 //// `docs/spec/midgard-tx.md`.
 
 use aiken/builtin
-use aiken/collection/dict.{Dict}
-use aiken/crypto.{ScriptHash, Signature, VerificationKey, VerificationKeyHash}
+use aiken/crypto.{Signature, VerificationKey, VerificationKeyHash}
 use aiken/primitive/bytearray
-use cardano/address.{Address, Credential}
-use cardano/assets.{Lovelace}
-use cardano/transaction.{
-  Datum as CardanoDatum, OutputReference, Redeemer, ScriptPurpose, ValidityRange,
-}
+use cardano/address.{Address}
+use cardano/transaction.{Datum as CardanoDatum, OutputReference}
 use env
 use midgard/common/types.{H28, H32, MerkleRoot, PosixTime, ValuePairs}
 use midgard/rejection_reason_v1.{OperatorVerdictV1}
@@ -32,24 +28,13 @@ use midgard/validation_trace_v1
 
 // ## Block
 
-/// Midgard block.
-/// Full representation.
-pub type Block {
-  header_hash: HeaderHash,
-  header: HeaderV1,
-  block_body: BlockBody,
-}
-
 /// Midgard block header hash.
 /// Compact representation.
 pub type HeaderHash =
   H28<HeaderV1>
 
-pub type MidgardLedger =
-  Dict<OutputReference, MidgardOutput>
-
 pub type MidgardLedgerRoot =
-  MerkleRoot<OutputReference, MidgardOutput>
+  MerkleRoot<OutputReference, ByteArray>
 
 /// Canonical proof-complete Midgard V1 block header.
 /// Compact representation.
@@ -79,33 +64,6 @@ pub type HeaderV1 {
   prev_header_hash: HeaderHash,
   operator_vkey: VerificationKeyHash,
   protocol_version: Int,
-}
-
-pub type HeaderTransitionCommitmentsV1 {
-  forced_transactions_root: ForcedTransactionsRoot,
-  transition_trace_root: TransitionTraceRoot,
-  event_to_step_root: EventToStepRoot,
-  validation_traces_root: ValidationTracesRoot,
-  withdrawal_count: Int,
-  forced_transaction_count: Int,
-  l2_transaction_count: Int,
-  deposit_count: Int,
-  total_event_count: Int,
-  transition_step_count: Int,
-  validation_trace_count: Int,
-}
-
-/// Midgard block body.
-/// Full representation.
-/// This type is not used in onchain code.
-pub type BlockBody {
-  utxos: MidgardLedger,
-  withdrawals: Withdrawals,
-  forced_transactions: ForcedTransactions,
-  transactions: MidgardTxs,
-  deposits: Deposits,
-  transition_trace: TransitionTrace,
-  event_to_step: EventToStep,
 }
 
 // ## Confirmed state
@@ -203,10 +161,6 @@ pub const max_l2_transaction_count_v1: Int = 10_000
 
 pub const max_deposit_count_v1: Int = 10_000
 
-pub const max_total_event_count_v1: Int = 40_000
-
-pub const max_transition_step_count_v1: Int = 40_000
-
 fn root_matches_count_v1(root: ByteArray, count: Int) -> Bool {
   if count == 0 {
     root == env.empty_merkle_tree_root
@@ -216,61 +170,6 @@ fn root_matches_count_v1(root: ByteArray, count: Int) -> Bool {
       root != env.empty_merkle_tree_root,
       bytearray.length(root) == 32,
     }
-  }
-}
-
-pub fn header_transition_commitments_v1(
-  header: HeaderV1,
-) -> HeaderTransitionCommitmentsV1 {
-  HeaderTransitionCommitmentsV1 {
-    forced_transactions_root: header.forced_transactions_root,
-    transition_trace_root: header.transition_trace_root,
-    event_to_step_root: header.event_to_step_root,
-    validation_traces_root: header.validation_traces_root,
-    withdrawal_count: header.withdrawal_count,
-    forced_transaction_count: header.forced_transaction_count,
-    l2_transaction_count: header.l2_transaction_count,
-    deposit_count: header.deposit_count,
-    total_event_count: header.total_event_count,
-    transition_step_count: header.transition_step_count,
-    validation_trace_count: header.validation_trace_count,
-  }
-}
-
-pub fn header_transition_commitments_v1_are_valid(
-  commitments: HeaderTransitionCommitmentsV1,
-) -> Bool {
-  and {
-    commitments.withdrawal_count >= 0,
-    commitments.withdrawal_count <= max_withdrawal_count_v1,
-    commitments.forced_transaction_count >= 0,
-    commitments.forced_transaction_count <= max_forced_transaction_count_v1,
-    commitments.l2_transaction_count >= 0,
-    commitments.l2_transaction_count <= max_l2_transaction_count_v1,
-    commitments.deposit_count >= 0,
-    commitments.deposit_count <= max_deposit_count_v1,
-    commitments.total_event_count >= 0,
-    commitments.total_event_count <= max_total_event_count_v1,
-    commitments.transition_step_count >= 0,
-    commitments.transition_step_count <= max_transition_step_count_v1,
-    commitments.total_event_count == commitments.withdrawal_count + commitments.forced_transaction_count + commitments.l2_transaction_count + commitments.deposit_count,
-    commitments.transition_step_count == commitments.total_event_count,
-    root_matches_count_v1(
-      commitments.forced_transactions_root,
-      commitments.forced_transaction_count,
-    ),
-    root_matches_count_v1(
-      commitments.transition_trace_root,
-      commitments.total_event_count,
-    ),
-    root_matches_count_v1(
-      commitments.event_to_step_root,
-      commitments.total_event_count,
-    ),
-    // A block commits each transaction's leaf verdict and no validation-trace
-    // descriptor, so the pair is pinned to the empty tree.
-    commitments.validation_traces_root == env.empty_merkle_tree_root,
-    commitments.validation_trace_count == 0,
   }
 }
 
@@ -289,9 +188,29 @@ pub fn header_v1_is_valid(header: HeaderV1) -> Bool {
     root_matches_count_v1(header.withdrawals_root, header.withdrawal_count),
     root_matches_count_v1(header.transactions_root, header.l2_transaction_count),
     root_matches_count_v1(header.deposits_root, header.deposit_count),
-    header_transition_commitments_v1_are_valid(
-      header_transition_commitments_v1(header),
+    header.withdrawal_count >= 0,
+    header.withdrawal_count <= max_withdrawal_count_v1,
+    header.forced_transaction_count >= 0,
+    header.forced_transaction_count <= max_forced_transaction_count_v1,
+    header.l2_transaction_count >= 0,
+    header.l2_transaction_count <= max_l2_transaction_count_v1,
+    header.deposit_count >= 0,
+    header.deposit_count <= max_deposit_count_v1,
+    header.total_event_count == header.withdrawal_count + header.forced_transaction_count + header.l2_transaction_count + header.deposit_count,
+    header.transition_step_count == header.total_event_count,
+    root_matches_count_v1(
+      header.forced_transactions_root,
+      header.forced_transaction_count,
     ),
+    root_matches_count_v1(
+      header.transition_trace_root,
+      header.total_event_count,
+    ),
+    root_matches_count_v1(header.event_to_step_root, header.total_event_count),
+    // A block commits each transaction's leaf verdict and no validation-trace
+    // descriptor, so the pair is pinned to the empty tree.
+    header.validation_traces_root == env.empty_merkle_tree_root,
+    header.validation_trace_count == 0,
   }
 }
 
@@ -305,9 +224,6 @@ pub fn unsafe_event_to_key_value_pair(
 }
 
 // ### Deposit event
-
-pub type Deposits =
-  Dict<DepositId, DepositInfo>
 
 pub type DepositsRoot =
   MerkleRoot<DepositId, DepositInfo>
@@ -327,9 +243,6 @@ pub type DepositEvent {
 }
 
 // ### Withdrawal event
-
-pub type Withdrawals =
-  Dict<WithdrawalId, WithdrawalInfo>
 
 pub type WithdrawalsRoot =
   MerkleRoot<WithdrawalId, WithdrawalInfo>
@@ -407,48 +320,17 @@ pub type TxOrderEventV1 {
   tx: TxOrderPayloadV1,
 }
 
-pub type ForcedTransactions =
-  Dict<TxOrderId, ForcedInclusionTxV1>
-
 pub type ForcedTransactionsRoot =
   MerkleRoot<TxOrderId, ForcedInclusionTxV1>
 
 // ## Transaction
 
-/// > [!NOTE]
-/// > This is the hash of the compact transaction body. The transaction root
-/// > maps this id to MidgardTxCompact, which carries the compact body inline.
+/// The hash of the compact transaction body.
 pub type MidgardTxId =
-  H32<MidgardTxBodyCompact>
-
-pub type MidgardTxWitsHash =
-  H32<MidgardTxWitnessSetCompact>
-
-pub type MidgardTxs =
-  Dict<MidgardTxId, MidgardTxCompact>
+  H32<ByteArray>
 
 pub type MidgardTxsRoot =
-  MerkleRoot<MidgardTxId, MidgardTxCompact>
-
-/// Compact representation.
-pub type MidgardTxCompact {
-  body: MidgardTxBodyCompact,
-  wits: MidgardTxWitsHash,
-  validity: MidgardTxValidity,
-}
-
-pub type MidgardTxCompactWithoutValidity {
-  body: MidgardTxBodyCompact,
-  wits: MidgardTxWitsHash,
-}
-
-/// The compact leaf's two-valued validity scalar (wire code 0 = valid,
-/// 1 = invalid). The forced leaf's `OperatorVerdictV1` carries the full
-/// `RejectionReasonV1`, so this scalar names no reason.
-pub type MidgardTxValidity {
-  TxIsValid
-  TxIsInvalid
-}
+  MerkleRoot<MidgardTxId, ByteArray>
 
 /// The committed source of an L2 transaction, as the block's `transactions_root`
 /// carries it.
@@ -503,9 +385,6 @@ pub type EventToStepValue {
   phase: TransitionPhase,
 }
 
-pub type EventToStep =
-  Dict<EventKey, EventToStepValue>
-
 pub type EventToStepRoot =
   MerkleRoot<EventKey, EventToStepValue>
 
@@ -518,125 +397,15 @@ pub type TransitionStep {
   post_utxos_root: MidgardLedgerRoot,
 }
 
-pub type TransitionStepV1 =
-  TransitionStep
-
-pub fn transition_step_v1_is_valid(step: TransitionStepV1) -> Bool {
+pub fn transition_step_v1_is_valid(step: TransitionStep) -> Bool {
   step.schema_version == transition_step_schema_version_v1
 }
-
-pub type TransitionTrace =
-  Dict<Int, TransitionStep>
 
 pub type TransitionTraceRoot =
   MerkleRoot<Int, TransitionStep>
 
-pub type ValidationTraces =
-  Dict<EventKey, validation_trace_v1.ValidationTraceDescriptorV1>
-
 pub type ValidationTracesRoot =
   MerkleRoot<EventKey, validation_trace_v1.ValidationTraceDescriptorV1>
 
-// ### Transaction body
-
-/// TODO
-pub type MidgardAddress =
-  Credential
-
-/// TODO
 pub type MidgardValue =
   ValuePairs
-
-pub type MidgardValueHash =
-  H32<MidgardValue>
-
-/// TODO
-pub type MidgardOutput {
-  address: MidgardAddress,
-  value: MidgardValue,
-  datum: Option<Data>,
-  reference_script: Option<ScriptHash>,
-}
-
-pub type MidgardInputs =
-  List<OutputReference>
-
-pub type MidgardInputsHash =
-  H32<MidgardInputs>
-
-pub type MidgardOutputs =
-  List<MidgardOutput>
-
-pub type MidgardOutputsHash =
-  H32<MidgardOutputs>
-
-pub type Observers =
-  List<ScriptHash>
-
-pub type ObserversHash =
-  H32<Observers>
-
-pub type Signers =
-  List<VerificationKeyHash>
-
-pub type SignersHash =
-  H32<Signers>
-
-/// Midgard transaction body.
-/// Compact representation.
-pub type MidgardTxBodyCompact {
-  spend_inputs: MidgardInputsHash,
-  reference_inputs: MidgardInputsHash,
-  outputs: MidgardOutputsHash,
-  fee: Lovelace,
-  validity_interval: ValidityRange,
-  required_observers: ObserversHash,
-  required_signer_hashes: SignersHash,
-  mint: MidgardValueHash,
-  script_integrity_hash: H32<Data>,
-  auxiliary_data_hash: H32<Data>,
-  network_id: MidgardNetworkId,
-}
-
-/// Midgard network ID
-/// It indicates the network for which the transaction is intended.
-/// Compact representation.
-pub type MidgardNetworkId {
-  Mainnet
-  Testnet
-}
-
-// ### Transaction witnesses
-
-pub type AddressWits =
-  Pairs<VerificationKey, Signature>
-
-pub type AddressWitsHash =
-  H32<AddressWits>
-
-pub type MidgardScriptWits =
-  Pairs<ScriptHash, MidgardScript>
-
-pub type MidgardScriptWitsHash =
-  H32<MidgardScriptWits>
-
-pub type Redeemers =
-  Pairs<ScriptPurpose, Redeemer>
-
-pub type RedeemersHash =
-  H32<Redeemers>
-
-/// Midgard transaction witnesses.
-/// Compact representation.
-pub type MidgardTxWitnessSetCompact {
-  addr_tx_wits: AddressWitsHash,
-  script_tx_wits: MidgardScriptWitsHash,
-  redeemer_tx_wits: RedeemersHash,
-}
-
-/// Midgard script -- either timelock (native) or Plutus (V3).
-/// Full representation.
-pub type MidgardScript {
-  Timelock { script: ByteArray }
-  Plutus { script: ByteArray }
-}

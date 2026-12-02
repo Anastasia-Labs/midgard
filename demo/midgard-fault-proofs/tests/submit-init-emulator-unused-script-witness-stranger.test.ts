@@ -153,7 +153,6 @@ describe("unused-script-witness steps against a stranger key", () => {
           thread,
           unit: run.unit,
           nextAddress: next.spendingScriptAddress,
-          membershipRewardAddress: phasReward,
         })) satisfies BuildTxWithRedeemer;
       let tx = strangerLucid
         .newTx()

@@ -955,7 +955,6 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
       if hash == availability_policy {
         expect spend_redeemer: availability.SpendRedeemerV1 = redeemer
         availability_validator.availability_challenge.spend(
-          hub_policy,
           reference_script_auth_policy,
           parameters(),
           Some(datum),
@@ -1008,14 +1007,6 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
         state_queue_validator.mint.mint(
           hub_policy,
           correction_lock_script,
-          foreign_policy,
-          address.from_script(foreign_policy),
-          foreign_policy,
-          foreign_policy,
-          foreign_policy,
-          foreign_policy,
-          foreign_policy,
-          availability_policy,
           reference_script_auth_policy,
           mint_redeemer,
           policy,
@@ -1024,7 +1015,6 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
       } else if policy == availability_policy {
         expect mint_redeemer: availability.MintRedeemerV1 = redeemer
         availability_validator.availability_challenge.mint(
-          hub_policy,
           reference_script_auth_policy,
           parameters(),
           mint_redeemer,

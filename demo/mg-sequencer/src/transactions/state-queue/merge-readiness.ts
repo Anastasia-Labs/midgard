@@ -11,8 +11,6 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import { type InlineWaitPolicy, planSubmitTiming } from "../submit-timing.js";
 import type { SubmitTimingNotDuePlanWithDueWorkEvidence } from "../submit-timing-due-work.js";
 
-export const DEFAULT_MIN_QUEUE_LENGTH_FOR_MERGING = 8;
-
 // Keep these values in one place so diagnostics and transaction construction
 // agree on the exact maturity boundary.
 export const STATE_QUEUE_MATURITY_DURATION_MS =

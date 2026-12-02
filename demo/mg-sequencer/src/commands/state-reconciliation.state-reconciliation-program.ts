@@ -177,10 +177,6 @@ export const readNativeRoot = (
         };
   });
 
-// ---------------------------------------------------------------------------
-// Orchestration
-// ---------------------------------------------------------------------------
-
 export type StateReconciliationOptions = NativeRootSourceOptions & {
   readonly allowInFlight?: boolean;
   readonly maxAttempts?: number;

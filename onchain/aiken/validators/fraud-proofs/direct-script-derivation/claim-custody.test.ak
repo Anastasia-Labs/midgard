@@ -168,10 +168,7 @@ fn spend_fixture(key: Bool, claimed_index: Int) {
     2,
     opening,
     value,
-    RedeemerCarriedMembership {
-      membership_proof: [],
-      membership_proof_script_redeemer_index: 0,
-    },
+    RedeemerCarriedMembership { membership_proof: [] },
     1,
     [],
     [fixture.phas_withdraw_redeemer_entry(pre_root, key, value)],
@@ -407,10 +404,7 @@ fn spend_open(signatures: List<ByteArray>) {
         raw_item_index: 2,
         opening,
         descriptor_cbor: value,
-        membership: RedeemerCarriedMembership {
-          membership_proof: [],
-          membership_proof_script_redeemer_index: 0,
-        },
+        membership: RedeemerCarriedMembership { membership_proof: [] },
         budget: 1,
       },
     ),

@@ -532,8 +532,8 @@ test field_preimage_certificate_handler_mint_rejects_a_second_asset_name_in_the_
   )
 }
 
-/// The chunk indices are positional too, and `raw_chunk_bytes` keeps its own
-/// guards rather than trusting the caller's. Negative first.
+/// The chunk indices are positional too, and `raw_chunk_bytes` refuses one
+/// `list.at` cannot resolve. Negative first.
 test field_preimage_certificate_handler_mint_rejects_a_negative_chunk_index() fail {
   run_mint(certify_redeemer([-1, 1], 0), honest_certification_tx())
 }

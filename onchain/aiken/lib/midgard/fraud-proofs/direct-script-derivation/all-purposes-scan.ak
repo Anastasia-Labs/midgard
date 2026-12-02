@@ -97,10 +97,6 @@ pub type ResultV1 {
   facts: FactsV1,
 }
 
-pub fn is_native_v1(execution: ExecutionV1) -> Bool {
-  execution.language_tag == native_language_tag
-}
-
 /// Resolves `script_hash` through the source map. The source must be present.
 pub fn execution_v1(
   index: source_index.StateV1,

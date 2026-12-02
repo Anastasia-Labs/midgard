@@ -313,7 +313,6 @@ pub fn serialise_and_hash_32(data: Data) -> H32<Data> {
   data |> cbor.serialise |> blake2b_256
 }
 
-// Verify a 28-byte hash (Blake2b-224)
 pub fn verify_hash_28(data: Data, data_hash: H28<Data>) -> Bool {
   serialise_and_hash_28(data) == data_hash
 }
@@ -345,9 +344,7 @@ pub fn get_spending_redeemer_data_at(
         output: Output { address: input_address, .. },
       })
     = inputs |> list.at(input_index)
-  //
   expect input_address.payment_credential == script_address.payment_credential
-  //
   redeemers |> get_redeemer_at(Spend(input_outref), redeemer_index)
 }
 
@@ -370,9 +367,7 @@ pub fn get_inline_datum_and_spending_redeemer_data_at(
         },
       })
     = inputs |> list.at(input_index)
-  //
   expect input_address.payment_credential == script_address.payment_credential
-  //
   (
     datum_data,
     redeemers |> get_redeemer_at(Spend(input_outref), redeemer_index),
@@ -389,9 +384,7 @@ pub fn plutarch_phas(
   value: Data<value>,
   membership_proof: Proof,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
-  withdraw_redeemer_index: Int,
 ) -> Bool {
-  expect _withdraw_redeemer_index = withdraw_redeemer_index
   let phas_validator_redeemer = get_unique_withdraw_redeemer(
     redeemers,
     env.plutarch_phas_validator_hash,
@@ -424,9 +417,7 @@ pub fn plutarch_phas_raw(
   value_bytes: ByteArray,
   membership_proof: Proof,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
-  withdraw_redeemer_index: Int,
 ) -> Bool {
-  expect _withdraw_redeemer_index = withdraw_redeemer_index
   let phas_validator_redeemer = get_unique_withdraw_redeemer(
     redeemers,
     env.plutarch_phas_validator_hash,
@@ -462,9 +453,7 @@ pub fn plutarch_pexcludes_raw(
   key_bytes: ByteArray,
   non_membership_proof: Proof,
   redeemers: Pairs<ScriptPurpose, Redeemer>,
-  withdraw_redeemer_index: Int,
 ) -> Bool {
-  expect _withdraw_redeemer_index = withdraw_redeemer_index
   let pexcludes_validator_redeemer = get_unique_withdraw_redeemer(
     redeemers,
     env.plutarch_pexcludes_validator_hash,
@@ -484,40 +473,41 @@ pub fn plutarch_pexcludes_raw(
   True
 }
 
-/// The single withdraw redeemer of `withdraw_script_hash` in this transaction.
-/// Exactly one is required, which is what makes a merkelized claim unambiguous.
+/// The withdraw redeemer of `withdraw_script_hash` in this transaction. The
+/// ledger keys redeemers by purpose, so there is at most one, which is what
+/// makes a merkelized claim unambiguous.
 pub fn get_unique_withdraw_redeemer(
   redeemers: Pairs<ScriptPurpose, Redeemer>,
   withdraw_script_hash: ScriptHash,
 ) -> Redeemer {
-  expect [Pair(_, redeemer)] = redeemers
-    |> list.filter(
-        fn(redeemer_pair) {
-          when redeemer_pair.1st is {
-            Withdraw(Script(script_hash)) -> script_hash == withdraw_script_hash
-            _ -> False
-          }
-        },
-      )
+  expect Some(Pair(_, redeemer)) = list.find(
+    redeemers,
+    fn(redeemer_pair) {
+      when redeemer_pair.1st is {
+        Withdraw(Script(script_hash)) -> script_hash == withdraw_script_hash
+        _ -> False
+      }
+    },
+  )
   redeemer
 }
 
-/// The single mint redeemer for `policy_id` in this transaction. Rewarding
+/// The mint redeemer for `policy_id` in this transaction. Rewarding
 /// validators use this to bind a yielded operation to the exact mint purpose
 /// whose policy delegates the work.
 pub fn get_unique_mint_redeemer(
   redeemers: Pairs<ScriptPurpose, Redeemer>,
   policy_id: PolicyId,
 ) -> Redeemer {
-  expect [Pair(_, redeemer)] = redeemers
-    |> list.filter(
-        fn(redeemer_pair) {
-          when redeemer_pair.1st is {
-            Mint(candidate_policy_id) -> candidate_policy_id == policy_id
-            _ -> False
-          }
-        },
-      )
+  expect Some(Pair(_, redeemer)) = list.find(
+    redeemers,
+    fn(redeemer_pair) {
+      when redeemer_pair.1st is {
+        Mint(candidate_policy_id) -> candidate_policy_id == policy_id
+        _ -> False
+      }
+    },
+  )
   redeemer
 }
 

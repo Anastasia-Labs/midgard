@@ -342,36 +342,28 @@ fn scan_map_entries(
 }
 
 fn scan_tagged(bytes: ByteArray, offset: Int) -> Option<Int> {
-  when byte_at(bytes, offset) is {
+  when scan_head(bytes, offset) is {
     None -> None
-    Some(first) ->
-      if first % 32 == indefinite_additional_info {
-        None
+    Some(Pair(next, tag)) ->
+      if and {
+        tag >= small_constr_tag_base,
+        tag <= small_constr_tag_base + max_small_constr_alternative,
+      } {
+        scan_list(bytes, next)
+      } else if and {
+        tag >= large_constr_tag_base,
+        tag <= large_constr_tag_base + max_large_constr_alternative - 7,
+      } {
+        scan_list(bytes, next)
+      } else if tag == generic_constr_tag {
+        scan_generic_constr(bytes, next)
+      } else if or {
+        tag == positive_bignum_tag,
+        tag == negative_bignum_tag,
+      } {
+        scan_bignum_magnitude(bytes, next)
       } else {
-        when scan_head(bytes, offset) is {
-          None -> None
-          Some(Pair(next, tag)) ->
-            if and {
-              tag >= small_constr_tag_base,
-              tag <= small_constr_tag_base + max_small_constr_alternative,
-            } {
-              scan_list(bytes, next)
-            } else if and {
-              tag >= large_constr_tag_base,
-              tag <= large_constr_tag_base + max_large_constr_alternative - 7,
-            } {
-              scan_list(bytes, next)
-            } else if tag == generic_constr_tag {
-              scan_generic_constr(bytes, next)
-            } else if or {
-              tag == positive_bignum_tag,
-              tag == negative_bignum_tag,
-            } {
-              scan_bignum_magnitude(bytes, next)
-            } else {
-              None
-            }
-        }
+        None
       }
   }
 }
@@ -418,17 +410,13 @@ fn scan_bignum_magnitude(bytes: ByteArray, offset: Int) -> Option<Int> {
       } else if first % 32 == indefinite_additional_info {
         // Chunked: the magnitude is longer than 64 bytes, so the length floor
         // is met by construction; only the leading byte still needs checking.
-        when scan_definite_bytes(bytes, offset + 1) is {
+        when first_chunk_leading_byte(bytes, offset + 1) is {
           None -> None
-          Some(Pair(_next, _length)) ->
-            when first_chunk_leading_byte(bytes, offset + 1) is {
-              None -> None
-              Some(leading) ->
-                if leading == 0 {
-                  None
-                } else {
-                  scan_byte_chunks(bytes, offset + 1, 0)
-                }
+          Some(leading) ->
+            if leading == 0 {
+              None
+            } else {
+              scan_byte_chunks(bytes, offset + 1, 0)
             }
         }
       } else {

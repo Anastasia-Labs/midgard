@@ -3,7 +3,7 @@ use aiken/collection/dict
 use aiken/collection/list
 use aiken/crypto.{ScriptHash}
 use aiken_design_patterns/singular_utxo_indexer
-use cardano/assets.{AssetName, PolicyId}
+use cardano/assets.{PolicyId}
 use cardano/transaction.{
   InlineDatum, Input, Mint, Output, OutputReference, Spend, Transaction,
 }
@@ -178,7 +178,6 @@ validator spend(hub_oracle: ScriptHash, settlement_policy_id: ScriptHash) {
         unresolved_event_asset_name,
         event_type,
         membership_proof,
-        inclusion_proof_script_withdraw_redeemer_index,
       } -> {
         let
             Transaction {
@@ -259,7 +258,6 @@ validator spend(hub_oracle: ScriptHash, settlement_policy_id: ScriptHash) {
             unresolved_event_ref_input_index,
             reference_inputs,
             redeemers,
-            inclusion_proof_script_withdraw_redeemer_index,
           )
 
         // 7. The transaction's time-validity inclusive upper bound must be
@@ -364,14 +362,11 @@ validator mint(hub_oracle: ScriptHash) {
               state_queue_merge_redeemer_index,
             )
         //
-        // Cross-script redeemers enter through the raw PlutusData map. Decode
-        // the exact state-queue ABI at that boundary so constructor, arity,
-        // option shape, and each settlement commitment are authenticated
-        // before use.
+        // The forced state-queue mint type-checks this redeemer, so only the
+        // constructor and the needed fields are read here.
         let Pair(state_queue_redeemer_constructor, state_queue_redeemer_fields)
           = builtin.un_constr_data(state_queue_redeemer_data)
         expect state_queue_redeemer_constructor == 6
-        expect list.length(state_queue_redeemer_fields) == 19
         expect Some(header_node_key_data) = list.at(
           state_queue_redeemer_fields,
           1,
@@ -417,11 +412,8 @@ validator mint(hub_oracle: ScriptHash) {
         //
         // Another solution would be checking the absence of settlement minting
         // by the state queue policy, which would be more expensive.
-        expect Pair(0, [settlement_redeemer_index_data]) = builtin.un_constr_data(
+        expect Pair(0, [_]) = builtin.un_constr_data(
           settlement_redeemer_index_option_data,
-        )
-        expect _settlement_redeemer_index = builtin.un_i_data(
-          settlement_redeemer_index_data,
         )
 
         // 4. The transaction must produce an authentic settlement utxo with an
@@ -500,7 +492,6 @@ validator mint(hub_oracle: ScriptHash) {
 
         // 6. The transaction's time-validity lower bound must match or exceed
         //    the `resolution_time` of the `resolution_claim`.
-        //    TODO: Is ensuring inclusivity of significance here?
         let valid_from = utils.get_inclusive_lower_bound_of_interval(
           validity_range,
         )
@@ -516,11 +507,6 @@ validator mint(hub_oracle: ScriptHash) {
     fail
   }
 }
-
-const test_settlement_policy: PolicyId =
-  #"11111111111111111111111111111111111111111111111111111111"
-
-const test_settlement_id: AssetName = #"aa"
 
 test settlement_mint_redeemer_parser_preserves_spawn_field_order() {
   expect
@@ -554,21 +540,9 @@ test settlement_mint_redeemer_parser_preserves_remove_field_order() {
   settlement_id == #"bb" && input_index == 4 && spend_redeemer_index == 5
 }
 
-// The three rejection tests below were written as
-// `expect _ = decode_mint_redeemer(...)`. `_` is irrefutable, so the `expect`
-// itself could never reject anything; the rejection has always come from inside
-// `decode_mint_redeemer` (the `_ -> fail` arm for an unknown tag, and the
-// arity/type `expect`s inside the Spawn and Remove arms). That was sound but
-// assertion-shaped: nothing in the test forced the decode except a binding form
-// whose only job was to look like an assertion.
-//
-// They now scrutinise the decoded value in a `when`, which structurally forces
-// the decode and is exhaustively True for every value `MintRedeemer` can hold.
-// A `fail` test is green only when its body is False or crashes, so the body
-// being unconditionally True on any successful decode means these tests can be
-// green for exactly one reason: `decode_mint_redeemer` rejected the input. The
-// two `..._preserves_..._field_order` tests above are the positive controls
-// showing the same decoder accepts the well-formed Spawn and Remove encodings.
+// Forces the decode, so a fail test below is green only when
+// decode_mint_redeemer rejects; the two *_preserves_*_field_order tests are the
+// positive controls.
 fn decoded_mint_redeemer_is_total(redeemer: MintRedeemer) -> Bool {
   when redeemer is {
     Spawn { .. } -> True
@@ -602,50 +576,4 @@ test settlement_mint_redeemer_parser_rejects_remove_wrong_type() fail {
       ),
     ),
   )
-}
-
-// The four tests below execute no settlement code: they build a `Value` with
-// `assets.from_asset`/`assets.merge` and pin the stdlib token shape the `mint`
-// handler relies on. The handlers' own coverage is
-// `settlement-handlers.test.ak`.
-test stdlib_token_shape_yields_only_the_settlement_nft() {
-  let mint = assets.from_asset(test_settlement_policy, test_settlement_id, 1)
-  expect [Pair(minted_settlement_id, 1)] = mint
-    |> assets.tokens(test_settlement_policy)
-    |> dict.to_pairs
-  minted_settlement_id == test_settlement_id
-}
-
-test stdlib_token_shape_rejects_an_extra_same_policy_token() fail {
-  let mint = assets.merge(
-    assets.from_asset(test_settlement_policy, test_settlement_id, 1),
-    assets.from_asset(test_settlement_policy, #"bb", 1),
-  )
-  expect [Pair(minted_settlement_id, 1)] = mint
-    |> assets.tokens(test_settlement_policy)
-    |> dict.to_pairs
-  minted_settlement_id == test_settlement_id
-}
-
-test stdlib_token_shape_rejects_a_wrong_same_policy_token() fail {
-  let mint = assets.from_asset(test_settlement_policy, #"bb", 1)
-  expect [Pair(minted_settlement_id, 1)] = mint
-    |> assets.tokens(test_settlement_policy)
-    |> dict.to_pairs
-  minted_settlement_id == test_settlement_id
-}
-
-test stdlib_token_shape_ignores_other_policy_mints() {
-  let mint = assets.merge(
-    assets.from_asset(test_settlement_policy, test_settlement_id, 1),
-    assets.from_asset(
-      #"22222222222222222222222222222222222222222222222222222222",
-      #"cc",
-      1,
-    ),
-  )
-  expect [Pair(minted_settlement_id, 1)] = mint
-    |> assets.tokens(test_settlement_policy)
-    |> dict.to_pairs
-  minted_settlement_id == test_settlement_id
 }

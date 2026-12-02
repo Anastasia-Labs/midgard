@@ -2,7 +2,7 @@
  * `missing-signature` step-01 submitter.
  *
  * Binds the accused transaction to the disputed block's counted
- * `transactions_root` (`verify_native_tx_in_state_queue_node` on-chain — the
+ * `transactions_root` (`verify_native_tx_in_state_queue_node_with` on-chain — the
  * family's single binding path) and forwards the §2.5 anchor into thread
  * state: the transaction id plus the `witness_set_hash` read off the
  * block-committed compact structure. §3's id preimage is the body alone, so
@@ -25,7 +25,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
 } from "@al-ft/midgard-sdk/core";
 import {
   MissingSignatureStep01SpendRedeemer,
@@ -256,12 +255,6 @@ export const buildMissingSignatureStep01 = async ({
             l2_transaction_source_cbor: txInclusion.l2TransactionSourceCbor,
             transactions_phas_root: txInclusion.transactionsPhasRoot,
             tx_membership_proof: txInclusion.txMembershipProof,
-            inclusion_proof_script_withdraw_redeemer_index:
-              requireWithdrawalRedeemerIndex(
-                ctx,
-                phasRewardAddress,
-                `${STEP_LABEL} PHAS membership`,
-              ),
           },
         ],
       },

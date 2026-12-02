@@ -2,14 +2,13 @@ use aiken/crypto.{ScriptHash}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction}
 use midgard/computation_thread as ct
-use midgard/fraud_proofs/common.{cancel}
 use midgard/validation_machine/machine_types.{
   NativeExecutionDescriptorWitness, ValidationOneStepWitnessV1,
 }
 use midgard/validation_machine/native_scripts.{
   verify_native_scripts_effectful_descriptor,
 }
-use midgard/validation_semantic_v1.{Datum, continue_winning_at}
+use midgard/validation_semantic_v1.{Datum, continue_winning}
 use midgard/validation_trace_v1.{NativeScripts}
 
 pub type ActionV1 {
@@ -48,37 +47,11 @@ validator main(
     own_out_ref: OutputReference,
     tx: Transaction,
   ) {
-    when redeemer is {
-      ct.Cancel { input_index, computation_thread_mint_redeemer_index } ->
-        cancel(
-          computation_thread_policy_id,
-          datum,
+    expect
+        ct.Continue(VerifyEffectful {
           input_index,
-          own_out_ref,
-          computation_thread_mint_redeemer_index,
-          tx,
-        )
-      ct.Continue(VerifyEffectful {
-        input_index,
-        output_index,
-        transition,
-        execution_index,
-        language_tag,
-        purpose_kind,
-        purpose_index,
-        script_hash,
-        subject,
-        purpose_siblings,
-        source_index,
-        origin_kind,
-        source_key,
-        script_total_length,
-        script_item_commitment,
-        source_siblings,
-        redeemer_leaf,
-        execution_siblings,
-      }) -> {
-        let auxiliary = NativeExecutionDescriptorWitness {
+          output_index,
+          transition,
           execution_index,
           language_tag,
           purpose_kind,
@@ -94,31 +67,43 @@ validator main(
           source_siblings,
           redeemer_leaf,
           execution_siblings,
-          first_chunk_proof: None,
-          signer_peaks: [],
-        }
-        let auxiliary_data: Data = auxiliary
-        continue_winning_at(
-          NativeScripts,
-          award_script_hash,
-          computation_thread_policy_id,
-          datum,
-          input_index,
-          output_index,
-          transition,
-          auxiliary_data,
-          fn(pre) {
-            verify_native_scripts_effectful_descriptor(
-              pre,
-              transition,
-              auxiliary,
-            )
-          },
-          own_out_ref,
-          tx,
-        )
-      }
+        })
+      = redeemer
+    let auxiliary = NativeExecutionDescriptorWitness {
+      execution_index,
+      language_tag,
+      purpose_kind,
+      purpose_index,
+      script_hash,
+      subject,
+      purpose_siblings,
+      source_index,
+      origin_kind,
+      source_key,
+      script_total_length,
+      script_item_commitment,
+      source_siblings,
+      redeemer_leaf,
+      execution_siblings,
+      first_chunk_proof: None,
+      signer_peaks: [],
     }
+    let auxiliary_data: Data = auxiliary
+    continue_winning(
+      NativeScripts,
+      award_script_hash,
+      computation_thread_policy_id,
+      datum,
+      input_index,
+      output_index,
+      transition,
+      auxiliary_data,
+      fn(pre) {
+        verify_native_scripts_effectful_descriptor(pre, transition, auxiliary)
+      },
+      own_out_ref,
+      tx,
+    )
   }
 
   else(_) {

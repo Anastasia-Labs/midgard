@@ -99,14 +99,6 @@ export const buildTestContracts = async (
     [
       base.hubOracle.policyId,
       correctionLock.spendingScriptHash,
-      base.activeOperators.policyId,
-      activeOperatorsAddressData,
-      base.retiredOperators.policyId,
-      base.scheduler.policyId,
-      base.fraudProof.policyId,
-      base.settlement.policyId,
-      base.daAttestation.policyId,
-      availabilityChallenge.policyId,
       base.scheduler.policyId,
     ],
   );
@@ -132,7 +124,6 @@ export const buildTestContracts = async (
         base.activeOperators.policyId,
         activeOperatorsAddressData,
         base.scheduler.policyId,
-        base.daAttestation.policyId,
         l1SlotConfigParameterData(l1SlotConfig),
       ],
     ),

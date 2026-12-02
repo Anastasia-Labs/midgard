@@ -1969,7 +1969,7 @@ fn types_loop(
         push(
           ex,
           FConstant {
-            type_hash: cek_proof_v1.hash_blob_chunk_v1(cbor.serialise(ordered)),
+            type_hash: cek_data_v1.hash_blob_chunk_v1(cbor.serialise(ordered)),
           },
         ),
         after,

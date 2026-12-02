@@ -187,8 +187,7 @@ const parseStoredTransferSubmission = (
         decodeAssets(intent.requestedAssets, "intent.requestedAssets"),
       ),
       excludedOutRefs: requireStringArray(
-        (intent as { readonly excludedOutRefs?: unknown }).excludedOutRefs ??
-          [],
+        intent.excludedOutRefs,
         "intent.excludedOutRefs",
       ),
     },

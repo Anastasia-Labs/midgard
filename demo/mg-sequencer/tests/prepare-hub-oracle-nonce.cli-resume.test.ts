@@ -164,7 +164,7 @@ const command = async (args: readonly string[]) => {
 };
 
 describe("prepare-hub-oracle-one-shot-nonce resumed after a failed broadcast", () => {
-  it("D-g: prints the origin recorded before the nonce was signed as L1_ORIGIN, never reading the local node again", async () => {
+  it("prints the origin recorded before the nonce was signed as L1_ORIGIN, never reading the local node again", async () => {
     const directory = await mkdtemp(join(tmpdir(), "midgard-nonce-cli-"));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const runState = ["--run-state", join(directory, "run-state.json")];

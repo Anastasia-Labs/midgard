@@ -19,7 +19,6 @@ validator main(
     prepare_selected(
       CompactBinding,
       semantic_resolver_script_hashes,
-      1,
       computation_thread_policy_id,
       datum,
       redeemer,

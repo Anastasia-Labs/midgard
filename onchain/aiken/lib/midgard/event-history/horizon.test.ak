@@ -82,23 +82,13 @@ test retired_event_is_ineligible_in_every_later_contiguous_interval() {
   }
 }
 
-test targeted_mutation_cannot_overlap_a_protected_capture() {
-  and {
-    horizon.protected_capture(300, 100, 299),
-    !horizon.mutation_permitted(300, 299, 301),
-    horizon.mutation_permitted(300, 300, 301),
-    !horizon.protected_capture(300, 299, 300),
-  }
-}
-
 test replacement_renews_the_observation_opportunity() {
   let duration = 200
   let attacker_upper = 310
   let replacement_protection = attacker_upper + duration
   and {
-    horizon.mutation_permitted(300, 300, attacker_upper),
-    horizon.protected_capture(replacement_protection, 311, 509),
-    !horizon.mutation_permitted(replacement_protection, 311, 312),
-    horizon.mutation_permitted(replacement_protection, 510, 511),
+    horizon.mutation_permitted(300, 300),
+    !horizon.mutation_permitted(replacement_protection, 311),
+    horizon.mutation_permitted(replacement_protection, 510),
   }
 }

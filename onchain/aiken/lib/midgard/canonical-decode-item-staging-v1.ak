@@ -48,11 +48,12 @@ pub fn authenticated_is_well_formed(
   }
 }
 
+/// prepare, observe and verify do not check their input; the calling validator
+/// checks X_is_well_formed(input) in the same and.
 pub fn prepare(
   authenticated: AuthenticatedCanonicalDecodeItemV1,
   source: CanonicalDecodeItemSourceV1,
 ) -> PreparedCanonicalDecodeItemV1 {
-  expect authenticated_is_well_formed(authenticated)
   PreparedCanonicalDecodeItemV1 { version, authenticated, source }
 }
 
@@ -67,7 +68,6 @@ pub fn observe(
   prepared: PreparedCanonicalDecodeItemV1,
   observation: CanonicalDecodeItemObservationV1,
 ) -> ObservedCanonicalDecodeItemV1 {
-  expect prepared_is_well_formed(prepared)
   ObservedCanonicalDecodeItemV1 { version, prepared, observation }
 }
 
@@ -82,7 +82,6 @@ pub fn verify(
   observed: ObservedCanonicalDecodeItemV1,
   proof: CanonicalDecodeItemProofV1,
 ) -> VerifiedCanonicalDecodeItemV1 {
-  expect observed_is_well_formed(observed)
   VerifiedCanonicalDecodeItemV1 { version, observed, proof }
 }
 

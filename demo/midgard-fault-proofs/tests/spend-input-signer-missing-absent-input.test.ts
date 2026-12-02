@@ -234,7 +234,7 @@ describe("spendInputSignerMissing forced rejection of a coordinate naming no inp
         ),
       {
         refusedBy: "fraud_proofs/spend_input_signer_missing/step_02",
-        check: /^expect \[Pair\(_, redeemer\)\] = redeemers/u,
+        check: /^expect Some\(Pair\(_, redeemer\)\) = list\.find\(/u,
       },
     );
   }, 600_000);

@@ -112,9 +112,7 @@ export const normalizeOwnerOptions = (
   positiveSafeInteger(restartWindowMs, "restartWindowMs");
   positiveSafeInteger(restartBackoffBaseMs, "restartBackoffBaseMs");
   positiveSafeInteger(restartBackoffMaxMs, "restartBackoffMaxMs");
-  if (!Number.isSafeInteger(restartLimit) || restartLimit < 0) {
-    throw new Error("restartLimit must be a non-negative safe integer");
-  }
+  positiveSafeInteger(restartLimit, "restartLimit");
   const nodeCacheBytes =
     options.nodeCacheBytes ?? NATIVE_MPF_OWNER_NODE_CACHE_BYTES;
   if (!Number.isSafeInteger(nodeCacheBytes) || nodeCacheBytes < 0) {

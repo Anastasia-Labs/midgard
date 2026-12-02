@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,7 +15,10 @@ import {
 import type { NativeMpfOwnerServiceOptions } from "../src/services/mpf-native-owner/service.js";
 import { ProductionNativeMpfOwnerService } from "../src/services/mpf-native-owner/service.production-native-mpf-owner-service.js";
 import { prepareEventFlatDigest } from "../src/workers/utils/mpf-event-flat-digest.js";
-import { nativeOwnerBinaryPath } from "./helpers/native-owner-binary.js";
+import {
+  nativeOwnerBinaryPath,
+  nativeOwnerBinarySha256,
+} from "./helpers/native-owner-binary.js";
 import { createOwnerService } from "./helpers/native-owner-ledger.js";
 import {
   openCountingLedger,
@@ -37,9 +39,7 @@ describe("native canonical root recovery", () => {
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = createHash("sha256")
-      .update(await readFile(nativeOwnerBinaryPath))
-      .digest("hex");
+    binarySha256 = nativeOwnerBinarySha256();
   });
 
   afterEach(async () => {

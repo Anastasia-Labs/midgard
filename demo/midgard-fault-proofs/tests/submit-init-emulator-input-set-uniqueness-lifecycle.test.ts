@@ -3,7 +3,7 @@
  *
  * Three journeys, one per sub-variant of the intra-transaction input-set rule
  * (the single-party conversion of the validation machine's InputSets
- * `reject_duplicate_input`):
+ * `DuplicateInput`):
  *
  * - duplicate SPEND inputs, end to end — init → step-01 bind → step-02
  *   conviction/finalize → permanent fraud-proof token → fraudulent-block

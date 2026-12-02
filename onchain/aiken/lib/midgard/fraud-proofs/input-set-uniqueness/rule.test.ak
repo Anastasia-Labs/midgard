@@ -51,25 +51,25 @@ fn initial() -> rule.UniqueScanStateV1 {
 }
 
 test complete_strict_union_contradicts_forced_duplicate_rejection() {
-  let s1 = rule.advance_unique_scan_v1(initial(), item_a, scan_hash)
-  let s2 = rule.advance_unique_scan_v1(s1, item_b, scan_hash)
-  let s3 = rule.advance_unique_scan_v1(s2, item_c, scan_hash)
+  let s1 = rule.advance_unique_batch_v1(initial(), [item_a], scan_hash)
+  let s2 = rule.advance_unique_batch_v1(s1, [item_b], scan_hash)
+  let s3 = rule.advance_unique_batch_v1(s2, [item_c], scan_hash)
   rule.unique_scan_is_complete_v1(s3)
 }
 
 test equal_adjacent_item_refuses_complete_negation() fail {
-  let s1 = rule.advance_unique_scan_v1(initial(), item_a, scan_hash)
-  rule.advance_unique_scan_v1(s1, item_a, scan_hash).cursor == 2
+  let s1 = rule.advance_unique_batch_v1(initial(), [item_a], scan_hash)
+  rule.advance_unique_batch_v1(s1, [item_a], scan_hash).cursor == 2
 }
 
 test descending_adjacent_item_refuses_complete_negation() fail {
-  let s1 = rule.advance_unique_scan_v1(initial(), item_b, scan_hash)
-  rule.advance_unique_scan_v1(s1, item_a, scan_hash).cursor == 2
+  let s1 = rule.advance_unique_batch_v1(initial(), [item_b], scan_hash)
+  rule.advance_unique_batch_v1(s1, [item_a], scan_hash).cursor == 2
 }
 
 test incomplete_scan_cannot_finalize() fail {
   rule.unique_scan_is_complete_v1(
-    rule.advance_unique_scan_v1(initial(), item_a, scan_hash),
+    rule.advance_unique_batch_v1(initial(), [item_a], scan_hash),
   )
 }
 
@@ -196,9 +196,9 @@ test reversed_in_range_pair_cannot_finalize_without_a_scan() fail {
 }
 
 test reversed_in_range_pair_over_a_duplicate_set_is_refused() fail {
-  let s1 = rule.advance_unique_scan_v1(seeded(1, 0, 0, 1), item_a, scan_hash)
-  let s2 = rule.advance_unique_scan_v1(s1, item_a, scan_hash)
-  let s3 = rule.advance_unique_scan_v1(s2, item_c, scan_hash)
+  let s1 = rule.advance_unique_batch_v1(seeded(1, 0, 0, 1), [item_a], scan_hash)
+  let s2 = rule.advance_unique_batch_v1(s1, [item_a], scan_hash)
+  let s3 = rule.advance_unique_batch_v1(s2, [item_c], scan_hash)
   rule.unique_scan_is_complete_v1(s3)
 }
 

@@ -94,7 +94,7 @@ pub fn chain(entries: List<Entry>, base: ByteArray) -> ByteArray {
   }
 }
 
-fn byte_at(bytes: ByteArray, at: Int, end: Int) -> Int {
+pub fn byte_at(bytes: ByteArray, at: Int, end: Int) -> Int {
   if at < end {
     builtin.index_bytearray(bytes, at)
   } else {
@@ -102,7 +102,7 @@ fn byte_at(bytes: ByteArray, at: Int, end: Int) -> Int {
   }
 }
 
-fn argument(bytes: ByteArray, at: Int, size: Int, end: Int) -> Int {
+pub fn argument(bytes: ByteArray, at: Int, size: Int, end: Int) -> Int {
   if at + size <= end {
     bytearray.to_int_big_endian(builtin.slice_bytearray(at, size, bytes))
   } else {
@@ -230,7 +230,7 @@ fn magnitude_memory(tag: Int, magnitude: ByteArray) -> Int {
 
 /// `4 +` the word size of a major 0/1 integer with CBOR argument `argument`:
 /// `|n|` is the argument for major 0 and one more for major 1.
-fn integer_memory(major: Int, argument: Int) -> Int {
+pub fn integer_memory(major: Int, argument: Int) -> Int {
   4 + cek_data_v1.integer_memory_size_v1(argument + major)
 }
 
@@ -245,7 +245,7 @@ fn integer_memory(major: Int, argument: Int) -> Int {
 // a blake2b_256 digest, so the encoders' uint32/uint64/hash-width checks hold
 // by construction.
 
-fn node_root(domain: ByteArray, fields: List<Data>, count: Int) -> ByteArray {
+pub fn node_root(domain: ByteArray, fields: List<Data>, count: Int) -> ByteArray {
   let items = builtin.serialise_data(builtin.list_data(fields))
   builtin.blake2b_256(
     builtin.append_bytearray(
@@ -262,7 +262,7 @@ fn node_root(domain: ByteArray, fields: List<Data>, count: Int) -> ByteArray {
   )
 }
 
-fn data_node(
+pub fn data_node(
   fields: List<Data>,
   count: Int,
   cbor_length: Int,
@@ -307,7 +307,7 @@ fn bytes_leaf(content: ByteArray, cbor_length: Int) -> DataSummaryV1 {
   )
 }
 
-fn list_cbor_length(items: DataSequenceSummaryV1) -> Int {
+pub fn list_cbor_length(items: DataSequenceSummaryV1) -> Int {
   if items.length == 0 {
     1
   } else {
@@ -315,7 +315,7 @@ fn list_cbor_length(items: DataSequenceSummaryV1) -> Int {
   }
 }
 
-fn map_cbor_length(entries: DataSequenceSummaryV1) -> Int {
+pub fn map_cbor_length(entries: DataSequenceSummaryV1) -> Int {
   let count = entries.length
   entries.payload_cbor_length + if count < 24 {
     1
@@ -330,7 +330,7 @@ fn map_cbor_length(entries: DataSequenceSummaryV1) -> Int {
 
 /// A list, map or constructor node: `prefix` (its tag and, for a
 /// constructor, the alternative) followed by its items' sequence summary.
-fn composite(
+pub fn composite(
   prefix: List<Data>,
   count: Int,
   items: DataSequenceSummaryV1,
@@ -356,7 +356,7 @@ fn composite(
 /// A list or map node over `heads`, the summaries of one item or one
 /// key/value pair, whose CBOR lengths and memories sum to `cbor_length` and
 /// `memory`.
-fn prepend(
+pub fn prepend(
   domain: ByteArray,
   count: Int,
   heads: List<Data>,
@@ -387,7 +387,7 @@ fn prepend(
   }
 }
 
-fn summary_fields(summary: DataSummaryV1) -> List<Data> {
+pub fn summary_fields(summary: DataSummaryV1) -> List<Data> {
   [
     builtin.b_data(summary.root),
     builtin.i_data(summary.cbor_length),
@@ -395,7 +395,7 @@ fn summary_fields(summary: DataSummaryV1) -> List<Data> {
   ]
 }
 
-fn prepend_item(
+pub fn prepend_item(
   head: DataSummaryV1,
   tail: DataSequenceSummaryV1,
 ) -> DataSequenceSummaryV1 {
@@ -409,7 +409,7 @@ fn prepend_item(
   )
 }
 
-fn prepend_pair(
+pub fn prepend_pair(
   key: DataSummaryV1,
   value: DataSummaryV1,
   tail: DataSequenceSummaryV1,

@@ -3,7 +3,7 @@ use midgard/ledger_output_descriptor_v1
 
 // Cross-language descriptor vectors. Every pair below is the exact output
 // preimage and the exact `utxos_root` value the off-chain encoder
-// (`buildCanonicalMidgardLedgerOutputMaterialV1`,
+// (`buildCanonicalMidgardLedgerOutputMaterial`,
 // `demo/midgard-validation/src/ledger-output-descriptor.ts`) produced for it,
 // pinned unchanged on both sides -- see the twin literals in
 // `demo/midgard-validation/tests/ledger-output-descriptor.test.ts`. They are

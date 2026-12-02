@@ -74,7 +74,6 @@ export const prepareCountedMembershipCarriage = <K, V>({
       carriedCountedMembership({
         witness,
         ctx,
-        directRewardAddress: rewardAddress,
         publishedChunks: publishedProofChunks,
         label,
       }),

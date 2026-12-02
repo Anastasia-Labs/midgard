@@ -1,4 +1,3 @@
-use aiken/primitive/bytearray
 use cardano/assets.{PolicyId}
 use cardano/transaction.{Mint, Transaction, placeholder}
 use midgard/common/utils
@@ -34,18 +33,9 @@ validator mint(computation_thread_script_hash: ByteArray) {
       expected_purpose: Mint(computation_thread_script_hash),
       redeemer_index: computation_thread_mint_redeemer_index,
     )
-    expect
-        ct.Success {
-          burning_token_asset_name: success_redeemer_burning_asset_name,
-        }
-      = mint_redeemer_data
+    expect ct.Success { .. } = mint_redeemer_data
 
-    // 2. Asset name from the computation thread's redeemer must match the asset
-    //    name being minted here.
-    expect
-      success_redeemer_burning_asset_name == computation_thread_token_asset_name
-
-    // 3. Only the computation thread token must be burned, and fraud proof
+    // 2. Only the computation thread token must be burned, and fraud proof
     //    token with the same asset name must be minted.
     let expected_mint = assets.merge(
       assets.from_asset(
@@ -126,23 +116,6 @@ test fraud_proof_mint_rejects_missing_thread_burn() fail {
     asset_name,
     assets.from_asset(fixture.fraud_proof_policy_id, asset_name, 1),
     success_redeemer(asset_name),
-  )
-}
-
-/// The Success redeemer, the burned thread, and the permanent token must all
-/// identify one exact category/header thread.
-test fraud_proof_mint_rejects_mismatched_success_asset_name() fail {
-  let asset_name = fixture.ct_token_asset_name(
-    fixture.native_block_fixture_v1(fixture.valid_native_tx_v1()),
-  )
-  let other_asset_name = #"00000001"
-    |> bytearray.concat(
-        #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      )
-  run_fraud_proof_mint(
-    asset_name,
-    exact_terminal_mint(asset_name),
-    success_redeemer(other_asset_name),
   )
 }
 

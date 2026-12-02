@@ -1691,7 +1691,7 @@ test variable_width_skip_to_index_19() {
 // test — go red. Where a vector is a composite that cannot isolate anything, it
 // says so and names the vector that does.
 //
-// Seven of the core's twenty-three operational refusals cannot be isolated by
+// Two of the core's eighteen operational refusals cannot be isolated by
 // any fixture, because a check that runs earlier refuses everything they would.
 // Those are **not** covered here and are not meant to be: they are consistency
 // backstops, and §10.8 is the enumeration, one row each, naming the check that
@@ -1964,14 +1964,13 @@ test resume_rejects_a_position_whose_item_runs_past_the_field() fail {
 /// §5.1 leaves no trailing bytes and §7.3 aborts rather than clamps: the step
 /// past the last item is an error, not an empty read.
 ///
-/// The natural case, and a composite — necessarily so. Every complete
-/// checkpoint a caller can hold sits at `total_length`: `walk_at_start` derives
-/// it, the advances compute it, and §10.2 item 5 refuses any other at resume,
-/// with the opaque type leaving no fourth way to obtain one. So removing
-/// `walk_next`'s completeness guard only moves the abort one line down, to the
-/// head read that runs off the end of the authenticated bytes. That guard is
-/// §10.8's backstop row 4; `resume_rejects_a_walk_that_declares_itself_finished_early`
-/// is what pins the clause that makes it redundant.
+/// The natural case, and a composite. Every complete checkpoint a caller can
+/// hold sits at `total_length`: `walk_at_start` derives it, the advances
+/// compute it, and §10.2 item 5 refuses any other at resume, with the opaque
+/// type leaving no fourth way to obtain one. The step is refused by the head
+/// read at `total_length`, which runs off the end of the authenticated bytes;
+/// `resume_rejects_a_walk_that_declares_itself_finished_early` pins the clause
+/// that keeps every complete checkpoint there.
 test walk_next_refuses_to_step_past_the_end() fail {
   let preimage = walk_preimage()
   let Pair(view, start) = open_inline(6, preimage)
@@ -2066,13 +2065,10 @@ test walk_next_refuses_a_wrapper_whose_length_misses_the_stride() fail {
 /// §5.1's grammar and decodes without complaint — it just puts the payload one
 /// byte earlier than a stride-40 item's does, and declares a shorter one.
 ///
-/// This vector pins the `expect or` **as a whole** and does not isolate its
-/// `payload_offset` conjunct — nothing can. Minimal-width heads make the
-/// payload offset a function of the declared length, and every §5.3 stride
-/// lands the admissible length in the two-byte band, so the length conjunct
-/// already refuses everything the offset conjunct would. Kept anyway: a
-/// one-byte head is a distinct thing a prover would try, and this is one of
-/// the two cheapest vectors in the file.
+/// The length conjunct refuses it: minimal-width heads make the payload offset
+/// a function of the declared length, and every §5.3 stride lands the
+/// admissible length in the two-byte band. Kept as a composite: a one-byte
+/// head is a distinct thing a prover would try.
 test walk_next_refuses_a_one_byte_wrapper_on_a_fixed_stride_field() fail {
   let Pair(view, start) = open_inline(0, miswrapped_stride_preimage(#"57"))
   let Pair(item, _next) = walk_next(view, start)
@@ -2083,7 +2079,7 @@ test walk_next_refuses_a_one_byte_wrapper_on_a_fixed_stride_field() fail {
 /// happens to land in.
 ///
 /// A composite on the variable-width path: with the bound removed this walks,
-/// and the walk runs off the end into `walk_next`'s completeness guard. The
+/// and the walk runs off the end into the head read at `total_length`. The
 /// fixed-stride vector below is the isolating one, because there a relocation
 /// reads nothing at all.
 test walk_skip_refuses_to_pass_the_item_count() fail {

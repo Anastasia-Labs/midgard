@@ -17,7 +17,6 @@ validator commit(
   active_operators_script_hash: PolicyId,
   active_operators_addr: Address,
   scheduler_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
   l1_slot_config: L1SlotConfigV1,
 ) {
   withdraw(
@@ -44,7 +43,6 @@ validator commit(
       active_operators_script_hash,
       active_operators_addr,
       scheduler_script_hash,
-      da_attestation_policy_id,
       state_queue_policy_id,
       tx,
       new_block_output_index,
@@ -181,7 +179,6 @@ validator merge(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
   settlement_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
 ) {
   withdraw(
     _yield_redeemer: YieldRedeemerV1,
@@ -215,7 +212,6 @@ validator merge(
       hub_oracle_script_hash,
       correction_lock_script_hash,
       settlement_script_hash,
-      da_attestation_policy_id,
       state_queue_policy_id,
       tx,
       header_node_key,

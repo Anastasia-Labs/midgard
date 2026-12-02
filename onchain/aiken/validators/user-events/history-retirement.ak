@@ -19,8 +19,7 @@ validator retirement_observer(
   max_payload_bytes: Int,
   max_payload_nodes: Int,
 ) {
-  withdraw(args: Args, own_credential: Credential, tx: Transaction) {
-    expect list.has(tx.withdrawals, Pair(own_credential, 0))
+  withdraw(args: Args, _own_credential: Credential, tx: Transaction) {
     let authority = hub.get_datum(
       tx.reference_inputs,
       hub_oracle,

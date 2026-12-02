@@ -55,24 +55,9 @@ pub fn descriptor_role(index: Int) -> AssetName {
   }
 }
 
-/// The descriptor roles in redeemer order, for the finalize dispatchers'
-/// exact-length reference-input index list.
-pub fn descriptor_roles() -> List<AssetName> {
-  [
-    descriptor_role(0),
-    descriptor_role(1),
-    descriptor_role(2),
-    descriptor_role(3),
-  ]
-}
-
-/// Attestation yields of the step path. The span yield now runs as the stage
-/// yield of the dedicated span-attach role (23): it verifies the chunk merkle
-/// membership of the claimed output span exactly once and records the window
-/// digest in the control; span-consuming stage steps bind their redeemer
-/// window bytes to that digest without a per-step span attestation. The two
-/// scalar yields verify that the pinned control's active scalar sub-control
-/// decodes to the claimed scalar tuple.
+/// Attestation yields of the step path. The span yield is the stage yield of
+/// the span-attach role (23). The two scalar yields verify that the pinned
+/// control's active scalar sub-control decodes to the claimed scalar tuple.
 pub const span_attestation_role: AssetName = "V1VtLopSpanYield"
 
 pub const scalar_integer_attestation_role: AssetName =
@@ -83,7 +68,8 @@ pub const scalar_bytes_attestation_role: AssetName = "V1VtLopScalarBytesYield"
 /// The attestation roles a step transaction must present after its stage
 /// yield, in the fixed order the redeemer's reference-input index list is
 /// read: the scalar role of the stage's codec family. Stages that read no
-/// scalar sub-control require none.
+/// scalar sub-control require none. Callers also require `stage_role(index)`,
+/// which refuses an unknown index.
 pub fn stage_attestation_roles(index: Int) -> List<AssetName> {
   if index == 5 || index == 7 {
     // attach / advance integer
@@ -92,9 +78,6 @@ pub fn stage_attestation_roles(index: Int) -> List<AssetName> {
     // attach / advance bytes
     [scalar_bytes_attestation_role]
   } else {
-    expect index >= 0 && index < stage_role_count
     []
   }
 }
-
-pub const stage_role_count: Int = 24

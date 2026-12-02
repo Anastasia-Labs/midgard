@@ -1,6 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
-import { fromHex } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
 import { decodeStoredPayload } from "../da/stored-payload.js";
@@ -9,35 +6,21 @@ import { DatabaseError } from "../database/utils/common.js";
 import { Database } from "../services/index.js";
 import { type BlockTxPayload } from "./utils.submit-recovery-options.js";
 
-/**
- * Fetch transactions of the first block directly from its retained `da_payloads`
- * row (decoupled from `BlocksDB` / `ImmutableDB`).
- *
- * @param firstBlockUTxO - UTxO of the first block in queue.
- * @returns An Effect that resolves to an array of transactions, and block's
- *          header hash.
- */
+/** Fetch the transactions of a block from its retained `da_payloads` row. */
 export const fetchFirstBlockTxs = (
-  firstBlockUTxO: SDKStateQueue.StateQueueUTxO,
+  headerHash: Buffer,
 ): Effect.Effect<
   {
     txs: readonly BlockTxPayload[];
     txHashes: readonly Buffer[];
-    headerHash: Buffer;
   },
-  SDK.HashingError | SDK.DataCoercionError | DatabaseError,
+  DatabaseError,
   Database
 > =>
   Effect.gen(function* () {
-    const blockHeader = yield* SDK.getHeaderFromStateQueueDatum(
-      firstBlockUTxO.datum,
-    );
-    const headerHash: Buffer = yield* SDK.hashBlockHeader(blockHeader).pipe(
-      Effect.map((hh) => Buffer.from(fromHex(hh))),
-    );
     const stored = yield* DaPayloadsDB.retrieveByHeaderHash(headerHash);
     if (Option.isNone(stored)) {
-      return { txs: [], txHashes: [], headerHash };
+      return { txs: [], txHashes: [] };
     }
     const payload = yield* Effect.tryPromise({
       try: () =>
@@ -56,7 +39,7 @@ export const fetchFirstBlockTxs = (
       Buffer.from(key, "hex"),
     );
     if (txHashes.length === 0) {
-      return { txs: [], txHashes, headerHash };
+      return { txs: [], txHashes };
     }
     const preimageById = new Map<string, Buffer>();
     for (const [key, value] of payload.block_body.transaction_preimages) {
@@ -72,5 +55,5 @@ export const fetchFirstBlockTxs = (
         });
       }
     }
-    return { txs, txHashes, headerHash };
+    return { txs, txHashes };
   });

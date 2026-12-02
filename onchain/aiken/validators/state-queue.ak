@@ -136,13 +136,11 @@ pub fn commit_block_header_carries_confirmed_state_v1(
   }
 }
 
-/// Append fence. An unattested head accepts descendants only through a
-/// validity window ending strictly before its timeout boundary. Once attached,
-/// the exact configured DA policy marker restores appendability. An unknown
-/// non-empty marker authorizes neither branch.
+/// Append fence. An Unattested head accepts descendants only through a
+/// validity window ending strictly before its attestation timeout; Attested and
+/// Published heads accept them; a Challenged head refuses them.
 pub fn state_queue_head_allows_append_v1(
   head: StateQueueNode,
-  _da_attestation_policy_id: PolicyId,
   validity_range: ValidityRange,
 ) -> Bool {
   let header = decode_header_view(head.header)
@@ -315,10 +313,8 @@ fn header_carries_l2_material(header: HeaderView) -> Bool {
 
 fn merge_to_confirmed_state(
   own_policy_id: PolicyId,
-  da_attestation_policy_id: PolicyId,
   settlement_script_hash: PolicyId,
   self: Transaction,
-  expected_protocol_version: Int,
   header_node_key: ByteArray,
   confirmed_state_input_outref: OutputReference,
   confirmed_state_output_index: Int,
@@ -367,7 +363,7 @@ fn merge_to_confirmed_state(
       }
 
     let input_header = decode_header_view(input_header_data)
-    expect input_header.protocol_version == expected_protocol_version
+    expect input_header.protocol_version == protocol_version_v1
     expect header_v1_is_valid(input_header)
     expect merge_commitments_match_header(commitments, input_header)
 
@@ -377,57 +373,30 @@ fn merge_to_confirmed_state(
     expect
       inclusive_tx_lower_bound >= input_block_time + block_maturity_duration_v1
 
+    expect input_confirmed_state: ConfirmedState = input_confirmed_state_data
     expect
-        ConfirmedState {
-          start_time: input_confirmed_state_start_time,
-          header_hash: input_confirmed_state_header_hash,
-          prev_header_hash: input_confirmed_state_prev_header_hash,
-          utxo_root: input_confirmed_state_utxo_root,
-          end_time: input_confirmed_state_end_time,
-          protocol_version: input_confirmed_state_protocol_version,
-        }
-      = input_confirmed_state_data
-    expect
-      Some(expected_protocol_version) == confirmed_state_next_header_protocol_version_v1(
-        ConfirmedState {
-          header_hash: input_confirmed_state_header_hash,
-          prev_header_hash: input_confirmed_state_prev_header_hash,
-          utxo_root: input_confirmed_state_utxo_root,
-          start_time: input_confirmed_state_start_time,
-          end_time: input_confirmed_state_end_time,
-          protocol_version: input_confirmed_state_protocol_version,
-        },
+      Some(protocol_version_v1) == confirmed_state_next_header_protocol_version_v1(
+        input_confirmed_state,
       )
     let expected_output_confirmed_state_data: Data = ConfirmedState {
       header_hash: header_node_key,
-      prev_header_hash: input_confirmed_state_header_hash,
+      prev_header_hash: input_confirmed_state.header_hash,
       utxo_root: input_header.utxos_root,
-      start_time: input_confirmed_state_start_time,
+      start_time: input_confirmed_state.start_time,
       end_time: input_header.end_time,
       protocol_version: input_header.protocol_version,
     }
     expect output_confirmed_state_data == expected_output_confirmed_state_data
 
-    if header_carries_l2_material(input_header) {
-      merge_settlement_binding_matches_header(
-        input_header,
-        header_node_key,
-        merge_settlement_id_at_route(
-          redeemers,
-          settlement_script_hash,
-          m_settlement_redeemer_index,
-        ),
-      )
-    } else {
-      and {
-        m_settlement_redeemer_index == None,
-        merge_settlement_binding_matches_header(
-          input_header,
-          header_node_key,
-          None,
-        ),
-      }
-    }
+    merge_settlement_binding_matches_header(
+      input_header,
+      header_node_key,
+      merge_settlement_id_at_route(
+        redeemers,
+        settlement_script_hash,
+        m_settlement_redeemer_index,
+      ),
+    )
   }
     |> finalize_linked_list(own_policy_id)
 }
@@ -653,13 +622,9 @@ pub fn remove_last_fraudulent_block_v1(
     |> finalize_linked_list(state_queue_policy_id)
 }
 
-/// The authenticated state-queue node is the applied-attestation singleton.
-/// `AttachDaAttestation` changes this exact node from `no_da_attestation` to
-/// the configured DA policy, so a timeout correction and an attachment spend
-/// the same UTxO and cannot both confirm. A separately minted or thresholded
-/// DAAT is not an absence oracle and is deliberately not treated as one: until
-/// it wins that state transition, the block remains unapplied-attestation
-/// state. Refetching after either confirmation makes the losing race reject.
+/// `AttachDaAttestation` moves this exact node from Unattested to Attested, so
+/// a timeout correction and an attachment spend the same UTxO and cannot both
+/// confirm.
 pub fn unattested_block_timeout_elapsed_v1(
   timed_out_header_hash: ByteArray,
   authenticated_header_hash: ByteArray,
@@ -964,7 +929,6 @@ pub fn validate_commit_block_header_v1(
   active_operators_script_hash: PolicyId,
   active_operators_addr: Address,
   scheduler_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
   new_block_output_index: Int,
@@ -1132,12 +1096,7 @@ pub fn validate_commit_block_header_v1(
           confirmed_state_ref_input_index,
           m_head_state_queue_node_ref_input_index,
         )
-        expect
-          state_queue_head_allows_append_v1(
-            head_node,
-            da_attestation_policy_id,
-            validity_range,
-          )
+        expect state_queue_head_allows_append_v1(head_node, validity_range)
 
         // 10a. New block must properly carry over data from previous
         //      block.
@@ -1162,27 +1121,11 @@ pub fn validate_commit_block_header_v1(
 
         // 10b. New block must properly carry over data from confirmed
         //      state.
-        expect
-            ConfirmedState {
-              header_hash,
-              prev_header_hash,
-              utxo_root,
-              start_time,
-              end_time,
-              protocol_version,
-            }
-          = anchor_data
+        expect confirmed: ConfirmedState = anchor_data
         expect
           commit_block_header_carries_confirmed_state_v1(
             output_header,
-            ConfirmedState {
-              header_hash,
-              prev_header_hash,
-              utxo_root,
-              start_time,
-              end_time,
-              protocol_version,
-            },
+            confirmed,
           )
 
         // Done.
@@ -1568,7 +1511,6 @@ pub fn validate_merge_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
   settlement_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
   header_node_key: ByteArray,
@@ -1599,10 +1541,8 @@ pub fn validate_merge_v1(
     )
   merge_to_confirmed_state(
     own_policy_id,
-    da_attestation_policy_id,
     settlement_script_hash,
     self,
-    protocol_version_v1,
     header_node_key,
     confirmed_state_input_outref,
     confirmed_state_output_index,
@@ -1647,14 +1587,6 @@ fn require_operational_yield_v1(
 validator mint(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  active_operators_script_hash: PolicyId,
-  active_operators_addr: Address,
-  retired_operators_script_hash: PolicyId,
-  scheduler_script_hash: PolicyId,
-  fraud_proof_script_hash: PolicyId,
-  settlement_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
-  availability_policy_id: PolicyId,
   reference_script_auth_policy_id: PolicyId,
 ) {
   mint(redeemer: MintRedeemer, own_policy_id: PolicyId, self: Transaction) {

@@ -6,7 +6,6 @@ import {
   EventToStepValueSchema,
   TransitionStepSchema,
 } from "../ledger-state.js";
-import { RootDomainSchema } from "../transition-trace.js";
 import { MembershipCarriageSchema } from "./native.js";
 
 type DataSchema = Parameters<typeof Data.Nullable>[0];
@@ -19,10 +18,7 @@ export const carriedCountedMembershipSchema = <
   value: V,
 ) =>
   Data.Object({
-    domain: RootDomainSchema,
-    root: H32Schema,
     phas_root: H32Schema,
-    count: Data.Integer(),
     key,
     value,
     carriage: MembershipCarriageSchema,

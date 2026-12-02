@@ -59,18 +59,6 @@ pub fn retirement_permitted(
 /// produced node's protection to its upper bound + the deployment duration.
 /// Thus an adversarial replacement creates a fresh capture opportunity. The
 /// duration is not fixed until deployed-parameter fit and timing measurements.
-pub fn mutation_permitted(protected_until: Int, lower: Int, upper: Int) -> Bool {
-  and {
-    protected_until >= 0,
-    protected_until <= lower,
-    lower <= upper,
-  }
-}
-
-pub fn protected_capture(protected_until: Int, lower: Int, upper: Int) -> Bool {
-  and {
-    lower >= 0,
-    lower <= upper,
-    upper < protected_until,
-  }
+pub fn mutation_permitted(protected_until: Int, lower: Int) -> Bool {
+  protected_until <= lower
 }

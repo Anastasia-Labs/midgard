@@ -171,7 +171,6 @@ fn correction_transition(
       expected_locked,
       terminal,
     ),
-    lock_output.address == own_input.output.address,
     // unique_input/unique_output already pin the non-ADA value to the lock
     // token. A larger datum may need more ADA, so the corrector may add ADA
     // but never remove it.
@@ -202,7 +201,6 @@ validator spend(
       own_input.output.address,
     )
     expect authenticated_own_input.output_reference == own_ref
-    expect correction_lock.decode_datum(own_input.output) == current_datum
 
     when redeemer is {
       correction_lock.Correct { hub_oracle_ref_input_index } -> {

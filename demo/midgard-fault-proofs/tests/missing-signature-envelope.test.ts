@@ -141,7 +141,6 @@ describe("missing-signature compiled envelope", () => {
             inclusion.txMembershipProofCbor,
             Proof,
           ),
-          inclusion_proof_script_withdraw_redeemer_index: 0n,
         },
       ],
     };

@@ -68,10 +68,6 @@ pub type Datum =
 pub type SpendRedeemer =
   ct.StepRedeemer<Args>
 
-test reserved_test_category_is_exact() {
-  withdrawal_mistag_test_category_id_v1 == #"00000014"
-}
-
 test accepts_own_category_and_header_suffix() {
   let header_hash = #"14141414141414141414141414141414141414141414141414141414"
   let asset_name = computation_thread_asset_name_v1(header_hash)

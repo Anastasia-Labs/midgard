@@ -94,12 +94,12 @@ const plain = (check: SubmissionCheck) =>
   ) as unknown;
 
 /** The size of the message each outcome came in, as the canned worker
- * reports it (its `fee`). */
+ * reports it (its one `spentOutRefs` entry). */
 const batchSizes = (outcomes: readonly SubmitCheckOutcome[]) =>
   outcomes.map((outcome) => {
     if (outcome.kind !== "checked" || !outcome.check.ok)
       throw new Error(`not accepted: ${JSON.stringify(outcome)}`);
-    return outcome.check.normalized.fee;
+    return Number(outcome.check.normalized.spentOutRefs[0]);
   });
 
 /** Waits until `count` workers have loaded the check. */
@@ -146,7 +146,11 @@ describe("submit check pool", () => {
     outcomes.forEach((outcome, index) => {
       expect(outcome.kind).toBe("checked");
       if (outcome.kind !== "checked") return;
-      const inline = checkSubmissionBody(bodies[index]!, config, Date.now());
+      const inline = checkSubmissionBody(
+        bodies[index]!,
+        config,
+        Date.now(),
+      ).check;
       expect(plain(outcome.check)).toEqual(plain(inline));
       kinds.add(inline.ok ? "accepted" : `${inline.reason}:${inline.status}`);
     });
@@ -197,7 +201,11 @@ describe("submit check pool", () => {
     outcomes.forEach((outcome, index) => {
       expect(outcome.kind).toBe("checked");
       if (outcome.kind !== "checked") return;
-      const inline = checkTransactionBytes(txs[index]!, config, Date.now());
+      const inline = checkTransactionBytes(
+        txs[index]!,
+        config,
+        Date.now(),
+      ).check;
       expect(plain(outcome.check)).toEqual(plain(inline));
       kinds.add(inline.ok ? "accepted" : `${inline.reason}:${inline.status}`);
     });
@@ -221,8 +229,8 @@ describe("submit check pool", () => {
     for (const [index, outcome] of outcomes.entries()) {
       expect(outcome.kind).toBe("checked");
       if (outcome.kind !== "checked" || !outcome.check.ok) continue;
-      // The canned worker reports its batch size as the fee.
-      expect(outcome.check.normalized.fee).toBe(10n);
+      // The canned worker reports its batch size as its spent outref.
+      expect(outcome.check.normalized.spentOutRefs).toEqual(["10"]);
       expect(outcome.check.normalized.txCanonicalCbor).toEqual(
         Buffer.from([index]),
       );
@@ -240,8 +248,8 @@ describe("submit check pool", () => {
         check(pool, Buffer.from([index])),
       ),
     );
-    // The canned worker reports its batch size as the fee: one message.
-    expect(batchSizes(outcomes)).toEqual(Array.from({ length: 10 }, () => 10n));
+    // One message.
+    expect(batchSizes(outcomes)).toEqual(Array.from({ length: 10 }, () => 10));
   });
 
   it("spreads a burst of large script-sized bodies across idle workers by byte budget", async () => {
@@ -253,7 +261,7 @@ describe("submit check pool", () => {
         return check(pool, body);
       }),
     );
-    expect(batchSizes(outcomes)).toEqual([1n, 1n, 1n, 1n]);
+    expect(batchSizes(outcomes)).toEqual([1, 1, 1, 1]);
   });
 
   it("splits a burst into chunks of at least 8 bodies across the workers", async () => {
@@ -264,7 +272,7 @@ describe("submit check pool", () => {
         check(pool, Buffer.from([index])),
       ),
     );
-    expect(new Set(batchSizes(sixteen))).toEqual(new Set([8n]));
+    expect(new Set(batchSizes(sixteen))).toEqual(new Set([8]));
     const outcomes = await Promise.all(
       Array.from({ length: 100 }, (_, index) =>
         check(pool, Buffer.from([index])),
@@ -272,7 +280,7 @@ describe("submit check pool", () => {
     );
     const sizes = batchSizes(outcomes);
     // Four equal chunks of 25 bodies across the four workers.
-    expect(new Set(sizes)).toEqual(new Set([25n]));
+    expect(new Set(sizes)).toEqual(new Set([25]));
     expect(sizes).toHaveLength(100);
     for (const [index, outcome] of outcomes.entries())
       if (outcome.kind === "checked" && outcome.check.ok)
@@ -291,7 +299,7 @@ describe("submit check pool", () => {
       await new Promise((resolve) => setImmediate(resolve));
     }
     const sizes = batchSizes(await Promise.all(outcomes));
-    expect(Math.max(...sizes.map(Number))).toBeGreaterThan(1);
+    expect(Math.max(...sizes)).toBeGreaterThan(1);
   });
 
   it("answers a lone body within a few milliseconds", async () => {
@@ -302,7 +310,7 @@ describe("submit check pool", () => {
     const startedAt = performance.now();
     const outcome = await check(pool, Buffer.from([1]));
     expect(outcome.kind).toBe("checked");
-    expect(batchSizes([outcome])).toEqual([1n]);
+    expect(batchSizes([outcome])).toEqual([1]);
     expect(performance.now() - startedAt).toBeLessThan(50);
   });
 

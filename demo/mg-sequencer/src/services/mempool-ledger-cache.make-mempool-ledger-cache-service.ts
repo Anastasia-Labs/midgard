@@ -327,45 +327,6 @@ export const makeMempoolLedgerCacheService = (
       current: () => ({ state: ledger.lookup, loaded, inFlight }),
     });
 
-    const snapshotOutputs = (
-      outRefHexes: readonly string[],
-    ): ReadonlyMap<string, Buffer> => {
-      const result = new Map<string, Buffer>();
-      for (const key of outRefHexes) {
-        const output = ledger.lookup.get(key);
-        if (output !== undefined) result.set(key, output);
-      }
-      return result;
-    };
-
-    const readOutputs: NonNullable<MempoolLedgerCacheService["readOutputs"]> = (
-      outRefHexes,
-    ) =>
-      Effect.gen(function* () {
-        const marked = yield* Ref.get(globals.MEMPOOL_LEDGER_STALE);
-        const current = yield* Ref.get(pipeline);
-        if (current.canonicalSuspended) {
-          return yield* Effect.fail(epochError(current.epoch, 0n, 0n));
-        }
-        if (
-          current.poison === undefined &&
-          loaded &&
-          !marked.all &&
-          !inFlight.all &&
-          !outRefHexes.some(
-            (key) => marked.keys.has(key) || inFlight.keys.has(key),
-          )
-        )
-          return snapshotOutputs(outRefHexes);
-        return yield* withPhaseBLock(
-          requireCanonicalReady.pipe(
-            Effect.zipRight(synchronize),
-            Effect.zipRight(requireCanonicalReady),
-            Effect.map(() => snapshotOutputs(outRefHexes)),
-          ),
-        );
-      });
-
     const service: MempoolLedgerCacheService = {
       withClaimLock: (effect) =>
         claimLock.withPermits(1)(
@@ -492,7 +453,6 @@ export const makeMempoolLedgerCacheService = (
         ),
       recoverPoisonedEpoch,
       retireCanonicalEpoch,
-      readOutputs,
       spendableView,
     };
     return service;

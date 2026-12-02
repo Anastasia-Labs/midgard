@@ -48,12 +48,7 @@ pub fn terminal_step_v1(
         tx.redeemers,
       )
       expect Some(state) = input_state
-      verdict_contradiction_v1(
-        state,
-        ledger_evidence,
-        tx.reference_inputs,
-        tx.redeemers,
-      )
+      verdict_contradiction_v1(state, ledger_evidence, tx.redeemers)
     }
   }
 }

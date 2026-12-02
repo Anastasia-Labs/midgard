@@ -401,9 +401,6 @@ const merge_hub_oracle_policy =
 const merge_correction_lock_script =
   #"55555555555555555555555555555555555555555555555555555555"
 
-const merge_da_attestation_policy =
-  #"66666666666666666666666666666666666666666666666666666666"
-
 const merge_confirmed_header_hash =
   #"77777777777777777777777777777777777777777777777777777777"
 
@@ -577,7 +574,6 @@ fn run_merge_from(
     merge_hub_oracle_policy,
     merge_correction_lock_script,
     settlement_policy,
-    merge_da_attestation_policy,
     merge_state_queue_policy,
     tx,
     head_key,

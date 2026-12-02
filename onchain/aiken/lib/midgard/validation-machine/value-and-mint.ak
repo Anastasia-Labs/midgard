@@ -44,7 +44,7 @@ fn update_value_asset_delta_root(
   if mutation.delta_was_present {
     let old_value = cbor.serialise(mutation.old_delta)
     let next_delta = mutation.old_delta + quantity_delta
-    mpf_proof_v1.update_root(
+    mpf_proof_v1.update_root_paired_fold(
       root,
       unit,
       old_value,

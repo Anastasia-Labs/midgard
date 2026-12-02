@@ -1,7 +1,7 @@
 //// The integer scalar-control decode attestation yield of the shared LOP
 //// step family (`V1VtLopScalarIntegerYield`). It attests that the pinned pre
 //// control's active integer scalar sub-control — with every well-formedness,
-//// range and prefix-alignment clause of the monolithic decode path — equals
+//// range and prefix-alignment clause of the scalar decode — equals
 //// the scalar claim of the step dispatcher action, which the integer-family
 //// datum stage yield of the same transaction consumes without re-decoding.
 

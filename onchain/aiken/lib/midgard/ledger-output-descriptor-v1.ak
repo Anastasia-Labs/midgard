@@ -138,13 +138,13 @@ fn reference_script_facts(
 /// `LedgerOutputCommitmentV1` is the *only* value that ever enters
 /// `utxos_root`, never the full output bytes. Every
 /// producer commits descriptors — the node, the validation machine, the
-/// watcher's replay and the DA reconstruction — so any on-chain rule that
+/// challenger's replay and the DA reconstruction — so any on-chain rule that
 /// re-derives a ledger root has to insert this, not `encode_midgard_tx_output`.
 ///
 /// This is the one-shot twin of two things that already exist and must not
 /// drift from it:
 ///
-///   * off-chain, `buildCanonicalMidgardLedgerOutputMaterialV1`
+///   * off-chain, `buildCanonicalMidgardLedgerOutputMaterial`
 ///     (`demo/midgard-validation/src/ledger-output-descriptor.ts`), the encoder
 ///     every committed descriptor in DA and persistence comes from; and
 ///   * on-chain, the staged `ledger_output_proof_v1` admission machine, whose
@@ -170,31 +170,21 @@ pub fn build_v1(
   output_index: Int,
   output_cbor: ByteArray,
 ) -> Option<ledger_output_commitment_v1.LedgerOutputCommitmentV1> {
-  if or {
-    output_index < 0,
-    output_index > ledger_output_commitment_v1.max_output_index,
-  } {
-    // Checked before anything is derived: `bounded_item_v1` salts its chunk
-    // hashes with the item index and aborts outside the domain, so an
-    // out-of-domain index has to be turned away rather than folded.
-    None
-  } else {
-    when ledger_output_v1.decode_canonical_output(output_cbor) is {
-      None -> None
-      Some(output) ->
-        when script_context_v1.ledger_output_summaries_v1(output_cbor) is {
-          None -> None
-          Some((cardano_tx_out, midgard_tx_out, cardano_spend_datum)) ->
-            assemble(
-              output_index,
-              output,
-              output_cbor,
-              cardano_tx_out,
-              midgard_tx_out,
-              cardano_spend_datum,
-            )
-        }
-    }
+  when ledger_output_v1.decode_canonical_output(output_cbor) is {
+    None -> None
+    Some(output) ->
+      when script_context_v1.ledger_output_summaries_v1(output_cbor) is {
+        None -> None
+        Some((cardano_tx_out, midgard_tx_out, cardano_spend_datum)) ->
+          assemble(
+            output_index,
+            output,
+            output_cbor,
+            cardano_tx_out,
+            midgard_tx_out,
+            cardano_spend_datum,
+          )
+      }
   }
 }
 

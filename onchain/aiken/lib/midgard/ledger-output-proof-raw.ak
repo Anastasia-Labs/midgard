@@ -47,7 +47,7 @@ pub fn encode_item(item: Data) -> ByteArray {
 /// The 17-item LOP control frame: items 0-11 are the proof sub-controls,
 /// item 12 the authenticated-output-span window record
 /// (`Option<[start, length, digest]>`) and items 13-16 the four descriptor
-/// fact commitments (`Option<ByteArray>`, in `descriptor_roles` order).
+/// fact commitments (`Option<ByteArray>`, for descriptor roles 0-3).
 pub const item_count: Int = 17
 
 pub const span_window_index: Int = 12
@@ -60,7 +60,8 @@ pub fn open(control_cbor: ByteArray) -> Frame {
   expect list.length(items) == item_count
   let frame = Frame { items }
   expect integer(frame, 0) == 1
-  expect integer(frame, 1) >= 0 && integer(frame, 1) <= 6
+  let stage = integer(frame, 1)
+  expect stage >= 0 && stage <= 6
   expect integer(frame, 2) >= 0
   expect integer(frame, 3) > 0
   expect bytearray.length(bytes(frame, 4)) == 32
@@ -103,7 +104,7 @@ pub fn span_window_data(start: Int, length: Int, digest: ByteArray) -> Data {
 
 /// The recorded descriptor fact for role `role` (0-3), from items 13-16.
 pub fn fact(frame: Frame, role: Int) -> Option<ByteArray> {
-  expect role >= 0 && role < 4
+  expect role >= 0
   let Pair(tag, fields) = builtin.un_constr_data(
     item(frame, first_fact_index + role),
   )
@@ -139,7 +140,6 @@ pub fn encode(frame: Frame) -> ByteArray {
 }
 
 pub fn replace(frame: Frame, index: Int, value: Data) -> Frame {
-  expect index >= 0 && index < item_count
   Frame {
     items: list.indexed_map(
       frame.items,

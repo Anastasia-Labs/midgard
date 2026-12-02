@@ -22,7 +22,6 @@ export const GENESIS_HASH = "00".repeat(28);
 export const SIM_QUEUE_CONFIG: StateQueueProjectionConfig = {
   address: QUEUE_ADDRESS.toString("hex"),
   policyId: QUEUE_POLICY,
-  maxNodes: 10_000,
 };
 
 export const hex32 = (n: number): string => n.toString(16).padStart(64, "0");

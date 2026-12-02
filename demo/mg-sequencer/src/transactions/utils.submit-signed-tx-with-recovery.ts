@@ -90,7 +90,7 @@ export const submitSignedTxWithRecovery = (
     for (;;) {
       if (
         outcomeUnknown !== undefined &&
-        (yield* landedAfterOutcomeUnknown(lucid, txHash, outcomeUnknown))
+        (yield* landedAfterOutcomeUnknown(lucid, txHash))
       ) {
         return "sent";
       }

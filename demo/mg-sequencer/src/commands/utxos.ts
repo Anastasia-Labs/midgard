@@ -146,13 +146,6 @@ export const encodeStoredUtxo = (
 });
 
 /**
- * Encodes a list of ledger entries into the stable HTTP response shape.
- */
-export const encodeStoredUtxos = (
-  entries: readonly StoredUtxoRecord[],
-): readonly EncodedStoredUtxo[] => entries.map(encodeStoredUtxo);
-
-/**
  * Reads, decodes, orders, and summarizes mempool-ledger UTxOs for an address.
  */
 export const utxosProgram = (

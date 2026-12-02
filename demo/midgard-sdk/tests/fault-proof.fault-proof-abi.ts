@@ -62,7 +62,6 @@ describe("fault-proof ABI", () => {
             fraud_category: h28,
             fraud_category_membership_proof: proof,
             fraud_proof_catalogue_ref_input_index: 1n,
-            inclusion_proof_script_redeemer_index: 2n,
             hub_oracle_ref_input_index: 3n,
             fraudulent_block_ref_input_index: 4n,
           },

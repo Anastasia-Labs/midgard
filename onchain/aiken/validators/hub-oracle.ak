@@ -22,11 +22,7 @@ validator mint(init_utxo: OutputReference, hub_oracle_asset_name: AssetName) {
     expect hub_mint_set_is_exact(self.mint, policy_id, hub_oracle_asset_name)
 
     if qty == 1 {
-      expect Some(_) = list.find(
-        self.inputs,
-        fn(input) { input.output_reference == init_utxo },
-      )
-      True
+      list.any(self.inputs, fn(input) { input.output_reference == init_utxo })
     } else {
       expect qty == -1
       True

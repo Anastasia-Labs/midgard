@@ -89,16 +89,11 @@ pub fn demanded_span(control: raw.Frame) -> Option<(Int, Int)> {
 /// The span-attach step on the raw frame: verify the chunk merkle membership
 /// of the demanded window once and record its `(start, length, digest)` in
 /// frame item 12. Mirrors `ledger_output_proof_v1`'s `span_attach_step`.
+/// `demanded_span` refuses every stage but the three that read a window.
 pub fn attach(
   control: raw.Frame,
   witness: proof.LedgerOutputProofWitnessV1,
 ) -> Option<stages.StepResult> {
-  let stage = raw.integer(control, 1)
-  expect or {
-      stage == proof.stage_datum_traversal,
-      stage == proof.stage_reference_script_commitment,
-      stage == proof.stage_script_hash,
-    }
   expect stages.facts_empty(control)
   expect proof.LedgerOutputProofSpanAttach { chunk_proof, next_chunk_proof } = witness
   when demanded_span(control) is {

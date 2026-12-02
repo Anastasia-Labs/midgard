@@ -8,10 +8,10 @@ use midgard/fraud_proofs/native_tx/codec.{
   expect_validity_bound, validity_from_code, validity_to_code,
 }
 use midgard/fraud_proofs/native_tx/compact.{
-  decode_native_tx_field_preimage_lengths_v1, encode_native_tx_body_compact,
-  encode_native_tx_compact_v1, encode_native_tx_field_preimage_lengths_v1,
-  encode_native_tx_witness_set_compact, native_tx_id_for_version,
-  native_tx_proof_commitment_v1, verify_native_tx_proof_source_v1,
+  decode_native_tx_field_preimage_lengths_v1, encode_native_tx_compact_v1,
+  encode_native_tx_field_preimage_lengths_v1,
+  encode_native_tx_witness_set_compact, native_tx_proof_commitment_v1,
+  verify_native_tx_proof_source_v1,
 }
 use midgard/fraud_proofs/native_tx/preimages.{
   decode_midgard_tx_address_witnesses_preimage_cbor,
@@ -28,14 +28,10 @@ use midgard/fraud_proofs/native_tx/preimages.{
 use midgard/fraud_proofs/native_tx/types.{
   ForcedTxCompact, MidgardAddressWitness, MidgardRedeemerWitness,
   MidgardScriptWitness, MidgardTransaction, MidgardTransactionBody,
-  MidgardTransactionBodyPartialPreimages, MidgardTransactionBodyPartialView,
-  MidgardTransactionPartialView, MidgardTransactionWitnessSet,
-  MidgardTransactionWitnessSetPartialPreimages,
-  MidgardTransactionWitnessSetPartialView, MidgardTxInput, MidgardTxOutput,
+  MidgardTransactionWitnessSet, MidgardTxInput, MidgardTxOutput,
   NativeTxBodyCompact, NativeTxCompact, NativeTxFieldPreimageLengthsV1,
   NativeTxProofSourceCborV1, NativeTxWitnessSetCompact,
-  SubmittedForcedTransaction, TxCompactView, VerifiedMidgardTransaction,
-  VerifiedTxSourceView, native_tx_version_v1,
+  SubmittedForcedTransaction, VerifiedTxSourceView, native_tx_version_v1,
 }
 use midgard/native_tx_field_access_v1.{field_commitment}
 
@@ -82,17 +78,6 @@ fn decode_midgard_tx_hash28_list_preimage(
     expected_hash,
   )
   decode_midgard_tx_hash28_list_preimage_cbor(preimage_cbor)
-}
-
-fn decode_midgard_tx_mint_preimage(
-  preimage_cbor: ByteArray,
-  expected_hash: ByteArray,
-) -> Data {
-  expect _authenticated = expect_field_preimage_hash(
-    preimage_cbor,
-    expected_hash,
-  )
-  decode_midgard_tx_mint_preimage_cbor(preimage_cbor)
 }
 
 fn decode_midgard_tx_address_witnesses_preimage(
@@ -437,141 +422,6 @@ pub fn verify_midgard_transaction_field_preimage_v1(
   )
 }
 
-/// Authenticates the bounded mint field against the V1 compact source
-/// without recursively validating the entire map in one L1 step. Callers must
-/// subsequently stream the canonical CBOR structure through a bounded state
-/// machine before treating any mint semantics as valid.
-pub fn verify_midgard_transaction_mint_preimage_commitment_v1(
-  transaction_id: ByteArray,
-  transaction_commitment: ByteArray,
-  compact_cbor: ByteArray,
-  witness_set_compact_cbor: ByteArray,
-  field_preimage_lengths_cbor: ByteArray,
-  preimage_cbor: ByteArray,
-) -> Bool {
-  let Pair(verified, _) = verify_native_tx_proof_source_v1(
-    transaction_id,
-    compact_cbor,
-    witness_set_compact_cbor,
-    field_preimage_lengths_cbor,
-  )
-  let field_lengths = decode_native_tx_field_preimage_lengths_v1(
-    field_preimage_lengths_cbor,
-  )
-  and {
-    native_tx_proof_commitment_v1(
-      compact_cbor,
-      witness_set_compact_cbor,
-      field_preimage_lengths_cbor,
-    ) == transaction_commitment,
-    bytearray.length(preimage_cbor) == field_lengths.mint,
-    verify_canonical_mint_preimage_cbor(
-      preimage_cbor,
-      verified.tx_compact.body.mint_hash,
-    ),
-  }
-}
-
-/// Verifies the complete forced-order fragment bundle while decoding the
-/// compact proof source only once. Exactly one canonical fragment is required
-/// for each of the nine consensus-ordered dynamic fields.
-pub fn verify_midgard_transaction_field_preimages_v1(
-  transaction_id: ByteArray,
-  transaction_commitment: ByteArray,
-  compact_cbor: ByteArray,
-  witness_set_compact_cbor: ByteArray,
-  field_preimage_lengths_cbor: ByteArray,
-  preimages: List<ByteArray>,
-) -> Bool {
-  let Pair(verified, witness_set) = verify_native_tx_proof_source_v1(
-    transaction_id,
-    compact_cbor,
-    witness_set_compact_cbor,
-    field_preimage_lengths_cbor,
-  )
-  let field_lengths = decode_native_tx_field_preimage_lengths_v1(
-    field_preimage_lengths_cbor,
-  )
-  expect
-    native_tx_proof_commitment_v1(
-      compact_cbor,
-      witness_set_compact_cbor,
-      field_preimage_lengths_cbor,
-    ) == transaction_commitment
-  expect
-      [
-        spend_inputs, reference_inputs, outputs, required_observers,
-        required_signers, mint, script_witnesses, address_witnesses, redeemers,
-      ]
-    = preimages
-
-  and {
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      0,
-      spend_inputs,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      1,
-      reference_inputs,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      2,
-      outputs,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      3,
-      required_observers,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      4,
-      required_signers,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      5,
-      mint,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      6,
-      script_witnesses,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      7,
-      address_witnesses,
-    ),
-    verify_midgard_transaction_field_preimage_against_source_v1(
-      verified,
-      witness_set,
-      field_lengths,
-      8,
-      redeemers,
-    ),
-  }
-}
-
 fn encode_midgard_transaction_for_version(
   expected_version: Int,
   tx: MidgardTransaction,
@@ -732,213 +582,6 @@ fn decode_midgard_transaction_for_version(
 
 pub fn decode_midgard_transaction_v1(tx_cbor: ByteArray) -> MidgardTransaction {
   decode_midgard_transaction_for_version(native_tx_version_v1, tx_cbor)
-}
-
-fn verify_midgard_transaction_for_version(
-  version: Int,
-  tx_id: ByteArray,
-  tx_cbor: ByteArray,
-) -> VerifiedMidgardTransaction {
-  let tx = decode_midgard_transaction_for_version(version, tx_cbor)
-  let compact = midgard_transaction_to_compact(tx)
-  expect version == native_tx_version_v1
-  let compact_cbor = encode_native_tx_compact_v1(compact)
-  expect
-    native_tx_id_for_version(
-      version,
-      encode_native_tx_body_compact(compact.body),
-    ) == tx_id
-
-  VerifiedMidgardTransaction { tx_id, transaction: tx, compact, compact_cbor }
-}
-
-pub fn verify_midgard_transaction_v1(
-  tx_id: ByteArray,
-  tx_cbor: ByteArray,
-) -> VerifiedMidgardTransaction {
-  verify_midgard_transaction_for_version(native_tx_version_v1, tx_id, tx_cbor)
-}
-
-fn decode_optional_inputs_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<List<MidgardTxInput>> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(decode_midgard_tx_inputs_preimage(preimage_cbor, expected_hash))
-    None -> None
-  }
-}
-
-fn decode_optional_outputs_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<List<MidgardTxOutput>> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(decode_midgard_tx_outputs_preimage(preimage_cbor, expected_hash))
-    None -> None
-  }
-}
-
-fn decode_optional_hash28_list_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<List<ByteArray>> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(decode_midgard_tx_hash28_list_preimage(preimage_cbor, expected_hash))
-    None -> None
-  }
-}
-
-fn decode_optional_mint_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<Data> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(decode_midgard_tx_mint_preimage(preimage_cbor, expected_hash))
-    None -> None
-  }
-}
-
-fn decode_optional_address_witnesses_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<List<MidgardAddressWitness>> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(
-        decode_midgard_tx_address_witnesses_preimage(
-          preimage_cbor,
-          expected_hash,
-        ),
-      )
-    None -> None
-  }
-}
-
-fn decode_optional_script_witnesses_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<List<MidgardScriptWitness>> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(
-        decode_midgard_tx_script_witnesses_preimage(
-          preimage_cbor,
-          expected_hash,
-        ),
-      )
-    None -> None
-  }
-}
-
-fn decode_optional_redeemer_witnesses_preimage(
-  preimage_cbor: Option<ByteArray>,
-  expected_hash: ByteArray,
-) -> Option<List<MidgardRedeemerWitness>> {
-  when preimage_cbor is {
-    Some(preimage_cbor) ->
-      Some(
-        decode_midgard_tx_redeemer_witnesses_preimage(
-          preimage_cbor,
-          expected_hash,
-        ),
-      )
-    None -> None
-  }
-}
-
-pub fn partial_body_view_from_compact_and_preimages(
-  body: NativeTxBodyCompact,
-  preimages: MidgardTransactionBodyPartialPreimages,
-) -> MidgardTransactionBodyPartialView {
-  MidgardTransactionBodyPartialView {
-    inputs: decode_optional_inputs_preimage(
-      preimages.inputs,
-      body.spend_inputs_hash,
-    ),
-    reference_inputs: decode_optional_inputs_preimage(
-      preimages.reference_inputs,
-      body.reference_inputs_hash,
-    ),
-    outputs: decode_optional_outputs_preimage(
-      preimages.outputs,
-      body.outputs_hash,
-    ),
-    fee: Some(body.fee),
-    validity_interval_start: Some(body.validity_interval_start),
-    validity_interval_end: Some(body.validity_interval_end),
-    required_observers: decode_optional_hash28_list_preimage(
-      preimages.required_observers,
-      body.required_observers_hash,
-    ),
-    required_signers: decode_optional_hash28_list_preimage(
-      preimages.required_signers,
-      body.required_signers_hash,
-    ),
-    mint: decode_optional_mint_preimage(preimages.mint, body.mint_hash),
-    script_integrity_hash: Some(body.script_integrity_hash),
-    auxiliary_data_hash: Some(body.auxiliary_data_hash),
-    network_id: Some(body.network_id),
-  }
-}
-
-pub fn partial_witness_set_view_from_compact_and_preimages(
-  witness_set: NativeTxWitnessSetCompact,
-  preimages: MidgardTransactionWitnessSetPartialPreimages,
-) -> MidgardTransactionWitnessSetPartialView {
-  MidgardTransactionWitnessSetPartialView {
-    addr_tx_wits: decode_optional_address_witnesses_preimage(
-      preimages.addr_tx_wits,
-      witness_set.addr_tx_wits_hash,
-    ),
-    script_tx_wits: decode_optional_script_witnesses_preimage(
-      preimages.script_tx_wits,
-      witness_set.script_tx_wits_hash,
-    ),
-    redeemer_tx_wits: decode_optional_redeemer_witnesses_preimage(
-      preimages.redeemer_tx_wits,
-      witness_set.redeemer_tx_wits_hash,
-    ),
-  }
-}
-
-pub fn partial_view_from_compact_and_preimages(
-  compact: VerifiedTxSourceView,
-  body_preimages: MidgardTransactionBodyPartialPreimages,
-  witness_set: Option<NativeTxWitnessSetCompact>,
-  witness_set_preimages: MidgardTransactionWitnessSetPartialPreimages,
-) -> MidgardTransactionPartialView {
-  let witness_set_view = when witness_set is {
-    Some(witness_set) -> {
-      let witness_set_hash = compact.tx_compact.witness_set_hash
-      expect
-        blake2b_256(encode_native_tx_witness_set_compact(witness_set)) == witness_set_hash
-      Some(
-        partial_witness_set_view_from_compact_and_preimages(
-          witness_set,
-          witness_set_preimages,
-        ),
-      )
-    }
-    None -> None
-  }
-  let TxCompactView { body, validity_code, .. } = compact.tx_compact
-
-  MidgardTransactionPartialView {
-    version: Some(compact.version),
-    validity: when validity_code is {
-      Some(code) -> Some(validity_from_code(code))
-      None -> None
-    },
-    body: Some(
-      partial_body_view_from_compact_and_preimages(body, body_preimages),
-    ),
-    witness_set: witness_set_view,
-  }
 }
 
 pub fn encode_submitted_forced_transaction_v1(

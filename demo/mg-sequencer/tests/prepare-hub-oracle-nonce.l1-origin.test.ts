@@ -141,7 +141,7 @@ const prepare = (
 describe("the L1 origin the nonce command records", () => {
   beforeEach(() => signSubmitTransactionMock.mockReset());
 
-  it("D-a: records the settled tip with the signed bytes before any broadcast, so a failed broadcast leaves it in run state", async () => {
+  it("records the settled tip with the signed bytes before any broadcast, so a failed broadcast leaves it in run state", async () => {
     const runStatePath = await runStateFile();
     const { journal, service } = operator();
     failingSubmission(journal, runStatePath);
@@ -165,7 +165,7 @@ describe("the L1 origin the nonce command records", () => {
     expect(state?.steps.hubOracleNonceSigned?.status).toBe("submitted");
   });
 
-  it("D-b: a resume keeps the recorded origin, never reading the node again", async () => {
+  it("a resume keeps the recorded origin, never reading the node again", async () => {
     const runStatePath = await runStateFile();
     const first = operator();
     failingSubmission(first.journal, runStatePath);
@@ -210,7 +210,7 @@ describe("the L1 origin the nonce command records", () => {
     expect(state?.steps.hubOracleNonce?.status).toBe("complete");
   });
 
-  it("D-c: the command prints the recorded origin as L1_ORIGIN, in text and in JSON", () => {
+  it("the command prints the recorded origin as L1_ORIGIN, in text and in JSON", () => {
     const result = {
       txHash: "cd".repeat(32),
       outputIndex: 0,
@@ -238,7 +238,7 @@ describe("the L1 origin the nonce command records", () => {
     ).not.toContain("L1_ORIGIN=");
   });
 
-  it("D-d: a fresh redeploy records the new tip in place of the old origin", async () => {
+  it("a fresh redeploy records the new tip in place of the old origin", async () => {
     const runStatePath = await runStateFile();
     const first = operator();
     failingSubmission(first.journal, runStatePath);
@@ -260,7 +260,7 @@ describe("the L1 origin the nonce command records", () => {
     expect(state?.identity.l1Origin).toEqual(LATER_TIP);
   });
 
-  it("D-e: with no local node configured, refuses before the wallet is used or anything is signed", async () => {
+  it("with no local node configured, refuses before the wallet is used or anything is signed", async () => {
     const runStatePath = await runStateFile();
     const { journal, service } = operator();
     failingSubmission(journal, runStatePath);
@@ -283,7 +283,7 @@ describe("the L1 origin the nonce command records", () => {
     expect(await loadDeploymentRunState(runStatePath)).toBeNull();
   });
 
-  it("D-f: a tip that leaves the chain before it settles is read again, and the settled tip is the one recorded", async () => {
+  it("a tip that leaves the chain before it settles is read again, and the settled tip is the one recorded", async () => {
     const runStatePath = await runStateFile();
     const { journal, service } = operator();
     failingSubmission(journal, runStatePath);
@@ -313,7 +313,7 @@ describe("the L1 origin the nonce command records", () => {
     ).toEqual(LATER_TIP);
   });
 
-  it("D-f: a tip that keeps leaving the chain is refused after the bound, with nothing signed or broadcast", async () => {
+  it("a tip that keeps leaving the chain is refused after the bound, with nothing signed or broadcast", async () => {
     const runStatePath = await runStateFile();
     const { journal, service } = operator();
     failingSubmission(journal, runStatePath);
@@ -335,7 +335,7 @@ describe("the L1 origin the nonce command records", () => {
     expect(await loadDeploymentRunState(runStatePath)).toBeNull();
   });
 
-  it("D-h: a tip the node does not extend by depth blocks within the settle bound is refused, with the wait stopped and nothing signed or broadcast", async () => {
+  it("a tip the node does not extend by depth blocks within the settle bound is refused, with the wait stopped and nothing signed or broadcast", async () => {
     const runStatePath = await runStateFile();
     const { journal, service } = operator();
     failingSubmission(journal, runStatePath);

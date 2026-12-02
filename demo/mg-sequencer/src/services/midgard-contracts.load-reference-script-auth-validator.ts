@@ -104,10 +104,7 @@ export const availabilityParametersFromManifest = (
 export const availabilityParametersFromExplicitEnvironment =
   (): SDKDa.DaAvailabilityParameters =>
     availabilityParametersFromManifest(
-      daAvailabilityChallengeEnvironmentInput(
-        (name) =>
-          `${name} must be set to an explicit positive integer before deriving availability scripts without a finalized manifest`,
-      ),
+      daAvailabilityChallengeEnvironmentInput(),
     );
 
 /** No implicit payload-bound profile when deriving a fresh deployment. */

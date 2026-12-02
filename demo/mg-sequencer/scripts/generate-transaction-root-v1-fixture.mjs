@@ -1,11 +1,5 @@
 #!/usr/bin/env node
 
-import "node:child_process";
-import "node:crypto";
-import "node:fs";
-import "node:os";
-import "node:path";
-import "node:url";
 import "@al-ft/midgard-core/codec";
 import "@al-ft/midgard-core/consensus-profile";
 import "@al-ft/midgard-sdk";

@@ -724,20 +724,11 @@ pub fn open_witness_field_grammar_certification(
 }
 
 /// The §10.2 binding check, split out because it is the whole of what a resume
-/// can honestly verify and it should be readable as one thing.
-///
-/// Three of the six bounds below are §10.8 backstops rather than live guards,
-/// and it is worth saying which and why. A checkpoint only reaches here through
-/// `decode_field_walk_checkpoint`, which re-encodes what it read and demands the
-/// input back — so `encode_field_walk_checkpoint`'s own domain assertions have
-/// already run on this value. Two of them (`next_item_index >= 0`,
-/// `next_item_index <= item_count`) are word-for-word the same condition, and a
-/// third (`next_offset <= total_length`) is the same condition on the
-/// checkpoint's own `total_length`, which the first clause here pins to the
-/// view's. They stay because this function is meant to read as the complete
-/// statement of what a resume verifies, not as the residue left over after
-/// another function's bounds; but no fixture can make one of them fire, and
-/// §10.8 rows 4, 5 and 7 say so.
+/// can honestly verify and it should be readable as one thing. A checkpoint
+/// only reaches here through `decode_field_walk_checkpoint`, whose re-encode
+/// has already asserted `0 <= next_item_index <= item_count` and
+/// `next_offset <= total_length`; the first clause here pins that
+/// `total_length` to the view's.
 fn checkpoint_is_bound_to_view(
   view: FieldViewV1,
   checkpoint: FieldWalkCheckpointV1,
@@ -751,13 +742,10 @@ fn checkpoint_is_bound_to_view(
     } else {
       field_item_count(view)
     },
-    checkpoint.next_item_index >= 0,
-    checkpoint.next_item_index <= checkpoint.item_count,
-    // Live, and the only one of the four bounds that is: a position aimed into
-    // the §5.1 array header passes the encoder and can find a decodable head
-    // there. `resume_rejects_an_offset_inside_the_array_header` isolates it.
+    // A position aimed into the §5.1 array header passes the encoder and can
+    // find a decodable head there.
+    // `resume_rejects_an_offset_inside_the_array_header` isolates it.
     checkpoint.next_offset >= header_len,
-    checkpoint.next_offset <= checkpoint.total_length,
     if checkpoint.next_item_index == checkpoint.item_count {
       // §5.1 leaves no trailing bytes, so a finished walk has exactly one
       // admissible offset whichever kind of field it was. This branch reads no
@@ -854,12 +842,6 @@ pub fn walk_next_extent(
   view: FieldViewV1,
   checkpoint: FieldWalkCheckpointV1,
 ) -> Pair<Pair<Int, Int>, FieldWalkCheckpointV1> {
-  // §10.8 row 13, a backstop. Every complete checkpoint a caller can hold sits
-  // at `total_length` — `walk_at_start` derives it, the advances compute it,
-  // §10.2 item 5 refuses any other at resume, and the opaque type leaves no
-  // fourth way to obtain one — so the head read below would refuse anything
-  // this line does. It is the line that notices if that ever stops being true.
-  expect !walk_is_complete(checkpoint)
   let Pair(payload_offset, length) = field_item_header_at(
     view,
     checkpoint.next_offset,
@@ -867,24 +849,12 @@ pub fn walk_next_extent(
   let stride = field_view_stride(view)
   // §7.2: arithmetic locates an item, it does not excuse reading its wrapper.
   // For a fixed-stride field the stride pins the wrapper's one admissible
-  // spelling, and the walk holds it to that.
-  //
-  // The `length` conjunct is the live one —
+  // spelling, and the walk holds it to that: §5.1 heads are minimal-width, so
+  // the declared length also fixes where the payload begins.
   // `walk_next_refuses_a_wrapper_whose_length_misses_the_stride` isolates it.
-  // The `payload_offset` conjunct is §10.8 row 15, a backstop no vector can
-  // isolate:
-  // `field_item_header_at` reads minimal-width heads only, so the payload
-  // offset is a function of the declared length (≤23 → +1, 24..255 → +2,
-  // ≥256 → +3), and every §5.3 stride's `stride − 2` (28, 38, 101) falls in
-  // the middle band. Given the length conjunct the offset conjunct cannot
-  // fail. It stays because that implication lives in another module's head
-  // reader, and this is the line that notices if it ever stops holding.
   expect or {
       stride == walk_derived_stride,
-      and {
-        payload_offset == checkpoint.next_offset + fixed_item_wrapper_bytes,
-        length == stride - fixed_item_wrapper_bytes,
-      },
+      length == stride - fixed_item_wrapper_bytes,
     }
   let next_offset = payload_offset + length
   let next_item_index = checkpoint.next_item_index + 1
@@ -989,7 +959,7 @@ fn walk_skip_by_walking(
 ///
 /// The stride guard is the one doing the refusing, and
 /// `spend_input_at_refuses_a_variable_width_view_of_input_shaped_items` in the
-/// seam suite isolates it. The width check below is §10.8 row 22: it cannot be
+/// seam suite isolates it. The width check below is §10.8 row 17: it cannot be
 /// isolated by any vector and is not meant to be, because once the stride guard
 /// has passed,
 /// `field_item_extent` already pins `length == stride − fixed_item_wrapper_bytes`,

@@ -79,7 +79,6 @@ export const MinFeeStep02StateSchema = Data.Object({
     body: NativeTxBodyCompactSchema,
     witness_set_hash: H32Schema,
   }),
-  bad_tx_body_fee: Data.Integer(),
   bad_tx_id: H32Schema,
   min_fee_a: Data.Integer(),
   min_fee_b: Data.Integer(),

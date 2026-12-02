@@ -7,7 +7,6 @@ import {
   requireOwnSpendPurpose,
   requireReferenceInputIndex,
   requireUniqueOutputIndex,
-  requireWithdrawalRedeemerIndex,
   ROOT_DOMAINS,
 } from "@al-ft/midgard-sdk/core";
 import {
@@ -255,12 +254,6 @@ export const buildDaHashPreimageStep01 = async ({
             l2_transaction_source_cbor: txInclusion.committedLeafValueCbor,
             transactions_phas_root: txInclusion.transactionsPhasRoot,
             tx_membership_proof: txInclusion.txMembershipProof,
-            inclusion_proof_script_withdraw_redeemer_index:
-              requireWithdrawalRedeemerIndex(
-                ctx,
-                phasRewardAddress,
-                "da-hash-preimage step 01 PHAS membership",
-              ),
           },
         ],
       },

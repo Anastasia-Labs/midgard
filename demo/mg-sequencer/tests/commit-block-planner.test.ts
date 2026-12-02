@@ -140,7 +140,7 @@ describe("commit block planner", () => {
     expect(planned.candidateSelection.candidateTxHashes).toHaveLength(2);
   });
 
-  it("does not cap batches at 4,080 txs under default limits", () => {
+  it("selects a 5,000-tx mempool in full under default limits", () => {
     const selection = selectCommitTxCandidates({
       mempoolTxs: Array.from({ length: 5_000 }, (_, i) => mkTxEntry(i + 1)),
       processedMempoolTxs: [],

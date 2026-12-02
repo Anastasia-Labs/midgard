@@ -39,10 +39,13 @@
 
 use aiken/builtin
 use aiken/collection/list
-use aiken/primitive/bytearray
 use midgard/cek_data_v1.{DataSequenceSummaryV1, DataSummaryV1}
 use midgard/cek_staged_blob_v1.{
   branch_root_v1, chunk_bytes, chunk_root_v1, concat_balanced_v1,
+}
+use midgard/data_summary_walk_v1.{
+  byte_at, composite, data_node, head, integer_memory, list_cbor_length,
+  map_cbor_length, prepend_item, prepend_pair,
 }
 
 // ## Flat-tree frontier
@@ -201,53 +204,6 @@ pub fn chain(entries: List<Entry>, base: ByteArray) -> ByteArray {
   }
 }
 
-fn byte_at(bytes: ByteArray, at: Int, end: Int) -> Int {
-  if at < end {
-    builtin.index_bytearray(bytes, at)
-  } else {
-    -1
-  }
-}
-
-fn argument(bytes: ByteArray, at: Int, size: Int, end: Int) -> Int {
-  if at + size <= end {
-    bytearray.to_int_big_endian(builtin.slice_bytearray(at, size, bytes))
-  } else {
-    -1
-  }
-}
-
-/// A minimal CBOR head at `at`: (major, argument, next). An indefinite head
-/// has argument -1.
-fn head(bytes: ByteArray, at: Int, end: Int) -> Option<(Int, Int, Int)> {
-  let first = byte_at(bytes, at, end)
-  if first < 0 {
-    None
-  } else {
-    let major = first / 32
-    let info = first % 32
-    if info < 24 {
-      Some((major, info, at + 1))
-    } else if info <= 27 {
-      // A 1-, 2-, 4- or 8-byte argument is minimal when it is at least 24 and
-      // needs more than half of its width.
-      let size = builtin.index_bytearray(#"01020408", info - 24)
-      let value = argument(bytes, at + 1, size, end)
-      if value >= 24 && 2 * bytearray.length(
-        bytearray.from_int_big_endian(value, 0),
-      ) > size {
-        Some((major, value, at + 1 + size))
-      } else {
-        None
-      }
-    } else if info == 31 {
-      Some((major, -1, at + 1))
-    } else {
-      None
-    }
-  }
-}
-
 /// A definite byte string of at most 64 bytes at `at`: its content and the
 /// offset after it.
 fn short_bytes(bytes: ByteArray, at: Int, end: Int) -> Option<(ByteArray, Int)> {
@@ -266,36 +222,6 @@ fn short_bytes(bytes: ByteArray, at: Int, end: Int) -> Option<(ByteArray, Int)> 
 //
 // The `cek_data_v1` summary formulas, hashing each node preimage with one
 // `serialiseData`, exactly as `data_summary_walk_v1` does.
-
-fn node_root(domain: ByteArray, fields: List<Data>, count: Int) -> ByteArray {
-  let items = builtin.serialise_data(builtin.list_data(fields))
-  builtin.blake2b_256(
-    builtin.append_bytearray(
-      domain,
-      builtin.cons_bytearray(
-        128 + count,
-        builtin.slice_bytearray(
-          1,
-          builtin.length_of_bytearray(items) - 2,
-          items,
-        ),
-      ),
-    ),
-  )
-}
-
-fn data_node(
-  fields: List<Data>,
-  count: Int,
-  cbor_length: Int,
-  memory: Int,
-) -> DataSummaryV1 {
-  DataSummaryV1 {
-    root: node_root(cek_data_v1.data_node_domain, fields, count),
-    cbor_length,
-    memory,
-  }
-}
 
 /// The summary of an integer whose CBOR has flat root `root`.
 fn integer_leaf(root: ByteArray, cbor_length: Int, memory: Int) -> DataSummaryV1 {
@@ -334,12 +260,6 @@ pub fn bytes_leaf(
   )
 }
 
-/// `4 +` the word size of a major 0/1 integer with CBOR argument `argument`:
-/// `|n|` is the argument for major 0 and one more for major 1.
-fn integer_memory(major: Int, argument: Int) -> Int {
-  4 + cek_data_v1.integer_memory_size_v1(argument + major)
-}
-
 /// `4 +` the word size of a tag 2/3 integer whose magnitude has `length`
 /// bytes without a leading zero: tag 2 holds `|n|` and tag 3 holds `|n| - 1`,
 /// which needs one more byte than the magnitude only when every magnitude
@@ -361,120 +281,6 @@ fn is_all_ones(piece: ByteArray) -> Bool {
     0,
     builtin.length_of_bytearray(piece),
     all_ones,
-  )
-}
-
-fn list_cbor_length(items: DataSequenceSummaryV1) -> Int {
-  if items.length == 0 {
-    1
-  } else {
-    2 + items.payload_cbor_length
-  }
-}
-
-fn map_cbor_length(entries: DataSequenceSummaryV1) -> Int {
-  let count = entries.length
-  entries.payload_cbor_length + if count < 24 {
-    1
-  } else if count <= 255 {
-    2
-  } else if count <= 65535 {
-    3
-  } else {
-    5
-  }
-}
-
-/// A list, map or constructor node: `prefix` (its tag and, for a
-/// constructor, the alternative) followed by its items' sequence summary.
-fn composite(
-  prefix: List<Data>,
-  count: Int,
-  items: DataSequenceSummaryV1,
-  cbor_length: Int,
-) -> DataSummaryV1 {
-  let memory = 4 + items.memory
-  data_node(
-    list.concat(
-      prefix,
-      [
-        builtin.i_data(items.length),
-        builtin.b_data(items.root),
-        builtin.i_data(cbor_length),
-        builtin.i_data(memory),
-      ],
-    ),
-    count,
-    cbor_length,
-    memory,
-  )
-}
-
-fn prepend(
-  domain: ByteArray,
-  count: Int,
-  heads: List<Data>,
-  cbor_length: Int,
-  memory: Int,
-  tail: DataSequenceSummaryV1,
-) -> DataSequenceSummaryV1 {
-  let length = tail.length + 1
-  let payload_cbor_length = cbor_length + tail.payload_cbor_length
-  let memory = memory + tail.memory
-  DataSequenceSummaryV1 {
-    root: node_root(
-      domain,
-      list.concat(
-        heads,
-        [
-          builtin.b_data(tail.root),
-          builtin.i_data(length),
-          builtin.i_data(payload_cbor_length),
-          builtin.i_data(memory),
-        ],
-      ),
-      count,
-    ),
-    length,
-    payload_cbor_length,
-    memory,
-  }
-}
-
-fn summary_fields(summary: DataSummaryV1) -> List<Data> {
-  [
-    builtin.b_data(summary.root),
-    builtin.i_data(summary.cbor_length),
-    builtin.i_data(summary.memory),
-  ]
-}
-
-fn prepend_item(
-  head: DataSummaryV1,
-  tail: DataSequenceSummaryV1,
-) -> DataSequenceSummaryV1 {
-  prepend(
-    cek_data_v1.data_list_node_domain,
-    7,
-    summary_fields(head),
-    head.cbor_length,
-    head.memory,
-    tail,
-  )
-}
-
-fn prepend_pair(
-  key: DataSummaryV1,
-  value: DataSummaryV1,
-  tail: DataSequenceSummaryV1,
-) -> DataSequenceSummaryV1 {
-  prepend(
-    cek_data_v1.data_pair_node_domain,
-    10,
-    list.concat(summary_fields(key), summary_fields(value)),
-    key.cbor_length + value.cbor_length,
-    key.memory + value.memory,
-    tail,
   )
 }
 

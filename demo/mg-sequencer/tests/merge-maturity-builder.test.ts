@@ -279,11 +279,7 @@ describe("merge builder maturity preflight", () => {
       endTime: 500_000n,
     });
     fetchFirstBlockTxsMock.mockImplementation(() =>
-      Effect.succeed({
-        txs: [],
-        txHashes: [],
-        headerHash: Buffer.from(headerHash, "hex"),
-      }),
+      Effect.succeed({ txs: [], txHashes: [] }),
     );
     localSlotSnapshotProviderMock.mockImplementation(() =>
       Effect.succeed({

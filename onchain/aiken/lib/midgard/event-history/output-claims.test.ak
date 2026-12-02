@@ -121,16 +121,6 @@ test another_script_redeemer_is_not_other_kind_authority() fail {
   )
 }
 
-test duplicate_other_redeemer_is_rejected() fail {
-  let tx = paired(reclaim(2, 3))
-  output_claims.exclusive(
-    Transaction { ..tx, redeemers: list.concat(tx.redeemers, tx.redeemers) },
-    own,
-    other,
-    reclaim(0, 1),
-  )
-}
-
 test consumed_other_list_cannot_be_hidden_without_withdrawal() fail {
   let input = Input {
     output_reference: transaction.OutputReference {

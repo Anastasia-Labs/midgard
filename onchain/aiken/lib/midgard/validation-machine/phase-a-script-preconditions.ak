@@ -137,7 +137,6 @@ pub fn verify_phase_a_script_preconditions(
   let empty_observer_commitment = native_tx_field_access_v1.empty_field_commitment
   let has_redeemers = witness_set.redeemer_tx_wits_hash != native_tx_field_access_v1.empty_field_commitment
   and {
-    verified_source.version == 1,
     phase_a_script_preconditions_control_is_bound(
       pre,
       witness,
@@ -238,7 +237,6 @@ pub fn verify_phase_a_script_preconditions_finalize_semantics_v1(
   let empty_observer_commitment = native_tx_field_access_v1.empty_field_commitment
   let has_redeemers = witness_set.redeemer_tx_wits_hash != native_tx_field_access_v1.empty_field_commitment
   and {
-    verified_source.version == 1,
     phase_a_script_preconditions_control_is_bound(
       pre,
       witness,
@@ -293,7 +291,6 @@ pub fn verify_phase_a_script_preconditions_item_semantics_v1(
   let observer_commitment = verified_source.tx_compact.body.required_observers_hash
   let empty_observer_commitment = native_tx_field_access_v1.empty_field_commitment
   and {
-    verified_source.version == 1,
     phase_a_script_preconditions_control_is_bound(
       pre,
       witness,

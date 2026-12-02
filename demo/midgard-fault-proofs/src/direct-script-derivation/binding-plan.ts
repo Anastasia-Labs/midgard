@@ -4,14 +4,8 @@ import * as SDKFraudProof from "@al-ft/midgard-sdk/fraud-proof";
 import { Data, type RedeemerContext, type UTxO } from "@lucid-evolution/lucid";
 
 import { carriedCountedMembership } from "../input-existence/counted-membership-carriage.js";
-import type { PublishedProofChunk } from "../proof-chunk-carriage.js";
 import { computationThreadOutputPredicate } from "../tx-layout.js";
 import type { DirectScriptMaterial } from "./material.js";
-
-type CarriageOptions = Readonly<{
-  directRewardAddress: string;
-  publishedChunks?: readonly PublishedProofChunk[];
-}>;
 
 /** Both states are prepared from the same authenticated retained event. The
  * physical validators reauthenticate the counted openings independently. */
@@ -67,7 +61,6 @@ export const directBindEventRedeemer = ({
   thread,
   unit,
   nextAddress,
-  carriage,
 }: {
   readonly material: DirectScriptMaterial;
   readonly fraudProver: string;
@@ -75,7 +68,6 @@ export const directBindEventRedeemer = ({
   readonly thread: UTxO;
   readonly unit: string;
   readonly nextAddress: string;
-  readonly carriage: CarriageOptions;
 }): string => {
   const states = directBindingStates(material);
   exactThreadDatum(
@@ -105,7 +97,6 @@ export const directBindEventRedeemer = ({
           event_opening: carriedCountedMembership({
             witness: material.eventMembership,
             ctx,
-            ...carriage,
             label: "direct event membership",
           }),
         },
@@ -122,7 +113,6 @@ export const directBindPreStateRedeemer = ({
   thread,
   unit,
   nextAddress,
-  carriage,
 }: {
   readonly material: DirectScriptMaterial;
   readonly fraudProver: string;
@@ -130,7 +120,6 @@ export const directBindPreStateRedeemer = ({
   readonly thread: UTxO;
   readonly unit: string;
   readonly nextAddress: string;
-  readonly carriage: CarriageOptions;
 }): string => {
   const states = directBindingStates(material);
   exactThreadDatum(
@@ -160,7 +149,6 @@ export const directBindPreStateRedeemer = ({
           transition_opening: carriedCountedMembership({
             witness: material.transitionMembership,
             ctx,
-            ...carriage,
             label: "direct transition membership",
           }),
         },

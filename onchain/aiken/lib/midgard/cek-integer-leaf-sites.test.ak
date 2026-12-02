@@ -152,7 +152,7 @@ fn streamed_from(
   } else {
     let source_end = source_start + bytearray.length(source)
     let next = when
-      cek_data_integer_v1.next_source_span_v1(control, source_end)
+      cek_data_integer_v1.prevalidated_next_source_span(control, source_end)
     is {
       None -> cek_data_integer_v1.step_v1(control, source_end, None)
       Some(span) ->

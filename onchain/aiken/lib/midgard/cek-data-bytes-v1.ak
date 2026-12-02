@@ -483,19 +483,6 @@ fn extract_content(
   }
 }
 
-/// `source_end` is the absolute end of the enclosing authenticated source;
-/// only the measuring stage reads it, to bound its chunk-header window.
-pub fn next_source_span_v1(
-  control: CekDataBytesControlV1,
-  source_end: Int,
-) -> Option<cek_source_blob_v1.CekSourceBlobSpanV1> {
-  if control_is_well_formed(control) {
-    prevalidated_next_source_span(control, source_end)
-  } else {
-    None
-  }
-}
-
 /// The next chunk-header window of a measuring control: two bytes (a chunk
 /// header, or the 0xff break and whatever follows it), or the single last
 /// byte of the enclosing source.
@@ -516,8 +503,10 @@ fn measure_span(
   }
 }
 
-/// Same span selection after an earlier gate authenticated the complete
-/// canonical control, including every nested scalar/blob/hash state.
+/// The next source span of `control`, which the caller has already checked
+/// with `control_is_well_formed`. `source_end` is the absolute end of the enclosing
+/// authenticated source; only the measuring stage reads it, to bound its
+/// chunk-header window.
 pub fn prevalidated_next_source_span(
   control: CekDataBytesControlV1,
   source_end: Int,

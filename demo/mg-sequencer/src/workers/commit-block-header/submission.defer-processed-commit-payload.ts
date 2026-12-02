@@ -12,12 +12,10 @@ import { skippedSubmissionProgram } from "../utils/commit-submission.js";
 export const deferProcessedCommitPayloadUntilConfirmation = ({
   processedMempoolTxs,
   mempoolTxHashes,
-  mempoolTxsCount,
   sizeOfProcessedTxs,
 }: {
   readonly processedMempoolTxs: readonly TxTable.EntryWithTimeStamp[];
   readonly mempoolTxHashes: Buffer[];
-  readonly mempoolTxsCount: number;
   readonly sizeOfProcessedTxs: number;
 }) =>
   Effect.gen(function* () {
@@ -39,7 +37,7 @@ export const deferProcessedCommitPayloadUntilConfirmation = ({
     }
     return {
       type: "SkippedSubmissionOutput",
-      mempoolTxsCount,
+      mempoolTxsCount: processedMempoolTxs.length,
       sizeOfProcessedTxs,
     } satisfies WorkerOutput;
   });

@@ -6,15 +6,9 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
 } from "@al-ft/midgard-core/codec";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
-import { HttpServerResponse } from "@effect/platform";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  extractStateQueueErrorCode,
-  handleStateQueueGetFailure,
-} from "../src/commands/listen-response.js";
 import { preflightDecodeBlockTxs } from "../src/transactions/state-queue/merge-to-confirmed-state.fetch-canonical-merge-candidate-readiness.js";
 import { diagnoseMissingBlockTxs } from "../src/transactions/state-queue/merge-to-confirmed-state.merge-options.js";
 
@@ -26,71 +20,14 @@ const txFixture = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, "./txs/txs_0.json"), "utf8"),
 )[0] as TxFixture;
 
-describe("merge error code extraction", () => {
-  it("refuses undeclared upstream merge-code text in the actual HTTP error body", async () => {
-    const injected = "E_MERGE_" + "AB".repeat(32);
-    for (const error of [
-      new SDK.StateQueueError({
-        message: "merge failed",
-        cause: { error_code: injected },
-      }),
-      new SDK.StateQueueError({
-        message: `${injected}: private upstream bytes`,
-        cause: "provider rejected",
-      }),
-    ]) {
-      expect(extractStateQueueErrorCode(error)).toBeUndefined();
-      const response = await Effect.runPromise(
-        handleStateQueueGetFailure("block", error),
-      );
-      expect(response.status).toBe(500);
-      const body = await HttpServerResponse.toWeb(response).json();
-      expect(body.error_code).toBe("E_STATE_QUEUE_UNAVAILABLE");
-      expect(JSON.stringify(body)).not.toContain(injected);
-    }
-  });
-
-  it("prefers error_code from StateQueueError cause payload", () => {
-    const error = new SDK.StateQueueError({
-      message: "merge failed",
-      cause: {
-        error_code: "E_MERGE_UPLC_EVAL_FAILED",
-        details: "remote eval rejected",
-      },
-    });
-
-    expect(extractStateQueueErrorCode(error)).toBe("E_MERGE_UPLC_EVAL_FAILED");
-  });
-
-  it("falls back to message prefix when cause has no error_code", () => {
-    const error = new SDK.StateQueueError({
-      message: "E_MERGE_LAYOUT_DERIVATION_FAILED: could not derive redeemers",
-      cause: "missing redeemer index mapping",
-    });
-
-    expect(extractStateQueueErrorCode(error)).toBe(
-      "E_MERGE_LAYOUT_DERIVATION_FAILED",
-    );
-  });
-
-  it("returns undefined when neither cause nor message provides a merge code", () => {
-    const error = new SDK.StateQueueError({
-      message: "merge failed",
-      cause: "unknown",
-    });
-
-    expect(extractStateQueueErrorCode(error)).toBeUndefined();
-  });
-});
-
 describe("diagnoseMissingBlockTxs", () => {
   it("accepts blocks with no indexed native tx payloads", () => {
     expect(diagnoseMissingBlockTxs(0, 0)).toBeUndefined();
   });
 
-  it("flags partial ImmutableDB resolution", () => {
+  it("flags partial DA payload preimage resolution", () => {
     expect(diagnoseMissingBlockTxs(10, 7)).toEqual({
-      reason: "IMMUTABLE_DB_TX_LOOKUP_INCOMPLETE",
+      reason: "DA_PAYLOAD_TX_PREIMAGES_INCOMPLETE",
       txHashesFound: 10,
       txsResolved: 7,
     });

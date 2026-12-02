@@ -341,7 +341,6 @@ export const buildTransitionTraceChain = ({
       Data.from(Data.to(depositRetentionAddress, AddressData)),
       eventHistoryBounds.inlineLimitBytes,
       eventHistoryBounds.maxPayloadBytes,
-      eventHistoryBounds.maxPayloadNodes,
     ]);
     const l2Summaries = yield* buildYield("l2Summaries", [acceptedHash]);
     const depositSummaries = yield* buildYield("depositSummaries", [

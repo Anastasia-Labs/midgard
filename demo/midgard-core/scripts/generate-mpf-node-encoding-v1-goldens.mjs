@@ -381,10 +381,7 @@ test update_${update.index}() {
   let before = ${aikenBytes(update.rootBefore)}
   let after = ${aikenBytes(update.rootAfter)}
   let proof = ${aikenProof(update.proof)}
-  and {
-    mpf_proof_v1.update_root(before, key, old_value, new_value, proof) == Some(after),
-    mpf_proof_v1.update_root_paired_fold(before, key, old_value, new_value, proof) == Some(after),
-  }
+  mpf_proof_v1.update_root_paired_fold(before, key, old_value, new_value, proof) == Some(after)
 }
 `;
 

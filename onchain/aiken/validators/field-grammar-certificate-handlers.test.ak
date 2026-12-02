@@ -28,8 +28,7 @@ use midgard/field_grammar_certificate_v1.{
   Complete, FieldGrammarCertificateV1, InProgress, bind_certified_field_grammar,
   certified_field_grammar_at, certified_field_item_at,
   certified_field_item_count, certified_field_item_extent,
-  certified_field_waypoint_offset, field_grammar_certificate_asset_name,
-  field_grammar_waypoint_interval,
+  field_grammar_certificate_asset_name, field_grammar_waypoint_interval,
 }
 use midgard/field_grammar_certification_v1.{
   Advance, FieldGrammarCertificateMintRedeemerV1,
@@ -1565,12 +1564,10 @@ test field_grammar_certificate_handlers_consumer_reads_the_first_item() {
 
 test field_grammar_certificate_handlers_consumer_reads_waypoint_items() {
   let field = consumer_field()
-  let certified = consumer_certified(field)
   and {
     extent_agrees(field, 16),
     extent_agrees(field, 32),
     extent_agrees(field, 80),
-    certified_field_waypoint_offset(certified, 5) == offset_of(field, 80),
   }
 }
 

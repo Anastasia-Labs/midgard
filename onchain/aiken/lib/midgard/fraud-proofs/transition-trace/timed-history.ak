@@ -39,8 +39,8 @@ fn capture(
     tx.validity_range,
   )
   // Coverage only. The merge deadline is enforced at the terminal by
-  // `state_queue.require_completed_fraud_witness` (state-queue.ak:621-653),
-  // which l1-event-v1.ak:68 calls against the node's block_time.
+  // `state_queue.require_completed_fraud_witness`, which l1-event-v1.ak calls
+  // against the node's block_time.
   expect horizon.captured_after_coverage(header_end, lower, upper)
   let (facts, payload, _) = order_facts.capture_payload(
     tx,
@@ -51,7 +51,6 @@ fn capture(
     target,
     parameters.data.inline_limit,
     parameters.data.max_payload_bytes,
-    parameters.data.max_payload_nodes,
     reference.order_index,
     reference.external_data_index,
   )

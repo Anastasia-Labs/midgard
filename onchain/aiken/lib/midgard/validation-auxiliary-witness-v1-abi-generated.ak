@@ -7,12 +7,6 @@ pub const auxiliary_corpus_cbor: ByteArray =
 pub const auxiliary_corpus_blake2b_256: ByteArray =
   #"2264ca3b5a588b1b833e2e21025ddf43c7dcb84e6d41c29dc13728d4a5fea389"
 
-pub const auxiliary_arities: List<Int> =
-  [
-    0, 3, 2, 3, 1, 7, 5, 7, 5, 8, 5, 16, 1, 5, 3, 4, 4, 11, 3, 1, 5, 1, 1, 1, 12,
-    9, 6, 1, 1, 4, 1, 1, 2, 17, 3, 2, 4,
-  ]
-
 pub fn auxiliary_arity(tag: Int) -> Int {
   when tag is {
     0 -> 0
