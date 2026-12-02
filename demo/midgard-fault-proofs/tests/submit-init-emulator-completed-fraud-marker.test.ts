@@ -70,10 +70,10 @@ const setup = async (previouslyMarked = false) => {
     const continued: SDK.StateQueueNode = {
       ...node,
       proven_fraud: fault === "clear-marker" ? null : proofName,
-      da_attestation:
+      availability_challenge:
         fault === "change-status"
-          ? { Attested: { commitment_hash: "ab".repeat(32) } }
-          : node.da_attestation,
+          ? { Published: { terminal_commitment: "ab".repeat(32) } }
+          : node.availability_challenge,
     };
     const continuedDatum = SDK.encodeLinkedListNodeView({
       ...view,

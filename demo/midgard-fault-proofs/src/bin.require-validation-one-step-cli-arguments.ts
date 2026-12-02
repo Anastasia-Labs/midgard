@@ -52,27 +52,6 @@ export const buildRemoveFraudulentBlockCliConfig = (args: ParsedArgs) => {
   };
 };
 
-export const buildRemoveUnattestedBlockCliConfig = (args: ParsedArgs) => {
-  if (args.deploymentInfoPath === undefined) {
-    throw new Error(`Missing required --deployment-info <path>.\n${usage}`);
-  }
-  refuseRemovalMidgardNodeUrl(args, "remove-unattested-block");
-  return {
-    deploymentInfoPath: args.deploymentInfoPath,
-    network: parseNetwork(args.network),
-    provider: args.provider,
-    blockfrostApiUrl: args.blockfrostApiUrl,
-    blockfrostKey: args.blockfrostKey,
-    kupoUrl: args.kupoUrl,
-    ogmiosUrl: args.ogmiosUrl,
-    walletSeedPhrase: args.walletSeedPhrase,
-    walletSeedPhraseEnv: args.walletSeedPhraseEnv,
-    walletPrivateKey: args.walletPrivateKey,
-    walletPrivateKeyEnv: args.walletPrivateKeyEnv,
-    awaitConfirmation: args.awaitConfirmation,
-  };
-};
-
 export const writeJson = (value: unknown): void => {
   process.stdout.write(stringifyJson(value));
 };

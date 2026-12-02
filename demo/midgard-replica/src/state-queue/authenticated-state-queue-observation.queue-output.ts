@@ -83,7 +83,8 @@ export const queueOutput = ({
       headerCborHex,
       stateQueueNodeCborHex,
       linkedListDatumCborHex,
-      daAvailability: stateQueueNode.da_attestation,
+      daCommitment: stateQueueNode.da_commitment,
+      availabilityChallenge: stateQueueNode.availability_challenge,
     });
   }
   return Object.freeze({

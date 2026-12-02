@@ -185,7 +185,7 @@ export type WatcherDeploymentIdentityPolicy = Readonly<{
   fraudProofCatalogue: WatcherFraudProofCatalogueIdentity;
   ruleBundleCommitment: string;
   programCommitments: Readonly<Record<string, string>>;
-  daMode: "authenticated_committee_v1";
+  daMode: "committee-v1" | "celestia-v1";
   daIdentityDigest: string;
 
   fundingProfileBundleDigest: string;

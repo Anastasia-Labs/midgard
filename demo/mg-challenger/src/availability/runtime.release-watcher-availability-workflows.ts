@@ -24,11 +24,11 @@ export type WatcherReleasedHeadersReader = (
   observation: WatcherAuthenticatedStateQueueObservation,
 ) => Promise<ReadonlyMap<string, WatcherReleasedHeaderProof>>;
 
-/** True when `header` is unattested or its DA is published. */
+/** True when `header`'s DA payload is already published on L1. */
 export const availabilityUndecidable = ({
-  daAvailability,
+  availabilityChallenge,
 }: WatcherAuthenticatedStateQueueObservation["finalizedHeaders"][number]): boolean =>
-  daAvailability === "Unattested" || "Published" in daAvailability;
+  availabilityChallenge !== null && "Published" in availabilityChallenge;
 
 /**
  * Deletes from `pending` every header `read` proves merged or removed: it can

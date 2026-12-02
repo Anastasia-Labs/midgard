@@ -113,11 +113,15 @@ export const registerStateQueueYieldRewardAccounts = async (
   contracts: MidgardValidators,
 ): Promise<void> => {
   const missing: string[] = [];
-  for (const { withdrawalScript } of Object.values(
-    contracts.stateQueue.yields,
-  )) {
+  for (const { withdrawalScript } of [
+    ...Object.values(contracts.stateQueue.yields),
+    contracts.daVerifier,
+  ]) {
     const rewardAddress = scriptRewardAddress(network, withdrawalScript);
-    if (!(await lucid.rewardAccountAt(rewardAddress)).registered) {
+    if (
+      !missing.includes(rewardAddress) &&
+      !(await lucid.rewardAccountAt(rewardAddress)).registered
+    ) {
       missing.push(rewardAddress);
     }
   }

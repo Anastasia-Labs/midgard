@@ -309,7 +309,7 @@ export const buildWatcherAvailabilityOperation = async (
         validFrom: resources.validFrom,
         validTo: resources.validTo,
         queue: required(snapshot.queue, "queue").utxo,
-        confirmedState: snapshot.confirmedState.utxo,
+        predecessor: (snapshot.predecessor ?? snapshot.confirmedState).utxo,
         correctionLock: snapshot.correctionLock,
         ...(snapshot.descendant === undefined
           ? {}
@@ -362,7 +362,7 @@ export const buildWatcherAvailabilityOperation = async (
                 deployment,
                 removal,
               )
-            : SDKDa.buildRemoveDaUnavailableHeadTxProgram(
+            : SDKDa.buildRemoveDaUnavailableBlockTxProgram(
                 buildLucid,
                 deployment,
                 removal,

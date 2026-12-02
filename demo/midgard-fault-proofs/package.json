@@ -188,10 +188,6 @@
       "midgard-source": "./src/remove-fraudulent-block.ts",
       "import": "./dist/remove-fraudulent-block.js"
     },
-    "./remove-unattested-block": {
-      "midgard-source": "./src/remove-unattested-block.ts",
-      "import": "./dist/remove-unattested-block.js"
-    },
     "./replayed-ledger": {
       "midgard-source": "./src/replayed-ledger.ts",
       "import": "./dist/replayed-ledger.js"
@@ -557,6 +553,7 @@
   "dependencies": {
     "@aiken-lang/merkle-patricia-forestry": "github:Anastasia-Labs/merkle-patricia-forestry#b139785f7c118854f9824c26cc443e2df95cb50e&path:/off-chain",
     "@al-ft/midgard-core": "workspace:*",
+    "@al-ft/midgard-da": "workspace:*",
     "@al-ft/midgard-l1-follower": "workspace:*",
     "@al-ft/midgard-mpf-native": "workspace:*",
     "@al-ft/midgard-sdk": "workspace:*",
@@ -630,7 +627,6 @@
             "src/receive-purpose-language/index.ts",
             "src/redeemer-canonicity/index.ts",
             "src/remove-fraudulent-block.ts",
-            "src/remove-unattested-block.ts",
             "src/replayed-ledger.ts",
             "src/resolved-output-non-canonical/index.ts",
             "src/retained-payload-replay-source.ts",

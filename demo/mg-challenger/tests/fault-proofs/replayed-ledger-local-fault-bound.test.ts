@@ -123,7 +123,10 @@ const scene = async () => {
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         };
       },
-      availabilityStatus: async () => "Unattested",
+      daBinding: async () => ({
+        daCommitment: "00".repeat(32),
+        availabilityChallenge: null,
+      }),
       checkpointDurable: () => undefined,
       close: () => undefined,
     },

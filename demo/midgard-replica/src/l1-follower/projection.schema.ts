@@ -11,10 +11,6 @@ import {
 } from "./checkpoints.js";
 import { followerGenerationSchemaSql } from "./follower-generation.js";
 import {
-  DA_ATTESTATIONS_TEMPORAL_TABLE,
-  daAttestationsSchemaSql,
-} from "./projection.da-attestations.js";
-import {
   DEPARTED_HEADERS_TEMPORAL_TABLE,
   departedHeadersSchemaSql,
 } from "./projection.departed-headers.js";
@@ -63,7 +59,6 @@ export const WATCHER_TEMPORAL_TABLES: readonly TemporalTableSpec[] = [
       },
     ],
   },
-  DA_ATTESTATIONS_TEMPORAL_TABLE,
   PROTOCOL_INIT_FAULTS_TEMPORAL_TABLE,
   DEPARTED_HEADERS_TEMPORAL_TABLE,
   ...FOLLOWED_UNITS_TEMPORAL_TABLES,
@@ -131,7 +126,6 @@ export const watcherSchema = (dialect: DialectName): SchemaSet => ({
     queueOutputsSchemaSql,
     unitHistorySchemaSql,
     checkpointSchemaSql,
-    daAttestationsSchemaSql,
     protocolInitFaultsSchemaSql,
     departedHeadersSchemaSql,
     followedUnitsSchemaSql,

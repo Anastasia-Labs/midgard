@@ -124,10 +124,13 @@ export type WatcherFollowerReplaySource = Readonly<{
     Readonly<{ state: SDK.ConfirmedState | null; current(): boolean }>
   >;
   materialFor(payload: SDKDa.DaPayload): Promise<BlockReplayMaterial>;
-  /** The availability status the block's latest state-queue node carries. */
-  availabilityStatus(
-    headerHash: string,
-  ): Promise<SDK.DaAvailabilityStateQueueStatus>;
+  /** The immutable `da_commitment` and `availability_challenge` the block's latest state-queue node carries. */
+  daBinding(headerHash: string): Promise<
+    Readonly<{
+      daCommitment: string;
+      availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+    }>
+  >;
   checkpointDurable(endTime: bigint): void;
   close(): void;
 }>;
@@ -197,12 +200,14 @@ export const createWatcherFollowerReplaySource = (
       throw new FraudProofL1CheckpointChangedError(
         "replay admission left the canonical chain",
       );
+    const node = Data.from(nodeCbor, SDK.StateQueueNode);
     return {
       headerHash: hash,
       headerCborHex,
       stateQueueNodeCborHex: nodeCbor,
       linkedListDatumCborHex: hex("datum_cbor"),
-      daAvailability: Data.from(nodeCbor, SDK.StateQueueNode).da_attestation,
+      daCommitment: node.da_commitment,
+      availabilityChallenge: node.availability_challenge,
       queueOutRef: `${hex("tx_hash")}#${String(row.output_index)}`,
       nextHeaderHash:
         row.next_header_hash === null ? null : hex("next_header_hash"),
@@ -385,13 +390,13 @@ export const createWatcherFollowerReplaySource = (
         throw cause;
       }
     },
-    availabilityStatus: async (headerHash) => {
+    daBinding: async (headerHash) => {
       if (closed)
         throw new FraudProofL1UnavailableError(
           "the follower replay source is closed",
         );
-      // A node is re-created as its attestation advances: the latest row
-      // carries its current status.
+      // A node is re-created if an availability challenge opens or settles:
+      // the latest row carries its immutable da_commitment and current challenge status.
       const row = (
         await input.store.transaction("read", (tx) =>
           tx.query(
@@ -404,10 +409,14 @@ export const createWatcherFollowerReplaySource = (
         throw new FraudProofL1UnavailableError(
           `header ${headerHash}'s authenticated admission is unavailable`,
         );
-      return Data.from(
+      const node = Data.from(
         Buffer.from(row.state_queue_node_cbor as Uint8Array).toString("hex"),
         SDK.StateQueueNode,
-      ).da_attestation;
+      );
+      return {
+        daCommitment: node.da_commitment,
+        availabilityChallenge: node.availability_challenge,
+      };
     },
     checkpointDurable: input.retention.checkpointDurable,
     close: () => {

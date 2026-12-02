@@ -87,7 +87,6 @@ describe("state-queue withdraw-zero publication admission V1", () => {
     record("mint", mint.publicationMeasurement);
     for (const arm of [
       "commit",
-      "unattestedTimeout",
       "unavailableTimeout",
       "fraudRemoval",
       "merge",
@@ -121,7 +120,6 @@ describe("state-queue withdraw-zero publication admission V1", () => {
     expect(measured).toEqual([
       "mint",
       "commit",
-      "unattestedTimeout",
       "unavailableTimeout",
       "fraudRemoval",
       "merge",

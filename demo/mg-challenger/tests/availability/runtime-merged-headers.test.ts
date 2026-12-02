@@ -76,8 +76,6 @@ vi.mock("../../src/availability/published-payload.js", () => ({
   createWatcherL1AvailabilityPayloadSource: () => ({}),
 }));
 
-const ATTESTED = { Attested: { commitment_hash: "bond" } };
-
 const observation = (
   slot: number,
   headers: readonly string[],
@@ -94,7 +92,8 @@ const observation = (
     },
     finalizedHeaders: headers.map((headerHash) => ({
       headerHash,
-      daAvailability: ATTESTED,
+      daCommitment: "44".repeat(32),
+      availabilityChallenge: null,
     })),
     finalizedCorrectionLock: { datum: "Idle" },
   }) as unknown as WatcherAuthenticatedStateQueueObservation;

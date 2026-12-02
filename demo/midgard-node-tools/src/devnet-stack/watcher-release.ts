@@ -127,7 +127,7 @@ const identityPolicy = (
     ruleBundleCommitment: bindings.ruleBundleCommitment,
     programCommitments: bindings.programCommitments,
     fundingProfileBundleDigest: bindings.fundingProfileBundleDigest,
-    daMode: "authenticated_committee_v1",
+    daMode: manifest.da.scheme,
     daIdentityDigest: bindings.daIdentityDigest,
     blueprintHash: bindings.blueprintHash,
   };
@@ -216,7 +216,7 @@ export const ensureWatcherReleaseBundle = async (
     programCommitments: commitments,
     fundingProfileBundleDigest: fundingBundle.fundingProfileBundleDigest,
     da: {
-      mode: "authenticated_committee_v1",
+      mode: manifest.da.scheme,
       identityDigest: computeDeploymentManifestJsonDigest(manifest.da),
     },
     artifacts: { blueprintHash },

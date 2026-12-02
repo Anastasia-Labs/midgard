@@ -1,16 +1,21 @@
 /**
- * The replayed ledger over retained payloads checked against the
- * availability commitment their block's state-queue node carries
- * (`retainedPayloadReplaySource` with `availability`, through
- * `SDK.daPayloadAvailabilityBinding`). The header does not commit every body
- * section, so a source can serve the canonical header over other bytes. Once
- * the node carries a commitment, a copy that does not rebuild it is the next
- * source's to serve, within the same fetch, and only a bound copy's replay is
- * the block's. While the node is Unattested no replay refusal is the block's:
- * the copy is released and the read waits; the next read asks past it.
+ * The replayed ledger over retained payloads checked against the immutable
+ * `da_commitment` and optional `availability_challenge` their block's
+ * state-queue node carries (`retainedPayloadReplaySource` with `availability`,
+ * through `SDK.daPayloadAvailabilityBinding` or a modular `@al-ft/midgard-da`
+ * `DaReader`). The header does not commit every body section, so a source can
+ * serve the canonical header over other bytes. A copy that does not match the
+ * committed `da_commitment` is skipped for the next source within the same
+ * fetch, and only a bound copy's replay is the block's.
  */
 import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
+import {
+  CelestiaDaBackend,
+  HttpCelestiaRpcAdapter,
+  userNamespaceV0,
+} from "@al-ft/midgard-da";
+import { MockCelestiaServer } from "@al-ft/midgard-da/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
@@ -26,7 +31,7 @@ import {
   type ReplayedLedgerRefusal,
 } from "../src/replayed-ledger.js";
 import {
-  type RetainedPayloadReleases,
+  type RetainedPayloadDaBinding,
   retainedPayloadReplaySource,
 } from "../src/retained-payload-replay-source.js";
 import type { RetainedDaPayloadSource } from "../src/transition-trace/fetch.admit-retained-da-provenance.js";
@@ -100,35 +105,45 @@ const commitment = (headerHash: string, bytes: Uint8Array) =>
     headerHash,
     payload: bytes,
   });
-const attested = (headerHash: string, bytes: Uint8Array) => ({
-  Attested: {
-    commitment_hash: SDKDa.daAvailabilityCommitmentHash(
-      commitment(headerHash, bytes),
-    ),
-  },
+const committed = (
+  headerHash: string,
+  bytes: Uint8Array,
+): RetainedPayloadDaBinding => ({
+  daCommitment: SDKDa.daAvailabilityCommitmentHash(
+    commitment(headerHash, bytes),
+  ),
+  availabilityChallenge: null,
 });
-const published = (headerHash: string, bytes: Uint8Array) => ({
-  Published: {
-    terminal_commitment: SDKDa.daAvailabilityPublishedTerminalCommitment(
-      commitment(headerHash, bytes),
-    ),
+const published = (
+  headerHash: string,
+  bytes: Uint8Array,
+): RetainedPayloadDaBinding => ({
+  daCommitment: SDKDa.daAvailabilityCommitmentHash(
+    commitment(headerHash, bytes),
+  ),
+  availabilityChallenge: {
+    Published: {
+      terminal_commitment: SDKDa.daAvailabilityPublishedTerminalCommitment(
+        commitment(headerHash, bytes),
+      ),
+    },
   },
 });
 
 /**
- * One ledger over `served` sources (by id), with the node's status as set;
+ * One ledger over `served` sources (by id), with the node's binding as set;
  * each `read` is one operation's view, as the watcher makes one per
  * classification or advance.
  */
 const setup = async (
   b: Blocks,
   served: readonly (readonly [string, Buffer])[],
+  initialBinding: RetainedPayloadDaBinding,
 ) => {
   const requests: string[] = [];
   const refusals: ReplayedLedgerRefusal[] = [];
-  const releases: RetainedPayloadReleases = new Map();
-  const node: { status: SDK.DaAvailabilityStateQueueStatus } = {
-    status: "Unattested",
+  const node: { binding: RetainedPayloadDaBinding } = {
+    binding: initialBinding,
   };
   const sources: RetainedDaPayloadSource[] = served.map(([id, bytes]) => ({
     sourceId: id,
@@ -165,9 +180,8 @@ const setup = async (
     const retained = retainedPayloadReplaySource({
       sources: via,
       availability: {
-        status: async () => node.status,
+        binding: async () => node.binding,
         authority: () => AUTHORITY,
-        releases,
       },
     });
     return ledger.ledgerAt({
@@ -182,7 +196,7 @@ const setup = async (
       binding: retained.binding,
     })(headerHash);
   };
-  return { node, read, sources, requests, refusals, releases };
+  return { node, read, sources, requests, refusals };
 };
 
 /** The root of the ledger a read served. */
@@ -192,17 +206,17 @@ const rootOf = async (read: Promise<Ledger | undefined>) => {
   return await entriesRoot(ledger);
 };
 
-const UNBOUND =
-  /^the payload of [0-9a-f]{56} is not bound to an attested commitment yet, and this copy does not replay: .*preimage coverage mismatch/;
-
 describe("a retained payload against its node's availability commitment", () => {
-  it("takes the next source's copy within one fetch once the node is Attested", async () => {
+  it("takes the next source's copy within one fetch when the first mismatches da_commitment", async () => {
     const b = await blocks();
-    const h = await setup(b, [
-      ["s0", b.stray],
-      ["s1", b.honest],
-    ]);
-    h.node.status = attested(b.headerHash, b.honest);
+    const h = await setup(
+      b,
+      [
+        ["s0", b.stray],
+        ["s1", b.honest],
+      ],
+      committed(b.headerHash, b.honest),
+    );
     expect(await rootOf(h.read(b.headerHash))).toBe(b.header.utxosRoot);
     expect(h.requests).toEqual(["s0", "s1"]);
     expect(h.refusals).toEqual([]);
@@ -210,11 +224,14 @@ describe("a retained payload against its node's availability commitment", () => 
 
   it("binds a Published node's copy by its terminal commitment", async () => {
     const b = await blocks();
-    const h = await setup(b, [
-      ["s0", b.stray],
-      ["s1", b.honest],
-    ]);
-    h.node.status = published(b.headerHash, b.honest);
+    const h = await setup(
+      b,
+      [
+        ["s0", b.stray],
+        ["s1", b.honest],
+      ],
+      published(b.headerHash, b.honest),
+    );
     expect(await rootOf(h.read(b.headerHash))).toBe(b.header.utxosRoot);
     expect(h.requests).toEqual(["s0", "s1"]);
     expect(h.refusals).toEqual([]);
@@ -222,11 +239,14 @@ describe("a retained payload against its node's availability commitment", () => 
 
   it("refuses the block when the copy its commitment binds does not replay", async () => {
     const b = await blocks();
-    const h = await setup(b, [
-      ["s0", b.honest],
-      ["s1", b.stray],
-    ]);
-    h.node.status = attested(b.headerHash, b.stray);
+    const h = await setup(
+      b,
+      [
+        ["s0", b.honest],
+        ["s1", b.stray],
+      ],
+      committed(b.headerHash, b.stray),
+    );
     expect(await h.read(b.headerHash)).toBeUndefined();
     expect(h.requests).toEqual(["s0", "s1"]);
     expect(h.refusals).toMatchObject([
@@ -240,15 +260,18 @@ describe("a retained payload against its node's availability commitment", () => 
 
   it("re-checks a copy another view captured first, and fetches past it", async () => {
     const b = await blocks();
-    const h = await setup(b, [
-      ["s0", b.stray],
-      ["s1", b.honest],
-    ]);
+    const h = await setup(
+      b,
+      [
+        ["s0", b.stray],
+        ["s1", b.honest],
+      ],
+      committed(b.headerHash, b.honest),
+    );
     // A classification's own snapshot, which read the block before the
     // ledger did and holds no availability check of its own.
     const snapshot = retainedPayloadReplaySource({ sources: h.sources });
     await snapshot.payloadAt(b.headerHash);
-    h.node.status = attested(b.headerHash, b.honest);
     expect(await rootOf(h.read(b.headerHash, snapshot.sources))).toBe(
       b.header.utxosRoot,
     );
@@ -258,11 +281,14 @@ describe("a retained payload against its node's availability commitment", () => 
 
   it("reports the payload unavailable, not the block refused, when no source serves the bound copy", async () => {
     const b = await blocks();
-    const h = await setup(b, [
-      ["s0", b.stray],
-      ["s1", b.strayOther],
-    ]);
-    h.node.status = attested(b.headerHash, b.honest);
+    const h = await setup(
+      b,
+      [
+        ["s0", b.stray],
+        ["s1", b.strayOther],
+      ],
+      committed(b.headerHash, b.honest),
+    );
     await expect(h.read(b.headerHash)).rejects.toBeInstanceOf(
       RetainedDaPayloadUnavailableError,
     );
@@ -270,50 +296,70 @@ describe("a retained payload against its node's availability commitment", () => 
     expect(h.refusals).toEqual([]);
   });
 
-  it("waits on an Unattested copy that does not replay, and the next read asks past it", async () => {
+  it("refuses a committed block that does not open its root", async () => {
     const b = await blocks();
-    const h = await setup(b, [
-      ["s0", b.stray],
-      ["s1", b.honest],
-    ]);
-    const first = h.read(b.headerHash);
-    await expect(first).rejects.toBeInstanceOf(
-      RetainedDaPayloadUnavailableError,
+    const h = await setup(
+      b,
+      [["s0", b.fraud.bytes]],
+      committed(b.fraud.headerHash, b.fraud.bytes),
     );
-    await expect(first).rejects.toThrow(UNBOUND);
-    expect(h.refusals).toEqual([]);
-    expect(await rootOf(h.read(b.headerHash))).toBe(b.header.utxosRoot);
-    expect(h.requests).toEqual(["s0", "s0", "s1"]);
-    expect(h.refusals).toEqual([]);
-  });
-
-  it("never refuses the block while Unattested, however often its only copy fails", async () => {
-    const b = await blocks();
-    const h = await setup(b, [["s0", b.stray]]);
-    await expect(h.read(b.headerHash)).rejects.toThrow(UNBOUND);
-    for (let read = 0; read < 2; read += 1)
-      await expect(h.read(b.headerHash)).rejects.toBeInstanceOf(
-        RetainedDaPayloadUnavailableError,
-      );
-    expect(h.requests).toEqual(["s0", "s0", "s0"]);
-    expect(h.refusals).toEqual([]);
-  });
-
-  it("refuses a block that does not open its root only once its node is Attested", async () => {
-    const b = await blocks();
-    const h = await setup(b, [["s0", b.fraud.bytes]]);
-    await expect(h.read(b.fraud.headerHash)).rejects.toThrow(
-      "is not bound to an attested commitment yet",
-    );
-    expect(h.refusals).toEqual([]);
-    expect(h.releases.size).toBe(1);
-    h.node.status = attested(b.fraud.headerHash, b.fraud.bytes);
     // The unchecked replayed ledger is the honest block's.
     expect(await rootOf(h.read(b.fraud.headerHash))).toBe(b.header.utxosRoot);
-    expect(h.releases.size).toBe(0);
-    expect(h.requests).toEqual(["s0", "s0"]);
+    expect(h.requests).toEqual(["s0"]);
     expect(h.refusals).toMatchObject([
       { headerHash: b.fraud.headerHash, kind: "root-mismatch" },
     ]);
+  });
+
+  it("replays a block via modular CelestiaDaBackend DaReader against MockCelestiaServer", async () => {
+    const b = await blocks();
+    const mock = new MockCelestiaServer();
+    await mock.start();
+    try {
+      const namespace = userNamespaceV0(Buffer.from("midgard1"));
+      const celestia = new CelestiaDaBackend({
+        deploymentIdentity: AUTHORITY.deploymentIdentity,
+        verifierScriptHash: "aa".repeat(28),
+        namespace,
+        maxEnvelopeBytes: 2 * 1024 * 1024,
+        rpc: new HttpCelestiaRpcAdapter({ url: mock.url }),
+      });
+      const proof = await celestia.publish({
+        headerHash: b.headerHash,
+        payloadEnvelopeCbor: b.honest,
+      });
+      const store = createLedgerStore(createMemoryLedgerStorage());
+      await store.admit(b.predecessorEntries, b.header.prevUtxosRoot);
+      const refusals: ReplayedLedgerRefusal[] = [];
+      const ledger = createReplayedLedger({
+        store,
+        onRefusal: (refusal) => refusals.push(refusal),
+      });
+      const retained = retainedPayloadReplaySource({
+        daReader: celestia,
+        availability: {
+          binding: async () => ({
+            daCommitment: proof.daCommitment.toString("hex"),
+            availabilityChallenge: null,
+          }),
+        },
+      });
+      const replayed = await ledger.ledgerAt({
+        headerAt: async (hash) =>
+          hash === b.headerHash ? b.header : undefined,
+        payloadAt: retained.payloadAt,
+        materialFor: async (payload) => ({
+          blockTimeMs: Number(payload.block_body.header.endTime),
+          replayUserEvent: () => Effect.die("the block has no user event"),
+          verifyForcedSource: () => Effect.die("the block has no forced order"),
+        }),
+        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+        binding: retained.binding,
+      })(b.headerHash);
+      expect(await rootOf(Promise.resolve(replayed))).toBe(b.header.utxosRoot);
+      expect(refusals).toEqual([]);
+    } finally {
+      await mock.close();
+    }
   });
 });

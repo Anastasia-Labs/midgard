@@ -16,11 +16,12 @@ export const stateQueueOutputs = ({
 }) => {
   const unit = (headerHash: string) =>
     toUnit(policyId, SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash);
-  /** The queue's tail node holding `block`, with its DA attestation. */
+  /** The queue's tail node holding `block`, with its DA commitment. */
   const queueOutput = (
     block: JourneyBlock,
-    daAttestation: SDK.StateQueueNode["da_attestation"],
+    daCommitment: SDK.StateQueueNode["da_commitment"] = "cd".repeat(32),
     txHash = commitTxHash,
+    availabilityChallenge: SDK.StateQueueNode["availability_challenge"] = null,
   ): UTxO => ({
     txHash,
     outputIndex: 0,
@@ -34,7 +35,8 @@ export const stateQueueOutputs = ({
           proven_fraud: null,
           header: block.header,
           block_time: block.header.endTime,
-          da_attestation: daAttestation,
+          da_commitment: daCommitment,
+          availability_challenge: availabilityChallenge,
         },
         SDK.StateQueueNode,
       ),

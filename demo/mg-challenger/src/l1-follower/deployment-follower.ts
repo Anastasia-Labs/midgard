@@ -120,10 +120,16 @@ export const openWatcherDeploymentFollower = (
       hubOracleMint: hashes.hubOracleMint,
       fraudProofSpend: hashes.fraudProofSpend,
       fraudProofMint: hashes.fraudProofMint,
-      availabilityChallengeSpend: hashes.availabilityChallengeSpend,
-      availabilityChallengeMint: hashes.availabilityChallengeMint,
-      daBondPoolSpend: hashes.daBondPoolSpend,
-      daAttestationMint: hashes.daAttestationMint,
+      daVerifierWithdraw: hashes.daVerifierWithdraw,
+      ...(hashes.availabilityChallengeSpend === undefined
+        ? {}
+        : { availabilityChallengeSpend: hashes.availabilityChallengeSpend }),
+      ...(hashes.availabilityChallengeMint === undefined
+        ? {}
+        : { availabilityChallengeMint: hashes.availabilityChallengeMint }),
+      ...(hashes.daBondPoolSpend === undefined
+        ? {}
+        : { daBondPoolSpend: hashes.daBondPoolSpend }),
       followedScripts: input.followedScripts,
     },
     origin:

@@ -1,4 +1,5 @@
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { isDaError } from "@al-ft/midgard-da";
 import {
   type BlockReplayLedgerChange,
   isReplayLocalFault,
@@ -192,7 +193,8 @@ export type ReplayOneBlockOutcome =
 const isSourcePending = (error: unknown): boolean =>
   isWatcherL1TransientFailure(error) ||
   isFraudProofL1WaitError(error) ||
-  isRetainedDaPayloadUnavailableError(error);
+  isRetainedDaPayloadUnavailableError(error) ||
+  (isDaError(error) && error.retryable);
 
 const isScriptEvaluationIndeterminate = (error: unknown): error is Error =>
   error instanceof Error &&

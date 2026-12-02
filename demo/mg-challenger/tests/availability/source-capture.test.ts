@@ -112,7 +112,8 @@ describe("availability captures on the follower's reads", () => {
         finalizedHeaders: [
           {
             headerHash: "77".repeat(28),
-            daAvailability: {
+            daCommitment: "44".repeat(32),
+            availabilityChallenge: {
               Published: { terminal_commitment: "88".repeat(32) },
             },
           },

@@ -196,13 +196,9 @@ export const createWatcherAvailabilityObservation = (input: {
           headerHash,
           expectedCommitmentHash,
           stateQueuePolicyId: input.deployment.contracts.stateQueue.policyId,
-          daAttestationPolicyId: watcherDeploymentProtocolScriptAuthority(
+          daVerifierScriptHash: watcherDeploymentProtocolScriptAuthority(
             input.identity,
-          ).protocolScriptHashes.daAttestationMint,
-          lucid: input.lucid ?? {
-            config: () =>
-              ({}) as ReturnType<Pick<LucidEvolution, "config">["config"]>,
-          },
+          ).protocolScriptHashes.daVerifierWithdraw,
           readHistory: async (unit) =>
             await unitHistoryTransactions(
               reads,
@@ -210,22 +206,6 @@ export const createWatcherAvailabilityObservation = (input: {
               point,
               confirmationDepth,
             ),
-          readTransaction: async (txHash) => {
-            const inclusion = required(
-              await reads.transactionInclusion(txHash),
-            );
-            if (
-              inclusion === null ||
-              BigInt(inclusion.blockNo) > BigInt(point.blockNo)
-            )
-              return undefined;
-            return await rawTransactionAt(
-              reads,
-              txHash,
-              inclusion,
-              confirmationDepth,
-            );
-          },
         });
       });
       input.scope?.assertCurrent();

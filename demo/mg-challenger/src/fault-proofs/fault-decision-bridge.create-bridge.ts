@@ -117,8 +117,8 @@ export const createBridge = (input: {
       );
       if (
         header === undefined ||
-        header.daAvailability === "Unattested" ||
-        "Published" in header.daAvailability
+        (header.availabilityChallenge !== null &&
+          "Published" in header.availabilityChallenge)
       ) {
         throw new Error(
           "pending availability classification lacks an authenticated challengeable header",

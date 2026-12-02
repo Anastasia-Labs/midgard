@@ -49,7 +49,8 @@ export const header = (endTime: bigint): SDK.Header => ({
 
 export const queueNode = (input: {
   headerHash: string;
-  status: SDK.DaAvailabilityStateQueueStatus;
+  daCommitment: string;
+  availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
   endTime?: bigint;
   index?: number;
 }): SDKStateQueue.StateQueueUTxO => ({
@@ -62,7 +63,8 @@ export const queueNode = (input: {
         proven_fraud: null,
         header: header(input.endTime ?? HEADER_END_TIME),
         block_time: input.endTime ?? HEADER_END_TIME,
-        da_attestation: input.status,
+        da_commitment: input.daCommitment,
+        availability_challenge: input.availabilityChallenge ?? null,
       },
       SDK.StateQueueNode,
     ),
@@ -152,7 +154,8 @@ export const fixture = (
     headerHash: commitment.header_hash,
     queue: queueNode({
       headerHash: commitment.header_hash,
-      status: { Attested: { commitment_hash: commitmentHash } },
+      daCommitment: commitmentHash,
+      availabilityChallenge: null,
       endTime,
     }),
     confirmedState,
@@ -163,9 +166,9 @@ export const fixture = (
     ...attested,
     queue: queueNode({
       headerHash: commitment.header_hash,
-      status: {
+      daCommitment: commitmentHash,
+      availabilityChallenge: {
         Challenged: {
-          commitment_hash: commitmentHash,
           challenge_asset_name: plan.challengeAssetName,
         },
       },

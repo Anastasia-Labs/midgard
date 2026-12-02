@@ -34,7 +34,8 @@ export type DecodedQueueHeader = Readonly<{
   headerCborHex: string;
   stateQueueNodeCborHex: string;
   linkedListDatumCborHex: string;
-  daAvailability: SDK.DaAvailabilityStateQueueStatus;
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
 }>;
 
 export type QueueOutput = Readonly<{
@@ -87,7 +88,8 @@ export type WatcherStateQueueHeaderObservation = Readonly<{
   headerCborHex: string;
   stateQueueNodeCborHex: string;
   linkedListDatumCborHex: string;
-  daAvailability: SDK.DaAvailabilityStateQueueStatus;
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   queueOutRef: string;
   nextHeaderHash: string | null;
   observedTransactionHash: string;
@@ -111,7 +113,6 @@ export type WatcherMergedHeaderProof = Readonly<{
 /** The state-queue mint redeemers whose burn removes one queued header. */
 export const WATCHER_STATE_QUEUE_REMOVAL_KINDS = Object.freeze([
   "RemoveFraudulentBlockHeader",
-  "RemoveUnattestedBlockAfterTimeout",
   "RemoveUnavailableBlockAfterTimeout",
 ] as const);
 
@@ -217,7 +218,8 @@ export const parsePersistedHeader = (
     "headerCborHex",
     "stateQueueNodeCborHex",
     "linkedListDatumCborHex",
-    "daAvailability",
+    "daCommitment",
+    "availabilityChallenge",
     "queueOutRef",
     "nextHeaderHash",
     "observedTransactionHash",
@@ -237,6 +239,8 @@ export const parsePersistedHeader = (
     !EVEN_HEX.test(record.stateQueueNodeCborHex) ||
     typeof record.linkedListDatumCborHex !== "string" ||
     !EVEN_HEX.test(record.linkedListDatumCborHex) ||
+    typeof record.daCommitment !== "string" ||
+    !EVEN_HEX.test(record.daCommitment) ||
     typeof record.queueOutRef !== "string" ||
     !OUT_REF.test(record.queueOutRef) ||
     (record.nextHeaderHash !== null &&
@@ -261,20 +265,31 @@ export const parsePersistedHeader = (
     return null;
   }
   try {
-    const encoded = Data.to(
-      record.daAvailability as SDK.DaAvailabilityStateQueueStatus,
-      SDK.DaAvailabilityStateQueueStatus,
-    );
-    const daAvailability = Data.from(
-      encoded,
-      SDK.DaAvailabilityStateQueueStatus,
-    );
-    if (!watcherSameCanonicalJson(record.daAvailability, daAvailability)) {
-      return null;
+    let availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null = null;
+    if (record.availabilityChallenge !== null) {
+      const encoded = Data.to(
+        record.availabilityChallenge as SDK.DaAvailabilityChallengeStatus,
+        SDK.DaAvailabilityChallengeStatus,
+      );
+      availabilityChallenge = Data.from(
+        encoded,
+        SDK.DaAvailabilityChallengeStatus,
+      );
+      if (
+        !watcherSameCanonicalJson(
+          record.availabilityChallenge,
+          availabilityChallenge,
+        )
+      ) {
+        return null;
+      }
     }
     return Object.freeze({
-      ...(record as Omit<WatcherStateQueueHeaderObservation, "daAvailability">),
-      daAvailability,
+      ...(record as Omit<
+        WatcherStateQueueHeaderObservation,
+        "availabilityChallenge"
+      >),
+      availabilityChallenge,
     });
   } catch {
     return null;

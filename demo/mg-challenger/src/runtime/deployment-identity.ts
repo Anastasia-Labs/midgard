@@ -29,6 +29,8 @@ export {
   matchesWatcherSignedDeploymentManifest,
   watcherDeploymentAppliedScriptHashes,
   watcherDeploymentAvailabilityChallengeAuthority,
+  watcherDeploymentAvailabilityChallengeAuthorityOptional,
+  watcherDeploymentDaConfig,
   watcherDeploymentReleaseEconomicsAuthority,
   watcherDeploymentReleaseFinalityAuthority,
   watcherDeploymentReleaseFinalityPolicy,

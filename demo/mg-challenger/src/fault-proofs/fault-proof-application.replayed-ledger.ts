@@ -74,6 +74,12 @@ export const classifyWatcherReplayedHeader = async ({
   const retainedDa = await retainedDaOwner.createRuntime(watcherConfig);
   try {
     const replaySource = retainedPayloadReplaySource({
+      ...(replayedLedger?.daReader === undefined
+        ? {}
+        : {
+            daReader: replayedLedger.daReader,
+            availability: { binding: replayedLedger.daBinding },
+          }),
       sources: retainedDa.sources,
       retries: input.retries,
     });

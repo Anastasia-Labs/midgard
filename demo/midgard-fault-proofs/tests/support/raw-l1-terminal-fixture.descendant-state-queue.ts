@@ -3,7 +3,6 @@ import {
   encodeLinkedListNodeView,
   hashBlockHeader,
   type Header,
-  NO_DA_ATTESTATION,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "@al-ft/midgard-sdk/core";
 import { CML, toUnit } from "@lucid-evolution/lucid";
@@ -69,6 +68,7 @@ export const stateQueueNodeFixtureDatum = (
       proven_fraud: null,
       header,
       block_time: header.endTime,
-      da_attestation: NO_DA_ATTESTATION,
+      da_commitment: "00".repeat(32),
+      availability_challenge: null,
     }) as never,
   });

@@ -6,7 +6,6 @@ export * from "./follower-generation.js";
 export * from "./follower-runtime.js";
 export * from "./hub-oracle-one-shot.js";
 export * from "./observation.js";
-export * from "./projection.da-attestations.js";
 export * from "./projection.decode-output.js";
 export * from "./projection.departed-headers.js";
 export * from "./projection.followed-units.js";

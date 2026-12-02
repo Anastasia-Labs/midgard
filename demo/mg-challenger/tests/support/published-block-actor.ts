@@ -1,4 +1,3 @@
-import "./published-da-attestation-receipt.js";
 import "./published-da-target-consumption.js";
 import "./published-block-actor.is-unanswered-submission.js";
 import "./published-block-actor.operator-shift.js";

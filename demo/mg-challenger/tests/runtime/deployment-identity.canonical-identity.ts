@@ -188,6 +188,7 @@ export const canonicalIdentity = (): MutableRecord => {
     contracts,
     referenceScripts,
     da: {
+      scheme: "committee-v1",
       committeeVkeys: [DA_VKEY],
       committeeSignersHash: DA_SIGNERS_HASH,
       threshold: 1,

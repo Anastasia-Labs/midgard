@@ -118,7 +118,10 @@ describe("the replayed ledger's root mismatch alarm", () => {
       materialFor: async () => {
         throw new Error("genesis never needs replay material");
       },
-      availabilityStatus: async () => "Unattested",
+      daBinding: async () => ({
+        daCommitment: "00".repeat(32),
+        availabilityChallenge: null,
+      }),
       checkpointDurable: () => undefined,
       close: () => undefined,
     });
@@ -248,10 +251,9 @@ describe("the replayed ledger's root mismatch alarm", () => {
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
-      availabilityStatus: async () => ({
-        Attested: {
-          commitment_hash: SDKDa.daAvailabilityCommitmentHash(commitment),
-        },
+      daBinding: async () => ({
+        daCommitment: SDKDa.daAvailabilityCommitmentHash(commitment),
+        availabilityChallenge: null,
       }),
       checkpointDurable: () => undefined,
       close: () => undefined,

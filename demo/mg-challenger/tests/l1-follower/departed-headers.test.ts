@@ -116,7 +116,7 @@ const newestAttested = (
           .get(D.stateQueueMint)
           ?.has(`${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${header}`) !==
           true ||
-        nodeOf(output, header).da_attestation === SDK.NO_DA_ATTESTATION
+        nodeOf(output, header).da_commitment.length === 0
       )
         return;
       found = {
@@ -296,7 +296,6 @@ describe("departed state-queue headers", () => {
     });
     expect(failure(outcome)).toBe("ok");
     expect(seen.predecessors).toBeGreaterThan(50);
-    expect(seen.predecessorsPending).toBeGreaterThan(5);
     expect(seen.departedPredecessors).toBeGreaterThan(5);
     expect(seen.newestMerges).toBeGreaterThan(20);
     expect(seen.mergedProofs).toBeGreaterThan(5);

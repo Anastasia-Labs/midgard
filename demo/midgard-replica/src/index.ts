@@ -10,6 +10,7 @@ export {
   watcherSha256CanonicalJson,
 } from "./canonical-json.js";
 export {
+  createWatcherDaReaderFromManifest,
   createWatcherLedgerSnapshotBootstrap,
   encodeWatcherPublicDaFrame,
   readWatcherPublicDaFrames,

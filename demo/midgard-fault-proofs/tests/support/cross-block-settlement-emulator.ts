@@ -1,9 +1,6 @@
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import {
-  type BuildTxWithRedeemer,
-  Data,
   type Emulator,
   type LucidEvolution,
   toUnit,
@@ -29,82 +26,12 @@ const queueFetchConfig = (h: QueueSettlementSubject) => ({
   stateQueuePolicyId: h.contracts.stateQueue.policyId,
 });
 
-/** Attach a published DA marker to the oldest queued header, keeping every
- * other node field (including any completed-fraud marker). */
-export const publishOldestQueueHeaderDa = async (h: QueueSettlementSubject) => {
-  const pair = await Effect.runPromise(
-    SDKStateQueue.fetchConfirmedStateAndItsLinkProgram(
-      h.funderLucid,
-      queueFetchConfig(h),
-    ),
-  );
-  const node = Data.from(Data.to(pair.link.datum.data), SDK.StateQueueNode);
-  const nextDatum = SDK.encodeLinkedListNodeView({
-    ...pair.link.datum,
-    data: Data.castTo(
-      {
-        ...node,
-        da_attestation: { Published: { terminal_commitment: "00".repeat(32) } },
-      },
-      SDK.StateQueueNode,
-    ),
-  });
-  const daRedeemer = ((ctx) =>
-    Data.to(
-      {
-        ApplyToStateQueue: {
-          da_attestation_input_index: 0n,
-          da_params_ref_input_index: 0n,
-          state_queue_input_index: SDK.requireInputIndex(
-            ctx,
-            pair.link.utxo,
-            "attachment",
-          ),
-          state_queue_output_index: 0n,
-          state_queue_mint_ref_script_input_index: 0n,
-          pool_ref_input_index: 0n,
-          refund_output_index: 0n,
-        },
-      },
-      SDKDa.DaAttestationMintRedeemer,
-    )) satisfies BuildTxWithRedeemer;
-  // The shared harness's DA policy remains a test transport boundary. The
-  // state-queue spend, merge yield and settlement mint below are real scripts.
-  const changed = await h.funderLucid
-    .newTx()
-    .collectFrom([pair.link.utxo], ((ctx) =>
-      Data.to(
-        {
-          AttachDaAttestation: {
-            state_queue_input_index: SDK.requireInputIndex(
-              ctx,
-              pair.link.utxo,
-              "attachment",
-            ),
-            da_attestation_mint_redeemer_index: SDK.requireMintRedeemerIndex(
-              ctx,
-              h.contracts.daAttestation.policyId,
-              "attachment",
-            ),
-          },
-        },
-        SDKStateQueue.StateQueueSpendRedeemer,
-      )) satisfies BuildTxWithRedeemer)
-    .pay.ToContract(
-      pair.link.utxo.address,
-      { kind: "inline", value: nextDatum },
-      pair.link.utxo.assets,
-    )
-    .mintAssets(
-      { [toUnit(h.contracts.daAttestation.policyId, "00")]: 1n },
-      daRedeemer,
-    )
-    .attach.MintingPolicy(h.contracts.daAttestation.mintingScript)
-    .attach.SpendingValidator(h.contracts.stateQueue.spendingScript)
-    .complete({ localUPLCEval: true });
-  await h.funderLucid.awaitTx(
-    await (await changed.sign.withWallet().complete()).submit(),
-  );
+/** Pre-commit DA blocks already carry their `da_commitment` at commit time
+ * and permit merging without any post-commit DA attachment transaction. */
+export const publishOldestQueueHeaderDa = async (
+  _h: QueueSettlementSubject,
+): Promise<void> => {
+  // No-op under pre-commit DA: committed nodes already satisfy merge DA checks.
 };
 
 /** Build (not submit) the merge of the oldest queued header once it is

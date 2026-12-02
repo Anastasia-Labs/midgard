@@ -82,7 +82,8 @@ const openStage = async (funded = false) => {
     address: account.address,
     commitTxHash,
   });
-  const attested = { Attested: { commitment_hash: "cd".repeat(32) } };
+  const committedDa = "cd".repeat(32);
+  const uncommittedDa = "00".repeat(32);
   const removalTxHash = "55".repeat(32);
   const initRecord: PublishedDaTransactionRecord = {
     step: "init",
@@ -90,7 +91,7 @@ const openStage = async (funded = false) => {
     signedCbor: "80",
   };
   const outputs = new Map<string, UTxO>([
-    [unit(predecessor.headerHash), queueOutput(predecessor, attested)],
+    [unit(predecessor.headerHash), queueOutput(predecessor, committedDa)],
   ]);
   const rootUnit = toUnit(policyId, SDK.STATE_QUEUE_ROOT_ASSET_NAME);
   outputs.set(rootUnit, {
@@ -137,7 +138,7 @@ const openStage = async (funded = false) => {
         }) => Promise<void>,
       ) => {
         actions.push("commit");
-        outputs.set(unit(block.headerHash), queueOutput(block, "Unattested"));
+        outputs.set(unit(block.headerHash), queueOutput(block, uncommittedDa));
         return commitTxHash;
       },
     ),
@@ -176,7 +177,7 @@ const openStage = async (funded = false) => {
             Effect.flatMap(SDK.getStateQueueNodeFromStateQueueDatum),
           ),
         );
-        if (node.da_attestation !== SDK.NO_DA_ATTESTATION)
+        if (node.da_commitment !== uncommittedDa)
           return { kind: "attested", txHash: initial.txHash };
         actions.push("da-init");
         submitted.push(initRecord);
@@ -187,7 +188,7 @@ const openStage = async (funded = false) => {
         );
         if (final === undefined) return corrected(initial.txHash);
         actions.push("da-apply");
-        outputs.set(unit(block.headerHash), queueOutput(block, attested));
+        outputs.set(unit(block.headerHash), queueOutput(block, committedDa));
         return { kind: "attested", txHash: commitTxHash };
       },
     ),
@@ -314,11 +315,11 @@ const openStage = async (funded = false) => {
     initRecord,
     publishTarget: (
       txHash = commitTxHash,
-      daAttestation: SDK.StateQueueNode["da_attestation"] = attested,
+      daCommitment: SDK.StateQueueNode["da_commitment"] = committedDa,
     ) =>
       outputs.set(
         unit(current.headerHash),
-        queueOutput(current, daAttestation, txHash),
+        queueOutput(current, daCommitment, txHash),
       ),
     removeDuringLastTargetRead: () => {
       removeWhenRetained = true;
@@ -365,7 +366,7 @@ it("starts observation after retaining healthy history and before preparing the 
 it("finishes staging through the corrected target when correction consumes the header between the initial lookup and DA's final target lookup", async () => {
   const fixture = await openStage();
   await writeJourneyArtifact(fixture.checkpointPath, fixture.checkpoint);
-  fixture.publishTarget(fixture.checkpoint.commitTxHash, "Unattested");
+  fixture.publishTarget(fixture.checkpoint.commitTxHash, "00".repeat(32));
   fixture.removeDuringLastTargetRead();
 
   const staged = await fixture.stage();

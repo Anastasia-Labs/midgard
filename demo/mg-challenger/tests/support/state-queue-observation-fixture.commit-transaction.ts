@@ -193,7 +193,8 @@ export const commitTransaction = (
     proven_fraud: null,
     header: nodeHeader,
     block_time: nodeHeader.endTime,
-    da_attestation: "Unattested",
+    da_commitment: "44".repeat(32),
+    availability_challenge: null,
   };
   const rootDatumCborHex = Data.to(
     SDK.nodeViewToLinkedListDatum({

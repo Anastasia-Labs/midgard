@@ -308,11 +308,7 @@ it("waits for exact retained DA reconciliation before constructing replacement w
   });
   const read = vi.fn(async (_address: string, unit: string) =>
     unit === stateQueueUnit
-      ? [
-          attested
-            ? nodeOutput({ Attested: { commitment_hash: "ee".repeat(32) } })
-            : nodeOutput(),
-        ]
+      ? [attested ? nodeOutput("ee".repeat(32)) : nodeOutput()]
       : [{ ...nodeOutput(), assets: { lovelace: 2_000_000n } }],
   );
   const lucid = {

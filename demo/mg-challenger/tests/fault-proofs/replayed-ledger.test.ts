@@ -105,7 +105,22 @@ const followerOver = (
     replayUserEvent: () => Effect.die("the block has no user event"),
     verifyForcedSource: () => Effect.die("the block has no forced order"),
   }),
-  availabilityStatus: async () => "Unattested",
+  daBinding: async (headerHash) => {
+    const block = blocks.find((entry) => entry.headerHash === headerHash);
+    if (block === undefined) {
+      return { daCommitment: "00".repeat(32), availabilityChallenge: null };
+    }
+    return {
+      daCommitment: SDKDa.daAvailabilityCommitmentHash(
+        SDKDa.buildDaAvailabilityCommitment({
+          ...availabilityAuthority(),
+          headerHash,
+          payload: block.payloadEnvelopeCbor,
+        }),
+      ),
+      availabilityChallenge: null,
+    };
+  },
   checkpointDurable: () => undefined,
   close: () => undefined,
 });
@@ -378,8 +393,14 @@ describe(
         }),
         { mode: "identity" },
       );
-      const node: { status: SDK.DaAvailabilityStateQueueStatus } = {
-        status: "Unattested",
+      const commitment = SDKDa.buildDaAvailabilityCommitment({
+        ...availabilityAuthority(),
+        headerHash: block.headerHash,
+        payload: block.payloadEnvelopeCbor,
+      });
+      const node = {
+        daCommitment: SDKDa.daAvailabilityCommitmentHash(commitment),
+        availabilityChallenge: null as SDK.DaAvailabilityChallengeStatus | null,
       };
       const requests: string[] = [];
       const served: readonly (readonly [string, Uint8Array])[] = [
@@ -402,19 +423,14 @@ describe(
             },
             current: () => true,
           }),
-          availabilityStatus: async (headerHash) => {
+          daBinding: async (headerHash) => {
             statuses.push(headerHash);
-            return node.status;
+            return node;
           },
         },
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         availabilityAuthority,
         store,
-      });
-      const commitment = SDKDa.buildDaAvailabilityCommitment({
-        ...availabilityAuthority(),
-        headerHash: block.headerHash,
-        payload: block.payloadEnvelopeCbor,
       });
       return {
         block,
@@ -424,38 +440,14 @@ describe(
         sources,
         keeper,
         stored: () => held(block.header.utxosRoot),
-        attest: () => {
-          node.status = {
-            Attested: {
-              commitment_hash: SDKDa.daAvailabilityCommitmentHash(commitment),
-            },
-          };
-        },
       };
     };
 
-    it("passes over a copy the Attested commitment does not bind within one advance", async () => {
+    it("passes over a copy the committed da_commitment does not bind within one advance", async () => {
       const h = await setupBound();
-      h.attest();
       expect(await h.keeper.advance(observation([]), h.sources)).toEqual([]);
       expect(h.requests).toEqual(["s0", "s1"]);
       expect(h.statuses).toEqual([h.block.headerHash]);
-      expect(await h.stored()).toBe(true);
-    });
-
-    it("waits on an Unattested copy that does not replay, then asks past it", async () => {
-      const h = await setupBound();
-      expect(await h.keeper.advance(observation([]), h.sources)).toMatchObject([
-        {
-          reason: "replayed_ledger_source_pending",
-          detail: expect.stringContaining(
-            "is not bound to an attested commitment yet",
-          ),
-        },
-      ]);
-      expect(await h.stored()).toBe(false);
-      expect(await h.keeper.advance(observation([]), h.sources)).toEqual([]);
-      expect(h.requests).toEqual(["s0", "s0", "s1"]);
       expect(await h.stored()).toBe(true);
     });
   },

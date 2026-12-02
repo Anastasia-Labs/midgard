@@ -3,7 +3,7 @@ import {
   decodeDaPayloadSubmitRequestCbor,
   encodeDaPayloadSubmitResponseCbor,
 } from "@al-ft/midgard-core/da-transport";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
+import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import {
   header,
   headerHash,
@@ -30,7 +30,9 @@ import {
   type StackDaTarget,
 } from "./stack-da-publication.js";
 
-const TIMEOUT_MS = SDK.DA_ATTESTATION_TIMEOUT_MS;
+const TIMEOUT_MS = BigInt(
+  SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms,
+);
 const BLOCK_TIME = 1_000_000n;
 const DEADLINE = Number(BLOCK_TIME + TIMEOUT_MS);
 const THRESHOLD = parseManifestFixture().threshold;

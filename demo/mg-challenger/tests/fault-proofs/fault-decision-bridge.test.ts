@@ -518,7 +518,8 @@ describe("production fault decision bridge", () => {
       finalizedHeaders: [
         {
           ...first,
-          daAvailability: { Attested: { commitment_hash: "44".repeat(32) } },
+          daCommitment: "44".repeat(32),
+          availabilityChallenge: null,
         },
       ],
     };
@@ -557,7 +558,8 @@ describe("production fault decision bridge", () => {
       finalizedHeaders: [
         {
           ...header,
-          daAvailability: { Attested: { commitment_hash: "44".repeat(32) } },
+          daCommitment: "44".repeat(32),
+          availabilityChallenge: null,
         },
       ],
     };
@@ -623,9 +625,8 @@ describe("production fault decision bridge", () => {
         finalizedHeaders: [
           {
             ...header,
-            daAvailability: {
-              Attested: { commitment_hash: "44".repeat(32) },
-            },
+            daCommitment: "44".repeat(32),
+            availabilityChallenge: null,
           },
         ],
       };
@@ -686,9 +687,7 @@ describe("production fault decision bridge", () => {
               : {}),
             ...(change === "availability_state"
               ? {
-                  daAvailability: {
-                    Attested: { commitment_hash: "55".repeat(32) },
-                  },
+                  daCommitment: "55".repeat(32),
                 }
               : {}),
           },
@@ -758,8 +757,10 @@ describe("production fault decision bridge", () => {
     expect(h.enqueued).toEqual([]);
   });
 
-  it("rejects a pending-availability claim for an unattested header", async () => {
-    const current = observation([headerFixture("01")]);
+  it("rejects a pending-availability claim for a Published header", async () => {
+    const current = observation([headerFixture("01")], "Idle", [
+      { Published: { terminal_commitment: "55".repeat(32) } },
+    ]);
     const first = current.finalizedHeaders[0]!;
     const currentHarness = harness({
       current,

@@ -12,17 +12,13 @@ import type {
 import type { WatcherProjectionDeployment } from "@al-ft/midgard-replica/l1-follower";
 
 import {
-  applyTx,
-  attestTx,
   commitTx,
-  headerOf,
   initTx,
   mergeTx,
   outsideInput,
   queueState,
   scriptAddress,
   SIM_WATCHER_DEPLOYMENT,
-  strayAttestTx,
 } from "./l1-follower-state-queue-traffic.js";
 
 /** Plain ADA paid to the queue or lock address by a stranger: never a queue output. */
@@ -67,7 +63,6 @@ export const stateQueueTraffic = (
 ): ScenarioTraffic => {
   const deployment = options.deployment ?? SIM_WATCHER_DEPLOYMENT;
   let strangers = 0;
-  let strays = 0;
   return ({ chain, rng, claim }) => {
     const txs: SimTx[] = [];
     const state = queueState(chain, deployment, options.rootAddress);
@@ -81,36 +76,8 @@ export const stateQueueTraffic = (
         claim((state.ordered[1] as SimUtxo).outRef)
       )
         txs.push(mergeTx(state, deployment));
-      if (rng.chance(options.attestChance ?? 0)) {
-        const applicable = state.ordered.find((node) => {
-          const header = headerOf(node, deployment);
-          return header !== null && state.attestations.has(header);
-        });
-        if (applicable !== undefined) {
-          const header = headerOf(applicable, deployment) as string;
-          const attestation = state.attestations.get(header) as SimUtxo;
-          if (claim(applicable.outRef) && claim(attestation.outRef))
-            txs.push(
-              applyTx(
-                applicable,
-                attestation,
-                header,
-                deployment,
-                options.attestNodes === true,
-              ),
-            );
-        } else if (state.tailHeaderHash !== null)
-          txs.push(attestTx(state, deployment));
-      }
       if (rng.chance(options.commitChance ?? 0.5) && claim(state.tail.outRef))
         txs.push(commitTx(state, deployment));
-    }
-    if (
-      options.strayAttestChance !== undefined &&
-      rng.chance(options.strayAttestChance)
-    ) {
-      txs.push(strayAttestTx(strays, deployment));
-      strays += 1;
     }
     if (rng.chance(options.strangerChance ?? 0.1)) {
       txs.push(strangerTx(strangers, deployment));

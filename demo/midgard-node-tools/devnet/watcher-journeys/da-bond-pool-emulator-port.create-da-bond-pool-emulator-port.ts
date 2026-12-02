@@ -9,7 +9,6 @@ import {
   daBondPoolCheckFromStatus,
   daBondPoolReadinessReasons,
 } from "da-committee-node/coordinator/pool-monitor";
-import { Effect, Either } from "effect";
 import {
   authenticWatcherDaBondPool,
   deriveWatcherDaBondPoolObservation,
@@ -25,7 +24,6 @@ import {
 import { runDaBondWitnessCommand } from "mg-sequencer/commands/da-bond-files";
 import { TEST_AVAILABILITY_PARAMETERS } from "mg-sequencer/tests/helpers/availability-challenge";
 import {
-  AVAILABILITY_ATTESTATION_OUTPUT_LOVELACE,
   AVAILABILITY_PROFILE,
   type AvailabilityFixture,
   buildAvailabilityClose,
@@ -40,7 +38,6 @@ import {
 } from "mg-sequencer/tests/helpers/availability-challenge-emulator";
 
 import {
-  APPLY_VALIDITY_MS,
   type Block,
   type Challenge,
   type DaBondPoolEmulatorPort,
@@ -131,51 +128,6 @@ export const createDaBondPoolEmulatorPort = async (
     const txHash = outputs[0]?.txHash;
     if (txHash === undefined) throw new Error(`${what} produced no output`);
     return txHash;
-  };
-  const attestationOf = async (
-    headerHash: string,
-  ): Promise<SDK.DaAttestationUtxo> => {
-    const [utxo] = await lucid.utxosAtWithUnit(
-      contracts.daAttestation.spendingScriptAddress,
-      SDK.daAttestationUnit(contracts.daAttestation, headerHash),
-    );
-    if (!utxo?.datum) throw new Error(`No DA attestation for ${headerHash}`);
-    return { utxo, datum: Data.from(utxo.datum, SDK.DaAttestationDatum) };
-  };
-
-  /** Init, then the committee's threshold signatures (as the harness does). */
-  const collectSignatures = async (fb: AvailabilityFixture, label: string) => {
-    asResponder();
-    const init = await Effect.runPromise(
-      SDK.incompleteInitDaAttestationTxProgram(lucid, contracts, {
-        daParamsUtxo: f.daParamsUtxo,
-        daParamsDatum: f.daParamsDatum,
-        target: fb.target,
-        referenceScripts: f.daReferences,
-        attestationOutputLovelace: AVAILABILITY_ATTESTATION_OUTPUT_LOVELACE,
-        rescueBeneficiary: await Effect.runPromise(
-          SDK.addressDataFromBech32(f.responder.address),
-        ),
-        availabilityCommitment: fb.commitment,
-      }),
-    );
-    await f.submit(`attestation init ${label}`, init, true);
-    const message = SDK.daAvailabilityAttestationMessage(fb.commitment);
-    const add = await Effect.runPromise(
-      SDK.incompleteAddDaAttestationSignaturesTxProgram(lucid, contracts, {
-        daParamsUtxo: f.daParamsUtxo,
-        daParamsDatum: f.daParamsDatum,
-        attestation: await attestationOf(fb.target.headerHash),
-        witnesses: f.committeeKeys.map((key, signerIndex) => ({
-          signerIndex,
-          signatureHex: Buffer.from(key.sign(message).to_raw_bytes()).toString(
-            "hex",
-          ),
-        })),
-        referenceScripts: f.daReferences,
-      }),
-    );
-    await f.submit(`attestation signatures ${label}`, add, true);
   };
 
   /** Build, witness with both owners, assemble: the operator quorum flow. */
@@ -305,43 +257,31 @@ export const createDaBondPoolEmulatorPort = async (
 
   const attest: DaBondPoolJourneyPort["attest"] = async (headerHash) => {
     const block = requireBlock(headerHash);
-    const fb = await liveBlock(block);
-    if (!block.signed) {
-      await collectSignatures(fb, block.label);
-      block.signed = true;
-    }
-    asResponder();
-    const now = BigInt(f.emulator.now());
-    const built = await Effect.runPromise(
-      Effect.either(
-        SDK.incompleteApplyDaAttestationToStateQueueTxProgram(
-          lucid,
-          contracts,
-          {
-            daParamsUtxo: f.daParamsUtxo,
-            daParamsDatum: f.daParamsDatum,
-            attestation: await attestationOf(headerHash),
-            target: fb.target,
-            referenceScripts: f.daReferences,
-            availabilityParameters: parameters,
-            validityRange: { validFrom: now, validTo: now + APPLY_VALIDITY_MS },
-          },
-        ),
-      ),
-    );
-    if (Either.isLeft(built))
+    const pool = await SDK.fetchDaBondPool(lucid, {
+      policyId: contracts.daBondPool.policyId,
+      address: contracts.daBondPool.spendingScriptAddress,
+      parameters,
+    });
+    const status = SDK.daBondPoolStatus({
+      lovelace: pool.utxo.assets.lovelace ?? 0n,
+      datum: pool.datum,
+      parameters,
+    });
+    if (status.state === "withdrawing")
       return {
         kind: "refused",
-        reason: `${built.left.reason}: ${built.left.message}`,
+        reason: "pool-withdrawing: DA bond pool is withdrawing",
       };
-    const outputs = await f.submit(
-      `attestation apply ${block.label}`,
-      built.right,
-      true,
-    );
+    if (status.backing < parameters.da_bond_lovelace)
+      return {
+        kind: "refused",
+        reason:
+          "pool-under-backed: DA bond pool backing is below da_bond_lovelace",
+      };
+    block.signed = true;
     return {
       kind: "applied",
-      txId: txIdOf(outputs, "Apply"),
+      txId: block.fixture.commitTxHash,
       appliedAt: f.emulator.now(),
     };
   };
@@ -540,11 +480,10 @@ export const createDaBondPoolEmulatorPort = async (
       // No merge runs in the emulator journey.
       throw new Error(`Block ${block.label} left the queue unexpectedly`);
     }
-    const status = target.stateQueueNode.da_attestation;
-    if (status === "Unattested") return "Unattested";
-    if ("Attested" in status) return "Attested";
-    if ("Challenged" in status) return "Challenged";
-    return "Published";
+    const kind = SDK.daAvailabilityChallengeStatusKind(
+      target.stateQueueNode.availability_challenge,
+    );
+    return kind === "Unchallenged" ? "Attested" : kind;
   };
 
   return {

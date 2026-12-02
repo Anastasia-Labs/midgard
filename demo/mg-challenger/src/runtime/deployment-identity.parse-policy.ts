@@ -1,5 +1,7 @@
 import {
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
+  DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   type DeploymentManifest,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { deploymentFraudProofCatalogueCategories } from "@al-ft/midgard-core/deployment-profile";
@@ -26,13 +28,42 @@ import {
   type WatcherReferenceScriptIdentity,
 } from "./deployment-identity.catalogue-category-to-contract.js";
 
+const COMMITTEE_ONLY_CONTRACT_SET = new Set<string>(
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+);
+
+const expectedContractNamesForDaMode = (
+  daMode: ParsedPolicy["daMode"],
+): readonly string[] =>
+  daMode === "celestia-v1"
+    ? DEPLOYMENT_MANIFEST_CONTRACT_NAMES.filter(
+        (name) => !COMMITTEE_ONLY_CONTRACT_SET.has(name),
+      )
+    : DEPLOYMENT_MANIFEST_CONTRACT_NAMES;
+
+const expectedReferenceScriptRolesForDaMode = (
+  daMode: ParsedPolicy["daMode"],
+): readonly string[] =>
+  daMode === "celestia-v1"
+    ? REFERENCE_SCRIPT_ROLES.filter((role) => {
+        const contract =
+          DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE[
+            role as keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE
+          ];
+        return !COMMITTEE_ONLY_CONTRACT_SET.has(contract);
+      })
+    : REFERENCE_SCRIPT_ROLES;
+
 const parseReferenceScriptPolicy = (
   value: unknown,
   path: string,
+  daMode: ParsedPolicy["daMode"],
 ): Readonly<Record<string, WatcherReferenceScriptIdentity>> => {
   const record = plainRecord(value, path);
   const actualRoles = Object.keys(record).sort();
-  const expectedRoles = [...REFERENCE_SCRIPT_ROLES].sort();
+  const expectedRoles = [
+    ...expectedReferenceScriptRolesForDaMode(daMode),
+  ].sort();
   if (
     actualRoles.length !== expectedRoles.length ||
     actualRoles.some((role, index) => role !== expectedRoles[index])
@@ -135,9 +166,10 @@ export const parsePolicy = (
     fail("invalid_field", "$.policy.network");
   }
   const network = policy.network as ParsedPolicy["network"];
-  if (policy.daMode !== "authenticated_committee_v1") {
+  if (policy.daMode !== "committee-v1" && policy.daMode !== "celestia-v1") {
     fail("invalid_field", "$.policy.daMode");
   }
+  const daMode = policy.daMode as ParsedPolicy["daMode"];
   return Object.freeze({
     network,
     hubOracleOneShotOutRef: exactString(
@@ -148,12 +180,13 @@ export const parsePolicy = (
     appliedScriptHashes: exactDynamicHexMap(
       policy.appliedScriptHashes,
       "$.policy.appliedScriptHashes",
-      DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
+      expectedContractNamesForDaMode(daMode),
       HEX_28,
     ),
     referenceScripts: parseReferenceScriptPolicy(
       policy.referenceScripts,
       "$.policy.referenceScripts",
+      daMode,
     ),
     fraudProofCatalogue: parseCataloguePolicy(
       policy.fraudProofCatalogue,
@@ -170,7 +203,7 @@ export const parsePolicy = (
       null,
       HEX_32,
     ),
-    daMode: "authenticated_committee_v1",
+    daMode,
     daIdentityDigest: exactString(
       policy.daIdentityDigest,
       "$.policy.daIdentityDigest",

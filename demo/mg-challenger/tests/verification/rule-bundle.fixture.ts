@@ -65,7 +65,7 @@ export const fixture = (network: "Preprod" | "Custom" = "Preprod") => {
     ruleBundleCommitment,
     programCommitments,
     da: {
-      mode: "authenticated_committee_v1",
+      mode: "committee-v1",
       identityDigest: computeDeploymentManifestJsonDigest(manifest.da),
     },
     artifacts: {
@@ -91,7 +91,7 @@ export const fixture = (network: "Preprod" | "Custom" = "Preprod") => {
     fraudProofCatalogue: cataloguePolicy(manifest),
     ruleBundleCommitment,
     programCommitments,
-    daMode: "authenticated_committee_v1",
+    daMode: "committee-v1",
     daIdentityDigest: releaseBindings.da.identityDigest,
     fundingProfileBundleDigest: releaseBindings.fundingProfileBundleDigest,
 

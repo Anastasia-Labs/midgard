@@ -7,8 +7,6 @@ import { readWatcherObservation } from "@al-ft/midgard-replica/l1-follower";
 import { expect, it } from "vitest";
 
 import {
-  applyTx,
-  attestTx,
   commitTx,
   initTx,
   queueState,
@@ -81,23 +79,15 @@ it("reads a header's availability status from its latest queue node", async () =
   const header = state().tailHeaderHash as string;
   const source = replaySource(store);
   try {
-    expect(await source.availabilityStatus(header)).toBe("Unattested");
-    await applyAll(store, [chain.forward([attestTx(state(), D)]).event]);
-    const attestation = state().attestations.get(header);
-    if (attestation === undefined)
-      throw new Error("the header is not attested");
-    await applyAll(store, [
-      chain.forward([applyTx(state().tail, attestation, header, D, true)])
-        .event,
-    ]);
-    expect(await source.availabilityStatus(header)).toMatchObject({
-      Attested: { commitment_hash: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    expect(await source.daBinding(header)).toEqual({
+      daCommitment: expect.stringMatching(/^[0-9a-f]{64}$/),
+      availabilityChallenge: null,
     });
-    await expect(source.availabilityStatus("ee".repeat(28))).rejects.toThrow(
+    await expect(source.daBinding("ee".repeat(28))).rejects.toThrow(
       "authenticated admission is unavailable",
     );
     source.close();
-    await expect(source.availabilityStatus(header)).rejects.toThrow(
+    await expect(source.daBinding(header)).rejects.toThrow(
       "the follower replay source is closed",
     );
   } finally {

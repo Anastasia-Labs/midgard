@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { isAbsolute, join } from "node:path";
 
+import type { DeploymentManifestDa } from "@al-ft/midgard-core/deployment-manifest-identity";
+
 // ---------------------------------------------------------------------------
 // Paths, ports and roles
 // ---------------------------------------------------------------------------
@@ -83,7 +85,9 @@ export const readWorktreePortOffset = (repositoryRoot: string): number => {
 /** The parts of a finalized deployment manifest the plan reads. */
 export type DaBondPoolCommitteeDeployment = Readonly<{
   network: string;
-  da: Readonly<{ committeeVkeys: readonly string[]; threshold: number }>;
+  da:
+    | DeploymentManifestDa
+    | Readonly<{ committeeVkeys: readonly string[]; threshold: number }>;
 }>;
 
 export type DaBondPoolCommitteeRuntimeMember = Readonly<{
@@ -139,6 +143,10 @@ export const planDaBondPoolCommitteeRuntime = (input: {
   )
     throw new DaBondPoolCommitteeRuntimeError(
       `the port offset ${String(portOffset)} is not a natural multiple of ${PORT_BLOCK_SIZE.toString()}`,
+    );
+  if (!("committeeVkeys" in deployment.da))
+    throw new DaBondPoolCommitteeRuntimeError(
+      "the deployment manifest is not a committee-v1 DA deployment",
     );
   const vkeys = deployment.da.committeeVkeys;
   if (vkeys.length === 0)

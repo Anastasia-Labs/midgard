@@ -2,7 +2,7 @@ import { computeHash28 } from "@al-ft/midgard-core/codec/hash";
 import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import {
   type CorrectionLockDatum,
-  type DaAvailabilityStateQueueStatus,
+  type DaAvailabilityChallengeStatus,
   FRAUD_PROOF_CATALOGUE_CATEGORY_IDS,
   Header,
   type Header as HeaderType,
@@ -55,10 +55,11 @@ export const encodedHeader = (header: HeaderType) => {
 export const observation = (
   headers: readonly HeaderType[],
   lockDatum: CorrectionLockDatum = "Idle",
-  daAvailability: readonly DaAvailabilityStateQueueStatus[] = [],
+  availabilityChallenges: readonly (DaAvailabilityChallengeStatus | null)[] = [],
   blockTimes: readonly bigint[] = [],
   /** Each node's completed-proof asset name, as a finished proof records it. */
   provenFraud: readonly (string | null)[] = [],
+  daCommitments: readonly string[] = [],
 ): WatcherAuthenticatedStateQueueObservation => {
   const encoded = headers.map(encodedHeader);
   return Object.freeze({
@@ -87,21 +88,25 @@ export const observation = (
       ),
     ]),
     finalizedHeaders: Object.freeze(
-      encoded.map(({ cbor, hash }, index) =>
-        Object.freeze({
+      encoded.map(({ cbor, hash }, index) => {
+        const daCommitment = daCommitments[index] ?? "44".repeat(32);
+        const availabilityChallenge = availabilityChallenges[index] ?? null;
+        return Object.freeze({
           headerHash: hash,
           headerCborHex: cbor,
           stateQueueNodeCborHex: Data.to(
             {
               header: headers[index]!,
               block_time: blockTimes[index] ?? headers[index]!.endTime,
-              da_attestation: daAvailability[index] ?? "Unattested",
+              da_commitment: daCommitment,
+              availability_challenge: availabilityChallenge,
               proven_fraud: provenFraud[index] ?? null,
             },
             StateQueueNode,
           ),
           linkedListDatumCborHex: "d87980",
-          daAvailability: daAvailability[index] ?? "Unattested",
+          daCommitment,
+          availabilityChallenge,
           queueOutRef: `${"17".repeat(32)}#${index.toString()}`,
           nextHeaderHash: encoded[index + 1]?.hash ?? null,
           observedTransactionHash: "18".repeat(32),
@@ -110,8 +115,8 @@ export const observation = (
           observedBlockNo: (90 + index).toString(),
           observedChainPointId: "20".repeat(32),
           finalityDepth: "30",
-        }),
-      ),
+        });
+      }),
     ),
     finalizedCorrectionLock: Object.freeze({
       outRef: `${"21".repeat(32)}#0`,

@@ -41,6 +41,7 @@ import { assertWatcherL1SlotConfigMatchesDeployment } from "./custom-network.js"
 import {
   readWatcherUserEventScriptBinding,
   verifyWatcherUserEventScriptBinding,
+  watcherDeploymentAvailabilityChallengeAuthorityOptional,
 } from "./deployment-identity.js";
 import { watcherDeploymentProtocolScriptAuthority } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
 import {
@@ -326,35 +327,47 @@ export const startWatcherRuntime = async (
     const headerSource = createWatcherQueueHeaderSource(store, {
       releaseDepth,
     });
-    const activeAvailability = await createWatcherAvailabilityRuntime({
-      config: input.config,
-      identity: deploymentIdentity,
-      l1: {
-        reads: rawReads,
-        store,
-        provider,
-        // Validity lower bounds are measured from the ledger tip, not the
-        // wall clock: the ledger judges them against its latest block.
-        ledgerTipSlot: async () => (await provider.readTip()).slot,
-      },
-      confirmationDepth: releaseDepth,
-      faultProofObservation: {
-        currentObservation: () => decisionDriver?.inclusion() ?? null,
-      },
-      mergedHeaders: async (observation) =>
-        await headerSource.resolveMergedHeaders({ observation }),
-      proverWalletAddress,
-      onStatusTransition: input.onAvailabilityStatusTransition,
-      // The pool readout and its alerts reach /v1/status; they never make
-      // the watcher not_ready.
-      onDaBondPool: watcherDaBondPoolReporter(
-        operationsSink,
-        deploymentIdentity.hubOraclePolicyId,
-      ),
-      onDaBondPoolReadFailure:
-        watcherDaBondPoolReadFailureReporter(operationsSink),
-      pinJournalTransactions: watcherAvailabilityTransactionPins(store),
-    });
+    const activeAvailability: WatcherAvailabilityRuntime =
+      watcherDeploymentAvailabilityChallengeAuthorityOptional(
+        deploymentIdentity,
+      ) === undefined
+        ? Object.freeze({
+            reconcile: async () => undefined,
+            pendingAvailabilityHeaders: async () => new Set<string>(),
+            invalidateForRollback: () => undefined,
+            invalidateForShutdown: () => undefined,
+            status: () => ({ phase: "ready" as const, pendingHeaders: [] }),
+            close: async () => undefined,
+          })
+        : await createWatcherAvailabilityRuntime({
+            config: input.config,
+            identity: deploymentIdentity,
+            l1: {
+              reads: rawReads,
+              store,
+              provider,
+              // Validity lower bounds are measured from the ledger tip, not the
+              // wall clock: the ledger judges them against its latest block.
+              ledgerTipSlot: async () => (await provider.readTip()).slot,
+            },
+            confirmationDepth: releaseDepth,
+            faultProofObservation: {
+              currentObservation: () => decisionDriver?.inclusion() ?? null,
+            },
+            mergedHeaders: async (observation) =>
+              await headerSource.resolveMergedHeaders({ observation }),
+            proverWalletAddress,
+            onStatusTransition: input.onAvailabilityStatusTransition,
+            // The pool readout and its alerts reach /v1/status; they never make
+            // the watcher not_ready.
+            onDaBondPool: watcherDaBondPoolReporter(
+              operationsSink,
+              deploymentIdentity.hubOraclePolicyId,
+            ),
+            onDaBondPoolReadFailure:
+              watcherDaBondPoolReadFailureReporter(operationsSink),
+            pinJournalTransactions: watcherAvailabilityTransactionPins(store),
+          });
     availability = activeAvailability;
     const activeBridge = await createWatcherFaultDecisionBridge({
       application: faultProofApplication,

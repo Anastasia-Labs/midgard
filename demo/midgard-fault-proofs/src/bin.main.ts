@@ -4,7 +4,6 @@ import { parseArgs } from "./bin.parse-args.js";
 import { usage } from "./bin.parsed-args.js";
 import {
   buildRemoveFraudulentBlockCliConfig,
-  buildRemoveUnattestedBlockCliConfig,
   writeJson,
 } from "./bin.require-validation-one-step-cli-arguments.js";
 import {
@@ -21,7 +20,6 @@ import { inspectContractsFromFiles } from "./inspect-contracts.inspect-contracts
 import { parseNetwork } from "./inspect-contracts.parse-contract-deployment-info.js";
 import { prepareTransitionTraceFromDaEnvelope } from "./prepare-transition-trace.js";
 import { submitRemoveFraudulentBlockFromFiles } from "./remove-fraudulent-block.submit-remove-fraudulent-block-from-files.js";
-import { submitUnattestedTimeoutCorrectionFromFiles } from "./remove-unattested-block.submit-unattested-timeout-correction-from-files.js";
 import { rejectUnadmittedSubmissionRoute } from "./submission-route-admission.js";
 import { submitDaHashPreimageStep01FromFiles } from "./submit-da-hash-preimage-step-01.submit-da-hash-preimage-step01-from-files.js";
 import { submitDaHashPreimageStep02FromFiles } from "./submit-da-hash-preimage-step-02.submit-da-hash-preimage-step02-from-files.js";
@@ -156,8 +154,7 @@ export const main = async (): Promise<void> => {
     args.command !== "submit-invalid-signature-step-01" &&
     args.command !== "submit-invalid-signature-step-02" &&
     args.command !== "submit-transition-trace-proof" &&
-    args.command !== "remove-fraudulent-block" &&
-    args.command !== "remove-unattested-block"
+    args.command !== "remove-fraudulent-block"
   ) {
     throw new Error(
       `Expected a supported prepare, inspect, submit, or removal command.\n${usage}`,
@@ -189,14 +186,6 @@ export const main = async (): Promise<void> => {
     // `assertSecurityGradeEvidence` always throws for these prohibited
     // diagnostic trust classes. This return documents that no prepare command
     // can fall through to blueprint/wallet/submission paths.
-    return;
-  }
-
-  if (args.command === "remove-unattested-block") {
-    const output = await submitUnattestedTimeoutCorrectionFromFiles(
-      buildRemoveUnattestedBlockCliConfig(args),
-    );
-    writeJson(output);
     return;
   }
 

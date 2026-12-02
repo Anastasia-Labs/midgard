@@ -14,6 +14,7 @@ import {
 } from "./state-queue-root-anchor.js";
 import {
   ATTESTED,
+  CHALLENGED,
   headerHash,
   mergedHistory,
   mergedRoot,
@@ -83,7 +84,7 @@ describe("a DA target whose node left the queue", () => {
 
   it("refuses a merged node that is not attested, is another block's, or holds another header", async () => {
     const unattested = mergedHistory({
-      attestedNode: nodeOutput(headerHash, null),
+      attestedNode: nodeOutput(headerHash, null, header, CHALLENGED),
     });
     await expect(target(unattested)).rejects.toThrow("is not attested");
     // A node's key is its token's name, so another block's node is keyed by

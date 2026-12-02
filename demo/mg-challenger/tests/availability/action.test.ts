@@ -67,7 +67,7 @@ describe("watcher availability lifecycle action selection", () => {
         2_000n,
         BEFORE_DEADLINE,
       ),
-    ).toThrow("Attested availability header has a challenge record");
+    ).toThrow("Unchallenged availability header has a challenge record");
   });
 
   it("refuses a challenge record that differs from the queue node's Challenged status", () => {
@@ -197,7 +197,10 @@ describe("watcher availability lifecycle action selection", () => {
     };
     expect(
       selectWatcherAvailabilityAction(later, false, 9_000_000n, AT_DEADLINE),
-    ).toBeNull();
+    ).toEqual({
+      action: "timeout",
+      challengeAssetName: challenged.recordDatum!.challenge_asset_name,
+    });
   });
 
   it("resumes descendant pruning after Timeout spent the record and finally removes the head", () => {

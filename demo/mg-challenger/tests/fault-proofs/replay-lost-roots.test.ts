@@ -53,7 +53,10 @@ describe("the replayed ledger's lost-root alert", { timeout: 120_000 }, () => {
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
-      availabilityStatus: async () => "Unattested",
+      daBinding: async () => ({
+        daCommitment: "00".repeat(32),
+        availabilityChallenge: null,
+      }),
       checkpointDurable: () => undefined,
       close: () => undefined,
     };

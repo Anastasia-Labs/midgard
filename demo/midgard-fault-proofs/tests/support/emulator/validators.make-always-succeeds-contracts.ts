@@ -70,7 +70,9 @@ export const makeAlwaysSucceedsContracts = (
       ),
     },
     daParamsGovernor: alwaysAuthenticated(blueprint, "state_queue"),
-    daAttestation: alwaysAuthenticated(blueprint, "state_queue"),
+    daVerifier: makeWithdrawalValidator(
+      alwaysScript(blueprint, "midgard", "state_queue", "mint"),
+    ),
     daBondPool: alwaysAuthenticated(blueprint, "state_queue"),
     availabilityChallenge: {
       ...alwaysAuthenticated(blueprint, "state_queue"),
@@ -96,9 +98,6 @@ export const makeAlwaysSucceedsContracts = (
       ...alwaysAuthenticated(blueprint, "state_queue"),
       yields: {
         commit: makeWithdrawalValidator(
-          alwaysScript(blueprint, "midgard", "state_queue", "mint"),
-        ),
-        unattestedTimeout: makeWithdrawalValidator(
           alwaysScript(blueprint, "midgard", "state_queue", "mint"),
         ),
         unavailableTimeout: makeWithdrawalValidator(

@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   buildRemoveFraudulentBlockCliConfig,
-  buildRemoveUnattestedBlockCliConfig,
   isCliEntrypoint,
   main,
   parseArgs,
@@ -605,19 +604,6 @@ describe("fault-proof CLI argument parsing", () => {
         ]),
       ),
     ).toThrow("remove-fraudulent-block does not accept --midgard-node-url");
-    expect(() =>
-      buildRemoveUnattestedBlockCliConfig(
-        parseArgs([
-          "node",
-          "midgard-fault-proofs",
-          "remove-unattested-block",
-          "--deployment-info",
-          "deployment.json",
-          "--midgard-node-url",
-          "http://midgard-node.test",
-        ]),
-      ),
-    ).toThrow("remove-unattested-block does not accept --midgard-node-url");
   });
 
   it("requires the remove-fraudulent-block header hash before building config", () => {

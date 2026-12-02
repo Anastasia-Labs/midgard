@@ -7,7 +7,6 @@ import {
   type LucidEvolution,
   paymentCredentialOf,
   toUnit,
-  type TxBuilder,
   type UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -17,7 +16,6 @@ import {
   daLocalSigners,
 } from "mg-sequencer/da/local-signers";
 import { availabilityParametersFromManifest } from "mg-sequencer/services/midgard-contracts.load-reference-script-auth-validator";
-import { daAttestationInitOutputLovelace } from "mg-sequencer/transactions/da-attestation.fetch-unattested-headers";
 import {
   activateOperatorProgram,
   registerOperatorProgram,
@@ -26,12 +24,10 @@ import { canActivateRegisteredOperatorImmediately } from "mg-sequencer/transacti
 
 import {
   CONSUMPTION_INDEX_GRACE_MS,
-  DA_SUBMISSION_TIMEOUT_MS,
   EXPIRY_GRACE_MS,
   FRESH_TIP_MS,
   isLateSubmission,
   isUnansweredSubmission,
-  OWN_SPEND_VISIBILITY_GRACE_MS,
   type PublishedDaAttestationOutcome,
   type PublishedDaAttestOptions,
   PublishedTransactionExpiredError,
@@ -46,11 +42,9 @@ import {
   operatorLifecycleStep,
   publisherOperatorFunding,
 } from "./published-block-actor.operator-shift.js";
-import { verifyPublishedDaAttestationReceipt } from "./published-da-attestation-receipt.js";
 import {
   type PublishedDaTargetCorrection,
   type PublishedDaTransactionRecord,
-  type PublishedDaTransactionStep,
   type PublishedHeaderConsumption,
   reconcilePublishedDaTargetConsumption,
 } from "./published-da-target-consumption.js";
@@ -389,6 +383,79 @@ export const createPublishedWatcherBlockActor = async ({
       block.header.endTime +
         BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
     );
+    const daParamsUtxo = await one(
+      contracts.daParamsGovernor.spendingScriptAddress,
+      SDK.daParamsUnit(contracts.daParamsGovernor),
+    );
+    const daBondPoolUtxo = await one(
+      contracts.daBondPool.spendingScriptAddress,
+      SDK.daBondPoolUnit(contracts.daBondPool.policyId),
+    );
+    const daParamsDatum = Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum);
+    const availabilityParameters = availabilityParametersFromManifest(
+      deployment.manifest.availabilityChallenge!,
+    );
+    const availabilityCommitment = SDK.buildDaAvailabilityCommitment({
+      deploymentIdentity: contracts.hubOracle.policyId,
+      headerHash: block.headerHash,
+      payload:
+        "payloadEnvelopeCbor" in block &&
+        block.payloadEnvelopeCbor instanceof Uint8Array
+          ? block.payloadEnvelopeCbor
+          : new Uint8Array(),
+      responseGeometry: availabilityParameters.response_geometry,
+    });
+    const daCommitmentHex = SDK.daAvailabilityCommitmentHash(
+      availabilityCommitment,
+    );
+    const message = SDK.daAvailabilityAttestationMessage(
+      availabilityCommitment,
+    );
+    const signaturesHex = daLocalSigners(requireDaSignerConfig(daSignerConfig))
+      .map((signer) => {
+        const signerIndex = committeeSignerIndex(
+          daParamsDatum.committee,
+          signer.verificationKeyHex,
+        );
+        if (signerIndex === null)
+          throw new Error(
+            "Fixture signer is absent from the deployed DA committee",
+          );
+        return { signerIndex, signatureHex: signer.sign(message) };
+      })
+      .sort((a, b) => a.signerIndex - b.signerIndex)
+      .map(
+        ({ signerIndex, signatureHex }) =>
+          signerIndex.toString(16).padStart(2, "0") + signatureHex,
+      )
+      .join("");
+    const daCommitProof: SDK.DaCommitProof = {
+      scheme: "committee-v1",
+      daCommitment: Buffer.from(daCommitmentHex, "hex"),
+      verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+      extraRefInputs: [
+        { txHash: daParamsUtxo.txHash, outputIndex: daParamsUtxo.outputIndex },
+        {
+          txHash: daBondPoolUtxo.txHash,
+          outputIndex: daBondPoolUtxo.outputIndex,
+        },
+      ],
+      encodeVerifierRedeemer: ({ refInputIndexOf }) =>
+        SDK.encodeCommitteeDaVerifierRedeemer({
+          headerHash: block.headerHash,
+          daCommitmentHex,
+          availabilityCommitment,
+          daParamsRefInputIndex: refInputIndexOf({
+            txHash: daParamsUtxo.txHash,
+            outputIndex: daParamsUtxo.outputIndex,
+          }),
+          poolRefInputIndex: refInputIndexOf({
+            txHash: daBondPoolUtxo.txHash,
+            outputIndex: daBondPoolUtxo.outputIndex,
+          }),
+          signaturesHex,
+        }),
+    };
     const builder = await Effect.runPromise(
       SDK.incompleteEmulatorCommitBlockHeaderTxProgram(
         lucid,
@@ -401,6 +468,10 @@ export const createPublishedWatcherBlockActor = async ({
             SDK.utxoToStateQueueUTxO(anchor, contracts.stateQueue.policyId),
           ),
           newHeader: block.header,
+          daCommitProof,
+          daVerifierScript: contracts.daVerifier.withdrawalScript,
+          daVerifierScriptRef: reference("daVerifierWithdraw"),
+          daVerifierExtraRefInputs: [daParamsUtxo, daBondPoolUtxo],
           // The on-chain node lovelace floor, which the node's commit pays.
           headerNodeLovelace: SDK.STATE_QUEUE_NODE_MIN_LOVELACE,
           additionalInputs: [await plain()],
@@ -428,6 +499,8 @@ export const createPublishedWatcherBlockActor = async ({
               }),
           additionalRefInputs: [
             hub,
+            daParamsUtxo,
+            daBondPoolUtxo,
             reference("stateQueueSpend"),
             reference("stateQueueMint"),
             reference("activeOperatorsSpend"),
@@ -531,21 +604,12 @@ export const createPublishedWatcherBlockActor = async ({
   };
   const attest = async (
     block: PublishedWatcherBlock,
-    {
-      submitted = [],
-      reconcileSubmitted,
-      onSubmitted,
-    }: PublishedDaAttestOptions = {},
+    { submitted = [], reconcileSubmitted }: PublishedDaAttestOptions = {},
   ): Promise<PublishedDaAttestationOutcome> => {
-    const signerConfig = requireDaSignerConfig(daSignerConfig);
     const records: PublishedDaTransactionRecord[] = [...submitted];
     const stateQueueUnit = toUnit(
       contracts.stateQueue.policyId,
       SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + block.headerHash,
-    );
-    const attestationUnit = SDK.daAttestationUnit(
-      contracts.daAttestation,
-      block.headerHash,
     );
     const targetOutputs = async () => {
       const outputs = await lucid.utxosAtWithUnit(
@@ -556,26 +620,6 @@ export const createPublishedWatcherBlockActor = async ({
         throw new Error(`Ambiguous published state: ${stateQueueUnit}`);
       return outputs;
     };
-    const targetMissing = async () => (await targetOutputs()).length === 0;
-    /** The live target, or undefined once something consumed it. */
-    const freshTarget = async (): Promise<
-      SDK.DaAttestationStateQueueTarget | undefined
-    > => {
-      const [output] = await targetOutputs();
-      if (output === undefined) return undefined;
-      const stateQueueUtxo = await Effect.runPromise(
-        SDK.utxoToStateQueueUTxO(output, contracts.stateQueue.policyId),
-      );
-      const stateQueueNode = await Effect.runPromise(
-        SDK.getStateQueueNodeFromStateQueueDatum(stateQueueUtxo.datum),
-      );
-      return { stateQueueUtxo, stateQueueNode, headerHash: block.headerHash };
-    };
-    /**
-     * The target disappeared while its attestation was in progress. The only
-     * acceptable explanation is the fraud correction of this exact header, so
-     * authenticate that consumption and every DA transaction already sent.
-     */
     const reconcile = async (): Promise<PublishedDaTargetCorrection> => {
       if (
         readHeaderConsumptions === undefined ||
@@ -597,270 +641,22 @@ export const createPublishedWatcherBlockActor = async ({
         stateQueuePolicyId: contracts.stateQueue.policyId,
         fraudProofPolicyId: contracts.fraudProof.policyId,
         consumptions,
-        attestationOutputs: await lucid.utxosAtWithUnit(
-          contracts.daAttestation.spendingScriptAddress,
-          attestationUnit,
-        ),
+        attestationOutputs: [],
         submitted: records,
         readConfirmedTransaction,
       });
     };
-    /** Whether any output of the transaction is indexed: spent outputs vanish, wallet change stays. */
-    const anyOutputLanded = async (txHash: string, signedCbor: string) => {
-      const outputs = CML.Transaction.from_cbor_hex(signedCbor)
-        .body()
-        .outputs();
-      return (
-        (
-          await lucid.config().provider!.getUtxosByOutRef(
-            Array.from({ length: outputs.len() }, (_, outputIndex) => ({
-              txHash,
-              outputIndex,
-            })),
-          )
-        ).length > 0
-      );
-    };
-    /**
-     * Sign, record, submit and wait. Init references the target and apply
-     * spends it, so a correction that removes the target strands them; the
-     * caller then reconciles instead of waiting for a block that cannot come.
-     */
-    const submit = async (
-      step: PublishedDaTransactionStep,
-      build: () => Promise<TxBuilder>,
-      expiryMs?: number,
-    ): Promise<PublishedDaTransactionRecord | "consumed"> => {
-      const unsigned = await (await build()).complete({ localUPLCEval: true });
-      const signed = await unsigned.sign.withWallet().complete();
-      const signedCbor = signed.toCBOR();
-      const txHash = CML.hash_transaction(
-        CML.Transaction.from_cbor_hex(signedCbor).body(),
-      ).to_hex();
-      const record = { step, txHash, signedCbor };
-      records.push(record);
-      await onSubmitted?.(record);
-      try {
-        if ((await signed.submit()) !== txHash)
-          throw new Error(
-            "Submitted DA transaction changed its signed body hash",
-          );
-      } catch (error) {
-        if (await targetMissing()) return "consumed";
-        throw error;
-      }
-      const bound = expiryMs ?? chain.now() + DA_SUBMISSION_TIMEOUT_MS;
-      let missingSince: number | undefined;
-      for (;;) {
-        if (await anyOutputLanded(txHash, signedCbor)) return record;
-        // The apply spends the target itself, so its absence alone does not
-        // name the spender; only an absence our outputs never follow does.
-        if (await targetMissing()) {
-          missingSince ??= chain.now();
-          if (chain.now() - missingSince > OWN_SPEND_VISIBILITY_GRACE_MS)
-            return "consumed";
-        } else missingSince = undefined;
-        if (chain.now() > bound + EXPIRY_GRACE_MS) {
-          if (expiryMs !== undefined)
-            throw new PublishedTransactionExpiredError(
-              `DA ${step}`,
-              txHash,
-              expiryMs,
-            );
-          throw new Error(
-            `DA ${step} ${txHash} reached no block within ${DA_SUBMISSION_TIMEOUT_MS}ms`,
-          );
-        }
-        await chain.delaySlots(1);
-      }
-    };
-    const daParamsUtxo = await one(
-      contracts.daParamsGovernor.spendingScriptAddress,
-      SDK.daParamsUnit(contracts.daParamsGovernor),
-    );
-    let existingTarget = await freshTarget();
-    if (existingTarget === undefined) return reconcile();
     if (submitted.length > 0) {
       if (reconcileSubmitted === undefined)
         throw new Error(
           "Retained DA attempts require exact signed transaction reconciliation",
         );
       for (const record of submitted) await reconcileSubmitted(record);
-      existingTarget = await freshTarget();
-      if (existingTarget === undefined) return reconcile();
     }
-    if (existingTarget.stateQueueNode.da_attestation !== SDK.NO_DA_ATTESTATION)
-      return {
-        kind: "attested",
-        txHash: existingTarget.stateQueueUtxo.utxo.txHash,
-      };
-    // Reconcile retained attempts first, but do not fund init or signatures
-    // when this immutable header can no longer accept the resulting apply.
-    // The apply path checks again after those transactions have confirmed.
-    await Effect.runPromise(
-      SDK.daAttestationApplyValidityRangeProgram({
-        currentTime: BigInt(lucid.slotToUnixTime(lucid.currentSlot())),
-        blockTime: existingTarget.stateQueueNode.block_time,
-      }),
-    );
-    const daParamsDatum = Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum);
-    const availabilityParameters = availabilityParametersFromManifest(
-      deployment.manifest.availabilityChallenge,
-    );
-    const availabilityCommitment = SDK.buildDaAvailabilityCommitment({
-      deploymentIdentity: contracts.hubOracle.policyId,
-      headerHash: block.headerHash,
-      payload: block.payloadEnvelopeCbor,
-      responseGeometry: availabilityParameters.response_geometry,
-    });
-    const referenceScripts: SDK.DaAttestationReferenceScripts = {
-      daAttestationMinting: reference("daAttestationMint"),
-      daAttestationSpending: reference("daAttestationSpend"),
-      stateQueueMinting: reference("stateQueueMint"),
-      stateQueueSpending: reference("stateQueueSpend"),
-    };
-    const rescueBeneficiary = await Effect.runPromise(
-      SDK.addressDataFromBech32(address),
-    );
-    const existingAttestations = await lucid.utxosAtWithUnit(
-      contracts.daAttestation.spendingScriptAddress,
-      attestationUnit,
-    );
-    if (existingAttestations.length === 0) {
-      const initTarget = await freshTarget();
-      if (initTarget === undefined) return reconcile();
-      onStage(`DA attestation init ${block.headerHash}`);
-      const init = await submit("init", async () =>
-        Effect.runPromise(
-          SDK.incompleteInitDaAttestationTxProgram(lucid, contracts, {
-            daParamsUtxo,
-            daParamsDatum,
-            target: initTarget,
-            referenceScripts,
-            // The attestation carries no bond: only its min-UTxO,
-            // which Apply refunds to the rescue beneficiary.
-            attestationOutputLovelace: await Effect.runPromise(
-              daAttestationInitOutputLovelace(lucid, {
-                attestationAddress:
-                  contracts.daAttestation.spendingScriptAddress,
-                attestationUnit,
-                headerHash: block.headerHash,
-                availabilityCommitment,
-                daParamsDatum,
-                rescueBeneficiary,
-              }),
-            ),
-            rescueBeneficiary,
-            availabilityCommitment,
-          }),
-        ),
-      );
-      if (init === "consumed") return reconcile();
-    }
-    const fetchAttestation = async (): Promise<SDK.DaAttestationUtxo> => {
-      const utxo = await one(
-        contracts.daAttestation.spendingScriptAddress,
-        attestationUnit,
-      );
-      return { utxo, datum: Data.from(utxo.datum!, SDK.DaAttestationDatum) };
-    };
-    const message = SDK.daAvailabilityAttestationMessage(
-      availabilityCommitment,
-    );
-    const witnesses = daLocalSigners(signerConfig).map((signer) => {
-      const signerIndex = committeeSignerIndex(
-        daParamsDatum.committee,
-        signer.verificationKeyHex,
-      );
-      if (signerIndex === null)
-        throw new Error(
-          "Fixture signer is absent from the deployed DA committee",
-        );
-      return { signerIndex, signatureHex: signer.sign(message) };
-    });
-    const pending = await fetchAttestation();
-    if (pending.datum.attestation_count === 0n) {
-      onStage(`DA attestation signatures ${block.headerHash}`);
-      const signatures = await submit("signatures", async () =>
-        Effect.runPromise(
-          SDK.incompleteAddDaAttestationSignaturesTxProgram(lucid, contracts, {
-            daParamsUtxo,
-            daParamsDatum,
-            attestation: pending,
-            witnesses,
-            referenceScripts,
-          }),
-        ),
-      );
-      if (signatures === "consumed") return reconcile();
-    } else if (pending.datum.attestation_count < pending.datum.da_threshold) {
-      throw new Error(
-        "Journey attestation has an unexpected partial signature set",
-      );
-    }
-    // The apply carries a bounded validity range. Like a commit, one that
-    // closes unminted is rebuilt with a fresh interval; the fresh lookups
-    // first notice a target that was corrected or attested meanwhile.
-    let applied: PublishedDaTransactionRecord | "consumed";
-    let attestation: SDK.DaAttestationUtxo;
-    for (;;) {
-      const target = await freshTarget();
-      if (target === undefined) return reconcile();
-      if (target.stateQueueNode.da_attestation !== SDK.NO_DA_ATTESTATION)
-        return { kind: "attested", txHash: target.stateQueueUtxo.utxo.txHash };
-      const validityRange = await Effect.runPromise(
-        SDK.daAttestationApplyValidityRangeProgram({
-          currentTime: BigInt(lucid.slotToUnixTime(lucid.currentSlot())),
-          blockTime: target.stateQueueNode.block_time,
-        }),
-      );
-      onStage(`DA attestation apply ${block.headerHash}`);
-      attestation = await fetchAttestation();
-      try {
-        applied = await submit(
-          "apply",
-          async () =>
-            Effect.runPromise(
-              SDK.incompleteApplyDaAttestationToStateQueueTxProgram(
-                lucid,
-                contracts,
-                {
-                  daParamsUtxo,
-                  daParamsDatum,
-                  target,
-                  attestation,
-                  referenceScripts,
-                  validityRange,
-                  availabilityParameters,
-                },
-              ),
-            ),
-          Number(validityRange.validTo),
-        );
-        break;
-      } catch (error) {
-        if (!(error instanceof PublishedTransactionExpiredError)) throw error;
-        onStage(`${error.label} expired unminted; rebuilding the apply`);
-      }
-    }
-    if (applied === "consumed") return reconcile();
-    await verifyPublishedDaAttestationReceipt({
-      ...applied,
-      readConfirmedTransaction,
-      readLiveAttestation: async () => {
-        const live = await freshTarget();
-        if (live === undefined)
-          throw new Error(
-            `A proof already consumed header ${block.headerHash}; its DA receipt needs the confirmed-transaction reader`,
-          );
-        return live.stateQueueNode.da_attestation;
-      },
-      stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
-      stateQueueUnit,
-      headerHash: block.headerHash,
-      commitmentHash: SDK.daAvailabilityCommitmentHash(availabilityCommitment),
-    });
-    return { kind: "attested", txHash: applied.txHash };
+    const [output] = await targetOutputs();
+    if (output === undefined) return reconcile();
+    // Under pre-commit DA, CommitBlockHeader already attached da_commitment.
+    return { kind: "attested", txHash: output.txHash };
   };
   return {
     address,

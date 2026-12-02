@@ -56,9 +56,10 @@ const openStage = async () => {
     address: account.address,
     commitTxHash,
   });
-  const attested = { Attested: { commitment_hash: "cd".repeat(32) } };
+  const committedDa = "cd".repeat(32);
+  const uncommittedDa = "00".repeat(32);
   const outputs = new Map<string, UTxO>([
-    [unit(predecessor.headerHash), queueOutput(predecessor, attested)],
+    [unit(predecessor.headerHash), queueOutput(predecessor, committedDa)],
   ]);
   const rootUnit = toUnit(policyId, SDKStateQueue.STATE_QUEUE_ROOT_ASSET_NAME);
   outputs.set(rootUnit, {
@@ -86,7 +87,7 @@ const openStage = async () => {
     },
     commit: async (block: JourneyBlock) => {
       actions.push("commit");
-      outputs.set(unit(block.headerHash), queueOutput(block, "Unattested"));
+      outputs.set(unit(block.headerHash), queueOutput(block, uncommittedDa));
       return commitTxHash;
     },
     // Attests a fault committed unattested; an attested one is left as is.
@@ -100,9 +101,9 @@ const openStage = async () => {
           Effect.flatMap(SDK.getStateQueueNodeFromStateQueueDatum),
         ),
       );
-      if (node.da_attestation === SDK.NO_DA_ATTESTATION) {
+      if (node.da_commitment === uncommittedDa) {
         actions.push("attest");
-        outputs.set(unit(block.headerHash), queueOutput(block, attested));
+        outputs.set(unit(block.headerHash), queueOutput(block, committedDa));
       }
       return { kind: "attested", txHash: commitTxHash };
     },

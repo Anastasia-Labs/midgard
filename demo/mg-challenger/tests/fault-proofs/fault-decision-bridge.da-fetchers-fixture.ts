@@ -80,7 +80,10 @@ export const replayKeeper = async (
         replayUserEvent: () => Effect.die("the block has no user event"),
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
-      availabilityStatus: async () => "Unattested",
+      daBinding: async () => ({
+        daCommitment: "00".repeat(32),
+        availabilityChallenge: null,
+      }),
       checkpointDurable: () => undefined,
       close: () => undefined,
     },

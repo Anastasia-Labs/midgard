@@ -419,7 +419,7 @@ export const leftQueueDaTarget = async (
   const node = await Effect.runPromise(
     SDK.getStateQueueNodeFromStateQueueDatum(view),
   );
-  if (!SDK.daAvailabilityStateQueueStatusPermitsMerge(node.da_attestation))
+  if (!SDK.daAvailabilityChallengePermitsMerge(node.availability_challenge))
     throw new Error(
       `Merged DA target ${headerHash}'s node output ${outRefOf(output)} is not attested`,
     );

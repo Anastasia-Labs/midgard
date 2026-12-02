@@ -143,6 +143,54 @@ export const verifyWatcherDeploymentIdentity = (input: {
     ruleBundleCommitment: policy.ruleBundleCommitment,
     programCommitments: policy.programCommitments,
   });
+  const optionalScriptHashes = {
+    ...(policy.appliedScriptHashes.availabilityChallengeSpend === undefined
+      ? {}
+      : {
+          availabilityChallengeSpend:
+            policy.appliedScriptHashes.availabilityChallengeSpend,
+        }),
+    ...(policy.appliedScriptHashes.availabilityChallengeMint === undefined
+      ? {}
+      : {
+          availabilityChallengeMint:
+            policy.appliedScriptHashes.availabilityChallengeMint,
+        }),
+    ...(policy.appliedScriptHashes.daBondPoolSpend === undefined
+      ? {}
+      : { daBondPoolSpend: policy.appliedScriptHashes.daBondPoolSpend }),
+    ...(policy.appliedScriptHashes.daBondPoolMint === undefined
+      ? {}
+      : { daBondPoolMint: policy.appliedScriptHashes.daBondPoolMint }),
+    ...(policy.appliedScriptHashes.availabilityChallengeOpenWithdraw ===
+    undefined
+      ? {}
+      : {
+          availabilityChallengeOpenWithdraw:
+            policy.appliedScriptHashes.availabilityChallengeOpenWithdraw,
+        }),
+    ...(policy.appliedScriptHashes.availabilityChallengeSettleWithdraw ===
+    undefined
+      ? {}
+      : {
+          availabilityChallengeSettleWithdraw:
+            policy.appliedScriptHashes.availabilityChallengeSettleWithdraw,
+        }),
+    ...(policy.appliedScriptHashes.availabilityChallengeCloseWithdraw ===
+    undefined
+      ? {}
+      : {
+          availabilityChallengeCloseWithdraw:
+            policy.appliedScriptHashes.availabilityChallengeCloseWithdraw,
+        }),
+    ...(policy.appliedScriptHashes.availabilityChallengeTimeoutWithdraw ===
+    undefined
+      ? {}
+      : {
+          availabilityChallengeTimeoutWithdraw:
+            policy.appliedScriptHashes.availabilityChallengeTimeoutWithdraw,
+        }),
+  };
   const protocolScriptHashes = Object.freeze({
     hubOracleMint: policy.appliedScriptHashes.hubOracleMint!,
     stateQueueSpend: policy.appliedScriptHashes.stateQueueSpend!,
@@ -152,27 +200,29 @@ export const verifyWatcherDeploymentIdentity = (input: {
     fraudProofMint: policy.appliedScriptHashes.fraudProofMint!,
     referenceScriptAuthMint:
       policy.appliedScriptHashes.referenceScriptAuthMint!,
-    availabilityChallengeSpend:
-      policy.appliedScriptHashes.availabilityChallengeSpend!,
-    availabilityChallengeMint:
-      policy.appliedScriptHashes.availabilityChallengeMint!,
-    daBondPoolSpend: policy.appliedScriptHashes.daBondPoolSpend!,
-    daBondPoolMint: policy.appliedScriptHashes.daBondPoolMint!,
-    daAttestationMint: policy.appliedScriptHashes.daAttestationMint!,
-    availabilityChallengeOpenWithdraw:
-      policy.appliedScriptHashes.availabilityChallengeOpenWithdraw!,
-    availabilityChallengeSettleWithdraw:
-      policy.appliedScriptHashes.availabilityChallengeSettleWithdraw!,
-    availabilityChallengeCloseWithdraw:
-      policy.appliedScriptHashes.availabilityChallengeCloseWithdraw!,
-    availabilityChallengeTimeoutWithdraw:
-      policy.appliedScriptHashes.availabilityChallengeTimeoutWithdraw!,
+    daVerifierWithdraw: policy.appliedScriptHashes.daVerifierWithdraw!,
+    ...optionalScriptHashes,
   });
   appliedScriptHashesByDeploymentIdentity.set(
     verified,
     Object.freeze({ ...policy.appliedScriptHashes }),
   );
-  if (Object.values(protocolScriptHashes).some((hash) => !HEX_28.test(hash))) {
+  if (
+    Object.values(protocolScriptHashes).some(
+      (hash) => typeof hash !== "string" || !HEX_28.test(hash),
+    ) ||
+    (manifest.da.scheme === "committee-v1" &&
+      (protocolScriptHashes.availabilityChallengeSpend === undefined ||
+        protocolScriptHashes.availabilityChallengeMint === undefined ||
+        protocolScriptHashes.daBondPoolSpend === undefined ||
+        protocolScriptHashes.daBondPoolMint === undefined ||
+        protocolScriptHashes.availabilityChallengeOpenWithdraw === undefined ||
+        protocolScriptHashes.availabilityChallengeSettleWithdraw ===
+          undefined ||
+        protocolScriptHashes.availabilityChallengeCloseWithdraw === undefined ||
+        protocolScriptHashes.availabilityChallengeTimeoutWithdraw ===
+          undefined))
+  ) {
     fail("mismatched_identity", "$.policy.appliedScriptHashes");
   }
   const referenceScripts = Object.freeze(
@@ -196,25 +246,30 @@ export const verifyWatcherDeploymentIdentity = (input: {
     ...authorityInput,
     authorityDigest: computeDeploymentManifestJsonDigest(authorityInput),
   });
-  const availabilityChallengeParameters =
-    parseDeploymentManifestAvailabilityChallenge(
-      manifest.availabilityChallenge,
-    );
-  const availabilityChallengeAuthorityInput = Object.freeze({
-    schemaVersion:
-      WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION,
-    hubOraclePolicyId,
-    parameters: availabilityChallengeParameters,
-    parametersDigest: computeDeploymentManifestJsonDigest(
-      availabilityChallengeParameters,
-    ),
-  });
-  const availabilityChallengeAuthority = Object.freeze({
-    ...availabilityChallengeAuthorityInput,
-    authorityDigest: computeDeploymentManifestJsonDigest(
-      availabilityChallengeAuthorityInput,
-    ),
-  });
+  const availabilityChallengeAuthority =
+    manifest.availabilityChallenge === null
+      ? undefined
+      : (() => {
+          const availabilityChallengeParameters =
+            parseDeploymentManifestAvailabilityChallenge(
+              manifest.availabilityChallenge,
+            );
+          const availabilityChallengeAuthorityInput = Object.freeze({
+            schemaVersion:
+              WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION,
+            hubOraclePolicyId,
+            parameters: availabilityChallengeParameters,
+            parametersDigest: computeDeploymentManifestJsonDigest(
+              availabilityChallengeParameters,
+            ),
+          });
+          return Object.freeze({
+            ...availabilityChallengeAuthorityInput,
+            authorityDigest: computeDeploymentManifestJsonDigest(
+              availabilityChallengeAuthorityInput,
+            ),
+          });
+        })();
   const releaseFinalityPolicy = releaseL1FinalityPolicyOf(manifest.l1Finality);
   const releaseFinality = validateVerifiedFraudProofReleaseFinalityPolicy({
     schemaVersion: FRAUD_PROOF_RELEASE_FINALITY_POLICY_SCHEMA_VERSION,
@@ -334,10 +389,12 @@ export const verifyWatcherDeploymentIdentity = (input: {
     verified,
     releaseEconomicsAuthority,
   );
-  availabilityChallengeAuthorityByDeploymentIdentity.set(
-    verified,
-    availabilityChallengeAuthority,
-  );
+  if (availabilityChallengeAuthority !== undefined) {
+    availabilityChallengeAuthorityByDeploymentIdentity.set(
+      verified,
+      availabilityChallengeAuthority,
+    );
+  }
   signedManifestByDeploymentIdentity.set(verified, manifest);
   return verified;
 };

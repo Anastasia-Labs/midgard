@@ -2,7 +2,10 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
-import { openReplicaLedgerStore } from "@al-ft/midgard-replica";
+import {
+  createWatcherDaReaderFromManifest,
+  openReplicaLedgerStore,
+} from "@al-ft/midgard-replica";
 import {
   createWatcherFollowerReplaySource,
   createWatcherFollowerUserEvents,
@@ -24,7 +27,10 @@ import { registerWatcherDaFetcher } from "../storage/retained-da-runtime.js";
 import type { VerifiedWatcherDeploymentAuthority } from "./deployment-authority.js";
 import { readWatcherUserEventScriptBinding } from "./deployment-identity.js";
 import { watcherDeploymentProtocolScriptAuthority } from "./deployment-identity.verify-watcher-user-event-script-binding.js";
-import { watcherDeploymentReleaseFinalityPolicy } from "./deployment-identity.watcher-deployment-availability-challenge-authority.js";
+import {
+  watcherDeploymentDaConfig,
+  watcherDeploymentReleaseFinalityPolicy,
+} from "./deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import type { WatcherOperationsSink } from "./operations-observability.js";
 
 /**
@@ -94,13 +100,25 @@ export const createWatcherRuntimeReplayHost = (
           `replayed-ledger-${deploymentIdentity.hubOraclePolicyId}.sqlite`,
         ),
       });
+      const protocolAuthority =
+        watcherDeploymentProtocolScriptAuthority(deploymentIdentity);
+      const daReader = createWatcherDaReaderFromManifest({
+        da: watcherDeploymentDaConfig(deploymentIdentity),
+        deploymentIdentity: deploymentIdentity.hubOraclePolicyId,
+        verifierScriptHash:
+          protocolAuthority.protocolScriptHashes.daVerifierWithdraw,
+      });
+      const availabilityAuthority =
+        watcherReplayAvailabilityAuthority(deploymentIdentity);
       const keeper = createWatcherReplayedLedger({
         follower: source,
         l1SlotConfig,
         store: replicaStore.store,
         verifiedHead: replicaStore.storage.verifiedHead,
-        availabilityAuthority:
-          watcherReplayAvailabilityAuthority(deploymentIdentity),
+        ...(daReader === undefined ? {} : { daReader }),
+        ...(availabilityAuthority === undefined
+          ? {}
+          : { availabilityAuthority }),
         refusals,
         lostRoots: createWatcherReplayLostRoots({ sink: operationsSink }),
       });

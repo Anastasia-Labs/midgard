@@ -181,7 +181,7 @@ const headerOfMatch = async (
     headerHash,
     header: queueNode.header,
     blockTimeMs: Number(queueNode.block_time),
-    attested: queueNode.da_attestation !== SDK.NO_DA_ATTESTATION,
+    attested: queueNode.da_commitment !== "00".repeat(32),
     txHash: match.transaction_id,
     outputIndex: match.output_index,
     createdAtSlot: match.created_at.slot_no,

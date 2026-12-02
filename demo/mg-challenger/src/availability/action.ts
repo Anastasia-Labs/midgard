@@ -18,14 +18,22 @@ export type WatcherAvailabilityOpenWindow = Readonly<{
   daChallengeWindowMs: bigint;
 }>;
 
-/** The DA status the queue node carries, decoded from its authenticated datum. */
-export const watcherAvailabilityQueueStatus = (
+/** The DA commitment and challenge status the queue node carries, decoded from its authenticated datum. */
+export const watcherAvailabilityNodeBinding = (
   snapshot: SDKDa.DaAvailabilityChallengeSnapshot,
-): SDK.DaAvailabilityStateQueueStatus | undefined =>
-  snapshot.queue === undefined
-    ? undefined
-    : Data.castFrom(snapshot.queue.datum.data, SDK.StateQueueNode)
-        .da_attestation;
+):
+  | Readonly<{
+      daCommitment: string;
+      availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+    }>
+  | undefined => {
+  if (snapshot.queue === undefined) return undefined;
+  const node = Data.castFrom(snapshot.queue.datum.data, SDK.StateQueueNode);
+  return {
+    daCommitment: node.da_commitment,
+    availabilityChallenge: node.availability_challenge,
+  };
+};
 
 /**
  * True when an Open with the given inclusive upper bound is past the header's
@@ -77,12 +85,15 @@ export const selectWatcherAvailabilityAction = (
       challengeAssetName: identity.AvailabilityChallenge.challenge_asset_name,
     };
   }
-  const status = watcherAvailabilityQueueStatus(snapshot);
-  if (status === undefined || status === "Unattested") return null;
-  if ("Published" in status) return null;
-  if ("Attested" in status) {
+  const binding = watcherAvailabilityNodeBinding(snapshot);
+  if (binding === undefined) return null;
+  const challenge = binding.availabilityChallenge;
+  if (challenge !== null && "Published" in challenge) return null;
+  if (challenge === null) {
     if (snapshot.record !== undefined)
-      throw new Error("Attested availability header has a challenge record");
+      throw new Error(
+        "Unchallenged availability header has a challenge record",
+      );
     if (publiclyAvailable) return null;
     // Past the deadline no Open can land; the header merges unchallenged.
     if (watcherAvailabilityOpenDeadlinePassed(snapshot, openWindow))
@@ -93,9 +104,9 @@ export const selectWatcherAvailabilityAction = (
   if (record === undefined || snapshot.record === undefined)
     throw new Error("Challenged availability header has no challenge record");
   if (
-    record.challenge_asset_name !== status.Challenged.challenge_asset_name ||
+    record.challenge_asset_name !== challenge.Challenged.challenge_asset_name ||
     SDKDa.daAvailabilityCommitmentHash(record.commitment) !==
-      status.Challenged.commitment_hash
+      binding.daCommitment
   )
     throw new Error(
       "Challenge record differs from the queue node's Challenged status",
@@ -107,14 +118,6 @@ export const selectWatcherAvailabilityAction = (
     terminal.next_tranche_index ===
     BigInt(record.commitment.tranche_descriptors.length)
   ) {
-    // Queue removal is rooted at confirmed state. An unavailable later header
-    // must wait for its predecessors to leave the queue before taking the lock.
-    const next = snapshot.confirmedState.datum.next;
-    if (
-      terminal.has_timed_out_tranche &&
-      (next === "Empty" || next.Key.key !== snapshot.headerHash)
-    )
-      return null;
     return {
       action: terminal.has_timed_out_tranche ? "timeout" : "close",
       challengeAssetName: record.challenge_asset_name,
@@ -178,10 +181,10 @@ export const watcherAvailabilityOpenDeadlineMissed = (
   openWindow: WatcherAvailabilityOpenWindow,
 ): boolean => {
   if (publiclyAvailable || snapshot.correctionLock.datum == null) return false;
-  const status = watcherAvailabilityQueueStatus(snapshot);
+  const binding = watcherAvailabilityNodeBinding(snapshot);
   return (
-    typeof status === "object" &&
-    "Attested" in status &&
+    binding !== undefined &&
+    binding.availabilityChallenge === null &&
     Data.from(snapshot.correctionLock.datum, SDK.CorrectionLockDatum) ===
       "Idle" &&
     watcherAvailabilityOpenDeadlinePassed(snapshot, openWindow)

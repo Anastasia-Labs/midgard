@@ -814,7 +814,7 @@ export const createLiveDaBondPoolJourneyPort = async (
     daChallengeWindowMs: BigInt(
       manifest.deploymentProfile.timing.da_challenge_window_ms,
     ),
-    daAttestationPolicyId: manifest.contracts.daAttestationMint?.scriptHash,
+    daVerifierScriptHash: manifest.contracts.daVerifierWithdraw?.scriptHash,
     unitHistory: source.unitHistory,
   };
   const retryTransient = async <T>(
@@ -1594,29 +1594,27 @@ export const createLiveDaBondPoolJourneyPort = async (
     },
 
     completeWithdraw: async (amount) => {
-      const { txId, cli: evidence } = await withdraw("complete", { amount });
-      return { txId, cli: evidence };
+      const { txId, cli } = await withdraw("complete", { amount });
+      return { txId, cli };
     },
-
     blockStatus: async (headerHash) => {
       const outputs = await readLucid.utxosAtWithUnit(
         contracts.stateQueue.spendingScriptAddress,
         headerUnit(headerHash),
       );
       if (outputs.length > 1)
-        throw new Error(
-          `Header ${headerHash} is held by several queue outputs`,
-        );
+        throw new Error(`Header ${headerHash} has multiple queue outputs`);
       const output = outputs[0];
       if (output === undefined)
         return absentBlockStatus(headerHash, await confirmedHeaderHash());
-      const view = await Effect.runPromise(
-        SDK.getLinkedListNodeViewFromUTxO(output),
+      const { availability_challenge: challenge } = await Effect.runPromise(
+        Effect.flatMap(
+          SDK.getLinkedListNodeViewFromUTxO(output),
+          SDK.getStateQueueNodeFromStateQueueDatum,
+        ),
       );
-      const node = await Effect.runPromise(
-        SDK.getStateQueueNodeFromStateQueueDatum(view),
-      );
-      return SDK.daAvailabilityStateQueueStatusKind(node.da_attestation);
+      if (challenge === null) return "Attested";
+      return "Challenged" in challenge ? "Challenged" : "Published";
     },
   };
   return port;

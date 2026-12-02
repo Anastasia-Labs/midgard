@@ -144,10 +144,9 @@ export const kupo = (
           const node: SDK.StateQueueNode = {
             header: block.header,
             block_time: block.header.endTime,
-            da_attestation:
-              attested === true
-                ? { Attested: { commitment_hash: "ee".repeat(32) } }
-                : SDK.NO_DA_ATTESTATION,
+            da_commitment:
+              attested === true ? "ee".repeat(32) : "00".repeat(32),
+            availability_challenge: null,
             proven_fraud: null,
           };
           return {

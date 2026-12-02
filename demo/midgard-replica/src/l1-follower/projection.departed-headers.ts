@@ -173,18 +173,18 @@ export const departureKind = (
     : "other";
 };
 
-const isAttested = (stateQueueNodeCbor: unknown): boolean => {
+const hasDaCommitment = (stateQueueNodeCbor: unknown): boolean => {
   try {
     return (
-      Data.from(hex(stateQueueNodeCbor), SDK.StateQueueNode).da_attestation !==
-      SDK.NO_DA_ATTESTATION
+      Data.from(hex(stateQueueNodeCbor), SDK.StateQueueNode).da_commitment
+        .length > 0
     );
   } catch {
     return false;
   }
 };
 
-/** The header's newest attested node version still in the queue rows, or null. */
+/** The header's newest committed node version still in the queue rows, or null. */
 const latestAttestedVersion = async (
   tx: SqlTx,
   header: Buffer,
@@ -193,7 +193,7 @@ const latestAttestedVersion = async (
     `SELECT q.tx_hash, q.output_index, q.header_cbor, q.state_queue_node_cbor, q.datum_cbor, q.next_header_hash, u.block_hash, u.block_height, u.from_slot FROM ${WATCHER_QUEUE_OUTPUTS_TABLE} q JOIN ${WATCHER_QUEUE_UNIT_HISTORY_TABLE} u ON u.header_hash = q.header_hash AND u.tx_hash = q.tx_hash WHERE q.header_hash = ? AND q.kind = 'node' ORDER BY u.block_height DESC, u.from_slot DESC, q.tx_hash DESC, q.output_index DESC`,
     [header],
   );
-  return rows.find((row) => isAttested(row.state_queue_node_cbor)) ?? null;
+  return rows.find((row) => hasDaCommitment(row.state_queue_node_cbor)) ?? null;
 };
 
 /** Opens the departure row of `header`, which `entry` spent without re-outputting. */

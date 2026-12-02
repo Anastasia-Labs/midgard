@@ -3,7 +3,7 @@ import type {
   WatcherMergedHeaderProof,
   WatcherRemovedHeaderProof,
 } from "@al-ft/midgard-replica/state-queue";
-import type { DaAvailabilityStateQueueStatus } from "@al-ft/midgard-sdk/core";
+import type { DaAvailabilityChallengeStatus } from "@al-ft/midgard-sdk/core";
 
 import type { WatcherFaultProofSupervisor } from "../../src/fault-proofs/fault-proof-supervisor.js";
 import {
@@ -12,9 +12,7 @@ import {
 } from "../../src/runtime/operations-observability.js";
 import { DEPLOYMENT } from "./fault-decision-bridge.observation.js";
 
-export const ATTESTED: DaAvailabilityStateQueueStatus = Object.freeze({
-  Attested: Object.freeze({ commitment_hash: "44".repeat(32) }),
-});
+export const ATTESTED: DaAvailabilityChallengeStatus | null = null;
 
 export const MERGE_TX = "4d".repeat(32);
 
@@ -67,7 +65,7 @@ export const removedProof = (headerHash: string): WatcherRemovedHeaderProof =>
   Object.freeze({
     headerHash,
     removalTransactionHash: REMOVAL_TX,
-    removalKind: "RemoveUnattestedBlockAfterTimeout",
+    removalKind: "RemoveUnavailableBlockAfterTimeout",
     removalBlockHash: "50".repeat(32),
     removalSlot: "1300",
     removalBlockNo: "130",

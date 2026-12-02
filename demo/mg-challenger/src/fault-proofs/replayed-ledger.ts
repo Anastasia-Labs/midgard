@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import { type DaReader, isDaError } from "@al-ft/midgard-da";
 import { isReplayLocalFault } from "@al-ft/midgard-fault-proofs/block-replay";
 import type { LedgerAt } from "@al-ft/midgard-fault-proofs/ledger-at";
 import type { LedgerStore } from "@al-ft/midgard-fault-proofs/ledger-store";
@@ -32,7 +33,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 
 import type { VerifiedWatcherDeploymentIdentity } from "../runtime/deployment-identity.parse-trust-roots.js";
 import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.verify-watcher-user-event-script-binding.js";
-import { watcherDeploymentAvailabilityChallengeAuthority } from "../runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
+import { watcherDeploymentAvailabilityChallengeAuthorityOptional } from "../runtime/deployment-identity.watcher-deployment-availability-challenge-authority.js";
 import type { WatcherDecisionReadiness } from "../runtime/watcher-runtime.decision-driver.js";
 import { replayLocalFaultHolds } from "./replay-local-fault-bound.js";
 import type { WatcherReplayLostRoots } from "./replay-lost-roots.js";
@@ -59,6 +60,10 @@ export type WatcherReplayedLedger = Readonly<{
    * been found to hold, while the follower still shows them
    * (`registerWatcherDaFetcher`). */
   mayStillFetch(): Iterable<string>;
+  /** Optional modular `@al-ft/midgard-da` reader (e.g. `CelestiaDaBackend`). */
+  daReader?: DaReader;
+  /** Reads the committed `da_commitment` + `availability_challenge` for a header. */
+  daBinding: WatcherFollowerReplaySource["daBinding"];
 }>;
 
 /**
@@ -70,20 +75,25 @@ export type WatcherReplayedLedger = Readonly<{
 export const isWatcherReplaySourcePending = (error: unknown): boolean =>
   isWatcherL1TransientFailure(error) ||
   isFraudProofL1WaitError(error) ||
-  isRetainedDaPayloadUnavailableError(error);
+  isRetainedDaPayloadUnavailableError(error) ||
+  (isDaError(error) && error.retryable);
 
-/** What the committee signs a deployment's payload commitments with. */
-export const watcherReplayAvailabilityAuthority =
-  (identity: VerifiedWatcherDeploymentIdentity) =>
-  (): SDK.DaPayloadAvailabilityAuthority => ({
+/** What the committee signs a deployment's payload commitments with (`undefined` for `celestia-v1`). */
+export const watcherReplayAvailabilityAuthority = (
+  identity: VerifiedWatcherDeploymentIdentity,
+): (() => SDK.DaPayloadAvailabilityAuthority) | undefined => {
+  const challengeAuthority =
+    watcherDeploymentAvailabilityChallengeAuthorityOptional(identity);
+  if (challengeAuthority === undefined) return undefined;
+  return (): SDK.DaPayloadAvailabilityAuthority => ({
     deploymentIdentity:
       watcherDeploymentProtocolScriptAuthority(identity).protocolScriptHashes
         .hubOracleMint,
     responseGeometry: SDK.availabilityResponseGeometry(
-      watcherDeploymentAvailabilityChallengeAuthority(identity).parameters
-        .responseGeometry,
+      challengeAuthority.parameters.responseGeometry,
     ),
   });
+};
 
 /**
  * One keeper per production application, never one per classification. The
@@ -108,8 +118,10 @@ export const createWatcherReplayedLedger = (
     /** The deployment's durable verified confirmed head, kept with the
      * store (`SqliteLedgerStorage.verifiedHead`). */
     verifiedHead: ReplayedLedgerVerifiedHead;
-    /** The deployment's availability commitment authority. */
-    availabilityAuthority: () => SDK.DaPayloadAvailabilityAuthority;
+    /** Optional modular `@al-ft/midgard-da` reader (e.g. `CelestiaDaBackend`). */
+    daReader?: DaReader;
+    /** The deployment's committee availability commitment authority (`undefined` for `celestia-v1`). */
+    availabilityAuthority?: () => SDK.DaPayloadAvailabilityAuthority;
     /** The local-fault holds' clock, in ms (default `Date.now`). */
     nowMs?: () => number;
     /** Where the keeper's refusals are recorded (`replay-refusals.ts`). */
@@ -164,11 +176,14 @@ export const createWatcherReplayedLedger = (
     // Each payload is checked against the availability commitment its
     // block's node carries; one no commitment binds yet only waits.
     const retained = retainedPayloadReplaySource({
+      ...(input.daReader === undefined ? {} : { daReader: input.daReader }),
       sources,
       ...(retries === undefined ? {} : { retries }),
       availability: {
-        status: follower.availabilityStatus,
-        authority: input.availabilityAuthority,
+        binding: follower.daBinding,
+        ...(input.availabilityAuthority === undefined
+          ? {}
+          : { authority: input.availabilityAuthority }),
         releases,
       },
     });
@@ -285,5 +300,7 @@ export const createWatcherReplayedLedger = (
         ];
       }
     },
+    ...(input.daReader === undefined ? {} : { daReader: input.daReader }),
+    daBinding: follower.daBinding,
   };
 };

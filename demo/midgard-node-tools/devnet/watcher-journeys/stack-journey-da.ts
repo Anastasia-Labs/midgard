@@ -195,6 +195,9 @@ export const stackJourneyDa = (
 ) => {
   const { deployment, provider, kupoUrl } = context;
   const { contracts, chain, operatorLucid: lucid } = deployment;
+  const attestationTimeoutMs = BigInt(
+    deployment.manifest.deploymentProfile.timing.da_attestation_timeout_ms,
+  );
   const pause = input.pause ?? (() => delay(STACK_DA_POLL_MS));
   const { publish } = context.daProducer;
   const nodeUnit = (headerHash: string) =>
@@ -242,7 +245,7 @@ export const stackJourneyDa = (
       output,
       contracts.stateQueue.policyId,
     );
-    return node.da_attestation === SDK.NO_DA_ATTESTATION
+    return node.da_commitment === "00".repeat(32)
       ? { kind: "unattested", blockTime: node.block_time }
       : { kind: "attested", txHash: output.txHash };
   };
@@ -270,7 +273,7 @@ export const stackJourneyDa = (
       consumptions,
       readConfirmedTransaction,
       slotToUnixTime: (slot) => lucid.slotToUnixTime(slot),
-      attestationTimeoutMs: SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS,
+      attestationTimeoutMs,
     });
   };
   const decodeQueueBlock = async (
@@ -283,7 +286,7 @@ export const stackJourneyDa = (
     return {
       headerHash: block.headerHash,
       blockTime: node.block_time,
-      attested: node.da_attestation !== SDK.NO_DA_ATTESTATION,
+      attested: node.da_commitment !== "00".repeat(32),
       // The transaction whose output now holds the block: its commit or its
       // DA apply. Either carries the committed header on L1.
       block: async () => ({
@@ -310,7 +313,7 @@ export const stackJourneyDa = (
     }),
     now: () => chain.now(),
     pause,
-    attestationTimeoutMs: SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS,
+    attestationTimeoutMs,
     onStage: input.onStage,
   });
   const withPublicPayload = async (
@@ -336,7 +339,7 @@ export const stackJourneyDa = (
     readRemoval: () => readRemoval(headerHash),
     now: () => chain.now(),
     pause,
-    attestationTimeoutMs: SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS,
+    attestationTimeoutMs,
   });
   return {
     /**

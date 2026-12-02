@@ -695,7 +695,7 @@ export const buildMinimalFaultProofContracts = async (
       schedulerPolicyId: withScheduler.scheduler.policyId,
       fraudProofPolicyId: doubleSpendContracts.fraudProof.policyId,
       settlementPolicyId: withScheduler.settlement.policyId,
-      daAttestationPolicyId: withScheduler.daAttestation.policyId,
+      daVerifierScriptHash: withScheduler.daVerifier.withdrawalScriptHash,
       availabilityChallengePolicyId,
       referenceScriptAuthPolicyId:
         referenceScriptAuthPolicyId ?? base.referenceScriptAuth.policyId,

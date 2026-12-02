@@ -8,7 +8,6 @@ import {
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
 import {
-  WATCHER_DA_ATTESTATIONS_TABLE,
   WATCHER_QUEUE_CHECKPOINTS_TABLE,
   WATCHER_QUEUE_OUTPUTS_TABLE,
   WATCHER_QUEUE_UNIT_HISTORY_TABLE,
@@ -92,7 +91,7 @@ const LONG_PRUNED: ForkScenario = {
 
 /** What the traffic put on the canonical chains of the corpus. */
 const trafficCounts = (scenarios: readonly ForkScenario[]) => {
-  const counts = { inits: 0, appends: 0, merges: 0, attests: 0, applies: 0 };
+  const counts = { inits: 0, appends: 0, merges: 0 };
   const seen = coverage();
   for (const scenario of scenarios)
     for (const { event } of buildForkSteps(scenario, [projection(seen)])
@@ -104,9 +103,6 @@ const trafficCounts = (scenarios: readonly ForkScenario[]) => {
           if (name === SDK.STATE_QUEUE_ROOT_ASSET_NAME) counts.inits += 1;
           else if (quantity > 0n) counts.appends += 1;
           else counts.merges += 1;
-        for (const [, quantity] of tx.mint.get(D.daAttestationMint) ?? [])
-          if (quantity > 0n) counts.attests += 1;
-          else counts.applies += 1;
       }
     }
   return counts;
@@ -115,7 +111,7 @@ const trafficCounts = (scenarios: readonly ForkScenario[]) => {
 const corpus = forkCorpus(K);
 
 describe("watcher projection on the fork simulator: fresh replay + independent checks", () => {
-  it("the traffic queues, attests, applies and merges across the corpus", () => {
+  it("the traffic queues and merges across the corpus", () => {
     const counts = trafficCounts([
       ...corpus.map(({ scenario }) => scenario),
       LONG_PRUNED,
@@ -123,8 +119,6 @@ describe("watcher projection on the fork simulator: fresh replay + independent c
     expect(counts.inits).toBeGreaterThan(corpus.length / 2);
     expect(counts.appends).toBeGreaterThan(corpus.length);
     expect(counts.merges).toBeGreaterThan(5);
-    expect(counts.attests).toBeGreaterThan(5);
-    expect(counts.applies).toBeGreaterThan(5);
   });
 
   for (const { name, scenario } of corpus)
@@ -142,7 +136,6 @@ describe("watcher projection on the fork simulator: fresh replay + independent c
     expect(outcome.stats.rollbacks).toBeGreaterThan(5);
     // Reads a live decision needs, of txs pruning would otherwise reach.
     expect(seen.pinnedBelowWindow).toBeGreaterThan(20);
-    expect(seen.attestationReads).toBeGreaterThan(5);
     // Merged headers are released once their removal is k deep.
     expect(seen.mergedHeaderReads).toBeGreaterThan(0);
     expect(seen.mergedHeadersPruned).toBeGreaterThan(0);
@@ -231,29 +224,15 @@ describe("watcher projection on the fork simulator: fresh replay + independent c
             ...base,
             retentionPins: {
               txs: base.retentionPins?.txs?.filter(
-                (pin) => pin.table !== WATCHER_QUEUE_UNIT_HISTORY_TABLE,
+                (pin) =>
+                  pin.table !== WATCHER_QUEUE_UNIT_HISTORY_TABLE &&
+                  pin.table !== WATCHER_QUEUE_OUTPUTS_TABLE,
               ),
             },
           }),
         }),
       ]);
       expect(failure(outcome)).toMatch(/history tx .*: beyond_retention/u);
-    });
-
-    it("one without the DAAT tx pin", async () => {
-      const outcome = await run(LONG_PRUNED, [
-        projection(coverage(), {
-          edit: (base) => ({
-            ...base,
-            retentionPins: {
-              txs: base.retentionPins?.txs?.filter(
-                (pin) => pin.table !== WATCHER_DA_ATTESTATIONS_TABLE,
-              ),
-            },
-          }),
-        }),
-      ]);
-      expect(failure(outcome)).toMatch(/DAAT tx/u);
     });
 
     it("one without the checkpoint row pin", async () => {

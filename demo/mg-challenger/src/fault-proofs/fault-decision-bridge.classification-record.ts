@@ -81,8 +81,7 @@ export const awaitsRetainedDaPayload = (
   const header = observation.finalizedHeaders[index];
   if (header === undefined || !isRetainedDaPayloadUnavailableError(error))
     return false;
-  if (error.headerHash === header.headerHash)
-    return header.daAvailability === "Unattested";
+  if (error.headerHash === header.headerHash) return false;
   const predecessor = observation.finalizedHeaders[index - 1];
   if (predecessor === undefined)
     return (

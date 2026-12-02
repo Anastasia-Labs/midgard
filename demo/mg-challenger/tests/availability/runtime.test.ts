@@ -335,20 +335,22 @@ it("projects pending availability onto current inclusion without changing finali
     finalizedHeaders: [
       {
         headerHash: "known",
-        daAvailability: { Attested: { commitment_hash: "bond" } },
+        daCommitment: "bond",
+        availabilityChallenge: null,
       },
       {
         headerHash: "published",
-        daAvailability: {
+        daCommitment: "bond",
+        availabilityChallenge: {
           Challenged: {
-            commitment_hash: "bond",
             challenge_asset_name: "challenge",
           },
         },
       },
       {
         headerHash: "removed",
-        daAvailability: { Attested: { commitment_hash: "bond" } },
+        daCommitment: "bond",
+        availabilityChallenge: null,
       },
     ],
   } as unknown as WatcherAuthenticatedStateQueueObservation;
@@ -358,26 +360,30 @@ it("projects pending availability onto current inclusion without changing finali
     finalizedHeaders: [
       {
         headerHash: "known",
-        daAvailability: { Attested: { commitment_hash: "bond" } },
+        daCommitment: "bond",
+        availabilityChallenge: null,
       },
       {
         headerHash: "published",
-        daAvailability: { Published: { terminal_commitment: "published" } },
+        daCommitment: "bond",
+        availabilityChallenge: {
+          Published: { terminal_commitment: "published" },
+        },
       },
       {
         headerHash: "new-challenge",
-        daAvailability: {
+        daCommitment: "bond",
+        availabilityChallenge: {
           Challenged: {
-            commitment_hash: "bond",
             challenge_asset_name: "challenge",
           },
         },
       },
       {
         headerHash: "new-attested",
-        daAvailability: { Attested: { commitment_hash: "bond" } },
+        daCommitment: "bond",
+        availabilityChallenge: null,
       },
-      { headerHash: "unattested", daAvailability: "Unattested" },
     ],
   } as unknown as WatcherAuthenticatedStateQueueObservation;
   const runtime = await fixture(undefined, () => included);
@@ -416,7 +422,8 @@ const includedAttestation = () =>
     finalizedHeaders: [
       {
         headerHash: "new",
-        daAvailability: { Attested: { commitment_hash: "bond" } },
+        daCommitment: "bond",
+        availabilityChallenge: null,
       },
     ],
   }) as unknown as WatcherAuthenticatedStateQueueObservation;

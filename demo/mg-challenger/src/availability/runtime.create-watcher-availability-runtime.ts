@@ -23,8 +23,8 @@ import {
   orderWatcherAvailabilityActions,
   selectWatcherAvailabilityActions,
   type WatcherAvailabilityAction,
+  watcherAvailabilityNodeBinding,
   watcherAvailabilityOpenDeadlineMissed,
-  watcherAvailabilityQueueStatus,
 } from "./action.js";
 import { createWatcherAvailabilityDeployment } from "./deployment.js";
 import type { WatcherAvailabilityL1 } from "./follower-reads.js";
@@ -223,21 +223,26 @@ export const createWatcherAvailabilityRuntime = async (input: {
     snapshot: SDK.DaAvailabilityChallengeSnapshot,
     reader = intake,
   ): Promise<SDK.DaAvailabilityCommitment | undefined> => {
-    const status = watcherAvailabilityQueueStatus(snapshot);
+    const binding = watcherAvailabilityNodeBinding(snapshot);
     if (
-      status === undefined ||
-      status === "Unattested" ||
-      "Published" in status
+      binding === undefined ||
+      (binding.availabilityChallenge !== null &&
+        "Published" in binding.availabilityChallenge)
     )
       return undefined;
     // The snapshot authenticated the record against the Challenged status.
-    if ("Challenged" in status) return snapshot.recordDatum?.commitment;
-    // An Attested node carries only the hash; the preimage is the DAAT
-    // datum its Apply spent, recovered and checked against that hash.
+    if (
+      binding.availabilityChallenge !== null &&
+      "Challenged" in binding.availabilityChallenge
+    )
+      return snapshot.recordDatum?.commitment;
+    // An unchallenged node carries only the 32-byte da_commitment hash; the
+    // preimage is in its CommitBlockHeader da_verifier withdrawal redeemer,
+    // recovered and checked against that hash.
     return await reader.attestedCommitment(
       observation,
       snapshot.headerHash,
-      status.Attested.commitment_hash,
+      binding.daCommitment,
     );
   };
   const publicPayloadAvailable = async (
@@ -336,10 +341,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
       let poolReadFailure: string | undefined;
       try {
         for (const header of observation.finalizedHeaders) {
-          if (
-            typeof header.daAvailability === "object" &&
-            "Attested" in header.daAvailability
-          ) {
+          if (header.availabilityChallenge === null) {
             const deadline =
               watcherAvailabilityAuthenticatedOpenDeadline(header);
             if (deadline > Date.now())
@@ -462,9 +464,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         const snapshotReads = await Promise.allSettled(
           headers.map(async (header) => {
             const open = opens.get(header.headerHash);
-            const attested =
-              typeof header.daAvailability === "object" &&
-              "Attested" in header.daAvailability;
+            const attested = header.availabilityChallenge === null;
             if (attested && open === undefined) return undefined;
             const reader = open ?? attempt(readScope());
             return {
@@ -478,9 +478,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
         for (let index = 0; index < headers.length; index += 1) {
           const header = headers[index]!;
           const open = opens.get(header.headerHash);
-          const attested =
-            typeof header.daAvailability === "object" &&
-            "Attested" in header.daAvailability;
+          const attested = header.availabilityChallenge === null;
           if (attested && open === undefined) {
             missedOpenDeadlines.push(header.headerHash);
             continue;
@@ -745,15 +743,19 @@ export const createWatcherAvailabilityRuntime = async (input: {
       const result = new Set<string>();
       for (const {
         headerHash,
-        daAvailability,
+        availabilityChallenge,
       } of observation.finalizedHeaders) {
         if (
-          daAvailability === "Unattested" ||
-          "Published" in daAvailability ||
+          (availabilityChallenge !== null &&
+            "Published" in availabilityChallenge) ||
           merged?.has(headerHash) === true
         )
           continue;
-        if ("Challenged" in daAvailability || pending.has(headerHash)) {
+        if (
+          (availabilityChallenge !== null &&
+            "Challenged" in availabilityChallenge) ||
+          pending.has(headerHash)
+        ) {
           result.add(headerHash);
           continue;
         }

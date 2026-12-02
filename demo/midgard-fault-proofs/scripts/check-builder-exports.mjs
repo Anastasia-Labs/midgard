@@ -68,13 +68,13 @@ for (const [mode, [core, cbor, validation, sdk]] of Object.entries(loaded)) {
       schedulerPolicyId: policyId,
       fraudProofPolicyId: policyId,
       settlementPolicyId: policyId,
-      daAttestationPolicyId: policyId,
+      daVerifierScriptHash: policyId,
       referenceScriptAuthPolicyId: policyId,
       l1SlotConfig: { zeroTime: 1655769600000, zeroSlot: 86400, slotLength: 1000 },
     }),
   );
   assert.equal(queue.policyId.length, 56);
-  assert.equal(Object.keys(queue.yields).length, 5);
+  assert.equal(Object.keys(queue.yields).length, 4);
   await assert.rejects(
     Effect.runPromise(
       sdk.buildCorrectionLockValidator({

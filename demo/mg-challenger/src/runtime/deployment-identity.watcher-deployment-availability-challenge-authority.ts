@@ -1,4 +1,7 @@
-import { computeDeploymentManifestJsonDigest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  computeDeploymentManifestJsonDigest,
+  type DeploymentManifestDa,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { FraudProofReleaseEconomicsAuthority } from "@al-ft/midgard-fault-proofs/workflow/release-economics-policy";
 import type {
   FraudProofReleaseFinalityAuthority,
@@ -42,6 +45,25 @@ export const watcherDeploymentAvailabilityChallengeAuthority = (
     availabilityChallengeAuthorityByDeploymentIdentity.get(identity) ??
     fail("invalid_field", "$.verifiedDeploymentIdentity.availabilityChallenge")
   );
+};
+
+/** Optional variant for deployments whose DA backend disables interactive availability challenges (e.g. `celestia-v1`). */
+export const watcherDeploymentAvailabilityChallengeAuthorityOptional = (
+  identity: VerifiedWatcherDeploymentIdentity,
+): WatcherDeploymentAvailabilityChallengeAuthority | undefined => {
+  assertVerifiedWatcherDeploymentIdentity(identity);
+  return availabilityChallengeAuthorityByDeploymentIdentity.get(identity);
+};
+
+/** Returns the verified signed manifest's DA backend specification (`committee-v1` or `celestia-v1`). */
+export const watcherDeploymentDaConfig = (
+  identity: VerifiedWatcherDeploymentIdentity,
+): DeploymentManifestDa => {
+  assertVerifiedWatcherDeploymentIdentity(identity);
+  const signed =
+    signedManifestByDeploymentIdentity.get(identity) ??
+    fail("invalid_field", "$.verifiedDeploymentIdentity.manifest");
+  return signed.da;
 };
 
 /**

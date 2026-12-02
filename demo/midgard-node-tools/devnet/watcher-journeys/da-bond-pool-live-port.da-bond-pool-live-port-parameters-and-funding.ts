@@ -11,6 +11,7 @@ import {
 import {
   assertDistinctChallengerKey,
   attestRefusalResult,
+  DA_BOND_POOL_APPLY_REFUSAL_REASONS,
   DA_BOND_POOL_COLLATERAL_MARGIN_LOVELACE,
   DaBondJourneySigningMaterialError,
   daBondPoolApplyRefusal,
@@ -242,11 +243,15 @@ describe("DA bond pool live port: signing material", () => {
 });
 
 describe("DA bond pool live port: Apply refusals", () => {
-  const poolError = (reason: SDK.DaAttestationBuildFailureReason) =>
+  const poolError = (
+    reason:
+      | (typeof DA_BOND_POOL_APPLY_REFUSAL_REASONS)[number]
+      | SDK.DaAttestationBuildFailureReason,
+  ) =>
     new SDK.DaAttestationBuildError({
       message: `Apply refused: ${reason}`,
       cause: undefined,
-      reason,
+      reason: reason as SDK.DaAttestationBuildFailureReason,
     });
 
   it("reads the pool refusal out of the Effect failure Effect.runPromise rejects with", async () => {
@@ -278,7 +283,7 @@ describe("DA bond pool live port: Apply refusals", () => {
 
   it("does not turn any other failure into a refusal", async () => {
     const other = await Effect.runPromise(
-      Effect.fail(poolError("invalid_validity_range")),
+      Effect.fail(poolError("threshold_not_reached")),
     ).catch((error: unknown) => error);
     expect(daBondPoolApplyRefusal(other)).toBeUndefined();
     expect(attestRefusalResult(new Error("pool-under-backed"))).toBeUndefined();

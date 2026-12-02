@@ -39,7 +39,7 @@ export const makeFixture = () => {
     ruleBundleCommitment: RULE_BUNDLE_COMMITMENT,
     programCommitments,
     da: {
-      mode: "authenticated_committee_v1",
+      mode: "committee-v1",
       identityDigest: computeDeploymentManifestJsonDigest(manifest.da),
     },
     artifacts: {
@@ -65,7 +65,7 @@ export const makeFixture = () => {
     fraudProofCatalogue: cataloguePolicy(manifest),
     ruleBundleCommitment: RULE_BUNDLE_COMMITMENT,
     programCommitments,
-    daMode: "authenticated_committee_v1",
+    daMode: "committee-v1",
     daIdentityDigest: releaseBindings.da.identityDigest,
 
     blueprintHash: BLUEPRINT_HASH,

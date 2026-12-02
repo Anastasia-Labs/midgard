@@ -191,10 +191,6 @@
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": [".sort((a, b) => a.hash.localeCompare(b.hash));"]
     },
-    "midgard-fault-proofs/tests/remove-unattested-block-submit.test.ts": {
-      "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
-      "sites": ["].sort((a, b) => a.txHash.localeCompare(b.txHash));"]
-    },
     "midgard-fault-proofs/tests/submit-init-emulator-event-history-list.journey.ts": {
       "reason": "Call site in test, devnet or script code that sorts with the host's default collation. Some of these orders are compared against production digests, so a collation change is checked site by site, not rewritten here.",
       "sites": [
@@ -404,10 +400,6 @@
       "sites": [
         "import { replayValidationVerdictEvent } from \"@al-ft/midgard-validation\";"
       ]
-    },
-    "midgard-fault-proofs/src/remove-unattested-block.submit-unattested-timeout-correction.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": ["} from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/src/validation-trace-dispute/claim-material.ts": {
       "reason": "Kept on the root because midgard-fault-proofs/tests/validation-trace-dispute-claim-build-held.test.ts, midgard-fault-proofs/tests/validation-trace-dispute-replay-hold-runner.test.ts stub openValidationTraceV1 on the root entry, and the stub reaches this module only through the root import. Narrowing waits on retargeting the stub.",

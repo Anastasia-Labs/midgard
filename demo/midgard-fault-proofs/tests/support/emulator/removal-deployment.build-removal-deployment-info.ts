@@ -372,10 +372,6 @@ export const buildRemovalDeploymentInfo = (
         contracts.stateQueue.yields.fraudRemoval.withdrawalScript,
         "stateQueueFraudRemovalWithdraw",
       ),
-      stateQueueUnattestedTimeoutWithdraw: deploymentEntry(
-        contracts.stateQueue.yields.unattestedTimeout.withdrawalScriptHash,
-        contracts.stateQueue.yields.unattestedTimeout.withdrawalScript,
-      ),
       correctionLockSpend: deploymentEntry(
         contracts.correctionLock.spendingScriptHash,
         contracts.correctionLock.spendingScript,

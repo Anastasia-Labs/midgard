@@ -104,13 +104,13 @@ export const landOpen = async (
     outputs: [
       node.output,
       {
-        address: scriptAddress(D.availabilityChallengeSpend),
+        address: scriptAddress(D.availabilityChallengeSpend!),
         lovelace: 2_000_000n,
-        assets: one(D.availabilityChallengeMint, challengeAsset, 1n),
+        assets: one(D.availabilityChallengeMint!, challengeAsset, 1n),
         datum: Buffer.from(record, "hex"),
       },
     ],
-    mint: one(D.availabilityChallengeMint, challengeAsset, 1n),
+    mint: one(D.availabilityChallengeMint!, challengeAsset, 1n),
   });
   persist(journal, intent);
   await fx.forward([tx]);

@@ -1,5 +1,3 @@
-import { proofMaterialsAddressOfFundingAddress } from "@al-ft/midgard-fault-proofs/funding/proof-materials-address";
-import { submitUnattestedTimeoutCorrection } from "@al-ft/midgard-fault-proofs/remove-unattested-block";
 import { depositEventsRetainedBlock } from "@al-ft/midgard-fault-proofs/test-support/transition-trace-retained";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
@@ -61,7 +59,7 @@ export const stagePublishedDepositTrace = async (
     onStage = () => {},
     resume,
     onCheckpoint = async () => {},
-    finalityDepth,
+    finalityDepth: _finalityDepth,
     liveTail,
   }: PublishedDepositTraceOptions,
 ) => {
@@ -70,11 +68,6 @@ export const stagePublishedDepositTrace = async (
     attachedStack,
     liveTail,
   });
-  const ownDeploymentInfo = () => {
-    if (deployment.deploymentInfo === undefined)
-      throw new Error("Only a journey's own deployment removes its headers");
-    return deployment.deploymentInfo;
-  };
   const ownCommittee = () => {
     if (daSignerConfig === undefined)
       throw new Error(
@@ -121,59 +114,16 @@ export const stagePublishedDepositTrace = async (
     onStage,
   });
   const onboardOperator = () => actor.onboardOperator();
-  // This fixture appends to the confirmed state, so the queue must be empty.
-  // A stopped run can leave headers whose DA attestation never followed. The
-  // protocol lets anyone remove such a head once its attestation timeout
-  // passes; apply that correction, waiting for the timeout, before publishing.
-  // The watcher bootstraps from the finalized queue and cannot classify a
-  // removed header it still sees there, so the removal must be finalized
-  // before the watcher starts.
-  const finalizeRemoval = async () => {
-    if (finalityDepth === undefined) return;
-    if (chain.blockHeight === undefined)
-      throw new Error("Removal finality requires the chain block height");
-    const removed = await chain.blockHeight();
-    for (;;) {
-      const height = await chain.blockHeight();
-      if (height >= removed + finalityDepth) return;
-      onStage(`abandoned header removal depth ${height - removed}`);
-      await chain.delaySlots(20);
-    }
-  };
   const removeAbandonedHeaders = async () => {
-    for (;;) {
-      const liveRoot = await Effect.runPromise(
-        SDK.getLinkedListNodeViewFromUTxO(
-          await one(contracts.stateQueue.spendingScriptAddress, rootUnit),
-        ),
+    const liveRoot = await Effect.runPromise(
+      SDK.getLinkedListNodeViewFromUTxO(
+        await one(contracts.stateQueue.spendingScriptAddress, rootUnit),
+      ),
+    );
+    if (liveRoot.next !== "Empty") {
+      throw new Error(
+        `State queue holds headers this fixture cannot remove: ${liveRoot.next.Key.key}`,
       );
-      if (liveRoot.next === "Empty") return;
-      const result = await submitUnattestedTimeoutCorrection({
-        lucid,
-        deploymentInfo: ownDeploymentInfo(),
-        network: ownCommittee().NETWORK,
-        signer: {
-          source: "journey-operator-wallet",
-          address,
-          proofMaterialsAddress: proofMaterialsAddressOfFundingAddress(address),
-          paymentKeyHash: operatorVkey,
-          selectWallet: () => undefined,
-        },
-        awaitConfirmation: true,
-        nowMs: () => chain.now(),
-      });
-      if (result.status === "not-ready") {
-        onStage(`abandoned header timeout ${result.targetHeaderHash}`);
-        // Chain time is slot-quantised: land one slot past the deadline.
-        await chain.awaitLedgerTime(Number(result.deadlineMs) + 1000);
-      } else if (result.status === "complete") {
-        onStage(`abandoned header removal ${result.targetHeaderHash}`);
-        await finalizeRemoval();
-      } else {
-        throw new Error(
-          `State queue holds headers this fixture cannot remove: ${liveRoot.next.Key.key}`,
-        );
-      }
     }
   };
   const readDeposits = () =>

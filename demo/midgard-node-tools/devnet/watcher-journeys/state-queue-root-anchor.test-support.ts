@@ -36,7 +36,8 @@ export const nodeOutput = (
   hash: string,
   next: string | null,
   body: SDK.Header = header,
-  attestation: SDK.StateQueueNode["da_attestation"] = SDK.NO_DA_ATTESTATION,
+  availabilityChallenge: SDK.StateQueueNode["availability_challenge"] = null,
+  daCommitment: SDK.StateQueueNode["da_commitment"] = "ee".repeat(32),
 ): UTxO => ({
   txHash: nextTxHash(),
   outputIndex: 0,
@@ -49,7 +50,8 @@ export const nodeOutput = (
       proven_fraud: null,
       header: body,
       block_time: body.endTime,
-      da_attestation: attestation,
+      da_commitment: daCommitment,
+      availability_challenge: availabilityChallenge,
     }) as SDK.LinkedListNodeView["data"],
   }),
 });
@@ -82,8 +84,9 @@ export const mergedRoot: QueueRootState = {
   endTime: header.endTime,
 };
 
-export const ATTESTED: SDK.StateQueueNode["da_attestation"] = {
-  Attested: { commitment_hash: "ee".repeat(32) },
+export const ATTESTED: SDK.StateQueueNode["availability_challenge"] = null;
+export const CHALLENGED: SDK.StateQueueNode["availability_challenge"] = {
+  Challenged: { challenge_asset_name: "cc".repeat(32) },
 };
 
 export const kupoUrl = "http://kupo.test";

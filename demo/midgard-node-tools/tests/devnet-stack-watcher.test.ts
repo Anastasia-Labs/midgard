@@ -146,6 +146,7 @@ const makeDevnetManifest = async (
           ),
         },
         da: {
+          scheme: "committee-v1",
           committeeVkeys: [daVkey],
           committeeSignersHash: computeDeploymentManifestDaCommitteeSignersHash(
             [daVkey],

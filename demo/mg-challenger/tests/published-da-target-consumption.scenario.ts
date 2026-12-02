@@ -85,7 +85,8 @@ const inputList = (
 };
 
 export const nodeOutput = (
-  attestation: SDK.StateQueueNode["da_attestation"] = SDK.NO_DA_ATTESTATION,
+  daCommitment = "44".repeat(32),
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null = null,
 ): UTxO => ({
   txHash: "00".repeat(32),
   outputIndex: 0,
@@ -98,7 +99,8 @@ export const nodeOutput = (
       proven_fraud: null,
       header,
       block_time: header.endTime,
-      da_attestation: attestation,
+      da_commitment: daCommitment,
+      availability_challenge: availabilityChallenge,
     }) as SDK.LinkedListNodeView["data"],
   }),
 });

@@ -416,7 +416,8 @@ export const observation = (
         headerHash: snapshot.headerHash,
         stateQueueNodeCborHex:
           node === undefined ? undefined : Data.to(node, SDK.StateQueueNode),
-        daAvailability: node?.da_attestation ?? "Unattested",
+        daCommitment: node?.da_commitment ?? "00".repeat(32),
+        availabilityChallenge: node?.availability_challenge ?? null,
       };
     }),
     finalizedCorrectionLock: { datum: "Idle" },

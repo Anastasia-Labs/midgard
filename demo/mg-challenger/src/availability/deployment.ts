@@ -93,6 +93,20 @@ export const createWatcherAvailabilityDeployment = async (
     };
   };
   const hashes = authority.protocolScriptHashes;
+  if (
+    hashes.availabilityChallengeSpend === undefined ||
+    hashes.availabilityChallengeMint === undefined ||
+    hashes.availabilityChallengeOpenWithdraw === undefined ||
+    hashes.availabilityChallengeSettleWithdraw === undefined ||
+    hashes.availabilityChallengeCloseWithdraw === undefined ||
+    hashes.availabilityChallengeTimeoutWithdraw === undefined ||
+    hashes.daBondPoolSpend === undefined ||
+    hashes.daBondPoolMint === undefined
+  ) {
+    throw new Error(
+      "Availability challenge deployment requires committee-v1 availability challenge and DA bond pool scripts",
+    );
+  }
   const availabilityChallenge = {
     ...(await spending(
       "availability-challenge spending",
@@ -126,9 +140,6 @@ export const createWatcherAvailabilityDeployment = async (
     ...(await minting("state-queue minting", hashes.stateQueueMint)),
     yields: {
       commit: await withdrawal("state-queue commit withdrawal"),
-      unattestedTimeout: await withdrawal(
-        "state-queue unattested-timeout withdrawal",
-      ),
       unavailableTimeout: await withdrawal(
         "state-queue unavailable-timeout withdrawal",
       ),

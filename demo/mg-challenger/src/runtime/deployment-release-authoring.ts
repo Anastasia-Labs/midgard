@@ -296,13 +296,15 @@ export const authorWatcherDeploymentRelease = async ({
     );
   }
 
+  const daMode: WatcherDeploymentIdentityPolicy["daMode"] =
+    manifest.da.scheme === "celestia-v1" ? "celestia-v1" : "committee-v1";
   const releaseBindings = {
     schemaVersion: WATCHER_DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION,
     ruleBundleCommitment,
     programCommitments,
     fundingProfileBundleDigest: funding.fundingProfileBundleDigest,
     da: {
-      mode: "authenticated_committee_v1",
+      mode: daMode,
       identityDigest: computeDeploymentManifestJsonDigest(manifest.da),
     },
     artifacts: {
@@ -333,21 +335,28 @@ export const authorWatcherDeploymentRelease = async ({
     network: manifest.network,
     hubOracleOneShotOutRef: manifest.hubOracleOneShot.outRef,
     appliedScriptHashes: Object.fromEntries(
-      DEPLOYMENT_MANIFEST_CONTRACT_NAMES.map((name) => [
-        name,
-        manifest.contracts[name]!.scriptHash,
-      ]),
+      DEPLOYMENT_MANIFEST_CONTRACT_NAMES.flatMap((name) => {
+        const entry = manifest.contracts[name];
+        return entry === undefined ? [] : [[name, entry.scriptHash] as const];
+      }),
     ),
     referenceScripts: Object.fromEntries(
-      Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE).map(
-        (role) => {
-          const reference = manifest.referenceScripts[role]!;
-          return [
-            role,
-            { scriptHash: reference.scriptHash, outRef: reference.outRef },
-          ];
-        },
-      ),
+      Object.keys(
+        DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
+      ).flatMap((role) => {
+        const reference = manifest.referenceScripts[role];
+        return reference === undefined
+          ? []
+          : [
+              [
+                role,
+                {
+                  scriptHash: reference.scriptHash,
+                  outRef: reference.outRef,
+                },
+              ] as const,
+            ];
+      }),
     ),
     fraudProofCatalogue: {
       root: catalogue.root,
@@ -364,7 +373,7 @@ export const authorWatcherDeploymentRelease = async ({
     ruleBundleCommitment,
     programCommitments,
     fundingProfileBundleDigest: funding.fundingProfileBundleDigest,
-    daMode: "authenticated_committee_v1",
+    daMode,
     daIdentityDigest: releaseBindings.da.identityDigest,
     blueprintHash,
   };

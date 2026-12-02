@@ -1,4 +1,5 @@
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import type { DaReader } from "@al-ft/midgard-da";
 import {
   type RetainedPayloadReleases,
   retainedPayloadReplaySource,
@@ -37,8 +38,10 @@ export const createFollowerReplicaChainSource = (
     releaseDepth: number;
     /** L1 security parameter (`k`, i.e. `automaticRecoveryMaxDepth`): confirmed state promotes to `final` at depth > k. */
     securityParameter: number;
-    daSources: () => readonly RetainedDaPayloadSource[];
-    availabilityAuthority: () => SDKDa.DaPayloadAvailabilityAuthority;
+    /** Modular `@al-ft/midgard-da` reader (`CelestiaDaBackend`, `CommitteeDaBackend`, or `InMemoryDaBackend`). */
+    daReader?: DaReader;
+    daSources?: () => readonly RetainedDaPayloadSource[];
+    availabilityAuthority?: () => SDKDa.DaPayloadAvailabilityAuthority;
     snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
   }>,
 ): ReplicaChainSource => {
@@ -55,10 +58,13 @@ export const createFollowerReplicaChainSource = (
 
   const makeRetained = () =>
     retainedPayloadReplaySource({
-      sources: input.daSources(),
+      ...(input.daReader === undefined ? {} : { daReader: input.daReader }),
+      sources: input.daSources?.() ?? [],
       availability: {
-        status: input.replaySource.availabilityStatus,
-        authority: input.availabilityAuthority,
+        binding: input.replaySource.daBinding,
+        ...(input.availabilityAuthority === undefined
+          ? {}
+          : { authority: input.availabilityAuthority }),
         releases,
       },
     });

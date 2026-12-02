@@ -296,13 +296,13 @@ export const createWatcherL1AvailabilityPayloadSource = (input: {
       );
       if (
         header === undefined ||
-        header.daAvailability === "Unattested" ||
-        !("Published" in header.daAvailability)
+        header.availabilityChallenge === null ||
+        !("Published" in header.availabilityChallenge)
       ) {
         return { ok: false, sourceId, attempts: [] };
       }
       const terminalCommitment =
-        header.daAvailability.Published.terminal_commitment;
+        header.availabilityChallenge.Published.terminal_commitment;
       for (const cachedHeader of cache.keys()) {
         if (
           !observation.finalizedHeaders.some(

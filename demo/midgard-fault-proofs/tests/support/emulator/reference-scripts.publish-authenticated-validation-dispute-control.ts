@@ -125,11 +125,6 @@ export const publishStateQueueYieldReferenceScript = async ({
       name: "state-queue commit withdrawal",
       script: contracts.stateQueue.yields.commit.withdrawalScript,
     },
-    unattestedTimeout: {
-      control: "unattested-timeout",
-      name: "state-queue unattested-timeout withdrawal",
-      script: contracts.stateQueue.yields.unattestedTimeout.withdrawalScript,
-    },
     unavailableTimeout: {
       control: "unavailable-timeout",
       name: "state-queue unavailable-timeout withdrawal",

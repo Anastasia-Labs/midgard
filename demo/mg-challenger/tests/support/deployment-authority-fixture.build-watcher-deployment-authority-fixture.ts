@@ -209,7 +209,7 @@ const buildWatcherDeploymentAuthorityFixture = (
     ruleBundleCommitment,
     programCommitments,
     da: {
-      mode: "authenticated_committee_v1",
+      mode: "committee-v1",
       identityDigest: computeDeploymentManifestJsonDigest(daIdentity),
     },
     artifacts: {
@@ -285,7 +285,7 @@ const buildWatcherDeploymentAuthorityFixture = (
     } as WatcherDeploymentIdentityPolicy["fraudProofCatalogue"],
     ruleBundleCommitment,
     programCommitments,
-    daMode: "authenticated_committee_v1",
+    daMode: "committee-v1",
     daIdentityDigest: releaseBindings.da.identityDigest,
     fundingProfileBundleDigest: releaseBindings.fundingProfileBundleDigest,
 

@@ -119,16 +119,15 @@ const availabilityLockWitness = ({
         removal_approach:
           approach === "prune"
             ? {
-                PruneTimedOutBlockDescendant: {
-                  confirmed_state_ref_input_index: 0n,
-                  timed_out_node_input_outref: outRef,
-                  timed_out_node_output_index: 0n,
+                PruneUnavailableBlockDescendant: {
+                  unavailable_node_input_outref: outRef,
+                  unavailable_node_output_index: 0n,
                 },
               }
             : {
-                RemoveTimedOutHead: {
-                  confirmed_state_input_outref: outRef,
-                  confirmed_state_output_index: 0n,
+                RemoveLastUnavailableBlock: {
+                  predecessor_input_outref: outRef,
+                  predecessor_output_index: 0n,
                 },
               },
       },
@@ -231,7 +230,12 @@ describe("availability Timeout CorrectionLock continuation", () => {
         },
       }),
     ],
-    ["an attestation timeout", lockedFor(h28("c7"), "AttestationTimeout")],
+    [
+      "a fraud proof",
+      lockedFor(h28("c7"), {
+        FraudProof: { fraud_proof_asset_name: `4650${"e7".repeat(28)}` },
+      }),
+    ],
   ] as const)("refuses to continue a lock held for %s", (_, previous) => {
     for (const approach of ["prune", "head"] as const)
       expect(

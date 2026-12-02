@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 
+import type { DeploymentManifestDa } from "@al-ft/midgard-core/deployment-manifest-identity";
 import type { EventProjectionConfig } from "@al-ft/midgard-l1-follower/events";
 import type { ReplicaPublicDaPeer } from "@al-ft/midgard-replica";
 import type {
@@ -52,6 +53,9 @@ type MgNodeConfigFile = Readonly<{
   minFeeB?: string | number;
   maxSubmitTxCborBytes?: number;
   deploymentFingerprint?: string;
+  da?: DeploymentManifestDa;
+  celestiaRpcUrl?: string;
+  celestiaAuthToken?: string;
   daPeers?: readonly ReplicaPublicDaPeer[];
   snapshotPeers?: readonly ReplicaPublicDaPeer[];
   daRequestTimeoutMs?: number;
@@ -85,6 +89,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     { DaLibp2pRetainedDaSource },
     {
       createFollowerReplicaChainSource,
+      createWatcherDaReaderFromManifest,
       readActiveOperatorSchedule,
       watcherLedgerSnapshotPeers,
       WatcherPublicDaLibp2pTransport,
@@ -267,12 +272,29 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     observationAuthority: cfg.observationAuthority,
   });
 
+  const daReader =
+    cfg.da === undefined
+      ? undefined
+      : createWatcherDaReaderFromManifest({
+          da: cfg.da,
+          deploymentIdentity: cfg.deployment.hubOracleMint,
+          verifierScriptHash:
+            cfg.observationAuthority.protocolScriptHashes.daVerifierWithdraw,
+          ...(cfg.celestiaRpcUrl === undefined
+            ? {}
+            : { celestiaRpcUrl: cfg.celestiaRpcUrl }),
+          ...(cfg.celestiaAuthToken === undefined
+            ? {}
+            : { celestiaAuthToken: cfg.celestiaAuthToken }),
+        });
+
   const source = createFollowerReplicaChainSource({
     store: follower.store,
     replaySource,
     l1SlotConfig: cfg.l1SlotConfig,
     releaseDepth: cfg.releaseDepth,
     securityParameter: cfg.automaticRecoveryMaxDepth,
+    ...(daReader === undefined ? {} : { daReader }),
     daSources: () => retainedDaSources,
     availabilityAuthority: () => ({
       deploymentIdentity: cfg.deployment.hubOracleMint,

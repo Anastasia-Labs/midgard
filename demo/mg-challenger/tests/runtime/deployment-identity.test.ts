@@ -136,7 +136,8 @@ describe("watcher deployment identity", () => {
           fixture.policy.appliedScriptHashes.availabilityChallengeMint,
         daBondPoolSpend: fixture.policy.appliedScriptHashes.daBondPoolSpend,
         daBondPoolMint: fixture.policy.appliedScriptHashes.daBondPoolMint,
-        daAttestationMint: fixture.policy.appliedScriptHashes.daAttestationMint,
+        daVerifierWithdraw:
+          fixture.policy.appliedScriptHashes.daVerifierWithdraw,
         availabilityChallengeOpenWithdraw:
           fixture.policy.appliedScriptHashes.availabilityChallengeOpenWithdraw,
         availabilityChallengeSettleWithdraw:

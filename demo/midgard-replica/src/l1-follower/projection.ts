@@ -17,7 +17,6 @@ import {
 } from "@lucid-evolution/lucid";
 
 import { checkpointDerivation } from "./checkpoints.js";
-import { recordDaAttestations } from "./projection.da-attestations.js";
 import { type DecodedRow, decodeOutput } from "./projection.decode-output.js";
 import {
   closeUnreferencedDepartures,
@@ -31,7 +30,6 @@ import { prunedKeyHooks } from "./pruned-keys.js";
 import { createdOutputOf } from "./reads.js";
 import {
   WATCHER_AVAILABILITY_TX_PINS_TABLE,
-  WATCHER_DA_ATTESTATIONS_TABLE,
   WATCHER_DEPARTED_HEADERS_TABLE,
   WATCHER_PROTOCOL_INIT_FAULTS_TABLE,
   WATCHER_QUEUE_OUTPUTS_TABLE,
@@ -54,7 +52,6 @@ import {
  */
 
 export {
-  WATCHER_DA_ATTESTATIONS_TABLE,
   WATCHER_DEPARTED_HEADERS_TABLE,
   WATCHER_PROTOCOL_INIT_FAULTS_TABLE,
   WATCHER_QUEUE_CHECKPOINTS_TABLE,
@@ -75,13 +72,13 @@ export type WatcherProjectionDeployment = Readonly<{
   /** The permanent fraud-proof outputs a fraud correction references. */
   fraudProofSpend: string;
   fraudProofMint: string;
-  /** The availability-challenge records and the policy an availability timeout burns. */
-  availabilityChallengeSpend: string;
-  availabilityChallengeMint: string;
-  /** The pooled DA bond the availability snapshot reads. */
-  daBondPoolSpend: string;
-  /** The DA attestation (DAAT) policy: Apply burns the header's DAAT the commitment is read from. */
-  daAttestationMint: string;
+  /** The withdraw-zero DA verifier script hash invoked during CommitBlockHeader. */
+  daVerifierWithdraw?: string;
+  /** The availability-challenge records and the policy an availability timeout burns (committee-v1 only). */
+  availabilityChallengeSpend?: string;
+  availabilityChallengeMint?: string;
+  /** The pooled DA bond the availability snapshot reads (committee-v1 only). */
+  daBondPoolSpend?: string;
   /**
    * Every other script the watcher follows:
    * the deployment's manifest contracts and the computation-thread policy.
@@ -94,7 +91,7 @@ export type WatcherProjectionDeployment = Readonly<{
 
 /**
  * The policies whose units' histories the projection records: the
- * hub-oracle, fraud-proof, availability-challenge and DAAT policies and
+ * hub-oracle, fraud-proof, optional availability-challenge policy, and
  * every followed script. The state-queue policy is not one: its node units
  * have their own history (`WATCHER_QUEUE_UNIT_HISTORY_TABLE`).
  */
@@ -105,8 +102,9 @@ export const watcherUnitHistoryPolicies = (
     [
       deployment.hubOracleMint,
       deployment.fraudProofMint,
-      deployment.availabilityChallengeMint,
-      deployment.daAttestationMint,
+      ...(deployment.availabilityChallengeMint === undefined
+        ? []
+        : [deployment.availabilityChallengeMint]),
       ...(deployment.followedScripts ?? []),
     ].filter((policy) => policy !== deployment.stateQueueMint),
   );
@@ -235,14 +233,10 @@ const recordUnitHistory = async (
       departureKind(entry, header, spentRoots, stateQueuePolicyId),
     );
     departed = true;
-    for (const table of [
-      WATCHER_QUEUE_UNIT_HISTORY_TABLE,
-      WATCHER_DA_ATTESTATIONS_TABLE,
-    ])
-      await tx.query(
-        `UPDATE ${table} SET to_slot = ? WHERE header_hash = ? AND to_slot IS NULL`,
-        [block.point.slot, hexBytes(header)],
-      );
+    await tx.query(
+      `UPDATE ${WATCHER_QUEUE_UNIT_HISTORY_TABLE} SET to_slot = ? WHERE header_hash = ? AND to_slot IS NULL`,
+      [block.point.slot, hexBytes(header)],
+    );
   }
   return departed;
 };
@@ -270,7 +264,6 @@ const derivation = (
     writes: [
       WATCHER_QUEUE_OUTPUTS_TABLE,
       WATCHER_QUEUE_UNIT_HISTORY_TABLE,
-      WATCHER_DA_ATTESTATIONS_TABLE,
       WATCHER_PROTOCOL_INIT_FAULTS_TABLE,
       WATCHER_DEPARTED_HEADERS_TABLE,
       WATCHER_UNIT_CARRIERS_TABLE,
@@ -280,11 +273,6 @@ const derivation = (
       const { tx, block } = context;
       let departed = false;
       for (const entry of context.qualified) {
-        await recordDaAttestations(
-          context,
-          entry,
-          deployment.daAttestationMint,
-        );
         await recordTrackedUnits(context, entry, unitPolicies);
         await recordProtocolInitFaults(
           context,
@@ -405,11 +393,12 @@ export const watcherProjection = (
         deployment.correctionLockSpend,
         deployment.hubOracleMint,
         deployment.fraudProofSpend,
-        deployment.availabilityChallengeSpend,
-        deployment.daBondPoolSpend,
-        // One validator mints the DAAT and holds its output, so AddSignatures
-        // (which only re-outputs the DAAT) is stored for the Apply recovery.
-        deployment.daAttestationMint,
+        ...(deployment.availabilityChallengeSpend === undefined
+          ? []
+          : [deployment.availabilityChallengeSpend]),
+        ...(deployment.daBondPoolSpend === undefined
+          ? []
+          : [deployment.daBondPoolSpend]),
         ...(deployment.followedScripts ?? []),
       ]),
       policies: new Set([
@@ -428,8 +417,6 @@ export const watcherProjection = (
         { table: WATCHER_QUEUE_OUTPUTS_TABLE, column: "anchor_tx_hash" },
         // A node's history txs stay readable while the header is queued.
         { table: WATCHER_QUEUE_UNIT_HISTORY_TABLE, column: "tx_hash" },
-        // The attested commitment's DAAT, while the header can be challenged.
-        { table: WATCHER_DA_ATTESTATIONS_TABLE, column: "tx_hash" },
         // A followed unit's history (a challenge's tranche walk, a
         // family snapshot's unit history), while the unit is on chain.
         { table: WATCHER_UNIT_HISTORY_TABLE, column: "tx_hash" },

@@ -34,7 +34,7 @@ export const journeyFollowerAuthority = (
       availabilityChallengeMint: contracts.availabilityChallengeMint.scriptHash,
       daBondPoolSpend: contracts.daBondPoolSpend.scriptHash,
       daBondPoolMint: contracts.daBondPoolMint.scriptHash,
-      daAttestationMint: contracts.daAttestationMint.scriptHash,
+      daVerifierWithdraw: contracts.daVerifierWithdraw.scriptHash,
       availabilityChallengeOpenWithdraw:
         contracts.availabilityChallengeOpenWithdraw.scriptHash,
       availabilityChallengeSettleWithdraw:

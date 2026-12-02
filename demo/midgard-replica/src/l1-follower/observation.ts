@@ -57,15 +57,15 @@ export type WatcherObservationAuthority = Readonly<{
     fraudProofSpend: string;
     fraudProofMint: string;
     referenceScriptAuthMint: string;
-    availabilityChallengeSpend: string;
-    availabilityChallengeMint: string;
-    daBondPoolSpend: string;
-    daBondPoolMint: string;
-    daAttestationMint: string;
-    availabilityChallengeOpenWithdraw: string;
-    availabilityChallengeSettleWithdraw: string;
-    availabilityChallengeCloseWithdraw: string;
-    availabilityChallengeTimeoutWithdraw: string;
+    daVerifierWithdraw: string;
+    availabilityChallengeSpend?: string;
+    availabilityChallengeMint?: string;
+    daBondPoolSpend?: string;
+    daBondPoolMint?: string;
+    availabilityChallengeOpenWithdraw?: string;
+    availabilityChallengeSettleWithdraw?: string;
+    availabilityChallengeCloseWithdraw?: string;
+    availabilityChallengeTimeoutWithdraw?: string;
   }>;
 }>;
 
@@ -137,13 +137,14 @@ const headerObservation = (
   header: WatcherQueueHeader,
   finalityDepth: string,
 ): WatcherStateQueueHeaderObservation => {
+  const node = Data.from(header.stateQueueNodeCborHex, SDK.StateQueueNode);
   const observed = Object.freeze({
     headerHash: header.headerHash,
     headerCborHex: header.headerCborHex,
     stateQueueNodeCborHex: header.stateQueueNodeCborHex,
     linkedListDatumCborHex: header.linkedListDatumCborHex,
-    daAvailability: Data.from(header.stateQueueNodeCborHex, SDK.StateQueueNode)
-      .da_attestation,
+    daCommitment: node.da_commitment,
+    availabilityChallenge: node.availability_challenge,
     queueOutRef: header.queueOutRef,
     nextHeaderHash: header.nextHeaderHash,
     observedTransactionHash: header.observedTransactionHash,
@@ -343,17 +344,18 @@ export const createWatcherQueueHeaderSource = (
     const header = (
       fields: Omit<
         WatcherStateQueueHeaderObservation,
-        "daAvailability" | "observedChainPointId" | "finalityDepth"
+        | "daCommitment"
+        | "availabilityChallenge"
+        | "observedChainPointId"
+        | "finalityDepth"
       >,
     ): WatcherStateQueueHeaderObservation | null => {
-      const daAvailability = Data.from(
-        fields.stateQueueNodeCborHex,
-        SDK.StateQueueNode,
-      ).da_attestation;
-      if (daAvailability === SDK.NO_DA_ATTESTATION) return null;
+      const node = Data.from(fields.stateQueueNodeCborHex, SDK.StateQueueNode);
+      if (node.da_commitment.length === 0) return null;
       const observed = Object.freeze({
         ...fields,
-        daAvailability,
+        daCommitment: node.da_commitment,
+        availabilityChallenge: node.availability_challenge,
         observedChainPointId: pointId(
           fields.observedBlockHash,
           fields.observedBlockNo,

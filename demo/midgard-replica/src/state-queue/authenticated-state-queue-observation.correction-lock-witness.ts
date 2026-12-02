@@ -33,7 +33,7 @@ export const correctionLockWitness = ({
   hubOraclePolicyId: string;
   fraudProofPolicyId: string;
   fraudProofAddress: string;
-  availabilityChallengePolicyId: string;
+  availabilityChallengePolicyId?: string | undefined;
   /** How resolved inputs are ordered; the default refuses an unresolved one. */
   inOrder?: typeof orderedResolved;
 }): SDK.StateQueueCorrectionLockWitness => {
@@ -138,8 +138,7 @@ export const correctionLockWitness = ({
   if (
     typeof decoded === "object" &&
     decoded !== null &&
-    ("RemoveUnattestedBlockAfterTimeout" in decoded ||
-      "RemoveFraudulentBlockHeader" in decoded)
+    "RemoveFraudulentBlockHeader" in decoded
   ) {
     if (
       locksIn.length !== 1 ||
@@ -148,34 +147,27 @@ export const correctionLockWitness = ({
     ) {
       throw new Error("correction has invalid CorrectionLock topology");
     }
-    const timeout = "RemoveUnattestedBlockAfterTimeout" in decoded;
-    const targetHeaderHash = timeout
-      ? decoded.RemoveUnattestedBlockAfterTimeout.timed_out_header_hash
-      : decoded.RemoveFraudulentBlockHeader.fraudulent_blocks_header_hash;
-    const identity: SDKCore.CorrectionIdentity = timeout
-      ? "AttestationTimeout"
-      : fraudProofIdentity({
-          proof: (() => {
-            const label =
-              referenceRefs[
-                Number(
-                  decoded.RemoveFraudulentBlockHeader
-                    .fraud_proof_ref_input_index,
-                )
-              ];
-            if (label === undefined)
-              throw new Error("fraud proof reference index is out of bounds");
-            const proof = referenceResolved.find(
-              ({ outRef }) => outRef === label,
-            );
-            if (proof === undefined)
-              throw new Error("fraud proof reference input is not resolved");
-            return proof;
-          })(),
-          fraudProofPolicyId,
-          fraudProofAddress,
-          targetHeaderHash,
-        });
+    const targetHeaderHash =
+      decoded.RemoveFraudulentBlockHeader.fraudulent_blocks_header_hash;
+    const identity: SDKCore.CorrectionIdentity = fraudProofIdentity({
+      proof: (() => {
+        const label =
+          referenceRefs[
+            Number(
+              decoded.RemoveFraudulentBlockHeader.fraud_proof_ref_input_index,
+            )
+          ];
+        if (label === undefined)
+          throw new Error("fraud proof reference index is out of bounds");
+        const proof = referenceResolved.find(({ outRef }) => outRef === label);
+        if (proof === undefined)
+          throw new Error("fraud proof reference input is not resolved");
+        return proof;
+      })(),
+      fraudProofPolicyId,
+      fraudProofAddress,
+      targetHeaderHash,
+    });
     return {
       kind: "correction_transition",
       consumedOutRef: locksIn[0]!.outRef,
@@ -198,6 +190,11 @@ export const correctionLockWitness = ({
     ) {
       throw new Error(
         "availability timeout has invalid CorrectionLock topology",
+      );
+    }
+    if (availabilityChallengePolicyId === undefined) {
+      throw new Error(
+        "availability timeout observed on deployment without availabilityChallengePolicyId",
       );
     }
     const timeout = decoded.RemoveUnavailableBlockAfterTimeout;

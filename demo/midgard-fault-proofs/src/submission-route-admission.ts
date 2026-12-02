@@ -36,7 +36,6 @@ export const ADMITTED_SUBMISSION_COMMANDS: readonly string[] = Object.freeze([
   "submit-invalid-signature-step-01",
   "submit-invalid-signature-step-02",
   "remove-fraudulent-block",
-  "remove-unattested-block",
 ]);
 
 /** The admitted `submit-init` fraud categories. */

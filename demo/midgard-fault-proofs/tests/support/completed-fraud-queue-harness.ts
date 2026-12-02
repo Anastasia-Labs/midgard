@@ -67,7 +67,8 @@ export const setupCompletedFraudQueue = async ({
   const node: SDK.StateQueueNode = {
     header,
     block_time: header.endTime,
-    da_attestation: SDK.NO_DA_ATTESTATION,
+    da_commitment: "00".repeat(32),
+    availability_challenge: null,
     proven_fraud: previouslyMarked ? proofAsset : null,
   };
   const view: SDK.LinkedListNodeView = {

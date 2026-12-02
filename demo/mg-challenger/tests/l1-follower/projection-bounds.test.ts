@@ -1,9 +1,7 @@
 /**
- * Two bounds of the watcher projection on the fork simulator:
- * a DA attestation for a header that was never queued opens no row (so
- * nothing pins its tx past k), and a protocol-init root away from the
- * state-queue address keeps the view unhealthy with a named reason for as
- * long as the init is on the canonical chain.
+ * Watcher projection bound on the fork simulator: a protocol-init root away
+ * from the state-queue address keeps the view unhealthy with a named reason
+ * for as long as the init is on the canonical chain.
  */
 import {
   type FactStore,
@@ -18,33 +16,21 @@ import {
   type SimOutput,
 } from "@al-ft/midgard-l1-follower/testing";
 import {
-  WATCHER_DA_ATTESTATIONS_TABLE,
+  readWatcherQueueView,
   watcherProjection,
 } from "@al-ft/midgard-replica/l1-follower";
-import { readWatcherQueueView } from "@al-ft/midgard-replica/l1-follower";
-import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
-import {
-  createChainFollower,
-  modelOf,
-} from "../support/l1-follower-chain-oracle.js";
+import { createChainFollower } from "../support/l1-follower-chain-oracle.js";
 import {
   SIM_DA_ATTESTATION_ADDRESS,
   SIM_WATCHER_DEPLOYMENT,
 } from "../support/l1-follower-state-queue-traffic.js";
 import { stateQueueTraffic } from "../support/l1-follower-state-queue-traffic.scenario.js";
-import {
-  coverage,
-  watcherCheck,
-} from "../support/l1-follower-watcher-check.js";
 
 const K = 6;
 const D = SIM_WATCHER_DEPLOYMENT;
-const NODE_UNIT = `${D.stateQueueMint}${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}`;
-const DAAT_UNIT = `${D.daAttestationMint}${SDKDa.DA_ATTESTATION_ASSET_NAME_PREFIX}`;
 const QUEUE_ADDRESS = Buffer.concat([
   Buffer.of(0x70),
   Buffer.from(D.stateQueueSpend, "hex"),
@@ -66,132 +52,6 @@ const failure = (outcome: Awaited<ReturnType<typeof runForkScenario>>) =>
 
 type Check = NonNullable<FollowerProjection["check"]>;
 type CheckArgs = Readonly<{ store: FactStore; step: ForkStep }>;
-
-const LONG_PRUNED: ForkScenario = {
-  seed: 9191,
-  episodes: Array.from({ length: 10 }, (_, n) => ({
-    shape: (["reland", "never_reland", "new_fork_only"] as const)[n % 3]!,
-    depth: n % 2 === 0 ? K : 2,
-    extra: 1,
-    landAt: n % K,
-    variant: n % 2,
-    lead: K,
-    prune: true,
-  })),
-};
-
-describe("a DA attestation for a header that was never queued", () => {
-  const strays = { minted: 0, prunedBelowWindow: 0 };
-
-  /** Every DA row names a header the canonical chain queued; stray DAAT txs are pruned past k. */
-  const strayCheck = (): Check => {
-    const follower = createChainFollower();
-    return async ({ store, step }: CheckArgs) => {
-      const model = modelOf(follower.follow(step));
-      const cursor = await store.cursor();
-      if (cursor === null) return null;
-      const rows = await store.transaction("read", (tx) =>
-        tx.query(
-          `SELECT header_hash, tx_hash FROM ${WATCHER_DA_ATTESTATIONS_TABLE}`,
-          [],
-        ),
-      );
-      for (const row of rows) {
-        const header = Buffer.from(row.header_hash as Uint8Array).toString(
-          "hex",
-        );
-        if (!model.unitHistory.has(`${NODE_UNIT}${header}`))
-          return `DA row for never-queued header ${header}`;
-      }
-      for (const [unit, entries] of model.unitHistory) {
-        if (!unit.startsWith(DAAT_UNIT)) continue;
-        const header = unit.slice(DAAT_UNIT.length);
-        if (model.unitHistory.has(`${NODE_UNIT}${header}`)) continue;
-        for (const { tx, block } of entries) {
-          strays.minted += 1;
-          if (block.point.slot > cursor.prunedThroughSlot) continue;
-          if ((await store.txByHash(tx.hash)) !== null)
-            return `stray DAAT tx ${tx.hash.toString("hex")} is still stored past the pruned window`;
-          strays.prunedBelowWindow += 1;
-        }
-      }
-      return null;
-    };
-  };
-
-  const projection = (
-    edit?: (base: FollowerProjection) => FollowerProjection,
-  ) => {
-    const seen = coverage();
-    const own = watcherCheck(seen);
-    const stray = strayCheck();
-    const base: FollowerProjection = {
-      ...watcherProjection(D),
-      traffic: stateQueueTraffic({
-        commitChance: 0.6,
-        attestChance: 0.4,
-        mergeChance: 0.15,
-        strayAttestChance: 0.3,
-      }),
-      protects,
-      check: async (args) => (await own(args)) ?? (await stray(args)),
-    };
-    return edit?.(base) ?? base;
-  };
-
-  it("opens no row and its tx is pruned once k deep", async () => {
-    const outcome = await runForkScenario(LONG_PRUNED, {
-      open: openSqlite,
-      k: K,
-      projections: [projection()],
-    });
-    expect(failure(outcome)).toBe("ok");
-    expect(strays.minted).toBeGreaterThan(20);
-    expect(strays.prunedBelowWindow).toBeGreaterThan(5);
-  });
-
-  it("the check catches a projection that records it", async () => {
-    const outcome = await runForkScenario(LONG_PRUNED, {
-      open: openSqlite,
-      k: K,
-      projections: [
-        projection((base) => ({
-          ...base,
-          derivations: base.derivations?.map((hook) =>
-            hook.name !== "watcher_state_queue"
-              ? hook
-              : {
-                  ...hook,
-                  apply: async (context) => {
-                    await hook.apply(context);
-                    for (const { tx } of context.qualified)
-                      for (const output of tx.outputs)
-                        for (const name of output.assets
-                          .get(D.daAttestationMint)
-                          ?.keys() ?? [])
-                          await context.tx.query(
-                            `INSERT INTO ${WATCHER_DA_ATTESTATIONS_TABLE} (header_hash, tx_hash, block_height, from_slot, to_slot) VALUES (?, ?, ?, ?, NULL) ON CONFLICT DO NOTHING`,
-                            [
-                              Buffer.from(
-                                name.slice(
-                                  SDKDa.DA_ATTESTATION_ASSET_NAME_PREFIX.length,
-                                ),
-                                "hex",
-                              ),
-                              tx.hash,
-                              context.block.height,
-                              context.block.point.slot,
-                            ],
-                          );
-                  },
-                },
-          ),
-        })),
-      ],
-    });
-    expect(failure(outcome)).toMatch(/never-queued header/u);
-  });
-});
 
 describe("a protocol-init root away from the state-queue address", () => {
   const sequence = forkCorpus(K).find(

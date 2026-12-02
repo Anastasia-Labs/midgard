@@ -298,6 +298,14 @@ export const submitHeaderCommitTx = async ({
           referenceInput: commitYieldReference,
           script: contracts.stateQueue.yields.commit.withdrawalScript,
         },
+        daCommitProof: {
+          scheme: "celestia-v1",
+          daCommitment: Buffer.alloc(40, 0x01),
+          verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+          extraRefInputs: [],
+          encodeVerifierRedeemer: () => Data.void(),
+        },
+        daVerifierScript: contracts.daVerifier.withdrawalScript,
       },
     ),
   );

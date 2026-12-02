@@ -11,7 +11,6 @@ import { createFollowerRawReads } from "@al-ft/midgard-replica/l1-follower";
 import { rawPointOf } from "@al-ft/midgard-replica/l1-follower";
 import { readWatcherQueueView } from "@al-ft/midgard-replica/l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 
 import {
   type ChainModel,
@@ -25,7 +24,6 @@ import { SIM_WATCHER_DEPLOYMENT } from "./l1-follower-state-queue-traffic.js";
 
 const D = SIM_WATCHER_DEPLOYMENT;
 const NODE_UNIT = `${D.stateQueueMint}${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}`;
-const DAAT_UNIT = `${D.daAttestationMint}${SDKDa.DA_ATTESTATION_ASSET_NAME_PREFIX}`;
 
 /** What the independent checks saw over runs (so a pass is not vacuous). */
 export type Coverage = {
@@ -206,30 +204,6 @@ export const watcherCheck = (seen: Coverage) => {
         if (checkpoint.kind !== "ok" && checkpoint.kind !== "failed")
           return `queued header ${header}: checkpoint of ${txHash}: ${checkpoint.kind}`;
         seen.pinnedHistoryReads += 1;
-        if (entry.block.point.slot <= cursor.prunedThroughSlot)
-          seen.pinnedBelowWindow += 1;
-      }
-      const daat = (
-        model.unitHistory.get(`${DAAT_UNIT}${header}`) ?? []
-      ).filter(({ tx }) =>
-        tx.outputs.some((output) =>
-          output.assets
-            .get(D.daAttestationMint)
-            ?.has(`${SDKDa.DA_ATTESTATION_ASSET_NAME_PREFIX}${header}`),
-        ),
-      );
-      for (const entry of daat) {
-        const txHash = entry.tx.hash.toString("hex");
-        const inclusion = await reads.transactionInclusion(txHash);
-        if (
-          inclusion.kind !== "ok" ||
-          inclusion.value?.pointId !== pointOf(entry).pointId
-        )
-          return `queued header ${header}: DAAT tx ${txHash} inclusion ${JSON.stringify(inclusion)}`;
-        const raw = await reads.rawTransaction(txHash, pointOf(entry));
-        if (raw.kind !== "ok")
-          return `queued header ${header}: DAAT tx ${txHash}: ${raw.reason}`;
-        seen.attestationReads += 1;
         if (entry.block.point.slot <= cursor.prunedThroughSlot)
           seen.pinnedBelowWindow += 1;
       }

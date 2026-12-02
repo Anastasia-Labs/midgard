@@ -124,27 +124,15 @@ const removals: Readonly<
       },
     },
   },
-  RemoveUnattestedBlockAfterTimeout: {
-    RemoveUnattestedBlockAfterTimeout: {
-      yield_to_ref_input_index: 0n,
-      timed_out_header_hash: HEADER,
-      removal_approach: {
-        RemoveLastUnattestedBlock: {
-          predecessor_input_outref: outRef,
-          predecessor_output_index: 0n,
-        },
-      },
-    },
-  },
   RemoveUnavailableBlockAfterTimeout: {
     RemoveUnavailableBlockAfterTimeout: {
       yield_to_ref_input_index: 0n,
       unavailable_header_hash: HEADER,
       challenge_asset_name: "cc".repeat(32),
       removal_approach: {
-        RemoveTimedOutHead: {
-          confirmed_state_input_outref: outRef,
-          confirmed_state_output_index: 0n,
+        RemoveLastUnavailableBlock: {
+          predecessor_input_outref: outRef,
+          predecessor_output_index: 0n,
         },
       },
     },

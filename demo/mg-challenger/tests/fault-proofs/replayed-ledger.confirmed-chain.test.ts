@@ -109,19 +109,19 @@ const followerAt = (
     replayUserEvent: () => Effect.die("the block has no user event"),
     verifyForcedSource: () => Effect.die("the block has no forced order"),
   }),
-  availabilityStatus: async (headerHash) => {
+  daBinding: async (headerHash) => {
     const block = blocks.find((entry) => entry.headerHash === headerHash);
-    if (block === undefined) return "Unattested";
+    if (block === undefined)
+      return { daCommitment: "00".repeat(32), availabilityChallenge: null };
     return {
-      Attested: {
-        commitment_hash: SDKDa.daAvailabilityCommitmentHash(
-          SDKDa.buildDaAvailabilityCommitment({
-            ...availabilityAuthority(),
-            headerHash,
-            payload: block.payloadEnvelopeCbor,
-          }),
-        ),
-      },
+      daCommitment: SDKDa.daAvailabilityCommitmentHash(
+        SDKDa.buildDaAvailabilityCommitment({
+          ...availabilityAuthority(),
+          headerHash,
+          payload: block.payloadEnvelopeCbor,
+        }),
+      ),
+      availabilityChallenge: null,
     };
   },
   checkpointDurable: (end) => durable.push(end),

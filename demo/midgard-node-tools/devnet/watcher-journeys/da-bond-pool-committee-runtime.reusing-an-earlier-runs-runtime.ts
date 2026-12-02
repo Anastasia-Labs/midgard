@@ -214,6 +214,8 @@ describe("the committee node accepts the generated runtime", () => {
       target: "committee",
       local_signer_index: plan.observer.signerIndex,
     });
+    if (deployment.manifest.da.scheme !== "committee-v1")
+      throw new Error("Expected committee-v1 deployment manifest");
     expect(
       written.da_committee.members.map((member) => member.da_vkey),
     ).toEqual(deployment.manifest.da.committeeVkeys);

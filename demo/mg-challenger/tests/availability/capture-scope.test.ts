@@ -146,7 +146,8 @@ it("reconstructs public carrier history after a failed read and caches only the 
     finalizedHeaders: [
       {
         headerHash: fixture.input.headerHash,
-        daAvailability: {
+        daCommitment: "44".repeat(32),
+        availabilityChallenge: {
           Published: { terminal_commitment: fixture.input.terminalCommitment },
         },
       },
