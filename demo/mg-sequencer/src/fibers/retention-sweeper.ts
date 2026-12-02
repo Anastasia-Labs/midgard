@@ -216,6 +216,10 @@ export const retentionSweepAction = (
     const prunedOrphanDeltas = yield* MempoolTxDeltasDB.deleteOrphans;
     const challengeableCutoff = computeChallengeableCutoff(sweptAt);
     const { hubOraclePolicyId } = deploymentIdentity;
+    const manifestRetentionDays =
+      deploymentIdentity.manifest?.da.scheme === "committee-v1"
+        ? deploymentIdentity.manifest.da.transportProfile.retentionDays
+        : undefined;
     const daPayloadsPruned =
       view === undefined
         ? Either.right(0)
@@ -224,8 +228,7 @@ export const retentionSweepAction = (
               challengeableCutoff,
               retentionCutoff: computeRetentionCutoff(
                 sweptAt,
-                deploymentIdentity.manifest?.da.transportProfile
-                  .retentionDays ?? deploymentDaRetentionDays(),
+                manifestRetentionDays ?? deploymentDaRetentionDays(),
               ),
               view,
               hubOraclePolicyId,
@@ -245,8 +248,7 @@ export const retentionSweepAction = (
     const retentionDays = yield* Effect.try(() =>
       resolveHousekeepingRetentionDays({
         configured: nodeConfig.RETENTION_DAYS,
-        manifestRetentionDays:
-          deploymentIdentity.manifest?.da.transportProfile.retentionDays,
+        manifestRetentionDays,
       }),
     ).pipe(
       Effect.tapError((error) =>

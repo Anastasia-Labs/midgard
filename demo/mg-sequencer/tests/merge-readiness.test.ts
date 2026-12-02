@@ -3,16 +3,13 @@ import { describe, expect, it } from "vitest";
 
 const PUBLISHED = {
   Published: { terminal_commitment: "22".repeat(32) },
-} satisfies SDK.DaAvailabilityStateQueueStatus;
-const ATTESTED = {
-  Attested: { commitment_hash: "33".repeat(32) },
-} satisfies SDK.DaAvailabilityStateQueueStatus;
+} satisfies SDK.DaAvailabilityChallengeStatus;
+const UNCHALLENGED: SDK.DaAvailabilityChallengeStatus | null = null;
 const CHALLENGED = {
   Challenged: {
-    commitment_hash: "33".repeat(32),
     challenge_asset_name: "44".repeat(32),
   },
-} satisfies SDK.DaAvailabilityStateQueueStatus;
+} satisfies SDK.DaAvailabilityChallengeStatus;
 
 import {
   classifyOldestQueuedBlockCandidateReadiness,
@@ -86,34 +83,23 @@ describe("merge readiness planner", () => {
     });
   });
 
-  it("classifies oldest-block DA and maturity as hard checks", () => {
+  it("classifies oldest-block DA challenge and maturity as hard checks", () => {
     expect(
       classifyOldestQueuedBlockReadiness({
         provenFraud: null,
         headerHash: "11".repeat(28),
-        currentDaAvailability: SDK.NO_DA_ATTESTATION,
+        currentDaChallenge: CHALLENGED,
         readyAfterUnixTime: 200,
         nowUnixTime: 250,
       }),
     ).toMatchObject({
-      status: "skipped_oldest_block_unattested",
+      status: "skipped_oldest_block_challenged",
     });
     expect(
       classifyOldestQueuedBlockReadiness({
         provenFraud: null,
         headerHash: "11".repeat(28),
-        currentDaAvailability: CHALLENGED,
-        readyAfterUnixTime: 200,
-        nowUnixTime: 250,
-      }),
-    ).toMatchObject({
-      status: "skipped_oldest_block_unattested",
-    });
-    expect(
-      classifyOldestQueuedBlockReadiness({
-        provenFraud: null,
-        headerHash: "11".repeat(28),
-        currentDaAvailability: ATTESTED,
+        currentDaChallenge: UNCHALLENGED,
         readyAfterUnixTime: 300,
         nowUnixTime: 300,
       }),
@@ -124,7 +110,7 @@ describe("merge readiness planner", () => {
       classifyOldestQueuedBlockReadiness({
         provenFraud: null,
         headerHash: "11".repeat(28),
-        currentDaAvailability: PUBLISHED,
+        currentDaChallenge: PUBLISHED,
         readyAfterUnixTime: 300,
         nowUnixTime: 250,
       }),
@@ -135,7 +121,7 @@ describe("merge readiness planner", () => {
       classifyOldestQueuedBlockReadiness({
         provenFraud: null,
         headerHash: "11".repeat(28),
-        currentDaAvailability: PUBLISHED,
+        currentDaChallenge: PUBLISHED,
         readyAfterUnixTime: 300,
         nowUnixTime: 300,
       }),
@@ -146,15 +132,11 @@ describe("merge readiness planner", () => {
 
   it("reports completed fraud even when DA and maturity permit merge", () => {
     const proof = "00000001" + "11".repeat(28);
-    for (const currentDaAvailability of [
-      ATTESTED,
-      PUBLISHED,
-      SDK.NO_DA_ATTESTATION,
-    ]) {
+    for (const currentDaChallenge of [UNCHALLENGED, PUBLISHED, CHALLENGED]) {
       expect(
         classifyOldestQueuedBlockReadiness({
           headerHash: "11".repeat(28),
-          currentDaAvailability,
+          currentDaChallenge,
           provenFraud: proof,
           readyAfterUnixTime: 300,
           nowUnixTime: 400,
@@ -173,7 +155,7 @@ describe("merge readiness planner", () => {
       provenFraud: null,
       firstBlockOutRef: `${"aa".repeat(32)}#0`,
       headerHash: "11".repeat(28),
-      currentDaAvailability: PUBLISHED,
+      currentDaChallenge: PUBLISHED,
       readyAfterUnixTime: 300,
     };
 
@@ -182,9 +164,7 @@ describe("merge readiness planner", () => {
         baseIdentityInput.firstBlockOutRef,
         baseIdentityInput.headerHash,
         "unmarked",
-        SDK.daAvailabilityStateQueueStatusIdentity(
-          baseIdentityInput.currentDaAvailability,
-        ),
+        `Published:${PUBLISHED.Published.terminal_commitment}`,
         baseIdentityInput.readyAfterUnixTime.toString(),
       ].join("|"),
     );
@@ -192,11 +172,11 @@ describe("merge readiness planner", () => {
     const variants = [
       { firstBlockOutRef: `${"bb".repeat(32)}#0` },
       { headerHash: "44".repeat(28) },
-      { currentDaAvailability: SDK.NO_DA_ATTESTATION },
+      { currentDaChallenge: UNCHALLENGED },
       {
-        currentDaAvailability: {
+        currentDaChallenge: {
           Published: { terminal_commitment: "66".repeat(32) },
-        },
+        } satisfies SDK.DaAvailabilityChallengeStatus,
       },
       { readyAfterUnixTime: 301 },
       { provenFraud: "00000001" + "11".repeat(28) },
@@ -217,7 +197,7 @@ describe("merge readiness planner", () => {
         provenFraud: null,
         firstBlockOutRef: `${"aa".repeat(32)}#0`,
         headerHash: "11".repeat(28),
-        currentDaAvailability: PUBLISHED,
+        currentDaChallenge: PUBLISHED,
         validFromUnixTime: 280,
         readyAfterUnixTime: 300,
         nowUnixTime: 250,
@@ -229,7 +209,7 @@ describe("merge readiness planner", () => {
         `${"aa".repeat(32)}#0`,
         "11".repeat(28),
         "unmarked",
-        SDK.daAvailabilityStateQueueStatusIdentity(PUBLISHED),
+        `Published:${PUBLISHED.Published.terminal_commitment}`,
         "300",
       ].join("|"),
       validFromUnixTime: 280,

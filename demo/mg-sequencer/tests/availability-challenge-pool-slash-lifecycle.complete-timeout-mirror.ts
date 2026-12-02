@@ -62,9 +62,9 @@ const removeHead =
           unavailable_header_hash: f.target.headerHash,
           challenge_asset_name: challengeAssetName,
           removal_approach: {
-            RemoveTimedOutHead: {
-              confirmed_state_input_outref: SDK.outputReferenceFromUTxO(root),
-              confirmed_state_output_index: 0n,
+            RemoveLastUnavailableBlock: {
+              predecessor_input_outref: SDK.outputReferenceFromUTxO(root),
+              predecessor_output_index: 0n,
             },
           },
         },

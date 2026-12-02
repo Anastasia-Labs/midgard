@@ -70,7 +70,7 @@ vi.mock("../src/transactions/state-queue/merge-to-confirmed-state.js", () => ({
     fetchCanonicalMergeCandidateReadinessMock,
   mergeSemanticSkipResult: (readiness: {
     readonly status:
-      | "skipped_oldest_block_unattested"
+      | "skipped_oldest_block_challenged"
       | "skipped_oldest_block_not_mature";
     readonly headerHash: string;
     readonly reason: string;
@@ -155,7 +155,7 @@ const makeSnapshot = (
 const makeCandidate = (
   status:
     | "ready"
-    | "skipped_oldest_block_unattested"
+    | "skipped_oldest_block_challenged"
     | "skipped_oldest_block_not_mature",
   identitySuffix: string = "a",
 ) => {
@@ -165,15 +165,19 @@ const makeCandidate = (
     status === "skipped_oldest_block_not_mature"
       ? readyAfterUnixTime - 1_000
       : readyAfterUnixTime;
-  const currentDaAvailability: SDK.DaAvailabilityStateQueueStatus =
-    status === "skipped_oldest_block_unattested"
-      ? SDK.NO_DA_ATTESTATION
+  const currentDaChallenge: SDK.DaAvailabilityChallengeStatus | null =
+    status === "skipped_oldest_block_challenged"
+      ? { Challenged: { challenge_asset_name: "44".repeat(32) } }
       : { Published: { terminal_commitment: "22".repeat(32) } };
   const firstBlockOutRef = `${identitySuffix.repeat(64).slice(0, 64)}#0`;
   const candidateIdentity = [
     firstBlockOutRef,
     headerHash,
-    SDK.daAvailabilityStateQueueStatusIdentity(currentDaAvailability),
+    currentDaChallenge === null
+      ? "None"
+      : "Challenged" in currentDaChallenge
+        ? `Challenged:${currentDaChallenge.Challenged.challenge_asset_name}`
+        : `Published:${currentDaChallenge.Published.terminal_commitment}`,
     readyAfterUnixTime.toString(),
   ].join("|");
   return {
@@ -189,12 +193,12 @@ const makeCandidate = (
       reason:
         status === "ready"
           ? `header=${headerHash}`
-          : status === "skipped_oldest_block_unattested"
-            ? `header=${headerHash},current_da_availability=Unattested,required_da_availability=Attested|Published`
+          : status === "skipped_oldest_block_challenged"
+            ? `header=${headerHash},current_da_challenge=Challenged`
             : `header=${headerHash},ready_after=${readyAfterUnixTime.toString()},now=${nowUnixTime.toString()}`,
       firstBlockOutRef,
       candidateIdentity,
-      currentDaAvailability,
+      currentDaChallenge,
       validFromUnixTime: readyAfterUnixTime - 20_000,
       readyAfterUnixTime,
       nowUnixTime,
@@ -351,15 +355,15 @@ describe("merge maturity semantic preflight", () => {
 
   it("skips DA-unattested candidates before taking the mutation lease", async () => {
     fetchCanonicalMergeCandidateReadinessMock.mockImplementation(() =>
-      Effect.succeed(makeCandidate("skipped_oldest_block_unattested")),
+      Effect.succeed(makeCandidate("skipped_oldest_block_challenged")),
     );
 
     const result = await runMergeAction();
 
     expect(result).toMatchObject({
-      status: "skipped_oldest_block_unattested",
+      status: "skipped_oldest_block_challenged",
       // The decoded enum reason is current_da_availability (see makeCandidate).
-      reason: expect.stringContaining("current_da_availability="),
+      reason: expect.stringContaining("current_da_challenge="),
     });
     expect(tryWithLeaseMock).not.toHaveBeenCalled();
     expect(buildAndSubmitMergeTxMock).not.toHaveBeenCalled();

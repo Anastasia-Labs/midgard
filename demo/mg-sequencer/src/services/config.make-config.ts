@@ -1,6 +1,5 @@
 import { resolveL1ViewFatalMs } from "@al-ft/midgard-core";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Config, Context, Data, Effect, Layer, Option } from "effect";
 
 import { daHardeningConfig } from "../da/hardening-config.js";
@@ -34,7 +33,7 @@ const nodeConfig = Config.all([
         ...l1,
         L1_VIEW_FATAL_MS: resolveL1ViewFatalMs({
           value: Option.getOrUndefined(l1.L1_VIEW_FATAL_MS),
-          defaultMs: Number(SDK.DA_ATTESTATION_TIMEOUT_MS),
+          defaultMs: 600_000,
           pollIntervalMs: database.WAIT_BETWEEN_RETENTION_SWEEPS,
           fieldName: "L1_VIEW_FATAL_MS",
         }),

@@ -274,7 +274,7 @@ it("asks the next peer within the fetch when a body differs from the attested co
         payload.block_body.header,
         {
           binding: {
-            status: await attested(payload),
+            ...(await attested(payload)),
             authority: () => AVAILABILITY,
           },
         },

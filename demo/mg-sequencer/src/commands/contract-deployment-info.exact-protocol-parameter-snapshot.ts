@@ -77,7 +77,10 @@ export const deploymentDaTransportProfile = (
     NodeConfigDep,
     "MIDGARD_DA_PAYLOAD_ENVELOPE" | "MIDGARD_DA_ZSTD_LEVEL"
   >,
-): DeploymentManifestIdentityContext["da"]["transportProfile"] => ({
+): Extract<
+  DeploymentManifestIdentityContext["da"],
+  { readonly scheme: "committee-v1" }
+>["transportProfile"] => ({
   protocolVersion: DA_TRANSPORT_PROTOCOL_VERSION,
   runtimeManifestSchemaVersion: DA_RUNTIME_MANIFEST_SCHEMA_VERSION,
   envelopeEncoding: nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
@@ -153,6 +156,7 @@ export const buildDeploymentManifestIdentityContextProgram: Effect.Effect<
       ),
     },
     da: {
+      scheme: "committee-v1",
       committeeVkeys,
       committeeSignersHash:
         computeDeploymentManifestDaCommitteeSignersHash(committeeVkeys),

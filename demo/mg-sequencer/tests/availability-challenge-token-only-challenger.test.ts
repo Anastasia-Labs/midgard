@@ -18,7 +18,6 @@ import { buildAvailabilityCommandTransaction } from "../src/commands/availabilit
 import { availabilityPreparationAmounts } from "../src/commands/availability-challenge.plan-availability-command-action.js";
 import { prepareAvailabilityOpeningInput } from "../src/commands/availability-challenge.prepare-availability-opening-input.js";
 import {
-  attestationHistory,
   expectPreparation,
   flipped,
   GOLD,
@@ -35,6 +34,8 @@ import {
   attestAvailability,
   AVAILABILITY_EMULATOR_PARAMETERS,
   availabilityDeployment,
+  commitAvailabilityBlock,
+  createAvailabilityCommitFixture,
   createAvailabilityEmulatorLucid,
   createAvailabilityFixture,
   openAvailability,
@@ -53,11 +54,12 @@ describe("token-only DA challenger", () => {
     );
     const clock = vi.spyOn(Date, "now");
     try {
-      const f = await createAvailabilityFixture(1);
+      const base = await createAvailabilityCommitFixture();
+      const f = await commitAvailabilityBlock(base, { payloadBytes: 1 });
       clock.mockImplementation(() => f.emulator.now());
       const d = availabilityDeployment(f);
       const header = f.target.headerHash;
-      const attested = await attestAvailability(f);
+      await attestAvailability(f);
       const unit = await makeTokenOnly(f, [30_000_000_000n, 5_000_000n]);
       const before = await f.lucid.wallet().getUtxos();
       const context: SDK.DaAvailabilityOperationContext = {
@@ -147,8 +149,10 @@ describe("token-only DA challenger", () => {
           d,
           {
             daChallengeWindowMs: f.timing.daChallengeWindowMs,
-            daAttestationPolicyId: f.contracts.daAttestation.policyId,
-            unitHistory: attestationHistory(f, attested.commitment),
+            daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
+            fetchTransactionCbor: async (txHash) =>
+              txHash === f.commitTxHash ? f.commitTxCbor : undefined,
+            unitHistory: async () => [],
           },
           snapshot,
           action,

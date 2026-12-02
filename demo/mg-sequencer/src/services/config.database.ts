@@ -1,4 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Config, Option } from "effect";
 
 import { validateRetentionDays } from "../database/retention-policy.js";
@@ -54,6 +53,6 @@ export const databaseConfig = Config.all({
   ),
   WAIT_BETWEEN_RETENTION_SWEEPS: integerConfig(
     "WAIT_BETWEEN_RETENTION_SWEEPS",
-    Math.min(900_000, Math.floor(Number(SDK.DA_ATTESTATION_TIMEOUT_MS) / 4)),
+    150_000,
   ),
 });

@@ -215,8 +215,16 @@ const runAvailabilityOnAccess = async (
         hasTimedOutTranche:
           snapshot.terminalDatum?.has_timed_out_tranche ?? false,
         queueAvailability: snapshot.queue
-          ? Data.castFrom(snapshot.queue.datum.data, SDK.StateQueueNode)
-              .da_attestation
+          ? (() => {
+              const node = Data.castFrom(
+                snapshot.queue.datum.data,
+                SDK.StateQueueNode,
+              );
+              return {
+                daCommitment: node.da_commitment,
+                availabilityChallenge: node.availability_challenge,
+              };
+            })()
           : null,
         tranches: snapshot.tranches.map(({ utxo, datum, carrier }) => {
           const fields = "Active" in datum ? datum.Active : datum.Receipt;

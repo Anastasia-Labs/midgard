@@ -287,10 +287,6 @@
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": [".sort((left, right) => left.localeCompare(right))"]
     },
-    "mg-sequencer/src/transactions/da-attestation.fetch-da-attestation-reference-scripts.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["left.txHash.localeCompare(right.txHash) ||"]
-    },
     "mg-sequencer/src/transactions/utils.reward-registration-funding.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["? left.txHash.localeCompare(right.txHash) ||"]

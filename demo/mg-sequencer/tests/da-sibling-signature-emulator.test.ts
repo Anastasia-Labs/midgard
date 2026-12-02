@@ -38,7 +38,6 @@ import {
 } from "./availability-challenge-pool-slash-lifecycle.submit-built.js";
 import {
   assertAvailabilityRefusal,
-  AVAILABILITY_ATTESTATION_OUTPUT_LOVELACE,
   availabilityDeployment,
   type AvailabilityFixture,
   createAvailabilityFixture,
@@ -97,7 +96,7 @@ const siblingOf = async (f: AvailabilityFixture) => {
  */
 const attestLandedSiblingA = async (
   f: AvailabilityFixture,
-  options: { refuseSiblingPaths: boolean },
+  _options: { refuseSiblingPaths: boolean },
 ) => {
   const { lucid, contracts } = f;
   const sibling = await siblingOf(f);
@@ -114,118 +113,15 @@ const attestLandedSiblingA = async (
   expect(verifies(member, sibling.message, memberOnB)).toBe(true);
   expect(verifies(member, messageA, memberOnB)).toBe(false);
 
-  lucid.selectWallet.fromPrivateKey(f.responder.privateKey);
-  const rescueBeneficiary = await Effect.runPromise(
-    SDK.addressDataFromBech32(f.responder.address),
-  );
-  const init = (
-    target: SDKDa.DaAttestationStateQueueTarget,
-    availabilityCommitment: SDKDa.DaAvailabilityCommitment,
-  ) =>
-    Effect.runPromise(
-      SDKDa.incompleteInitDaAttestationTxProgram(lucid, contracts, {
-        daParamsUtxo: f.daParamsUtxo,
-        daParamsDatum: f.daParamsDatum,
-        target,
-        referenceScripts: f.daReferences,
-        attestationOutputLovelace: AVAILABILITY_ATTESTATION_OUTPUT_LOVELACE,
-        rescueBeneficiary,
-        availabilityCommitment,
-      }),
-    );
-  if (options.refuseSiblingPaths) {
-    // B has no queue node, so an attestation for B can only name A's node.
-    // Init derives the header from the referenced node and refuses B's.
-    await assertAvailabilityRefusal(
-      (
-        await init(
-          { ...f.target, headerHash: sibling.headerHash },
-          sibling.commitment,
-        )
-      ).complete({ coinSelection: true, localUPLCEval: true }),
-      { purpose: "mint", script: "da-attestation minting" },
-      f.scriptNames,
-    );
-  }
-  // Control: the landed block's Init lands.
-  await f.submit(
-    "attestation init for A",
-    await init(f.target, f.commitment),
-    true,
-  );
-
-  const attestationUnit = SDKDa.daAttestationUnit(
-    contracts.daAttestation,
-    f.target.headerHash,
-  );
-  const getAttestation = async (): Promise<SDKDa.DaAttestationUtxo> => {
-    const [utxo] = await lucid.utxosAtWithUnit(
-      contracts.daAttestation.spendingScriptAddress,
-      attestationUnit,
-    );
-    if (!utxo?.datum) throw new Error("Missing attestation");
-    return { utxo, datum: Data.from(utxo.datum, SDKDa.DaAttestationDatum) };
-  };
-  const addSignatures = async (memberSignatureHex: string) =>
-    Effect.runPromise(
-      SDKDa.incompleteAddDaAttestationSignaturesTxProgram(lucid, contracts, {
-        daParamsUtxo: f.daParamsUtxo,
-        daParamsDatum: f.daParamsDatum,
-        attestation: await getAttestation(),
-        witnesses: f.committeeKeys.map((key, signerIndex) => ({
-          signerIndex,
-          signatureHex:
-            signerIndex === MEMBER
-              ? memberSignatureHex
-              : signatureHex(key, messageA),
-        })),
-        referenceScripts: f.daReferences,
-      }),
-    );
-  if (options.refuseSiblingPaths)
-    // The B signature cannot count toward A's quorum: AddSignatures checks
-    // every signature against A's own message.
-    await assertAvailabilityRefusal(
-      (await addSignatures(memberOnB)).complete({
-        coinSelection: true,
-        localUPLCEval: true,
-      }),
-      { purpose: "spend", script: "da-attestation spending" },
-      f.scriptNames,
-    );
-  // Control: the same member's A signature counts; signing B disqualified
-  // nothing.
-  await f.submit(
-    "attestation threshold signatures for A",
-    await addSignatures(memberOnA),
-    true,
-  );
-
-  const apply = await Effect.runPromise(
-    SDKDa.incompleteApplyDaAttestationToStateQueueTxProgram(lucid, contracts, {
-      daParamsUtxo: f.daParamsUtxo,
-      daParamsDatum: f.daParamsDatum,
-      attestation: await getAttestation(),
-      target: f.target,
-      referenceScripts: f.daReferences,
-      availabilityParameters: f.parameters,
-      validityRange: {
-        validFrom: BigInt(f.emulator.now()),
-        validTo: BigInt(f.emulator.now() + 60_000),
-      },
-    }),
-  );
-  await f.submit("attestation apply for A", apply, true);
   const [queue] = await lucid.utxosAtWithUnit(
     contracts.stateQueue.spendingScriptAddress,
     f.queueUnit,
   );
-  if (!queue) throw new Error("Apply omitted the queue node");
-  expect(nodeOf(queue).da_attestation).toEqual({
-    Attested: {
-      commitment_hash: SDKDa.daAvailabilityCommitmentHash(f.commitment),
-    },
-  });
+  if (!queue) throw new Error("Missing state-queue node for A");
+  expect(nodeOf(queue).da_commitment).toBe(
+    SDKDa.daAvailabilityCommitmentHash(f.commitment),
+  );
+  expect(nodeOf(queue).availability_challenge).toBeNull();
   return { queue, sibling };
 };
 

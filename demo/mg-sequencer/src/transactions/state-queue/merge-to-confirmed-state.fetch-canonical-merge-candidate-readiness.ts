@@ -200,7 +200,7 @@ export const fetchCanonicalMergeCandidateReadiness = (
       readiness: classifyOldestQueuedBlockCandidateReadiness({
         firstBlockOutRef: firstBlockOutRef(firstBlockUTxO),
         headerHash: recomputedHeaderHash,
-        currentDaAvailability: firstBlockNode.da_attestation,
+        currentDaChallenge: firstBlockNode.availability_challenge,
         provenFraud: firstBlockNode.proven_fraud,
         eventOrphaned: poisonedHeaderHold(poisoned, recomputedHeaderHash),
         validFromUnixTime: mergeMaturity.validFromUnixTime,

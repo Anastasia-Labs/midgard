@@ -41,43 +41,6 @@ CREATE TABLE public.confirmed_ledger (
     time_stamp_tz timestamp with time zone DEFAULT now() NOT NULL
 );
 
-CREATE TABLE public.da_payload_announcements (
-    header_hash bytea NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    last_attempt_at timestamp with time zone,
-    next_retry_at timestamp with time zone DEFAULT now(),
-    published_at timestamp with time zone,
-    last_error text,
-    lease_owner text,
-    lease_token text,
-    lease_expires_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT da_payload_announcements_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT da_payload_announcements_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'failed'::text, 'published'::text])))
-);
-
-CREATE TABLE public.da_payload_publications (
-    header_hash bytea NOT NULL,
-    peer_id text NOT NULL,
-    signer_index integer NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    attempts integer DEFAULT 0 NOT NULL,
-    last_attempt_at timestamp with time zone,
-    next_retry_at timestamp with time zone DEFAULT now(),
-    accepted_at timestamp with time zone,
-    last_error text,
-    lease_owner text,
-    lease_expires_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    lease_token text,
-    CONSTRAINT da_payload_publications_attempts_check CHECK ((attempts >= 0)),
-    CONSTRAINT da_payload_publications_signer_index_check CHECK ((signer_index >= 0)),
-    CONSTRAINT da_payload_publications_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'accepted'::text, 'duplicate'::text, 'conflict'::text, 'rejected'::text, 'transport_error'::text])))
-);
-
 CREATE TABLE public.da_payloads (
     header_hash bytea NOT NULL,
     version integer NOT NULL,
@@ -805,12 +768,6 @@ ALTER TABLE ONLY public.commit_build_calibration
 ALTER TABLE ONLY public.confirmed_ledger
     ADD CONSTRAINT confirmed_ledger_pkey PRIMARY KEY (outref);
 
-ALTER TABLE ONLY public.da_payload_announcements
-    ADD CONSTRAINT da_payload_announcements_pkey PRIMARY KEY (header_hash);
-
-ALTER TABLE ONLY public.da_payload_publications
-    ADD CONSTRAINT da_payload_publications_pkey PRIMARY KEY (header_hash, peer_id);
-
 ALTER TABLE ONLY public.da_payloads
     ADD CONSTRAINT da_payloads_pkey PRIMARY KEY (header_hash);
 
@@ -954,10 +911,6 @@ ALTER TABLE ONLY public.withdrawal_utxos
 
 CREATE INDEX idx_confirmed_ledger_address ON public.confirmed_ledger USING btree (address);
 
-CREATE INDEX idx_da_payload_announcements_retry ON public.da_payload_announcements USING btree (next_retry_at, lease_expires_at, header_hash) WHERE (status = ANY (ARRAY['pending'::text, 'failed'::text]));
-
-CREATE INDEX idx_da_payload_publications_retry ON public.da_payload_publications USING btree (next_retry_at, lease_expires_at, header_hash, peer_id) WHERE (status = ANY (ARRAY['pending'::text, 'rejected'::text, 'transport_error'::text]));
-
 CREATE INDEX idx_da_payloads_created_at ON public.da_payloads USING btree (created_at);
 
 CREATE INDEX idx_deposits_utxos_deposit_l1_tx_hash ON public.deposits_utxos USING btree (deposit_l1_tx_hash);
@@ -1037,12 +990,6 @@ CREATE UNIQUE INDEX uniq_tx_rejections_tx_id ON public.tx_rejections USING btree
 CREATE TRIGGER deposit_automatic_settlement AFTER INSERT OR UPDATE OF status ON public.deposits_utxos FOR EACH ROW EXECUTE FUNCTION public.enqueue_automatic_settlement();
 
 CREATE TRIGGER withdrawal_automatic_settlement AFTER INSERT OR UPDATE OF status, validity ON public.withdrawal_utxos FOR EACH ROW EXECUTE FUNCTION public.enqueue_automatic_settlement();
-
-ALTER TABLE ONLY public.da_payload_announcements
-    ADD CONSTRAINT da_payload_announcements_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.da_payloads(header_hash) ON DELETE CASCADE;
-
-ALTER TABLE ONLY public.da_payload_publications
-    ADD CONSTRAINT da_payload_publications_header_hash_fkey FOREIGN KEY (header_hash) REFERENCES public.da_payloads(header_hash) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.mempool_ledger
     ADD CONSTRAINT mempool_ledger_source_event_id_fkey FOREIGN KEY (source_event_id) REFERENCES public.deposits_utxos(event_id) ON DELETE RESTRICT;

@@ -26,7 +26,7 @@ export type MergeReadinessStatus =
   | "skipped_unresolved_commitment"
   | "skipped_below_min_queue_length"
   | "skipped_pending_local_work"
-  | "skipped_oldest_block_unattested"
+  | "skipped_oldest_block_challenged"
   | "skipped_oldest_block_proven_fraud"
   | "skipped_oldest_block_event_orphaned"
   | "skipped_oldest_block_not_mature"
@@ -45,7 +45,7 @@ export type MergePreflightInput = {
 export type MergePreflightDecision = {
   readonly status: Exclude<
     MergeReadinessStatus,
-    | "skipped_oldest_block_unattested"
+    | "skipped_oldest_block_challenged"
     | "skipped_oldest_block_proven_fraud"
     | "skipped_oldest_block_event_orphaned"
     | "skipped_oldest_block_not_mature"
@@ -302,7 +302,7 @@ export const mergeSubmitValidityEvidence = ({
 
 export type OldestQueuedBlockReadinessInput = {
   readonly headerHash: string;
-  readonly currentDaAvailability: SDK.DaAvailabilityStateQueueStatus;
+  readonly currentDaChallenge: SDK.DaAvailabilityChallengeStatus | null;
   readonly provenFraud: string | null;
   /**
    * Set when the block is a poisoned own header
@@ -323,7 +323,7 @@ export type OldestQueuedBlockReadiness =
     }
   | {
       readonly status:
-        | "skipped_oldest_block_unattested"
+        | "skipped_oldest_block_challenged"
         | "skipped_oldest_block_proven_fraud"
         | "skipped_oldest_block_event_orphaned"
         | "skipped_oldest_block_not_mature";
@@ -336,9 +336,19 @@ export type OldestQueuedBlockReadiness =
 export type MergeCandidateIdentityInput = {
   readonly firstBlockOutRef: string;
   readonly headerHash: string;
-  readonly currentDaAvailability: SDK.DaAvailabilityStateQueueStatus;
+  readonly currentDaChallenge: SDK.DaAvailabilityChallengeStatus | null;
   readonly provenFraud: string | null;
   readonly readyAfterUnixTime: number;
+};
+
+const challengeIdentity = (
+  status: SDK.DaAvailabilityChallengeStatus | null,
+): string => {
+  if (status === null) return "None";
+  if ("Challenged" in status) {
+    return `Challenged:${status.Challenged.challenge_asset_name}`;
+  }
+  return `Published:${status.Published.terminal_commitment}`;
 };
 
 export const mergeCandidateIdentity = (
@@ -348,7 +358,7 @@ export const mergeCandidateIdentity = (
     input.firstBlockOutRef,
     input.headerHash,
     input.provenFraud ?? "unmarked",
-    SDK.daAvailabilityStateQueueStatusIdentity(input.currentDaAvailability),
+    challengeIdentity(input.currentDaChallenge),
     input.readyAfterUnixTime.toString(),
   ].join("|");
 
@@ -361,7 +371,7 @@ export type OldestQueuedBlockCandidateReadinessInput =
 export type OldestQueuedBlockCandidateReadiness = OldestQueuedBlockReadiness & {
   readonly firstBlockOutRef: string;
   readonly candidateIdentity: string;
-  readonly currentDaAvailability: SDK.DaAvailabilityStateQueueStatus;
+  readonly currentDaChallenge: SDK.DaAvailabilityChallengeStatus | null;
   readonly provenFraud: string | null;
   readonly validFromUnixTime: number;
 };
@@ -389,13 +399,11 @@ export const classifyOldestQueuedBlockReadiness = (
       nowUnixTime: input.nowUnixTime,
     };
   }
-  if (
-    !SDK.daAvailabilityStateQueueStatusPermitsMerge(input.currentDaAvailability)
-  ) {
+  if (!SDK.daAvailabilityChallengePermitsMerge(input.currentDaChallenge)) {
     return {
-      status: "skipped_oldest_block_unattested",
+      status: "skipped_oldest_block_challenged",
       headerHash: input.headerHash,
-      reason: `header=${input.headerHash},current_da_availability=${SDK.daAvailabilityStateQueueStatusIdentity(input.currentDaAvailability)},required_da_availability=Attested|Published`,
+      reason: `header=${input.headerHash},current_da_challenge=${challengeIdentity(input.currentDaChallenge)},required_da_challenge=None|Published`,
       readyAfterUnixTime: input.readyAfterUnixTime,
       nowUnixTime: input.nowUnixTime,
     };
@@ -426,7 +434,7 @@ export const classifyOldestQueuedBlockCandidateReadiness = (
     ...readiness,
     firstBlockOutRef: input.firstBlockOutRef,
     candidateIdentity: mergeCandidateIdentity(input),
-    currentDaAvailability: input.currentDaAvailability,
+    currentDaChallenge: input.currentDaChallenge,
     provenFraud: input.provenFraud,
     validFromUnixTime: input.validFromUnixTime,
   };

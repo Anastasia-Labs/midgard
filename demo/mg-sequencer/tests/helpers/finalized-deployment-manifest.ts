@@ -50,6 +50,7 @@ const IDENTITY: DeploymentManifestIdentityContext = {
     ),
   },
   da: {
+    scheme: "committee-v1" as const,
     committeeVkeys: [DA_VKEY],
     committeeSignersHash: computeDeploymentManifestDaCommitteeSignersHash([
       DA_VKEY,

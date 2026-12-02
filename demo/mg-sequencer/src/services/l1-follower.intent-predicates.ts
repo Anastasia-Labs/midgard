@@ -20,7 +20,6 @@
 import { currentViewIn, type IntentState } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKOperators from "@al-ft/midgard-sdk/operators";
-import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
 
 import { commitAnchorCanonicalText } from "../database/commit-anchor.js";
@@ -119,21 +118,16 @@ const awaitAnchorDepth = (
  * tail) has no head to check. The head's header validity is the walk's
  * decode (a node of another protocol version is not a queue node).
  */
-const headAllowsAppend = (read: Read, queue: LandedStateQueue): boolean => {
+const headAllowsAppend = (_read: Read, queue: LandedStateQueue): boolean => {
   const head = queue.nodes[0];
   if (head === undefined) return true;
   const node = Effect.runSync(
     SDK.getStateQueueNodeFromStateQueueDatum(head.element.datum),
   );
   if (node.proven_fraud !== null) return false;
-  const status = SDK.daAvailabilityStateQueueStatusKind(node.da_attestation);
-  if (status === "Challenged") return false;
-  if (status !== "Unattested") return true;
-  const { validToSlot } = read.state.intent;
-  if (validToSlot === null) return false;
-  const inclusiveUpper = BigInt(read.deps.slotToPosixMs(validToSlot)) - 1n;
   return (
-    inclusiveUpper < node.block_time + SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS
+    SDK.daAvailabilityChallengeStatusKind(node.availability_challenge) !==
+    "Challenged"
   );
 };
 

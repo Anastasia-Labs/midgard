@@ -3,7 +3,6 @@ import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { heightAtDepth } from "@al-ft/midgard-l1-follower/heads";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { Effect, Exit, Ref, Schedule } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -332,7 +331,6 @@ describe("L1_VIEW_FATAL_MS configuration", () => {
     const timeoutMs =
       SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms;
     const sweepMs = Math.min(900_000, Math.floor(timeoutMs / 4));
-    expect(Number(SDK.DA_ATTESTATION_TIMEOUT_MS)).toBe(timeoutMs);
     await expect(loadNodeConfig()).resolves.toMatchObject({
       WAIT_BETWEEN_RETENTION_SWEEPS: sweepMs,
       L1_VIEW_FATAL_MS: timeoutMs,

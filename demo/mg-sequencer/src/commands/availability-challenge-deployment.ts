@@ -68,6 +68,11 @@ export const availabilityParametersFromManifest = (
   manifest: DeploymentManifest,
 ): SDKDa.DaAvailabilityParameters => {
   const p = manifest.availabilityChallenge;
+  if (p === null) {
+    throw new Error(
+      `Availability challenge is disabled for DA scheme ${manifest.da.scheme}`,
+    );
+  }
   return SDKDa.daAvailabilityParameters({
     responseGeometry: SDKDa.availabilityResponseGeometry(p.responseGeometry),
     daBondLovelace: BigInt(p.daBondLovelace),
@@ -218,10 +223,6 @@ export const availabilityDeploymentFromManifest = async (
       fraudRemoval: await withdrawal(
         "stateQueueFraudRemovalWithdraw",
         "state-queue fraud-removal withdrawal",
-      ),
-      unattestedTimeout: await withdrawal(
-        "stateQueueUnattestedTimeoutWithdraw",
-        "state-queue unattested-timeout withdrawal",
       ),
       unavailableTimeout: await withdrawal(
         "stateQueueUnavailableTimeoutWithdraw",

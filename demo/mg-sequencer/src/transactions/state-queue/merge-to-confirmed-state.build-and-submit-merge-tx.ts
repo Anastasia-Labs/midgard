@@ -139,7 +139,7 @@ export const buildAndSubmitMergeTx = (
         `🔸 First block found: ${firstBlockUTxO.utxo.txHash}#${firstBlockUTxO.utxo.outputIndex}`,
       );
       if (oldestBlockReadiness.status !== "ready") {
-        if (oldestBlockReadiness.status === "skipped_oldest_block_unattested") {
+        if (oldestBlockReadiness.status === "skipped_oldest_block_challenged") {
           yield* Effect.logInfo(
             `🔸 Skipping merge because oldest block is not DA-attested yet (${oldestBlockReadiness.reason}).`,
           );

@@ -103,10 +103,8 @@ export const makeRetentionL1Queue = async ({
           proven_fraud: null,
           header: value,
           block_time: value.endTime,
-          da_attestation:
-            index === headers.length - 1
-              ? { Attested: { commitment_hash: "33".repeat(32) } }
-              : SDK.NO_DA_ATTESTATION,
+          da_commitment: "33".repeat(32),
+          availability_challenge: null,
         }) as SDK.LinkedListNodeView["data"],
       },
       index + 1,

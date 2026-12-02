@@ -83,6 +83,7 @@ describe("midgard contracts registry", () => {
       ),
     },
     da: {
+      scheme: "committee-v1" as const,
       committeeVkeys: [daVkey],
       committeeSignersHash: computeDeploymentManifestDaCommitteeSignersHash([
         daVkey,

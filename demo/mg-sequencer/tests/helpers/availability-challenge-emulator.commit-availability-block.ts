@@ -33,6 +33,7 @@ export const withLiveAvailabilityQueue = async (
 
 export type AvailabilityCommittedBlock = AvailabilityFixture & {
   readonly commitTxHash: string;
+  readonly commitTxCbor: string;
   /** The header's `end_time`: the commit's inclusive validity upper bound. */
   readonly headerEndTime: bigint;
 };
@@ -153,6 +154,57 @@ export const commitAvailabilityBlock = async (
     )
     .sort((a, b) => (a.assets.lovelace > b.assets.lovelace ? -1 : 1));
   if (!funding) throw new Error("The responder holds no funding coin");
+  const newHeaderHashExpected = await hashHeader(header);
+  const payload = Uint8Array.from(
+    { length: payloadBytes },
+    (_, i) => (i * 17 + 3) % 256,
+  );
+  const commitment = SDKDa.buildDaAvailabilityCommitment({
+    deploymentIdentity: contracts.hubOracle.policyId,
+    headerHash: newHeaderHashExpected,
+    payload,
+    responseGeometry: SDKDa.availabilityResponseGeometry({
+      chunkByteLength: Number(f.parameters.response_geometry.chunk_byte_length),
+      trancheByteLength: Number(
+        f.parameters.response_geometry.tranche_byte_length,
+      ),
+      maxTrancheCount: Number(f.parameters.response_geometry.max_tranche_count),
+    }),
+  });
+  const commitmentHashHex = SDKDa.daAvailabilityCommitmentHash(commitment);
+  const message = SDKDa.daAvailabilityAttestationMessage(commitment);
+  const packedWitnessesHex = f.committeeKeys
+    .map((key, signerIndex) =>
+      Buffer.concat([
+        Buffer.from([signerIndex]),
+        Buffer.from(key.sign(message).to_raw_bytes()),
+      ]).toString("hex"),
+    )
+    .join("");
+  const poolUtxo = await f.getPool();
+  const daParamsOutRef = {
+    txHash: f.daParamsUtxo.txHash,
+    outputIndex: f.daParamsUtxo.outputIndex,
+  };
+  const poolOutRef = {
+    txHash: poolUtxo.txHash,
+    outputIndex: poolUtxo.outputIndex,
+  };
+  const daCommitProof: SDK.DaCommitProof = {
+    scheme: "committee-v1",
+    daCommitment: Buffer.from(commitmentHashHex, "hex"),
+    verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+    extraRefInputs: [daParamsOutRef, poolOutRef],
+    encodeVerifierRedeemer: (layout) =>
+      SDKDa.encodeCommitteeDaVerifierRedeemer({
+        headerHash: newHeaderHashExpected,
+        daCommitmentHex: commitmentHashHex,
+        daParamsRefInputIndex: layout.refInputIndexOf(daParamsOutRef),
+        poolRefInputIndex: layout.refInputIndexOf(poolOutRef),
+        availabilityCommitment: commitment,
+        signaturesHex: packedWitnessesHex,
+      }),
+  };
   const { tx, newHeaderHash } = await Effect.runPromise(
     SDKStateQueue.buildCommitBlockHeaderTxProgram({
       lucid,
@@ -164,9 +216,10 @@ export const commitAvailabilityBlock = async (
       },
       updatedNodeDatum: {
         ...tail.view,
-        next: { Key: { key: await hashHeader(header) } },
+        next: { Key: { key: newHeaderHashExpected } },
       },
       newHeader: header,
+      daCommitProof,
       validFrom,
       validTo,
       witness: {
@@ -199,6 +252,8 @@ export const commitAvailabilityBlock = async (
         stateQueueCommitYieldScriptRef: f.reference(
           "state-queue commit withdrawal",
         ),
+        daVerifierScriptRef: f.reference("da-verifier withdrawal"),
+        daVerifierExtraRefInputs: [f.daParamsUtxo, poolUtxo],
         operatorWalletInputs: [funding],
       },
       activeOperatorMaturityDurationMs: BigInt(
@@ -221,22 +276,6 @@ export const commitAvailabilityBlock = async (
   const datum = await Effect.runPromise(
     SDK.getLinkedListNodeViewFromUTxO(queueUtxo),
   );
-  const payload = Uint8Array.from(
-    { length: payloadBytes },
-    (_, i) => (i * 17 + 3) % 256,
-  );
-  const commitment = SDKDa.buildDaAvailabilityCommitment({
-    deploymentIdentity: contracts.hubOracle.policyId,
-    headerHash: newHeaderHash,
-    payload,
-    responseGeometry: SDKDa.availabilityResponseGeometry({
-      chunkByteLength: Number(f.parameters.response_geometry.chunk_byte_length),
-      trancheByteLength: Number(
-        f.parameters.response_geometry.tranche_byte_length,
-      ),
-      maxTrancheCount: Number(f.parameters.response_geometry.max_tranche_count),
-    }),
-  });
   return {
     ...f,
     ...(await liveAvailabilityAnchors(f)),
@@ -253,6 +292,7 @@ export const commitAvailabilityBlock = async (
     commitment,
     queueUnit,
     commitTxHash,
+    commitTxCbor: signed.toCBOR(),
     headerEndTime: header.endTime,
   };
 };

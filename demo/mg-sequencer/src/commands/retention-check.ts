@@ -229,8 +229,9 @@ export const retentionCheckProgram = (alertThresholdMs?: number) =>
       nowMillis: Date.now(),
       alertThresholdMs,
       retentionDays:
-        deploymentIdentity.manifest?.da.transportProfile.retentionDays ??
-        deploymentDaRetentionDays(),
+        (deploymentIdentity.manifest?.da.scheme === "committee-v1"
+          ? deploymentIdentity.manifest.da.transportProfile.retentionDays
+          : undefined) ?? deploymentDaRetentionDays(),
       records: rows.map((row) => {
         const headerHash = row.header_hash.toString("hex");
         return {

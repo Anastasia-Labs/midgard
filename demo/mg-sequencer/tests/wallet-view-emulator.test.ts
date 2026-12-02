@@ -32,7 +32,6 @@ import {
   type IntentPlan,
   journaledIntent,
 } from "../src/services/intent-journal.js";
-import { completeWithLocalUplc } from "../src/transactions/da-attestation.fetch-da-attestation-reference-scripts.js";
 import { fetchConfiguredNonceUtxo } from "../src/transactions/initialization.fetch-configured-nonce-utxo.js";
 import {
   handleSignSubmit,
@@ -443,20 +442,6 @@ describe("the node wallet view on the emulator", () => {
       _tag: "WalletViewUnavailable",
       cause: "wallet_view_empty",
     });
-    // A DA attestation step completes from the same view, and is refused
-    // by the same check.
-    const attestation = await Effect.runPromise(
-      Effect.flip(
-        completeWithLocalUplc(
-          lucid,
-          lucid.newTx().pay.ToAddress(env.payee.address, { lovelace: 1n }),
-          "DA attestation init",
-        ).pipe(Effect.provide(env.journalLayer)),
-      ),
-    );
-    expect(attestation.message).toContain(
-      "has no spendable output to fund DA attestation init transaction",
-    );
     // The provider would have offered the held output.
     expect((await lucid.wallet().getUtxos()).map(refOf)).toEqual([
       refOf(seed!),

@@ -10,7 +10,6 @@
  */
 import type { FactStore, View } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect } from "effect";
 
 import type { StateQueueProjectionConfig } from "../l1-state-queue/config.js";
@@ -26,11 +25,17 @@ import { ViewMoved } from "./ports.js";
  * availability status (whether a committee commitment binds its payload)
  * and the slot its node output entered the facts at.
  */
+export type LandedNodeDaState = Readonly<{
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+}>;
+
 export type LandedNode = Readonly<{
   headerHash: string;
   header: SDK.Header;
   blockTime: bigint;
-  daAvailability: SDK.DaAvailabilityStateQueueStatus;
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   /**
    * The slot of the block that created the node output read (for a header
    * read from the history, its earliest retained one); null for a seeded
@@ -51,7 +56,8 @@ export const landedNodeOf = (
       headerHash,
       header: node.header,
       blockTime: node.block_time,
-      daAvailability: node.da_attestation,
+      daCommitment: node.da_commitment,
+      availabilityChallenge: node.availability_challenge,
       enteredSlot,
     }),
   );
@@ -61,11 +67,8 @@ export type QueueHistory = Readonly<{
   headers: ReadonlyMap<string, SDK.Header>;
   /** The block time of each node in `headers`. */
   blockTimes: ReadonlyMap<string, bigint>;
-  /**
-   * Each node's availability status; a commitment any retained output
-   * carried is kept over Unattested.
-   */
-  statuses: ReadonlyMap<string, SDK.DaAvailabilityStateQueueStatus>;
+  /** Each node's immutable DA commitment and challenge status. */
+  statuses: ReadonlyMap<string, LandedNodeDaState>;
   /** Each header's end time, from a node or a root that carried it. */
   endTimes: ReadonlyMap<string, bigint>;
   /**
@@ -112,7 +115,7 @@ export const decodeHistory = (
 ): QueueHistory => {
   const headers = new Map<string, SDK.Header>();
   const blockTimes = new Map<string, bigint>();
-  const statuses = new Map<string, SDK.DaAvailabilityStateQueueStatus>();
+  const statuses = new Map<string, LandedNodeDaState>();
   const endTimes = new Map<string, bigint>();
   const enteredSlots = new Map<string, number | null>();
   const roots = new Map<string, MergePoint>();
@@ -138,11 +141,17 @@ export const decodeHistory = (
     if (node._tag === "Left") continue;
     headers.set(element.headerHash, node.right.header);
     blockTimes.set(element.headerHash, node.right.block_time);
+    const existing = statuses.get(element.headerHash);
     if (
-      !statuses.has(element.headerHash) ||
-      SDKDa.daAvailabilityStatusBinds(node.right.da_attestation)
-    )
-      statuses.set(element.headerHash, node.right.da_attestation);
+      existing === undefined ||
+      (node.right.availability_challenge !== null &&
+        existing.availabilityChallenge === null)
+    ) {
+      statuses.set(element.headerHash, {
+        daCommitment: node.right.da_commitment,
+        availabilityChallenge: node.right.availability_challenge,
+      });
+    }
     endTimes.set(element.headerHash, node.right.header.endTime);
     // A seeded output entered at the origin, before any created one.
     const entered = enteredSlots.get(element.headerHash);
@@ -181,11 +190,13 @@ export const lineageBack = (
       headers.length >= history.headers.size
     )
       return undefined;
+    const daState = history.statuses.get(cursor);
     headers.unshift({
       headerHash: cursor,
       header,
       blockTime,
-      daAvailability: history.statuses.get(cursor) ?? "Unattested",
+      daCommitment: daState?.daCommitment ?? "",
+      availabilityChallenge: daState?.availabilityChallenge ?? null,
       enteredSlot: history.enteredSlots.get(cursor) ?? null,
     });
     cursor = header.prevHeaderHash;

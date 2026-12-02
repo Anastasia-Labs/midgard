@@ -742,6 +742,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         const output = yield* submitDepositOnlyCommit({
           contracts: submissionContracts,
           consensusProfile: deploymentIdentity.consensusProfile,
+          deploymentIdentity,
           hubOraclePolicyId,
           latestBlock,
           endTime: fixedHistoryEndTime,
@@ -781,6 +782,7 @@ export const buildOnVerifiedCommitBaseProgram = (
         const output = yield* submitTxBackedCommit({
           contracts: submissionContracts,
           consensusProfile: deploymentIdentity.consensusProfile,
+          deploymentIdentity,
           hubOraclePolicyId,
           latestBlock,
           endTime,

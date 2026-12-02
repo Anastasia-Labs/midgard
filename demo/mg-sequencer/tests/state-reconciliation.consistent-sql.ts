@@ -131,7 +131,7 @@ const consistentL1 = (): L1StateView => ({
       blockTimeMs: 3_000,
       endTimeMs: 3_000,
       roots: { utxos: R1, ...ROOTS },
-      daStatus: "Attested",
+      daStatus: null,
       decodeError: null,
     },
   ],

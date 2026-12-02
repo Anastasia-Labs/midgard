@@ -5,9 +5,7 @@ import {
   alertSignalsFiber,
 } from "../fibers/alert-signals.js";
 import { nodeRoleWallets } from "../fibers/alert-signals.wallet-balances.js";
-import { attestationTimeoutCorrectionFiber } from "../fibers/attestation-timeout-correction.attestation-timeout-correction-fiber.js";
 import { blockCommitmentFiber } from "../fibers/block-commitment.block-commitment-action.js";
-import { daPublicationReconcilerFiber } from "../fibers/da-publication-reconciler.js";
 import {
   L1_PROVIDER_EXACT_REFRESH_INTERVAL_MS,
   l1ProviderReadinessRefresherFiber,
@@ -63,22 +61,7 @@ const heldSchedule = <A, E, R>(
     ),
   );
 
-/**
- * `makeFiber` on the next L1 head change (`onL1HeadChange`), at most
- * `maxIdleMs` apart: its ticks read the node's projections, never L1.
- */
-const onHeadChange = <A, E, R>(
-  maxIdleMs: number,
-  makeFiber: (schedule: Schedule.Schedule<number>) => Effect.Effect<A, E, R>,
-) =>
-  Effect.flatMap(Globals, (globals) =>
-    Effect.flatMap(
-      onL1HeadChange(globals, Duration.millis(maxIdleMs)),
-      makeFiber,
-    ),
-  );
-
-/** `makeFiber` on `onHeadChange`, held like `heldSchedule`. */
+/** `makeFiber` on `onL1HeadChange`, held like `heldSchedule`. */
 const heldOnHeadChange = <A, E, R>(
   name: HeldFiber,
   maxIdleMs: number,
@@ -122,10 +105,6 @@ export const nodeFibers = ({
 }) => ({
   settlement: heldRestart("settlement", settlementFiber),
   writeBehind: writeBehindFiber,
-  daPublicationReconciler: onHeadChange(
-    nodeConfig.MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS,
-    daPublicationReconcilerFiber,
-  ),
   blockCommitment: heldOnHeadChange(
     "blockCommitment",
     nodeConfig.WAIT_BETWEEN_BLOCK_COMMITMENT,
@@ -147,10 +126,6 @@ export const nodeFibers = ({
     "merge",
     nodeConfig.WAIT_BETWEEN_MERGE_TXS,
     mergeFiber,
-  ),
-  attestationTimeoutCorrection: onHeadChange(
-    nodeConfig.WAIT_BETWEEN_MERGE_TXS,
-    attestationTimeoutCorrectionFiber,
   ),
   validationTraceDefense: validationTraceDefenseFiber(
     mkSchedule(VALIDATION_TRACE_DEFENSE_TICK_MS),

@@ -110,7 +110,6 @@ import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/ind
 import { initializeArchitectureGOwner } from "../src/services/native-mpf-startup.js";
 import { PendingPool, PendingPoolLive } from "../src/services/pending-pool.js";
 import { WriteBehindLive } from "../src/services/write-behind.make-write-behind.js";
-import { attestStateQueueOnceProgram } from "../src/transactions/da-attestation.attest-state-queue-once-program.js";
 import {
   createFraudProofCatalogueMpf,
   fraudProofsToIndexedValidators,
@@ -992,8 +991,6 @@ export const runNodeCommandProgram = <A>(
 
 export const attestQueuedStateQueueHeader = async ({
   fixture,
-  lucidService,
-  globals,
   headerHash,
 }: {
   readonly fixture: EmulatorFixture;
@@ -1001,18 +998,6 @@ export const attestQueuedStateQueueHeader = async ({
   readonly globals: Globals;
   readonly headerHash: string;
 }) => {
-  const attestedHeaders = await runNodeCommandProgram(
-    attestStateQueueOnceProgram({ headerHash }),
-    { fixture, lucidService, globals },
-  ).catch((cause: unknown) => {
-    throw new Error(
-      `Attestation failed for ${headerHash}: ${inspect(cause, { depth: 12 })}`,
-      { cause },
-    );
-  });
-  expect(attestedHeaders.map((result) => result.headerHash)).toEqual([
-    headerHash,
-  ]);
   const queue = await Effect.runPromise(
     SDK.fetchSortedStateQueueUTxOsProgram(
       fixture.operatorLucid,
@@ -1029,10 +1014,8 @@ export const attestQueuedStateQueueHeader = async ({
   const node = await Effect.runPromise(
     SDK.getStateQueueNodeFromStateQueueDatum(attested.datum),
   );
-  expect(
-    typeof node.da_attestation === "object" &&
-      "Attested" in node.da_attestation,
-  ).toBe(true);
+  expect(node.da_commitment.length).toBeGreaterThan(0);
+  expect(node.availability_challenge).toBeNull();
 };
 
 export const retainAndAttestSubmittedHeader = async ({
@@ -1234,10 +1217,11 @@ export const resetActiveRuntimePaths = async (): Promise<void> => {
 export const configureEmulatorDaRuntimeManifest = async (published?: {
   readonly manifest: DeploymentManifest;
 }): Promise<void> => {
-  if (
-    published !== undefined &&
-    published.manifest.da.committeeVkeys.length !== 2
-  )
+  const committeeDa =
+    published?.manifest.da.scheme === "committee-v1"
+      ? published.manifest.da
+      : undefined;
+  if (committeeDa !== undefined && committeeDa.committeeVkeys.length !== 2)
     throw new Error(
       "Published emulator DA fixture requires two committee keys",
     );
@@ -1290,11 +1274,11 @@ export const configureEmulatorDaRuntimeManifest = async (published?: {
     da_committee: {
       // Node startup asserts the transport threshold is at least the on-chain
       // `da_threshold`, which is two here unless a manifest is published.
-      threshold: published?.manifest.da.threshold ?? 2,
+      threshold: committeeDa?.threshold ?? 2,
       members: [
         {
           signer_index: 0,
-          da_vkey: published?.manifest.da.committeeVkeys[0] ?? "01".repeat(32),
+          da_vkey: committeeDa?.committeeVkeys[0] ?? "01".repeat(32),
           peer_id: EMULATOR_DA_COMMITTEE_PEER_ID,
           multiaddrs: [
             `/ip4/127.0.0.1/tcp/4002/p2p/${EMULATOR_DA_COMMITTEE_PEER_ID}`,
@@ -1303,7 +1287,7 @@ export const configureEmulatorDaRuntimeManifest = async (published?: {
         },
         {
           signer_index: 1,
-          da_vkey: published?.manifest.da.committeeVkeys[1] ?? "02".repeat(32),
+          da_vkey: committeeDa?.committeeVkeys[1] ?? "02".repeat(32),
           peer_id: EMULATOR_DA_SECOND_COMMITTEE_PEER_ID,
           multiaddrs: [
             `/ip4/127.0.0.1/tcp/4003/p2p/${EMULATOR_DA_SECOND_COMMITTEE_PEER_ID}`,

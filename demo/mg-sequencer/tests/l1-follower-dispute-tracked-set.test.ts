@@ -53,7 +53,6 @@ const caseConfigPolicy = scriptHash("dispute case config");
 const contracts: Parameters<typeof protocolPaymentCredentials>[0] = {
   hubOracle: spends("hubOracle"),
   daParamsGovernor: spends("daParamsGovernor"),
-  daAttestation: spends("daAttestation"),
   daBondPool: spends("daBondPool"),
   availabilityChallenge: spends("availabilityChallenge"),
   correctionLock: spends("correctionLock"),

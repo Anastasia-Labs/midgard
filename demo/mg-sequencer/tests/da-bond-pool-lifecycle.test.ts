@@ -14,24 +14,21 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  applyAndAssertAttested,
-  applyProgram,
-  assertApplyRefusedByDaAttestationMint,
   assertPoolSpendRefusal,
   flip,
-  HEADER_END_TIME_LEAD_MS,
   LIFECYCLE_TIMEOUT_MS,
   poolView,
   PREPROD_TESTING_WITHDRAW_DELAY_MS,
   quorumConfig,
   sameOutRef,
-  thresholdAttestation,
   topUpProgram,
 } from "./da-bond-pool-lifecycle.threshold-attestation.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./helpers/availability-challenge.js";
 import {
   assertAvailabilityRefusal,
   AVAILABILITY_DEFAULT_POOL_LOVELACE,
+  commitAvailabilityBlock,
+  createAvailabilityCommitFixture,
   createAvailabilityFixture,
 } from "./helpers/availability-challenge-emulator.js";
 import { stateOf } from "./helpers/follower-emulator.ledger.js";
@@ -403,13 +400,12 @@ describe("pooled DA bond lifecycle on the real validators", () => {
   );
 
   it(
-    "refuses Apply while the pool is short (the DA attestation mint), then accepts the same Apply after a top-up and writes Attested{commitment_hash}",
+    "refuses CommitBlockHeader while the pool is short (da_verifier withdrawal), then accepts it after a top-up",
     async () => {
       const P = TEST_AVAILABILITY_PARAMETERS;
-      // One lovelace of backing short of one DA bond.
       const shortLovelace =
         P.da_bond_pool_floor_lovelace + P.da_bond_lovelace - 1n;
-      const f = await createAvailabilityFixture(1, 0, HEADER_END_TIME_LEAD_MS, {
+      const f = await createAvailabilityCommitFixture({
         seedPool: { lovelace: shortLovelace },
       });
       const short = await f.getPool();
@@ -420,16 +416,13 @@ describe("pooled DA bond lifecycle on the real validators", () => {
       expect(
         SDK.daBondPoolBacking({ lovelace: shortLovelace, parameters: P }),
       ).toBe(P.da_bond_lovelace - 1n);
-      const attestation = await thresholdAttestation(f);
 
-      // SDK pre-build refusal.
-      const refused = await flip(applyProgram(f, attestation));
-      expect(refused).toBeInstanceOf(SDK.DaAttestationBuildError);
-      expect(refused.reason).toBe("pool-under-backed");
-      // On-chain refusal: the DA attestation mint's backing check.
-      await assertApplyRefusedByDaAttestationMint(f, attestation);
+      await assertAvailabilityRefusal(
+        commitAvailabilityBlock(f),
+        { purpose: "withdraw", script: "da-verifier withdrawal" },
+        f.scriptNames,
+      );
 
-      // Top up by the minimum: backing becomes da_bond + min - 1 >= da_bond.
       const topped = await f.topUpPool(P.da_bond_min_top_up_lovelace);
       expect(topped.datum).toBe(short.datum);
       expect(
@@ -439,22 +432,22 @@ describe("pooled DA bond lifecycle on the real validators", () => {
         }),
       ).toBeGreaterThanOrEqual(P.da_bond_lovelace);
 
-      // Resume: the same Apply (same attestation, same config) now lands.
-      await applyAndAssertAttested(f, attestation);
+      const committed = await commitAvailabilityBlock(f);
+      expect(committed.target.stateQueueNode.da_commitment).toBe(
+        SDK.daAvailabilityCommitmentHash(committed.commitment),
+      );
     },
     LIFECYCLE_TIMEOUT_MS,
   );
 
   it(
-    "refuses Apply while the pool is Withdrawing (the DA attestation mint), then accepts it once the quorum cancels the withdrawal",
+    "refuses CommitBlockHeader while the pool is Withdrawing (da_verifier withdrawal), then accepts it once the quorum cancels the withdrawal",
     async () => {
-      const f = await createAvailabilityFixture(1, 0, HEADER_END_TIME_LEAD_MS);
-      const attestation = await thresholdAttestation(f);
+      const f = await createAvailabilityCommitFixture();
       const { pool: withdrawing } = await f.beginPoolWithdraw();
       expect(poolView(withdrawing).datum).toMatchObject({
         Withdrawing: {},
       });
-      // Fully backed: only the state refuses.
       expect(
         SDK.daBondPoolBacking({
           lovelace: withdrawing.assets.lovelace,
@@ -462,16 +455,18 @@ describe("pooled DA bond lifecycle on the real validators", () => {
         }),
       ).toBeGreaterThanOrEqual(f.parameters.da_bond_lovelace);
 
-      // SDK pre-build refusal.
-      const refused = await flip(applyProgram(f, attestation));
-      expect(refused.reason).toBe("pool-withdrawing");
-      // On-chain refusal: the DA attestation mint's `Bonded` check.
-      await assertApplyRefusedByDaAttestationMint(f, attestation);
+      await assertAvailabilityRefusal(
+        commitAvailabilityBlock(f),
+        { purpose: "withdraw", script: "da-verifier withdrawal" },
+        f.scriptNames,
+      );
 
-      // Honest control: the quorum cancels, the same Apply lands.
       const bonded = await f.cancelPoolWithdraw();
       expect(poolView(bonded).datum).toBe("Bonded");
-      await applyAndAssertAttested(f, attestation);
+      const committed = await commitAvailabilityBlock(f);
+      expect(committed.target.stateQueueNode.da_commitment).toBe(
+        SDK.daAvailabilityCommitmentHash(committed.commitment),
+      );
     },
     LIFECYCLE_TIMEOUT_MS,
   );

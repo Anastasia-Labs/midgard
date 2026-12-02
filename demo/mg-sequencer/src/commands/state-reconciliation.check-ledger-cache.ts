@@ -112,8 +112,8 @@ const checkLedgerCache = (
  */
 const checkDaAttestation = (
   ctx: Context,
-  nowMs: number,
-  timeoutMs: number,
+  _nowMs: number,
+  _timeoutMs: number,
   allowInFlight: boolean,
 ): ReconciliationCheck => {
   if (ctx.l1 === null) {
@@ -125,22 +125,15 @@ const checkDaAttestation = (
   const acc = newAccumulator();
   for (const header of ctx.l1.unmerged) {
     const label = `header ${header.headerHash} (${header.outRef})`;
-    if (header.daStatus === null || header.blockTimeMs === null) {
+    if (header.blockTimeMs === null) {
       acc.notes.push(
         `${label}: DA status unknown, datum undecodable (state-queue-journal reports it)`,
       );
       continue;
     }
-    if (header.daStatus !== "Unattested") continue;
-    const deadlineMs = header.blockTimeMs + timeoutMs;
-    const deadline = `${new Date(deadlineMs).toISOString()} (${deadlineMs.toString()} ms)`;
-    if (nowMs > deadlineMs) {
-      acc.failures.push(
-        `${label} is Unattested past its DA-attestation deadline ${deadline} by ${(nowMs - deadlineMs).toString()} ms; its timeout correction has not landed`,
-      );
-    } else {
+    if (header.daStatus === "Challenged") {
       acc.notes.push(
-        `${label} awaits DA attestation; deadline ${deadline} in ${(deadlineMs - nowMs).toString()} ms`,
+        `${label} currently has an open availability challenge on L1`,
       );
     }
   }
@@ -148,7 +141,7 @@ const checkDaAttestation = (
     "da-attestation",
     acc,
     allowInFlight,
-    `no unmerged header is Unattested past its DA-attestation deadline (timeout ${timeoutMs.toString()} ms, ${plural(ctx.l1.unmerged.length, "unmerged header")})`,
+    `all unmerged headers carry pre-commit DA commitments (${plural(ctx.l1.unmerged.length, "unmerged header")})`,
   );
 };
 

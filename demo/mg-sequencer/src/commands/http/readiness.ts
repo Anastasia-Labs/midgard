@@ -2,7 +2,6 @@ import { HttpServerResponse } from "@effect/platform";
 import { Effect, Option, Ref } from "effect";
 
 import { StateQueueMutationLeasesDB } from "../../database/index.js";
-import { attestationTimeoutCorrectionReadinessBounds } from "../../fibers/attestation-timeout-correction.reconcile-state-queue-corrections.js";
 import { livenessReadiness } from "../../fibers/block-commitment.worker-readiness.js";
 import { READINESS_L1_PROVIDER_PROBE_TIMEOUT_MS } from "../../l1-provider-readiness-probe.js";
 import { submitSlotEvidence } from "../../l1-provider-view.js";
@@ -87,7 +86,6 @@ export const getReadinessHandler = Effect.gen(function* () {
   const pendingPoolTxs = BigInt(pendingPool.size().txs);
   const pendingPoolOldestAgeMs = pendingPool.oldestQueuedAgeMs(Date.now());
   const {
-    daPublicationConflicts,
     mempoolTxCount,
     leaseInspection,
     journalAges,
@@ -226,12 +224,6 @@ export const getReadinessHandler = Effect.gen(function* () {
               ].getTime(),
             maxHoldMs: nodeConfig.STATE_QUEUE_MUTATION_LEASE_MAX_HOLD_MS,
           },
-    attestationTimeoutCorrection: {
-      ...attestationTimeoutCorrection,
-      ...attestationTimeoutCorrectionReadinessBounds(
-        nodeConfig.WAIT_BETWEEN_MERGE_TXS,
-      ),
-    },
   });
   const reasons = [...baseReadiness.reasons];
   const settlement = yield* Ref.get(globals.SETTLEMENT_HEALTH);
@@ -351,11 +343,6 @@ export const getReadinessHandler = Effect.gen(function* () {
       `pending_pool_age_exceeded:${pendingPoolOldestAgeMs}:${nodeConfig.READINESS_PENDING_POOL_MAX_AGE_MS}`,
     );
   }
-  if (daPublicationConflicts > 0) {
-    reasons.push(
-      `da_publication_conflict:${daPublicationConflicts.toString()}`,
-    );
-  }
   const mergeReadiness = planMergePreflight({
     queueLength: stateQueueBlocksInQueue,
     minQueueLength:
@@ -375,7 +362,6 @@ export const getReadinessHandler = Effect.gen(function* () {
     pendingPoolTxs: pendingPoolTxs.toString(),
     pendingPoolOldestAgeMs,
     mempoolTxCount: mempoolTxCount.toString(),
-    daPublicationConflicts,
     unresolvedBlockSubmissionAgeMs,
     providerQueryHealthy: providerProbe.healthy,
     providerQueryMode: providerProbe.mode,

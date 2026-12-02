@@ -16,6 +16,8 @@ export const buildRealStateQueueValidator = (
   contracts: SDK.MidgardValidators,
   referenceScriptAuthPolicyId: string,
   l1SlotConfig: L1SlotConfig,
+  availabilityChallengePolicyId: string | null = contracts.availabilityChallenge
+    .policyId,
 ): Effect.Effect<SDK.StateQueueValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
@@ -30,8 +32,8 @@ export const buildRealStateQueueValidator = (
       schedulerPolicyId: contracts.scheduler.policyId,
       fraudProofPolicyId: contracts.fraudProof.policyId,
       settlementPolicyId: contracts.settlement.policyId,
-      daAttestationPolicyId: contracts.daAttestation.policyId,
-      availabilityChallengePolicyId: contracts.availabilityChallenge.policyId,
+      daVerifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+      availabilityChallengePolicyId,
       referenceScriptAuthPolicyId,
       l1SlotConfig,
     });
@@ -40,7 +42,7 @@ export const buildRealStateQueueValidator = (
 export const buildRealCorrectionLockValidator = (
   network: Network,
   hubOraclePolicyId: string,
-  availabilityChallengePolicyId: string,
+  availabilityChallengePolicyId: string | null,
 ): Effect.Effect<SDK.SpendingValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();

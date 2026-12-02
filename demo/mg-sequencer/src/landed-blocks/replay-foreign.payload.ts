@@ -177,12 +177,12 @@ export const payloadOf = (
       )) !== headerHash
     )
       return yield* corrupt("its body is not the block's");
-    const bound =
-      binding !== undefined && SDKDa.daAvailabilityStatusBinds(binding.status);
+    const bound = binding !== undefined && binding.daCommitment.length > 0;
     if (
       bound &&
       SDKDa.daPayloadAvailabilityBinding({
-        status: binding.status,
+        daCommitment: binding.daCommitment,
+        availabilityChallenge: binding.availabilityChallenge,
         authority: yield* Effect.try({
           try: () => binding.authority(),
           catch: (cause) =>

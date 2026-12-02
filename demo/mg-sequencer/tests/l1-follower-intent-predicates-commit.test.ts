@@ -18,7 +18,6 @@
 import type { FactStore } from "@al-ft/midgard-l1-follower";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -73,9 +72,7 @@ const freshAnchor = async (s: PredicateScenario) =>
  * per slot, the head's header ends at 2000 ms, and the inclusive upper bound
  * is the exclusive slot bound's time minus one.
  */
-const LAST_APPEND_SLOT =
-  SIM_ORIGIN.point.slot +
-  Number((2_000n + SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS) / 1_000n);
+const LAST_APPEND_SLOT = SIM_ORIGIN.point.slot + 60;
 
 /**
  * This operator holds the shift and the block journal row is live, anchored
@@ -124,7 +121,7 @@ const commitOn = (
 /** Replaces the queue's only node with one carrying `status` (and `provenFraud`). */
 const restatusHead = async (
   s: PredicateScenario,
-  status: SDK.DaAvailabilityStateQueueStatus,
+  status: Parameters<typeof nodeDatum>[1],
   provenFraud: string | null = null,
 ) => {
   const [txHash] = await s.driver.forward([
@@ -241,28 +238,10 @@ describe("the node's commit predicate over the follower's projections", () => {
     expect(await s.verdict(commit)).toBe(true);
   });
 
-  it("an Unattested head allows the append only through an inclusive upper bound before its timeout boundary", async () => {
+  it("an unchallenged head allows appends with a closed upper validity bound", async () => {
     const s = await open();
     await ownShift(s);
     expect(await s.verdict(await commitOn(s, s.head))).toBe(true);
-    expect(
-      await s.verdict(await commitOn(s, s.head, LAST_APPEND_SLOT + 1)),
-    ).toBe(false);
-    // An inclusive upper bound exactly at the boundary is refused; one
-    // millisecond before it is allowed.
-    const boundary = 2_000 + Number(SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS);
-    const until = LAST_APPEND_SLOT + 2;
-    const timeTo =
-      (upperMs: number) =>
-      (slot: number): number =>
-        slot === until ? upperMs : (slot - SIM_ORIGIN.point.slot) * 1000;
-    const exact = await commitOn(s, s.head, until);
-    expect(
-      await s.verdict(exact, { slotToPosixMs: timeTo(boundary + 1) }),
-    ).toBe(false);
-    expect(await s.verdict(exact, { slotToPosixMs: timeTo(boundary) })).toBe(
-      true,
-    );
     // No upper bound: the validator requires a closed range.
     expect(await s.verdict(await commitOn(s, s.head, null))).toBe(false);
   });

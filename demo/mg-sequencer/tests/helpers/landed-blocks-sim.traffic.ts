@@ -279,10 +279,13 @@ export const landedBlocksTraffic = (
       });
     }
     if (nodes.length === 0) return [];
-    const unattested = nodes.filter((node) => node.status === "Unattested");
+    const unattested = nodes.filter(
+      (node) => node.status !== null && "Challenged" in node.status,
+    );
     const head = nodes[0]!;
     const mergeable =
-      head.status !== "Unattested" && registry.get(head.key!)?.bad !== true;
+      (head.status === null || "Published" in head.status) &&
+      registry.get(head.key!)?.bad !== true;
     if (roll < 0.65 && unattested.length > 0 && !(mergeHeavy && mergeable)) {
       // The oldest first half the time, so heads attest and merge.
       const node =

@@ -23,6 +23,7 @@ import { TEST_AVAILABILITY_PARAMETERS } from "./availability-challenge.js";
 import {
   availabilityCommitReferenceScriptTargets,
   type AvailabilityFixtureOptions,
+  type AvailabilityQueueTarget,
   availabilityRedeemerScript,
   availabilityReferenceScriptTargets,
   availabilityScriptNames,
@@ -188,34 +189,50 @@ export const createFixture = async (
     owners: [challengerKey, responderKey].sort(),
     update_threshold: 2n,
   };
-  const stateQueueNode: SDK.StateQueueNode = {
-    proven_fraud: null,
-    header: {
-      prevUtxosRoot: h32(0x01),
-      utxosRoot: h32(0x02),
-      withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
-      ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
-      startTime: BigInt(now - 1_000),
-      endTime: BigInt(now + headerEndTimeLeadMs),
-      blockSlot: 0n,
-      expectedNetworkId: 0n,
-      minFeeA: 44n,
-      minFeeB: 155381n,
-      prevHeaderHash: SDK.GENESIS_HEADER_HASH,
-      operatorVkey: responderKey,
-      protocolVersion: 1n,
-    },
-    block_time: BigInt(now + headerEndTimeLeadMs),
-    da_attestation: SDK.NO_DA_ATTESTATION,
+  const header: SDK.Header = {
+    prevUtxosRoot: h32(0x01),
+    utxosRoot: h32(0x02),
+    withdrawalsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    transactionsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    depositsRoot: SDK.EMPTY_MERKLE_TREE_ROOT,
+    ...SDK.EMPTY_HEADER_TRANSITION_COMMITMENTS,
+    startTime: BigInt(now - 1_000),
+    endTime: BigInt(now + headerEndTimeLeadMs),
+    blockSlot: 0n,
+    expectedNetworkId: 0n,
+    minFeeA: 44n,
+    minFeeB: 155381n,
+    prevHeaderHash: SDK.GENESIS_HEADER_HASH,
+    operatorVkey: responderKey,
+    protocolVersion: 1n,
   };
   await Effect.runPromise(
-    SDK.validateHeaderTransitionCommitmentsProgram(stateQueueNode.header),
+    SDK.validateHeaderTransitionCommitmentsProgram(header),
   );
-  const headerHash = await Effect.runPromise(
-    SDK.hashBlockHeader(stateQueueNode.header),
+  const headerHash = await Effect.runPromise(SDK.hashBlockHeader(header));
+  const payload = Uint8Array.from(
+    { length: payloadBytes },
+    (_, i) => (i * 17 + 3) % 256,
   );
+  const commitment = SDKDa.buildDaAvailabilityCommitment({
+    deploymentIdentity: contracts.hubOracle.policyId,
+    headerHash,
+    payload,
+    responseGeometry: SDKDa.availabilityResponseGeometry({
+      chunkByteLength: Number(parameters.response_geometry.chunk_byte_length),
+      trancheByteLength: Number(
+        parameters.response_geometry.tranche_byte_length,
+      ),
+      maxTrancheCount: Number(parameters.response_geometry.max_tranche_count),
+    }),
+  });
+  const stateQueueNode: SDK.StateQueueNode = {
+    proven_fraud: null,
+    header,
+    block_time: BigInt(now + headerEndTimeLeadMs),
+    da_commitment: SDKDa.daAvailabilityCommitmentHash(commitment),
+    availability_challenge: null,
+  };
   const queueDatum: SDK.LinkedListNodeView = {
     key: { Key: { key: headerHash } },
     next: "Empty",
@@ -496,6 +513,7 @@ export const createFixture = async (
     ...Object.values(contracts.availabilityChallenge.yields),
     contracts.stateQueue.yields.unavailableTimeout,
     contracts.stateQueue.yields.merge,
+    contracts.daVerifier,
     ...(emptyQueue ? [contracts.stateQueue.yields.commit] : []),
   ].map(({ withdrawalScript }) =>
     SDK.scriptRewardAddress("Preprod", withdrawalScript),
@@ -535,23 +553,7 @@ export const createFixture = async (
     !hubOneShotUtxo
   )
     throw new Error("Incomplete genesis fixture");
-  const payload = Uint8Array.from(
-    { length: payloadBytes },
-    (_, i) => (i * 17 + 3) % 256,
-  );
-  const commitment = SDKDa.buildDaAvailabilityCommitment({
-    deploymentIdentity: contracts.hubOracle.policyId,
-    headerHash,
-    payload,
-    responseGeometry: SDKDa.availabilityResponseGeometry({
-      chunkByteLength: Number(parameters.response_geometry.chunk_byte_length),
-      trancheByteLength: Number(
-        parameters.response_geometry.tranche_byte_length,
-      ),
-      maxTrancheCount: Number(parameters.response_geometry.max_tranche_count),
-    }),
-  });
-  const target: SDKDa.DaAttestationStateQueueTarget | undefined =
+  const target: AvailabilityQueueTarget | undefined =
     queueUtxo === undefined
       ? undefined
       : {
@@ -563,9 +565,8 @@ export const createFixture = async (
             assetName: SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,
           },
         };
-  const daReferences: SDKDa.DaAttestationReferenceScripts = {
-    daAttestationMinting: reference("da-attestation minting"),
-    daAttestationSpending: reference("da-attestation spending"),
+  const daReferences = {
+    daVerifierWithdrawal: reference("da-verifier withdrawal"),
     stateQueueMinting: reference("state-queue minting"),
     stateQueueSpending: reference("state-queue spending"),
   };

@@ -4,7 +4,6 @@ import type { SqlClient } from "@effect/sql";
 import { type LucidEvolution } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { l1NowUnixTimeMs } from "../../l1-heads.js";
 import {
   landedStateQueueTail,
   landedStateQueueUTxOs,
@@ -128,97 +127,21 @@ export type CommitAppendFenceReferences = {
 };
 
 /**
- * The block times of every unattested node after the root, failing instead
- * when any of them is past its DA attestation deadline. Appending to an
- * expired unattested suffix only creates more work for permissionless
- * correction, so the commit pauses until correction removes it. Every pending
- * node counts, including tails hidden behind an attested queue head. Both the
- * append-fence cap and the build's fence references go through this one check,
- * so a commit refuses an expired suffix with the same error wherever it first
- * meets it. "Now" is the L1 `slotNow`, never the wall clock: a
- * clock that runs fast must not pause commits early. While no L1 tip has been
- * read the commit pauses the same way, and the next tick retries.
- */
-const unexpiredUnattestedSuffixBlockTimes = (
-  lucid: LucidEvolution,
-  ordered: readonly SDKStateQueue.StateQueueUTxO[],
-): Effect.Effect<readonly number[], SDKStateQueue.StateQueueError> =>
-  Effect.gen(function* () {
-    const nowMs = BigInt(
-      yield* l1NowUnixTimeMs(lucid).pipe(
-        Effect.mapError(
-          (cause) =>
-            new SDKStateQueue.StateQueueError({
-              message: "Commit paused until the L1 slot is known",
-              cause,
-            }),
-        ),
-      ),
-    );
-    const unattestedBlockTimesMs: number[] = [];
-    for (const entry of ordered.slice(1)) {
-      const node = yield* localizeSdkEffect<
-        SDK.StateQueueNode,
-        SDK.DataCoercionError
-      >(SDK.getStateQueueNodeFromStateQueueDatum(entry.datum)).pipe(
-        Effect.mapError(
-          (cause) =>
-            new SDKStateQueue.StateQueueError({
-              message: "Failed to inspect pending DA attestation before commit",
-              cause,
-            }),
-        ),
-      );
-      if (node.da_attestation !== SDK.NO_DA_ATTESTATION) {
-        continue;
-      }
-      if (nowMs >= node.block_time + SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS) {
-        return yield* Effect.fail(
-          new SDKStateQueue.StateQueueError({
-            message:
-              "Commit paused until expired unattested suffix is corrected",
-            cause: `expired_out_ref=${stateQueueOutRef(entry)}`,
-          }),
-        );
-      }
-      unattestedBlockTimesMs.push(Number(node.block_time));
-    }
-    return unattestedBlockTimesMs;
-  });
-
-/**
- * The append fence as a cap on the new block's block_time, the append's
- * inclusive upper bound: it must fall strictly before the DA attestation
- * deadline (block_time + timeout) of every unattested node still in the queue,
- * not only the head's: an append landing after a pending tail's deadline
- * takes the tail that timeout correction is about to remove. Only the head's
- * fence is enforced on chain; the rest is this node's own build policy. An
- * on-chain node already past its deadline leaves nothing to cap: the fence
- * fails with the build's expired-suffix refusal instead.
+ * With publish-before-L1-commit, every queued node already carries its
+ * `da_commitment`, so there is no unattested append-fence deadline cap.
  */
 export const resolveCommitAppendFenceEndTimeCapLocal = (
-  lucid: LucidEvolution,
+  _lucid: LucidEvolution,
   fetchConfig: SDKStateQueue.StateQueueFetchConfig,
 ): Effect.Effect<
   number | undefined,
   SDKStateQueue.StateQueueError,
   SqlClient.SqlClient
 > =>
-  Effect.gen(function* () {
-    const ordered = yield* landedStateQueueUTxOs(
-      stateQueueContractOf(fetchConfig),
-      "the commit append fence",
-    );
-    const unattestedBlockTimesMs = yield* unexpiredUnattestedSuffixBlockTimes(
-      lucid,
-      ordered,
-    );
-    return unattestedBlockTimesMs.length === 0
-      ? undefined
-      : Math.min(...unattestedBlockTimesMs) +
-          Number(SDKStateQueue.DA_ATTESTATION_TIMEOUT_MS) -
-          1;
-  });
+  landedStateQueueUTxOs(
+    stateQueueContractOf(fetchConfig),
+    "the commit append fence",
+  ).pipe(Effect.as(undefined));
 
 /**
  * Resolves the exact singleton root/current-head reference inputs required by
@@ -228,7 +151,7 @@ export const resolveCommitAppendFenceEndTimeCapLocal = (
  * append.
  */
 export const resolveCommitAppendFenceReferencesLocal = (
-  lucid: LucidEvolution,
+  _lucid: LucidEvolution,
   fetchConfig: SDKStateQueue.StateQueueFetchConfig,
   expectedTail: SDKStateQueue.StateQueueUTxO,
 ): Effect.Effect<
@@ -241,7 +164,6 @@ export const resolveCommitAppendFenceReferencesLocal = (
       stateQueueContractOf(fetchConfig),
       "the commit append fence",
     );
-    yield* unexpiredUnattestedSuffixBlockTimes(lucid, ordered);
     const canonicalTail = ordered.at(-1);
     if (canonicalTail === undefined) {
       return yield* Effect.fail(

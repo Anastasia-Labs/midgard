@@ -13,27 +13,21 @@ import type { FactStore } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
-import { Clock, Effect, Option, Ref } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FOREIGN_DA_RETRY_MAX_MS } from "../src/da/foreign-retained-da.js";
 import type { LandedStateQueue } from "../src/l1-state-queue/index.js";
 import { landedBlockHook } from "../src/landed-blocks/hook.js";
-import { nodeLandedBlockPorts } from "../src/landed-blocks/node-ports.js";
 import type { LandedBlockPorts } from "../src/landed-blocks/ports.js";
 import { foreignBlockReplayer } from "../src/landed-blocks/replay-foreign.js";
-import { insertRow, retrieveRows } from "../src/landed-blocks/store.js";
-import type { NativeMpfOwnerService } from "../src/services/mpf-native-owner/index.js";
+import { insertRow } from "../src/landed-blocks/store.js";
 import {
   FORCED_CONFIG,
   nativeTransactionCbor,
 } from "./helpers/forced-orders-chain.js";
 import { db } from "./helpers/forced-orders-node-store.js";
-import {
-  admissionTx,
-  eventOrder,
-  EVENTS_CONFIG,
-} from "./helpers/l1-events-chain.js";
+import { EVENTS_CONFIG } from "./helpers/l1-events-chain.js";
 import { installEmptyLedger } from "./helpers/ledger-install.js";
 import { SIM_QUEUE_CONFIG } from "./helpers/state-queue-sim.fixtures.js";
 import {
@@ -44,7 +38,6 @@ import {
 } from "./landed-blocks-replay-foreign.availability.js";
 import {
   clock,
-  emptyBlock,
   envelope,
   FIXTURE_ORDER_ID,
   fixtureOrderTx,
@@ -52,7 +45,6 @@ import {
   forcedBlock,
   inNode,
   inputFor,
-  nonceRef,
   retain,
   retained,
   retainedRow,
@@ -102,11 +94,14 @@ const setup = async (options: { forcedOrder?: boolean } = {}) => {
   });
   const run = async (
     block: SDKDa.DaPayload,
-    status: SDK.DaAvailabilityStateQueueStatus,
+    daState: {
+      readonly daCommitment: string;
+      readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+    },
   ) =>
     inNode(
       replayer
-        .replay(await inputFor(followed.store, block, status))
+        .replay(await inputFor(followed.store, block, daState))
         .pipe(Effect.withClock(clockAt)),
     );
   const bind = (queue: LandedStateQueue) =>
@@ -150,14 +145,18 @@ const retainedBytes = async (block: SDKDa.DaPayload) => {
 /** The landed queue at one node: `block`'s, carrying `status`. */
 const queueOf = (
   block: SDKDa.DaPayload,
-  status: SDK.DaAvailabilityStateQueueStatus,
+  daState: {
+    readonly daCommitment: string;
+    readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+  },
 ) => {
   const { header, header_hash: headerHash } = block.block_body;
   const data = Data.castTo(
     {
       header,
       block_time: header.endTime,
-      da_attestation: status,
+      da_commitment: daState.daCommitment,
+      availability_challenge: daState.availabilityChallenge,
       proven_fraud: null,
     },
     SDK.StateQueueNode,
@@ -167,7 +166,7 @@ const queueOf = (
     nodes: [
       {
         headerHash,
-        daStatus: JSON.stringify(status),
+        daStatus: JSON.stringify(daState),
         element: { datum: { data } },
       },
     ],
@@ -272,99 +271,8 @@ describe("foreign replay against a node carrying a commitment", () => {
   });
 });
 
-describe("foreign replay against an Unattested node", () => {
-  it("names a copy whose uncommitted section does not replay missing, and the next fetch asks the next peer", async () => {
-    const { run } = await setup();
-    const honest = await forcedBlock();
-    const requests = serveDa(
-      (peer) => (peer === 0 ? undescribed(honest) : honest),
-      2,
-    );
-    expect(await run(honest, "Unattested")).toMatchObject({
-      kind: "missing",
-      detail: expect.stringMatching(
-        /^the block's payload is not bound to an attested commitment yet.*lacks its validation descriptor/u,
-      ),
-    });
-    expect(requests).toEqual([0]);
-    expect(await run(honest, "Unattested")).toMatchObject({
-      kind: "replayed",
-    });
-    expect(requests).toEqual([0, 1]);
-    // Imported unbound: nothing is retained before a commitment binds it.
-    expect(await retainedBytes(honest)).toBeUndefined();
-  });
-
-  it("names a copy failing a committed check through an uncommitted input missing, never invalid", async () => {
-    const { run } = await setup();
-    const honest = await forcedBlock();
-    const requests = serveDa(() => otherPreimage(honest), 2);
-    for (let attempt = 0; attempt < 3; attempt++)
-      expect(await run(honest, "Unattested")).toMatchObject({
-        kind: "missing",
-      });
-    expect(requests).toEqual([0, 1, 0]);
-  });
-
-  it("names a fraudulent block missing while Unattested and invalid once attested", async () => {
-    const { chain, run } = await setup({ forcedOrder: false });
-    const fraud = await emptyBlock();
-    await chain.forward([
-      admissionTx(
-        eventOrder("deposit", nonceRef(), { inclusionTime: 2n }),
-        chain.chain.nonce(),
-      ),
-    ]);
-    const requests = serveDa(() => fraud, 2);
-    expect(await run(fraud, "Unattested")).toMatchObject({
-      kind: "missing",
-      detail: expect.stringContaining("leaves out in-window deposit"),
-    });
-    expect(await run(fraud, await attested(fraud))).toMatchObject({
-      kind: "invalid",
-      detail: expect.stringContaining("leaves out in-window deposit"),
-    });
-    expect(requests).toEqual([0, 1]);
-  });
-});
-
-describe("binding a copy imported Unattested", () => {
-  it("imports a copy whose uncommitted bytes differ, then retains the bound body in its place once attested", async () => {
-    const { run, bind } = await setup();
-    const honest = await forcedBlock();
-    const requests = serveDa(
-      (peer) => (peer === 0 ? recompressed(honest) : honest),
-      2,
-    );
-    expect(await run(honest, "Unattested")).toMatchObject({
-      kind: "replayed",
-    });
-    expect(requests).toEqual([0]);
-    expect(await retainedBytes(honest)).toBeUndefined();
-    await landed(honest);
-    const before = await inNode(retrieveRows);
-    await bind(queueOf(honest, await attested(honest)));
-    expect(await retainedBytes(honest)).toEqual(await envelope(honest));
-    expect(requests).toEqual([0, 0, 1]);
-    // The verdict stands: the landed row is as it was.
-    expect(await inNode(retrieveRows)).toEqual(before);
-  });
-
-  it("retains the held copy as it is when the commitment binds it", async () => {
-    const { run, bind } = await setup();
-    const honest = await forcedBlock();
-    const variant = recompressed(honest);
-    const requests = serveDa(() => variant, 2);
-    expect(await run(honest, "Unattested")).toMatchObject({
-      kind: "replayed",
-    });
-    await landed(honest);
-    await bind(queueOf(honest, await attested(variant)));
-    expect(await retainedBytes(honest)).toEqual(await envelope(variant));
-    expect(requests).toEqual([0]);
-  });
-
-  it("drops a retained copy the later commitment does not bind", async () => {
+describe("binding retained foreign copies", () => {
+  it("drops a retained copy the on-chain commitment does not bind", async () => {
     const { bind } = await setup();
     const honest = await forcedBlock();
     await retain(await retainedRow(recompressed(honest)));
@@ -380,36 +288,10 @@ describe("binding a copy imported Unattested", () => {
 });
 
 describe("the node's binding pass in the driver run", () => {
-  it("is the node ports' pass over the copies their replay imported unbound", async () => {
-    const { store } = await setup();
-    const honest = await forcedBlock();
-    const ports = nodeLandedBlockPorts(
-      store,
-      {
-        projection: EVENTS_CONFIG,
-        forcedOrders: FORCED_CONFIG,
-        stateQueue: SIM_QUEUE_CONFIG,
-      },
-      () => Effect.succeed(undefined),
-      () => AVAILABILITY,
-      {
-        NATIVE_MPF_OWNER: Ref.unsafeMake<NativeMpfOwnerService | undefined>(
-          undefined,
-        ),
-      },
-    );
-    serveDa((peer) => (peer === 0 ? recompressed(honest) : honest), 2);
-    expect(
-      await inNode(ports.replay(await inputFor(store, honest, "Unattested"))),
-    ).toMatchObject({ kind: "replayed" });
-    await landed(honest);
-    await inNode(ports.bindRetained(queueOf(honest, await attested(honest))));
-    expect(await retainedBytes(honest)).toEqual(await envelope(honest));
-  });
-
   it("runs after the landed hook processed the queue it read", async () => {
+    const block = await forcedBlock();
     const queue = {
-      ...queueOf(await forcedBlock(), "Unattested"),
+      ...queueOf(block, await attested(block)),
       healthy: true,
       root: null,
     } as LandedStateQueue;

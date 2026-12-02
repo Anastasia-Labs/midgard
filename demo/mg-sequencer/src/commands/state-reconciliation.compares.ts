@@ -101,8 +101,8 @@ export type L1QueueHeader = {
   readonly endTimeMs: number | null;
   readonly blockTimeMs: number | null;
   readonly roots: HeaderRoots | null;
-  /** The node's on-chain DA status; null when undecodable. */
-  readonly daStatus: SDK.DaAvailabilityStateQueueStatusKind | null;
+  /** The node's on-chain DA availability challenge status; null when undecodable. */
+  readonly daStatus: SDK.DaAvailabilityChallengeStatusKind | null;
   readonly decodeError: string | null;
 };
 

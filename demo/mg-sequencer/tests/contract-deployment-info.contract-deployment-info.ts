@@ -129,8 +129,8 @@ describe("contract deployment info", () => {
         expect(manifest.contracts.hubOracleMint.scriptHash).toEqual(
           contracts.hubOracle.policyId,
         );
-        expect(manifest.contracts.daAttestationMint.scriptHash).toEqual(
-          contracts.daAttestation.policyId,
+        expect(manifest.contracts.daVerifierWithdraw.scriptHash).toEqual(
+          contracts.daVerifier.withdrawalScriptHash,
         );
         expect(manifest.contracts.daParamsGovernorMint.scriptHash).toEqual(
           contracts.daParamsGovernor.policyId,

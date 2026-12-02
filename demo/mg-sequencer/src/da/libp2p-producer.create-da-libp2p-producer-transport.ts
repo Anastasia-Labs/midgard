@@ -27,6 +27,7 @@ import {
   type DaProducerTransportOptions,
   type DaRetainedPayloadServer,
   type DaRetainedPayloadServerLookups,
+  MANIFEST_PATH_ENV,
 } from "./libp2p-producer.parse-committee-peers.js";
 import {
   loadDaProducerPublicationManifestFromEnv,
@@ -39,13 +40,13 @@ export const startDaLibp2pRetainedPayloadServerFromEnv = async ({
 }: DaRetainedPayloadServerLookups & {
   readonly env?: NodeJS.ProcessEnv;
 }): Promise<DaRetainedPayloadServer> => {
-  const manifest = await loadDaProducerPublicationManifestFromEnv(env);
-  if (manifest === null) {
+  if (!env[MANIFEST_PATH_ENV]?.trim()) {
     return {
       configured: false,
       reason: "no libp2p DA manifest configured",
     };
   }
+  const manifest = await loadDaProducerPublicationManifestFromEnv(env);
   const requestHandlers = new Map(
     createDaLibp2pRetainedPayloadRequestHandlers({
       manifest,

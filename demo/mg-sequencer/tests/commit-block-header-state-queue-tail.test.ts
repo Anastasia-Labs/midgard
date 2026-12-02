@@ -65,7 +65,8 @@ const makeTail = async ({
       proven_fraud: null,
       header,
       block_time: header.endTime,
-      da_attestation: SDK.NO_DA_ATTESTATION,
+      da_commitment: "00".repeat(32),
+      availability_challenge: null,
     }) as SDK.LinkedListNodeView["data"],
   };
   const utxo: UTxO = {

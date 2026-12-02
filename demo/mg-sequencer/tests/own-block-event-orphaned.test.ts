@@ -302,7 +302,7 @@ const commitTick = (globals: Globals) =>
 
 const PUBLISHED = {
   Published: { terminal_commitment: "22".repeat(32) },
-} satisfies SDK.DaAvailabilityStateQueueStatus;
+} satisfies SDK.DaAvailabilityChallengeStatus;
 
 /** The oldest-queued-block merge decision for `headerHash`, mature and published. */
 const mergeOf = (
@@ -311,7 +311,7 @@ const mergeOf = (
 ) =>
   classifyOldestQueuedBlockReadiness({
     headerHash,
-    currentDaAvailability: PUBLISHED,
+    currentDaChallenge: PUBLISHED,
     provenFraud: null,
     eventOrphaned: poisonedHeaderHold(poisoned, headerHash),
     readyAfterUnixTime: 0,

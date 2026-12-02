@@ -428,12 +428,10 @@ export const midgardContractsFromDeploymentManifest = (
       "daBondPoolSpend",
       "daBondPoolMint",
     ),
-    daAttestation: authenticatedValidatorFromManifest(
-      network,
+    daVerifier: withdrawalValidatorFromManifest(
       manifest,
       sourcePath,
-      "daAttestationSpend",
-      "daAttestationMint",
+      "daVerifierWithdraw",
     ),
     availabilityChallenge: {
       ...authenticatedValidatorFromManifest(
@@ -485,11 +483,6 @@ export const midgardContractsFromDeploymentManifest = (
           manifest,
           sourcePath,
           "stateQueueCommitWithdraw",
-        ),
-        unattestedTimeout: withdrawalValidatorFromManifest(
-          manifest,
-          sourcePath,
-          "stateQueueUnattestedTimeoutWithdraw",
         ),
         unavailableTimeout: withdrawalValidatorFromManifest(
           manifest,

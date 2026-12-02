@@ -53,22 +53,27 @@ export const commitmentOf = async (copy: DaCopy) =>
     payload: await envelope(copy),
   });
 
-/** `payload`'s node status once the committee attested its envelope. */
-export const attested = async (
-  copy: DaCopy,
-): Promise<SDKCore.DaAvailabilityStateQueueStatus> => ({
-  Attested: {
-    commitment_hash: SDK.daAvailabilityCommitmentHash(await commitmentOf(copy)),
-  },
+export type ForeignDaState = Readonly<{
+  daCommitment: string;
+  availabilityChallenge: SDKCore.DaAvailabilityChallengeStatus | null;
+}>;
+
+/** `payload`'s node DA commitment once committed (no active challenge). */
+export const attested = async (copy: DaCopy): Promise<ForeignDaState> => ({
+  daCommitment: SDK.daAvailabilityCommitmentHash(await commitmentOf(copy)),
+  availabilityChallenge: null,
 });
 
-/** `payload`'s node status once its availability was published. */
-export const published = async (
-  copy: DaCopy,
-): Promise<SDKCore.DaAvailabilityStateQueueStatus> => ({
-  Published: {
-    terminal_commitment: SDK.daAvailabilityPublishedTerminalCommitment(
-      await commitmentOf(copy),
-    ),
-  },
-});
+/** `payload`'s node DA state once its availability was published. */
+export const published = async (copy: DaCopy): Promise<ForeignDaState> => {
+  const commitment = await commitmentOf(copy);
+  return {
+    daCommitment: SDK.daAvailabilityCommitmentHash(commitment),
+    availabilityChallenge: {
+      Published: {
+        terminal_commitment:
+          SDK.daAvailabilityPublishedTerminalCommitment(commitment),
+      },
+    },
+  };
+};

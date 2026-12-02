@@ -102,15 +102,17 @@ export const assertDeploymentManifestMatchesConfig = (
   }
   // A housekeeping window shorter than the manifest's declared retention
   // is a config fault, refused here at startup rather than pruned against.
-  try {
-    resolveHousekeepingRetentionDays({
-      configured: nodeConfig.RETENTION_DAYS,
-      manifestRetentionDays: manifest.da.transportProfile.retentionDays,
-    });
-  } catch (cause) {
-    mismatches.push(
-      `da.transportProfile.retentionDays: ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
+  if (manifest.da.scheme === "committee-v1") {
+    try {
+      resolveHousekeepingRetentionDays({
+        configured: nodeConfig.RETENTION_DAYS,
+        manifestRetentionDays: manifest.da.transportProfile.retentionDays,
+      });
+    } catch (cause) {
+      mismatches.push(
+        `da.transportProfile.retentionDays: ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
+    }
   }
   if (mismatches.length > 0) {
     throw new Error(

@@ -5,11 +5,7 @@ import {
 import { SqlClient } from "@effect/sql/SqlClient";
 import { Effect } from "effect";
 
-import {
-  DaPayloadPublicationsDB,
-  MempoolDB,
-  StateQueueMutationLeasesDB,
-} from "../../database/index.js";
+import { MempoolDB, StateQueueMutationLeasesDB } from "../../database/index.js";
 import {
   PENDING_FINALIZATION_AGE_BOUND_MS,
   retrieveLiveJournalAges,
@@ -33,10 +29,6 @@ export const readReadinessDatabaseState = (
     const sql = yield* SqlClient;
     yield* sql`SELECT 1 AS ok`;
     return {
-      daPublicationConflicts: yield* DaPayloadPublicationsDB.conflictCount(
-        15,
-        hubOraclePolicyId,
-      ),
       mempoolTxCount: yield* MempoolDB.retrieveTxCount,
       leaseInspection: yield* StateQueueMutationLeasesDB.inspect({
         recentLimit: 3,

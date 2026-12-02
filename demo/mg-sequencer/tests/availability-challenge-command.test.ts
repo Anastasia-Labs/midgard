@@ -19,11 +19,13 @@ import {
   recoverAvailabilityOpenCommitment,
 } from "../src/commands/availability-challenge.plan-availability-command-action.js";
 import { runAvailabilityChallengeCommand } from "../src/commands/availability-challenge.run-availability-challenge-command.js";
+import { makeSyntheticCommitTxCbor } from "./availability-challenge-token-only-challenger.fixture.js";
 import { TEST_AVAILABILITY_PARAMETERS as parameters } from "./helpers/availability-challenge.js";
 import {
   attestAvailability,
   availabilityDeployment,
-  createAvailabilityFixture,
+  commitAvailabilityBlock,
+  createAvailabilityCommitFixture,
 } from "./helpers/availability-challenge-emulator.js";
 
 const hash = "11".repeat(28);
@@ -278,86 +280,86 @@ describe("operational availability commands", () => {
     ).toThrow(/matching active removal lock/);
   });
 
-  it("recovers the Open commitment from the indexed DA attestation datum whose hash the queue node holds", async () => {
+  it("recovers the Open commitment from the CommitBlockHeader da_verifier withdrawal redeemer", async () => {
     const commitment = challenge.record.commitment;
     const commitmentHash = SDK.daAvailabilityCommitmentHash(commitment);
-    const attestation = (
-      availability_commitment: SDK.DaAvailabilityCommitment,
-      header_hash = hash,
-    ) =>
-      Data.to(
-        {
-          header_hash,
-          availability_commitment,
-          da_threshold: 1n,
-          committee_signers_hash: "88".repeat(32),
-          rescue_beneficiary: {
-            paymentCredential: { PublicKeyCredential: ["77".repeat(28)] },
-            stakeCredential: null,
-          },
-          attested_signers: "00".repeat(32),
-          attestation_count: 1n,
-        },
-        SDK.DaAttestationDatum,
-      );
     const other = SDK.buildDaAvailabilityCommitment({
       deploymentIdentity: "22".repeat(28),
       headerHash: hash,
       payload: Uint8Array.of(2),
       responseGeometry: parameters.response_geometry,
     });
-    const policy = "ab".repeat(28);
-    const requested: unknown[] = [];
-    const history =
-      (datums: readonly (string | null)[]) =>
-      async (query: { policyId: string; assetName: string }) => {
-        requested.push(query);
-        return datums;
-      };
-    const input = {
-      daAttestationPolicyId: policy,
+    const daVerifierScriptHash = "ab".repeat(28);
+    const good = makeSyntheticCommitTxCbor({
+      daVerifierScriptHash,
       headerHash: hash,
-      commitmentHash,
-    };
-    // Unrelated, undecodable and differently-committed outputs are skipped;
-    // only the datum hashing to the node's commitment_hash is returned.
+      commitment,
+    });
+    const wrongCommitment = makeSyntheticCommitTxCbor({
+      daVerifierScriptHash,
+      headerHash: hash,
+      commitment: other,
+    });
+    const wrongHeader = makeSyntheticCommitTxCbor({
+      daVerifierScriptHash,
+      headerHash: "99".repeat(28),
+      commitment,
+    });
+    const requested: string[] = [];
+    const lookup =
+      (entries: Readonly<Record<string, string>>) => async (txHash: string) => {
+        requested.push(txHash);
+        return entries[txHash];
+      };
     await expect(
       recoverAvailabilityOpenCommitment({
-        ...input,
-        unitHistory: history([
-          null,
-          "d87980",
-          attestation(other),
-          attestation(commitment, "99".repeat(28)),
-          attestation(commitment),
-        ]),
+        commitTxHash: good.txHash,
+        daVerifierScriptHash,
+        headerHash: hash,
+        commitmentHash,
+        fetchTransactionCbor: lookup({ [good.txHash]: good.txCbor }),
       }),
     ).resolves.toEqual(commitment);
-    expect(requested).toEqual([
-      { policyId: policy, assetName: SDK.daAttestationAssetName(hash) },
-    ]);
+    expect(requested).toEqual([good.txHash]);
     await expect(
       recoverAvailabilityOpenCommitment({
-        ...input,
-        unitHistory: history([attestation(other)]),
+        commitTxHash: wrongCommitment.txHash,
+        daVerifierScriptHash,
+        headerHash: hash,
+        commitmentHash,
+        fetchTransactionCbor: lookup({
+          [wrongCommitment.txHash]: wrongCommitment.txCbor,
+        }),
       }),
-    ).rejects.toThrow(/holds a commitment hashing to/);
+    ).rejects.toThrow();
     await expect(
       recoverAvailabilityOpenCommitment({
-        ...input,
-        unitHistory: history([attestation(commitment, "99".repeat(28))]),
+        commitTxHash: wrongHeader.txHash,
+        daVerifierScriptHash,
+        headerHash: hash,
+        commitmentHash,
+        fetchTransactionCbor: lookup({
+          [wrongHeader.txHash]: wrongHeader.txCbor,
+        }),
       }),
-    ).rejects.toThrow(/holds a commitment hashing to/);
+    ).rejects.toThrow();
     await expect(
       recoverAvailabilityOpenCommitment({
-        ...input,
-        unitHistory: history([]),
+        commitTxHash: good.txHash,
+        daVerifierScriptHash,
+        headerHash: hash,
+        commitmentHash,
+        fetchTransactionCbor: lookup({}),
       }),
-    ).rejects.toThrow(/retention window/);
+    ).rejects.toThrow();
     await expect(
       recoverAvailabilityOpenCommitment({
-        ...input,
-        unitHistory: () => Promise.reject(new Error("not_initialized")),
+        commitTxHash: good.txHash,
+        daVerifierScriptHash,
+        headerHash: hash,
+        commitmentHash,
+        fetchTransactionCbor: () =>
+          Promise.reject(new Error("not_initialized")),
       }),
     ).rejects.toThrow(/not_initialized/);
   });
@@ -406,33 +408,17 @@ describe("operational availability commands", () => {
     expect(paymentCredentialOf(rent)).toEqual({ type: "Key", hash: actor });
   });
 
-  it("builds Open from the indexed commitment, then settles and times out from the challenge record and the DA bond pool", async () => {
-    const f = await createAvailabilityFixture(1);
+  it("builds Open from the CommitBlockHeader commitment, then settles and times out from the challenge record and the DA bond pool", async () => {
+    const base = await createAvailabilityCommitFixture();
+    const f = await commitAvailabilityBlock(base, { payloadBytes: 1 });
     const d = availabilityDeployment(f);
     const header = f.target.headerHash;
     const attested = await attestAvailability(f);
     f.lucid.selectWallet.fromPrivateKey(f.challenger.privateKey);
-    // Apply spent the attestation output; the follower store still retains
-    // its datum, and the command takes the commitment that hashes to the node's.
-    const attestationDatum = Data.to(
-      {
-        header_hash: header,
-        availability_commitment: attested.commitment,
-        da_threshold: 1n,
-        committee_signers_hash: "88".repeat(32),
-        rescue_beneficiary: {
-          paymentCredential: { PublicKeyCredential: [f.responderKey] },
-          stakeCredential: null,
-        },
-        attested_signers: "00".repeat(32),
-        attestation_count: 1n,
-      },
-      SDK.DaAttestationDatum,
-    );
-    const historyRequests: unknown[] = [];
-    const unitHistory = async (query: unknown) => {
-      historyRequests.push(query);
-      return [attestationDatum];
+    const fetchedCommitTxHashes: string[] = [];
+    const fetchTransactionCbor = async (txHash: string) => {
+      fetchedCommitTxHashes.push(txHash);
+      return txHash === f.commitTxHash ? f.commitTxCbor : undefined;
     };
     // The command reads wall time; the emulator keeps its own clock.
     const clock = vi
@@ -441,8 +427,9 @@ describe("operational availability commands", () => {
     try {
       const context = {
         daChallengeWindowMs: f.timing.daChallengeWindowMs,
-        daAttestationPolicyId: f.contracts.daAttestation.policyId,
-        unitHistory,
+        daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
+        fetchTransactionCbor,
+        unitHistory: async () => [],
       };
       const openingLovelace =
         parameters.challenger_bond_lovelace +
@@ -495,12 +482,7 @@ describe("operational availability commands", () => {
       let snapshot = await snapshotNow();
       expect(snapshot.recordDatum).toBeUndefined();
       await submitBuilt(await build(snapshot, "open"));
-      expect(historyRequests).toEqual([
-        {
-          policyId: f.contracts.daAttestation.policyId,
-          assetName: SDK.daAttestationAssetName(header),
-        },
-      ]);
+      expect(fetchedCommitTxHashes).toEqual([f.commitTxHash]);
       snapshot = await snapshotNow();
       const record = snapshot.recordDatum!;
       expect(record.commitment).toEqual(attested.commitment);

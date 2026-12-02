@@ -13,7 +13,8 @@ import {
   DA_CAPABILITY_QUORUM_PENDING,
   DA_PROVIDER_ASSERTIONS_UNAVAILABLE,
 } from "../services/startup-waiting.js";
-import { fetchDaParamsUtxo } from "../transactions/da-attestation.fetch-da-attestation-reference-scripts.js";
+import { resolveSequencerDaPublisher } from "./da-backend.js";
+import { fetchDaParamsUtxo } from "./da-params.js";
 import type {
   DaEnvelopeCapabilityMode,
   DaEnvelopeCapabilityPeerResult,
@@ -63,7 +64,10 @@ const assertDaRetentionCompatible = (
   runtimeRetentionDays: number,
   identity: ContractDeploymentIdentityValue,
 ): void => {
-  const declared = identity.manifest?.da.transportProfile.retentionDays;
+  const declared =
+    identity.manifest?.da.scheme === "committee-v1"
+      ? identity.manifest.da.transportProfile.retentionDays
+      : undefined;
   if (declared === undefined || runtimeRetentionDays !== declared)
     throw new DatabaseInitializationError({
       message:
@@ -72,12 +76,18 @@ const assertDaRetentionCompatible = (
     });
 };
 
-export type DaHardeningStartupPreflight = {
-  readonly envelopeMode: "identity" | "zstd";
-  readonly manifest: Awaited<
-    ReturnType<typeof loadDaProducerPublicationManifestFromEnv>
-  >;
-};
+export type DaHardeningStartupPreflight =
+  | {
+      readonly scheme: "committee-v1";
+      readonly envelopeMode: "identity" | "zstd";
+      readonly manifest: Awaited<
+        ReturnType<typeof loadDaProducerPublicationManifestFromEnv>
+      >;
+    }
+  | {
+      readonly scheme: "celestia-v1";
+      readonly envelopeMode: "identity" | "zstd";
+    };
 
 /** Performs every local fail-closed check before startup may touch L1. */
 export const prepareDaHardeningStartup = Effect.gen(function* () {
@@ -94,6 +104,22 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
         }),
     });
   }
+  const contractIdentity = yield* ContractDeploymentIdentity;
+  if (contractIdentity.manifest?.da.scheme === "celestia-v1") {
+    if (!process.env.CELESTIA_RPC_URL?.trim()) {
+      return yield* Effect.fail(
+        new DatabaseInitializationError({
+          message:
+            "CELESTIA_RPC_URL is required for celestia-v1 DA startup preflight",
+          cause: "missing CELESTIA_RPC_URL",
+        }),
+      );
+    }
+    return {
+      scheme: "celestia-v1",
+      envelopeMode,
+    } satisfies DaHardeningStartupPreflight;
+  }
   const manifest = yield* Effect.tryPromise({
     try: () => loadDaProducerPublicationManifestFromEnv(),
     catch: (cause) =>
@@ -102,7 +128,6 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
         cause,
       }),
   });
-  const contractIdentity = yield* ContractDeploymentIdentity;
   yield* Effect.try({
     try: () =>
       assertDaDeploymentIdentityCompatible(
@@ -116,7 +141,11 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
       assertDaRetentionCompatible(manifest.retentionDays, contractIdentity),
     catch: (cause) => cause as DatabaseInitializationError,
   });
-  return { envelopeMode, manifest } satisfies DaHardeningStartupPreflight;
+  return {
+    scheme: "committee-v1",
+    envelopeMode,
+    manifest,
+  } satisfies DaHardeningStartupPreflight;
 });
 
 /**
@@ -124,13 +153,40 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
  * Its DA params read goes through the follower: run it once the follower
  * has a cursor (`runDaIdentityGatedStartupSequence`).
  */
-export const assertDaHardeningProviderStartup = ({
-  envelopeMode,
-  manifest,
-}: DaHardeningStartupPreflight) =>
+export const assertDaHardeningProviderStartup = (
+  preflight: DaHardeningStartupPreflight,
+) =>
   Effect.gen(function* () {
     const lucid = yield* Lucid;
     const contracts = yield* MidgardContracts;
+    if (preflight.scheme === "celestia-v1") {
+      const deploymentIdentity = yield* ContractDeploymentIdentity;
+      const report = yield* Effect.tryPromise({
+        try: async () => {
+          const publisher = await resolveSequencerDaPublisher({
+            contracts,
+            deploymentIdentity,
+            lucid: lucid.api,
+          });
+          return publisher.preflight();
+        },
+        catch: (cause) =>
+          new DatabaseInitializationError({
+            message: "Failed to run celestia-v1 DA preflight during startup",
+            cause,
+          }),
+      });
+      if (!report.ok) {
+        return yield* Effect.fail(
+          new DatabaseInitializationError({
+            message: `celestia-v1 DA preflight failed during startup: ${report.detail}`,
+            cause: report,
+          }),
+        );
+      }
+      return;
+    }
+    const { envelopeMode, manifest } = preflight;
     const daParams = yield* fetchDaParamsUtxo(lucid.api, contracts).pipe(
       Effect.mapError(
         (cause) =>

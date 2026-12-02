@@ -93,7 +93,6 @@ export const nodeSeededAddresses = (
 const PROTOCOL_SPENDING_VALIDATORS = [
   "hubOracle",
   "daParamsGovernor",
-  "daAttestation",
   "daBondPool",
   "availabilityChallenge",
   "correctionLock",

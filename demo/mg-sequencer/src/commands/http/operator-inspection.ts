@@ -126,7 +126,7 @@ export const getStateQueueHandler = Effect.gen(function* () {
           );
           return classifyOldestQueuedBlockReadiness({
             headerHash,
-            currentDaAvailability: stateQueueNode.da_attestation,
+            currentDaChallenge: stateQueueNode.availability_challenge,
             provenFraud: stateQueueNode.proven_fraud,
             readyAfterUnixTime: maturity.readyAfterUnixTime,
             // Maturity at the L1 `slotNow`, as the merge fiber judges it.

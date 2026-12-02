@@ -1,5 +1,4 @@
 import {
-  failCli,
   provideDatabaseTxServices,
   runCliEffect,
   tapJson,
@@ -7,11 +6,9 @@ import {
 import {
   parseMerkleRootOption,
   parseOptionalEndTimeMs,
-  parseOptionalHeaderHashOption,
   program,
 } from "./index.registration.js";
 import { runOperatorCommand } from "./index.registration-8.js";
-import * as DaAttestation from "./transactions/da-attestation.js";
 import * as OperatorCommands from "./transactions/operators/commands.js";
 import { commitExplicitBlockHeaderProgram } from "./workers/commit-block-header.commit-explicit-block-header-program.js";
 
@@ -113,31 +110,6 @@ program
     };
     const mainEffect = provideDatabaseTxServices(
       commitExplicitBlockHeaderProgram(params).pipe(tapJson()),
-    );
-
-    runCliEffect(mainEffect);
-  });
-
-program
-  .command("attest-state-queue-once")
-  .description(
-    "Mint, threshold-sign, and attach DA attestations for queued state_queue headers",
-  )
-  .option(
-    "--header-hash <hex>",
-    "Optional 28-byte state_queue header hash to attest; defaults to all unattested queued headers",
-  )
-  .action(async (_args, options) => {
-    let headerHash: string | undefined;
-    try {
-      headerHash = parseOptionalHeaderHashOption(options.opts().headerHash);
-    } catch (error) {
-      failCli("attest-state-queue-once", error);
-      return;
-    }
-
-    const mainEffect = provideDatabaseTxServices(
-      DaAttestation.attestStateQueueOnceProgram({ headerHash }).pipe(tapJson()),
     );
 
     runCliEffect(mainEffect);

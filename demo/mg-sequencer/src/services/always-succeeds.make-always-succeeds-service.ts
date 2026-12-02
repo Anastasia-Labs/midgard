@@ -54,7 +54,6 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
       ...stateQueueAuthenticated,
       yields: {
         commit: stateQueueYield,
-        unattestedTimeout: stateQueueYield,
         unavailableTimeout: stateQueueYield,
         fraudRemoval: stateQueueYield,
         merge: stateQueueYield,
@@ -62,7 +61,7 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
     };
     const correctionLock = stateQueue;
     const daParamsGovernor = stateQueue;
-    const daAttestation = stateQueue;
+    const daVerifier = stateQueueYield;
     const daBondPool = stateQueue;
     const availabilityChallenge: SDKCore.AvailabilityChallengeValidator = {
       ...stateQueueAuthenticated,
@@ -500,7 +499,7 @@ export const makeAlwaysSucceedsService: Effect.Effect<SDKCore.MidgardValidators>
       referenceScriptAuth,
       hubOracle,
       daParamsGovernor,
-      daAttestation,
+      daVerifier,
       daBondPool,
       availabilityChallenge,
       correctionLock,

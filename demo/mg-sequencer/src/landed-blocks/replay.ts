@@ -24,12 +24,9 @@ export type ReplayInput = Readonly<{
   header: SDK.Header;
   /** The block's commit time (its node's `block_time`). */
   blockTime: bigint;
-  /**
-   * Its node's availability status. While it is Unattested no commitment
-   * binds the payload, so a replay that refuses the payload is `missing`
-   * (another peer's copy may replay), never `invalid`.
-   */
-  daAvailability: SDK.DaAvailabilityStateQueueStatus;
+  /** Its node's immutable DA commitment and optional challenge status. */
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   /**
    * The slot its node output entered the follower facts at; null for a
    * seeded one. It anchors the range the facts must cover before an event

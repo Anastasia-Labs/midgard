@@ -1,7 +1,5 @@
 export * as CommitBuildCalibrationDB from "./commitBuildCalibration.js";
 export * as ConfirmedLedgerDB from "./confirmedLedger.js";
-export * as DaPayloadAnnouncementsDB from "./daPayloadAnnouncements.js";
-export * as DaPayloadPublicationsDB from "./daPayloadPublications.js";
 export * as DaPayloadsDB from "./daPayloads.js";
 export * as DepositsDB from "./deposits.js";
 export * as ForcedTransactionsDB from "./forcedTransactions.js";

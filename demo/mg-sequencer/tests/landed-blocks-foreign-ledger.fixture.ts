@@ -135,7 +135,7 @@ export const landedQueue = async (
   follower: FactStore,
   root: SDK.ConfirmedState,
   blocks: readonly (Block &
-    Readonly<{ status: SDK.DaAvailabilityStateQueueStatus }>)[],
+    Readonly<{ status: Parameters<typeof nodeDatum>[1] }>)[],
 ) => ({
   ...queueOf(root, blocks),
   view: (await follower.currentView())!,

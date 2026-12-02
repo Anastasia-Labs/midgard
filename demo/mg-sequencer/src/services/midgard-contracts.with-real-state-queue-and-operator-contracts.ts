@@ -6,9 +6,9 @@ import { Effect } from "effect";
 
 import {
   buildRealComputationThreadValidator,
-  buildRealDaAttestationValidator,
   buildRealDaBondPoolValidator,
   buildRealDaParamsGovernorValidator,
+  buildRealDaVerifierValidator,
   buildRealFraudProofCatalogueValidator,
   buildRealFraudProofSharedWithdrawalValidators,
   buildRealFraudProofValidator,
@@ -238,26 +238,29 @@ export const withRealStateQueueAndOperatorContracts = (
       settlement: realSettlement,
     };
 
-    const realDaAttestation = yield* buildRealDaAttestationValidator(
-      network,
+    const daScheme = deploymentParameters.daScheme ?? "committee-v1";
+    const realDaVerifier = yield* buildRealDaVerifierValidator(
+      daScheme,
       withRealSettlement,
-      deploymentParameters.referenceScriptAuth.policyId,
       deploymentParameters.availabilityChallengeParameters,
     );
-    const withRealDaAttestation: SDKCore.MidgardValidators = {
+    const withRealDaVerifier: SDKCore.MidgardValidators = {
       ...withRealSettlement,
-      daAttestation: realDaAttestation,
+      daVerifier: realDaVerifier,
     };
 
     const realStateQueue = yield* buildRealStateQueueValidator(
       network,
-      withRealDaAttestation,
+      withRealDaVerifier,
       deploymentParameters.referenceScriptAuth.policyId,
       deploymentParameters.l1SlotConfig,
+      daScheme === "celestia-v1"
+        ? null
+        : withRealDaVerifier.availabilityChallenge.policyId,
     );
 
     const withRealStateQueue: SDKCore.MidgardValidators = {
-      ...withRealDaAttestation,
+      ...withRealDaVerifier,
       stateQueue: realStateQueue,
     };
 

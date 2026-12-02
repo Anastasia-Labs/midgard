@@ -52,8 +52,8 @@ const decodeQueueHeader = (node: SDKStateQueue.StateQueueUTxO) =>
           header,
           blockTimeMs: Number(stateQueueNode.block_time),
           recomputed,
-          daStatus: SDK.daAvailabilityStateQueueStatusKind(
-            stateQueueNode.da_attestation,
+          daStatus: SDK.daAvailabilityChallengeStatusKind(
+            stateQueueNode.availability_challenge,
           ),
         };
       }),

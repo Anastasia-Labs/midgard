@@ -61,11 +61,10 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
     const f = await createAvailabilityFixture(1);
     const attested = await attestAvailability(f);
     const node = nodeOf(attested.queue);
-    expect(node.da_attestation).toEqual({
-      Attested: { commitment_hash: attested.commitmentHash },
-    });
+    expect(node.da_commitment).toBe(attested.commitmentHash);
+    expect(node.availability_challenge).toBeNull();
     expect(
-      SDK.daAvailabilityStateQueueStatusPermitsMerge(node.da_attestation),
+      SDK.daAvailabilityChallengePermitsMerge(node.availability_challenge),
     ).toBe(true);
     // No L2 material: the merge binds no settlement.
     for (const root of [
@@ -104,11 +103,8 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
     const d = availabilityDeployment(f);
     const s = await attestAndOpen(f, d);
     const queue = s.queue!.utxo;
-    expect(nodeOf(queue).da_attestation).toEqual({
+    expect(nodeOf(queue).availability_challenge).toEqual({
       Challenged: {
-        commitment_hash: SDK.daAvailabilityCommitmentHash(
-          recordOf(s).commitment,
-        ),
         challenge_asset_name: recordOf(s).challenge_asset_name,
       },
     });
@@ -138,8 +134,8 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
     let s = await attestAndOpen(f, d);
     const b = recordOf(s);
     expect(
-      SDK.daAvailabilityStateQueueStatusPermitsMerge(
-        nodeOf(s.queue!.utxo).da_attestation,
+      SDK.daAvailabilityChallengePermitsMerge(
+        nodeOf(s.queue!.utxo).availability_challenge,
       ),
     ).toBe(false);
     let thread = s.tranches[0]!.utxo;
@@ -195,7 +191,7 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
     );
     expect(outputs).toHaveLength(2);
     const published = nodeOf(outputs[0]!);
-    expect(published.da_attestation).toEqual({
+    expect(published.availability_challenge).toEqual({
       Published: {
         terminal_commitment: SDK.daAvailabilityPublishedTerminalCommitment(
           b.commitment,
@@ -203,7 +199,7 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
       },
     });
     expect(
-      SDK.daAvailabilityStateQueueStatusPermitsMerge(published.da_attestation),
+      SDK.daAvailabilityChallengePermitsMerge(published.availability_challenge),
     ).toBe(true);
     expect(outputs[1]!.address).toBe(f.challenger.address);
     expect(outputs[1]!.assets).toEqual({
@@ -600,9 +596,8 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
       validTo: lastInTime,
     });
     const opened = await inTime.submit();
-    expect(nodeOf(opened.queue).da_attestation).toEqual({
+    expect(nodeOf(opened.queue).availability_challenge).toEqual({
       Challenged: {
-        commitment_hash: attested.commitmentHash,
         challenge_asset_name: inTime.plan.challengeAssetName,
       },
     });
@@ -653,9 +648,8 @@ describe("pooled DA bond challenge and slash lifecycle", () => {
     ).toBe("commitment-hash-mismatch");
     // Control: the attested preimage lands.
     const opened = await open.submit();
-    expect(nodeOf(opened.queue).da_attestation).toEqual({
+    expect(nodeOf(opened.queue).availability_challenge).toEqual({
       Challenged: {
-        commitment_hash: attested.commitmentHash,
         challenge_asset_name: open.plan.challengeAssetName,
       },
     });

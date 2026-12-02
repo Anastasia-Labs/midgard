@@ -278,8 +278,6 @@ it("retains the original signed intent through landing and an accepted queue poi
       nowMs: fixture.emulator.now(),
       minimumFutureBufferMs: HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
       schedulerWindowEndTimeMs: childWindow.endTimeMs,
-      appendFenceEndTimeMs:
-        parentEndTimeMs + Number(SDK.DA_ATTESTATION_TIMEOUT_MS) - 1,
     });
     expect(childEndTime.status).toBe("fits");
     // The child preserves the actual parent ledger without repeating its

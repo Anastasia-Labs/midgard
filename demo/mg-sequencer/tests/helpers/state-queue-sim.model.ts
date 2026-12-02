@@ -32,7 +32,7 @@ export type ModelElement = Readonly<{
   key: string | null;
   link: string | null;
   header: SDK.Header | null;
-  status: SDK.DaAvailabilityStateQueueStatus | null;
+  status: SDK.DaAvailabilityChallengeStatus | null;
   rootHash: string;
 }>;
 
@@ -63,7 +63,7 @@ export const modelElement = (
     key: assetName.slice(NODE_PREFIX.length),
     link: datum.link,
     header: node.header,
-    status: node.da_attestation,
+    status: node.availability_challenge,
     rootHash: "",
   };
 };

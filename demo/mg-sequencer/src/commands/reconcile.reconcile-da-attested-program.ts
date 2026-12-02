@@ -67,7 +67,7 @@ export const classifyCanonicalDaAttestation = ({
         "The canonical state-queue datum key does not match its recomputed HeaderV1 hash; quarantine this observation and reconcile the L1 source.",
     };
   }
-  if (matched.daAvailability !== SDK.NO_DA_ATTESTATION) {
+  if (matched.daCommitment.length > 0) {
     return {
       status: "satisfied",
       reason: "attestation_applied",
@@ -100,7 +100,8 @@ const fetchCanonicalDaAttestationObservations = Effect.gen(function* () {
     observations.push({
       datumHeaderHash: canonicalHeader.headerHash,
       computedHeaderHash: yield* SDK.hashBlockHeader(node.header),
-      daAvailability: node.da_attestation,
+      daCommitment: node.da_commitment,
+      availabilityChallenge: node.availability_challenge,
       outRef: canonicalHeader.outRef,
     });
   }

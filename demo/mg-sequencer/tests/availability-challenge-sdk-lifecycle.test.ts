@@ -379,7 +379,7 @@ describe("production SDK availability builders", () => {
         terminal: terminal!,
         pool,
         queue: s.queue!.utxo,
-        confirmedState: s.confirmedState.utxo,
+        predecessor: s.confirmedState.utxo,
         correctionLock: s.correctionLock,
         headerHash: f.target.headerHash,
         challengeAssetName: b.challenge_asset_name,
@@ -438,7 +438,7 @@ describe("production SDK availability builders", () => {
           terminal: terminal!,
           pool: await f.getPool(),
           queue: s.queue!.utxo,
-          confirmedState: s.confirmedState.utxo,
+          predecessor: s.confirmedState.utxo,
           descendant: s.descendant!.utxo,
           correctionLock: s.correctionLock,
           headerHash: f.target.headerHash,
@@ -467,7 +467,7 @@ describe("production SDK availability builders", () => {
       const p = {
         ...r,
         queue: s.queue!.utxo,
-        confirmedState: s.confirmedState.utxo,
+        predecessor: s.confirmedState.utxo,
         descendant: s.descendant?.utxo,
         correctionLock: s.correctionLock,
         headerHash: f.target.headerHash,
@@ -480,7 +480,7 @@ describe("production SDK availability builders", () => {
         await Effect.runPromise(
           (prune
             ? SDK.buildPruneDaUnavailableBlockDescendantTxProgram
-            : SDK.buildRemoveDaUnavailableHeadTxProgram)(f.lucid, d, p),
+            : SDK.buildRemoveDaUnavailableBlockTxProgram)(f.lucid, d, p),
         ),
       );
       s = await SDK.fetchDaAvailabilityChallengeSnapshot(
@@ -551,7 +551,7 @@ describe("production SDK availability builders", () => {
           terminal: terminal!,
           pool: await f.getPool(),
           queue: s.queue!.utxo,
-          confirmedState: s.confirmedState.utxo,
+          predecessor: s.confirmedState.utxo,
           correctionLock: s.correctionLock,
           headerHash: f.target.headerHash,
           challengeAssetName: b.challenge_asset_name,

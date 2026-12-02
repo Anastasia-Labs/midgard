@@ -65,10 +65,12 @@ export const bindRetainedForeignPayloads = (deps: {
     authority: SDKDa.DaPayloadAvailabilityAuthority,
   ) =>
     Effect.gen(function* () {
-      const status = node.da_attestation;
+      const daCommitment = node.da_commitment;
+      const availabilityChallenge = node.availability_challenge;
       const binds = (payload: Uint8Array) =>
         SDKDa.daPayloadAvailabilityBinding({
-          status,
+          daCommitment,
+          availabilityChallenge,
           authority,
           headerHash,
           payload,
@@ -96,7 +98,8 @@ export const bindRetainedForeignPayloads = (deps: {
       }
       const fetched = yield* Effect.either(
         deps.fetchDa(headerHash, node.header, {
-          status,
+          daCommitment,
+          availabilityChallenge,
           authority: () => authority,
         }),
       );
@@ -133,10 +136,7 @@ export const bindRetainedForeignPayloads = (deps: {
         const node = yield* Effect.either(
           SDK.getStateQueueNodeFromStateQueueDatum(element.datum),
         );
-        if (
-          node._tag === "Left" ||
-          !SDKDa.daAvailabilityStatusBinds(node.right.da_attestation)
-        )
+        if (node._tag === "Left" || node.right.da_commitment.length === 0)
           continue;
         const done = yield* bindOne(
           headerHash,

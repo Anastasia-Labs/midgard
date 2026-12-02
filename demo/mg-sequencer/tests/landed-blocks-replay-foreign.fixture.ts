@@ -442,15 +442,20 @@ export const inNode = <A, E>(
 export const inputFor = async (
   store: FactStore,
   payload: SDKDa.DaPayload,
-  daAvailability?: SDK.DaAvailabilityStateQueueStatus,
+  daState?: {
+    readonly daCommitment: string;
+    readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+  },
 ): Promise<ReplayInput> => {
   const header = payload.block_body.header;
   const view = (await store.currentView())!;
+  const resolved = daState ?? (await attested(payload));
   return {
     headerHash: payload.block_body.header_hash,
     header,
     blockTime: header.endTime,
-    daAvailability: daAvailability ?? (await attested(payload)),
+    daCommitment: resolved.daCommitment,
+    availabilityChallenge: resolved.availabilityChallenge,
     enteredSlot: view.point.slot,
     parentHeaderHash: header.prevHeaderHash,
     parent: await ledgerOf([]),

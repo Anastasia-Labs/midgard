@@ -167,13 +167,16 @@ export const makeGenuineDeploymentRegistryForTest = async (published?: {
             DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE[
               SELECTED_DEPLOYMENT_PROFILE.economics.profile
             ],
-          da: {
-            ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
-            transportProfile: deploymentDaTransportProfile({
-              MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
-              MIDGARD_DA_ZSTD_LEVEL: 3,
-            }),
-          },
+          da:
+            TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da.scheme === "committee-v1"
+              ? {
+                  ...TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
+                  transportProfile: deploymentDaTransportProfile({
+                    MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
+                    MIDGARD_DA_ZSTD_LEVEL: 3,
+                  }),
+                }
+              : TEST_FINALIZED_MANIFEST_BUILD_CONTEXT.da,
           artifacts: {
             blueprintHash: createHash("sha256")
               .update(blueprintJson)

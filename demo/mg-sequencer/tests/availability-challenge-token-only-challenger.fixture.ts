@@ -4,7 +4,6 @@ import {
   calculateMinLovelaceFromUTxO,
   CML,
   coreToTxOutput,
-  Data,
   mintingPolicyToId,
   scriptFromNative,
   type UTxO,
@@ -112,26 +111,68 @@ export const expectPreparation = (
   return layout;
 };
 
-/** The Open's commitment source: the retained DA attestation datum. */
-export const attestationHistory =
-  (f: AvailabilityFixture, commitment: SDK.DaAvailabilityCommitment) =>
-  async () => [
-    Data.to(
-      {
-        header_hash: f.target.headerHash,
-        availability_commitment: commitment,
-        da_threshold: 1n,
-        committee_signers_hash: "88".repeat(32),
-        rescue_beneficiary: {
-          paymentCredential: { PublicKeyCredential: [f.responderKey] },
-          stakeCredential: null,
-        },
-        attested_signers: "00".repeat(32),
-        attestation_count: 1n,
-      },
-      SDK.DaAttestationDatum,
+/** Build a synthetic CommitBlockHeader tx CBOR carrying a committee `da_verifier` withdrawal redeemer. */
+export const makeSyntheticCommitTxCbor = (input: {
+  readonly daVerifierScriptHash: string;
+  readonly headerHash: string;
+  readonly commitment: SDK.DaAvailabilityCommitment;
+}): { readonly txHash: string; readonly txCbor: string } => {
+  const rewardAccount = CML.RewardAddress.new(
+    0,
+    CML.Credential.new_script(
+      CML.ScriptHash.from_hex(input.daVerifierScriptHash),
     ),
-  ];
+  );
+  const withdrawals = CML.MapRewardAccountToCoin.new();
+  withdrawals.insert(rewardAccount, 0n);
+  const body = CML.TransactionBody.new(
+    CML.TransactionInputList.new(),
+    CML.TransactionOutputList.new(),
+    200_000n,
+  );
+  body.set_withdrawals(withdrawals);
+  const redeemerData = CML.PlutusData.from_cbor_hex(
+    SDK.encodeCommitteeDaVerifierRedeemer({
+      headerHash: input.headerHash,
+      daCommitmentHex: SDK.daAvailabilityCommitmentHash(input.commitment),
+      daParamsRefInputIndex: 0,
+      poolRefInputIndex: 1,
+      availabilityCommitment: input.commitment,
+      signaturesHex: "",
+    }),
+  );
+  const redeemer = CML.LegacyRedeemer.new(
+    CML.RedeemerTag.Reward,
+    0n,
+    redeemerData,
+    CML.ExUnits.new(100n, 100n),
+  );
+  const redeemers = CML.LegacyRedeemerList.new();
+  redeemers.add(redeemer);
+  const witnessSet = CML.TransactionWitnessSet.new();
+  witnessSet.set_redeemers(CML.Redeemers.new_arr_legacy_redeemer(redeemers));
+  const tx = CML.Transaction.new(body, witnessSet, true);
+  return {
+    txHash: CML.hash_transaction(body).to_hex(),
+    txCbor: tx.to_cbor_hex(),
+  };
+};
+
+/** The Open's commitment source: commit-tx CBOR carrying the committee verifier redeemer. */
+export const commitTxCborLookup = (
+  f: AvailabilityFixture,
+  commitment: SDK.DaAvailabilityCommitment,
+) => {
+  const synthetic = makeSyntheticCommitTxCbor({
+    daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
+    headerHash: f.target.headerHash,
+    commitment,
+  });
+  return {
+    commitTxHash: synthetic.txHash,
+    fetchTransactionCbor: async (_txHash: string) => synthetic.txCbor,
+  };
+};
 
 export const workflowCollateral = (f: AvailabilityFixture) => {
   const protocol = f.lucid.config().protocolParameters!;

@@ -336,7 +336,8 @@ export const reconcileTxCommittedProgram = ({
 export type CanonicalDaAttestationObservation = {
   readonly datumHeaderHash: string;
   readonly computedHeaderHash: string;
-  readonly daAvailability: SDK.DaAvailabilityStateQueueStatus;
+  readonly daCommitment: string;
+  readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   readonly outRef: string;
 };
 

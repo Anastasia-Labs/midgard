@@ -197,7 +197,7 @@ export const timeoutParams = async (
   terminal,
   pool,
   queue: s.queue!.utxo,
-  confirmedState: s.confirmedState.utxo,
+  predecessor: s.confirmedState.utxo,
   correctionLock: s.correctionLock,
   headerHash: f.target.headerHash,
   challengeAssetName: recordOf(s).challenge_asset_name,

@@ -6,7 +6,10 @@ import { Effect } from "effect";
 import { expect } from "vitest";
 
 import { coordinate } from "./availability-challenge-emulator.attest-availability.js";
-import { type AvailabilityFixtureOptions } from "./availability-challenge-emulator.availability-redeemer-script.js";
+import {
+  type AvailabilityFixtureOptions,
+  type AvailabilityQueueTarget,
+} from "./availability-challenge-emulator.availability-redeemer-script.js";
 import { createFixture } from "./availability-challenge-emulator.create-fixture.js";
 import {
   inline,
@@ -153,9 +156,9 @@ export const buildAvailabilityTimeout = async (
             unavailable_header_hash: f.target.headerHash,
             challenge_asset_name: open.plan.challengeAssetName,
             removal_approach: {
-              RemoveTimedOutHead: {
-                confirmed_state_input_outref: outRef(f.rootUtxo),
-                confirmed_state_output_index: 0n,
+              RemoveLastUnavailableBlock: {
+                predecessor_input_outref: outRef(f.rootUtxo),
+                predecessor_output_index: 0n,
               },
             },
           },
@@ -289,7 +292,7 @@ export const liveAvailabilityAnchors = async (f: AvailabilityCommitFixture) => {
 /** The block's live queue node as an attestation target, if still queued. */
 export const liveAvailabilityTarget = async (
   f: AvailabilityFixture,
-): Promise<SDKDa.DaAttestationStateQueueTarget | undefined> => {
+): Promise<AvailabilityQueueTarget | undefined> => {
   const [utxo] = await f.lucid.utxosAtWithUnit(
     f.contracts.stateQueue.spendingScriptAddress,
     f.queueUnit,

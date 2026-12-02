@@ -29,7 +29,7 @@ import {
   preflightWarnings,
   skippedListenCheck,
   uniqueReachableSignerIndexes,
-} from "./libp2p-producer.reconcile-da-payload-peer-from-env.js";
+} from "./libp2p-producer.preflight-helpers.js";
 
 export const runDaLibp2pPreflight = async ({
   manifest,

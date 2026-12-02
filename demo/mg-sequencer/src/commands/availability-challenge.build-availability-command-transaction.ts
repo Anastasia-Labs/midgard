@@ -136,27 +136,30 @@ export const buildAvailabilityCommandTransaction = async (
   const terminal = () =>
     required(snapshot.terminal, "the terminal accumulator");
   if (action === "open") {
-    const node = Data.castFrom(
-      required(snapshot.queue, "the authenticated queue header").datum.data,
-      SDK.StateQueueNode,
+    const queueEntry = required(
+      snapshot.queue,
+      "the authenticated queue header",
     );
-    const status = node.da_attestation;
-    if (typeof status !== "object" || !("Attested" in status))
-      throw new Error("Availability open requires an Attested queue node");
-    const { daChallengeWindowMs, unitHistory } = context;
+    const node = Data.castFrom(queueEntry.datum.data, SDK.StateQueueNode);
+    if (node.availability_challenge !== null)
+      throw new Error(
+        "Availability open requires an unchallenged committed queue node",
+      );
+    const { daChallengeWindowMs, fetchTransactionCbor } = context;
     // The validator requires the inclusive upper bound, validTo - 1, to fall
     // before the window's end.
     const { validFrom, validTo } = await validityWindow({
       upperLimitMs: node.block_time + daChallengeWindowMs,
     });
     const commitment = await recoverAvailabilityOpenCommitment({
-      unitHistory,
-      daAttestationPolicyId: required(
-        context.daAttestationPolicyId,
-        "the deployment's DA attestation policy",
+      commitTxHash: queueEntry.utxo.txHash,
+      daVerifierScriptHash: required(
+        context.daVerifierScriptHash,
+        "the deployment's DA verifier withdrawal script hash",
       ),
+      fetchTransactionCbor,
       headerHash: options.headerHash,
-      commitmentHash: status.Attested.commitment_hash,
+      commitmentHash: node.da_commitment,
     });
     return Effect.runPromise(
       SDKDa.buildOpenDaAvailabilityChallengeTxProgram(lucid, deployment, {
@@ -288,7 +291,7 @@ export const buildAvailabilityCommandTransaction = async (
     validFrom,
     validTo,
     queue: queue(),
-    confirmedState: snapshot.confirmedState.utxo,
+    predecessor: snapshot.predecessor?.utxo ?? snapshot.confirmedState.utxo,
     descendant: snapshot.descendant?.utxo,
     correctionLock: snapshot.correctionLock,
     challengeAssetName: required(
@@ -330,6 +333,6 @@ export const buildAvailabilityCommandTransaction = async (
       ),
     );
   return Effect.runPromise(
-    SDKDa.buildRemoveDaUnavailableHeadTxProgram(lucid, deployment, followUp),
+    SDKDa.buildRemoveDaUnavailableBlockTxProgram(lucid, deployment, followUp),
   );
 };

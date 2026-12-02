@@ -202,7 +202,9 @@ const queueTraffic =
         () => (stats.appends += 1),
       );
     }
-    const unattested = nodes.filter((node) => node.status === "Unattested");
+    const unattested = nodes.filter(
+      (node) => node.status !== null && "Challenged" in node.status,
+    );
     if (roll < 0.7 && unattested.length > 0) {
       const node = rng.pick(unattested);
       return spend(
@@ -225,7 +227,7 @@ const queueTraffic =
       );
     }
     const head = nodes[0]!;
-    if (roll < 0.85 && head.status !== "Unattested")
+    if (roll < 0.85 && (head.status === null || "Published" in head.status))
       return spend(
         [root, head],
         {

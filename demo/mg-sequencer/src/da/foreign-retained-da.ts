@@ -21,6 +21,7 @@ import {
   type PayloadRootSet,
   rootMismatches,
 } from "../workers/commit-block-header/da-payload.compute-da-payload-roots.js";
+import { resolveCelestiaDaReader } from "./da-backend.js";
 import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.parse-da-producer-publication-manifest.js";
 import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
 import { decodeStoredPayload } from "./stored-payload.js";
@@ -68,7 +69,8 @@ export const foreignRetainedDaInsert = (
  * its commitment is rebuilt with (read only when the status carries one).
  */
 export type ForeignDaBinding = Readonly<{
-  status: SDK.DaAvailabilityStateQueueStatus;
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   authority: () => SDKDa.DaPayloadAvailabilityAuthority;
 }>;
 
@@ -98,6 +100,137 @@ export const fetchForeignRetainedDa = (
         detail,
       });
     const identity = yield* ContractDeploymentIdentity;
+    const { binding } = options;
+    const daCommitment = binding?.daCommitment ?? "";
+    const availabilityChallenge = binding?.availabilityChallenge ?? null;
+    const verifyDecodedPayload = (
+      payloadBytes: Buffer,
+      maxBytes: number,
+      authority: SDKDa.DaPayloadAvailabilityAuthority | undefined,
+      peerIndex: number,
+    ) =>
+      Effect.gen(function* () {
+        if (payloadBytes.length > maxBytes)
+          return yield* Effect.fail(
+            missing("foreign public DA exceeds its admitted byte bound"),
+          );
+        const payload = yield* Effect.tryPromise(() =>
+          decodeStoredPayload({
+            payloadCbor: payloadBytes,
+            schemaVersion: Number(SDKDa.DA_PAYLOAD_VERSION),
+          }),
+        );
+        if (
+          payload.block_body.header_hash !== headerHash ||
+          (yield* SDK.hashBlockHeader(payload.block_body.header)) !== headerHash
+        )
+          return yield* Effect.fail(
+            missing("foreign peer substituted the canonical header"),
+          );
+        const roots = yield* computeDaPayloadRoots(payload);
+        if (
+          rootMismatches(headerRoots(header), headerCommittedRoots(roots))
+            .length !== 0
+        )
+          return yield* Effect.fail(
+            missing("foreign peer body is not bound to canonical commitments"),
+          );
+        const body = payload.block_body;
+        const counts: SDKDa.DaPayloadCounts = {
+          depositCount: BigInt(body.deposits.length),
+          withdrawalCount: BigInt(body.withdrawals.length),
+          forcedTransactionCount: BigInt(body.forced_transactions.length),
+          l2TransactionCount: BigInt(body.transactions.length),
+          totalEventCount: BigInt(
+            body.deposits.length +
+              body.withdrawals.length +
+              body.forced_transactions.length +
+              body.transactions.length,
+          ),
+          transitionStepCount: BigInt(body.transition_trace.length),
+          validationTraceCount: BigInt(body.validation_traces.length),
+        };
+        for (const key of Object.keys(
+          counts,
+        ) as (keyof SDKDa.DaPayloadCounts)[]) {
+          if (
+            headerCommittedCounts(counts)[key] !== headerCounts(header)[key] ||
+            body.counts[key] !== counts[key]
+          )
+            return yield* Effect.fail(
+              missing(
+                "foreign peer counts are not bound to canonical commitments",
+              ),
+            );
+        }
+        if (
+          authority !== undefined &&
+          SDKDa.daPayloadAvailabilityBinding({
+            daCommitment,
+            availabilityChallenge,
+            authority,
+            headerHash,
+            payload: payloadBytes,
+          }) !== "bound"
+        )
+          return yield* Effect.fail(
+            missing(
+              "foreign peer body differs from the attested payload commitment",
+            ),
+          );
+        return {
+          payloadBytes,
+          payload,
+          roots,
+          counts,
+          bound:
+            authority !== undefined ||
+            identity.manifest?.da.scheme === "celestia-v1",
+          peer: peerIndex,
+        };
+      });
+
+    const celestiaReader = yield* Effect.try({
+      try: () => resolveCelestiaDaReader(identity),
+      catch: (cause) =>
+        missing(
+          `foreign Celestia DA configuration unavailable: ${String(cause)}`,
+        ),
+    });
+    if (celestiaReader !== undefined) {
+      if (daCommitment.length === 0) {
+        return yield* Effect.fail(
+          missing(
+            "foreign Celestia DA fetch requires an on-chain da_commitment",
+          ),
+        );
+      }
+      const verified = yield* Effect.tryPromise({
+        try: () =>
+          celestiaReader.fetch({
+            headerHash,
+            daCommitment: Buffer.from(daCommitment, "hex"),
+            challengeStatus: null,
+          }),
+        catch: (cause) =>
+          missing(`foreign Celestia DA fetch failed: ${String(cause)}`),
+      });
+      return yield* verifyDecodedPayload(
+        verified.payloadEnvelopeCbor,
+        celestiaReader.maxEnvelopeBytes,
+        undefined,
+        0,
+      ).pipe(
+        Effect.mapError((cause) =>
+          cause instanceof ForeignBlockVerificationError
+            ? cause
+            : missing(
+                `foreign Celestia DA verification failed: ${String(cause)}`,
+              ),
+        ),
+      );
+    }
+
     const manifest = yield* Effect.tryPromise({
       try: () => loadDaProducerPublicationManifestFromEnv(),
       catch: (cause) =>
@@ -119,10 +252,8 @@ export const fetchForeignRetainedDa = (
       catch: (cause) =>
         missing(`foreign public DA transport unavailable: ${String(cause)}`),
     });
-    const { binding } = options;
-    const status = binding?.status ?? "Unattested";
     const authority =
-      binding !== undefined && SDKDa.daAvailabilityStatusBinds(status)
+      binding !== undefined && daCommitment.length > 0
         ? yield* Effect.try({
             try: () => binding.authority(),
             catch: (cause) =>
@@ -171,88 +302,12 @@ export const fetchForeignRetainedDa = (
           }),
         ).pipe(
           Effect.flatMap((fetched) =>
-            Effect.gen(function* () {
-              const payloadBytes = fetched.payloadEnvelopeCbor;
-              if (payloadBytes.length > manifest.maxPayloadBytes)
-                return yield* Effect.fail(
-                  missing("foreign public DA exceeds its admitted byte bound"),
-                );
-              const payload = yield* Effect.tryPromise(() =>
-                decodeStoredPayload({
-                  payloadCbor: payloadBytes,
-                  schemaVersion: Number(SDKDa.DA_PAYLOAD_VERSION),
-                }),
-              );
-              if (
-                payload.block_body.header_hash !== headerHash ||
-                (yield* SDK.hashBlockHeader(payload.block_body.header)) !==
-                  headerHash
-              )
-                return yield* Effect.fail(
-                  missing("foreign peer substituted the canonical header"),
-                );
-              const roots = yield* computeDaPayloadRoots(payload);
-              if (
-                rootMismatches(headerRoots(header), headerCommittedRoots(roots))
-                  .length !== 0
-              )
-                return yield* Effect.fail(
-                  missing(
-                    "foreign peer body is not bound to canonical commitments",
-                  ),
-                );
-              const body = payload.block_body;
-              const counts: SDKDa.DaPayloadCounts = {
-                depositCount: BigInt(body.deposits.length),
-                withdrawalCount: BigInt(body.withdrawals.length),
-                forcedTransactionCount: BigInt(body.forced_transactions.length),
-                l2TransactionCount: BigInt(body.transactions.length),
-                totalEventCount: BigInt(
-                  body.deposits.length +
-                    body.withdrawals.length +
-                    body.forced_transactions.length +
-                    body.transactions.length,
-                ),
-                transitionStepCount: BigInt(body.transition_trace.length),
-                validationTraceCount: BigInt(body.validation_traces.length),
-              };
-              for (const key of Object.keys(
-                counts,
-              ) as (keyof SDKDa.DaPayloadCounts)[]) {
-                if (
-                  headerCommittedCounts(counts)[key] !==
-                    headerCounts(header)[key] ||
-                  body.counts[key] !== counts[key]
-                )
-                  return yield* Effect.fail(
-                    missing(
-                      "foreign peer counts are not bound to canonical commitments",
-                    ),
-                  );
-              }
-              if (
-                authority !== undefined &&
-                SDKDa.daPayloadAvailabilityBinding({
-                  status,
-                  authority,
-                  headerHash,
-                  payload: payloadBytes,
-                }) !== "bound"
-              )
-                return yield* Effect.fail(
-                  missing(
-                    "foreign peer body differs from the attested payload commitment",
-                  ),
-                );
-              return {
-                payloadBytes,
-                payload,
-                roots,
-                counts,
-                bound: authority !== undefined,
-                peer: peerIndex,
-              };
-            }),
+            verifyDecodedPayload(
+              fetched.payloadEnvelopeCbor,
+              manifest.maxPayloadBytes,
+              authority,
+              peerIndex,
+            ),
           ),
         ),
       );

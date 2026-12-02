@@ -1,7 +1,7 @@
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { normalizeOutRef } from "@al-ft/midgard-core/out-ref";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import * as SDK from "@al-ft/midgard-sdk/users";
 import {
@@ -31,6 +31,7 @@ export type RealContractDeploymentParameters = {
   readonly daParamsGovernorInitOutRef?: HubOracleOneShotOutRef;
   readonly daParamsMaxCommitteeSize?: number;
   readonly daParamsMaxOwnerCount?: number;
+  readonly daScheme?: "committee-v1" | "celestia-v1";
 };
 
 /**
@@ -168,25 +169,33 @@ export const buildRealDaParamsGovernorValidator = (
     });
   });
 
-export const buildRealDaAttestationValidator = (
-  network: Network,
-  contracts: SDKCore.MidgardValidators,
-  referenceScriptAuthPolicyId: string,
+export const buildRealDaVerifierValidator = (
+  daScheme: "committee-v1" | "celestia-v1",
+  contracts: Pick<
+    SDKCore.MidgardValidators,
+    "daParamsGovernor" | "hubOracle" | "daBondPool"
+  >,
   availabilityParameters: SDKDa.DaAvailabilityParameters,
-): Effect.Effect<SDKCore.AuthenticatedValidator, Error> =>
+): Effect.Effect<SDKCore.WithdrawalValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
     return yield* Effect.try({
       try: () =>
-        SDKDeployment.buildDaAttestationValidator(
-          blueprint,
-          network,
-          contracts,
-          referenceScriptAuthPolicyId,
-          availabilityParameters,
-        ),
+        daScheme === "celestia-v1"
+          ? SDKDa.buildCelestiaDaVerifierValidator(blueprint)
+          : SDKDa.buildCommitteeDaVerifierValidator(
+              blueprint,
+              {
+                daParamsGovernor: contracts.daParamsGovernor,
+                hubOracle: contracts.hubOracle,
+                daBondPool: contracts.daBondPool,
+              },
+              availabilityParameters,
+            ),
       catch: (cause) =>
-        new Error("Failed to build DaAttestationValidator", { cause }),
+        new Error(`Failed to build DaVerifierValidator (${daScheme})`, {
+          cause,
+        }),
     });
   });
 

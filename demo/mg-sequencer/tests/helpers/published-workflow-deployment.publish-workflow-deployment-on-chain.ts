@@ -432,6 +432,7 @@ export const publishWorkflowDeploymentOnChain = async ({
       utxoSetDigest: computeDeploymentManifestJsonDigest([]),
     },
     da: {
+      scheme: "committee-v1" as const,
       committeeVkeys: daParams.committee.match(/.{64}/gu)!,
       committeeSignersHash: daParams.committee_signers_hash,
       threshold: Number(daParams.da_threshold),

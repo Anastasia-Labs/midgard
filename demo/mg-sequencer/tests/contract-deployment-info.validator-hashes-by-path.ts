@@ -90,6 +90,7 @@ const TEST_MANIFEST_IDENTITY_CONTEXT: DeploymentManifestIdentityContext = {
     ),
   },
   da: {
+    scheme: "committee-v1" as const,
     committeeVkeys: [TEST_DA_VKEY],
     committeeSignersHash: computeDeploymentManifestDaCommitteeSignersHash([
       TEST_DA_VKEY,

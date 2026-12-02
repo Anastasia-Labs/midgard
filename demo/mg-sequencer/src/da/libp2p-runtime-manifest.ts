@@ -236,7 +236,9 @@ export const generateDaLibp2pRuntimeManifest = async (
         request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
       },
       retention_days:
-        deploymentIdentity.manifest.da.transportProfile.retentionDays,
+        deploymentIdentity.manifest.da.scheme === "committee-v1"
+          ? deploymentIdentity.manifest.da.transportProfile.retentionDays
+          : 15,
     },
     public_retained_da: {
       profile: "public-retained-da-v1",

@@ -23,6 +23,7 @@ import type { CommitSubmissionHooks } from "./submission-hooks.js";
 export type SubmitTxBackedCommitInput = CommitSubmissionHooks & {
   readonly contracts: SDK.MidgardValidators;
   readonly consensusProfile: ContractDeploymentIdentityValue["consensusProfile"];
+  readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId: string;
   readonly latestBlock: SDKStateQueue.StateQueueUTxO;
   readonly endTime: Date;

@@ -79,6 +79,12 @@ export const describeExpectation = (
     ? `trace ${String(expected.trace)}`
     : `${expected.purpose} ${expected.script}${expected.index === undefined ? "" : `[${expected.index}]`}`;
 
+export type AvailabilityQueueTarget = {
+  readonly headerHash: string;
+  readonly stateQueueNode: SDK.StateQueueNode;
+  readonly stateQueueUtxo: SDKStateQueue.StateQueueUTxO;
+};
+
 /** The reference-script roles the availability, DA and pool flows read. */
 export const availabilityReferenceScriptTargets = (
   contracts: SDK.MidgardValidators,
@@ -96,12 +102,8 @@ export const availabilityReferenceScriptTargets = (
     script: contracts.availabilityChallenge.yields[arm].withdrawalScript,
   })),
   {
-    name: "da-attestation spending",
-    script: contracts.daAttestation.spendingScript,
-  },
-  {
-    name: "da-attestation minting",
-    script: contracts.daAttestation.mintingScript,
+    name: "da-verifier withdrawal",
+    script: contracts.daVerifier.withdrawalScript,
   },
   {
     name: "da-bond-pool spending",
@@ -141,8 +143,7 @@ export const availabilityScriptNames = (contracts: SDK.MidgardValidators) =>
       contracts.availabilityChallenge.yields.close.withdrawalScriptHash,
     "availability-challenge timeout withdrawal":
       contracts.availabilityChallenge.yields.timeout.withdrawalScriptHash,
-    "da-attestation spending": contracts.daAttestation.spendingScriptHash,
-    "da-attestation minting": contracts.daAttestation.policyId,
+    "da-verifier withdrawal": contracts.daVerifier.withdrawalScriptHash,
     "da-bond-pool": contracts.daBondPool.policyId,
     "state-queue spending": contracts.stateQueue.spendingScriptHash,
     "state-queue minting": contracts.stateQueue.policyId,

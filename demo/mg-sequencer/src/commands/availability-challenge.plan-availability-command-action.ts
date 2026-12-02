@@ -286,52 +286,55 @@ export type AvailabilityUnitHistory = (
  * equals the node's. The hash authenticates the answer, and the SDK Open
  * builder checks it again against the node.
  */
+/**
+ * Recovers the `CommitmentV1` preimage from the `CommitBlockHeader` tx's
+ * `da_verifier.committee.withdraw` redeemer and verifies that its hash equals
+ * the node's `da_commitment`.
+ */
 export const recoverAvailabilityOpenCommitment = async (input: {
-  readonly unitHistory: AvailabilityUnitHistory;
-  readonly daAttestationPolicyId: string;
+  readonly commitTxHash: string;
+  readonly daVerifierScriptHash: string;
+  readonly fetchTransactionCbor?: (
+    txHash: string,
+  ) => Promise<string | undefined>;
   readonly headerHash: string;
   readonly commitmentHash: string;
 }): Promise<SDKDa.DaAvailabilityCommitment> => {
-  const datums = await input.unitHistory({
-    policyId: input.daAttestationPolicyId,
-    assetName: SDKDa.daAttestationAssetName(input.headerHash),
-  });
-  for (const datum of datums) {
-    if (datum === null) continue;
-    try {
-      const attestation = Data.from(datum, SDKDa.DaAttestationDatum);
-      if (
-        attestation.header_hash === input.headerHash &&
-        SDKDa.daAvailabilityCommitmentHash(
-          attestation.availability_commitment,
-        ) === input.commitmentHash
-      )
-        return attestation.availability_commitment;
-    } catch {
-      // Not a DA attestation datum: it cannot be the commitment's source.
-    }
+  if (input.fetchTransactionCbor === undefined) {
+    throw new Error(
+      `Commit transaction CBOR lookup is required to recover availability commitment ${input.commitmentHash} for header ${input.headerHash}`,
+    );
   }
-  throw new Error(
-    `No retained DA attestation output for header ${input.headerHash} holds a commitment hashing to ${input.commitmentHash}; the follower store prunes spent outputs past its retention window`,
-  );
+  const recovered = await SDKDa.recoverDaAvailabilityCommitmentFromCommitTx({
+    commitTxHash: input.commitTxHash,
+    daVerifierScriptHash: input.daVerifierScriptHash,
+    fetchTransactionCbor: input.fetchTransactionCbor,
+    expectedHeaderHash: input.headerHash,
+    expectedCommitmentHash: input.commitmentHash,
+  });
+  return recovered.commitment;
 };
 
 /** The deployment facts the command builder reads beyond the SDK deployment. */
 export type AvailabilityCommandBuildContext = Readonly<{
   daChallengeWindowMs: bigint;
-  /** Absent when the manifest records no DA attestation policy. */
-  daAttestationPolicyId: string | undefined;
-  /** The unit history Open reads the commitment preimage from. */
+  /** Absent when the manifest records no DA verifier withdrawal script. */
+  daVerifierScriptHash: string | undefined;
+  /** Transaction CBOR lookup Open reads the commitment preimage from. */
+  fetchTransactionCbor?: (txHash: string) => Promise<string | undefined>;
+  /** Legacy unit history reader retained for command source compatibility. */
   unitHistory: AvailabilityUnitHistory;
 }>;
 
 export const availabilityCommandBuildContext = (
   manifest: DeploymentManifest,
   unitHistory: AvailabilityUnitHistory,
+  fetchTransactionCbor?: (txHash: string) => Promise<string | undefined>,
 ): AvailabilityCommandBuildContext => ({
   daChallengeWindowMs: BigInt(
     manifest.deploymentProfile.timing.da_challenge_window_ms,
   ),
-  daAttestationPolicyId: manifest.contracts.daAttestationMint?.scriptHash,
+  daVerifierScriptHash: manifest.contracts.daVerifierWithdraw?.scriptHash,
+  ...(fetchTransactionCbor === undefined ? {} : { fetchTransactionCbor }),
   unitHistory,
 });

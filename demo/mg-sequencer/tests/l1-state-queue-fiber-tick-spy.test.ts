@@ -42,7 +42,6 @@ import {
   ContractDeploymentIdentity,
   MidgardContracts,
 } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
-import { fetchUnattestedHeaders } from "../src/transactions/da-attestation.fetch-unattested-headers.js";
 import {
   fetchCanonicalMergeCandidateReadiness,
   getStateQueueLength,
@@ -241,12 +240,6 @@ describe("the planner fibers' state-queue reads", () => {
         );
         expect(readiness.status).toBe("candidate");
         expect(yield* getStateQueueLength(fetchConfig)).toBe(1);
-
-        // DA attestation.
-        const unattested = yield* fetchUnattestedHeaders(contracts);
-        expect(unattested.map((target) => target.headerHash)).toEqual([
-          headerHash,
-        ]);
 
         // Retention sweep.
         const view = yield* fetchRetentionL1View;

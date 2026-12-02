@@ -359,7 +359,11 @@ export const foreignBlockReplayer = (deps: {
           headerHash,
           header,
           input.blockTime,
-          { status: input.daAvailability, authority: deps.availability },
+          {
+            daCommitment: input.daCommitment,
+            availabilityChallenge: input.availabilityChallenge,
+            authority: deps.availability,
+          },
         );
       held = { bound, served };
       const body = payload.block_body;

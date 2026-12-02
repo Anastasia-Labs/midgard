@@ -3,6 +3,7 @@ import type * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { fromHex } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
+import { resolveSequencerDaPublisher } from "../../da/da-backend.js";
 import type { CommitAnchor } from "../../database/commit-anchor.js";
 import {
   DepositsDB,
@@ -10,6 +11,7 @@ import {
   PendingBlockFinalizationsDB,
   WithdrawalsDB,
 } from "../../database/index.js";
+import { DatabaseError } from "../../database/utils/common.js";
 import type { LedgerDelta } from "../../mpf/ledger-delta.js";
 import { emptyRootHexProgram } from "../../mpf/store.empty-root-hex-program.js";
 import type {
@@ -20,6 +22,7 @@ import type { NativeMpfReplayBuild } from "../../mpf/transition-trace.apply-trac
 import type { RetainedValidationTraceMember } from "../../mpf/validation-trace.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
 import type { ContractDeploymentIdentityValue } from "../../services/index.js";
+import { Lucid } from "../../services/lucid.js";
 import type {
   WorkerInput,
   WorkerOutput,
@@ -60,6 +63,7 @@ import { makeEventCommitments } from "./transition-commitments.js";
 export const submitDepositOnlyCommit = ({
   contracts,
   consensusProfile,
+  deploymentIdentity,
   hubOraclePolicyId,
   latestBlock,
   endTime,
@@ -90,6 +94,7 @@ export const submitDepositOnlyCommit = ({
 }: CommitSubmissionHooks & {
   readonly contracts: SDK.MidgardValidators;
   readonly consensusProfile: ContractDeploymentIdentityValue["consensusProfile"];
+  readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId: string;
   readonly latestBlock: SDKStateQueue.StateQueueUTxO;
   readonly endTime: Date;
@@ -217,6 +222,25 @@ export const submitDepositOnlyCommit = ({
       },
     );
 
+    const daContent = {
+      includedDepositEntries,
+      includedForcedTransactionEntries,
+      includedWithdrawalEntries,
+      processedMempoolTxs: [],
+      transitionTraceMembers,
+      eventToStepMembers,
+      validationTraceMembers,
+    };
+    const expectedCounts = {
+      withdrawalCount: transitionCommitments.withdrawalCount,
+      forcedTransactionCount: transitionCommitments.forcedTransactionCount,
+      l2TransactionCount: transitionCommitments.l2TransactionCount,
+      depositCount: transitionCommitments.depositCount,
+      totalEventCount: transitionCommitments.totalEventCount,
+      transitionStepCount: transitionCommitments.transitionStepCount,
+      validationTraceCount: BigInt(validationTraceCount),
+    };
+
     const submitCommitAttempt = () =>
       revalidateStateQueueLease(workerInput).pipe(
         Effect.zipRight(
@@ -226,19 +250,74 @@ export const submitDepositOnlyCommit = ({
           resolveLiveTailCommitBase(contracts, latestBlock, consensusProfile),
         ),
         Effect.flatMap((commitBaseTail) =>
-          buildUnsignedCommitTx(
-            contracts,
-            commitBaseTail,
-            roots.utxoRoot,
-            roots.txRoot,
-            depositsRoot,
-            withdrawalsRoot,
-            transitionCommitments,
-            consensusProfile,
-            endTime,
-            blockEndTimeCapMs,
-            blockTimeMs,
-          ).pipe(
+          Effect.gen(function* () {
+            const sections = yield* commitDaPayloadSections(daContent);
+            const lucid = yield* Lucid;
+            return yield* buildUnsignedCommitTx(
+              contracts,
+              commitBaseTail,
+              roots.utxoRoot,
+              roots.txRoot,
+              depositsRoot,
+              withdrawalsRoot,
+              transitionCommitments,
+              consensusProfile,
+              endTime,
+              blockEndTimeCapMs,
+              blockTimeMs,
+              ({ headerHash, header, blockEndTimeMs }) =>
+                Effect.gen(function* () {
+                  yield* assertPreSubmitDaPayloadSize({
+                    headerHash,
+                    header,
+                    sections,
+                  });
+                  yield* afterDaFrameAccepted ?? Effect.void;
+                  yield* assertCommitInputsWithinBlockEndTime({
+                    blockEndTimeMs,
+                    includedDepositEntries,
+                    includedForcedTransactionEntries,
+                    includedWithdrawalEntries,
+                  });
+                  const daPayloadCbor = yield* commitDaPayloadCbor({
+                    headerHash,
+                    header,
+                    counts: expectedCounts,
+                    sections,
+                  });
+                  const daPublisher = yield* Effect.tryPromise({
+                    try: () =>
+                      resolveSequencerDaPublisher({
+                        contracts,
+                        deploymentIdentity,
+                        hubOraclePolicyId,
+                        lucid: lucid.api,
+                      }),
+                    catch: (cause) =>
+                      new DatabaseError({
+                        table: PendingBlockFinalizationsDB.tableName,
+                        message: "Failed to resolve DA publisher before commit",
+                        cause,
+                      }),
+                  });
+                  const daCommitProof = yield* Effect.tryPromise({
+                    try: () =>
+                      daPublisher.publish({
+                        headerHash,
+                        payloadEnvelopeCbor: daPayloadCbor,
+                      }),
+                    catch: (cause) =>
+                      new DatabaseError({
+                        table: PendingBlockFinalizationsDB.tableName,
+                        message:
+                          "Failed to publish DA payload before L1 commit",
+                        cause,
+                      }),
+                  });
+                  return { daCommitProof, daPayloadCbor };
+                }),
+            );
+          }).pipe(
             Effect.flatMap((buildResult) => {
               if ("dueWork" in buildResult) {
                 const output: WorkerOutput = {
@@ -250,8 +329,8 @@ export const submitDepositOnlyCommit = ({
               const {
                 preparedTxHash,
                 newHeaderHash,
-                newHeader,
                 newHeaderCbor,
+                daPayloadCbor,
                 blockEndTimeMs,
                 blockTimeMs,
                 signAndSubmitProgram,
@@ -259,28 +338,6 @@ export const submitDepositOnlyCommit = ({
               } = buildResult;
               return Effect.gen(function* () {
                 const headerHashBuffer = Buffer.from(fromHex(newHeaderHash));
-                const daContent = {
-                  includedDepositEntries,
-                  includedForcedTransactionEntries,
-                  includedWithdrawalEntries,
-                  processedMempoolTxs: [],
-                  transitionTraceMembers,
-                  eventToStepMembers,
-                  validationTraceMembers,
-                };
-                const sections = yield* commitDaPayloadSections(daContent);
-                yield* assertPreSubmitDaPayloadSize({
-                  headerHash: newHeaderHash,
-                  header: newHeader,
-                  sections,
-                });
-                yield* afterDaFrameAccepted ?? Effect.void;
-                yield* assertCommitInputsWithinBlockEndTime({
-                  blockEndTimeMs,
-                  includedDepositEntries,
-                  includedForcedTransactionEntries,
-                  includedWithdrawalEntries,
-                });
                 const metadata = yield* buildPendingJournalMetadata({
                   latestBlock: commitBaseTail,
                   workerInput,
@@ -296,18 +353,7 @@ export const submitDepositOnlyCommit = ({
                     eventToStepRoot: transitionCommitments.eventToStepRoot,
                     validationTracesRoot,
                   },
-                  expectedCounts: {
-                    withdrawalCount: transitionCommitments.withdrawalCount,
-                    forcedTransactionCount:
-                      transitionCommitments.forcedTransactionCount,
-                    l2TransactionCount:
-                      transitionCommitments.l2TransactionCount,
-                    depositCount: transitionCommitments.depositCount,
-                    totalEventCount: transitionCommitments.totalEventCount,
-                    transitionStepCount:
-                      transitionCommitments.transitionStepCount,
-                    validationTraceCount: BigInt(validationTraceCount),
-                  },
+                  expectedCounts,
                   consensusProfile,
                   hubOraclePolicyId,
                 });
@@ -326,12 +372,6 @@ export const submitDepositOnlyCommit = ({
                     includedForcedTransactionEntries,
                     includedWithdrawalEntries,
                   });
-                const daPayloadCbor = yield* commitDaPayloadCbor({
-                  headerHash: newHeaderHash,
-                  header: newHeader,
-                  counts: metadata.expectedCounts,
-                  sections,
-                });
                 const prepared =
                   yield* PendingBlockFinalizationsDB.preparePendingSubmission(
                     {
@@ -355,7 +395,7 @@ export const submitDepositOnlyCommit = ({
                       transitionTraceMembers,
                       eventToStepMembers,
                       validationTraceMembers,
-                      daPayloadCbor,
+                      daPayloadCbor: daPayloadCbor!,
                       ledgerDelta: {
                         spent: journalLedgerState.ledgerDelta.spent,
                         produced: journalUtxoEntries(

@@ -185,7 +185,7 @@ describe("availability challenge real ledger lifecycle under Van Rossem limits",
       SDK.getLinkedListNodeViewFromUTxO(outputs[0]!),
     );
     expect(
-      Data.castFrom(published.data, SDK.StateQueueNode).da_attestation,
+      Data.castFrom(published.data, SDK.StateQueueNode).availability_challenge,
     ).toEqual({
       Published: {
         terminal_commitment: SDK.daAvailabilityPublishedTerminalCommitment(

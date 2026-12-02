@@ -236,7 +236,7 @@ export const buildAvailabilityClose = (
     ...view,
     data: SDK.castStateQueueNodeToData({
       ...node,
-      da_attestation: {
+      availability_challenge: {
         Published: {
           terminal_commitment: SDKDa.daAvailabilityPublishedTerminalCommitment(
             open.attested.commitment,

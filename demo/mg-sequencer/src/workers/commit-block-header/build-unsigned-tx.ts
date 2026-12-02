@@ -4,6 +4,7 @@ import type { SqlClient } from "@effect/sql";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { fallbackEmulatorDaCommitProof } from "../../da/da-backend.js";
 import { NodeConfig } from "../../services/config.make-config.js";
 import {
   HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
@@ -15,9 +16,8 @@ import {
 } from "../../services/intent-journal.js";
 import { Lucid } from "../../services/lucid.js";
 import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
-import {
-  type NoInlineSubmitDefer,
-  type TxSignError,
+import type {
+  TxSignError,
   TxSubmitError,
 } from "../../transactions/utils.await-required-output-visibility.js";
 import { handleSignSubmitNoConfirmation } from "../../transactions/utils.await-submitted-transaction-confirmation.js";
@@ -40,64 +40,34 @@ import type {
   RealStateQueueWitnessContext,
 } from "../utils/scheduler-refresh.scheduler-refresh-due-work-from-no-inline-submit-defer.js";
 import {
+  type BuiltCommitTx,
+  type CommitBuildResult,
+  commitSubmitDeferError,
+  commitSubmitDeferMessage,
+  type PrepareDaCommitProofFn,
+} from "./build-unsigned-tx.types.js";
+import {
   getLatestBlockDatumEndTime,
   hashBlockHeaderLocal,
   resolveCommitAppendFenceReferencesLocal,
   updateLatestBlocksDatumAndGetTheNewHeaderLocal,
 } from "./state-queue.js";
 
-const COMMIT_WINDOW_STABILIZATION_MAX_ATTEMPTS = 4;
-
-/** Whether a no-inline defer left anything to resubmit: the pre-submit check
- * defers before the signed intent is persisted, so nothing was sent; the
- * provider-slot and early-validity defers follow the persist and a provider
- * refusal of the bytes as not yet valid; the follower's intent stage (S6)
- * resubmits the journaled bytes unchanged on each new tip until they land or
- * are dead. */
-export const commitSubmitDeferMessage = (defer: NoInlineSubmitDefer) =>
-  `Commit block submit deferred in no-inline mode (${defer.kind}, current slot ${defer.currentSlot.toString()}, target slot ${defer.targetSlot.toString()}, due slot ${defer.dueSlot.toString()}): ${
-    defer.kind === "pre_submit_validity"
-      ? "before its signed intent was persisted; nothing was sent"
-      : "the provider refused its persisted signed intent as not yet valid; the signed intent is retained for rebroadcast of its exact bytes"
-  }`;
-
-/** The commit's deferred submit as an error that carries the due slot. */
-export const commitSubmitDeferError = (
-  defer: NoInlineSubmitDefer,
-  headerHash: string,
-) =>
-  new TxSubmitError({
-    message: commitSubmitDeferMessage(defer),
-    txHash: headerHash,
-    dueSlot: defer.dueSlot,
-    cause: defer,
-  });
-
-export type BuiltCommitTx = {
-  readonly preparedTxHash: string;
-  readonly newHeaderHash: string;
-  readonly newHeader: SDK.Header;
-  readonly newHeaderCbor: Buffer;
-  /** The header's covered window end. */
-  readonly blockEndTimeMs: number;
-  /** The node's `block_time`: the commit's inclusive validity upper bound. */
-  readonly blockTimeMs: number;
-  readonly txValidFromMs: number;
-  readonly txValidToMs: number;
-  readonly signAndSubmitProgram: Effect.Effect<
-    string,
-    TxSignError | TxSubmitError
-  >;
-  readonly txSize: number;
+export {
+  type BuiltCommitTx,
+  type CommitBuildResult,
+  commitSubmitDeferError,
+  commitSubmitDeferMessage,
+  type PrepareDaCommitProofFn,
 };
 
-export type CommitBuildResult = BuiltCommitTx | CommitTimingDueWork;
+const COMMIT_WINDOW_STABILIZATION_MAX_ATTEMPTS = 4;
 
 const isCommitTimingDueWork = (
   value: RealStateQueueWitnessContext | CommitTimingDueWork,
 ): value is CommitTimingDueWork => "type" in value;
 
-export const buildUnsignedCommitTx = (
+export const buildUnsignedCommitTx = <DaE = never, DaR = never>(
   contracts: SDK.MidgardValidators,
   latestBlock: SDKStateQueue.StateQueueUTxO,
   utxosRoot: string,
@@ -109,6 +79,7 @@ export const buildUnsignedCommitTx = (
   endDate: Date,
   maximumEndTimeMs?: number,
   fixedBlockTimeMs?: number,
+  prepareDaCommitProof?: PrepareDaCommitProofFn<DaE, DaR>,
 ): Effect.Effect<
   CommitBuildResult,
   | SDKStateQueue.StateQueueError
@@ -118,8 +89,9 @@ export const buildUnsignedCommitTx = (
   | SDK.LucidError
   | SDK.LinkedListError
   | TxSignError
-  | TxSubmitError,
-  Lucid | NodeConfig | SqlClient.SqlClient | IntentJournal
+  | TxSubmitError
+  | DaE,
+  Lucid | NodeConfig | SqlClient.SqlClient | IntentJournal | DaR
 > =>
   Effect.gen(function* () {
     const journal = yield* IntentJournal;
@@ -341,6 +313,39 @@ export const buildUnsignedCommitTx = (
 
       const newHeaderHash = yield* hashBlockHeaderLocal(newHeader);
       yield* Effect.logInfo(`🔹 New header hash is: ${newHeaderHash}`);
+      const { daCommitProof, daPayloadCbor } =
+        prepareDaCommitProof !== undefined
+          ? yield* prepareDaCommitProof({
+              headerHash: newHeaderHash,
+              header: newHeader,
+              blockEndTimeMs,
+              blockTimeMs,
+            })
+          : {
+              daCommitProof: fallbackEmulatorDaCommitProof(
+                contracts.daVerifier.withdrawalScriptHash,
+                newHeaderHash,
+              ),
+              daPayloadCbor: undefined,
+            };
+      const daVerifierExtraRefInputs =
+        daCommitProof.extraRefInputs.length === 0
+          ? []
+          : yield* Effect.tryPromise({
+              try: () =>
+                lucid.api.utxosByOutRef(
+                  daCommitProof.extraRefInputs.map((outRef) => ({
+                    txHash: outRef.txHash,
+                    outputIndex: outRef.outputIndex,
+                  })),
+                ),
+              catch: (cause) =>
+                new SDK.LucidError({
+                  message:
+                    "Failed to resolve DA verifier extra reference inputs",
+                  cause,
+                }),
+            });
       yield* Effect.logInfo(
         "🔹 Building commitment with real state_queue witness context.",
       );
@@ -353,9 +358,13 @@ export const buildUnsignedCommitTx = (
           latestBlock,
           updatedNodeDatum,
           newHeader,
+          daCommitProof,
           validFrom: txValidFromMs,
           validTo: txValidToMs,
-          witness: witnessContext,
+          witness: {
+            ...witnessContext,
+            daVerifierExtraRefInputs,
+          },
           headerNodeLovelace: SDKStateQueue.STATE_QUEUE_NODE_MIN_LOVELACE,
         }).pipe(
           Effect.tapError(() =>
@@ -445,6 +454,8 @@ export const buildUnsignedCommitTx = (
           LucidData.to(newHeader as never, SDK.Header as never),
           "hex",
         ),
+        daCommitProof,
+        ...(daPayloadCbor === undefined ? {} : { daPayloadCbor }),
         blockEndTimeMs,
         blockTimeMs,
         txValidFromMs,

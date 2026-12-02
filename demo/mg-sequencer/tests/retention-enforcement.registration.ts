@@ -79,13 +79,16 @@ describe.skipIf(!dbEnabled)("challengeability-aware DA payload pruning", () => {
   it("the real sweep preserves 119-day merged history promised for 120 days", async () => {
     const changed = {
       ...deploymentManifest,
-      da: {
-        ...deploymentManifest.da,
-        transportProfile: {
-          ...deploymentManifest.da.transportProfile,
-          retentionDays: 120,
-        },
-      },
+      da:
+        deploymentManifest.da.scheme === "committee-v1"
+          ? {
+              ...deploymentManifest.da,
+              transportProfile: {
+                ...deploymentManifest.da.transportProfile,
+                retentionDays: 120,
+              },
+            }
+          : deploymentManifest.da,
     };
     const manifest = verifyFinalizedDeploymentManifest(changed);
     const outcome = await run(

@@ -85,20 +85,64 @@ export const rootDatum = (
     link,
   });
 
+export type SimNodeDaStatus =
+  | SDK.DaAvailabilityChallengeStatus
+  | "Unattested"
+  | { readonly Attested: { readonly commitment_hash: string } }
+  | {
+      readonly Challenged: {
+        readonly commitment_hash?: string;
+        readonly challenge_asset_name: string;
+      };
+    }
+  | {
+      readonly daCommitment: string;
+      readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+    }
+  | null;
+
 export const nodeDatum = (
   header: SDK.Header,
-  status: SDK.DaAvailabilityStateQueueStatus,
+  status: SimNodeDaStatus,
   link: string | null,
   provenFraud: string | null = null,
-): Buffer =>
-  datumOf({
+): Buffer => {
+  const isForeign =
+    status !== null && typeof status === "object" && "daCommitment" in status;
+  const daCommitment = isForeign
+    ? status.daCommitment
+    : status !== null && typeof status === "object" && "Attested" in status
+      ? status.Attested.commitment_hash
+      : status !== null &&
+          typeof status === "object" &&
+          "Challenged" in status &&
+          "commitment_hash" in status.Challenged &&
+          status.Challenged.commitment_hash !== undefined
+        ? status.Challenged.commitment_hash
+        : "00".repeat(32);
+  const availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null =
+    isForeign
+      ? status.availabilityChallenge
+      : status === null || status === "Unattested"
+        ? null
+        : "Attested" in status
+          ? null
+          : "Challenged" in status
+            ? {
+                Challenged: {
+                  challenge_asset_name: status.Challenged.challenge_asset_name,
+                },
+              }
+            : status;
+  return datumOf({
     data: {
       Node: {
         data: Data.castTo(
           {
             header,
             block_time: header.endTime,
-            da_attestation: status,
+            da_commitment: daCommitment,
+            availability_challenge: availabilityChallenge,
             proven_fraud: provenFraud,
           },
           SDK.StateQueueNode,
@@ -107,6 +151,7 @@ export const nodeDatum = (
     },
     link,
   });
+};
 
 export const queueOutput = (assetName: string, datum: Buffer): SimOutput => ({
   address: QUEUE_ADDRESS,

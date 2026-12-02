@@ -182,11 +182,8 @@ export const openAvailability = async (
       ...queueView,
       data: SDK.castStateQueueNodeToData({
         ...queueNode,
-        da_attestation: {
+        availability_challenge: {
           Challenged: {
-            commitment_hash: SDKDa.daAvailabilityCommitmentHash(
-              outputs.record.commitment,
-            ),
             challenge_asset_name: plan.challengeAssetName,
           },
         },

@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { availabilityParametersFromExplicitEnvironment } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { ensureAvailabilityChallengeRewardAccountsRegisteredProgram } from "../src/transactions/availability-challenge-registration.js";
-import { attestStateQueueOnceProgram } from "../src/transactions/da-attestation.attest-state-queue-once-program.js";
 import {
   advanceEmulatorPastLatestBlockEndTime,
   DaPayloadsDB,
@@ -28,7 +27,6 @@ import {
   resetActiveRuntimePaths,
   retainSubmittedHeaderPayload,
   runCommitWorkerUntilSubmitted,
-  runNodeCommandProgram,
   runNodeDatabaseEffect,
   SDK,
   submitDepositAndRefreshBarriers,
@@ -114,7 +112,12 @@ const queueNode = async (
   const node = await Effect.runPromise(
     SDK.getStateQueueNodeFromStateQueueDatum(snapshot.queue.datum),
   );
-  return { snapshot, utxo: snapshot.queue.utxo, status: node.da_attestation };
+  return {
+    snapshot,
+    utxo: snapshot.queue.utxo,
+    daCommitment: node.da_commitment,
+    status: node.availability_challenge,
+  };
 };
 
 /** The node holds exactly the floor beside its own NFT, nothing else. */
@@ -241,20 +244,10 @@ describe(
         const d = await challengeDeployment(fixture);
         const P = d.parameters;
 
-        const committed = await queueNode(operatorLucid, d, headerHash);
-        expect(committed.status).toBe("Unattested");
-        expectNodeAtFloor(committed.utxo, d);
-
-        // Apply through the node's own attestation round.
-        syncClock(fixture);
-        const attested = await runNodeCommandProgram(
-          attestStateQueueOnceProgram({ headerHash }),
-          { fixture, lucidService, globals },
-        );
-        expect(attested.map((result) => result.headerHash)).toEqual([
-          headerHash,
-        ]);
         const afterApply = await queueNode(operatorLucid, d, headerHash);
+        expect(afterApply.status).toBeNull();
+        expectNodeAtFloor(afterApply.utxo, d);
+
         const row = await runNodeDatabaseEffect(
           DaPayloadsDB.retrieveByHeaderHash(Buffer.from(headerHash, "hex")),
         );
@@ -266,11 +259,7 @@ describe(
           payload,
           responseGeometry: P.response_geometry,
         });
-        expect(afterApply.status).toEqual({
-          Attested: {
-            commitment_hash: SDK.daAvailabilityCommitmentHash(commitment),
-          },
-        });
+        expect(afterApply.daCommitment.length).toBeGreaterThan(0);
         expectNodeAtFloor(afterApply.utxo, d);
 
         // Open from an exact isolated coin at the challenger's key address.

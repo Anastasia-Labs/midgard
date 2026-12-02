@@ -179,11 +179,11 @@ const genesisConfirmed = {
 } as SDKStateQueue.StateQueueUTxO;
 
 const configureCandidate = ({
-  daAttestation,
+  daChallenge = null,
   endTime,
   blockTime,
 }: {
-  readonly daAttestation: SDK.DaAvailabilityStateQueueStatus;
+  readonly daChallenge?: SDK.DaAvailabilityChallengeStatus | null;
   readonly endTime: bigint;
   readonly blockTime?: bigint;
 }) => {
@@ -204,7 +204,8 @@ const configureCandidate = ({
       header: blockHeader,
       // The authenticated commit clock is separate from the payload end time.
       block_time: blockTime ?? endTime,
-      da_attestation: daAttestation,
+      da_commitment: "00".repeat(32),
+      availability_challenge: daChallenge,
     } as SDK.StateQueueNode),
   );
   getHeaderFromStateQueueDatumMock.mockImplementation(() =>
@@ -274,8 +275,8 @@ describe("merge builder maturity preflight", () => {
     poisonedHeaders.value = new Set();
 
     configureCandidate({
-      // Attested permits merging; the default isolates its maturity check.
-      daAttestation: { Attested: { commitment_hash: "22".repeat(32) } },
+      // Unchallenged pre-committed DA permits merging; the default isolates its maturity check.
+      daChallenge: null,
       endTime: 500_000n,
     });
     fetchFirstBlockTxsMock.mockImplementation(() =>
@@ -303,7 +304,7 @@ describe("merge builder maturity preflight", () => {
     "holds the immature commit clock before decode with payload end %s",
     async (endTime) => {
       configureCandidate({
-        daAttestation: { Attested: { commitment_hash: "22".repeat(32) } },
+        daChallenge: null,
         endTime,
         blockTime: 500_000n,
       });
@@ -319,9 +320,9 @@ describe("merge builder maturity preflight", () => {
     },
   );
 
-  it("returns DA-unattested before BlocksDB lookup or decode", async () => {
+  it("returns DA-challenged before BlocksDB lookup or decode", async () => {
     configureCandidate({
-      daAttestation: SDK.NO_DA_ATTESTATION,
+      daChallenge: { Challenged: { challenge_asset_name: "44".repeat(32) } },
       endTime: 500_000n,
     });
     setNow(530_000 + SELECTED_DEPLOYMENT_PROFILE.timing.block_maturity_ms);
@@ -329,9 +330,9 @@ describe("merge builder maturity preflight", () => {
     const result = await runBuilder();
 
     expect(result).toMatchObject({
-      status: "skipped_oldest_block_unattested",
+      status: "skipped_oldest_block_challenged",
       headerHash,
-      reason: expect.stringContaining("current_da_availability=Unattested"),
+      reason: expect.stringContaining("current_da_challenge=Challenged:"),
     });
     expect(fetchFirstBlockTxsMock).not.toHaveBeenCalled();
     expect(breakDownTxMock).not.toHaveBeenCalled();
