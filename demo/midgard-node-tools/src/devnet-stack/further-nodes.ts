@@ -1,10 +1,8 @@
-import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
-import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
+import { peerIdFromSeedHexSync } from "@al-ft/midgard-core/da-libp2p-identity";
 import type { L1Origin } from "@al-ft/midgard-core/l1-origin";
-import { publicKeyFromRaw } from "@libp2p/crypto/keys";
-import { peerIdFromPublicKey } from "@libp2p/peer-id";
 import { generateMnemonic } from "bip39";
 
 import { psql } from "./chain.js";
@@ -187,26 +185,8 @@ export const furtherNodeFundingOutputs = (
     }),
   );
 
-const ED25519_PKCS8_PREFIX = Buffer.from(
-  "302e020100300506032b657004220420",
-  "hex",
-);
-
-const producerMultiaddrSync = (port: number, libp2pSeed: string): string => {
-  const priv = createPrivateKey({
-    key: Buffer.concat([ED25519_PKCS8_PREFIX, Buffer.from(libp2pSeed, "hex")]),
-    format: "der",
-    type: "pkcs8",
-  });
-  const spki = createPublicKey(priv).export({ format: "der", type: "spki" });
-  const peerId = peerIdFromPublicKey(
-    publicKeyFromRaw(spki.subarray(spki.length - 32)),
-  ).toString();
-  return `/ip4/127.0.0.1/tcp/${port}/p2p/${peerId}`;
-};
-
-const producerMultiaddr = async (port: number, libp2pSeed: string) =>
-  `/ip4/127.0.0.1/tcp/${port}/p2p/${(await loadDaLibp2pIdentity(`seed:${libp2pSeed}`)).peerId}`;
+const producerMultiaddr = (port: number, libp2pSeed: string): string =>
+  `/ip4/127.0.0.1/tcp/${port}/p2p/${peerIdFromSeedHexSync(libp2pSeed)}`;
 
 /** The live supervisors of the run's further nodes. */
 export const liveFurtherNodes = (
@@ -218,13 +198,16 @@ export const liveFurtherNodes = (
   });
 
 /** Where the committee and the other nodes reach a further node's libp2p host. */
-export const furtherNodeMultiaddr = (run: RunEnv, further: FurtherNode) =>
+export const furtherNodeMultiaddr = (
+  run: RunEnv,
+  further: FurtherNode,
+): string =>
   producerMultiaddr(furtherNodePorts(run, further.node).libp2p, further.libp2p);
 
 export const nodeHttpUrl = (run: RunEnv, node: number) =>
   `http://127.0.0.1:${node === 1 ? servicePorts(run).nodeHttp : furtherNodePorts(run, node).http}`;
 
-/** The libp2p multiaddrs of every node of the run but `node` (for `L2_TX_PEERS`). */
+/** The libp2p multiaddrs of every node of the run but `node`. */
 export const otherNodeMultiaddrs = (
   context: Pick<DeployContext, "layout" | "run" | "identities">,
   node: number,
@@ -233,7 +216,7 @@ export const otherNodeMultiaddrs = (
   const peers: string[] = [];
   if (node !== 1) {
     peers.push(
-      producerMultiaddrSync(
+      producerMultiaddr(
         servicePorts(run).producerLibp2p,
         identities.libp2p.producer,
       ),
@@ -241,26 +224,11 @@ export const otherNodeMultiaddrs = (
   }
   for (const other of loadFurtherNodes(layout)) {
     if (other.node !== node) {
-      peers.push(
-        producerMultiaddrSync(
-          furtherNodePorts(run, other.node).libp2p,
-          other.libp2p,
-        ),
-      );
+      peers.push(furtherNodeMultiaddr(run, other));
     }
   }
   return peers;
 };
-
-/** The base URLs of every node of the run but `node`. */
-export const otherNodeUrls = (
-  layout: Layout,
-  run: RunEnv,
-  node: number,
-): string[] =>
-  [1, ...loadFurtherNodes(layout).map((entry) => entry.node)]
-    .filter((other) => other !== node)
-    .map((other) => nodeHttpUrl(run, other));
 
 /** Created once, never recreated; the node migrates it when it starts. */
 export const ensureFurtherNodeDatabase = async (
@@ -283,32 +251,21 @@ export const ensureFurtherNodeDatabase = async (
  * asks every other node of the run for the confirmed one, the stack's node
  * first.
  */
-export const furtherNodeListenEnvironment = async (
+export const furtherNodeListenEnvironment = (
   context: DeployContext,
   further: FurtherNode,
   deployment: {
     readonly oneShot: HubOracleOneShot;
     readonly l1Origin: L1Origin;
   },
-): Promise<Record<string, string>> => {
-  const { layout, run, identities } = context;
-  const snapshotPeers = [
-    await producerMultiaddr(
-      servicePorts(run).producerLibp2p,
-      identities.libp2p.producer,
-    ),
-    ...(await Promise.all(
-      loadFurtherNodes(layout)
-        .filter((other) => other.node !== further.node)
-        .map((other) => furtherNodeMultiaddr(run, other)),
-    )),
-  ];
+): Record<string, string> => {
+  const peers = otherNodeMultiaddrs(context, further.node);
   return nodeEnvironment({
     ...furtherNodeContext(context, further),
     ...deployment,
     role: "listen",
-    snapshotPeers,
-    txPeers: snapshotPeers,
+    snapshotPeers: peers,
+    txPeers: peers,
   });
 };
 
@@ -322,7 +279,7 @@ export const preflightFurtherNodeConfigs = async (
 ): Promise<void> => {
   for (const further of loadFurtherNodes(context.layout))
     await requireNodeAccepts(
-      await furtherNodeListenEnvironment(context, further, {
+      furtherNodeListenEnvironment(context, further, {
         oneShot: PREFLIGHT_ONE_SHOT,
         l1Origin: PREFLIGHT_L1_ORIGIN,
       }),
@@ -330,11 +287,11 @@ export const preflightFurtherNodeConfigs = async (
 };
 
 /** The `listen` process of a further node. */
-export const furtherNodeSpec = async (
+export const furtherNodeSpec = (
   context: DeployContext,
   oneShot: HubOracleOneShot,
   further: FurtherNode,
-): Promise<ServiceSpec> => {
+): ServiceSpec => {
   const { layout, run } = context;
   const base = nodeHttpUrl(run, further.node);
   return {
@@ -342,7 +299,7 @@ export const furtherNodeSpec = async (
     command: process.execPath,
     args: [join(layout.nodeRoot, "dist/index.js"), "listen"],
     cwd: layout.nodeRoot,
-    env: await furtherNodeListenEnvironment(context, further, {
+    env: furtherNodeListenEnvironment(context, further, {
       oneShot,
       l1Origin: recordedL1Origin(layout, oneShot),
     }),

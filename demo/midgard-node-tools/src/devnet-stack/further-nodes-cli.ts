@@ -44,18 +44,15 @@ export const furtherNodeNumber = (value: string): number => {
 };
 
 /** The context, service and paths of the run's further node `node`. */
-export const furtherNodeService = async (
+export const furtherNodeService = (
   running: RunningContext,
   stack: Layout,
   node: number,
 ) => {
   const { context, oneShot } = running(stack);
-  const own = furtherNodeContext(context, furtherNode(stack, node));
-  const spec = await furtherNodeSpec(
-    context,
-    oneShot,
-    furtherNode(stack, node),
-  );
+  const further = furtherNode(stack, node);
+  const own = furtherNodeContext(context, further);
+  const spec = furtherNodeSpec(context, oneShot, further);
   return { context, oneShot, own, spec };
 };
 
@@ -63,7 +60,7 @@ export const furtherNodeService = async (
 export const furtherNodeReports = (running: RunningContext, stack: Layout) =>
   Promise.all(
     loadFurtherNodes(stack).map(async ({ node }) => {
-      const { own, spec } = await furtherNodeService(running, stack, node);
+      const { own, spec } = furtherNodeService(running, stack, node);
       return {
         supervisor: runningSupervisor(own.layout) ?? null,
         service: await serviceReport(own.layout, spec),
@@ -94,7 +91,7 @@ const joinNode = async (
   const readyTimeoutMs = Number(options.readyTimeout) * 1000;
   if (!(readyTimeoutMs > 0))
     throw new Error("--ready-timeout must be a number of seconds above 0");
-  const { context, oneShot, own, spec } = await furtherNodeService(
+  const { context, oneShot, own, spec } = furtherNodeService(
     running,
     stack,
     node,
