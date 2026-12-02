@@ -79,9 +79,7 @@ export const commitDaPayloadSections = ({
           return [
             txId,
             transactionRootValues?.get(txId.toString("hex")) ??
-              encodeTransactionRootValue(
-                entry[TxColumns.TX],
-              ),
+              encodeTransactionRootValue(entry[TxColumns.TX]),
           ] as const;
         }),
       catch: (cause) =>
