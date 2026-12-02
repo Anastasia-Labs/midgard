@@ -225,7 +225,7 @@ export type TxOrderFieldCarriage = {
    * against.
    *
    * This is also, necessarily, the hash the compact structure beside it
-   * carries: `deriveNativeTxBodyCompact` derives the nine field commitments the
+   * carries: `deriveMidgardNativeTxBodyCompact` derives the nine field commitments the
    * same way. {@link deriveTxOrderMaterial} asserts the two equal per field
    * rather than leaving it implied.
    */

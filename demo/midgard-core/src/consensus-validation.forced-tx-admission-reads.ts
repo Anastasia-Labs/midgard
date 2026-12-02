@@ -121,7 +121,7 @@ export const eachVariableItem = (
  * The big-endian argument of `width` bytes after the head at `offset`, the
  * mint's decoders' arithmetic; a read past the field fails as the mint's does.
  */
-export const headValue = (
+const headValue = (
   bytes: Uint8Array,
   offset: number,
   width: number,

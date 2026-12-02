@@ -7,9 +7,6 @@ on:
   pull_request:
     paths: ["technical-spec/**", ".github/workflows/latex-ci.yml"]
   workflow_dispatch: # For manual testing
-  # TODO: Change to release trigger later
-  # release:
-  #   types: [published]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -36,12 +33,7 @@ jobs:
       - name: Organize PDFs
         run: |
           mkdir -p pdfs
-          # Copy the PDF from technical-spec directory
-          if ls technical-spec/*.pdf 1> /dev/null 2>&1; then
-            cp technical-spec/*.pdf pdfs/
-          else
-            echo "No PDFs found - check if LaTeX compilation succeeded"
-          fi
+          cp technical-spec/*.pdf pdfs/
 
       # Pages deployment is owned by pages-deploy.yml, which serves the docs
       # site and this PDF from one artifact. This workflow only validates the

@@ -18,6 +18,7 @@ import {
   readRuntimeWorkflow,
   RUNTIME_CHECKS,
   RUNTIME_WORKFLOW,
+  sdkLaneMatches,
 } from "./runtime-owner.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -39,7 +40,10 @@ for (const [label, changed] of [
 ]) {
   test(`ordinary PR schedules runtime once in CI: ${label}`, async () => {
     assert.ok(yaml, "yaml is required to prove hosted coverage");
-    const local = planPreflight(registry, changed, { runtimeOwner: "local" });
+    // sdkLane off keeps the SDK lane a full local run would leave to demo-test.
+    const local = planPreflight({ ...registry, sdkLane: false }, changed, {
+      runtimeOwner: "local",
+    });
     const ordinary = planPreflight(registry, changed, { runtimeOwner: "ci" });
     // A check with a handOff (traced-refusals) leaves the scope these paths
     // give it to CI, as the runtime checks do.
@@ -120,10 +124,7 @@ test("hosted ownership preserves distinct transaction preparation and acceptance
     assert.ok(ids(plan).includes(id), id);
   assert.ok(plan.hosted.some(({ id }) => id === "tx-preparation:sdk"));
   const different = planPreflight(
-    {
-      ...registry,
-      runtimeWorkflow: { ...registry.runtimeWorkflow, sdkLane: false },
-    },
+    { ...registry, sdkLane: false },
     ["demo/midgard-sdk/src/index.ts"],
     { runtimeOwner: "ci" },
   );
@@ -134,7 +135,12 @@ test("hosted ownership preserves distinct transaction preparation and acceptance
     runtimeOwner: "local",
   });
   assert.deepEqual(full.hosted, []);
-  assert.equal(full.planned.length, registry.checks.length);
+  assert.deepEqual(
+    ids(full),
+    registry.checks
+      .map(({ id }) => id)
+      .filter((id) => id !== "tx-preparation:sdk"),
+  );
 });
 
 // Every registered package script must have a reached hosted invocation. This
@@ -249,7 +255,7 @@ test("installed boundaries cover all built packages and retain local ownership i
   assert.ok(!plan.hosted.some(({ id }) => id === "demo-boundary"));
 });
 
-test("workflow routing and summary failures cannot silently delegate runtime", () => {
+test("workflow routing failures cannot silently delegate runtime", () => {
   assert.ok(yaml, "yaml is required to prove hosted coverage");
   const scratch = mkdtempSync(join(tmpdir(), "runtime-owner-"));
   try {
@@ -267,13 +273,13 @@ test("workflow routing and summary failures cannot silently delegate runtime", (
       join(scratch, "demo/package.json"),
       JSON.stringify(workspace),
     );
-    assert.equal(readRuntimeWorkflow(scratch, { yaml }).sdkLane, true);
+    assert.equal(sdkLaneMatches(scratch), true);
     workspace.scripts["test:tx-prep:sdk"] += " && echo extra-acceptance";
     writeFileSync(
       join(scratch, "demo/package.json"),
       JSON.stringify(workspace),
     );
-    assert.equal(readRuntimeWorkflow(scratch, { yaml }).sdkLane, false);
+    assert.equal(sdkLaneMatches(scratch), false);
     const missingBoundary = document();
     missingBoundary.jobs["installed-boundaries"].steps.pop();
     writeFileSync(
@@ -287,21 +293,6 @@ test("workflow routing and summary failures cannot silently delegate runtime", (
       },
       (w) => {
         w.on.pull_request.paths.push("!demo/**");
-      },
-      (w) => {
-        w.jobs.gate.needs = [];
-      },
-      (w) => {
-        w.jobs.gate.if = undefined;
-      },
-      (w) => {
-        w.jobs["midgard-node"].if = "false";
-      },
-      (w) => {
-        w.jobs.gate.steps.at(-1).run += ",skipped";
-      },
-      (w) => {
-        w.jobs.gate.steps.at(-1)["continue-on-error"] = true;
       },
     ]) {
       const workflow = document();

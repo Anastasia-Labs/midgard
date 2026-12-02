@@ -15,7 +15,6 @@ import {
   type DaPayloadChunkManifest,
   DaPayloadSubmitMode,
   type DaPayloadSubmitRequest,
-  type DaTransportTimingOptions,
 } from "./da-transport.da-libp2p-runtime-manifest.js";
 import {
   bytesValue,
@@ -315,36 +314,9 @@ export const encodeDaPayloadSubmitRequestCbor = (
 
 export const decodeDaPayloadSubmitRequestCbor = (
   bytes: Uint8Array,
-  timing: DaTransportTimingOptions = {},
-): DaPayloadSubmitRequest => {
-  const startedAt = readTransportTimingNow(timing);
-  try {
-    return decodeTupleCbor(
-      bytes,
-      "PayloadSubmitRequestV1",
-      decodePayloadSubmitRequestValue,
-    );
-  } finally {
-    const completedAt = readTransportTimingNow(timing);
-    try {
-      if (startedAt !== undefined && completedAt !== undefined) {
-        timing.onStageTiming?.(
-          "submit_request_decode",
-          completedAt - startedAt,
-        );
-      }
-    } catch {
-      // Observability must not change transport acceptance semantics.
-    }
-  }
-};
-
-const readTransportTimingNow = (
-  timing: DaTransportTimingOptions,
-): number | undefined => {
-  try {
-    return (timing.monotonicNow ?? (() => performance.now()))();
-  } catch {
-    return undefined;
-  }
-};
+): DaPayloadSubmitRequest =>
+  decodeTupleCbor(
+    bytes,
+    "PayloadSubmitRequestV1",
+    decodePayloadSubmitRequestValue,
+  );

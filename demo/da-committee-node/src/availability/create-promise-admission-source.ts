@@ -132,11 +132,6 @@ export const createCommitteePromiseAdmissionSource = (args: {
     assertActorRuntimeIdle();
     const read = committeePromiseOwnedRead(scope);
     const actor = actorSnapshot();
-    if (
-      args.sourceResourceLimits &&
-      actor.retainedRecordCount > args.sourceResourceLimits.journalEntries
-    )
-      throw new Error("Journal exceeds the adopted retained-row domain");
     const [usage, wallet] = await committeePromiseJoinedReads([
       readStoreUsage(scope),
       read(() => lucid.wallet().getUtxos()),

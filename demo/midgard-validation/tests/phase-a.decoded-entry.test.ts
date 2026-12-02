@@ -216,7 +216,6 @@ const CONFIGS: readonly (readonly [string, PhaseAConfig])[] = [
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,
-      concurrency: 1,
     },
   ],
   [
@@ -225,7 +224,6 @@ const CONFIGS: readonly (readonly [string, PhaseAConfig])[] = [
       expectedNetworkId: 0n,
       minFeeA: 1n,
       minFeeB: 2_000n,
-      concurrency: 1,
     },
   ],
 ];

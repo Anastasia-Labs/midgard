@@ -1,5 +1,4 @@
 import {
-  MIDGARD_EMPTY_FIELD_COMMITMENT,
   MIDGARD_FIELD_CARRIAGE_CONSTRUCTORS,
   MIDGARD_FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME,
   MIDGARD_FIELD_VIEW_CONSTRUCTORS,
@@ -203,15 +202,6 @@ export const FIELD_VIEW_CONSTRUCTOR_INDEXES: Readonly<
 export const FIELD_PREIMAGE_CERTIFICATE_MINT_REDEEMER_CONSTRUCTOR_INDEXES: Readonly<
   Record<"Certify" | "Retire", number>
 > = Object.freeze({ Certify: 0, Retire: 1 });
-
-/**
- * §4/§5.1. The commitment every empty field carries: `blake2b_256(#"80")`.
- * Plain hashing puts no field index in the preimage, so all nine share it.
- * Re-exported as hex because on-chain datum comparisons in this package are
- * hex strings.
- */
-export const EMPTY_FIELD_COMMITMENT_HEX: string =
-  MIDGARD_EMPTY_FIELD_COMMITMENT.toString("hex");
 
 /**
  * §8.6's constant certificate asset name, as

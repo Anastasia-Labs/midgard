@@ -14,6 +14,7 @@ import {
   type FactStore,
   type OutRef,
   protocolInitStatus,
+  recordedOriginHold,
 } from "@al-ft/midgard-l1-follower";
 import { SIM_ORIGIN } from "@al-ft/midgard-l1-follower/testing";
 import { Effect } from "effect";
@@ -129,7 +130,10 @@ const originCheck = async (
     throw new Error(`the node's follower does not run: ${plan.detail}`);
   const cursor = (await store.cursor())!;
   expect(plan.origin.origin).toEqual(cursor.origin);
-  return protocolInitStatus(store, plan.origin, cursor.point);
+  return (
+    recordedOriginHold(plan.origin.origin, plan.origin) ??
+    (await protocolInitStatus(store, plan.origin, cursor.point))
+  );
 };
 
 describe("a node follower store at the deployment's recorded origin", () => {

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -8,7 +7,6 @@ import { artifactChannels, channelIdentity } from "./artifacts.mjs";
 import { compact, main, parse } from "../contrib.mjs";
 import { classifyProgress, redact } from "./diagnostics.mjs";
 import { fixture } from "./fixture.test-support.mjs";
-import { measureFiles } from "./measure.mjs";
 import { devnetPlan, withPorts } from "./operations.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -104,19 +102,6 @@ test("diagnostic redaction removes secret fields, transaction bytes and URL keys
 test("artifact identities follow the existing registry", () => {
   const channels = artifactChannels(root).channels;
   assert.ok(channelIdentity(root, channels[0]).sha256);
-});
-
-test("byte measurements deduplicate exact serialized content and refuse over-bound inputs", async (t) => {
-  const scratch = fixture(t);
-  const paths = [resolve(scratch, "a.bin"), resolve(scratch, "b.bin")];
-  for (const path of paths) writeFileSync(path, Buffer.alloc(8192, 1));
-  const measured = await measureFiles(paths);
-  assert.equal(measured.totalBytes, 16384);
-  assert.equal(measured.uniqueBytes, 8192);
-  await assert.rejects(
-    measureFiles(paths, { maximumBytes: 8191 }),
-    /envelope/u,
-  );
 });
 
 test("two same-checkout devnet runs receive deterministic separate identities and port bounds", async (t) => {

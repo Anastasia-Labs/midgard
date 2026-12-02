@@ -190,7 +190,7 @@ test("core.bare = true fails loudly from the main checkout and a linked worktree
     assert.equal(checkCoreBare({ root: repo }).status, "ok");
     git(repo, "config", "core.bare", "false");
     assert.equal(checkCoreBare({ root: worktree }).status, "ok");
-    // What the f87d2c3f1 incident wrote: the shared configuration says bare.
+    // The shared configuration says bare.
     git(repo, "config", "core.bare", "true");
     for (const root of [repo, worktree]) {
       const row = checkCoreBare({ root });

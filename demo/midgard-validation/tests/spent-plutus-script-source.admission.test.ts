@@ -89,7 +89,6 @@ const phaseAConfig = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
 };
 
 const [spent, reference] = [outRefFromByte(0x81), outRefFromByte(0x82)];

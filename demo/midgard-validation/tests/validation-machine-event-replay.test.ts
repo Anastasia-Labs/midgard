@@ -387,7 +387,7 @@ describe("independent validation event replay", () => {
             sourceKind: "forced",
           },
         ],
-        { ...context, concurrency: 1 },
+        context,
       ),
     );
     expect(phaseA.rejected).toEqual([]);

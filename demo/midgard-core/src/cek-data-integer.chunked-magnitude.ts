@@ -24,7 +24,7 @@ export const measuredMagnitudeLength = (
 };
 
 /** The widest measured chunk: a two-byte head and 64 bytes. */
-export const MIDGARD_CEK_DATA_INTEGER_MEASURE_BYTES = 66;
+const MIDGARD_CEK_DATA_INTEGER_MEASURE_BYTES = 66;
 
 const isAllOnes = (bytes: Uint8Array): boolean =>
   bytes.every((byte) => byte === 0xff);

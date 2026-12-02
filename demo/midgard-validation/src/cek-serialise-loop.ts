@@ -27,6 +27,7 @@ import {
 } from "@al-ft/midgard-core";
 import { Constr, type Data } from "@lucid-evolution/lucid";
 
+import { sameSummary } from "./bytes.js";
 import type { MidgardCekDirectValueWitness } from "./cek-builtin.argument-kinds.js";
 import {
   midgardCekSerialiseChain,
@@ -230,22 +231,6 @@ export const midgardCekSerialiseFactsOf = (
     chunks,
   };
 };
-
-const sameSummary = (
-  left: {
-    readonly root: Uint8Array;
-    readonly cborLength: bigint;
-    readonly memory: bigint;
-  },
-  right: {
-    readonly root: Uint8Array;
-    readonly cborLength: bigint;
-    readonly memory: bigint;
-  },
-): boolean =>
-  Buffer.from(left.root).equals(Buffer.from(right.root)) &&
-  left.cborLength === right.cborLength &&
-  left.memory === right.memory;
 
 const runLength = (chunks: readonly Uint8Array[]): number =>
   chunks.reduce((total, chunk) => total + chunk.length, 0);

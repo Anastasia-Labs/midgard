@@ -35,13 +35,14 @@ re-exported from the package root (`src/index.ts` re-exports `builder.js`,
 `MidgardNodeProvider.create(...)` is backed by the node HTTP API. It fetches
 `GET /protocol-info` during construction and **fails closed** when protocol info
 is unavailable, so the builder does not silently run against unknown protocol facts.
-There is no fallback protocol configuration.
+There is no fallback protocol configuration. The endpoint is an mg-node, which
+serves reads, evaluation and submit.
 
 ```ts twoslash
 import { MidgardNodeProvider } from "@al-ft/lucid-midgard";
 // ---cut---
 const provider = await MidgardNodeProvider.create({
-  endpoint: "http://127.0.0.1:3000",
+  endpoint: "http://127.0.0.1:3002",
 });
 ```
 

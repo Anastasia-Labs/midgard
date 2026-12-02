@@ -76,7 +76,8 @@ Build and deploy with:
 ```bash
 cd onchain/aiken
 aiken check --env testnet
-aiken build --env testnet
+cd ../..
+pnpm --dir demo deployment:build <profile>
 ```
 
 The default Aiken environment is not the demo/preprod/e2e deployment identity.

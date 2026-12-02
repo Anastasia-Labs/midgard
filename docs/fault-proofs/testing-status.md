@@ -33,7 +33,7 @@ protocol parameters; its live acceptance is open.
 From the repository root, build the real blueprint using the pinned compiler:
 
 ```sh
-(cd onchain/aiken && aiken build --env testnet)
+pnpm --dir demo deployment:build preprod-testing
 ```
 
 Use the [Aiken build skill](../../.agents/skills/aiken-contract-build/SKILL.md)
@@ -46,8 +46,8 @@ pnpm --dir demo/midgard-fault-proofs test
 pnpm --dir demo/midgard-core test
 pnpm --dir demo/midgard-sdk test
 pnpm --dir demo/midgard-validation test
-pnpm --dir demo/midgard-watcher test
-pnpm --dir demo/midgard-node test
+pnpm --dir demo/mg-challenger test
+pnpm --dir demo/mg-sequencer test
 pnpm --dir demo/da-committee-node test
 ```
 

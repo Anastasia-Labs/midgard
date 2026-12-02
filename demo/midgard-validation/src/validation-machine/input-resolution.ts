@@ -2,7 +2,9 @@
  * The input-resolution schedule hashes.
  */
 
-import { encodeCbor, midgardBlake2b } from "@al-ft/midgard-core";
+import { encodeCbor } from "@al-ft/midgard-core";
+
+import { hash32 } from "../bytes.js";
 
 export const ZERO_32 = Buffer.alloc(32);
 
@@ -10,9 +12,6 @@ const INPUT_RESOLUTION_SCHEDULE_DOMAIN = Buffer.from(
   "MidgardInputResolutionScheduleV1",
   "ascii",
 );
-
-export const hash32 = (bytes: Uint8Array): Buffer =>
-  Buffer.from(midgardBlake2b(Buffer.from(bytes), { dkLen: 32 }));
 
 export const emptyMidgardInputResolutionSchedule = (): Buffer =>
   hash32(INPUT_RESOLUTION_SCHEDULE_DOMAIN);

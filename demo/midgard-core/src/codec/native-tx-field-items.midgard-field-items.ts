@@ -20,9 +20,7 @@ import {
   type MidgardVersionedScript,
 } from "./versioned-script.js";
 
-// ---------------------------------------------------------------------------
 // §5.3 field 7 — address (vkey) witnesses
-// ---------------------------------------------------------------------------
 
 export type MidgardAddressWitness = {
   /** 32-byte Ed25519 verification key. */
@@ -56,9 +54,7 @@ export const encodeMidgardAddressWitnessItem = (
   return encoded;
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 field 8 — redeemer witnesses
-// ---------------------------------------------------------------------------
 
 /**
  * §5.3's `purpose_tag` value set — exactly seven values, every one ≤ 23 so each
@@ -135,9 +131,7 @@ export const encodeMidgardRedeemerWitnessItem = (
     ),
   ]);
 
-// ---------------------------------------------------------------------------
 // The nine fields, dispatched by §2.5 index
-// ---------------------------------------------------------------------------
 
 /**
  * A single field's items, tagged by the §2.5 field index they belong to. The

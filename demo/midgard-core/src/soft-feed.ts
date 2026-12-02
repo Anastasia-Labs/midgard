@@ -23,11 +23,11 @@ import {
 } from "./codec/cbor.js";
 import { computeHash28 } from "./codec/hash.js";
 
-export const SOFT_FEED_SCHEMA_VERSION = 1;
+const SOFT_FEED_SCHEMA_VERSION = 1;
 export const SOFT_FEED_MAX_MESSAGE_BYTES = 1_048_576;
 export const SOFT_FEED_MAX_TXS_PER_BATCH = 512;
-export const SOFT_FEED_MAX_INPUTS_PER_TX = 1_024;
-export const SOFT_FEED_MAX_OUTPUTS_PER_TX = 1_024;
+const SOFT_FEED_MAX_INPUTS_PER_TX = 1_024;
+const SOFT_FEED_MAX_OUTPUTS_PER_TX = 1_024;
 
 const SOFT_FEED_SIGNING_DOMAIN = Buffer.from("midgard/soft-feed/v1\0", "utf8");
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
@@ -68,7 +68,7 @@ export const softFeedGossipTopic = (hubOraclePolicyIdHex: string): string => {
   return `/midgard/${normalized}/soft-feed/v1`;
 };
 
-export type SoftFeedProducedOutput = Readonly<{
+type SoftFeedProducedOutput = Readonly<{
   /** Canonical 38-byte ledger outref CBOR. */
   outRef: Buffer;
   /** Canonical Midgard tx output CBOR. */
@@ -86,7 +86,7 @@ export type SoftFeedTxDelta = Readonly<{
   producedOutputs: readonly SoftFeedProducedOutput[];
 }>;
 
-export type SoftFeedBatchUnsigned = Readonly<{
+type SoftFeedBatchUnsigned = Readonly<{
   version: typeof SOFT_FEED_SCHEMA_VERSION;
   /** 28-byte hub-oracle policy id binding this message to one deployment. */
   hubOraclePolicyId: Buffer;
@@ -149,36 +149,8 @@ const signingDigestFromEncodedTxs = (
     .digest();
 
 /** SHA-256 domain-separated digest signed by the operator's Ed25519 key. */
-export const softFeedSigningDigest = (batch: SoftFeedBatchUnsigned): Buffer =>
+const softFeedSigningDigest = (batch: SoftFeedBatchUnsigned): Buffer =>
   signingDigestFromEncodedTxs(batch, encodeTxsCbor(batch.txs));
-
-/** Signs a soft-feed batch with `signer` and returns the signed batch. */
-export const signSoftFeedBatch = (
-  batch: Omit<SoftFeedBatchUnsigned, "version" | "operatorVkey">,
-  signer: SoftFeedSigner,
-): SoftFeedBatch => {
-  const operatorVkey = Buffer.from(signer.verificationKeyHex, "hex");
-  if (operatorVkey.length !== 32) {
-    throw new Error("SoftFeedSigner verificationKeyHex must be 32 bytes");
-  }
-  const unsigned: SoftFeedBatchUnsigned = {
-    version: SOFT_FEED_SCHEMA_VERSION,
-    hubOraclePolicyId: batch.hubOraclePolicyId,
-    parentHeaderHash: batch.parentHeaderHash,
-    seq: batch.seq,
-    publishedAtMs: batch.publishedAtMs,
-    operatorVkey,
-    txs: batch.txs,
-  };
-  const signature = Buffer.from(
-    signer.sign(softFeedSigningDigest(unsigned)),
-    "hex",
-  );
-  if (signature.length !== 64) {
-    throw new Error("SoftFeedSigner signature must be 64 bytes");
-  }
-  return { ...unsigned, signature };
-};
 
 /**
  * Signs and encodes a soft-feed batch in one CBOR pass over `txs` (avoids
@@ -220,19 +192,6 @@ export const signAndEncodeSoftFeedBatchCbor = (
     txsCbor,
   ]);
 };
-
-/** Encodes a signed `SoftFeedBatch` into canonical CBOR bytes. */
-export const encodeSoftFeedBatchCbor = (batch: SoftFeedBatch): Buffer =>
-  encodeCbor([
-    batch.version,
-    batch.hubOraclePolicyId,
-    batch.parentHeaderHash,
-    batch.seq,
-    batch.publishedAtMs,
-    batch.operatorVkey,
-    batch.signature,
-    batch.txs.map(encodeTxDeltaTuple),
-  ]);
 
 const requireLength = (
   bytes: Buffer,
@@ -431,9 +390,6 @@ export const verifySoftFeedBatch = (
     batch.hubOraclePolicyId.toString("hex") !==
     expectedHubOraclePolicyIdHex.trim().toLowerCase()
   ) {
-    return null;
-  }
-  if (batch.operatorVkey.length !== 32 || batch.signature.length !== 64) {
     return null;
   }
   try {

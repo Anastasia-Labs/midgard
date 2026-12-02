@@ -22,7 +22,7 @@ export const MIDGARD_CEK_MAX_PROGRAM_MATERIAL_PREIMAGE_BYTES =
 export const MIDGARD_CEK_MAX_PROGRAM_MATERIAL_ENTRY_BYTES =
   1 + 1 + 34 + 3 + MIDGARD_CEK_MAX_PROGRAM_MATERIAL_PREIMAGE_BYTES;
 
-export const MidgardCekProgramMaterialKindTags = Object.freeze({
+const MidgardCekProgramMaterialKindTags = Object.freeze({
   Term: 0n,
   Value: 1n,
   Sequence: 2n,
@@ -49,7 +49,7 @@ export type MidgardCekProgramMaterialEntry = {
   readonly preimage: Buffer;
 };
 
-export const midgardCekProgramMaterialKindTag = (
+const midgardCekProgramMaterialKindTag = (
   kind: MidgardCekProgramMaterialKind,
 ): bigint => {
   switch (kind) {

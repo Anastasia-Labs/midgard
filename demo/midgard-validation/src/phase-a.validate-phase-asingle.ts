@@ -449,23 +449,15 @@ export const runPhaseAValidation = (
 ): Effect.Effect<PhaseAResult, LedgerSignatureVerifierUnavailableError> =>
   Effect.gen(function* () {
     yield* awaitLedgerEd25519SignatureReady;
-    const orderedResults = yield* Effect.forEach(
-      queuedTxs,
-      (queuedTx) => Effect.sync(() => validatePhaseASingle(queuedTx, config)),
-      {
-        concurrency: config.concurrency <= 0 ? "unbounded" : config.concurrency,
-      },
-    );
-
     const accepted: PhaseAValidatedTx[] = [];
     const rejected: RejectedTx[] = [];
-    for (const item of orderedResults) {
+    for (const queuedTx of queuedTxs) {
+      const item = validatePhaseASingle(queuedTx, config);
       if ("ledgerTx" in item) {
         accepted.push(item);
       } else {
         rejected.push(item);
       }
     }
-
     return { accepted, rejected };
   });

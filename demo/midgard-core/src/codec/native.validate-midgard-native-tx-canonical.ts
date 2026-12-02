@@ -2,15 +2,10 @@ import { asBytes, decodeSingleCbor, encodeCbor } from "./cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { computeHash32, ensureHash32, type Hash32 } from "./hash.js";
 import {
-  decodeNativeTxBodyCanonicalCbor,
-  decodeNativeTxBodyCompactCbor,
   decodeNativeTxBodyCompactValue,
-  deriveNativeTxBodyCompact,
-  encodeNativeTxBodyCanonicalCbor,
-  encodeNativeTxBodyCompactCbor,
+  deriveMidgardNativeTxBodyCompact,
   encodeNativeTxBodyCompactValue,
 } from "./native-body.js";
-import { verifyNativeTxFullConsistency } from "./native-consistency.js";
 import { MIDGARD_NATIVE_TX_VERSION } from "./native-constants.js";
 import { decodeMidgardFieldPreimage } from "./native-tx-field-access.js";
 import {
@@ -21,11 +16,8 @@ import {
   type MidgardTxValidity,
 } from "./native-validation.js";
 import {
-  decodeNativeTxWitnessPreimagesCbor,
-  decodeNativeTxWitnessSetCompactCbor,
-  deriveNativeTxWitnessSetCompact,
-  encodeNativeTxWitnessPreimagesCbor,
-  encodeNativeTxWitnessSetCompactCbor,
+  deriveMidgardNativeTxWitnessSetCompact,
+  encodeMidgardNativeTxWitnessSetCompact,
 } from "./native-witness.js";
 
 export type MidgardNativeTxCompact = {
@@ -151,46 +143,6 @@ const decodeNativeTxCompactValue = (
   };
 };
 
-export const deriveMidgardNativeTxBodyCompact = (
-  body: MidgardNativeTxBodyCanonical,
-): MidgardNativeTxBodyCompact => deriveNativeTxBodyCompact(body);
-
-export const deriveMidgardNativeTxWitnessSetCompact = (
-  witnessSet: MidgardNativeTxWitnessSetCanonical,
-): MidgardNativeTxWitnessSetCompact =>
-  deriveNativeTxWitnessSetCompact(witnessSet);
-
-export const toMidgardNativeTxCanonical = (
-  tx: MidgardNativeTxFull,
-): MidgardNativeTxCanonical => ({
-  version: tx.version,
-  validity: tx.validity,
-  body: {
-    ...tx.body,
-    spendInputsPreimageCbor: Buffer.from(tx.body.spendInputsPreimageCbor),
-    referenceInputsPreimageCbor: Buffer.from(
-      tx.body.referenceInputsPreimageCbor,
-    ),
-    outputsPreimageCbor: Buffer.from(tx.body.outputsPreimageCbor),
-    requiredObserversPreimageCbor: Buffer.from(
-      tx.body.requiredObserversPreimageCbor,
-    ),
-    requiredSignersPreimageCbor: Buffer.from(
-      tx.body.requiredSignersPreimageCbor,
-    ),
-    mintPreimageCbor: Buffer.from(tx.body.mintPreimageCbor),
-  },
-  witnessSet: {
-    addrTxWitsPreimageCbor: Buffer.from(tx.witnessSet.addrTxWitsPreimageCbor),
-    scriptTxWitsPreimageCbor: Buffer.from(
-      tx.witnessSet.scriptTxWitsPreimageCbor,
-    ),
-    redeemerTxWitsPreimageCbor: Buffer.from(
-      tx.witnessSet.redeemerTxWitsPreimageCbor,
-    ),
-  },
-});
-
 export const deriveMidgardNativeTxCompact = (
   body: MidgardNativeTxBodyCanonical,
   witnessSet: MidgardNativeTxWitnessSetCanonical,
@@ -213,29 +165,21 @@ export const deriveMidgardNativeTxCompact = (
 export const materializeMidgardNativeTxFromCanonical = (
   canonical: MidgardNativeTxCanonical,
 ): MidgardNativeTxFull => {
-  const version = requireNativeTxVersion(
-    canonical.version,
-    "transaction_canonical.version",
-  );
   validateMidgardNativeTxCanonical(canonical);
   const compact = deriveMidgardNativeTxCompact(
     canonical.body,
     canonical.witnessSet,
     canonical.validity,
-    version,
+    canonical.version,
   );
   return {
-    version,
+    version: compact.version,
     validity: canonical.validity,
     compact,
     body: canonical.body,
     witnessSet: canonical.witnessSet,
   };
 };
-
-export const verifyMidgardNativeTxFullConsistency = (
-  tx: MidgardNativeTxFull,
-): void => verifyNativeTxFullConsistency(tx);
 
 export const encodeMidgardNativeTxCompact = (
   tx: MidgardNativeTxCompact,
@@ -246,47 +190,13 @@ export const decodeMidgardNativeTxCompact = (
 ): MidgardNativeTxCompact =>
   decodeNativeTxCompactValue(decodeSingleCbor(bytes), "transaction_compact");
 
-export const encodeMidgardNativeTxBodyCompact = (
-  body: MidgardNativeTxBodyCompact,
-): Buffer => encodeNativeTxBodyCompactCbor(body);
-
-export const decodeMidgardNativeTxBodyCompact = (
-  bytes: Uint8Array,
-): MidgardNativeTxBodyCompact => decodeNativeTxBodyCompactCbor(bytes);
-
-export const encodeMidgardNativeTxWitnessSetCompact = (
-  witnessSet: MidgardNativeTxWitnessSetCompact,
-): Buffer => encodeNativeTxWitnessSetCompactCbor(witnessSet);
-
-export const decodeMidgardNativeTxWitnessSetCompact = (
-  bytes: Uint8Array,
-): MidgardNativeTxWitnessSetCompact =>
-  decodeNativeTxWitnessSetCompactCbor(bytes);
-
-export const encodeMidgardNativeTxBodyCanonical = (
-  body: MidgardNativeTxBodyCanonical,
-): Buffer => encodeNativeTxBodyCanonicalCbor(body);
-
-export const decodeMidgardNativeTxBodyCanonical = (
-  bytes: Uint8Array,
-): MidgardNativeTxBodyCanonical => decodeNativeTxBodyCanonicalCbor(bytes);
-
-export const encodeMidgardNativeTxWitnessPreimages = (
-  witnessSet: MidgardNativeTxWitnessSetCanonical,
-): Buffer => encodeNativeTxWitnessPreimagesCbor(witnessSet);
-
-export const decodeMidgardNativeTxWitnessPreimages = (
-  bytes: Uint8Array,
-): MidgardNativeTxWitnessSetCanonical =>
-  decodeNativeTxWitnessPreimagesCbor(bytes);
-
 /**
  * §5.1's fail-closed check over all nine field preimages: wrapper/length
  * mismatch, a non-minimal header, an item count disagreeing with the walked
  * content, and trailing bytes after item `N-1` all reject.
  *
  * This is the canonical form's only structural validator, and it is deliberately
- * **not** inside {@link deriveNativeTxBodyCompact}. §4 defines a field commitment
+ * **not** inside {@link deriveMidgardNativeTxBodyCompact}. §4 defines a field commitment
  * over bytes, so the hash must not depend on a parse, and the Aiken twins keep
  * the two apart for the same reason (`field_commitment` first, then an in-place
  * walk). It runs where given bytes become a committed transaction — the encoder,

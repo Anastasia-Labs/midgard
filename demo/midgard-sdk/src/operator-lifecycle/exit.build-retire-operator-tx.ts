@@ -225,9 +225,7 @@ export const buildUnsignedRetireOperatorTxProgram = (
     });
   });
 
-// ---------------------------------------------------------------------------
 // Retirement witnesses
-// ---------------------------------------------------------------------------
 
 export type RetireOperatorWitnesses = {
   readonly activeNode: NodeWithDatum;

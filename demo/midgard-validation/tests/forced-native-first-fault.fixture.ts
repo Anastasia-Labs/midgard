@@ -109,7 +109,6 @@ export async function nativeFaultFixture(
     },
     {
       ...nativeFaultContext,
-      concurrency: 1,
     },
   );
   const result = await Effect.runPromise(

@@ -173,30 +173,14 @@ export const fixture = async (
       cbor: rivalCbor,
       blockNo: TIP_BLOCK_NO - FINALITY,
     } as Evidence | undefined,
-    /**
-     * The committee's own step landed and failed instead: its normal inputs
-     * stay unspent, its collateral is consumed, and the follower names the
-     * failed landing as its spender.
-     */
-    ownFailed: false,
   };
   const observed: LucidEvolution = {
     transactionStatus: async (txHash: string) => ({
       txHash,
       status: "not_found",
     }),
-    utxosByOutRef: async (
-      refs: Parameters<LucidEvolution["utxosByOutRef"]>[0],
-    ) =>
-      chain.ownFailed
-        ? normal.filter((utxo) =>
-            refs.some(
-              (ref) =>
-                ref.txHash === utxo.txHash &&
-                ref.outputIndex === utxo.outputIndex,
-            ),
-          )
-        : lucid.utxosByOutRef(refs),
+    utxosByOutRef: (refs: Parameters<LucidEvolution["utxosByOutRef"]>[0]) =>
+      lucid.utxosByOutRef(refs),
   } as unknown as LucidEvolution;
   const l1Clock = testL1Clock({ slotConfig: lucid.config().slotConfig! });
   const operations = availabilityResponderOperations({
@@ -214,10 +198,6 @@ export const fixture = async (
       canonicalPoint: async () => null,
       submissionPoint: async () => null,
       landingPoint: async () => null,
-      failedLanding: async (txHash) =>
-        chain.ownFailed && txHash === ours.txHash
-          ? { transactionId: ours.txHash, point: SPEND_POINT }
-          : undefined,
       intentPins: { add: async () => {}, bind: () => {} },
       foreignSpend: {
         fetchSpend: async (ref) =>

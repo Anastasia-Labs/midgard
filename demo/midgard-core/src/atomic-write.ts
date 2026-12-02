@@ -20,7 +20,7 @@ import {
 } from "node:fs/promises";
 import { dirname } from "node:path";
 
-export type AtomicWriteOptions = {
+type AtomicWriteOptions = {
   readonly mode?: number;
   /** Mode of the directories the write creates (before the umask). */
   readonly directoryMode?: number;

@@ -27,8 +27,8 @@ type NativeUplcAddon = {
 
 type VerifiedNativeUplcAddon = {
   readonly sync: MidgardUplcEvalProgram;
-  readonly async?: MidgardUplcEvalProgramAsync;
-  readonly batchAsync?: MidgardUplcEvalTxRedeemersAsync;
+  readonly async: MidgardUplcEvalProgramAsync;
+  readonly batchAsync: MidgardUplcEvalTxRedeemersAsync;
 };
 
 type UplcBuildInfo = {
@@ -71,10 +71,12 @@ const verifyAddon = (
 ): VerifiedNativeUplcAddon => {
   if (
     typeof addon.eval_program_raw !== "function" ||
+    typeof addon.eval_program_raw_async !== "function" ||
+    typeof addon.eval_tx_redeemers_async !== "function" ||
     typeof addon.uplc_build_info !== "function"
   ) {
     throw new MidgardUplcCapabilityError(
-      `Native UPLC addon at ${addonPath} lacks eval_program_raw or uplc_build_info`,
+      `Native UPLC addon at ${addonPath} lacks eval_program_raw, eval_program_raw_async, eval_tx_redeemers_async or uplc_build_info`,
     );
   }
   const rawInfo = (addon.uplc_build_info as () => unknown)();
@@ -96,15 +98,9 @@ const verifyAddon = (
   }
   return {
     sync: addon.eval_program_raw as MidgardUplcEvalProgram,
-    ...(typeof addon.eval_program_raw_async === "function"
-      ? { async: addon.eval_program_raw_async as MidgardUplcEvalProgramAsync }
-      : {}),
-    ...(typeof addon.eval_tx_redeemers_async === "function"
-      ? {
-          batchAsync:
-            addon.eval_tx_redeemers_async as MidgardUplcEvalTxRedeemersAsync,
-        }
-      : {}),
+    async: addon.eval_program_raw_async as MidgardUplcEvalProgramAsync,
+    batchAsync:
+      addon.eval_tx_redeemers_async as MidgardUplcEvalTxRedeemersAsync,
   };
 };
 

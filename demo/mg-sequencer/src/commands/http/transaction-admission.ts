@@ -127,7 +127,6 @@ const statelessRefusal = (
         expectedNetworkId: rules.expectedNetworkId,
         minFeeA: rules.minFeeA,
         minFeeB: rules.minFeeB,
-        concurrency: 1,
       },
       // `checkSubmittedTransaction` ran it on this decode just before.
       { skipConsensusCheck: true },

@@ -40,10 +40,10 @@ export type UtxoRead =
   | Readonly<{ kind: "ok"; utxos: readonly StoredOutput[] }>
   | PointRefusal;
 
-const beyondRetention = (point: Point, prunedThroughSlot: number) =>
+const beyondRetention = (slot: number, prunedThroughSlot: number) =>
   ({
     kind: "point_beyond_retention",
-    detail: `slot ${point.slot} is below the retained window (slot ${prunedThroughSlot})`,
+    detail: `slot ${slot} is below the retained window (slot ${prunedThroughSlot})`,
   }) as const;
 
 /**
@@ -68,6 +68,14 @@ export const pointStatusIn = async (
   const cursor = await readCursor(tx, dialect);
   if (cursor === null)
     return { kind: "not_initialized", detail: "no cursor row" };
+  return pointStatusAt(tx, cursor, point);
+};
+
+const pointStatusAt = async (
+  tx: SqlTx,
+  cursor: Cursor,
+  point: Point,
+): Promise<PointStatus> => {
   const rows = await tx.query(
     "SELECT height FROM l1_blocks WHERE slot = ? AND hash = ?",
     [point.slot, point.hash],
@@ -87,7 +95,7 @@ export const pointStatusIn = async (
   ]);
   return kept.length > 0
     ? notCanonical
-    : beyondRetention(point, cursor.prunedThroughSlot);
+    : beyondRetention(point.slot, cursor.prunedThroughSlot);
 };
 
 const liveClause = (at: number | null): string =>
@@ -109,15 +117,14 @@ export type UtxoFilter =
 
 const filterSql = (
   filter: UtxoFilter,
-): { join: string; where: string; params: SqlValue[] } => {
+): { where: string; params: SqlValue[] } => {
   switch (filter.by) {
     case "address":
-      return { join: "", where: "o.address = ?", params: [filter.address] };
+      return { where: "o.address = ?", params: [filter.address] };
     case "payment_credential":
-      return { join: "", where: "o.payment_cred = ?", params: [filter.hash] };
+      return { where: "o.payment_cred = ?", params: [filter.hash] };
     case "unit":
       return {
-        join: "",
         where: `EXISTS (SELECT 1 FROM l1_output_assets a WHERE a.tx_hash = o.tx_hash
           AND a.output_index = o.output_index AND a.policy_id = ?${filter.assetName === undefined ? "" : " AND a.asset_name = ?"})`,
         params:
@@ -127,7 +134,6 @@ const filterSql = (
       };
     case "outref":
       return {
-        join: "",
         where:
           filter.outRefs.length === 0
             ? "1 = 0"
@@ -151,13 +157,15 @@ export const liveUtxosIn = async (
   at?: Point,
 ): Promise<UtxoRead> => {
   if (at !== undefined) {
-    const status = await pointStatusIn(tx, dialect, at);
+    const cursor = await readCursor(tx, dialect);
+    if (cursor === null)
+      return { kind: "not_initialized", detail: "no cursor row" };
+    const status = await pointStatusAt(tx, cursor, at);
     if (status.kind !== "canonical") return status;
     // A kept block row below the window is canonical, but the outputs
     // around it are pruned: the facts there are no longer complete.
-    const cursor = await readCursor(tx, dialect);
-    if (cursor !== null && at.slot < cursor.prunedThroughSlot)
-      return beyondRetention(at, cursor.prunedThroughSlot);
+    if (at.slot < cursor.prunedThroughSlot)
+      return beyondRetention(at.slot, cursor.prunedThroughSlot);
   }
   const slot = at?.slot ?? null;
   const { where, params } = filterSql(filter);
@@ -191,10 +199,7 @@ export const changedUtxosIn = async (
   if (cursor === null)
     return { kind: "not_initialized", detail: "no cursor row" };
   if (since !== null && since < cursor.prunedThroughSlot)
-    return {
-      kind: "point_beyond_retention",
-      detail: `slot ${since} is below the retained window (slot ${cursor.prunedThroughSlot})`,
-    };
+    return beyondRetention(since, cursor.prunedThroughSlot);
   const { where, params } = filterSql(filter);
   const rows = await tx.query(
     since === null

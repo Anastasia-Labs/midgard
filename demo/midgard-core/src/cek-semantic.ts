@@ -4,7 +4,6 @@ export {
   hashMidgardCekDataNode,
   hashMidgardCekDataNodePreimage,
   type MidgardCekDataNode,
-  MidgardCekDataNodeTags,
 } from "./cek-semantic.decode-midgard-cek-data-node.js";
 export {
   decodeMidgardCekDataListNode,

@@ -127,7 +127,6 @@ const confirmedSettle = async () => {
       canonicalPoint: async () => null,
       submissionPoint: async () => null,
       landingPoint: async () => null,
-      failedLanding: async () => undefined,
       intentPins: { add: async () => {}, bind: () => {} },
       foreignSpend: {
         fetchSpend: async () => ({

@@ -7,6 +7,7 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameSummary } from "../bytes.js";
 import { type MidgardCekContextControl } from "../cek-context.js";
 import {
   type MidgardCekExecutionGraph,
@@ -19,7 +20,6 @@ import {
   cekCoreWitnessCbor,
   type CekWitnessAt,
 } from "./cek-producer.context-step.js";
-import { sameSummary } from "./trace-descriptor-summary.js";
 import {
   type PhaseOutcome,
   phaseStops,

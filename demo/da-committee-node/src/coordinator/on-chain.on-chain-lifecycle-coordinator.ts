@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import type {
   DaAttestationCandidateRecord,
   DaSignatureRecord,
@@ -17,7 +19,6 @@ import {
   type RequiredReconcileArgs,
   sameCoordinatorAction,
   SINGLE_KEY_ATTEST_NOTICE,
-  sleep,
   usablePeerSignature,
 } from "./on-chain.on-chain-lifecycle-coordinator-deps.js";
 import { UnresolvedSubmissions } from "./on-chain.unresolved-submissions.js";
@@ -27,8 +28,6 @@ import type { DaBondPoolCheck } from "./pool-monitor.js";
 import { parseSignatureWitness } from "./witnesses.js";
 
 export class OnChainLifecycleCoordinator implements AttestationCoordinator {
-  readonly retryPublishedSignatures = true;
-
   private readonly deps: OnChainLifecycleCoordinatorDeps;
   private readonly headerLocks = new Map<string, Promise<void>>();
   private readonly lastErrors = new Map<string, string>();

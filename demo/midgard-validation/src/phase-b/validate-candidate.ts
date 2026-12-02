@@ -5,6 +5,7 @@ import {
 import { Effect } from "effect";
 
 import { validateCarriedPlutusOutputScripts } from "../carried-plutus-script-decoding.js";
+import { reject } from "../phase-a.validate-input-sets.js";
 import { type RejectSubject } from "../reject-subject.js";
 import { PhaseBConfig, RejectCodes, RejectedTx } from "../types.js";
 import {
@@ -15,9 +16,36 @@ import {
   resolveCandidateInputs,
   type SpentOutRefs,
 } from "./input-resolution.js";
-import { reject } from "./rejection.js";
 import { runLocalScriptEvaluation } from "./script-evaluation.js";
 import { checkValueAndMint } from "./value-and-mint.js";
+
+export const validityIntervalFault = (
+  ledgerTx: {
+    readonly validityIntervalStart?: bigint;
+    readonly validityIntervalEnd?: bigint;
+  },
+  nowCardanoSlotNo: bigint,
+): { readonly code: RejectedTx["code"]; readonly detail: string } | null => {
+  if (
+    ledgerTx.validityIntervalStart !== undefined &&
+    nowCardanoSlotNo < ledgerTx.validityIntervalStart
+  ) {
+    return {
+      code: RejectCodes.ValidityIntervalMismatch,
+      detail: `${nowCardanoSlotNo} < ${ledgerTx.validityIntervalStart}`,
+    };
+  }
+  if (
+    ledgerTx.validityIntervalEnd !== undefined &&
+    nowCardanoSlotNo >= ledgerTx.validityIntervalEnd
+  ) {
+    return {
+      code: RejectCodes.ValidityIntervalMismatch,
+      detail: `${nowCardanoSlotNo} >= ${ledgerTx.validityIntervalEnd}`,
+    };
+  }
+  return null;
+};
 
 export const validateCandidateAgainstState = (
   node: CandidateNode,
@@ -38,24 +66,12 @@ export const validateCandidateAgainstState = (
       accepted: false as const,
       rejection: reject(ledgerTx.txId, code, detail, consensusPhase, subject),
     });
-    if (
-      ledgerTx.validityIntervalStart !== undefined &&
-      config.nowCardanoSlotNo < ledgerTx.validityIntervalStart
-    ) {
-      return fail(
-        RejectCodes.ValidityIntervalMismatch,
-        `${config.nowCardanoSlotNo} < ${ledgerTx.validityIntervalStart}`,
-      );
-    }
-
-    if (
-      ledgerTx.validityIntervalEnd !== undefined &&
-      config.nowCardanoSlotNo >= ledgerTx.validityIntervalEnd
-    ) {
-      return fail(
-        RejectCodes.ValidityIntervalMismatch,
-        `${config.nowCardanoSlotNo} >= ${ledgerTx.validityIntervalEnd}`,
-      );
+    const validityFault = validityIntervalFault(
+      ledgerTx,
+      config.nowCardanoSlotNo,
+    );
+    if (validityFault !== null) {
+      return fail(validityFault.code, validityFault.detail);
     }
 
     const witnessKeyHashes = new Set(candidate.derived.witnessKeyHashHexes);

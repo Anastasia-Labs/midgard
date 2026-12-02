@@ -52,7 +52,6 @@ export type CompleteTxContext = {
   readonly provider?: MidgardProvider;
   readonly wallet?: () => MidgardWallet | undefined;
   readonly networkId?: bigint;
-  readonly maxSubmitTxCborBytes?: number;
   readonly consensusProfile?: MidgardConsensusProfile;
   readonly resolvedReferenceOutputsByOutRef?: ReferenceOutputsByOutRef;
 };

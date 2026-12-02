@@ -25,7 +25,6 @@ type MidgardProtocolInfoCommon = {
   readonly midgardNativeTxVersion: number;
   readonly currentSlot: bigint;
   readonly supportedScriptLanguages: readonly ProtocolScriptLanguage[];
-  readonly codecSupportedScriptLanguages: readonly ProtocolScriptLanguage[];
   readonly protocolFeeParameters: {
     readonly minFeeA: bigint;
     readonly minFeeB: bigint;

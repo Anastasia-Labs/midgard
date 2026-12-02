@@ -7,10 +7,8 @@ import {
   BLS12_381_FIELD_PRIME,
   BLS12_381_G1_B,
   BLS12_381_G2_B,
-  BLS12_381_GROUP_ORDER,
   BLS12_381_PSI_X_1,
   BLS12_381_PSI_Y,
-  BLS12_381_Z,
   blsG1PointIsInvalid,
   blsG2PointIsInvalid,
 } from "../src/cek-builtin.bls-point-validity.js";
@@ -32,7 +30,8 @@ import {
  */
 const { G1, G2, fields } = bls12_381;
 const p = BLS12_381_FIELD_PRIME;
-const r = BLS12_381_GROUP_ORDER;
+const r = fields.Fr.ORDER;
+const z = -bls12_381.params.ateLoopSize;
 const mod = (value: bigint, modulus = p): bigint =>
   ((value % modulus) + modulus) % modulus;
 
@@ -100,17 +99,9 @@ const g2X = (
 describe("V1 BLS12-381 point validity constants", () => {
   it("match @noble/curves", () => {
     expect(BLS12_381_FIELD_PRIME).toBe(fields.Fp.ORDER);
-    expect(BLS12_381_GROUP_ORDER).toBe(fields.Fr.ORDER);
-    expect(BLS12_381_Z).toBe(-bls12_381.params.ateLoopSize);
     expect(BLS12_381_G1_B).toBe(G1.Point.CURVE().b);
     const twistB = G2.Point.CURVE().b;
     expect([twistB.c0, twistB.c1]).toEqual([...BLS12_381_G2_B]);
-  });
-
-  it("both cofactors are odd, so neither group has a point of order 2", () => {
-    expect(G1.Point.CURVE().h % 2n).toBe(1n);
-    expect(G2.Point.CURVE().h % 2n).toBe(1n);
-    expect(r % 2n).toBe(1n);
   });
 
   it("(beta x, y) is [-z^2] on G1", () => {
@@ -118,7 +109,7 @@ describe("V1 BLS12-381 point validity constants", () => {
     expect(mod(BLS12_381_ENDOMORPHISM_BETA ** 3n)).toBe(1n);
     for (const scalar of [1n, 7n, fieldElement("g1-beta", 0) % r]) {
       const point = G1.Point.BASE.multiply(scalar);
-      const image = point.multiply(mod(-(BLS12_381_Z ** 2n), r)).toAffine();
+      const image = point.multiply(mod(-(z ** 2n), r)).toAffine();
       const affine = point.toAffine();
       expect(image.x).toBe(mod(BLS12_381_ENDOMORPHISM_BETA * affine.x));
       expect(image.y).toBe(affine.y);
@@ -134,7 +125,7 @@ describe("V1 BLS12-381 point validity constants", () => {
     for (const scalar of [1n, 7n, fieldElement("g2-psi", 0) % r]) {
       const point = G2.Point.BASE.multiply(scalar);
       const { x, y } = point.toAffine();
-      const image = point.multiply(mod(BLS12_381_Z, r)).toAffine();
+      const image = point.multiply(mod(z, r)).toAffine();
       expect(Fp2.eql(image.x, Fp2.mul(conj(x), psiX))).toBe(true);
       expect(Fp2.eql(image.y, Fp2.mul(conj(y), psiY))).toBe(true);
     }

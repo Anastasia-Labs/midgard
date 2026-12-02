@@ -14,9 +14,7 @@ import {
 } from "./directory.js";
 import type { NodeWithDatum } from "./layout.js";
 
-// ---------------------------------------------------------------------------
 // Timing parameters
-// ---------------------------------------------------------------------------
 
 export type InactivityTimingParameters = {
   readonly shiftDurationMs: bigint;
@@ -42,9 +40,7 @@ export const DEFAULT_INACTIVITY_TIMING_PARAMETERS: InactivityTimingParameters =
  */
 export const DEFAULT_STRIKE_VALIDITY_WINDOW_MS = 120_000n;
 
-// ---------------------------------------------------------------------------
 // Inactivity threshold
-// ---------------------------------------------------------------------------
 
 export type NeglectedUserEventKind = "Deposit" | "Withdrawal" | "TxOrder";
 
@@ -162,9 +158,7 @@ export const computeInactivityThreshold = ({
   return { kind: "threshold", thresholdMs, shiftEndMs, source };
 };
 
-// ---------------------------------------------------------------------------
 // Takeover planner
-// ---------------------------------------------------------------------------
 
 /**
  * The scheduler's traversal is the active-operators list walked backwards: the

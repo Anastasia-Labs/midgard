@@ -32,7 +32,7 @@ export type RoleFailureClass =
 
 /** Socket- and resolver-level errnos of a peer that is down, restarting or
  * briefly unroutable. */
-export const CONNECTION_ERRNOS = [
+const CONNECTION_ERRNOS = [
   "ECONNREFUSED",
   "ECONNRESET",
   "ECONNABORTED",

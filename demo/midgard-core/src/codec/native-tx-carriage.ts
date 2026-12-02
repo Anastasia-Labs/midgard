@@ -37,11 +37,11 @@
  * the count: **no caller of this module branches on the tier**, because
  * {@link layOutMidgardFieldCarriage} hands back a
  * {@link MidgardFieldCarriage} and the reference inputs it indexes, and
- * `authenticatedMidgardFieldViewV1` turns any of the three into the same
- * {@link MidgardFieldViewV1}. That is §8's simplest-fitting-first mandate
+ * `authenticatedMidgardFieldView` turns any of the three into the same
+ * {@link MidgardFieldView}. That is §8's simplest-fitting-first mandate
  * expressed as a type: there is no tier-shaped argument anywhere downstream of
  * this module. The one place tier survives into consumer-visible *behaviour*
- * is `midgardFieldItemCountV1`, which declines to answer for a variable-width
+ * is `midgardFieldItemCount`, which declines to answer for a variable-width
  * field under tier 3 because §7.4's arithmetic does not apply there and no
  * other check reconciles the declared count — a documented refusal, never a
  * different answer.
@@ -57,12 +57,10 @@
 
 export {
   layOutMidgardFieldCarriage,
-  MIDGARD_CARRIAGE_PUBLICATION_FIXED_FRAMING_BYTES,
   MIDGARD_CARRIAGE_RELIABILITY_RESERVE_BYTES,
   midgardCarriageDataByteStringBytes,
   midgardCarriagePublicationBytes,
   midgardCarriagePublicationFramingBytes,
-  type MidgardFieldCarriageLayout,
   midgardFieldCarriagePlansAreInterchangeable,
 } from "./native-tx-carriage.lay-out-midgard-field-carriage.js";
 export {
@@ -70,12 +68,10 @@ export {
   MIDGARD_MAX_PUBLISHABLE_CARRIAGE_BYTES,
   midgardFieldCarriageBounds,
   midgardFieldCarriagePublishability,
-  type MidgardUnpublishableChunk,
 } from "./native-tx-carriage.midgard-field-carriage-publishability.js";
 export {
   healMidgardFieldCarriage,
   type MidgardFieldCarriagePlan,
-  type MidgardFieldCarriageTier,
   type MidgardFieldPublication,
   planMidgardFieldCarriage,
 } from "./native-tx-carriage.plan-midgard-field-carriage.js";

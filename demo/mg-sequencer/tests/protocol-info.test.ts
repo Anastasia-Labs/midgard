@@ -43,10 +43,6 @@ describe("encodeProtocolInfo", () => {
         strictnessProfile: "phase1_midgard",
         localValidationIsAuthoritative: false,
       },
-      codecSupportedScriptLanguages: [
-        { name: "PlutusV3", tag: 2 },
-        { name: "MidgardV1", tag: 0x80 },
-      ],
       supportedScriptLanguages: [
         { name: "PlutusV3", tag: 2 },
         { name: "MidgardV1", tag: 0x80 },

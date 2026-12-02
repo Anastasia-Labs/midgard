@@ -5,18 +5,14 @@ import { fileURLToPath } from "node:url";
 
 import { canonicalJson } from "@al-ft/midgard-core/canonical-json";
 
+export const PROMISE_ADOPTION_EVIDENCE_MAX_BYTES = 4 * 1024 * 1024;
+
 /** Bounded local owner evidence; only its digest is returned to diagnostics. */
 export const loadTrustedPromiseEvidence = async (
   path: string,
   expectedDigest: string,
-  maxBytes = 4 * 1024 * 1024,
 ): Promise<unknown> => {
-  if (
-    !/^[0-9a-f]{64}$/u.test(expectedDigest) ||
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes <= 0
-  )
-    throw new Error("Promise adoption evidence pin is invalid");
+  const maxBytes = PROMISE_ADOPTION_EVIDENCE_MAX_BYTES;
   const file = await open(path, "r");
   let bytes: Buffer;
   try {

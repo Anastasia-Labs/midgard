@@ -53,7 +53,6 @@ const phaseA = runPhaseAValidation([], {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 

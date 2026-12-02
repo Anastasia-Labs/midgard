@@ -7,7 +7,7 @@ import {
 } from "./native-tx-field-access.decode-midgard-field-array-header-at.js";
 import { midgardFieldItemOrderIsValid } from "./native-tx-field-order.js";
 
-export type MidgardFieldItemFault = Readonly<{
+type MidgardFieldItemFault = Readonly<{
   fieldIndex: number;
   itemIndex: number;
 }>;

@@ -1,4 +1,3 @@
-import { type DaPayloadEnvelopeTimingStage } from "@al-ft/midgard-core/da-payload-envelope";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -16,22 +15,6 @@ export type DataSchema = Parameters<typeof LucidData.Nullable>[0];
 export type PayloadVerificationOptions = {
   readonly payloadSchemaVersion: 1;
   readonly stateQueueOutRef: string;
-  readonly timing?: DaPayloadVerificationTimingOptions;
-};
-
-export type DaPayloadVerificationTimingStage =
-  | DaPayloadEnvelopeTimingStage
-  | "stored_hash"
-  | "inner_decode"
-  | "payload_structure_validation"
-  | "semantic_validation";
-
-export type DaPayloadVerificationTimingOptions = {
-  readonly monotonicNow?: () => number;
-  readonly onStageTiming?: (
-    stage: DaPayloadVerificationTimingStage,
-    durationMs: number,
-  ) => void;
 };
 
 export type DaPayloadRootSet = PayloadRootSet & {
@@ -115,31 +98,6 @@ export class DaPayloadValidationError extends Error {
     this.code = code;
   }
 }
-
-export const readMonotonicNow = (
-  timing: DaPayloadVerificationTimingOptions | undefined,
-): number | undefined => {
-  try {
-    return (timing?.monotonicNow ?? (() => performance.now()))();
-  } catch {
-    return undefined;
-  }
-};
-
-export const recordTiming = (
-  timing: DaPayloadVerificationTimingOptions | undefined,
-  stage: DaPayloadVerificationTimingStage,
-  startedAt: number | undefined,
-): void => {
-  if (startedAt === undefined) return;
-  const completedAt = readMonotonicNow(timing);
-  if (completedAt === undefined) return;
-  try {
-    timing?.onStageTiming?.(stage, completedAt - startedAt);
-  } catch {
-    // Observability must not change committee validation semantics.
-  }
-};
 
 export const validateEntries = (
   fieldName: string,

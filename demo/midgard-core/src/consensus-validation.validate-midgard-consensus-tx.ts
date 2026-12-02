@@ -23,7 +23,7 @@ import {
   violation,
 } from "./consensus-validation.reconstruct-midgard-transaction.js";
 
-export type PreDecodedConsensusTx = {
+type PreDecodedConsensusTx = {
   readonly outputs?: readonly { readonly value: MidgardValue }[];
   readonly outputCbors?: readonly Uint8Array[];
   readonly scriptsValidated?: boolean;

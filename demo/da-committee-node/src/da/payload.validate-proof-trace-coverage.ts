@@ -7,10 +7,7 @@ import { Effect } from "effect";
 import { hexToBytes, normalizeHex } from "../utils/hex.js";
 import {
   DaPayloadValidationError,
-  type DaPayloadVerificationTimingOptions,
   decodeCanonicalData,
-  readMonotonicNow,
-  recordTiming,
   validateDaPayloadCounts,
   validateEntries,
 } from "./payload.da-payload-validation-error.js";
@@ -27,7 +24,6 @@ import {
 
 export const decodeDaPayloadStrict = (
   payloadCbor: Uint8Array,
-  timing: DaPayloadVerificationTimingOptions = {},
 ): SDKDa.DaPayload => {
   if (payloadCbor.length > MIDGARD_CONSENSUS_LIMITS.maxDaPayloadBytes) {
     throw new DaPayloadValidationError(
@@ -39,7 +35,6 @@ export const decodeDaPayloadStrict = (
     ? payloadCbor
     : Buffer.from(payloadCbor);
   let payload: SDKDa.DaPayload;
-  const decodeStartedAt = readMonotonicNow(timing);
   try {
     payload = SDKDa.decodeDaPayload(payloadBuffer);
   } catch (cause) {
@@ -52,53 +47,46 @@ export const decodeDaPayloadStrict = (
         : "failed to decode DaPayloadV1 canonical CBOR",
       { cause },
     );
-  } finally {
-    recordTiming(timing, "inner_decode", decodeStartedAt);
   }
 
-  const validationStartedAt = readMonotonicNow(timing);
-  try {
-    if (payload.version !== SDKDa.DA_PAYLOAD_VERSION) {
-      throw new DaPayloadValidationError(
-        "wrong_version",
-        `expected DaPayloadV1 version ${SDKDa.DA_PAYLOAD_VERSION.toString()}, got ${payload.version.toString()}`,
-      );
-    }
-    const body = payload.block_body;
-    normalizeHex(body.header_hash, {
-      fieldName: "payload header_hash",
-      byteLength: 28,
-    });
-    const embeddedHeaderHash = hashBlockHeaderCbor(body.header);
-    if (embeddedHeaderHash !== body.header_hash) {
-      throw new DaPayloadValidationError(
-        "header_hash_mismatch",
-        `embedded V1 header hash ${embeddedHeaderHash} does not match payload header_hash ${body.header_hash}`,
-      );
-    }
-    validateEntries("withdrawals", body.withdrawals);
-    validateEntries("forced_transactions", body.forced_transactions);
-    validateEntries("transactions", body.transactions);
-    validateEntries("transaction_preimages", body.transaction_preimages);
-    validateEntries(
-      "forced_transaction_preimages",
-      body.forced_transaction_preimages,
+  if (payload.version !== SDKDa.DA_PAYLOAD_VERSION) {
+    throw new DaPayloadValidationError(
+      "wrong_version",
+      `expected DaPayloadV1 version ${SDKDa.DA_PAYLOAD_VERSION.toString()}, got ${payload.version.toString()}`,
     );
-    validateEntries("deposits", body.deposits);
-    validateEntries("transition_trace", body.transition_trace);
-    validateEntries("event_to_step", body.event_to_step);
-    validateEntries("validation_traces", body.validation_traces);
-    validateEntries(
-      "validation_trace_witnesses",
-      body.validation_trace_witnesses,
-    );
-    validateDaPayloadCounts(body.counts);
-    validateDaPayloadConsensus(body);
-    validateProofTraceCoverage(payload);
-    return payload;
-  } finally {
-    recordTiming(timing, "payload_structure_validation", validationStartedAt);
   }
+  const body = payload.block_body;
+  normalizeHex(body.header_hash, {
+    fieldName: "payload header_hash",
+    byteLength: 28,
+  });
+  const embeddedHeaderHash = hashBlockHeaderCbor(body.header);
+  if (embeddedHeaderHash !== body.header_hash) {
+    throw new DaPayloadValidationError(
+      "header_hash_mismatch",
+      `embedded V1 header hash ${embeddedHeaderHash} does not match payload header_hash ${body.header_hash}`,
+    );
+  }
+  validateEntries("withdrawals", body.withdrawals);
+  validateEntries("forced_transactions", body.forced_transactions);
+  validateEntries("transactions", body.transactions);
+  validateEntries("transaction_preimages", body.transaction_preimages);
+  validateEntries(
+    "forced_transaction_preimages",
+    body.forced_transaction_preimages,
+  );
+  validateEntries("deposits", body.deposits);
+  validateEntries("transition_trace", body.transition_trace);
+  validateEntries("event_to_step", body.event_to_step);
+  validateEntries("validation_traces", body.validation_traces);
+  validateEntries(
+    "validation_trace_witnesses",
+    body.validation_trace_witnesses,
+  );
+  validateDaPayloadCounts(body.counts);
+  validateDaPayloadConsensus(body);
+  validateProofTraceCoverage(payload);
+  return payload;
 };
 
 const validateProofTraceCoverage = (payload: SDKDa.DaPayload): void => {

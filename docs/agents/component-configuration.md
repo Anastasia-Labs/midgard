@@ -19,9 +19,9 @@ must be supplied externally, not inside YAML. [runtime: loadRuntimeConfig]
 
 | Component                    | Local credential file                | Wallet roles                                                     |
 | ---------------------------- | ------------------------------------ | ---------------------------------------------------------------- |
-| Operator node and node tools | `demo/midgard-node/config.yaml`      | Operator, merge, reference publisher, user                       |
+| Operator node and node tools | `demo/mg-sequencer/config.yaml`      | Operator, merge, reference publisher, user                       |
 | DA committee members         | `demo/da-committee-node/config.yaml` | Indexed committee signers, L1 submission, availability responder |
-| Fault-proof watcher          | `demo/midgard-watcher/config.yaml`   | Prover and availability challenger                               |
+| Fault-proof watcher          | `demo/mg-challenger/config.yaml`     | Prover and availability challenger                               |
 | Public retained DA reader    | Its own directory's `config.yaml`    | No wallet; dedicated libp2p identity                             |
 
 Runtime genesis is empty on every network, matching atomic initialization.

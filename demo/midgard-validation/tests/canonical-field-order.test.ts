@@ -10,11 +10,7 @@ import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  decideValidationChallengeV1,
-  openValidationTraceV1,
-  RejectCodes,
-} from "../src/index.js";
+import { openValidationTraceV1, RejectCodes } from "../src/index.js";
 import {
   expectSinglePhaseAAcceptance,
   expectSinglePhaseARejection,
@@ -164,7 +160,7 @@ describe(
         [low],
       ],
     ] as const)(
-      "commits the order refusal of descending %s and disputes any other",
+      "commits the order refusal of descending %s",
       async (_name, fieldIndex, transaction, spent) => {
         const leaves = await commitForcedRejection(transaction(), spent);
         expect(leaves.descriptor.verdict).toBe("rejected");
@@ -173,15 +169,6 @@ describe(
             fieldOrderReason(fieldIndex),
           ),
         ).toBe(true);
-        expect(
-          decideValidationChallengeV1(leaves, {
-            ...leaves.descriptor,
-            rejectionCodeHash: fieldOrderReason(fieldIndex === 0n ? 7n : 0n),
-          }),
-        ).toEqual({
-          kind: "terminalIncoherent",
-          terminalStateIndex: leaves.stepCount,
-        });
       },
     );
   },

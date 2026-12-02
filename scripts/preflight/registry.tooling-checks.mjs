@@ -349,7 +349,6 @@ const toolingTestInputs = (root) => {
       ...deploymentProfileInputs(root),
     ],
     "scripts/preflight/run.test.mjs": PREFLIGHT_IMPORTS,
-    "scripts/preflight/sdk-suite-evidence.test.mjs": PREFLIGHT_IMPORTS,
     "scripts/release/pack-files.test.mjs": ["LICENSE"],
     "scripts/release/sdk-packages.test.mjs": [
       "LICENSE",

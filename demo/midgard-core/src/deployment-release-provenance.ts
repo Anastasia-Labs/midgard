@@ -10,12 +10,11 @@ import {
   releaseStringMap,
 } from "./deployment-release-bindings.js";
 
-export const DEPLOYMENT_RELEASE_PROVENANCE_SCHEMA_VERSION =
+const DEPLOYMENT_RELEASE_PROVENANCE_SCHEMA_VERSION =
   "midgard-deployment-release-provenance-v1" as const;
-export const RELEASE_REVISION = /^[0-9a-f]{40}$/u;
+const RELEASE_REVISION = /^[0-9a-f]{40}$/u;
 // Tags alone are never a release identity. Repository and sha256 digest are required.
-export const RELEASE_IMAGE_REFERENCE =
-  /^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/u;
+const RELEASE_IMAGE_REFERENCE = /^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$/u;
 export type DeploymentReleaseProvenance = Readonly<{
   schemaVersion: typeof DEPLOYMENT_RELEASE_PROVENANCE_SCHEMA_VERSION;
   sourceRevision: string;

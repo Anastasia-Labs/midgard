@@ -26,7 +26,7 @@ import {
  * envelope decoded in this package goes through this function, so the grammar
  * has one verdict rather than two.
  */
-export const decodeMidgardFieldArrayHeaderAt = (
+const decodeMidgardFieldArrayHeaderAt = (
   bytes: Uint8Array,
   offset: number,
 ): MidgardFieldArrayHeader => {
@@ -147,9 +147,7 @@ export const decodeMidgardFieldPreimage = (
   return items;
 };
 
-// ---------------------------------------------------------------------------
 // §4 flat commitment
-// ---------------------------------------------------------------------------
 
 /**
  * §4 — plain hashing. No domain tag, no version prefix, no field index in the
@@ -189,9 +187,7 @@ export const midgardFieldStride = (fieldIndex: number): number => {
   return MIDGARD_WALK_DERIVED_STRIDE;
 };
 
-// ---------------------------------------------------------------------------
 // §8.4/§8.6 chunking and certificates
-// ---------------------------------------------------------------------------
 
 /**
  * §8.4's deterministic split rule: chunk `j` is bytes `[j·K, (j+1)·K)` with a

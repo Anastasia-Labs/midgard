@@ -12,13 +12,13 @@ import {
 } from "./cek-data-traverse.js";
 import { ensureHash32, type Hash32 } from "./codec/hash.js";
 
-export const MIDGARD_REDEEMER_ITEM_PROOF_VERSION = 1 as const;
+const MIDGARD_REDEEMER_ITEM_PROOF_VERSION = 1 as const;
 
 export const MIDGARD_REDEEMER_ITEM_FIELD_INDEX = 8 as const;
 
 export const MIDGARD_REDEEMER_ITEM_MAX_HEADER_SPAN = 28 as const;
 
-export const MIDGARD_REDEEMER_ITEM_MAX_TAIL_SPAN = 19 as const;
+const MIDGARD_REDEEMER_ITEM_MAX_TAIL_SPAN = 19 as const;
 
 export const MidgardRedeemerItemProofModes = Object.freeze({
   Descriptor: 0,
@@ -35,7 +35,7 @@ export const MidgardRedeemerItemProofStages = Object.freeze({
 export type MidgardRedeemerItemProofMode =
   (typeof MidgardRedeemerItemProofModes)[keyof typeof MidgardRedeemerItemProofModes];
 
-export type MidgardRedeemerItemProofStage =
+type MidgardRedeemerItemProofStage =
   (typeof MidgardRedeemerItemProofStages)[keyof typeof MidgardRedeemerItemProofStages];
 
 export type MidgardRedeemerItemDescriptor = {
@@ -70,7 +70,7 @@ export type MidgardRedeemerItemProofControl = {
   readonly traversal: MidgardCekDataTraverseControl | null;
 };
 
-export type MidgardRedeemerItemProofAction =
+type MidgardRedeemerItemProofAction =
   | { readonly kind: "openHeader" }
   | { readonly kind: "openTail" }
   | {

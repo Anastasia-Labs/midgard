@@ -10,7 +10,7 @@ import type { MidgardLedgerTx } from "./ledger-tx/types.js";
 import { runInputSetMerge } from "./phase-a.input-set-merge.js";
 import type { RejectSubject } from "./reject-subject.js";
 import { RejectCode, RejectCodes, RejectedTx } from "./types.js";
-import { midgardOutRefToCbor } from "./validation-candidate.js";
+import { hashHexes, midgardOutRefToCbor } from "./validation-candidate.js";
 
 export const reject = (
   txId: Buffer,
@@ -76,13 +76,6 @@ export const consensusProfileRejectCode = (
       return RejectCodes.ScriptProgramEncoding;
   }
 };
-
-const EMPTY_HASH_HEXES: readonly string[] = [];
-
-export const hashHexes = (hashes: readonly Buffer[]): readonly string[] =>
-  hashes.length === 0
-    ? EMPTY_HASH_HEXES
-    : hashes.map((hash) => hash.toString("hex"));
 
 /**
  * EmptyInputs, else the DuplicateInput the descending merge reaches first

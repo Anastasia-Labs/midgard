@@ -4,7 +4,7 @@ import type { RetentionPin, StoreContext } from "./context.js";
 import { readCursor } from "./rows.js";
 
 /** Every 1,000th height is kept as an intersection checkpoint. */
-export const CHECKPOINT_INTERVAL = 1000;
+const CHECKPOINT_INTERVAL = 1000;
 /** `l1_rollbacks` keeps its last 1,000 rows. */
 export const ROLLBACK_LOG_ROWS = 1000;
 

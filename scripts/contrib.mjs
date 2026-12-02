@@ -14,7 +14,6 @@ import { captureHttp, diagnostics } from "./contrib/diagnostics.mjs";
 import { checkBoundaries, symbolOwners } from "./contrib/discovery.mjs";
 import { atomicJson, workspacePackages } from "./contrib/files.mjs";
 import { gatePlan, GATES, runGate } from "./contrib/gates.mjs";
-import { measureFiles } from "./contrib/measure.mjs";
 import { buildNative } from "./contrib/native.mjs";
 import {
   acceptancePlan,
@@ -70,7 +69,6 @@ export const HELP = `Midgard deterministic contributor tools (run from any cwd)
   node scripts/contrib.mjs locate [--query TEXT]
   node scripts/contrib.mjs locate --symbol TEXT
   node scripts/contrib.mjs boundary --package NAME
-  node scripts/contrib.mjs measure --file FILE [--file FILE] [--maximum-bytes N]
   node scripts/contrib.mjs diagnose --snapshot FILE [--package NAME]
   node scripts/contrib.mjs diagnose --url LOCAL_URL [--output FILE]
   node scripts/contrib.mjs devnet plan | generate --run-id ID
@@ -175,7 +173,6 @@ const valueOptions = new Set([
   "input",
   "query",
   "symbol",
-  "maximum-bytes",
   "snapshot",
   "url",
   "proof-kind",
@@ -501,13 +498,6 @@ export const main = async (argv) => {
         : locate(root, options.query);
     else if (command === "boundary" && !action)
       result = await checkBoundaries(root, required("package"), execution);
-    else if (command === "measure" && !action)
-      result = await measureFiles(options.files, {
-        ...execution,
-        maximumBytes: Number(
-          options["maximum-bytes"] ?? Number.MAX_SAFE_INTEGER,
-        ),
-      });
     else if (command === "diagnose" && !action)
       result = options.url
         ? await captureHttp(options.url, execution)

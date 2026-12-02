@@ -562,8 +562,7 @@ export const createFactStore = (
       return () => listeners.delete(listener);
     },
     rewindsSince: (after) => read((tx) => rewindsSinceIn(tx, dialect, after)),
-    transaction: (mode, run, options) =>
-      backend.transaction(mode, run, options),
+    transaction: backend.transaction,
     liveUtxos: (filter, at) =>
       read((tx) => reads.liveUtxosIn(tx, dialect, filter, at)),
     output: (outRef) => read((tx) => reads.outputIn(tx, dialect, outRef)),

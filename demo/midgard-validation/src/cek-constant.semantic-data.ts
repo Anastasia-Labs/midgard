@@ -251,9 +251,6 @@ export type MidgardCekSemanticConstantWitness = {
 export const MIDGARD_CEK_MAX_DIRECT_CONSTANT_PAYLOAD_BYTES =
   MIDGARD_CEK_MAX_SOURCE_CONSTANT_PAYLOAD_BYTES;
 
-export const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
-  Buffer.from(left).equals(Buffer.from(right));
-
 export const encodeSmallCborArgument = (
   major: number,
   value: bigint,

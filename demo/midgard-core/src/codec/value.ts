@@ -14,8 +14,8 @@ import {
 } from "./cbor.js";
 import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 
-export type PolicyIdHex = string;
-export type AssetNameHex = string;
+type PolicyIdHex = string;
+type AssetNameHex = string;
 
 export type MidgardValue = {
   readonly lovelace: bigint;

@@ -1,67 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { committeePromiseNetworkClock } from "../src/availability/promise-network-clock.js";
-import {
-  committeePromiseRuntimePolicyDigest,
-  verifyCommitteePromiseRuntimePolicy,
-} from "../src/availability/promise-runtime-policy.js";
-import { testPromiseRuntimePolicy } from "./helpers/promise-runtime-policy.js";
-
-const fixture = () => {
-  let wall = 1000;
-  let mono = 0;
-  const { artifact: base } = testPromiseRuntimePolicy({
-    id: "clock-fixture",
-    envelopeId: "test-only",
-    publishStepMs: 100,
-    settleStepMs: 100,
-    closeStepMs: 100,
-    discoveryAndClockMarginMs: 0,
-    supportedRecoveryMs: 0,
-  });
-  const artifact = { ...base, validUntilMs: 1100 };
-  const authority = verifyCommitteePromiseRuntimePolicy({
-    artifact,
-    trustedPolicyDigest: committeePromiseRuntimePolicyDigest(artifact),
-    liveBinding: artifact.binding,
-    installedEnforcement: artifact.enforcement,
-    verifiedCalibrationEvidenceDigest: artifact.calibrationEvidenceDigest,
-    adoptedFaultModelDigest: artifact.assumptions.faultModelDigest,
-    now: () => wall,
-    monotonicMs: () => mono,
-    maxWallClockDriftMs: 20,
-  });
-  return {
-    authority,
-    set: (nextWall: number, nextMono: number) => {
-      wall = nextWall;
-      mono = nextMono;
-    },
-  };
-};
-describe("adopted capability clock fences", () => {
-  it("expires monotonically when the wall clock moves backward", () => {
-    const f = fixture();
-    expect(f.authority.status().status).toBe("conditional");
-    f.set(900, 100);
-    expect(f.authority.status()).toEqual({
-      status: "unavailable",
-      reason: "runtime_policy_expired",
-    });
-    f.set(1001, 101);
-    expect(f.authority.status().status).toBe("unavailable");
-  });
-  it("latches unsupported wall/monotonic drift before expiry", () => {
-    const f = fixture();
-    f.set(990, 20);
-    expect(f.authority.status()).toEqual({
-      status: "unavailable",
-      reason: "runtime_policy_clock_drift",
-    });
-    f.set(1021, 21);
-    expect(f.authority.status().status).toBe("unavailable");
-  });
-});
 
 describe("genesis-bound upper network time", () => {
   const fixture = (skewMs = 0) => {

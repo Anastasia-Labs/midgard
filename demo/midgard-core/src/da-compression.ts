@@ -1,6 +1,6 @@
 import * as zlib from "node:zlib";
 
-export class DaCompressionUnavailableError extends Error {
+class DaCompressionUnavailableError extends Error {
   constructor() {
     super(
       "Native zstd requires Node.js >=22.15.0 (node:zlib zstdCompressSync is unavailable)",
@@ -9,7 +9,7 @@ export class DaCompressionUnavailableError extends Error {
   }
 }
 
-export const assertDaZstdAvailable = (): void => {
+const assertDaZstdAvailable = (): void => {
   if (typeof zlib.zstdCompressSync !== "function") {
     throw new DaCompressionUnavailableError();
   }

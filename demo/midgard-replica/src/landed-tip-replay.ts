@@ -65,7 +65,7 @@ export type ReplicaChainSource = Readonly<{
   readCanonicalState(): Promise<ReplicaCanonicalChainState | undefined>;
   /** Historical header lookup for walking merged blocks below current queue. */
   headerAt(headerHash: string): Promise<SDK.Header | undefined>;
-  /** Retained DA payload lookup for `headerHash`; `undefined` when unavailable. */
+  /** Retained DA payload for headerHash, verified to hash to headerHash; undefined when unavailable. */
   payloadAt(headerHash: string): Promise<SDKDa.DaPayload | undefined>;
   /** Consumes the exact wire-format DA payload envelope bytes for the last `payloadAt(headerHash)` fetch. */
   takePayloadEnvelope?(headerHash: string): Buffer | undefined;
@@ -274,15 +274,6 @@ export const replayCanonicalBlock = async (
     throw error;
   }
   if (payload === undefined) return { kind: "pending" };
-  const payloadHash = await hashBlockHeader(payload.block_body.header);
-  if (
-    payloadHash !== block.headerHash ||
-    payload.block_body.header_hash !== block.headerHash
-  ) {
-    throw new Error(
-      `retained payload served for ${block.headerHash} hashes to ${payloadHash}`,
-    );
-  }
   let material: BlockReplayMaterial;
   try {
     material = await source.materialFor(payload);

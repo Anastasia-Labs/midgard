@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { L1SubmitOutcomeUnknownError } from "@al-ft/midgard-l1-follower/provider";
 import {
@@ -149,8 +150,8 @@ export type InFlightSubmissionStatus = "landed" | "pending" | "released";
  * Resolves a submission whose outcome is unknown by the provider's status of
  * its transaction id: `landed` once confirmed; `pending` while the node's
  * mempool holds it; `released` when the chain has not seen it (the release
- * rule a refresh applies to an unconfirmed spend) or it landed phase-2
- * invalid, so its effect did not happen. A released spend's inputs are
+ * rule a refresh applies to an unconfirmed spend), so its effect did not
+ * happen. A released spend's inputs are
  * selectable again. A failed status read throws: the caller keeps waiting.
  */
 export const inFlightSubmissionStatus = async (
@@ -315,9 +316,6 @@ export const readinessErrors = (
   }
   return errors;
 };
-
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 export const readL1SubmitterKeySource = async (
   source: string,

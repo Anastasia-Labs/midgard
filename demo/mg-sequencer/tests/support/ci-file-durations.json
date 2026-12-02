@@ -32,7 +32,6 @@
     "tests/builder-wallet-view.operator-exit-emulator.test.ts": 298.7,
     "tests/builder-wallet-view.registration-emulator.test.ts": 5.5,
     "tests/builder-wallet-view.reserve-payout-emulator.test.ts": 7.3,
-    "tests/cbor-root-normalization.test.ts": 1,
     "tests/cli-runtime.test.ts": 4.2,
     "tests/command-commit-lucid.test.ts": 1.9,
     "tests/commit-additive-da-material.test.ts": 1.6,

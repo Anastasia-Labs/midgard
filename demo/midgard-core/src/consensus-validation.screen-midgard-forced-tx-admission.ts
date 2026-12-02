@@ -69,7 +69,7 @@ export const MIDGARD_FORCED_TX_ADMISSION_CHECKS = [
 export type MidgardForcedTxAdmissionCheck =
   (typeof MIDGARD_FORCED_TX_ADMISSION_CHECKS)[number];
 
-export type MidgardForcedTxAdmissionRefusal = {
+type MidgardForcedTxAdmissionRefusal = {
   readonly check: MidgardForcedTxAdmissionCheck;
   readonly detail: string;
 };

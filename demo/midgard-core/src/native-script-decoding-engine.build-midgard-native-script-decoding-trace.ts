@@ -122,7 +122,7 @@ export const budgetedMidgardNativeScriptDecodingScan = ({
   }
 };
 
-export type MidgardNativeScriptDecodingTraceStep = {
+type MidgardNativeScriptDecodingTraceStep = {
   readonly control: MidgardNativeScriptStructureControl;
   readonly next: MidgardNativeScriptStructureControl;
   /// The frame witness this step consumed (frame-stage steps only).
@@ -134,7 +134,7 @@ export const MidgardNativeScriptDecodingTraceOutcomeKinds = Object.freeze({
   Refused: "refused",
 } as const);
 
-export type MidgardNativeScriptDecodingTraceOutcome =
+type MidgardNativeScriptDecodingTraceOutcome =
   | {
       readonly kind: typeof MidgardNativeScriptDecodingTraceOutcomeKinds.Terminal;
       readonly control: MidgardNativeScriptStructureControl;
@@ -148,7 +148,7 @@ export type MidgardNativeScriptDecodingTraceOutcome =
       readonly control: MidgardNativeScriptStructureControl;
     };
 
-export type MidgardNativeScriptDecodingTrace = {
+type MidgardNativeScriptDecodingTrace = {
   readonly bind: MidgardNativeScriptDecodingBindResult;
   /// The advanced primitive steps of the payload scan, in fold order; empty
   /// unless `bind.kind` is `"bound"`.
@@ -168,7 +168,7 @@ const isContainerPush = ({
 /// The refusal-capturing whole-item trace: binds the machine over the item
 /// bytes and folds the payload scan to its end, capturing a refusal as an
 /// outcome instead of throwing (unlike the frozen
-/// `buildMidgardNativeScriptStructureTraceV1`, which only accepts canonical
+/// `buildMidgardNativeScriptStructureTrace`, which only accepts canonical
 /// scripts). Direction A plans stop one step before `outcome.control`;
 /// direction B plans fold through to the exact terminal.
 export const buildMidgardNativeScriptDecodingTrace = (

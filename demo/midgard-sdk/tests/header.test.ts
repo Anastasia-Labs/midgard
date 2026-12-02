@@ -7,14 +7,12 @@ import {
   castStateQueueNodeToData,
   decodeHeaderCbor,
   decodeStateQueueNodeCbor,
-  decodeTransitionStepCbor,
   EMPTY_MERKLE_TREE_ROOT,
   encodeHeaderCbor,
   encodeStateQueueNodeCbor,
   encodeTransitionStepCbor,
   getHeaderFromStateQueueDatum,
   hashBlockHeader,
-  hashTransitionStep,
   type Header,
   HeaderTransitionCommitments,
   makeHeaderTransitionCommitmentsProgram,
@@ -59,8 +57,6 @@ const STATE_QUEUE_NODE_CBOR =
   "d8799fd8799f582001010101010101010101010101010101010101010101010101010101010101015820020202020202020202020202020202020202020202020202020202020202020258200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a858200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a85820030303030303030303030303030303030303030303030303030303030303030358200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8582004040404040404040404040404040404040404040404040404040404040404045820050505050505050505050505050505050505050505050505050505050505050558200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a800000100010100010200000000581c06060606060606060606060606060606060606060606060606060606581c0707070707070707070707070707070707070707070707070707070701ff02d87a9f5820aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffd87a80ff";
 const TRANSITION_STEP_CBOR =
   "d8799f0102d87b9f58203333333333333333333333333333333333333333333333333333333333333333ffd87b805820444444444444444444444444444444444444444444444444444444444444444458205555555555555555555555555555555555555555555555555555555555555555ff";
-const TRANSITION_STEP_HASH =
-  "c7931b31b050e3d59769ee6df1556585c608f1af0c74decc08026ecafbc234c4";
 
 describe("HeaderV1", () => {
   it("has the exact L01 TypeScript CBOR and blake2b-224 vector", async () => {
@@ -196,7 +192,7 @@ describe("HeaderV1", () => {
     ).toThrow(/protocol version/u);
   });
 
-  it("has the exact L06 TransitionStepV1 CBOR/hash and rejects schema drift", async () => {
+  it("has the exact L06 TransitionStepV1 CBOR and rejects schema drift", () => {
     const step: TransitionStepV1 = {
       schema_version: 1n,
       step_index: 2n,
@@ -211,28 +207,9 @@ describe("HeaderV1", () => {
     expect(encodeTransitionStepCbor(step).toString("hex")).toBe(
       TRANSITION_STEP_CBOR,
     );
-    expect(
-      decodeTransitionStepCbor(Buffer.from(TRANSITION_STEP_CBOR, "hex")),
-    ).toEqual(step);
-    await expect(Effect.runPromise(hashTransitionStep(step))).resolves.toBe(
-      TRANSITION_STEP_HASH,
-    );
     expect(() =>
       encodeTransitionStepCbor({ ...step, schema_version: 0n }),
     ).toThrow(/schema_version/u);
-    expect(() =>
-      decodeTransitionStepCbor(
-        Buffer.from(
-          Data.to({ ...step, schema_version: 2n }, TransitionStepV1),
-          "hex",
-        ),
-      ),
-    ).toThrow(/schema_version/u);
-    expect(() =>
-      decodeTransitionStepCbor(
-        Buffer.concat([Buffer.from(TRANSITION_STEP_CBOR, "hex"), Buffer.of(0)]),
-      ),
-    ).toThrow();
   });
 
   it("pins the validation-trace pair to the empty tree with count zero", async () => {

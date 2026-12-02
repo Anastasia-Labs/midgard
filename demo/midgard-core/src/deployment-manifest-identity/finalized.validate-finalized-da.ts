@@ -166,7 +166,7 @@ export const VERIFIED_FINALIZED_MANIFEST_DIGEST_CACHE_LIMIT = 64;
 
 export const verifiedFinalizedManifestDigests = new Set<string>();
 
-export type ReferenceScriptPublicationAuthority =
+type ReferenceScriptPublicationAuthority =
   | {
       readonly kind: "publisher-signature";
       readonly expiresAtSlot: number;

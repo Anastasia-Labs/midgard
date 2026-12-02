@@ -121,7 +121,6 @@ export const replayValidationTransaction = (
       expectedNetworkId: input.expectedNetworkId,
       minFeeA: input.minFeeA,
       minFeeB: input.minFeeB,
-      concurrency: 1,
       consensusProfile: input.consensusProfile,
     });
 

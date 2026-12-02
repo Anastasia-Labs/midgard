@@ -57,21 +57,6 @@ export const authenticHeader = async (
   return header;
 };
 
-/** The retained payload of `headerHash`, or `undefined`. */
-export const authenticPayload = async (
-  source: ReplayedLedgerSource,
-  headerHash: string,
-): Promise<SDKDa.DaPayload | undefined> => {
-  const payload = await source.payloadAt(headerHash);
-  if (payload === undefined) return undefined;
-  const hash = await hashOf(payload.block_body.header);
-  if (hash !== headerHash || payload.block_body.header_hash !== headerHash)
-    throw new Error(
-      `the retained payload served for ${headerHash} is another block's`,
-    );
-  return payload;
-};
-
 /**
  * The ledger after replaying `payload` over `parent`, or `undefined` when
  * the replay is refused (reported through `refuse`). A local fault is

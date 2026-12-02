@@ -41,7 +41,6 @@ export const admitToPool = (
           expectedNetworkId: config.NETWORK === "Mainnet" ? 1n : 0n,
           minFeeA: config.MIN_FEE_A,
           minFeeB: config.MIN_FEE_B,
-          concurrency: 1,
         },
       );
       return "code" in verdict

@@ -8,7 +8,7 @@ import {
 } from "./cek-source-blob.js";
 import { encodeCbor, encodeCborArrayRaw } from "./codec/cbor.js";
 
-export const MIDGARD_CEK_DATA_BYTES_VERSION = 1 as const;
+const MIDGARD_CEK_DATA_BYTES_VERSION = 1 as const;
 
 export const MIDGARD_CEK_DATA_BYTES_SYNTAX_BYTES = 2;
 
@@ -31,7 +31,7 @@ export const MidgardCekDataBytesStages = Object.freeze({
   Terminal: 3,
 } as const);
 
-export type MidgardCekDataBytesStage =
+type MidgardCekDataBytesStage =
   (typeof MidgardCekDataBytesStages)[keyof typeof MidgardCekDataBytesStages];
 
 /**

@@ -35,7 +35,6 @@ const protocolInfo: MidgardProtocolInfo = {
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId: "ab".repeat(28),
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-  codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: { minFeeA: 0n, minFeeB: 0n },
   submissionLimits: {
     maxSubmitTxCborBytes:

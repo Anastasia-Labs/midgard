@@ -118,7 +118,7 @@ export const midgardLedgerOutputWindowCovers = ({
  * The output span of reference-script chunk `chunkIndex`. Mirrors
  * `ledger_output_proof_v1.reference_script_chunk_span_v1`.
  */
-export const midgardLedgerOutputReferenceScriptChunkSpan = ({
+const midgardLedgerOutputReferenceScriptChunkSpan = ({
   itemOffset,
   itemLength,
   chunkIndex,
@@ -140,7 +140,7 @@ export const midgardLedgerOutputReferenceScriptChunkSpan = ({
  * read from the output. Mirrors
  * `ledger_output_proof_v1.script_hash_content_span_v1`.
  */
-export const midgardLedgerOutputScriptHashContentSpan = ({
+const midgardLedgerOutputScriptHashContentSpan = ({
   referenceScriptOffset,
   cursor,
   totalLength,

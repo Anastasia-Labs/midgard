@@ -233,7 +233,7 @@ of process evidence are required, and a missing one fails its step:
   No responder line for B1, on stderr or stdout, may report anything else: an
   action's report (on stdout) names it, and a `failed` line (on stderr) may be
   a failed action.
-- A real `midgard-node da-bond` CLI chain for each pool transaction, from step 5
+- A real `mg-sequencer da-bond` CLI chain for each pool transaction, from step 5
   on: a `status` before; then either `top-up`, or
   `withdraw <step> --build-unsigned`, one `witness` per key and `assemble`;
   then a `status` after that reads the new pool output.

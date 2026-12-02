@@ -5,6 +5,7 @@
  */
 import { midgardCekIntegerMemoryWords } from "@al-ft/midgard-core";
 
+import { MAX_QUANTITY, MIN_QUANTITY, zigzag } from "./bytes.js";
 import {
   integerSummary,
   magFinish,
@@ -36,11 +37,6 @@ const NAT_GROUPS_PER_TICK = 10;
 
 /** Magnitude bytes repacked per tick. */
 const MAGNITUDE_BYTES_PER_TICK = 32;
-
-const MIN_QUANTITY = -(1n << 127n);
-const MAX_QUANTITY = (1n << 127n) - 1n;
-
-const zigzag = (z: bigint): bigint => (z % 2n === 0n ? z / 2n : -(z / 2n) - 1n);
 
 export const tickNat = (
   env: DecodeEnv,

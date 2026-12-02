@@ -1,3 +1,4 @@
+import { outRefKey } from "../codec.js";
 import {
   asBuffer,
   asNumber,
@@ -11,6 +12,7 @@ import type {
   Point,
   TrackedSet,
 } from "../types.js";
+import { outputsIn } from "./reads.js";
 import { insertOutputs, readCursor } from "./rows.js";
 import {
   trackedSetItems,
@@ -81,18 +83,20 @@ export const insertSeedRowsIn = async (
 ): Promise<{ inserted: OutRef[]; skipped: OutRef[] }> => {
   const inserted: SeedOutput[] = [];
   const skipped: OutRef[] = [];
-  for (const seed of outputs) {
-    const known = await tx.query(
-      "SELECT 1 AS one FROM l1_outputs WHERE tx_hash = ? AND output_index = ?",
-      [seed.outRef.txHash, seed.outRef.index],
-    );
-    if (
-      known.length > 0 ||
-      inserted.some((other) => sameOutRef(other.outRef, seed.outRef))
-    )
-      skipped.push(seed.outRef);
-    else inserted.push(seed);
-  }
+  const stored = await outputsIn(
+    tx,
+    dialect,
+    outputs.map(({ outRef }) => outRef),
+  );
+  const seen = new Set<string>();
+  outputs.forEach((seed, index) => {
+    const key = outRefKey(seed.outRef);
+    if (stored[index] !== null || seen.has(key)) skipped.push(seed.outRef);
+    else {
+      seen.add(key);
+      inserted.push(seed);
+    }
+  });
   await insertOutputs(
     tx,
     dialect,
@@ -104,9 +108,6 @@ export const insertSeedRowsIn = async (
   );
   return { inserted: inserted.map(({ outRef }) => outRef), skipped };
 };
-
-const sameOutRef = (left: OutRef, right: OutRef): boolean =>
-  left.index === right.index && left.txHash.equals(right.txHash);
 
 /**
  * Writes the origin block row and the cursor. The generation starts at the
@@ -150,8 +151,13 @@ export const initializeIn = async (
     ],
   );
   await writeTrackedSetRecordIn(tx, trackedSetItems(trackedSet));
-  const cursor = await readCursor(tx, dialect);
-  if (cursor === null) throw new Error("cursor row vanished after insert");
+  const cursor: Cursor = {
+    point: origin.point,
+    height: origin.height,
+    generation: nextGeneration,
+    origin: origin.point,
+    prunedThroughSlot: origin.point.slot,
+  };
   return { kind: "initialized", cursor };
 };
 

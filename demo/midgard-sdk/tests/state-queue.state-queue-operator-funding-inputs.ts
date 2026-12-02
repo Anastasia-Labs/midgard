@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 import {
   applyDoubleCborEncoding,
-  type BuildTxWithRedeemer,
   type Data as LucidData,
   type MintingPolicy,
   mintingPolicyToId,
@@ -20,7 +19,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   type AuthenticatedValidator,
-  requireFraudProverRewardRouting,
   requireOperatorWalletInputs,
   type SpendingValidator as SdkSpendingValidator,
 } from "../src/index.js";
@@ -45,79 +43,6 @@ export const outputReference = {
   transactionId: "44".repeat(32),
   outputIndex: 0n,
 };
-
-describe("fraud-prover reward builder exactness", () => {
-  const proverAddress = "addr_test1vq53_prover";
-  const reward = {
-    proverEnterpriseAddress: proverAddress,
-    lovelace: 400_000_000n,
-  } as const;
-  const output = (overrides: Record<string, unknown> = {}) => ({
-    address: proverAddress,
-    assets: { lovelace: reward.lovelace },
-    datum: undefined,
-    datumHash: undefined,
-    scriptRef: undefined,
-    ...overrides,
-  });
-  const context = (outputs: readonly unknown[]) =>
-    ({ outputs }) as unknown as Parameters<BuildTxWithRedeemer>[0];
-
-  it("accepts exactly one ADA-only NoDatum/no-reference-script prover output", () => {
-    expect(() =>
-      requireFraudProverRewardRouting(
-        context([output({ address: "addr_test1vother" }), output()]),
-        reward,
-        "reward",
-      ),
-    ).not.toThrow();
-  });
-
-  it("rejects a bond-consuming slash planned without a reward", () => {
-    expect(() =>
-      requireFraudProverRewardRouting(context([output()]), undefined, "reward"),
-    ).toThrow(/reward: a bond-consuming slash must route/);
-  });
-
-  it("rejects a slash that pays the prover nothing", () => {
-    expect(() =>
-      requireFraudProverRewardRouting(
-        context([output({ address: "addr_test1vother" })]),
-        reward,
-        "reward",
-      ),
-    ).toThrow(/exactly one output/);
-  });
-
-  it.each([
-    ["underpayment", output({ assets: { lovelace: reward.lovelace - 1n } })],
-    ["overpayment", output({ assets: { lovelace: reward.lovelace + 1n } })],
-    [
-      "token",
-      output({ assets: { lovelace: reward.lovelace, ["ab".repeat(28)]: 1n } }),
-    ],
-    ["inline datum", output({ datum: "d87980" })],
-    ["datum hash", output({ datumHash: "ab".repeat(32) })],
-    [
-      "reference script",
-      output({ scriptRef: { type: "PlutusV3", script: "00" } }),
-    ],
-  ])("rejects %s mutation", (_label, mutated) => {
-    expect(() =>
-      requireFraudProverRewardRouting(context([mutated]), reward, "reward"),
-    ).toThrow(/must pay exactly/);
-  });
-
-  it("rejects any second output to the prover credential", () => {
-    expect(() =>
-      requireFraudProverRewardRouting(
-        context([output(), output({ assets: { lovelace: 2_000_000n } })]),
-        reward,
-        "reward",
-      ),
-    ).toThrow(/exactly one output/);
-  });
-});
 
 export const EMULATOR_PROTOCOL_PARAMETERS = {
   ...PROTOCOL_PARAMETERS_DEFAULT,

@@ -2,7 +2,6 @@ import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
 import {
-  MIN_ADA_STEP_NAMES,
   MinAdaFaultSchema,
   MinAdaStep01SpendRedeemerSchema,
   MinAdaStep02DatumSchema,
@@ -102,12 +101,6 @@ describe("min-Ada wire codec", () => {
   });
 
   it("pins the four-step chain and its terminal step", () => {
-    expect(MIN_ADA_STEP_NAMES).toStrictEqual([
-      "step_01",
-      "step_02",
-      "step_03",
-      "step_04",
-    ]);
     const datum = { fraud_prover: h28, data: "PredicateAuthenticated" };
     const encoded = Data.to(datum as never, MinAdaStep04DatumSchema);
     expect(encoded).toBe(`d8799f581c${h28}d8799fd87980ffff`);

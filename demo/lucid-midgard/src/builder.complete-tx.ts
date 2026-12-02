@@ -58,11 +58,9 @@ import { assertResolvedReferenceInputs } from "./builder/script-witnesses.js";
 import { cloneUtxo } from "./builder/state.js";
 import {
   assertSubmitAdmissionMatches,
-  assertSubmitSizeWithinLimit,
   assertTxStatusMatches,
   pollTxStatus,
   resolveProvider,
-  resolveSubmitSizeLimit,
 } from "./builder/status.js";
 import {
   addrWitnessKeyHashes,
@@ -496,12 +494,6 @@ export class CompleteTx {
       providerParams.networkId,
       "Provider",
     );
-    const maxSubmitTxCborBytes = await resolveSubmitSizeLimit({
-      provider,
-      providerParams,
-      context: this.#context,
-    });
-    assertSubmitSizeWithinLimit(this.txCbor, maxSubmitTxCborBytes);
     const verifiedWitnesses = decodeImportAddrWitnesses(this.tx);
     assertExpectedAddrWitnesses({
       actual: addrWitnessKeyHashes(verifiedWitnesses),
@@ -884,7 +876,6 @@ export const runSharedLocalPreflight = async ({
     expectedNetworkId: params.networkId,
     minFeeA: params.minFeeA,
     minFeeB: params.minFeeB,
-    concurrency,
     consensusProfile: protocolInfo.consensusProfile,
   };
   const phaseA = await Effect.runPromise(

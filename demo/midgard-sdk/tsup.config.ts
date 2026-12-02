@@ -8,18 +8,6 @@ import { defineConfig } from "tsup";
 // the third, scripts/write-cjs-declarations.mjs, writes the CommonJS
 // declarations from the ESM ones instead of type-checking the SDK again.
 export default defineConfig({
-  entry: [
-    "src/index.ts",
-    "src/blueprint-abi/index.ts",
-    "src/layers/core.ts",
-    "src/layers/state-queue.ts",
-    "src/layers/da.ts",
-    "src/layers/operators.ts",
-    "src/layers/users.ts",
-    "src/layers/deployment.ts",
-    "src/fraud-proof/index.ts",
-  ],
-  format: ["esm"],
   dts: false,
   clean: false,
   sourcemap: true,

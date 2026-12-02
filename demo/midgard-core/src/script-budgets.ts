@@ -21,7 +21,7 @@
 import table from "./script-budgets.json" with { type: "json" };
 
 /** Memory and CPU execution units. */
-export type ScriptExecutionUnits = {
+type ScriptExecutionUnits = {
   readonly mem: number;
   readonly cpu: number;
 };
@@ -41,7 +41,7 @@ export const SCRIPT_BUDGET_BASIS: ScriptExecutionUnits = Object.freeze({
 // into the bundled declarations as JavaScript.
 const budgets = table.budgets;
 
-export type ScriptBudgetName = keyof typeof budgets;
+type ScriptBudgetName = keyof typeof budgets;
 
 /** The ceiling of one budget. A name the table lacks does not typecheck. */
 export const scriptBudget = (name: ScriptBudgetName): ScriptExecutionUnits =>

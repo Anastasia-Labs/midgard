@@ -36,10 +36,10 @@ export class StoreIntegrityError extends Error {
   }
 }
 
-export const CURSOR_COLUMNS =
+const CURSOR_COLUMNS =
   "slot, hash, height, generation, origin_slot, origin_hash, pruned_through_slot";
 
-export const cursorFromRow = (row: SqlRow): Cursor => ({
+const cursorFromRow = (row: SqlRow): Cursor => ({
   point: { slot: asNumber(row.slot), hash: asBuffer(row.hash) },
   height: asNumber(row.height),
   generation: asNumber(row.generation),
@@ -83,7 +83,7 @@ export const insertRows = async (
   }
 };
 
-export const OUTPUT_COLUMNS = [
+const OUTPUT_COLUMNS = [
   "tx_hash",
   "output_index",
   "address",
@@ -132,10 +132,7 @@ export const outputRow = (
   placement.kind === "seed" ? placement.seedSlot : null,
 ];
 
-export const assetRows = (
-  outRef: OutRef,
-  output: OutputSummary,
-): SqlValue[][] =>
+const assetRows = (outRef: OutRef, output: OutputSummary): SqlValue[][] =>
   [...output.assets.entries()].flatMap(([policy, names]) =>
     [...names.entries()].map(([name, quantity]): SqlValue[] => [
       outRef.txHash,

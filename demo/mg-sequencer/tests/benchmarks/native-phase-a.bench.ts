@@ -45,7 +45,6 @@ type Report = {
     warmupRuns: number;
     measuredRuns: number;
     nativeExpectedNetworkId: string;
-    concurrency: number;
   };
   operations: OperationStats[];
 };
@@ -61,10 +60,6 @@ const QUICK_MODE = process.env.BENCH_QUICK === "1";
 const WARMUP_RUNS = QUICK_MODE ? 1 : 2;
 const MEASURED_RUNS = QUICK_MODE ? 5 : 15;
 const TX_LIMIT = QUICK_MODE ? 300 : 1500;
-const CONCURRENCY = Number.parseInt(
-  process.env.BENCH_PHASE_A_CONCURRENCY ?? "32",
-  10,
-);
 const EXPECTED_NETWORK_ID = BigInt(process.env.BENCH_NETWORK_ID ?? "0");
 
 const fixturePath = path.resolve(__dirname, "../txs/txs_0.json");
@@ -83,7 +78,6 @@ const runPhaseAOnce = async (
       expectedNetworkId,
       minFeeA: 0n,
       minFeeB: 0n,
-      concurrency: CONCURRENCY,
     }),
   );
   const acceptedById = new Set(
@@ -214,7 +208,6 @@ describe("native tx phase-A benchmark", () => {
         warmupRuns: WARMUP_RUNS,
         measuredRuns: MEASURED_RUNS,
         nativeExpectedNetworkId: nativeExpectedNetworkId.toString(),
-        concurrency: CONCURRENCY,
       },
       operations,
     };

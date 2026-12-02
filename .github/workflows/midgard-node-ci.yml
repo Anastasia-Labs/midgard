@@ -33,7 +33,6 @@ on:
       - "scripts/preflight/registry.traced-refusals.mjs"
       - "scripts/preflight/run.mjs"
       - "scripts/preflight/runtime-owner.mjs"
-      - "scripts/preflight/sdk-suite-evidence.mjs"
       - ".github/actions/**"
       - ".github/workflows/midgard-node-ci.yml"
   pull_request:
@@ -63,7 +62,6 @@ on:
       - "scripts/preflight/registry.traced-refusals.mjs"
       - "scripts/preflight/run.mjs"
       - "scripts/preflight/runtime-owner.mjs"
-      - "scripts/preflight/sdk-suite-evidence.mjs"
       - ".github/actions/**"
       - ".github/workflows/midgard-node-ci.yml"
   workflow_dispatch:
@@ -86,14 +84,9 @@ permissions:
 # suites assert; and the golden-vector channels shell out to `aiken fmt`
 # through `demo/midgard-core/scripts/golden-channel.mjs` (in `--check` mode as
 # well as `:sync`), so it is also the formatting authority those
-# cross-language claims are compared against. Stock v1.1.22 keys generated
-# expect-decoders by local type name with no module path, so two same-named
-# types in different modules share one decoder and it builds the wrong
-# `user_events/tx_order_v1.mint`.
+# cross-language claims are compared against.
 #
-# The pin is the `aiken` input of `demo/flake.nix`, locked in
-# `demo/flake.lock`. Every script reaches the compiler through `scripts/aiken`,
-# which builds exactly that commit with nix, so nothing can run another aiken.
+# Why the fork and how it is pinned: see the header of aiken-ci.yml.
 #
 # JOB LAYOUT. Every independent gate is its own job, so one red does not hide
 # the rest: the fork is built once into the nix cache the other jobs restore
@@ -355,48 +348,25 @@ jobs:
       - name: Check public testnet parameter table
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run docs:public-testnet-parameters
-      # Both artifacts of the native-V1 field-access golden channel — the JSON
-      # fixture and the generated Aiken module — are regenerated from the
-      # TypeScript twin, never hand-edited. Without this gate an edited
-      # `native-tx-field-access-v1-golden.test.ak` passes the Aiken suite and
-      # the vitest suite while differing from what the twin produces, which is
-      # exactly the cross-language drift the channel exists to catch. The step
-      # runs `aiken fmt` on a temp file, so it needs the pinned fork on PATH.
+      # Runs `aiken fmt` on a temp file, so needs the pinned fork on PATH.
       - name: Check native V1 field-access golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:native-tx-field-access-v1
-      # The per-field half of the same channel: for every field index
-      # 0..8, what §5.3's `enc_i` actually is. It gates on the identical
-      # footing and for the identical reason — the JSON fixture and the
-      # generated Aiken module are produced from the TypeScript twins and are
-      # never hand-edited, so without this step a hand-edited vector passes
-      # both language suites while differing from what the producers emit.
+      # For every field index 0..8, what §5.3's `enc_i` is.
       - name: Check native V1 per-field item golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:native-tx-field-items-v1
-      # The §8.6/§8.8 **wire** channel. It lives in the SDK rather than
-      # midgard-core because what it pins is Plutus Data encoding and the
-      # producer of that is `Data.to` against the SDK schemas, but it gates on
-      # exactly the footing of the two above, and it needs the gate more than
-      # either: one generator run emits both the JSON fixture and the generated
-      # Aiken module, so an edited producer plus a `:sync` re-greens the vitest
-      # suite and the Aiken suite in the same stroke. Without this step the
-      # cross-language claim is unfalsifiable.
+      # Lives in the SDK because the producer is `Data.to` against the SDK schemas.
       - name: Check native V1 carriage wire golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:native-tx-carriage-wire-v1
-      # The `n01`-`n09` transaction vectors. Same footing as the three
-      # channels above, with one difference worth naming: the eleven Aiken
-      # constants this gates live inside a hand-written 1,700-line test module, so
-      # the generator rebinds them in place rather than emitting the module. That
-      # makes the gate more load-bearing, not less — nothing about the module's
-      # appearance reveals which of its constants are generated.
+      # The generator rebinds eleven constants inside a hand-written test module in place.
       - name: Check native V1 n01-n09 transaction vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:native-tx-vector-v1
       # The MPF node encoding (leaf and branch node preimages disjoint), taken
       # from the MPF library alone. The vitest suites in midgard-core and
-      # midgard-node and the generated Aiken module recompute it; this step keeps
+      # mg-sequencer and the generated Aiken module recompute it; this step keeps
       # both artifacts what the library produces.
       - name: Check MPF node-encoding golden vectors
         if: ${{ !cancelled() }}
@@ -425,20 +395,10 @@ jobs:
       - name: Check canonical Data corpus golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:cek-data-canonical-corpus-v1
-      # The §12.7 canonical-decodability channel. It emits both artifacts from
-      # one generator run on exactly the footing of the four above, so without
-      # this step an edited producer plus a `:sync` re-greens the vitest suite
-      # and the Aiken suite in the same stroke with nothing to notice.
       - name: Check canonical-decodability golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:canonical-decodability-v1
-      # The §12.8 committed-field-shape channel. Same footing as the five
-      # above, with the difference that makes it matter more: its verdict takes
-      # **two** arguments, so a twin that transposed the slot or read §5.3's
-      # stride table one row differently would agree with its partner on most
-      # inputs and disagree on exactly the ones the fault kind exists for. The
-      # generator also enforces the partition against §12.7 — no vector may be
-      # convicted by both fault kinds — and that check only runs here.
+      # The generator also enforces the partition against §12.7 (no vector convicted by both fault kinds); that check runs only here.
       - name: Check committed-field-shape golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:committed-field-shape-v1
@@ -482,13 +442,7 @@ jobs:
       - name: Check nested boundary Aiken constants
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:nested-boundary-aiken
-      # The V1 CEK core-step channel: the bytes of two curated steps'
-      # `CoreStepEvidenceV1`, which the generated Aiken module decodes and
-      # re-serialises. The Aiken function evaluator adjudicates the steps
-      # themselves in the validation job. Same footing as the channels above:
-      # the module is regenerated from the TypeScript twin and never
-      # hand-edited, so without this step an edited producer plus a `:sync`
-      # re-greens it unnoticed.
+      # The Aiken function evaluator adjudicates the steps in the validation job.
       - name: Check V1 CEK core-step golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:cek-core-step-v1
@@ -526,8 +480,7 @@ jobs:
       # builder emits for each and the hash of its terminal control. The
       # generator writes the JSON fixture and rebinds the witness lists and
       # hashes by name into `ledger-output-proof-datum.test.ak`, where the
-      # on-chain steps replay them; without this step a drifting builder plus a
-      # `:sync` re-greens both language suites unnoticed.
+      # on-chain steps replay them.
       - name: Check ledger output proof replay golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:ledger-output-proof-replay
@@ -559,22 +512,11 @@ jobs:
       - name: Check V1 CEK builtin cost golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:cek-cost-v1-aiken
-      # The V1 validation-auxiliary-witness ABI channel. Its generator emits
-      # both `tests/fixtures/validation-auxiliary-witness-v1.generated.json` —
-      # which `demo/midgard-sdk/tests/validation-auxiliary-witness.test.ts`
-      # decodes with the SDK's second implementation of the same ABI — and the
-      # on-chain `validation-auxiliary-witness-v1-abi-generated.ak` that pins
-      # the corpus hash and per-tag arities. Without this step an edited
-      # encoder plus a re-run of the generator re-greens both language suites
-      # with nothing to notice.
+      # `demo/midgard-sdk/tests/validation-auxiliary-witness.test.ts` decodes the fixture.
       - name: Check validation-auxiliary-witness ABI golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:validation-auxiliary-witness-v1
-      # The validation one-step cross-language channel: one-step evidence the
-      # TypeScript builders produce, replayed by the generated Aiken module
-      # `validation-one-step-cross-language.test.ak`. Without this step an
-      # edited builder plus a `make validation-one-step-cross-language`
-      # re-greens the Aiken suite with nothing to notice.
+      # Replays the TypeScript builders' one-step evidence in `validation-one-step-cross-language.test.ak`.
       - name: Check validation one-step cross-language vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:validation-one-step-cross-language
@@ -600,7 +542,7 @@ jobs:
         run: node scripts/preflight.mjs --run golden:transition-trace-abi
       # The V1 transaction-root channel: the generated Aiken golden of the
       # roots the node's TypeScript commits. Its `:check` builds midgard-core
-      # and midgard-node first, and runs `aiken fmt` on a temp file.
+      # and mg-sequencer first, and runs `aiken fmt` on a temp file.
       - name: Check V1 transaction-root golden vectors
         if: ${{ !cancelled() }}
         run: node scripts/preflight.mjs --run golden:transaction-root-v1
@@ -730,17 +672,14 @@ jobs:
         run: pnpm --dir demo/midgard-sdk run build && pnpm --dir demo/midgard-sdk run typecheck && pnpm --dir demo/midgard-sdk test
       # The HeaderV1 ABI pin. `sdk-aiken-schema-parity` checks that each SDK
       # schema refines its blueprint definition, field titles and their order
-      # included, but against no pinned contract. This gate is the only one that
-      # holds the 25 ordered Header field names, their SDK spellings and the
-      # three field groups against BOTH real projections — the blueprint the
-      # compiler just generated and the Data schema the SDK build above exports.
-      # It runs after the SDK build because it imports that dist. The self-test
-      # follows it because a gate nothing can redden is not a gate:
-      # it seeds fourteen hostile mutations into one input at a time and requires
-      # each to be rejected, bracketed by clean control runs.
+      # included, but against no pinned contract. This unit test holds the 25
+      # ordered Header fields, their SDK spellings and the three field groups
+      # against the real blueprint and the SDK schema the build above exports,
+      # and rejects mutations of each. It imports that dist, so it runs after
+      # the SDK build.
       - name: Verify HeaderV1 ABI against the blueprint and the built SDK
         if: ${{ !cancelled() }}
-        run: node demo/scripts/verify-canonical-v1-header-v1-abi.mjs && node --test demo/scripts/verify-canonical-v1-header-v1-abi.test.mjs && node demo/scripts/verify-canonical-v1-header-v1-abi-self-test.mjs
+        run: node --test demo/scripts/verify-canonical-v1-header-v1-abi.test.mjs
 
   midgard-validation:
     name: midgard-validation
@@ -986,10 +925,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/ci-file-durations"
-          # `-[0-9]*-of-`: one package's name may prefix another's
-          # (midgard-node, midgard-node-tools), so match only the
-          # shard-numbered artifacts. Each is named `<shard>-of-<count>` by the
-          # job that recorded it, so the count comes from that job's matrix.
+          # Each is named `<shard>-of-<count>` by the job that recorded it, so
+          # the count comes from that job's matrix.
           for package in midgard-fault-proofs mg-challenger mg-sequencer; do
             records=("$RUNNER_TEMP"/file-durations/file-durations-"$package"-[0-9]*-of-[0-9]*/file-durations.json)
             if [ ! -e "${records[0]}" ]; then

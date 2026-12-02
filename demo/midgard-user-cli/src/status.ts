@@ -21,7 +21,7 @@ import {
 } from "./submission.js";
 
 export type StatusOptions = CommonOptions & {
-  readonly kind: string;
+  readonly kind: "deposit" | "withdrawal";
 };
 
 export type StatusVerdict = "confirmed" | "in-flight" | "dead" | "no-attempts";
@@ -44,19 +44,12 @@ export type StatusReport = {
   readonly verdict: StatusVerdict;
 };
 
-const kindOf = (value: string) =>
-  value === "deposit"
-    ? ("Deposit" as const)
-    : value === "withdrawal"
-      ? ("Withdrawal" as const)
-      : refuse("--kind must be deposit or withdrawal.");
-
 export const runStatus = async (
   options: StatusOptions,
   deps: UserCliDeps,
 ): Promise<StatusReport> => {
   const submissionId = parseSubmissionId(options.submissionId);
-  const kind = kindOf(options.kind);
+  const kind = options.kind === "deposit" ? "Deposit" : "Withdrawal";
   const deployment = await loadUserDeployment(manifestPathOf(options, deps));
   const access = resolveL1Access(options, deps.env, deployment.network);
   const directory = recordDirectoryOf(

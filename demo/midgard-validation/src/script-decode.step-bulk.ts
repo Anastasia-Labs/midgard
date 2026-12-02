@@ -15,6 +15,7 @@ import {
   summarizeMidgardCekListData,
 } from "@al-ft/midgard-core";
 
+import { zigzag } from "./bytes.js";
 import {
   bytesSummary,
   emptySink,
@@ -33,7 +34,6 @@ import {
   stop,
   STRING_UNITS,
   valueConstant,
-  zigzag,
 } from "./script-decode.step-bulk-data.js";
 import {
   ELEMENT_UNITS,

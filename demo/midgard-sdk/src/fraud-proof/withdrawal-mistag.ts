@@ -287,11 +287,6 @@ export type WithdrawalMistagPreparedEvidence = {
   readonly direction: WithdrawalMistagDirection;
 };
 
-export const withdrawalInfoBytes = (info: WithdrawalInfo): string =>
-  aikenSerialisedPlutusDataCborPreservingMapOrder(
-    Data.to(info, WithdrawalInfo),
-  );
-
 export const withdrawalBodyBytes = (body: WithdrawalBody): string =>
   aikenSerialisedPlutusDataCborPreservingMapOrder(
     Data.to(body, WithdrawalBody),

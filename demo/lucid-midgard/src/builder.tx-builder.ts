@@ -596,8 +596,6 @@ export class TxBuilder {
       provider: this.context.provider.provider,
       wallet: () => this.context.wallet,
       networkId: configNetworkId(this.context.config),
-      maxSubmitTxCborBytes:
-        this.context.config.submissionLimits.maxSubmitTxCborBytes,
       consensusProfile: this.context.config.consensusProfile,
       resolvedReferenceOutputsByOutRef,
     };

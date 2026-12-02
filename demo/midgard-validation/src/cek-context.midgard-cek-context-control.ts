@@ -1,11 +1,8 @@
-import {
-  encodeCbor,
-  MIDGARD_CONSENSUS_LIMITS,
-  midgardBlake2b,
-} from "@al-ft/midgard-core";
+import { encodeCbor, MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core";
 import { lucidDataToCborIterative } from "@al-ft/midgard-core/plutus-data-lucid-iterative";
 import { Constr, type Data as LucidDataValue } from "@lucid-evolution/lucid";
 
+import { hash32 } from "./bytes.js";
 import { commitMidgardCekDataTree } from "./cek-data-tree.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";
 import { type PlutusDataMap } from "./plutus-data-narrowing.js";
@@ -40,9 +37,6 @@ export const TX_INFO_ASSEMBLY_DOMAIN = Buffer.from(
   "MidgardCekTxInfoAssemblyControlV1",
   "ascii",
 );
-
-const hash32 = (bytes: Uint8Array): Buffer =>
-  Buffer.from(midgardBlake2b(bytes, { dkLen: 32 }));
 
 export const bytes = (value: Uint8Array): Buffer => Buffer.from(value);
 
@@ -156,9 +150,6 @@ export const prependMidgardCekObserverItem = (input: {
   readonly tail: MidgardCekDataSequenceSummary;
 }): MidgardCekDataSequenceSummary => {
   const observerHash = bytes(input.observerHash);
-  if (observerHash.length !== 28) {
-    throw new Error("CEK observer hash must be exactly 28 bytes");
-  }
   if (input.midgardEncoding) {
     return prependMidgardCekDataListSummary(
       summarizeMidgardCekLucidData(observerHash.toString("hex")),

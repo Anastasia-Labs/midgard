@@ -28,7 +28,7 @@ import type { SchemaSet } from "./apply.js";
  * wallet is not tracked hold none of its outputs, so its seed no longer
  * covers them.
  */
-export const FOLLOWER_SCHEMA_NAMESPACE = "l1-follower";
+const FOLLOWER_SCHEMA_NAMESPACE = "l1-follower";
 
 const POSTGRES = `
 -- class: A; retention: kept while height > tip - k - 1, or referenced by a retained l1_txs or l1_outputs row; every 1,000th height and the origin are kept forever as intersection checkpoints

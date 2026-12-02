@@ -29,9 +29,6 @@ export type PeerSignatureCoordinatorDeps = {
 };
 
 export class PeerSignatureCoordinator implements AttestationCoordinator {
-  readonly retryPublishedSignatures = true;
-  readonly retryPublishedSignaturesForAttestedHeaders = true;
-
   private readonly deps: PeerSignatureCoordinatorDeps;
   private readonly poller: PeerSignaturePoller;
   private readonly lastErrors = new Map<string, string>();

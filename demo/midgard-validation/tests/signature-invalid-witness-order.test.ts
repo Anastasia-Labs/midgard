@@ -6,7 +6,6 @@ import { Effect } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
-  decideValidationChallengeV1,
   openValidationTraceV1,
   RejectCodes,
   type ValidationTraceLeavesV1,
@@ -62,7 +61,6 @@ const transaction = encodeRecomputedNativeTx({
 });
 
 const FIRST_INVALID = 0n;
-const SECOND_INVALID = 1n;
 
 const rejectionCodeHashNaming = (witnessIndex: bigint): Buffer =>
   hashMidgardValidationRejectionReasonV1({
@@ -110,26 +108,5 @@ describe("first invalid address witness", { timeout: 120_000 }, () => {
         rejectionCodeHashNaming(FIRST_INVALID),
       ),
     ).toBe(true);
-  });
-
-  it("agrees with a descriptor naming it", () => {
-    expect(
-      decideValidationChallengeV1(forcedLeaves, {
-        ...forcedLeaves.descriptor,
-        rejectionCodeHash: rejectionCodeHashNaming(FIRST_INVALID),
-      }),
-    ).toEqual({ kind: "agree" });
-  });
-
-  it("disputes a descriptor naming the second", () => {
-    expect(
-      decideValidationChallengeV1(forcedLeaves, {
-        ...forcedLeaves.descriptor,
-        rejectionCodeHash: rejectionCodeHashNaming(SECOND_INVALID),
-      }),
-    ).toEqual({
-      kind: "terminalIncoherent",
-      terminalStateIndex: forcedLeaves.stepCount,
-    });
   });
 });

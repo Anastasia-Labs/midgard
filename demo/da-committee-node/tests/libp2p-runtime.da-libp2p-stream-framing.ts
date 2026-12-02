@@ -6,7 +6,7 @@ import {
 } from "@al-ft/midgard-core/da-stream-codec";
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import { multiaddr } from "@multiformats/multiaddr";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { Libp2pDaTransportConfig } from "../src/config.js";
 import { DaLibp2pNode } from "../src/da/libp2p/DaLibp2pNode.js";
@@ -116,41 +116,20 @@ describe("DA libp2p stream framing", () => {
   });
 
   it("assembles fragmented and adjacent frames with one bounded destination each", async () => {
-    const timing = vi.fn();
-    let now = 0;
     const wire = Buffer.concat([
       encodeDaStreamFrame(Buffer.alloc(257, 0xa1), { maxFrameBytes: 512 }),
       encodeDaStreamFrame(Buffer.from("second"), { maxFrameBytes: 512 }),
     ]);
     const fragments = Array.from(wire, (byte) => Buffer.from([byte]));
     const decoded = await collect(
-      decodeDaStreamFrames(fragments, {
-        maxFrameBytes: 512,
-        timing: {
-          monotonicNow: () => {
-            now += 1;
-            return now;
-          },
-          onStageTiming: timing,
-        },
-      }),
+      decodeDaStreamFrames(fragments, { maxFrameBytes: 512 }),
     );
 
     expect(decoded).toEqual([Buffer.alloc(257, 0xa1), Buffer.from("second")]);
-    expect(timing).toHaveBeenCalledTimes(2);
-    expect(timing.mock.calls.map(([stage]) => stage)).toEqual([
-      "frame_receive",
-      "frame_receive",
-    ]);
   });
 
-  it("reports backpressure-aware frame writes without changing drain ordering", async () => {
+  it("writes frames in send, drain, close order under backpressure", async () => {
     const order: string[] = [];
-    const timings: Array<{
-      readonly stage: string;
-      readonly durationMs: number;
-    }> = [];
-    let now = 20;
     await writeDaStreamFrame(
       {
         send: () => {
@@ -165,44 +144,10 @@ describe("DA libp2p stream framing", () => {
         },
       },
       Buffer.from("response"),
-      {
-        close: true,
-        timing: {
-          monotonicNow: () => {
-            now += 3;
-            return now;
-          },
-          onStageTiming: (stage, durationMs) =>
-            timings.push({ stage, durationMs }),
-        },
-      },
+      { close: true },
     );
 
     expect(order).toEqual(["send", "drain", "close"]);
-    expect(timings).toEqual([{ stage: "frame_write", durationMs: 3 }]);
-  });
-
-  it("keeps framing semantics when the optional timing clock throws", async () => {
-    const frame = encodeDaStreamFrame(Buffer.from("payload"), {
-      maxFrameBytes: 16,
-    });
-    const timing = {
-      monotonicNow: () => {
-        throw new Error("clock unavailable");
-      },
-      onStageTiming: () => {
-        throw new Error("sink unavailable");
-      },
-    };
-    await expect(
-      collect(decodeDaStreamFrames([frame], { maxFrameBytes: 16, timing })),
-    ).resolves.toEqual([Buffer.from("payload")]);
-    await expect(
-      writeDaStreamFrame({ send: () => true }, Buffer.from("payload"), {
-        maxFrameBytes: 16,
-        timing,
-      }),
-    ).resolves.toBeUndefined();
   });
 
   it("rejects oversized, empty, and incomplete frames", async () => {

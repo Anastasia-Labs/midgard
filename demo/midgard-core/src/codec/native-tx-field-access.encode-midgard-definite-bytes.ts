@@ -4,9 +4,7 @@ import {
   MidgardTxCodecErrorCodes,
 } from "./errors.js";
 
-// ---------------------------------------------------------------------------
 // Constants — one declaration per Aiken constant, same values, same spec cites
-// ---------------------------------------------------------------------------
 
 /** §2.5. The nine committed fields. Field identity is positional. */
 export const MIDGARD_FIELD_COUNT = 9;
@@ -89,9 +87,7 @@ export const MIDGARD_FIELD_VIEW_CONSTRUCTORS = [
   "ProvisionalWhole",
 ] as const;
 
-// ---------------------------------------------------------------------------
 // Errors
-// ---------------------------------------------------------------------------
 
 const fail = (
   code: MidgardTxCodecErrorCode,
@@ -135,9 +131,7 @@ export const exactMidgardFieldIndex = (fieldIndex: number): number => {
   return fieldIndex;
 };
 
-// ---------------------------------------------------------------------------
 // §7.3 abort-never-clamp primitives
-// ---------------------------------------------------------------------------
 
 /**
  * The only slice in this module. `Uint8Array.subarray` clamps out-of-range
@@ -171,9 +165,7 @@ export const wholeReader =
   (offset: number, length: number): Buffer =>
     sliceExact(bytes, offset, length);
 
-// ---------------------------------------------------------------------------
 // §5.1 envelope grammar
-// ---------------------------------------------------------------------------
 
 /**
  * §5.1 `definite_array_header(N)`: `80+N` for N ≤ 23, `98 NN` for N ≤ 255,

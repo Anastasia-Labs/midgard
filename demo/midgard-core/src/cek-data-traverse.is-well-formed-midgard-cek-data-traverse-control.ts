@@ -17,7 +17,7 @@ import {
 import { type MidgardCekDataSummary } from "./cek-semantic.js";
 import { ensureHash32 } from "./codec/hash.js";
 
-export const MIDGARD_CEK_DATA_TRAVERSE_VERSION = 1 as const;
+const MIDGARD_CEK_DATA_TRAVERSE_VERSION = 1 as const;
 
 export const MIDGARD_CEK_DATA_TRAVERSE_HEAD_BYTES = 14;
 

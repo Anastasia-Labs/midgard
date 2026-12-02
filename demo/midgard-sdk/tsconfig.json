@@ -27,11 +27,6 @@
       "@/*": ["src/*"]
     }
   },
-  "ts-node": {
-    "esm": true,
-    "experimentalSpecifierResolution": "node",
-    "require": ["tsconfig-paths/register"]
-  },
   "include": ["src", "tests"],
   "exclude": ["node_modules", "dist"]
 }

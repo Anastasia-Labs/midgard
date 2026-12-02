@@ -22,7 +22,6 @@ import {
   committedFieldShapeEvidenceFromCommittedField,
   CommittedFieldShapeStep02State,
   committedFieldShapeStep02StateFromEvidence,
-  CommittedFieldShapeStep02StateSchema,
   isCommittedFieldShapeViolation,
   MIDGARD_FIELD_SHAPE_VERDICT_ADMISSIBLE,
   MIDGARD_FIELD_SHAPE_VERDICT_CODE_COUNT,
@@ -461,7 +460,6 @@ describe("§12.8 evidence", () => {
         CommittedFieldShapeStep02State,
       ),
     ).toEqual(state);
-    expect(CommittedFieldShapeStep02StateSchema).toBeDefined();
   });
 
   it("never convicts an honest field", () => {

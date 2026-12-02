@@ -45,7 +45,7 @@ Pick by what you are building:
 ### `@al-ft/midgard-core`
 
 Shared Midgard protocol primitives. This package owns the Midgard **native
-transaction v1 codec** used by both `midgard-node` and `lucid-midgard`:
+transaction v1 codec** used by both `mg-sequencer` and `lucid-midgard`:
 canonical CBOR encoding, field hashing, transaction id derivation, and output
 encoding. Explicit Cardano conversion helpers are separate from native admission.
 
@@ -89,7 +89,7 @@ graph TD
   core["@al-ft/midgard-core<br/>native v1 codec + protocol primitives"]
   lucid["@al-ft/lucid-midgard<br/>developer L2 tx builder"]
   sdk["@al-ft/midgard-sdk<br/>operator / watcher tx builders"]
-  node["midgard-node<br/>node + validation"]
+  node["mg-sequencer<br/>node + validation"]
 
 lucid --> core
 sdk --> core

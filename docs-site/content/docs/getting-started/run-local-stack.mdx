@@ -31,11 +31,11 @@ example `rustup default 1.91.0`).
 ### Bring up the L1 backend
 
 Follow [L1 Backend](/docs/getting-started/l1-backend): copy `.env.example` to
-`.env` in `demo/midgard-node/`, set `NETWORK`, and start only the L1 node from
+`.env` in `demo/mg-sequencer/`, set `NETWORK`, and start only the L1 node from
 the node package's compose overlay:
 
 ```sh
-cd demo/midgard-node
+cd demo/mg-sequencer
 docker compose -f docker-compose.yaml -f docker-compose.kupmios.yaml \
   up -d cardano-node cardano-config-export
 ```
@@ -49,12 +49,12 @@ socket alone does not establish chain freshness.
 <Step>
 ### Build the on-chain code and the workspace
 
-From the repository root, compile the Aiken contracts with the `testnet`
-environment, then build the TypeScript workspace:
+From the repository root, build the blueprint and its deployment record, then
+build the TypeScript workspace:
 
 ```sh
-cd onchain/aiken && aiken build --env testnet
-cd ../../demo && pnpm install --frozen-lockfile && pnpm run build
+pnpm --dir demo deployment:build preprod-testing
+cd demo && pnpm install --frozen-lockfile && pnpm run build
 ```
 
 See [Local Development](/docs/getting-started/local-dev) for the full command
@@ -68,7 +68,7 @@ reference.
 The node keeps its ledger in the Architecture G native owner and refuses to
 start until `.env` pins the owner binary by path and SHA-256. `pnpm run build`
 does not build it. For a host run, build it and pin the result from
-`demo/midgard-node`; the build runs `cargo`, so `cargo --version` must work
+`demo/mg-sequencer`; the build runs `cargo`, so `cargo --version` must work
 there first (see the toolchain step):
 
 ```sh
@@ -130,7 +130,7 @@ It locks the bond and activates the operator in one run. See
 
 Configure and start the separate [DA committee](/docs/watchers/da-committee-node)
 against the same deployment identity. Attestation and later merges require that
-service; the operator node alone does not provide it. From `demo/midgard-node`:
+service; the operator node alone does not provide it. From `demo/mg-sequencer`:
 
 ```sh
 node dist/index.js listen

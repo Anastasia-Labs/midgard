@@ -2,7 +2,7 @@ const DEFAULT_CHUNK_CACHE_MAX_ENTRIES = 4;
 const DEFAULT_CHUNK_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const DEFAULT_CHUNK_CACHE_TTL_MS = 15_000;
 
-export type CachedChunkTransfer = {
+type CachedChunkTransfer = {
   readonly headerHashHex: string;
   readonly payloadBytes: Buffer;
   readonly chunkHashes: (Buffer | undefined)[];

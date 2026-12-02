@@ -1,6 +1,5 @@
 import {
   computeHash32,
-  computeMidgardNativeTxId,
   deriveMidgardNativeTxBodyCompact,
   deriveMidgardNativeTxCompact,
   encodeCbor,
@@ -14,7 +13,6 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { decodeMidgardSubmittedTxFromCanonicalCbor } from "@al-ft/midgard-validation/ledger-tx/codec";
-import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import {
   adaptiveScriptConcurrency,
   resolveReplayConcurrency,
@@ -22,7 +20,6 @@ import {
 } from "@al-ft/midgard-validation/phase-b";
 import {
   PhaseAValidatedTx,
-  QueuedTx,
   RejectCodes,
 } from "@al-ft/midgard-validation/types";
 import { buildPhaseAValidatedTx } from "@al-ft/midgard-validation/validation-candidate";
@@ -255,57 +252,6 @@ describe("validation parallelization", () => {
       false,
     );
   });
-  it("keeps phase-A verdicts and order stable across concurrency levels", async () => {
-    const queued: QueuedTx[] = Array.from({ length: 64 }, (_, index) => {
-      const spent = outRefFromHash(hex32(index + 1), 0n);
-      const nativeTx = makeNativeTx({
-        spent: [spent],
-        outputs: [makeOutput(testAddress, 10n)],
-      });
-      const nativeTxBytes = encodeMidgardNativeTxCanonical(nativeTx);
-      return {
-        txId: computeMidgardNativeTxId(nativeTx),
-        txCbor: nativeTxBytes,
-        arrivalSeq: BigInt(index),
-        createdAt: new Date(0),
-      };
-    });
-    queued.push({
-      txId: Buffer.alloc(32, 0xff),
-      txCbor: Buffer.from("80", "hex"),
-      arrivalSeq: BigInt(queued.length),
-      createdAt: new Date(0),
-    });
-
-    const baseConfig = {
-      expectedNetworkId: 0n,
-      minFeeA: 0n,
-      minFeeB: 0n,
-    };
-
-    const serial = await Effect.runPromise(
-      runPhaseAValidation(queued, {
-        ...baseConfig,
-        concurrency: 1,
-      }),
-    );
-    const parallel = await Effect.runPromise(
-      runPhaseAValidation(queued, {
-        ...baseConfig,
-        concurrency: 32,
-      }),
-    );
-
-    expect(
-      parallel.accepted.map((tx) => tx.ledgerTx.txId.toString("hex")),
-    ).toStrictEqual(
-      serial.accepted.map((tx) => tx.ledgerTx.txId.toString("hex")),
-    );
-    expect(parallel.rejected.map((tx) => tx.code)).toStrictEqual(
-      serial.rejected.map((tx) => tx.code),
-    );
-  });
-
   it("does not accept conflicting txs across parallel phase-B buckets", async () => {
     const spentX = outRefFromHash(hex32(0x01), 0n);
     const spentZ = outRefFromHash(hex32(0x02), 0n);

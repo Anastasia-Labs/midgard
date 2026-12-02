@@ -3,6 +3,8 @@ import {
   type MidgardCekDataNode,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
+import { sameConstantType } from "./cek-builtin.argument-kinds.js";
 import {
   hashMidgardCekDirectValueWitness,
   type MidgardCekDirectValueWitness,
@@ -16,10 +18,7 @@ import {
   constantMemoryFromPayloadNode,
   exactTopMaterial,
 } from "./cek-machine.data-node-topology-matches.js";
-import {
-  type MidgardCekSemanticBuiltinWitness,
-  sameBytes,
-} from "./cek-machine.midgard-cek-core-step-witness.js";
+import { type MidgardCekSemanticBuiltinWitness } from "./cek-machine.midgard-cek-core-step-witness.js";
 import {
   constantParts,
   dataNodeSummary,
@@ -32,7 +31,6 @@ import {
   listDataSummary,
   prependListSequence,
   resultMatchesParts,
-  sameConstantType,
   sameDataSummary,
   semanticSummary,
 } from "./cek-machine.verify-semantic-builtin-control.js";

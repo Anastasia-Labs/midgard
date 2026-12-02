@@ -135,7 +135,6 @@ export const replayValidationVerdictEvent = (
           expectedNetworkId: input.expectedNetworkId,
           minFeeA: input.minFeeA,
           minFeeB: input.minFeeB,
-          concurrency: 1,
         }),
       catch: (cause) =>
         findLedgerSignatureVerifierUnavailable(cause) ??

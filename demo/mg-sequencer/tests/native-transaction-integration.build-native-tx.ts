@@ -246,7 +246,6 @@ export const phaseAConfig = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
 } as const;
 
 export const mkQueued = (txId: Buffer, txCbor: Buffer): QueuedTx => ({

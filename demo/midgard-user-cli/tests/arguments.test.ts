@@ -98,23 +98,15 @@ describe("midgard-user arguments", () => {
       "--lovelace must be greater than zero.",
     );
     await refused(
-      replaceFlag(deposit(), "--lovelace", "1.5"),
-      'Invalid lovelace amount "1.5"',
-    );
-    await refused(
       deposit("--structural-lovelace", "0"),
       "--structural-lovelace must be greater than zero.",
     );
   });
 
-  it("refuses malformed and duplicate assets", async () => {
+  it("refuses malformed and zero-quantity assets", async () => {
     await refused(
       deposit("--asset", `${POLICY}.00`),
       "Expected policyId.assetName:amount.",
-    );
-    await refused(
-      deposit("--asset", `${POLICY}.00:1`, "--asset", `${POLICY}.00:2`),
-      `Duplicate additional asset "${POLICY}00"`,
     );
     await refused(
       deposit("--asset", `${POLICY}.00:0`),

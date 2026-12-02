@@ -69,9 +69,7 @@ const expectExactLength = (
   }
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 fields 0/1 — spend and reference inputs
-// ---------------------------------------------------------------------------
 
 /**
  * §5.3's fixed 3-byte output index, `19 XXXX`.
@@ -124,9 +122,7 @@ export const decodeMidgardSpendInputItem = (
   return { txId: txId.value, outputIndex: index.outputIndex };
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 fields 3/4 — required observers and signers
-// ---------------------------------------------------------------------------
 
 /**
  * §5.3 fields 3/4: the item *is* the raw 28-byte hash, no interior CBOR. The
@@ -142,9 +138,7 @@ export const decodeMidgardHash28Item = (item: Uint8Array): Buffer => {
   return Buffer.from(item);
 };
 
-// ---------------------------------------------------------------------------
 // §5.6 field 5 — mint policy items
-// ---------------------------------------------------------------------------
 
 const MIDGARD_MAX_ASSET_NAME_BYTES = 32;
 
@@ -239,9 +233,7 @@ export const decodeMidgardMintFieldItems = (
   return decoded;
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 field 7 — address (vkey) witnesses
-// ---------------------------------------------------------------------------
 
 /**
  * §5.3 field 7: `82 ‖ 58 20 vkey(32) ‖ 58 40 signature(64)` — fixed 101 bytes.
@@ -282,9 +274,7 @@ export const decodeMidgardAddressWitnessItem = (
   };
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 field 8 — redeemer witnesses
-// ---------------------------------------------------------------------------
 
 const MIDGARD_REDEEMER_PURPOSES_BY_TAG: readonly MidgardRedeemerPurpose[] = (
   Object.keys(MIDGARD_REDEEMER_PURPOSE_TAGS) as MidgardRedeemerPurpose[]

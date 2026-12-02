@@ -89,7 +89,6 @@ describe("Cardano capability corpus production DA admission", () => {
               expectedNetworkId: 0n,
               minFeeA: 0n,
               minFeeB: 0n,
-              concurrency: 1,
             },
           ),
         );

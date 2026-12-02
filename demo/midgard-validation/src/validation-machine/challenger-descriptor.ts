@@ -1,6 +1,5 @@
 /**
- * An honest trace at another party's step count, and the challenger's
- * decision whether a game opens at all.
+ * An honest trace at another party's step count.
  *
  * Given the honest states h_0 .. h_T and a step count n (the operator's for a
  * challenger, the case's for a defender), the honest trace at n has leaf
@@ -15,7 +14,6 @@
 import {
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_VALIDATION_MACHINE_VERSION,
-  MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
   MIDGARD_VALIDATION_TRACE_DESCRIPTOR_VERSION,
   midgardValidationTraceBranchHash,
   type MidgardValidationTraceDescriptor,
@@ -162,96 +160,5 @@ export const buildTraceAtStepCountV1 = (
       }
       return { stateIndex: index, stateHash: stateHash(index), siblings };
     },
-  };
-};
-
-/**
- * What a challenger does about an operator's descriptor, decided in the order
- * VerifySource checks it.
- *
- * - `malformed`: not a well-formed descriptor of this machine; it is not
- *   disputed by a game.
- * - `descriptorVerdict`: a normal transaction's descriptor that is not
- *   Accepted with no rejection; check 3 decides it from the descriptor.
- * - `agree`: the operator's terminal hash is the challenger's and is coherent
- *   with its step count, verdict and rejection. No game opens, whatever the
- *   operator's trace root: a trace-root-only difference is never disputed.
- * - `terminalIncoherent`: equal terminal hashes, but the state behind them
- *   is not the coherent terminal; the evidence is honest state
- *   `terminalStateIndex`.
- * - `placeholderTarget`: the transaction does not take a real descriptor
- *   (rule R-DESC), so no game opens.
- * - `bisection`: the terminal hashes differ; the game opens with the
- *   challenger's trace.
- */
-export type ValidationChallengeDecisionV1 =
-  | { readonly kind: "malformed" }
-  | { readonly kind: "descriptorVerdict" }
-  | { readonly kind: "agree" }
-  | { readonly kind: "terminalIncoherent"; readonly terminalStateIndex: number }
-  | { readonly kind: "placeholderTarget" }
-  | {
-      readonly kind: "bisection";
-      readonly challenger: ValidationTraceAtStepCountV1;
-    };
-
-export const decideValidationChallengeV1 = (
-  leaves: Pick<
-    ValidationTraceLeavesV1,
-    | "stepCount"
-    | "stateHashes"
-    | "descriptor"
-    | "sourceKind"
-    | "requiresRealDescriptor"
-  >,
-  operator: MidgardValidationTraceDescriptor,
-): ValidationChallengeDecisionV1 => {
-  if (
-    operator.schemaVersion !== MIDGARD_VALIDATION_TRACE_DESCRIPTOR_VERSION ||
-    operator.machineVersion !== MIDGARD_VALIDATION_MACHINE_VERSION ||
-    !Number.isSafeInteger(operator.stepCount) ||
-    operator.stepCount < 1 ||
-    operator.stepCount > MIDGARD_CONSENSUS_LIMITS.maxValidationMachineStepCount
-  ) {
-    return { kind: "malformed" };
-  }
-  if (
-    leaves.sourceKind === "normal" &&
-    (operator.verdict !== "accepted" ||
-      !Buffer.from(operator.rejectionCodeHash).equals(
-        MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
-      ))
-  ) {
-    return { kind: "descriptorVerdict" };
-  }
-  const challengerTerminalIndex = Math.min(
-    operator.stepCount,
-    leaves.stepCount,
-  );
-  if (
-    Buffer.from(operator.terminalStateHash).equals(
-      validationTraceStateHashV1(leaves, challengerTerminalIndex),
-    )
-  ) {
-    // The state behind the shared hash is honest state min(n, T). It is the
-    // coherent terminal iff n == T and the descriptor's verdict and
-    // rejection are the honest run's.
-    const coherent =
-      operator.stepCount === leaves.stepCount &&
-      operator.verdict === leaves.descriptor.verdict &&
-      Buffer.from(operator.rejectionCodeHash).equals(
-        leaves.descriptor.rejectionCodeHash,
-      );
-    return coherent
-      ? { kind: "agree" }
-      : {
-          kind: "terminalIncoherent",
-          terminalStateIndex: challengerTerminalIndex,
-        };
-  }
-  if (!leaves.requiresRealDescriptor) return { kind: "placeholderTarget" };
-  return {
-    kind: "bisection",
-    challenger: buildTraceAtStepCountV1(leaves, operator.stepCount),
   };
 };

@@ -49,8 +49,5 @@ jobs:
           VERIFY_PURE_MOVE_REQUIRE_TYPESCRIPT: "1"
         run: |
           mapfile -t tests < <(find .agents/skills -path '*/scripts/*.test.mjs' | sort)
-          if [[ ${#tests[@]} -eq 0 ]]; then
-            echo "no skill script tests yet"
-            exit 0
-          fi
+          (( ${#tests[@]} > 0 ))
           node --test "${tests[@]}"

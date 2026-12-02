@@ -10,7 +10,7 @@ const FRONTIER_DOMAIN = Buffer.from(
 
 export const MIDGARD_VALIDATION_MERKLE_MAX_LEAF_COUNT = 0xffff_ffff;
 
-export type MidgardValidationMerklePeak = {
+type MidgardValidationMerklePeak = {
   readonly height: number;
   readonly hash: Hash32;
 };
@@ -27,7 +27,7 @@ export type MidgardValidationMerkleMembership = {
   readonly siblings: readonly Hash32[];
 };
 
-export type MidgardValidationMerkleMembershipIndex = {
+type MidgardValidationMerkleMembershipIndex = {
   readonly frontier: MidgardValidationMerkleFrontier;
   readonly membershipAt: (
     leafIndex: number,
@@ -54,7 +54,7 @@ const boundedCount = (count: number, field: string): number => {
 const bitIsSet = (value: number, height: number): boolean =>
   Math.floor(value / 2 ** height) % 2 === 1;
 
-export const hashMidgardValidationMerkleBranch = (
+const hashMidgardValidationMerkleBranch = (
   left: Uint8Array,
   right: Uint8Array,
 ): Hash32 =>
@@ -93,7 +93,7 @@ export const validateMidgardValidationMerkleFrontier = (
   }
 };
 
-export const encodeMidgardValidationMerkleFrontier = (
+const encodeMidgardValidationMerkleFrontier = (
   frontier: MidgardValidationMerkleFrontier,
 ): Buffer => {
   validateMidgardValidationMerkleFrontier(frontier);

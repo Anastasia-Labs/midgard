@@ -13,7 +13,6 @@ import {
   type ReplicaLedgerStore,
   type ReplicaScriptVerificationMode,
 } from "@al-ft/midgard-replica";
-import type { PhaseBConfig } from "@al-ft/midgard-validation/types";
 
 import {
   createMgNodeHttpServer,
@@ -53,10 +52,6 @@ export type MgNodeRuntimeOptions = Readonly<{
   verifyScripts?: ReplicaScriptVerificationMode;
   indexHistory?: boolean;
   archive?: boolean;
-  txRetentionBlocks?: number;
-  retainDaPayloads?: boolean;
-  retainedDaPayloadBlocks?: number;
-  disableNativeMpf?: boolean;
   http?: Readonly<{ host?: string; port: number }>;
   p2p?: Readonly<{
     deploymentFingerprint: string;
@@ -66,18 +61,14 @@ export type MgNodeRuntimeOptions = Readonly<{
     enabled: boolean;
     peers?: readonly string[];
     activeOperatorKey?: () => Promise<string | undefined>;
-    listenMultiaddrs?: readonly string[];
     onBatchResult?: (result: SoftFeedApplyResult) => void;
   }>;
   submit?: Readonly<{
     endpoints: readonly SequencerEndpoint[];
     activeOperatorKey?: () => Promise<string | undefined>;
     forwardClientIp?: boolean;
-    requestTimeoutMs?: number;
     fetch?: SubmitFetch;
   }>;
-  maxEvaluateConcurrency?: number;
-  evaluateCekVerdict?: NonNullable<PhaseBConfig["evaluateCekVerdict"]>;
   /** Optional polling interval in ms (default: 0 = manual `sync()` / event-driven only). */
   syncIntervalMs?: number;
 }>;
@@ -135,10 +126,7 @@ export const startMgNodeRuntime = async (
     ? ":memory:"
     : join(options.dataDir, "projection.sqlite");
 
-  const ledger = openReplicaLedgerStore({
-    path: ledgerPath,
-    disableNative: options.disableNativeMpf,
-  });
+  const ledger = openReplicaLedgerStore({ path: ledgerPath });
   let projection: MgNodeProjectionStore | undefined;
   let softOverlay: MgNodeSoftOverlay | undefined;
   let softFeedSubscriber: SoftFeedSubscriber | undefined;
@@ -152,9 +140,6 @@ export const startMgNodeRuntime = async (
       path: projectionPath,
       indexHistory: options.indexHistory,
       archive: options.archive,
-      txRetentionBlocks: options.txRetentionBlocks,
-      retainDaPayloads: options.retainDaPayloads,
-      retainedDaPayloadBlocks: options.retainedDaPayloadBlocks,
     });
 
     const softFeedEnabled = options.softFeed?.enabled === true;
@@ -184,7 +169,6 @@ export const startMgNodeRuntime = async (
       endpoints: options.submit?.endpoints ?? [],
       activeOperatorKey: options.submit?.activeOperatorKey,
       forwardClientIp: options.submit?.forwardClientIp,
-      requestTimeoutMs: options.submit?.requestTimeoutMs,
       fetch: options.submit?.fetch,
     });
 
@@ -216,8 +200,6 @@ export const startMgNodeRuntime = async (
         protocolInfo: options.protocolInfo,
         submitRouter,
         readiness: options.readiness,
-        maxEvaluateConcurrency: options.maxEvaluateConcurrency,
-        evaluateCekVerdict: options.evaluateCekVerdict,
       });
       httpAddress = await httpServer.listen(
         options.http.port,
@@ -241,7 +223,7 @@ export const startMgNodeRuntime = async (
       });
     }
 
-    if (softFeedEnabled && softOverlay !== undefined) {
+    if (softOverlay !== undefined) {
       softFeedSubscriber = await startMgNodeSoftFeedSubscriber({
         hubOraclePolicyId: options.protocolInfo.hubOraclePolicyId,
         peers: options.softFeed?.peers ?? [],
@@ -249,7 +231,6 @@ export const startMgNodeRuntime = async (
         landedTipHeaderHash: () => projection?.tip()?.headerHash,
         activeOperatorKey,
         existingHost: peerServer?.libp2p,
-        listenMultiaddrs: options.softFeed?.listenMultiaddrs,
         onBatchResult: options.softFeed?.onBatchResult,
       });
     }

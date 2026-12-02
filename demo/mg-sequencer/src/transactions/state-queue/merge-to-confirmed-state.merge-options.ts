@@ -55,7 +55,6 @@ export const mergeDurationTimer = Metric.timer(
 
 export type MergeErrorCode =
   | "E_MERGE_LAYOUT_DERIVATION_FAILED"
-  | "E_MERGE_REDEEMER_INDEX_MISMATCH"
   | "E_MERGE_MISSING_BLOCK_TXS"
   | "E_MERGE_BLOCK_TX_DECODE_FAILED"
   | "E_MERGE_UPLC_EVAL_FAILED";

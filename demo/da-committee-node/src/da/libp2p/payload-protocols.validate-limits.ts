@@ -69,20 +69,6 @@ export type DaLibp2pPayloadProtocolHandlersOptions<
   readonly log?: (message: string) => void;
 };
 
-/**
- * What an accepted inline payload-submit has established.
- *
- * This is deliberately only durable retention of a bounded, canonical outer
- * envelope whose raw bytes are SHA-256-bound to the request.  It is not a
- * decoded DA payload and must never be used as an attestation, signing, or
- * proof-artifact eligibility signal.  The watcher owns the sole strict inner
- * payload validation step.
- */
-export type RetainedDaPayloadAdmission = {
-  readonly payloadSchemaVersion: 1;
-  readonly rawEnvelopeSha256: Buffer;
-};
-
 export class DaLibp2pPayloadProtocolError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);

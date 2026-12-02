@@ -2,7 +2,7 @@ import type { TemporalRegistry } from "../registry.js";
 import type { SchemaSet } from "./apply.js";
 
 /** Persistent table classes; D-v and D-c are never tables. */
-export const TABLE_CLASSES = ["A", "B", "C", "D-t", "D-x"] as const;
+const TABLE_CLASSES = ["A", "B", "C", "D-t", "D-x"] as const;
 export type TableClass = (typeof TABLE_CLASSES)[number];
 
 export type DeclaredTable = Readonly<{

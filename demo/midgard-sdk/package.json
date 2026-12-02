@@ -151,7 +151,6 @@
     "repack": "pnpm run build  && pnpm pack",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "format-check": "prettier --check \"**/*.{ts,tsx,md}\"",
-    "ts-node": "ts-node",
     "test": "node ../scripts/package-test.mjs",
     "build:contrib-raw": "node ../scripts/package-tasks.mjs build",
     "prepack": "node ../../scripts/release/pack-files.mjs copy",
@@ -173,7 +172,6 @@
     "@al-ft/midgard-test-support": "workspace:*",
     "@effect/vitest": "^0.17.8",
     "@lucid-evolution/lucid": "0.8.9",
-    "@sinclair/typebox": "^0.34.28",
     "@types/node": "^22.17.0",
     "@typescript-eslint/eslint-plugin": "^8.25.0",
     "@typescript-eslint/parser": "^8.25.0",
@@ -182,14 +180,10 @@
     "eslint-config-prettier": "^9.1.0",
     "prettier": "^3.5.2",
     "rimraf": "^6.0.1",
-    "ts-node": "^10.9.2",
     "tsup": "^8.4.0",
     "typescript": "^5.7.3",
     "typescript-5-8": "npm:typescript@5.8.3",
     "vitest": "5.0.3"
-  },
-  "directories": {
-    "test": "test"
   },
   "dependencies": {
     "@al-ft/midgard-core": "workspace:*",

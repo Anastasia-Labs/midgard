@@ -40,7 +40,7 @@ export const EXIT_NOT_READY = 5;
  * How long find-origin waits for the node transport to be ready: over the
  * sidecar's 30 s handshake bound, so a slow handshake is not cut short.
  */
-export const FIND_ORIGIN_READY_TIMEOUT_MS = 60_000;
+const FIND_ORIGIN_READY_TIMEOUT_MS = 60_000;
 
 /** What an operator checks for each reason the transport is not ready. */
 const notReadyHint = (reason: string): string => {

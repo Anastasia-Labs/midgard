@@ -6,7 +6,6 @@ import { committedWithdrawalValueBytes } from "../src/fraud-proof/fabricated-wit
 import {
   withdrawalBodyBytes,
   withdrawalClaimsValid,
-  withdrawalInfoBytes,
   withdrawalMistagDirection,
   WithdrawalMistagStep04Datum,
 } from "../src/fraud-proof/withdrawal-mistag.js";
@@ -54,7 +53,6 @@ describe("withdrawal-mistag V1", () => {
     // retains that order; generic canonical CBOR would reverse these two keys.
     for (const encoded of [
       withdrawalBodyBytes(withdrawal.body),
-      withdrawalInfoBytes(withdrawal),
       committedWithdrawalValueBytes(withdrawal),
     ]) {
       expect(encoded).toContain("a24200000241ff01");

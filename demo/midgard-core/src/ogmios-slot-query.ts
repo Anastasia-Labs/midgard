@@ -25,7 +25,7 @@ import {
   type SubmitSlotSnapshot,
 } from "./ogmios-slot.parse-ogmios-evidence.js";
 
-export type LocalOgmiosSubmitSlotOptions = {
+type LocalOgmiosSubmitSlotOptions = {
   readonly ogmiosUrl: string;
   readonly fetchImpl?: FetchLike;
   readonly timeoutMs?: number;
@@ -34,7 +34,7 @@ export type LocalOgmiosSubmitSlotOptions = {
   readonly signal?: AbortSignal;
 };
 
-export type LocalOgmiosShelleyGenesisSlotOptions = Pick<
+type LocalOgmiosShelleyGenesisSlotOptions = Pick<
   LocalOgmiosSubmitSlotOptions,
   "ogmiosUrl" | "fetchImpl" | "timeoutMs" | "signal"
 >;

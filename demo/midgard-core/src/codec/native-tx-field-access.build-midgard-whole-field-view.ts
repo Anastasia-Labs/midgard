@@ -60,9 +60,7 @@ export const deriveMidgardFieldPreimageCertificate = ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // §8.8 wire types
-// ---------------------------------------------------------------------------
 
 /**
  * §8.1–§8.4. How a field's preimage bytes reach the consuming transaction.
@@ -141,9 +139,7 @@ export const selectMidgardFieldCarriageTier = (
   return "Certified";
 };
 
-// ---------------------------------------------------------------------------
 // Lazy chunk verification
-// ---------------------------------------------------------------------------
 
 /**
  * Which chunks of a given view have already been verified. Off-chain the
@@ -230,9 +226,7 @@ export const readChunkedRange = (
   return Buffer.concat(pieces);
 };
 
-// ---------------------------------------------------------------------------
 // View construction
-// ---------------------------------------------------------------------------
 
 const walkToEnd = (
   preimage: Uint8Array,

@@ -230,7 +230,3 @@ export const DaHashPreimageStep02SpendRedeemer =
   asDataType<DaHashPreimageStep02SpendRedeemer>(
     DaHashPreimageStep02SpendRedeemerSchema,
   );
-
-export const daHashPreimageStep02StateFromEvidence = (
-  evidence: DaHashPreimageEvidence,
-): DaHashPreimageStep02State => ({ verdict: evidence.verdict });

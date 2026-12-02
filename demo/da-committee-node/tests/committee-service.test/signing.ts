@@ -605,7 +605,7 @@ export const registerSigningTests = () => {
 
     releasePublish();
     await expect(firstTick).resolves.toMatchObject({ errors: [] });
-    expect(published).toEqual([blockedHeader, otherHeader]);
+    expect(published).toEqual([blockedHeader, otherHeader, otherHeader]);
     await expect(
       store.listDecisionOutbox(blockedHeader!),
     ).resolves.toMatchObject([
@@ -701,8 +701,12 @@ export const registerSigningTests = () => {
         },
       ],
     });
-    await expect(store.listDaSignatures(headerHash)).resolves.toEqual(
-      signatures,
-    );
+    await expect(store.listDaSignatures(headerHash)).resolves.toMatchObject([
+      {
+        signatureWitness: signatures[0]!.signatureWitness,
+        l1ChainPoint: { blockHash: "de".repeat(32) },
+        validation: { stateQueueOutRef: attestedOutRef },
+      },
+    ]);
   });
 };

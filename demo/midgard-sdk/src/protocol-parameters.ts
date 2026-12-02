@@ -31,7 +31,6 @@ export const MAX_INACTIVITY_STRIKES = BigInt(
 export const EVENT_WAIT_DURATION_MS =
   SELECTED_DEPLOYMENT_PROFILE.timing.event_wait_ms;
 
-//TODO: change event_wait_duration to POSIXTime or maturity_duration to number for better consistency
 export type ProtocolParameters = {
   event_wait_duration: number;
   maturity_duration: PosixTimeDuration;

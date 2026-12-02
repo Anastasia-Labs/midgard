@@ -120,8 +120,6 @@ export const LINE_BUDGETS = {
   "docs/agents/withdraw-zero-yielding.md": 170,
   ".agents/skills/midgard-e2e-acceptance/SKILL.md": 230,
   ".agents/skills/midgard-typescript-cleanup/SKILL.md": 80,
-  // Set on 2026-09-26, by the same rule, for the skills wave that was written
-  // before this check reached it (aiken-contract-build was extended by it).
   ".agents/skills/adding-fault-proof-families/SKILL.md": 260,
   ".agents/skills/aiken-contract-build/SKILL.md": 260,
   ".agents/skills/committing-safely/SKILL.md": 140,

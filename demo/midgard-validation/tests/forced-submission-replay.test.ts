@@ -35,7 +35,6 @@ const config = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
 };
 const fixture = (options: Parameters<typeof makeNativeTx>[0] = {}) =>
   makeNativeTx({

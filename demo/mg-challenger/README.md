@@ -1,11 +1,6 @@
-# Midgard Watcher
+# mg-challenger
 
-Status: Active
-
-Last reviewed: 2026-10-02 (unattended lifecycle operating guidance; final
-release acceptance remains outstanding).
-
-`midgard-watcher` is the independent verifier and challenger. The DA committee
+`mg-challenger` is the independent verifier and challenger. The DA committee
 service is a separate package, `demo/da-committee-node`.
 
 ## Runtime and commands

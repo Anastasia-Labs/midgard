@@ -11,8 +11,6 @@ import {
   signWithdrawalBody,
   signWithdrawalBodyCbor,
   verifyWithdrawalSignatureCbor,
-  withdrawalSigningMessage,
-  withdrawalSigningMessageCbor,
 } from "../src/withdrawal-signature.js";
 
 // The ledger's Ed25519 check is libsodium's, which initialises
@@ -65,9 +63,6 @@ describe("raw Withdrawal signature preimage", () => {
 
   it("retains typed signing semantics and refuses a malformed raw body", () => {
     const cbor = Data.to(body, WithdrawalBody);
-    expect(withdrawalSigningMessageCbor(cbor)).toEqual(
-      withdrawalSigningMessage(body),
-    );
     expect(signWithdrawalBodyCbor(key, cbor)).toEqual(
       signWithdrawalBody(key, body),
     );

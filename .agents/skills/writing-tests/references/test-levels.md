@@ -37,7 +37,7 @@ tabulated in
 
 - **Where:** the package that owns the logic. `midgard-core`, `midgard-sdk`,
   `midgard-validation`, `lucid-midgard`, `midgard-fault-proofs` and
-  `midgard-watcher` have no database in their vitest setup;
+  `mg-challenger` have no database in their vitest setup;
   `da-committee-node`'s global setup only owns a temporary directory.
 - **Focused run:**
 
@@ -85,15 +85,15 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
   `canonical-decodability-v1`, `committed-field-shape-v1`;
   `midgard-validation` `ordered-collection-boundary-aiken`,
   `nested-boundary-aiken`, `cek-core-step-v1`,
-  `validation-auxiliary-witness-v1`; `midgard-node` `transition-trace-abi`.
+  `validation-auxiliary-witness-v1`; `mg-sequencer` `transition-trace-abi`.
 - **Blind spot:** `lucid-midgard fixtures:native-compact:check` and
-  `midgard-node fixtures:transaction-root-v1:check` exist but no workflow runs
+  `mg-sequencer fixtures:transaction-root-v1:check` exist but no workflow runs
   them.
 
 ## 4. lucid-evolution emulator scenario
 
-- **Where:** `*-emulator.test.ts` in `midgard-node`, `midgard-validation` and
-  `midgard-watcher`; `submit-init-emulator*` and the lifecycle suites in
+- **Where:** `*-emulator.test.ts` in `mg-sequencer`, `midgard-validation` and
+  `mg-challenger`; `submit-init-emulator*` and the lifecycle suites in
   `midgard-fault-proofs`.
 - **Prerequisite: a blueprint built from the current source.** The suites
   read `onchain/aiken/plutus.json`, which is build output and untracked.
@@ -106,7 +106,7 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
 - **Focused run:**
 
   ```bash
-  node scripts/contrib.mjs test --package midgard-node --file tests/<file>-emulator.test.ts
+  node scripts/contrib.mjs test --package mg-sequencer --file tests/<file>-emulator.test.ts
   node scripts/contrib.mjs test --package midgard-fault-proofs --file tests/<file>.test.ts
   ```
 
@@ -147,7 +147,7 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
 - **Focused run:**
 
   ```bash
-  node scripts/contrib.mjs test --package midgard-node --file tests/<file>.test.ts
+  node scripts/contrib.mjs test --package mg-sequencer --file tests/<file>.test.ts
   ```
 
   Global setup creates one database per worker, with the schema,

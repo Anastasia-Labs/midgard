@@ -177,12 +177,12 @@ export const midgardMpfDeletionOpening = (
 
 /** A trie node as the off-chain MPF library exposes it: a branch carries its
  * sixteen children, each a node or a stored hash reference. */
-export type MidgardMpfBranchLike = {
+type MidgardMpfBranchLike = {
   readonly children?: readonly ({ readonly hash: Uint8Array } | undefined)[];
 };
 
 /** The part of the off-chain MPF trie the opening reads. */
-export type MidgardMpfTrieLike = {
+type MidgardMpfTrieLike = {
   childAt(path: string): Promise<unknown>;
 };
 

@@ -7,6 +7,7 @@ import {
   type MidgardCekMachineState,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   hashMidgardCekDirectValueWitness,
   midgardCekDirectBuiltinBudget,
@@ -20,7 +21,6 @@ import {
   type Bytes,
   type MidgardCekCoreStepWitness,
   type MidgardCekMapConversionControl,
-  sameBytes,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 import {
   builtinRootMatches,

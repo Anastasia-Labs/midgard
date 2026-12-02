@@ -85,7 +85,7 @@ export const midgardFieldCarriagePlansAreInterchangeable = (
  * that assembled the list in one place and the indices in another would have
  * two chances to be off by one and no way to notice until a script refused.
  */
-export type MidgardFieldCarriageLayout = {
+type MidgardFieldCarriageLayout = {
   readonly carriage: MidgardFieldCarriage;
   /**
    * The carriage-bearing reference inputs, in the order this layout indexes
@@ -110,7 +110,7 @@ export type MidgardFieldCarriageLayout = {
  *
  * The result is the point at which tier stops being visible: whatever comes
  * back, a consumer passes `carriage` and `referenceInputs` to
- * `authenticatedMidgardFieldViewV1` and reads items off the view.
+ * `authenticatedMidgardFieldView` and reads items off the view.
  */
 export const layOutMidgardFieldCarriage = ({
   plan,
@@ -176,9 +176,7 @@ export const layOutMidgardFieldCarriage = ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // §8.3 signed publication capacity — the publishable frontier
-// ---------------------------------------------------------------------------
 
 /**
  * The `maxTxSize` every carriage publication is judged against. Named here
@@ -206,10 +204,10 @@ export const MIDGARD_CARRIAGE_RELIABILITY_RESERVE_BYTES = 512;
  * the third term lives in {@link midgardCarriagePublicationFramingBytes}
  * rather than here.
  */
-export const MIDGARD_CARRIAGE_PUBLICATION_FIXED_FRAMING_BYTES = 245;
+const MIDGARD_CARRIAGE_PUBLICATION_FIXED_FRAMING_BYTES = 245;
 
 /** The Plutus Data byte-string chunk width; above it the encoding changes. */
-export const DATA_BYTE_STRING_CHUNK_BYTES = 64;
+const DATA_BYTE_STRING_CHUNK_BYTES = 64;
 
 const cborHeadBytes = (length: number): number =>
   length < 24 ? 1 : length < 256 ? 2 : length < 65_536 ? 3 : 5;

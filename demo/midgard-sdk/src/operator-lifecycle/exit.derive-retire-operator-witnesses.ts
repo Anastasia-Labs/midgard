@@ -151,9 +151,7 @@ export const deriveRetireOperatorWitnesses = ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Bond recovery
-// ---------------------------------------------------------------------------
 
 export type RecoverOperatorBondRedeemerLayout = {
   readonly retiredAnchorNodeInputOutRef: OutputReference;
@@ -342,9 +340,7 @@ export const deriveRecoverOperatorBondWitnesses = ({
   };
 };
 
-// ---------------------------------------------------------------------------
 // Duplicate-registration slashing
-// ---------------------------------------------------------------------------
 
 /**
  * Where the operator's other membership lives. The proof node is referenced,

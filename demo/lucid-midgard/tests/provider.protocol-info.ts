@@ -33,7 +33,6 @@ export const protocolInfo: MidgardProtocolInfo = {
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-  codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: {
     minFeeA: 44n,
     minFeeB: 155381n,
@@ -56,7 +55,6 @@ export const protocolInfoJson = {
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-  codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: {
     minFeeA: "44",
     minFeeB: "155381",

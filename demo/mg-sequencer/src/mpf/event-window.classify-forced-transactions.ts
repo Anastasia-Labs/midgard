@@ -113,7 +113,6 @@ export const classifyForcedTransactions = ({
           expectedNetworkId: validation.expectedNetworkId,
           minFeeA: validation.minFeeA,
           minFeeB: validation.minFeeB,
-          concurrency: 1,
           consensusProfile,
         },
       ).pipe(

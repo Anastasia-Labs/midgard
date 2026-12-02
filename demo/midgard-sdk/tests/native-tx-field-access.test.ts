@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 
 import { EMPTY_SPEND_INPUTS_HASH } from "../src/fraud-proof/zero-input.js";
 import {
-  EMPTY_FIELD_COMMITMENT_HEX,
   FIELD_CARRIAGE_CONSTRUCTOR_INDEXES,
   FIELD_PREIMAGE_CERTIFICATE_ASSET_NAME_HEX,
   FIELD_PREIMAGE_CERTIFICATE_MINT_REDEEMER_CONSTRUCTOR_INDEXES,
@@ -306,13 +305,6 @@ describe("§8.6 FieldPreimageCertificateMintRedeemerV1 wire contract", () => {
 });
 
 describe("§4/§8.6 values a builder must reproduce", () => {
-  it("pins the field-independent empty-field commitment", () => {
-    // The cross-language vector the zero-input step-02 validator names.
-    expect(EMPTY_FIELD_COMMITMENT_HEX).toBe(
-      "45b0cfc220ceec5b7c1c62c4d4193d38e4eba48e8815729ce75f9c0ab0e4c1c0",
-    );
-  });
-
   it("computes the empty spend-inputs hash as the flat §4 empty-field commitment", () => {
     // `fraud_proofs/zero_input/step_02` compares its `bad_tx_spend_inputs_hash`
     // against `native_tx_field_access_v1.empty_field_commitment`, and
@@ -320,11 +312,13 @@ describe("§4/§8.6 values a builder must reproduce", () => {
     // spends nothing. If the two disagreed a builder could emit a datum the
     // validator rejects.
     //
-    // They agree by construction: `deriveNativeTxBodyCompact` derives §4's
+    // They agree by construction: `deriveMidgardNativeTxBodyCompact` derives §4's
     // flat `blake2b_256` over the §5.1 preimage, and the empty field is exactly
     // `80`. Asserting equality rather than the gap is what keeps a regression from
     // silently re-opening it.
-    expect(EMPTY_SPEND_INPUTS_HASH).toBe(EMPTY_FIELD_COMMITMENT_HEX);
+    expect(EMPTY_SPEND_INPUTS_HASH).toBe(
+      "45b0cfc220ceec5b7c1c62c4d4193d38e4eba48e8815729ce75f9c0ab0e4c1c0",
+    );
   });
 
   it("pins the constant certificate token name", () => {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError as AwaitingScan } from "../../src/availability/awaiting-scan-error.js";
 import { deferredAvailabilityResponder } from "../../src/availability/deferred-responder.js";
+import type { DaSignatureRecord } from "../../src/domain.js";
 import {
   CD,
   commit,
@@ -10,6 +11,10 @@ import {
   K,
   readyTick,
 } from "./l1-harness.js";
+
+/** A republished signature follows its header's chain point; the rest stays. */
+const withoutPoint = (rows: readonly DaSignatureRecord[]) =>
+  rows.map(({ l1ChainPoint: _point, ...rest }) => rest);
 
 export const registerL1AbsorptionTests = () => {
   describe("L1 absorption on the follower (rollbacks below k)", () => {
@@ -53,8 +58,10 @@ export const registerL1AbsorptionTests = () => {
           signedHeaders: 0,
         });
         expect(
-          await h.committeeStore.listDaSignatures(first.headerHash),
-        ).toEqual(decided);
+          withoutPoint(
+            await h.committeeStore.listDaSignatures(first.headerHash),
+          ),
+        ).toEqual(withoutPoint(decided));
         expect(
           (await h.committeeStore.listSignedDecisions()).map(
             ({ headerHash }) => headerHash,
@@ -71,8 +78,10 @@ export const registerL1AbsorptionTests = () => {
           signedHeaders: 0,
         });
         expect(
-          await h.committeeStore.listDaSignatures(first.headerHash),
-        ).toEqual(decided);
+          withoutPoint(
+            await h.committeeStore.listDaSignatures(first.headerHash),
+          ),
+        ).toEqual(withoutPoint(decided));
       },
     );
 

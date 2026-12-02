@@ -4,21 +4,12 @@ import {
   type Assets,
   Data,
   LucidEvolution,
-  TxSignBuilder,
   UTxO,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import {
-  addressDataFromBech32,
-  Bech32DeserializationError,
-  HashingError,
-  InvalidUtxoError,
-  LucidError,
-  MidgardValidators,
-} from "../common.js";
+import { addressDataFromBech32, LucidError } from "../common.js";
 import { POSIXTimeSchema } from "../common.js";
-import { HubOracleError } from "../hub-oracle.js";
 import { DepositEventSchema } from "../ledger-state.js";
 import { RawRootMembershipProofSchema } from "../transition-trace.js";
 import { EventHistoryPayload } from "./history.js";
@@ -44,10 +35,7 @@ import {
   type UserHistoryContracts,
   userHistoryValidity,
 } from "./history-user.js";
-import {
-  outputReferenceToPlutusDataCbor,
-  UserEventBuildError,
-} from "./internals.js";
+import { outputReferenceToPlutusDataCbor } from "./internals.js";
 export type { DepositUTxO } from "./history-events.js";
 
 export const DepositDatumSchema = Data.Object({
@@ -277,20 +265,3 @@ export const buildUnsignedDepositTxWithMetadataProgram = (
     };
     return { tx: built.tx, metadata };
   });
-
-export const unsignedDepositTxProgram = (
-  lucid: LucidEvolution,
-  contracts: MidgardValidators,
-  config: SubmitDepositConfig,
-): Effect.Effect<
-  TxSignBuilder,
-  | HubOracleError
-  | LucidError
-  | Bech32DeserializationError
-  | HashingError
-  | InvalidUtxoError
-  | UserEventBuildError
-> =>
-  buildUnsignedDepositTxWithMetadataProgram(lucid, contracts, config).pipe(
-    Effect.map(({ tx }) => tx),
-  );

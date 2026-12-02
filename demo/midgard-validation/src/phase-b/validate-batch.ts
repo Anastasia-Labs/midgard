@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 
 import { LedgerColumns } from "../ledger.js";
+import { reject } from "../phase-a.validate-input-sets.js";
 import {
   PhaseAValidatedTx,
   PhaseBConfig,
@@ -16,7 +17,6 @@ import {
   cascadeRejectDescendants,
   findCycleNodes,
 } from "./candidate-graph.js";
-import { reject } from "./rejection.js";
 import {
   buildState,
   getStateValue,
@@ -72,6 +72,7 @@ export const runPhaseBValidationWithPatch = (
           nodes[cycleNode].candidate.ledgerTx.txId,
           RejectCodes.DependencyCycle,
           "transaction is part of a dependency cycle",
+          "resolveInputs",
         ),
       );
     }
@@ -220,6 +221,7 @@ export const runPhaseBValidationWithPatch = (
             node.candidate.ledgerTx.txId,
             RejectCodes.DependsOnRejectedTx,
             "dependency chain unresolved due to rejected ancestor",
+            "resolveInputs",
           ),
         );
       }

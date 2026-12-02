@@ -27,7 +27,6 @@ type ProtocolInfoCommon = {
   readonly hubOraclePolicyId: string;
   readonly network: Network;
   readonly currentSlot: string;
-  readonly codecSupportedScriptLanguages: typeof MIDGARD_SUPPORTED_SCRIPT_LANGUAGES;
   readonly protocolFeeParameters: {
     readonly minFeeA: string;
     readonly minFeeB: string;
@@ -104,7 +103,6 @@ export const encodeProtocolInfo = ({
     hubOraclePolicyId: hubOraclePolicyIdOf(hubOraclePolicyId),
     network: nodeConfig.NETWORK,
     currentSlot: stringifyCurrentSlot(currentSlot),
-    codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
     protocolFeeParameters: {
       minFeeA: stringifyNonNegativeBigInt(nodeConfig.MIN_FEE_A, "MIN_FEE_A"),
       minFeeB: stringifyNonNegativeBigInt(nodeConfig.MIN_FEE_B, "MIN_FEE_B"),

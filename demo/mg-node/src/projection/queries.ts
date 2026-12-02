@@ -34,10 +34,7 @@ export class MgNodeProjectionQueries {
   private cachedTip: ProjectionTip | undefined;
   private cachedAnchor: ProjectionTip | undefined;
 
-  constructor(
-    db: DatabaseSync,
-    options: Readonly<{ indexHistory: boolean; retainDaPayloads: boolean }>,
-  ) {
+  constructor(db: DatabaseSync, options: Readonly<{ indexHistory: boolean }>) {
     this.stmts = prepareReadStmts(db, options);
     this.cachedTip = this.loadTip();
     this.cachedAnchor = this.loadAnchor();
@@ -412,7 +409,6 @@ export class MgNodeProjectionQueries {
   }
 
   queryRetainedDaPayload(headerHash: Buffer): RetainedDaPayloadRow | undefined {
-    if (this.stmts.selectRetainedPayload === undefined) return undefined;
     const row = this.stmts.selectRetainedPayload.get(headerHash) as
       | {
           header_hash: Uint8Array;
@@ -432,7 +428,6 @@ export class MgNodeProjectionQueries {
   queryRetainedDaPayloadMeta(
     headerHash: Buffer,
   ): RetainedDaPayloadMeta | undefined {
-    if (this.stmts.selectRetainedPayloadMeta === undefined) return undefined;
     const row = this.stmts.selectRetainedPayloadMeta.get(headerHash) as
       | { payload_sha256: Uint8Array; payload_bytes: number }
       | undefined;
@@ -445,7 +440,6 @@ export class MgNodeProjectionQueries {
   }
 
   queryRetainedDaPayloadSha256(headerHash: Buffer): Buffer | undefined {
-    if (this.stmts.selectRetainedPayloadSha256 === undefined) return undefined;
     const row = this.stmts.selectRetainedPayloadSha256.get(headerHash) as
       | { payload_sha256: Uint8Array }
       | undefined;

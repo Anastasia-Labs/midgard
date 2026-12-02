@@ -50,7 +50,4 @@ export {
   deploymentDaTransportProfile,
   ledgerProtocolParametersReader,
 } from "./contract-deployment-info.exact-protocol-parameter-snapshot.js";
-export type {
-  DeploymentManifest,
-  DeploymentManifestStepStatus,
-} from "@al-ft/midgard-core/deployment-manifest-identity";
+export type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";

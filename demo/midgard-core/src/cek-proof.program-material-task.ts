@@ -179,7 +179,7 @@ export type SemanticDataEntry = readonly [SemanticDataValue, SemanticDataValue];
  * A Plutus Data map as the ordered list of its entries. Data maps are lists
  * of pairs: they keep every entry, in order, duplicate keys included.
  */
-export type SemanticDataMap = {
+type SemanticDataMap = {
   readonly kind: "map";
   readonly entries: readonly SemanticDataEntry[];
 };
@@ -189,7 +189,7 @@ export type SemanticDataMap = {
  * committed node instead of its bytes. Its root is the node's hash, and its
  * lengths and memory are the node's summary.
  */
-export type SemanticCommittedLeaf = {
+type SemanticCommittedLeaf = {
   readonly kind: "committedLeaf";
   readonly node: Extract<
     MidgardCekDataNode,

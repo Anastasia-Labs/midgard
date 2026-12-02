@@ -4,6 +4,7 @@
  * `withDecodedUni`, Default/Universe.hs:1098-1122), then the value
  * (`decodeDefaultUniValue`, Default/Universe.hs:168-187).
  */
+import { compareBytes, MAX_QUANTITY, MIN_QUANTITY } from "./bytes.js";
 import type { CardanoFlatReader } from "./cek-program.cardano-flat.reader.js";
 import { plutusDataFirstItemFromCborIterative } from "./plutus-data-iterative.decode.js";
 import { type ConstType, ConstTyTag, UPLCConst } from "./uplc-constant.js";
@@ -14,10 +15,6 @@ import { ErrorUPLC, type UPLCTerm } from "./uplc-term.js";
 const MAX_CONSTANT_TYPE_TAGS = 32;
 /** `maxKeyLen` (Value.hs:87-88). */
 const MAX_VALUE_KEY_BYTES = 32;
-/** `Quantity` bounds: a signed 128-bit integer (Value.hs:157-160). */
-const MIN_QUANTITY = -(1n << 127n);
-const MAX_QUANTITY = (1n << 127n) - 1n;
-
 /** A star-kinded constant type, in the order its value is read. */
 type ValueType =
   | {
@@ -164,15 +161,6 @@ const outsideProfile = (type: ValueType): boolean => {
 };
 
 const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-
-const compareBytes = (left: Uint8Array, right: Uint8Array): number => {
-  const shared = Math.min(left.length, right.length);
-  for (let index = 0; index < shared; index += 1) {
-    const difference = left[index]! - right[index]!;
-    if (difference !== 0) return difference;
-  }
-  return left.length - right.length;
-};
 
 /** `K`'s Flat decode (Value.hs:103-109): a byte string of at most 32 bytes. */
 const valueKey = (reader: CardanoFlatReader): Uint8Array => {

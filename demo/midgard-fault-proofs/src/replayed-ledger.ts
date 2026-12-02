@@ -57,7 +57,6 @@ import {
 import { createLedgerHolds, type HeldLedger } from "./replayed-ledger.holds.js";
 import {
   authenticHeader,
-  authenticPayload,
   replayBlock,
   unboundWait,
 } from "./replayed-ledger.replay-block.js";
@@ -247,7 +246,7 @@ export const createReplayedLedger = ({
     }
     const release = holds.reserve(header.utxosRoot);
     try {
-      const payload = await authenticPayload(source, headerHash);
+      const payload = await source.payloadAt(headerHash);
       if (payload === undefined) {
         release();
         return { kind: "absent" };

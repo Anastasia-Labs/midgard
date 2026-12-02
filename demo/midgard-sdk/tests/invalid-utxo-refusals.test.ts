@@ -183,7 +183,7 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
     "refuses an explicit wallet input with %s",
     async (_label, corrupt, reason) => {
       const error = await refusal(
-        SDK.unsignedDepositTxProgram(
+        SDK.buildUnsignedDepositTxWithMetadataProgram(
           lucid,
           emptyContracts,
           depositConfig({ walletInputs: [wallet, corrupt(wallet) as UTxO] }),
@@ -198,7 +198,7 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
 
   it("refuses the same output listed twice in the wallet inputs", async () => {
     const error = await refusal(
-      SDK.unsignedDepositTxProgram(
+      SDK.buildUnsignedDepositTxWithMetadataProgram(
         lucid,
         emptyContracts,
         depositConfig({ walletInputs: [wallet, { ...wallet }] }),
@@ -212,7 +212,7 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
 
   it("refuses a malformed retained external data output", async () => {
     const error = await refusal(
-      SDK.unsignedDepositTxProgram(
+      SDK.buildUnsignedDepositTxWithMetadataProgram(
         lucid,
         emptyContracts,
         depositConfig({
@@ -227,7 +227,7 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
 
   it("refuses a malformed minting reference-script output", async () => {
     const error = await refusal(
-      SDK.unsignedDepositTxProgram(
+      SDK.buildUnsignedDepositTxWithMetadataProgram(
         lucid,
         emptyContracts,
         depositConfig({
@@ -251,7 +251,11 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
       { ...coin!, outputIndex: 1, assets: undefined } as unknown as UTxO,
     ]);
     const error = await refusal(
-      SDK.unsignedDepositTxProgram(partial, emptyContracts, depositConfig({})),
+      SDK.buildUnsignedDepositTxWithMetadataProgram(
+        partial,
+        emptyContracts,
+        depositConfig({}),
+      ),
     );
     expect(error._tag).toBe("InvalidUtxoError");
     expect(error.role).toBe("wallet[1]");
@@ -259,7 +263,7 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
 
   it("passes well-formed inputs on to the contracts", async () => {
     const error = await refusal(
-      SDK.unsignedDepositTxProgram(
+      SDK.buildUnsignedDepositTxWithMetadataProgram(
         lucid,
         emptyContracts,
         depositConfig({
@@ -276,7 +280,7 @@ describe("deposit builder refuses malformed UTxOs by name", () => {
 describe("withdrawal builder refuses malformed UTxOs by name", () => {
   it("refuses a malformed explicit wallet input", async () => {
     const error = await refusal(
-      SDK.unsignedWithdrawalTxProgram(
+      SDK.buildUnsignedWithdrawalTxWithMetadataProgram(
         lucid,
         emptyContracts,
         withdrawalConfig({
@@ -290,7 +294,7 @@ describe("withdrawal builder refuses malformed UTxOs by name", () => {
 
   it("refuses a malformed minting reference-script output", async () => {
     const error = await refusal(
-      SDK.unsignedWithdrawalTxProgram(
+      SDK.buildUnsignedWithdrawalTxWithMetadataProgram(
         lucid,
         emptyContracts,
         withdrawalConfig({
@@ -310,7 +314,7 @@ describe("withdrawal builder refuses malformed UTxOs by name", () => {
 
   it("passes well-formed inputs on to the contracts", async () => {
     const error = await refusal(
-      SDK.unsignedWithdrawalTxProgram(
+      SDK.buildUnsignedWithdrawalTxWithMetadataProgram(
         lucid,
         emptyContracts,
         withdrawalConfig({ walletInputs: [wallet] }),

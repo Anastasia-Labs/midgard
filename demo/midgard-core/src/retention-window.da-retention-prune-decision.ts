@@ -73,7 +73,7 @@ export type RetentionPruneDecision = {
   readonly remainingMs: number;
 };
 
-export type RetentionPruneInput = {
+type RetentionPruneInput = {
   readonly nowMs: number;
   /** block_time of the payload's own block (its state-queue node). */
   readonly blockTimeMs: number;
@@ -237,7 +237,7 @@ export const requireRetentionAlertThresholdMs = (
   return value;
 };
 
-export type RetentionDeadlineAlert = {
+type RetentionDeadlineAlert = {
   readonly headerHash?: string;
   readonly challengeableUntilMs: number;
   readonly remainingMs: number;

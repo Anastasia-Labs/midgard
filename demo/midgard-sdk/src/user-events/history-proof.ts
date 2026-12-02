@@ -72,26 +72,6 @@ export const eventHistoryCommitment = (
   original_assets_hash: hash(Data.to(originalAssets, Value)),
 });
 
-/** Preflight a retained opening. L1 authenticity comes from the earlier stage. */
-export const opensEventHistoryCommitment = (
-  retained: EventHistoryCommitment,
-  payload: EventHistoryPayload,
-  originalAssets: Value,
-): boolean => {
-  const kind = "DepositPayload" in payload ? "Deposit" : "Withdrawal";
-  const id =
-    "DepositPayload" in payload
-      ? payload.DepositPayload.event.id
-      : payload.WithdrawalPayload.event.id;
-  return (
-    kind === retained.kind &&
-    Data.to(id, OutputReference) ===
-      Data.to(retained.event_id, OutputReference) &&
-    hash(Data.to(payload, EventHistoryPayload)) === retained.payload_hash &&
-    hash(Data.to(originalAssets, Value)) === retained.original_assets_hash
-  );
-};
-
 /** Verify raw retained Data without losing map order or repeated pairs. This
  * checks an opening only; it does not establish chain authority. */
 export const opensEventHistoryCommitmentCbor = (

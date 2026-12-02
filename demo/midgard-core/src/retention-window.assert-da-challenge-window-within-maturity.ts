@@ -13,17 +13,13 @@ export const RETENTION_MS_PER_DAY = 24 * 60 * 60 * 1000;
  * `removed` moves the retention decision; every other status is decided by the
  * queue references, challengeability and promised history retention.
  */
-export const RETENTION_KNOWN_HEADER_STATUSES = Object.freeze([
-  "unattested",
-  "attesting",
-  "attested",
-  "merged",
-  "removed",
-  "conflicted",
-] as const);
-
 export type RetentionHeaderStatus =
-  (typeof RETENTION_KNOWN_HEADER_STATUSES)[number];
+  | "unattested"
+  | "attesting"
+  | "attested"
+  | "merged"
+  | "removed"
+  | "conflicted";
 
 export type RetentionWindow = {
   /** Block maturity, derived from the consensus profile. */

@@ -77,7 +77,8 @@ const walletNativePolicy = (paymentKeyHash: string) => {
 const spendFirst = (midgard: LucidMidgard, wallet: ShapeWallet) =>
   midgard.newTx().collectFrom([wallet.utxos[0]!]);
 
-const plutusMint = (midgard: LucidMidgard, wallet: ShapeWallet) =>
+/** The normal L2 Plutus transaction: a PlutusV3 mint the node evaluates. */
+export const plutusMint = (midgard: LucidMidgard, wallet: ShapeWallet) =>
   spendFirst(midgard, wallet)
     .attach.Script({
       kind: "plutus-v3",
@@ -191,6 +192,3 @@ export type ForcedOrderShape = keyof typeof FORCED_ORDER_SHAPES;
 export const FORCED_ORDER_SHAPE_NAMES = Object.keys(
   FORCED_ORDER_SHAPES,
 ) as ForcedOrderShape[];
-
-/** The normal L2 Plutus transaction: a PlutusV3 mint the node evaluates. */
-export const buildPlutusMint = plutusMint;

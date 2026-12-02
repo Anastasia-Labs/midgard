@@ -39,7 +39,6 @@ const phaseAConfig = {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  concurrency: 1,
 };
 
 export const phaseAVerdict = (transaction: NativeTxFixture) =>

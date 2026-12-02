@@ -18,27 +18,6 @@ import {
 
 export const retirementStoreDigest = (data: StoreData): string =>
   retirementDigest(JSON.parse(JSON.stringify(data, jsonReplacer)) as unknown);
-export const retirementStoreRecords = (data: StoreData): number =>
-  Object.entries(data).reduce(
-    (n, [key, value]) =>
-      n +
-      (value === undefined
-        ? 0
-        : ["deployment", "chainCursor", "retirementFloor"].includes(key)
-          ? 1
-          : Object.keys(value).length),
-    0,
-  );
-export const assertRetirementResources = (data: StoreData): void => {
-  const b = data.retirementFloor?.binding;
-  if (
-    b &&
-    (retirementStoreRecords(data) > b.maximumRecords ||
-      Buffer.byteLength(`${JSON.stringify(data, jsonReplacer, 2)}\n`) >
-        b.maximumEncodedBytes)
-  )
-    throw new Error("Retained store exceeds the unchanged bounded profile");
-};
 export const assertRetirementBinding = (
   data: StoreData,
   b: CommitteeRetirementBinding,
@@ -131,7 +110,6 @@ export const assertRetirementWrite = (
         row.timestampMs <= floor.nonceTimeFloorMs)
     )
       throw new Error("Nonce is below the durable freshness floor");
-  assertRetirementResources(after);
 };
 export type RetirementVerifiedFacts = Readonly<{
   binding: CommitteeRetirementBinding;
@@ -477,6 +455,5 @@ export const applyRetirementPlan = (
             ),
           },
   };
-  assertRetirementResources(next);
   return next;
 };

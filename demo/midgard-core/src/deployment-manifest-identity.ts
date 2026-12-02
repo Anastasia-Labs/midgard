@@ -25,7 +25,6 @@ export {
 } from "./deployment-manifest-identity/event-history.js";
 export {
   computeDeploymentManifestDaCommitteeSignersHash,
-  type ReferenceScriptPublicationAuthority,
   verifyFinalizedDeploymentManifest,
   verifyReferenceScriptPublicationAuthority,
 } from "./deployment-manifest-identity/finalized.js";
@@ -57,6 +56,5 @@ export {
   type DeploymentManifestEventHistoryBounds,
   type DeploymentManifestJsonValue,
   type DeploymentManifestL1Finality,
-  type DeploymentManifestStepStatus,
 } from "./deployment-manifest-identity/types.js";
 export { DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE } from "./deployment-profile.js";

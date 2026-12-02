@@ -70,7 +70,7 @@ export const uint32 = (value: bigint, fieldName: string): bigint =>
 export const uint64 = (value: bigint, fieldName: string): bigint =>
   bounded(value, UINT64_MAX, fieldName);
 
-export const MidgardCekDataNodeTags = Object.freeze({
+const MidgardCekDataNodeTags = Object.freeze({
   ConstrSmall: 0n,
   ConstrLarge: 1n,
   Map: 2n,

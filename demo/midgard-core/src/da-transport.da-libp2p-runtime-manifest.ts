@@ -56,14 +56,6 @@ export const deploymentDaRetentionDays = (
 
 export const DA_ON_CHAIN_ATTESTATION_DOMAIN = "MidgardDAAttestationV1";
 
-export type DaTransportTimingOptions = {
-  readonly monotonicNow?: () => number;
-  readonly onStageTiming?: (
-    stage: "submit_request_decode",
-    durationMs: number,
-  ) => void;
-};
-
 export const DaTransportSigningDomain = {
   payloadAnnouncement: "MidgardDALibp2pPayloadAnnouncementV1",
   payloadSubmit: "MidgardDALibp2pPayloadSubmitV1",

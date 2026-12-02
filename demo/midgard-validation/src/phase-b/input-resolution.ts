@@ -5,6 +5,7 @@ import {
   type MidgardTxOutput,
 } from "@al-ft/midgard-core/codec";
 
+import { reject } from "../phase-a.validate-input-sets.js";
 import {
   inputOrdinalOf,
   REJECT_SOURCE_KIND_REFERENCE,
@@ -18,7 +19,6 @@ import {
 import { RejectCodes, RejectedTx } from "../types.js";
 import { orderMidgardInputResolutionSchedule } from "../validation-machine/input-resolution.js";
 import { CandidateNode } from "./candidate-graph.js";
-import { reject } from "./rejection.js";
 import {
   ResolvedReferenceInput,
   ResolvedReferenceInputs,
@@ -110,7 +110,12 @@ export const resolveCandidateInputs = (
       : REJECT_SOURCE_KIND_REFERENCE;
     const index = () => inputOrdinalOf(ledgerTx, kind, outRefHex);
     if (spend && checks.spentByAccepted?.has(outRefHex) === true) {
-      return reject(ledgerTx.txId, RejectCodes.DoubleSpend, outRefHex);
+      return reject(
+        ledgerTx.txId,
+        RejectCodes.DoubleSpend,
+        outRefHex,
+        "resolveInputs",
+      );
     }
     const outputBytes = stateValue(outRefHex);
     if (outputBytes === undefined) {

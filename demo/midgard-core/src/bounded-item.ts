@@ -9,9 +9,9 @@ import {
   verifyMidgardValidationMerkleMembership,
 } from "./validation-merkle.js";
 
-export const MIDGARD_BOUNDED_ITEM_VERSION = 1 as const;
+const MIDGARD_BOUNDED_ITEM_VERSION = 1 as const;
 export const MIDGARD_BOUNDED_ITEM_CHUNK_BYTES = 4_095 as const;
-export const MIDGARD_BOUNDED_ITEM_FIELD_COUNT = 9 as const;
+const MIDGARD_BOUNDED_ITEM_FIELD_COUNT = 9 as const;
 
 const CHUNK_DOMAIN = Buffer.from("MidgardBoundedItemChunkV1", "ascii");
 const COMMITMENT_DOMAIN = Buffer.from(

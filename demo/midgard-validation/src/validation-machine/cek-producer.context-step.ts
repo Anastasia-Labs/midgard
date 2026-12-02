@@ -11,6 +11,7 @@ import {
   hashMidgardMintAssetLeaf,
 } from "@al-ft/midgard-core";
 
+import { sameSummary } from "../bytes.js";
 import {
   encodeMidgardCekValidationWitness,
   type MidgardCekContextControl,
@@ -35,7 +36,6 @@ import {
   exactDescriptorSummary,
   outRefSummary,
   sameSequence,
-  sameSummary,
 } from "./trace-descriptor-summary.js";
 import { type ValidationMachineWorkWitness } from "./types.js";
 

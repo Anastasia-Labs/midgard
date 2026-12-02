@@ -152,10 +152,7 @@ const ownOutputsFromJson = (value: unknown): OwnOutput[] => {
   });
 };
 
-export const intentHeadFromRow = (
-  dialect: Dialect,
-  row: SqlRow,
-): IntentHead => ({
+const intentHeadFromRow = (dialect: Dialect, row: SqlRow): IntentHead => ({
   txHash: asBuffer(row.tx_hash),
   family: asString(row.family),
   workflowKey: asString(row.workflow_key),
@@ -177,7 +174,7 @@ export const intentHeadFromRow = (
   contentRef: asNullableBuffer(row.content_ref),
 });
 
-export const intentFromRow = (dialect: Dialect, row: SqlRow): Intent => ({
+const intentFromRow = (dialect: Dialect, row: SqlRow): Intent => ({
   ...intentHeadFromRow(dialect, row),
   txCbor: asBuffer(row.tx_cbor),
 });

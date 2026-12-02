@@ -25,7 +25,7 @@ import {
 import { classifyFailure, classifyStreamFailure } from "./failure.js";
 import { initialFollowStatus, nodeOf } from "./initial-status.js";
 import { watchNodeBehind } from "./node-behind.js";
-import { startWhenFree } from "./start.js";
+import { sleep, startWhenFree } from "./start.js";
 import {
   DEFAULT_STUCK_AFTER,
   FOLLOW_CREDIT_POLICY,
@@ -43,18 +43,6 @@ export * from "./status.js";
 
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
-  new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const timer = setTimeout(done, ms);
-    function done(): void {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", done);
-      resolve();
-    }
-    signal.addEventListener("abort", done, { once: true });
-  });
 
 const describeEvent = (event: ChainSyncEvent): string =>
   event.point.kind === "point"

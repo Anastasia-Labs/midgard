@@ -7,7 +7,7 @@
 //
 //   --accepted  the accepted-failures list (format below)
 //   --suite     which list entries apply: the package directory name the
-//               reports come from, e.g. midgard-watcher (not demo/midgard-watcher)
+//               reports come from, e.g. mg-challenger (not demo/mg-challenger)
 //   --log       the default reporter's output of a run, repeatable. The JSON
 //               report leaves out errors raised outside any test (an unhandled
 //               rejection fails the run while every test passes), so a log

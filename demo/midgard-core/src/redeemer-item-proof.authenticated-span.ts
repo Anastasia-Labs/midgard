@@ -24,7 +24,7 @@ import {
   optionalTraversalCbor,
 } from "./redeemer-item-proof.is-well-formed-midgard-redeemer-item-proof-control.js";
 
-export const encodeMidgardRedeemerItemProofControl = (
+const encodeMidgardRedeemerItemProofControl = (
   control: MidgardRedeemerItemProofControl,
 ): Buffer => {
   if (!isWellFormedMidgardRedeemerItemProofControl(control)) {

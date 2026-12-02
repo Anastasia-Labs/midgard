@@ -223,7 +223,7 @@ export const recordedOriginHold = (
       );
 
 /** Whether the store was initialized at the configured origin. */
-export const originMatches = (cursor: Cursor, origin: Point): boolean =>
+const originMatches = (cursor: Cursor, origin: Point): boolean =>
   cursor.origin.slot === origin.slot && cursor.origin.hash.equals(origin.hash);
 
 export type ProtocolInitStatus =
@@ -239,10 +239,8 @@ export type ProtocolInitStatus =
  * the node tip the answer is `pending`; at the tip without the fact it is
  * R3. It is not sticky: a later call that finds the fact answers `seen`.
  *
- * With a `recordedOrigin`, a store whose origin is after it is R3
- * (`recordedOriginHold`) before the spend is looked at, so a seen spend
- * never clears it; only resetting the store to an origin at or before the
- * recorded one does. Without one, the answer is the spend check alone.
+ * The recorded-origin hold is the follow loop's (`recordedOriginHold`),
+ * checked before this is called.
  *
  * The fact is class A and outlives the init tx: the tx row is pruned once
  * the outputs it created are spent and k deep, but prune never removes the
@@ -255,12 +253,6 @@ export const protocolInitStatus = async (
   tip: Point,
 ): Promise<ProtocolInitStatus> => {
   try {
-    if (config.recordedOrigin !== undefined) {
-      const started = await store.cursor();
-      const hold =
-        started === null ? null : recordedOriginHold(started.origin, config);
-      if (hold !== null) return hold;
-    }
     const spend = await store.protocolInit(config.hubOracleOneShot);
     if (spend !== null) return { kind: "seen", ...spend };
     const cursor = await store.cursor();

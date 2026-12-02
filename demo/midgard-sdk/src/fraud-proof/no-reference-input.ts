@@ -49,42 +49,6 @@ export const NoReferenceInputStep01SpendRedeemer =
     NoReferenceInputStep01SpendRedeemerSchema,
   );
 
-// ## Step 02 — provide the reference-inputs preimage and select the bad input
-
-/**
- * Mirrors `midgard/fraud_proofs/no_reference_input/step_02.Args`. Field 1, not
- * field 0 — the index is a literal at the on-chain call site, and §4 has no
- * domain separation that would make the two distinguishable by hash alone.
- */
-export const NoReferenceInputStep02ArgsSchema = InputExistenceSelectArgsSchema;
-
-export const NoReferenceInputStep02SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(NoReferenceInputStep02ArgsSchema);
-
-// ## Step 03 — prove the missing reference input is absent from the block's
-// prev ledger
-//
-// `missing_reference_input` is committed as a `MidgardTxInput`
-// (Constr 0 [tx_id, index]), which is byte-identical to the aiken
-// `OutputReference` the validator threads through. The on-chain non-membership
-// key, however, is the node's `CML.TransactionInput` CBOR, produced by
-// `encode_midgard_tx_input` — not this datum encoding.
-
-export const NoReferenceInputStep03ArgsSchema =
-  InputExistencePreStateArgsSchema;
-
-export const NoReferenceInputStep03SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(NoReferenceInputStep03ArgsSchema);
-
-// ## Step 04 — prove the missing reference input was not produced within the
-// block
-
-export const NoReferenceInputStep04ArgsSchema =
-  InputExistenceTerminalArgsSchema;
-
-export const NoReferenceInputStep04SpendRedeemerSchema =
-  faultProofStepRedeemerSchema(NoReferenceInputStep04ArgsSchema);
-
 export const NoReferenceInputStep02ThreadStateSchema =
   InputExistenceSourceStateSchema;
 

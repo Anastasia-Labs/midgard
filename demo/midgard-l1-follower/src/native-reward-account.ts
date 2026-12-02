@@ -28,7 +28,7 @@ import { parseStrictJson } from "./strict-json.js";
  */
 export type NativeLedgerNetwork = "Mainnet" | "Preprod" | "Preview" | "Custom";
 
-export const NATIVE_LEDGER_PUBLIC_NETWORK_MAGIC = Object.freeze({
+const NATIVE_LEDGER_PUBLIC_NETWORK_MAGIC = Object.freeze({
   Mainnet: 764_824_073,
   Preprod: 1,
   Preview: 2,

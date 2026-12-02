@@ -60,9 +60,6 @@ export const addressDataFromBech32 = (
     };
   });
 
-/**
- * TODO: Move to the `operatorDirectory` module after refactoring.`
- */
 export const findOperatorByPKH = (
   activeOperators: ActiveOperatorUTxO[],
   retiredOperators: RetiredOperatorUTxO[],

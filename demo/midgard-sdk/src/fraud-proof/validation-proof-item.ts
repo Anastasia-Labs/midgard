@@ -1,6 +1,5 @@
-import { CML, Data } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 
-import type { ValidationTraceDisputeFaultProofContracts } from "./contracts/index.js";
 import {
   ValidationProofItemDatum,
   type ValidationProofItemDatum as ValidationProofItemDatumType,
@@ -16,44 +15,6 @@ const hash32 = (value: string, label: string): string => {
 export type ValidationProofItemPublication = {
   readonly datum: ValidationProofItemDatumType;
   readonly datumCbor: string;
-};
-
-const MIN_ADA_STABILIZATION_LIMIT = 8;
-
-export const minimumLovelaceForValidationProofItemPublication = ({
-  contracts,
-  publication,
-  coinsPerUtxoByte,
-}: {
-  readonly contracts: ValidationTraceDisputeFaultProofContracts;
-  readonly publication: ValidationProofItemPublication;
-  readonly coinsPerUtxoByte: bigint;
-}): bigint => {
-  const address = CML.Address.from_bech32(
-    contracts.validationTraceDispute.proofItem.spendingScriptAddress,
-  );
-  const datum = CML.DatumOption.new_datum(
-    CML.PlutusData.from_cbor_hex(publication.datumCbor),
-  );
-  let lovelace = 0n;
-  for (let attempt = 0; attempt < MIN_ADA_STABILIZATION_LIMIT; attempt += 1) {
-    const required = CML.min_ada_required(
-      CML.TransactionOutput.new(
-        address,
-        CML.Value.from_coin(lovelace),
-        datum,
-        undefined,
-      ),
-      coinsPerUtxoByte,
-    );
-    if (required <= lovelace) {
-      return lovelace;
-    }
-    lovelace = required;
-  }
-  throw new Error(
-    "Failed to stabilize complete validation proof-item min-Ada calculation.",
-  );
 };
 
 /**

@@ -396,12 +396,7 @@ describe("DA libp2p transport protocol freeze", () => {
     ).toThrow(/valid UTF-8/u);
   });
 
-  it("reports submit-request decode timing without changing canonical bytes", () => {
-    const stages: Array<{
-      readonly stage: string;
-      readonly durationMs: number;
-    }> = [];
-    let now = 10;
+  it("round-trips a chunked submit request and rejects non-minimal framing", () => {
     const encoded = encodeDaPayloadSubmitRequestCbor({
       deploymentFingerprint: deployment,
       headerHash: header,
@@ -411,26 +406,9 @@ describe("DA libp2p transport protocol freeze", () => {
       payloadBytes: null,
       chunkManifest,
     });
-    const decoded = decodeDaPayloadSubmitRequestCbor(encoded, {
-      monotonicNow: () => {
-        now += 5;
-        return now;
-      },
-      onStageTiming: (stage, durationMs) => stages.push({ stage, durationMs }),
-    });
+    const decoded = decodeDaPayloadSubmitRequestCbor(encoded);
 
     expect(encodeDaPayloadSubmitRequestCbor(decoded)).toEqual(encoded);
-    expect(stages).toEqual([{ stage: "submit_request_decode", durationMs: 5 }]);
-    expect(() =>
-      decodeDaPayloadSubmitRequestCbor(encoded, {
-        monotonicNow: () => {
-          throw new Error("clock unavailable");
-        },
-        onStageTiming: () => {
-          throw new Error("sink unavailable");
-        },
-      }),
-    ).not.toThrow();
 
     const nonMinimalArray = Buffer.concat([
       Buffer.from([0x98, 0x07]),

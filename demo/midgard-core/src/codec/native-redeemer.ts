@@ -19,7 +19,7 @@ import {
   type MidgardRedeemerPurpose,
 } from "./native-tx-field-items.js";
 
-export type NormalizedRedeemer = {
+type NormalizedRedeemer = {
   readonly tag: CML.RedeemerTag;
   readonly index: bigint;
   readonly dataCbor: Buffer;
@@ -257,7 +257,7 @@ export const cardanoRedeemersToMidgardPreimageCbor = (
  * shape. Ordering and duplicate-pointer rejection stay in
  * {@link normalizeRedeemers}, which both directions share.
  */
-export const decodeMidgardRedeemerPreimageCbor = (
+const decodeMidgardRedeemerPreimageCbor = (
   preimageCbor: Uint8Array,
   fieldName = "native.redeemers",
 ): readonly NormalizedRedeemer[] =>

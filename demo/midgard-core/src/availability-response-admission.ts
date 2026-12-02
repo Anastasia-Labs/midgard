@@ -69,7 +69,7 @@ const positive = (value: number): boolean => natural(value) && value > 0;
 const identity = (value: string): boolean =>
   typeof value === "string" && value.length > 0;
 /** Scalar validation only; the runtime owns enforcement and deployment binding. */
-export const availabilityResponseAdmissionPolicyIsFinite = (
+const availabilityResponseAdmissionPolicyIsFinite = (
   policy: AvailabilityResponseAdmissionPolicy | undefined,
 ): policy is AvailabilityResponseAdmissionPolicy =>
   policy !== undefined &&

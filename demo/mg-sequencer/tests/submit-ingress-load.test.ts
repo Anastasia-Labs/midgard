@@ -93,12 +93,7 @@ const verdictsOf = async (directory: string) => {
       createdAt: new Date(0),
     });
   });
-  const phaseA = await Effect.runPromise(
-    runPhaseAValidation(queued, {
-      ...rules,
-      concurrency: 1,
-    }),
-  );
+  const phaseA = await Effect.runPromise(runPhaseAValidation(queued, rules));
   const phaseB = await Effect.runPromise(
     runPhaseBValidationWithPatch(phaseA.accepted, genesis, {
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,

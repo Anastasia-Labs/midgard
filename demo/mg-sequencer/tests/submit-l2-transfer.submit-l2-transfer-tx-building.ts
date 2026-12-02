@@ -138,7 +138,6 @@ describe("submit-l2-transfer tx building", () => {
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,
-        concurrency: 1,
       }),
     );
     expect(validation.rejected).toHaveLength(0);
@@ -180,7 +179,6 @@ describe("submit-l2-transfer tx building", () => {
         expectedNetworkId: 0n,
         minFeeA,
         minFeeB,
-        concurrency: 1,
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);
@@ -236,7 +234,6 @@ describe("submit-l2-transfer tx building", () => {
         expectedNetworkId: 0n,
         minFeeA: 44n,
         minFeeB: 155_381n,
-        concurrency: 1,
         consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
@@ -297,7 +294,6 @@ describe("submit-l2-transfer tx building", () => {
         expectedNetworkId: 0n,
         minFeeA,
         minFeeB,
-        concurrency: 1,
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);

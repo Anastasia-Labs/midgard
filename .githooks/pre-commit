@@ -24,8 +24,7 @@
 # profile last ran, and it is never committed.
 #
 # Escape hatch: MIDGARD_SKIP_HOOKS=1 git commit ...
-# Blueprint safety: formatting .ak sources does not change compiled output —
-# the blueprint rebuilds byte-identically across the repo-wide normalization.
+# Formatting .ak sources does not change compiled output, so the blueprint is unaffected.
 
 set -uo pipefail
 

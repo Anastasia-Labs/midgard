@@ -115,25 +115,6 @@ export const encodeTransitionStepCbor = (step: TransitionStepV1): Buffer => {
   return Buffer.from(Data.to(step, TransitionStepV1), "hex");
 };
 
-export const decodeTransitionStepCbor = (
-  bytes: Uint8Array,
-): TransitionStepV1 => {
-  const input = Buffer.from(bytes);
-  const step = Data.from(input.toString("hex"), TransitionStepV1);
-  const canonical = encodeTransitionStepCbor(step);
-  if (!canonical.equals(input)) {
-    throw new Error(
-      "TransitionStepV1 CBOR must use its exact canonical encoding",
-    );
-  }
-  return step;
-};
-
-export const hashTransitionStep = (
-  step: TransitionStepV1,
-): Effect.Effect<string, HashingError> =>
-  hashHexWithBlake2b(encodeTransitionStepCbor(step).toString("hex"), 32);
-
 export type RootMembershipProof<K, V> = RootCountProof & {
   readonly key: K;
   readonly value: V;

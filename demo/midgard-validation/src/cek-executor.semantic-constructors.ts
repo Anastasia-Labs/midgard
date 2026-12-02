@@ -1,3 +1,4 @@
+import { sameConstantType } from "./cek-builtin.argument-kinds.js";
 import {
   constrIndexFailureWitness,
   constrIndexIsOutOfRange,
@@ -29,7 +30,6 @@ import {
   type MidgardCekSemanticStepMaterial,
   midgardCekSemanticTopMaterial,
 } from "./cek-executor.semantic-step.js";
-import { sameConstantType } from "./cek-machine.verify-semantic-builtin-control.js";
 
 /**
  * The structural builtins that build a new Data spine from their arguments:

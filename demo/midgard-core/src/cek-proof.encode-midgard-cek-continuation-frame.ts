@@ -18,7 +18,7 @@ import { midgardBlake2b256 } from "./codec/blake2b.js";
 import { encodeCbor } from "./codec/cbor.js";
 import { type Hash32 } from "./codec/hash.js";
 
-export const encodeMidgardCekContinuationFrame = (
+const encodeMidgardCekContinuationFrame = (
   frame: MidgardCekContinuationFrame,
 ): Buffer => {
   switch (frame.kind) {
@@ -125,15 +125,13 @@ export const encodeMidgardCekBlobChunk = (chunk: Bytes): Buffer => {
   return encodeCbor(Buffer.from(chunk));
 };
 
-export type MidgardCekBlobBranch = {
+type MidgardCekBlobBranch = {
   readonly left: Bytes;
   readonly right: Bytes;
   readonly byteLength: bigint;
 };
 
-export const encodeMidgardCekBlobBranch = (
-  input: MidgardCekBlobBranch,
-): Buffer =>
+const encodeMidgardCekBlobBranch = (input: MidgardCekBlobBranch): Buffer =>
   encodeCbor([
     exactHash(input.left, "cek_blob_branch.left"),
     exactHash(input.right, "cek_blob_branch.right"),
@@ -143,7 +141,7 @@ export const encodeMidgardCekBlobBranch = (
 export const hashMidgardCekBlobBranch = (input: MidgardCekBlobBranch): Hash32 =>
   hash32(BLOB_BRANCH_DOMAIN, encodeMidgardCekBlobBranch(input));
 
-export type MidgardCekBlobCommitment = {
+type MidgardCekBlobCommitment = {
   readonly root: Hash32;
   readonly byteLength: bigint;
   readonly nodes: ReadonlyMap<

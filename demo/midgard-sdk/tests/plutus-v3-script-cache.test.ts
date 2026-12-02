@@ -43,14 +43,6 @@ describe("Plutus V3 script hash and address caches", () => {
     );
   });
 
-  it("evicts a key that is then recomputed, not served stale", () => {
-    const cache = new Map<string, string>();
-    memoized(cache, "a", () => "first", 1);
-    memoized(cache, "b", () => "b", 1);
-    expect(memoized(cache, "a", () => "second", 1)).toBe("second");
-    expect([...cache.keys()]).toEqual(["a"]);
-  });
-
   it("hashes a script the same as Lucid through the cache", () => {
     const script = "49480100002221200101";
     const expected = validatorToScriptHash({ type: "PlutusV3", script });

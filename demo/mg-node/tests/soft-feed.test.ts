@@ -11,8 +11,8 @@ import {
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
-  encodeSoftFeedBatchCbor,
-  signSoftFeedBatch,
+  decodeSoftFeedBatchCbor,
+  signAndEncodeSoftFeedBatchCbor,
   softFeedGossipTopic,
   type SoftFeedSigner,
 } from "@al-ft/midgard-core/soft-feed";
@@ -143,13 +143,13 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         value: { lovelace: 4_500_000n, assets: new Map() },
       });
 
-      const signBatch = (
+      const signBatchCbor = (
         signer: SoftFeedSigner,
         parentHex: string,
         seq: bigint,
-        txs: Parameters<typeof signSoftFeedBatch>[0]["txs"],
+        txs: Parameters<typeof signAndEncodeSoftFeedBatchCbor>[0]["txs"],
       ) =>
-        signSoftFeedBatch(
+        signAndEncodeSoftFeedBatchCbor(
           {
             hubOraclePolicyId: Buffer.from(HUB_ORACLE_POLICY_ID, "hex"),
             parentHeaderHash: Buffer.from(parentHex, "hex"),
@@ -159,8 +159,10 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
           },
           signer,
         );
+      const signBatch = (...args: Parameters<typeof signBatchCbor>) =>
+        decodeSoftFeedBatchCbor(signBatchCbor(...args));
 
-      const batch1 = signBatch(op1.signer, b1.headerHash, 1n, [
+      const batch1Cbor = signBatchCbor(op1.signer, b1.headerHash, 1n, [
         {
           txId: softTx1Id,
           txCbor: softTx1Cbor,
@@ -171,10 +173,8 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
           ],
         },
       ]);
-      await publisherNode.services.pubsub.publish(
-        topic,
-        encodeSoftFeedBatchCbor(batch1),
-      );
+      const batch1 = decodeSoftFeedBatchCbor(batch1Cbor);
+      await publisherNode.services.pubsub.publish(topic, batch1Cbor);
       await waitFor(() => runtime.softOverlay!.active);
 
       // 1. Default & ?head=soft reads reflect soft delta immediately

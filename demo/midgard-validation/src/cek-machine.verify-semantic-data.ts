@@ -1,5 +1,6 @@
 import { commitMidgardCekBlob } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import { constrIndexIsOutOfRange } from "./cek-builtin.constr-data-index.js";
 import { type MidgardCekDirectValueWitness } from "./cek-builtin.js";
 import {
@@ -12,10 +13,7 @@ import {
   directUnit,
   exactTopMaterial,
 } from "./cek-machine.data-node-topology-matches.js";
-import {
-  type MidgardCekSemanticBuiltinWitness,
-  sameBytes,
-} from "./cek-machine.midgard-cek-core-step-witness.js";
+import { type MidgardCekSemanticBuiltinWitness } from "./cek-machine.midgard-cek-core-step-witness.js";
 import {
   constantParts,
   type DataSequenceSummary,

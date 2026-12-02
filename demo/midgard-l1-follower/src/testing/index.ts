@@ -6,7 +6,6 @@
 export { insertSeedRowsIn } from "../store/seed.js";
 export {
   forkCorpus,
-  forkEpisodeArbitrary,
   type ForkPruneOption,
   forkScenarioArbitrary,
   type NamedScenario,
@@ -59,7 +58,6 @@ export {
   simStoreOptions,
 } from "./run-scenario.js";
 export {
-  CONWAY_BLOCK_TYPE,
   outRefHex,
   SimChain,
   type SimOrigin,

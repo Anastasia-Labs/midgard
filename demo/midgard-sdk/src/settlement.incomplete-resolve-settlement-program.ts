@@ -48,10 +48,6 @@ import {
  * Build the transaction that shows invalidity of the attached resolution claim
  * to the specified `SettlementUTxO`. Spends the UTxO and reproduces it without
  * a resolution claim.
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
  */
 export const incompleteDisproveResolutionClaimTxProgram = (
   _lucid: LucidEvolution,
@@ -253,13 +249,6 @@ export type ResolveSettlementParams = {
   settlementUTxO: SettlementUTxO;
 };
 
-/**
- * Settlement
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
 export const incompleteResolveSettlementProgram = (
   lucid: LucidEvolution,
   params: ResolveSettlementParams,

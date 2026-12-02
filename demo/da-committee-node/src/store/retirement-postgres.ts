@@ -99,6 +99,7 @@ export const readPostgresRetirementFloor = async (
 /** Called under the same write transaction lock; no filtered actor or row family. */
 export const readPostgresRetirementData = async (
   client: PoolClient,
+  floor?: CommitteeRetirementFloor,
 ): Promise<StoreData> => {
   const data: Record<string, unknown> = { ...emptyStoreData() };
   for (const [family, table] of maps) {
@@ -151,8 +152,8 @@ export const readPostgresRetirementData = async (
     "SELECT record FROM committee_l1_source_state WHERE id=1",
   );
   if (source.rows[0]) data.chainCursor = decodeRecord(source.rows[0].record);
-  const floor = await readPostgresRetirementFloor(client);
-  if (floor !== undefined) data.retirementFloor = floor;
+  const retirementFloor = floor ?? (await readPostgresRetirementFloor(client));
+  if (retirementFloor !== undefined) data.retirementFloor = retirementFloor;
   const d = await client.query<{ readonly hub_oracle_policy_id: string }>(
     "SELECT hub_oracle_policy_id FROM committee_deployment WHERE id=1",
   );

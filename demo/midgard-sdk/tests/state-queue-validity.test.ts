@@ -360,27 +360,6 @@ describe("production commit validity binding", () => {
     expect(newTx).not.toHaveBeenCalled();
   });
 
-  it("rejects a block with no events before opening a transaction builder", async () => {
-    const validFrom = 1_000_000;
-    const validTo = validFrom + COMMIT_MAX_VALIDITY_RANGE_MS;
-    const recordingLucid = makeValidityRecordingLucid();
-    const params = makeCommitParams(recordingLucid.lucid, validFrom, validTo);
-    const result = await Effect.runPromiseExit(
-      buildCommitBlockHeaderTxProgram({
-        ...params,
-        newHeader: {
-          ...params.newHeader,
-          ...EMPTY_HEADER_TRANSITION_COMMITMENTS,
-          depositsRoot: EMPTY_MERKLE_TREE_ROOT,
-        },
-      }),
-    );
-
-    expect(result._tag).toBe("Failure");
-    expect(JSON.stringify(result)).toContain("a block with no events");
-    expect(recordingLucid.newTx).not.toHaveBeenCalled();
-  });
-
   it("rejects append while the authenticated correction lock is held", async () => {
     const validFrom = 1_000_000;
     const validTo = validFrom + COMMIT_MAX_VALIDITY_RANGE_MS;

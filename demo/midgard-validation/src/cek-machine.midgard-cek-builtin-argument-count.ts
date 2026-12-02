@@ -15,6 +15,7 @@ import {
   type MidgardCekValueNode,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   type Bytes,
   MACHINE_STEP_CPU,
@@ -23,7 +24,6 @@ import {
   type MidgardCekEnvironmentSummary,
   MidgardCekErrorCodes,
   type MidgardCekMapConversionControl,
-  sameBytes,
   UINT32_MAX,
 } from "./cek-machine.midgard-cek-core-step-witness.js";
 

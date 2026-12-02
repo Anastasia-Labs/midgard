@@ -368,6 +368,3 @@ export type MidgardCekCoreStepWitness =
       readonly capturedEnvironment: Bytes;
       readonly tail: Bytes;
     };
-
-export const sameBytes = (left: Bytes, right: Bytes): boolean =>
-  Buffer.from(left).equals(Buffer.from(right));

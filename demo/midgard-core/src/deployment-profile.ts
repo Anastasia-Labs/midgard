@@ -41,7 +41,7 @@ export const requireSelectedDeploymentProfile = (name: string | undefined) => {
  * `ParametersV1` builders key them. Off-chain consumers must carry exactly
  * these values; the generator already validated their relations.
  */
-export type DaBondManifestAmounts = Readonly<{
+type DaBondManifestAmounts = Readonly<{
   daBondLovelace: number;
   daSlashPenaltyLovelace: number;
   daBondMinTopUpLovelace: number;
@@ -234,7 +234,7 @@ export const deploymentFraudProofCatalogueCategories = (
  * A stage-0 allow-list, keyed as the profile's `allow_lists`. Only operators
  * are listed; fault provers and DA challengers are permissionless.
  */
-export type AllowListRole = "operators";
+type AllowListRole = "operators";
 
 /** Admitted payment key hashes, or `null` to admit every key. */
 export type AllowList = readonly string[] | null;
@@ -250,7 +250,7 @@ export const deploymentAllowList = (
 ): AllowList => profile.allow_lists[role];
 
 /** Whether `list` admits `keyHash`, as the on-chain `allow_list.admits`. */
-export const allowListAdmits = (list: AllowList, keyHash: string): boolean =>
+const allowListAdmits = (list: AllowList, keyHash: string): boolean =>
   list === null || list.includes(keyHash.toLowerCase());
 
 /** A key the deployment's allow-list leaves out, refused before any build. */

@@ -1,7 +1,7 @@
 /** Candidate dependencies and conflicts, including rejection propagation. Graph operations do not read or mutate the UTxO state. */
 import { LedgerColumns } from "../ledger.js";
+import { reject } from "../phase-a.validate-input-sets.js";
 import { PhaseAValidatedTx, RejectCodes, RejectedTx } from "../types.js";
-import { reject } from "./rejection.js";
 
 export type CandidateNode = {
   readonly index: number;
@@ -194,6 +194,7 @@ export const cascadeRejectDescendants = (
         nodes[child].candidate.ledgerTx.txId,
         RejectCodes.DependsOnRejectedTx,
         `depends on rejected tx ${nodes[rejectedRoot].candidate.ledgerTx.txId.toString("hex")}`,
+        "resolveInputs",
       ),
     );
 

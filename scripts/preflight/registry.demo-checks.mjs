@@ -4,7 +4,6 @@ import { packageTestTask } from "../../demo/scripts/package-tasks.mjs";
 
 import { parseSelectors } from "../../onchain/aiken/scripts/guard-focused-selector.mjs";
 import { reachablePackages } from "../contrib/reached.mjs";
-import { SDK_SUITES } from "./sdk-suite-evidence.mjs";
 import {
   AIKEN_PROJECT,
   aikenImportClosure,
@@ -81,7 +80,6 @@ export const VERIFICATION_ONLY = [
   "scripts/preflight/registry.demo-checks.mjs",
   "scripts/preflight/registry.select-checks.mjs",
   "scripts/preflight/registry.tooling-checks.mjs",
-  "scripts/preflight/sdk-suite-evidence.mjs",
   "scripts/preflight/runtime-owner.mjs",
   "scripts/preflight/*.test.mjs",
 ];
@@ -373,23 +371,8 @@ export const demoChecks = (root, packages, ciPaths) => {
         : reachablePackages(root, matched);
       const selected = ordered(names).filter(include);
       if (selected.length === 0) return null;
-      if (full) {
-        const singles = Object.keys(SDK_SUITES).filter((name) =>
-          selected.includes(name),
-        );
-        const others = selected.filter((name) => !singles.includes(name));
-        return [
-          ...(others.length
-            ? [step(pnpmRun(others, "test", ["--workspace-concurrency=1"]))]
-            : []),
-          ...singles.map((name) =>
-            step(["pnpm", "--filter", name, "test"], {
-              cwd: DEMO,
-              sdkSuite: name,
-            }),
-          ),
-        ];
-      }
+      if (full)
+        return [step(pnpmRun(selected, "test", ["--workspace-concurrency=1"]))];
       return selected.map((name) => {
         const pkg = packages.find((pkg) => pkg.name === name);
         // Only declared Vitest tasks support focused source selection.

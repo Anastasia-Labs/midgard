@@ -5,7 +5,7 @@
 const COMMIT_OWNER =
   /^(commit|node-commit):([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
 
-export type CommitLeaseOwnerKind = "commit" | "node-commit";
+type CommitLeaseOwnerKind = "commit" | "node-commit";
 
 export const parseCommitLeaseOwner = (
   value: unknown,

@@ -9,11 +9,6 @@
 /** The base field prime p. */
 export const BLS12_381_FIELD_PRIME =
   0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaabn;
-/** The prime order r of G1 and G2. */
-export const BLS12_381_GROUP_ORDER =
-  0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001n;
-/** The curve parameter z, negative. */
-export const BLS12_381_Z = -0xd201000000010000n;
 /** G1: y^2 = x^3 + 4. G2 twist: y^2 = x^3 + 4(1 + u). */
 export const BLS12_381_G1_B = 4n;
 export const BLS12_381_G2_B: readonly [bigint, bigint] = [4n, 4n];

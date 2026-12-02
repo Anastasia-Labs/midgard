@@ -6,6 +6,7 @@ import {
   MIDGARD_CEK_MAX_BUILTIN_TAG,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import {
   argumentKinds,
   type Bytes,
@@ -16,7 +17,6 @@ import {
   type MidgardCekDirectValueWitness,
   type MidgardCekRuntimeValueWitness,
   mkConsIsWellTyped,
-  sameBytes,
 } from "./cek-builtin.argument-kinds.js";
 import {
   isMidgardCekPv11BuiltinTag,

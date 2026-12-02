@@ -34,7 +34,7 @@ export type MidgardForcedTxCanonical = Omit<
   MidgardNativeTxCanonical,
   "validity"
 >;
-export type MidgardForcedTxCompact = Omit<MidgardNativeTxCompact, "validity">;
+type MidgardForcedTxCompact = Omit<MidgardNativeTxCompact, "validity">;
 export type MidgardForcedTxFull = MidgardForcedTxCanonical & {
   readonly compact: MidgardForcedTxCompact;
 };
@@ -82,7 +82,7 @@ const encodeEnvelope = (tx: MidgardForcedTxCanonical): Buffer =>
   encodeCbor([
     decodeVersion(tx.version, "forced.version"),
     encodeNativeTxBodyCanonicalValue(tx.body),
-    encodeNativeTxWitnessSetCanonicalValue(tx.version, tx.witnessSet),
+    encodeNativeTxWitnessSetCanonicalValue(tx.witnessSet),
   ]);
 
 /** Inner field byte strings remain opaque so malformed fields can be challenged. */
@@ -97,7 +97,6 @@ export const decodeMidgardForcedTxCanonicalEnvelopeForFaultEvidence = (
     witnessSet: decodeNativeTxWitnessSetCanonicalValue(
       value[2],
       "forced.witness_set",
-      version,
     ),
   };
   requireCanonical(bytes, encodeEnvelope(tx));
@@ -112,7 +111,7 @@ export const decodeMidgardForcedTxCanonical = (
   return tx;
 };
 
-export const deriveMidgardForcedTxCompact = (
+const deriveMidgardForcedTxCompact = (
   tx: MidgardForcedTxCanonical,
 ): MidgardForcedTxCompact => ({
   version: decodeVersion(tx.version, "forced.version"),
@@ -124,7 +123,7 @@ export const deriveMidgardForcedTxCompact = (
   ),
 });
 
-export const verifyMidgardForcedTxFullConsistency = (
+const verifyMidgardForcedTxFullConsistency = (
   tx: MidgardForcedTxFull,
 ): void => {
   requireCanonical(

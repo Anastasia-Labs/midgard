@@ -142,15 +142,6 @@ export type DeploymentManifestContractEntry = {
   readonly eventHistoryRetentionAddresses?: DeploymentManifestEventHistoryRetentionAddresses;
 };
 
-export type DeploymentManifestStepStatus =
-  | "pending"
-  | "in_progress"
-  | "submitted"
-  | "complete"
-  | "attached"
-  | "failed"
-  | "blocked_requires_fresh_redeploy";
-
 /**
  * Complete structural view returned by finalized document verification.
  * Verification preserves the caller's object; this type neither freezes it

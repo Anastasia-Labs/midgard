@@ -55,13 +55,6 @@ import {
   WithdrawalUTxO,
 } from "./user-events/withdrawal.js";
 
-/**
- * ActiveOperators Node
- *
- * @param lucid - The LucidEvolution
- * @param params - The parameters
- * @returns {TxBuilder} A TxBuilder instance that can be used to build the transaction.
- */
 export const incompleteUpdateBondHoldNewSettlementTxProgram = (
   lucid: LucidEvolution,
   params: UpdateBondHoldNewSettlementTxParams,

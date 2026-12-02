@@ -62,10 +62,10 @@ level is in
 
 ```sh
 node .agents/skills/fixing-flaky-tests/scripts/rerun.mjs --times 20 --timeout-s 900 -- \
-  node scripts/contrib.mjs test --package midgard-node --file tests/<file>.test.ts
+  node scripts/contrib.mjs test --package mg-sequencer --file tests/<file>.test.ts
 ```
 
-Each vitest run of a `midgard-node` file pays global setup: Postgres shard
+Each vitest run of an `mg-sequencer` file pays global setup: Postgres shard
 provisioning and a cargo build of the native owner binary
 (`demo/mg-sequencer/tests/global-setup.ts`). Multiply that by N before you
 pick N.

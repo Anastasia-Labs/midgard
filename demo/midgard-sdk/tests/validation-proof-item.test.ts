@@ -1,13 +1,9 @@
 import { encodeMidgardFieldPreimage } from "@al-ft/midgard-core/codec/native-tx-field-access";
 import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
-import { CML, Data } from "@lucid-evolution/lucid";
+import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
 
-import {
-  deriveValidationProofItemPublication,
-  minimumLovelaceForValidationProofItemPublication,
-  type ValidationTraceDisputeFaultProofContracts,
-} from "../src/fraud-proof/index.js";
+import { deriveValidationProofItemPublication } from "../src/fraud-proof/index.js";
 import { ValidationProofItemDatum } from "../src/fraud-proof/validation-auxiliary-witness.js";
 
 /**
@@ -151,41 +147,5 @@ describe("validation proof-item publication V1", () => {
     expect(Buffer.from(maxPreimage, "hex").length).toBeLessThanOrEqual(
       MIDGARD_CONSENSUS_LIMITS.maxSinglePublicationCompleteItemBytes,
     );
-  });
-
-  it("stabilizes the exact inline-datum min-Ada from protocol parameters", () => {
-    const publication = deriveValidationProofItemPublication({
-      transactionId: "33".repeat(32),
-      transactionCommitment: "44".repeat(32),
-      fieldPreimage,
-    });
-    const address = CML.Address.from_raw_bytes(
-      Buffer.concat([Buffer.from([0x70]), Buffer.alloc(28, 0x55)]),
-    ).to_bech32();
-    const contracts = {
-      validationTraceDispute: {
-        proofItem: { spendingScriptAddress: address },
-      },
-    } as unknown as ValidationTraceDisputeFaultProofContracts;
-    const coinsPerUtxoByte = 4_310n;
-    const lovelace = minimumLovelaceForValidationProofItemPublication({
-      contracts,
-      publication,
-      coinsPerUtxoByte,
-    });
-    const requiredAt = (coin: bigint): bigint =>
-      CML.min_ada_required(
-        CML.TransactionOutput.new(
-          CML.Address.from_bech32(address),
-          CML.Value.from_coin(coin),
-          CML.DatumOption.new_datum(
-            CML.PlutusData.from_cbor_hex(publication.datumCbor),
-          ),
-          undefined,
-        ),
-        coinsPerUtxoByte,
-      );
-    expect(requiredAt(lovelace)).toBeLessThanOrEqual(lovelace);
-    expect(requiredAt(lovelace - 1n)).toBeGreaterThan(lovelace - 1n);
   });
 });

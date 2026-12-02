@@ -298,9 +298,7 @@ export const fetchOperatorDirectorySnapshotProgram = (
     };
   });
 
-// ---------------------------------------------------------------------------
 // Node-key helpers
-// ---------------------------------------------------------------------------
 
 /**
  * Encodes a POSIX time (ms) as the big-endian byte key used by the
@@ -330,9 +328,7 @@ export const registeredNodeKeyToPosixTime = (
 export const nodeKeyHex = (key: NodeKey): string | null =>
   key === "Empty" ? null : key.Key.key;
 
-// ---------------------------------------------------------------------------
 // List traversal helpers (generic over the three node kinds)
-// ---------------------------------------------------------------------------
 
 /**
  * Returns the root node (key `Empty`) of a list, if present.

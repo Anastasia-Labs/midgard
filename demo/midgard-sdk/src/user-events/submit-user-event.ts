@@ -18,7 +18,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { MAX_VALIDITY_RANGE_LENGTH_MS } from "../protocol-parameters.js";
 import {
   prepareDepositSubmissionProgram,
   type SubmitDepositConfig,
@@ -100,21 +99,16 @@ const runUserSubmission = async (
     options.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? (() => {});
-  const validityDurationMs =
-    options.validityDurationMs ?? USER_SUBMISSION_VALIDITY_DURATION_MS;
   const maxAttemptsPerRun =
     options.maxAttemptsPerRun ?? USER_SUBMISSION_MAX_ATTEMPTS_PER_RUN;
   const refuse = (message: string, cause?: unknown) =>
     new UserSubmissionError({ message, cause });
   if (
     !Number.isSafeInteger(options.deadlineMs) ||
-    !Number.isSafeInteger(validityDurationMs) ||
-    validityDurationMs <= ADMISSION_LOWER_BOUND_BACKOFF_MS ||
-    BigInt(validityDurationMs) > MAX_VALIDITY_RANGE_LENGTH_MS ||
     !Number.isSafeInteger(maxAttemptsPerRun) ||
     maxAttemptsPerRun < 1
   )
-    throw refuse("Invalid submission deadline, validity or attempt limit");
+    throw refuse("Invalid submission deadline or attempt limit");
   const label = kind.toLowerCase();
   const pastDeadline = (attempt?: UserSubmissionAttempt) => {
     if (now() < options.deadlineMs) return;
@@ -237,7 +231,9 @@ const runUserSubmission = async (
           : undefined;
       const start = now();
       const validTo =
-        start - ADMISSION_LOWER_BOUND_BACKOFF_MS + validityDurationMs;
+        start -
+        ADMISSION_LOWER_BOUND_BACKOFF_MS +
+        USER_SUBMISSION_VALIDITY_DURATION_MS;
       let externalData: UTxO | undefined;
       if (plan.kind === "External") {
         if (publication !== undefined)

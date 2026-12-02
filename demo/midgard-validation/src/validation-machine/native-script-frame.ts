@@ -9,7 +9,7 @@ import {
   readCborUnsigned,
 } from "@al-ft/midgard-core/codec/cbor";
 
-import { hash32 } from "./input-resolution.js";
+import { hash32 } from "../bytes.js";
 
 const NATIVE_SCRIPT_SCAN_FRAME_DOMAIN = Buffer.from(
   "MidgardNativeScriptScanFrameV1",

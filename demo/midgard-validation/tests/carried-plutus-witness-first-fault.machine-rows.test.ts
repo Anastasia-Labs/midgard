@@ -131,7 +131,7 @@ const firstFault = (items: readonly string[], sourceKind: SourceKind) => {
       arrivalSeq: 0n,
       createdAt: new Date(0),
     },
-    { ...context, concurrency: 1 },
+    context,
   );
   if (!("code" in produced)) return expect.fail("the producer admitted it");
   const resolved = resolveRejectionReason(produced, "machine");

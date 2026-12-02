@@ -56,9 +56,9 @@ export type WalletView = Readonly<{
 }>;
 
 /** The statuses whose inputs, collaterals and outputs the view counts. */
-export const LIVE_INTENT_STATUSES = ["live"] as const;
+const LIVE_INTENT_STATUSES = ["live"] as const;
 
-export const isLiveStatus = (status: IntentStatus): boolean =>
+const isLiveStatus = (status: IntentStatus): boolean =>
   (LIVE_INTENT_STATUSES as readonly string[]).includes(status.kind);
 
 /**

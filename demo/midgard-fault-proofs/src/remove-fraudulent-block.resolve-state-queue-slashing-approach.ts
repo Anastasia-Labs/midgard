@@ -8,7 +8,6 @@ import {
 } from "@al-ft/midgard-sdk/core";
 import {
   type FraudProverRewardPlan,
-  requireFraudProverRewardRouting,
   type SlashingApproach as SlashingApproachData,
 } from "@al-ft/midgard-sdk/state-queue";
 import {
@@ -18,7 +17,6 @@ import {
 } from "@lucid-evolution/lucid";
 
 import {
-  isBondConsumingSlashing,
   type RemoveFraudulentBlockContracts,
   type RemoveFraudulentBlockLayout,
 } from "./remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
@@ -215,13 +213,6 @@ export const resolveStateQueueSlashingApproach = ({
   readonly slashingApproach: SlashingApproachData;
   readonly layout: Partial<RemoveFraudulentBlockLayout>;
 } => {
-  if (isBondConsumingSlashing(slashing)) {
-    requireFraudProverRewardRouting(
-      ctx,
-      slashing.fraudProverReward,
-      `remove-fraudulent-block ${slashing.kind === "slashActiveOperator" ? "active" : "retired"}-operator fraud-prover reward`,
-    );
-  }
   switch (slashing.kind) {
     case "descendantOfValidationTraceConviction":
       return {

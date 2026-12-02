@@ -31,12 +31,6 @@ import { AvailabilityResponderAwaitingScanError } from "./awaiting-scan-error.js
  * committee process, the node's availability command), and two processes'
  * L1 clocks can disagree by the age of the tip each last observed.
  */
-/** The view moved under an observation: the next pass observes again. */
-const moved = {
-  status: "unknown",
-  reason: "Canonical source changed during availability reconciliation",
-} as const satisfies SDK.DaAvailabilityOperationObservation;
-
 export const availabilityResponderOperations = (input: {
   readonly lucid: LucidEvolution;
   readonly reads: CommitteeAvailabilityReads;
@@ -113,58 +107,6 @@ export const availabilityResponderOperations = (input: {
       }
     },
   });
-  /**
-   * The observation, with the intent's own failed landing added as the
-   * spend of each missing collateral input: the SDK expires the intent once
-   * that spend is final. Read at the observation's own boundary; a moved
-   * view reads as unknown, for the next pass.
-   */
-  const observe: SDK.DaAvailabilityOperationContext["observe"] = async (
-    intent,
-    scope,
-  ) => {
-    const observed = await observeInputs(intent, scope);
-    if (observed.status !== "inputs_missing") return observed;
-    const collateral = intent.collateralOutRefs.filter((ref) =>
-      observed.missingOutRefs.includes(ref),
-    );
-    if (collateral.length === 0) return observed;
-    const read = <T>(run: () => Promise<T>) =>
-      scope === undefined ? run() : scope.read(run);
-    const before = await readBoundary(scope);
-    if (before.slot !== observed.currentSlot) return moved;
-    const own: SDK.DaAvailabilityForeignSpend[] = [];
-    for (const outRef of collateral) {
-      const spend = await read(() =>
-        SDK.resolveDaAvailabilityForeignSpend({
-          ...reads.foreignSpend,
-          fetchSpend: () => reads.failedLanding(intent.txHash),
-          outRef,
-          readBoundary,
-          scope,
-          consumes: "collateral",
-        }),
-      ).catch(async (error: unknown) => {
-        if (!sameBoundary(before, await readBoundary(scope))) return moved;
-        throw error;
-      });
-      if (spend !== undefined && "status" in spend) return moved;
-      if (spend !== undefined && spend.spendingTxHash === intent.txHash)
-        own.push({
-          outRef,
-          spendingTxHash: spend.spendingTxHash,
-          spendPoint: spend.spendPoint,
-          confirmationDepth: spend.confirmationDepth,
-        });
-    }
-    if (!sameBoundary(before, await readBoundary(scope))) return moved;
-    return own.length === 0
-      ? observed
-      : {
-          ...observed,
-          foreignSpends: [...(observed.foreignSpends ?? []), ...own],
-        };
-  };
   const context: SDK.DaAvailabilityOperationContext = {
     ...input.context,
     submit: async (signedCbor) => {
@@ -177,7 +119,7 @@ export const availabilityResponderOperations = (input: {
     },
     assertActuationCurrent,
     readBoundary,
-    observe,
+    observe: observeInputs,
   };
   const reconcile = async (
     scope?: SDK.DaAvailabilityReadScope,

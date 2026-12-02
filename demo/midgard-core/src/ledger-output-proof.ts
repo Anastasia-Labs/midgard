@@ -3,13 +3,10 @@ export {
   boundMidgardLedgerOutputWindowBytes,
   demandedMidgardLedgerOutputProofSpan,
   midgardLedgerOutputAttachWindowLength,
-  midgardLedgerOutputReferenceScriptChunkSpan,
-  midgardLedgerOutputScriptHashContentSpan,
   midgardLedgerOutputWindowCovers,
 } from "./ledger-output-proof.authenticated-output-span.js";
 export {
   buildMidgardLedgerOutputProofTrace,
-  type MidgardLedgerOutputProofOutcome,
   type MidgardLedgerOutputProofRefusalKind,
   traceMidgardLedgerOutputProof,
 } from "./ledger-output-proof.build-midgard-ledger-output-proof-trace.js";
@@ -38,7 +35,6 @@ export {
   MIDGARD_LEDGER_OUTPUT_PROOF_VERSION,
   type MidgardLedgerOutputProofControl,
   MidgardLedgerOutputProofResultKinds,
-  type MidgardLedgerOutputProofStage,
   MidgardLedgerOutputProofStages,
   type MidgardLedgerOutputProofStepResult,
   type MidgardLedgerOutputProofTrace,
@@ -51,7 +47,6 @@ export {
   attachMidgardLedgerOutputProofFacts,
   midgardLedgerOutputDescriptorOfTerminalFacts,
   midgardLedgerOutputProofFactsAreExact,
-  type MidgardLedgerOutputTerminalFacts,
   terminalMidgardLedgerOutputDescriptor,
   verifyMidgardLedgerOutputDescriptor,
 } from "./ledger-output-proof.verify-midgard-ledger-output-descriptor.js";

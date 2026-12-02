@@ -7,10 +7,7 @@
  */
 import { type UserCliDeps } from "./deps.js";
 import { type L2CommandOptions, openL2Wallet, prepareL2Command } from "./l2.js";
-import {
-  ALWAYS_SUCCEEDS_PLUTUS_V3_HASH,
-  buildPlutusMint,
-} from "./l2-shapes.js";
+import { ALWAYS_SUCCEEDS_PLUTUS_V3_HASH, plutusMint } from "./l2-shapes.js";
 import { loadUserDeployment } from "./manifest.js";
 import { refuse } from "./options.js";
 
@@ -41,7 +38,7 @@ export const runPlutusTx = async (
   );
   if (l2.shapeWallet.utxos.length === 0)
     refuse(`The node holds no L2 output at ${wallet.address}.`);
-  const built = await buildPlutusMint(l2.midgard, l2.shapeWallet).complete();
+  const built = await plutusMint(l2.midgard, l2.shapeWallet).complete();
   const signed = await built.sign.withWallet().complete();
   const status = await (await signed.submit()).awaitStatus();
   if (status.kind === "rejected")

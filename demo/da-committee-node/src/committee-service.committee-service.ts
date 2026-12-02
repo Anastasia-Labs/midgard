@@ -670,8 +670,8 @@ export class CommitteeService {
       }
       if (existingSignature !== undefined) {
         if (
-          this.shouldRepublishExistingSignatureForHeader(
-            existingSignature,
+          shouldRepublishSignatureForHeader(
+            this.deps.coordinator,
             record.status,
           )
         ) {
@@ -1407,16 +1407,5 @@ export class CommitteeService {
     record: Pick<DaSignatureRecord, "headerHash" | "signerIndex">,
   ): string {
     return coordinatorPostFailedMessage(this.deps.coordinator, record);
-  }
-
-  private shouldRepublishExistingSignatureForHeader(
-    record: DaSignatureRecord,
-    status: StateQueueHeaderRecord["status"],
-  ): boolean {
-    return shouldRepublishSignatureForHeader(
-      this.deps.coordinator,
-      record,
-      status,
-    );
   }
 }

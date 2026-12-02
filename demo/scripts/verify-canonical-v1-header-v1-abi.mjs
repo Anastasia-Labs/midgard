@@ -1,23 +1,11 @@
-#!/usr/bin/env node
-
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(scriptDir, "../..");
-const defaultContractPath = resolve(
-  scriptDir,
-  "canonical-v1-header-v1-abi-contract.json",
-);
-const defaultBlueprintPath = resolve(repoRoot, "onchain/aiken/plutus.json");
-const defaultSdkModulePath = resolve(
-  repoRoot,
-  "demo/midgard-sdk/dist/index.js",
-);
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 // The blueprint is read through the SDK's one blueprint ABI reader, from the
-// same build the gate checks `HeaderSchema` against; it is never redirected.
+// same build the gate checks `HeaderSchema` against.
 const blueprintAbiModulePath = resolve(
   repoRoot,
   "demo/midgard-sdk/dist/blueprint-abi/index.js",
@@ -30,23 +18,6 @@ if (!existsSync(blueprintAbiModulePath)) {
 const { blueprintDefinitionName, parseBlueprintAbi } = await import(
   pathToFileURL(blueprintAbiModulePath).href
 );
-
-// Redirection hooks for the behavioral self-test. Each names ONE input; the
-// self-test seeds a mismatch into exactly one of them and leaves the other two
-// real, so a run that passed only because two synthesized projections agreed
-// with each other cannot happen here. Precedence is flag, then environment
-// variable, then the real repository path.
-const underTestArgument = (flag) => {
-  const match = process.argv
-    .slice(2)
-    .find((argument) => argument.startsWith(`--${flag}=`));
-  return match === undefined ? null : resolve(match.slice(flag.length + 3));
-};
-const inputPath = (flag, environmentVariable, fallback) =>
-  underTestArgument(flag) ??
-  (process.env[environmentVariable] === undefined
-    ? fallback
-    : resolve(process.env[environmentVariable]));
 
 const isRecord = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
@@ -419,73 +390,3 @@ export const verifyHeaderV1Abi = ({
 
   return normalized;
 };
-
-const loadJson = (path, label) => {
-  if (!existsSync(path)) throw new Error(`${label} does not exist: ${path}`);
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new Error(`${label} is invalid JSON: ${error.message}`);
-  }
-};
-
-/**
- * The only path that compares the pinned contract against BOTH real
- * projections: the blueprint the Aiken compiler generated and the Data schema
- * the built SDK exports at runtime.  Nothing here is synthesized from the
- * contract under test.
- */
-export const run = async () => {
-  const contractPath = inputPath(
-    "contract-under-test",
-    "MIDGARD_HEADER_V1_ABI_CONTRACT_PATH",
-    defaultContractPath,
-  );
-  const contract = loadJson(contractPath, "Header V1 ABI contract");
-  const blueprintPath = inputPath(
-    "blueprint-under-test",
-    "MIDGARD_REAL_BLUEPRINT_PATH",
-    defaultBlueprintPath,
-  );
-  const sdkModulePath = inputPath(
-    "sdk-module-under-test",
-    "MIDGARD_SDK_MODULE_PATH",
-    defaultSdkModulePath,
-  );
-  if (!existsSync(sdkModulePath)) {
-    throw new Error(
-      `SDK runtime module does not exist: ${sdkModulePath}; build @al-ft/midgard-sdk first`,
-    );
-  }
-  const sdk = await import(pathToFileURL(sdkModulePath).href);
-  const normalized = verifyHeaderV1Abi({
-    contract,
-    blueprint: loadJson(blueprintPath, "Aiken blueprint"),
-    sdkSchema: sdk.HeaderSchema,
-  });
-  // Provenance, not evidence: this line names the three inputs that were
-  // actually read so a passing run can be attributed. It is not a test name
-  // and must never be cited as one.
-  process.stdout.write(
-    [
-      `header-v1-abi: PASS constructor ${normalized.constructorTag} arity ${normalized.constructorArity}`,
-      `  contract:  ${contractPath}`,
-      `  blueprint: ${blueprintPath}`,
-      `  sdk:       ${sdkModulePath}`,
-      "",
-    ].join("\n"),
-  );
-  return normalized;
-};
-
-const invokedDirectly =
-  process.argv[1] !== undefined &&
-  pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
-if (invokedDirectly) {
-  try {
-    await run();
-  } catch (error) {
-    process.stderr.write(`Header ABI verification failed: ${error.message}\n`);
-    process.exitCode = 1;
-  }
-}

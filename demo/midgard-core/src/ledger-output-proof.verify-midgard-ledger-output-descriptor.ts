@@ -45,7 +45,7 @@ const descriptorSummary = (
  * output with a reference script, its language, hash, item length and chunk
  * frontier.
  */
-export type MidgardLedgerOutputTerminalFacts = {
+type MidgardLedgerOutputTerminalFacts = {
   readonly outputIndex: number;
   readonly totalLength: number;
   readonly itemCommitment: Uint8Array;

@@ -11,7 +11,7 @@ import {
   slice,
   untag,
 } from "../cbor/reader.js";
-import { blake2b256, compareOutRefs } from "../codec.js";
+import { blake2b256, compareOutRefs, PURPOSE_ORDER } from "../codec.js";
 import type {
   Assets,
   BlockSummary,
@@ -55,18 +55,9 @@ const readWithdrawals = (
     amount: readUint(bytes, entry.value),
   }));
 
-const PURPOSES: readonly RedeemerPurpose[] = [
-  "spend",
-  "mint",
-  "cert",
-  "reward",
-  "voting",
-  "proposing",
-];
-
 const purposeAt = (bytes: Uint8Array, offset: number): RedeemerPurpose => {
   const tag = readSmallUint(bytes, offset);
-  const purpose = PURPOSES[tag];
+  const purpose = PURPOSE_ORDER[tag];
   if (purpose === undefined)
     throw new CborReadError(`unknown redeemer tag ${tag}`, offset);
   return purpose;
@@ -142,9 +133,7 @@ export const readBody = (body: Buffer): BodyFields => {
     invalidBefore: null,
     invalidAfter: null,
   };
-  const { entries, end } = readMap(body, 0);
-  if (end !== body.length)
-    throw new CborReadError("trailing bytes after tx body", end);
+  const { entries } = readMap(body, 0);
   for (const { key, value } of entries) {
     switch (readSmallUint(body, key)) {
       case 0:

@@ -1,7 +1,7 @@
 /**
  * Answers and bytes the node-ledger provider reads: ledger chain point and
  * block number answers, a submitted transaction's id and output count, and
- * the outref and UTxO shapes Lucid speaks.
+ * the outref and UTxO shapes Lucid speaks, and the `awaitTx` poll.
  */
 import {
   type BlockPoint,
@@ -24,7 +24,11 @@ import {
 } from "../cbor/reader.js";
 import { blake2b256 } from "../codec.js";
 import type { OutputSummary, OutRef } from "../types.js";
-import { L1ProviderRequestError } from "./errors.js";
+import {
+  L1AwaitTxTimeoutError,
+  L1ProviderRequestError,
+  L1ProviderTransientError,
+} from "./errors.js";
 import { toLucidUtxo } from "./utxo.js";
 
 export const outRefKey = (outRef: OutRef): string =>
@@ -135,5 +139,38 @@ export const poolBech32 = (hashHex: string): string => {
     return hash.to_bech32("pool");
   } finally {
     hash.free();
+  }
+};
+
+/**
+ * Polls `landed` until it is true, reading `inMempool` between polls for the
+ * timeout's detail; throws {@link L1AwaitTxTimeoutError} after `timeoutMs`.
+ * A transient failure is waited out within the bound.
+ */
+export const pollLanded = async (
+  txHash: string,
+  timeoutMs: number,
+  checkInterval: number,
+  landed: () => Promise<boolean>,
+  inMempool: () => Promise<boolean>,
+  observedIn?: string,
+): Promise<boolean> => {
+  // Monotonic: a wall-clock step neither cuts the wait short nor stretches it.
+  const deadline = performance.now() + timeoutMs;
+  let lastSeen: "in_mempool" | "absent" | "unknown" = "unknown";
+  for (;;) {
+    try {
+      if (await landed()) return true;
+      lastSeen = (await inMempool()) ? "in_mempool" : "absent";
+    } catch (error) {
+      if (!(error instanceof L1ProviderTransientError)) throw error;
+      lastSeen = "unknown";
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0)
+      throw new L1AwaitTxTimeoutError(txHash, timeoutMs, lastSeen, observedIn);
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(checkInterval, remaining)),
+    );
   }
 };

@@ -69,7 +69,6 @@ export const protocolInfo = (
   currentSlot: opts.currentSlot ?? 0n,
   consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-  codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
   protocolFeeParameters: {
     minFeeA: opts.minFeeA ?? 0n,
     minFeeB: opts.minFeeB ?? 0n,

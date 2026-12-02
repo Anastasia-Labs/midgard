@@ -740,7 +740,6 @@ export const processMpfs = (
           expectedNetworkId: validation.expectedNetworkId,
           minFeeA: validation.minFeeA,
           minFeeB: validation.minFeeB,
-          concurrency: validation.bucketConcurrency,
           consensusProfile,
         };
         const proofPhaseA: {
@@ -777,10 +776,9 @@ export const processMpfs = (
               return yield* holdBuild("Phase A", batchPhaseA.cause);
             }
             let isolatedFailure = false;
-            const singlePhaseAConfig = { ...phaseAConfig, concurrency: 1 };
             for (const candidate of queuedPhaseA) {
               const validate = () =>
-                runPhaseAValidation([candidate], singlePhaseAConfig);
+                runPhaseAValidation([candidate], phaseAConfig);
               const validated = yield* attempt(validate());
               if (!validated.ok) {
                 isolatedFailure = true;

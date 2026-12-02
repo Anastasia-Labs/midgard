@@ -210,7 +210,7 @@ export const attachSummary = ({
  * tag with its definite major-2 magnitude. Anything else (including an
  * indefinite magnitude) has no length here and fails closed.
  */
-export const integerItemLength = (
+const integerItemLength = (
   bytes: Uint8Array,
   offset: number,
 ): number | null => {

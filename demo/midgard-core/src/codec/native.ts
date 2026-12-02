@@ -1,6 +1,5 @@
 export {
   assertNativePosixTimeOrNone,
-  type DecodedMidgardNativeMint,
   decodeMidgardNativeMint,
   type MidgardToCardanoTxEncodingOptions,
 } from "./native.decode-midgard-native-mint.js";
@@ -23,19 +22,9 @@ export {
 } from "./native.decode-midgard-native-tx-canonical-envelope-for-fault-evidence.js";
 export { midgardNativeTxFullToCardanoTxEncoding } from "./native.midgard-native-tx-full-to-cardano-tx-encoding.js";
 export {
-  decodeMidgardNativeTxBodyCanonical,
-  decodeMidgardNativeTxBodyCompact,
   decodeMidgardNativeTxCompact,
-  decodeMidgardNativeTxWitnessPreimages,
-  decodeMidgardNativeTxWitnessSetCompact,
-  deriveMidgardNativeTxBodyCompact,
   deriveMidgardNativeTxCompact,
-  deriveMidgardNativeTxWitnessSetCompact,
-  encodeMidgardNativeTxBodyCanonical,
-  encodeMidgardNativeTxBodyCompact,
   encodeMidgardNativeTxCompact,
-  encodeMidgardNativeTxWitnessPreimages,
-  encodeMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxBodyCanonical,
   type MidgardNativeTxBodyCompact,
@@ -45,9 +34,7 @@ export {
   type MidgardNativeTxProofSource,
   type MidgardNativeTxWitnessSetCanonical,
   type MidgardNativeTxWitnessSetCompact,
-  toMidgardNativeTxCanonical,
   validateMidgardNativeTxCanonical,
-  verifyMidgardNativeTxFullConsistency,
 } from "./native.validate-midgard-native-tx-canonical.js";
 export {
   cardanoTxBytesToMidgardNativeTxCanonicalCbor,
@@ -59,6 +46,14 @@ export {
   type MidgardNativeTxFaultEvidenceMaterial,
   verifyMidgardNativeTxProofSource,
 } from "./native.verify-midgard-native-tx-proof-source.js";
+export {
+  decodeMidgardNativeTxBodyCanonical,
+  decodeMidgardNativeTxBodyCompact,
+  deriveMidgardNativeTxBodyCompact,
+  encodeMidgardNativeTxBodyCanonical,
+  encodeMidgardNativeTxBodyCompact,
+} from "./native-body.js";
+export { verifyMidgardNativeTxFullConsistency } from "./native-consistency.js";
 export {
   EMPTY_CBOR_LIST,
   EMPTY_CBOR_NULL,
@@ -73,3 +68,10 @@ export {
   type MidgardTxValidity,
   MidgardTxValidityCodes,
 } from "./native-validation.js";
+export {
+  decodeMidgardNativeTxWitnessPreimages,
+  decodeMidgardNativeTxWitnessSetCompact,
+  deriveMidgardNativeTxWitnessSetCompact,
+  encodeMidgardNativeTxWitnessPreimages,
+  encodeMidgardNativeTxWitnessSetCompact,
+} from "./native-witness.js";

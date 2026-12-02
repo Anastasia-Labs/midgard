@@ -150,7 +150,7 @@ derived reason in its title. That scenario, and the settlement of a completed
 
 ```sh
 pnpm --dir demo deployment:build preprod-public
-# rebuild midgard-core, lucid-midgard, midgard-sdk and midgard-node, then:
+# rebuild midgard-core, lucid-midgard, midgard-sdk and mg-sequencer, then:
 NODE_ENV=emulator MIDGARD_DEPLOYMENT_PROFILE=preprod-public \
   MIDGARD_REAL_BLUEPRINT_PATH="$PWD/onchain/aiken/plutus.json" \
   pnpm --dir demo/mg-sequencer exec vitest run \

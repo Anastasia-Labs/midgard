@@ -3,8 +3,8 @@ import { computeHash32, ensureHash32, type Hash32 } from "./hash.js";
 import { EMPTY_NULL_ROOT } from "./native-constants.js";
 
 export type ScriptLanguageName = "PlutusV3" | "MidgardV1";
-export type CanonicalCostModelView = readonly number[];
-export type ScriptLanguageViewMap = ReadonlyMap<number, CanonicalCostModelView>;
+type CanonicalCostModelView = readonly number[];
+type ScriptLanguageViewMap = ReadonlyMap<number, CanonicalCostModelView>;
 
 export const ScriptLanguageTags = {
   PlutusV3: 2,
@@ -14,7 +14,7 @@ export const ScriptLanguageTags = {
 export type ScriptLanguageTag =
   (typeof ScriptLanguageTags)[keyof typeof ScriptLanguageTags];
 
-export const SCRIPT_LANGUAGE_NAMES_BY_TAG = new Map<
+const SCRIPT_LANGUAGE_NAMES_BY_TAG = new Map<
   ScriptLanguageTag,
   ScriptLanguageName
 >([
@@ -73,7 +73,7 @@ export const MIDGARD_CANONICAL_COST_MODEL_VIEW = freezeCostModelView(
   PLUTUS_V3_CANONICAL_COST_MODEL_VIEW,
 );
 
-export const SCRIPT_LANGUAGE_COST_MODEL_VIEWS = new Map<
+const SCRIPT_LANGUAGE_COST_MODEL_VIEWS = new Map<
   ScriptLanguageTag,
   CanonicalCostModelView
 >([
@@ -81,7 +81,7 @@ export const SCRIPT_LANGUAGE_COST_MODEL_VIEWS = new Map<
   [ScriptLanguageTags.MidgardV1, MIDGARD_CANONICAL_COST_MODEL_VIEW],
 ]);
 
-export type SupportedScriptLanguageTag = {
+type SupportedScriptLanguageTag = {
   readonly name: ScriptLanguageName;
   readonly tag: ScriptLanguageTag;
 };
@@ -97,7 +97,7 @@ export const MIDGARD_SUPPORTED_SCRIPT_LANGUAGES = Object.freeze([
   }),
 ] as const satisfies readonly SupportedScriptLanguageTag[]);
 
-export const scriptLanguageNameToTag = (
+const scriptLanguageNameToTag = (
   language: ScriptLanguageName,
 ): ScriptLanguageTag => ScriptLanguageTags[language];
 

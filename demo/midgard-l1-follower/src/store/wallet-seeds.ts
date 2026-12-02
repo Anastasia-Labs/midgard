@@ -12,6 +12,7 @@ import type {
   StoreLocked,
   TrackedSet,
 } from "../types.js";
+import { outputsIn } from "./reads.js";
 import { readCursor } from "./rows.js";
 import {
   insertSeedOutputsIn,
@@ -55,7 +56,7 @@ export type WalletSeedReadFailed = Readonly<{
 }>;
 
 /** The stored seed point of each of `addresses` that has one, by lowercase hex. */
-export const readWalletSeedsIn = async (
+const readWalletSeedsIn = async (
   tx: SqlTx,
   addresses: readonly Buffer[],
 ): Promise<Map<string, Point>> => {
@@ -131,21 +132,15 @@ export const createSeedWrites = (context: SeedWriteContext) => {
    */
   const recover = async (outputs: readonly SeedOutput[]): Promise<void> => {
     try {
-      const found = await read(async (tx) => {
-        const rows: OutRef[] = [];
-        for (const { outRef } of outputs)
-          if (
-            (
-              await tx.query(
-                "SELECT 1 AS one FROM l1_outputs WHERE tx_hash = ? AND output_index = ? AND spent_slot IS NULL",
-                [outRef.txHash, outRef.index],
-              )
-            ).length > 0
-          )
-            rows.push(outRef);
-        return rows;
-      });
-      for (const outRef of found) live.add(outRefKey(outRef));
+      const found = await read((tx) =>
+        outputsIn(
+          tx,
+          dialect,
+          outputs.map(({ outRef }) => outRef),
+        ),
+      );
+      for (const row of found)
+        if (row !== null && row.spent === null) live.add(outRefKey(row.outRef));
     } catch {
       context.markLiveStale();
     }

@@ -80,7 +80,7 @@ export const daPayloadSubmitEncodedSize = ({
   );
 };
 
-export type DaPayloadSizeProjection = {
+type DaPayloadSizeProjection = {
   readonly mode: DaPayloadEmissionMode;
   readonly schemaVersion: 1;
   readonly innerBytes: number;

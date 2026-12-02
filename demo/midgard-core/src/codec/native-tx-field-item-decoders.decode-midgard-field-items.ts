@@ -56,13 +56,11 @@ export const decodeMidgardRedeemerWitnessItem = (
   };
 };
 
-// ---------------------------------------------------------------------------
 // The nine fields, dispatched by §2.5 index
-// ---------------------------------------------------------------------------
 
 /**
  * One field's decoded items, tagged by the §2.5 field index — the read-back
- * counterpart of `MidgardFieldItemsV1`. The tag is the index rather than a name
+ * counterpart of `MidgardFieldItems`. The tag is the index rather than a name
  * because §4 makes field identity positional.
  */
 export type MidgardDecodedFieldItems =
@@ -126,7 +124,7 @@ export const decodeMidgardRedeemerWitnessFieldPreimage = (
  * §5.1 then §5.3: split the preimage into items with the one uniform byte-list
  * decode all nine fields share, then read each item's `enc_i`.
  *
- * The inverse of `encodeMidgardFieldPreimageForFieldV1`. Round-tripping is the
+ * The inverse of `encodeMidgardFieldPreimageForField`. Round-tripping is the
  * property the cross-language vectors pin: a preimage that decodes here
  * re-encodes to the same bytes, and one that does not is not §5.1 canonical.
  *

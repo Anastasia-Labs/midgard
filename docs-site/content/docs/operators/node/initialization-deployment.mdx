@@ -19,8 +19,9 @@ identity that every operator and watcher must agree on. This page covers that fl
 
 ## Prerequisites
 
-- A compiled Aiken blueprint (`onchain/aiken/plutus.json`), built with
-  `aiken build --env testnet` for demo, preprod, and e2e deployments. See
+- A compiled blueprint and its deployment record (`onchain/aiken/plutus.json`
+  and `plutus.json.deployment.json`), built with
+  `pnpm --dir demo deployment:build <profile>`. See
   [Local Development](/docs/getting-started/local-dev).
 - A reachable [L1 backend](/docs/getting-started/l1-backend) and a funded operator
   wallet.

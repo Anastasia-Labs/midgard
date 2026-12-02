@@ -9,10 +9,10 @@ import {
 import { encodeCbor, encodeCborArrayRaw } from "./codec/cbor.js";
 import { aikenSerialisedPlutusDataBytes } from "./plutus-data-cbor.js";
 
-export const MIDGARD_BLAKE2B_224_TRACE_VERSION = 1 as const;
+const MIDGARD_BLAKE2B_224_TRACE_VERSION = 1 as const;
 export const MIDGARD_BLAKE2B_BLOCK_BYTES = 128;
 export const MIDGARD_BLAKE2B_ROUNDS = 12;
-export const MIDGARD_BLAKE2B_224_DIGEST_BYTES = 28;
+const MIDGARD_BLAKE2B_224_DIGEST_BYTES = 28;
 
 export const MidgardBlake2b224TraceStages = Object.freeze({
   Ready: 0,
@@ -21,7 +21,7 @@ export const MidgardBlake2b224TraceStages = Object.freeze({
   Terminal: 3,
 } as const);
 
-export type MidgardBlake2b224TraceStage =
+type MidgardBlake2b224TraceStage =
   (typeof MidgardBlake2b224TraceStages)[keyof typeof MidgardBlake2b224TraceStages];
 
 const PARAMETER_BLOCK = 0x0101_001cn;
@@ -38,7 +38,7 @@ export type MidgardBlake2b224TraceControl = {
   readonly round: number;
 };
 
-export type MidgardBlake2b224TraceStep = {
+type MidgardBlake2b224TraceStep = {
   readonly control: MidgardBlake2b224TraceControl;
   readonly block: Buffer | null;
   readonly next: MidgardBlake2b224TraceControl;

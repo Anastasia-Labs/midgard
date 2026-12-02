@@ -142,9 +142,6 @@ export const requireCandidate = (
   return candidate;
 };
 
-export const sleep = (delayMs: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, delayMs));
-
 export type CoordinatorPlan = ReturnType<typeof planDaAttestationLifecycle>;
 
 export const usablePeerSignature = (

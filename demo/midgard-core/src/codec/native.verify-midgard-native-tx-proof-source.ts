@@ -13,25 +13,27 @@ import {
 } from "./native.decode-midgard-native-tx-canonical-envelope-for-fault-evidence.js";
 import {
   decodeMidgardNativeTxCompact,
-  decodeMidgardNativeTxWitnessSetCompact,
   deriveMidgardNativeTxCompact,
-  deriveMidgardNativeTxWitnessSetCompact,
   encodeMidgardNativeTxCompact,
-  encodeMidgardNativeTxWitnessSetCompact,
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxCanonical,
   type MidgardNativeTxCompact,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
-  verifyMidgardNativeTxFullConsistency,
 } from "./native.validate-midgard-native-tx-canonical.js";
 import { cardanoTxBytesToMidgardNativeTxCanonical } from "./native-cardano-conversion.js";
+import { verifyMidgardNativeTxFullConsistency } from "./native-consistency.js";
 import {
   MIDGARD_NATIVE_NETWORK_ID_NONE,
   MIDGARD_NATIVE_TX_VERSION,
   MIDGARD_POSIX_TIME_NONE,
 } from "./native-constants.js";
 import { decodeMidgardFieldPreimage } from "./native-tx-field-access.js";
+import {
+  decodeMidgardNativeTxWitnessSetCompact,
+  deriveMidgardNativeTxWitnessSetCompact,
+  encodeMidgardNativeTxWitnessSetCompact,
+} from "./native-witness.js";
 
 const proofSourceFromMaterial = (
   tx: Pick<MidgardNativeTxCanonical, "body" | "witnessSet">,

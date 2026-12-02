@@ -17,7 +17,7 @@ import {
   type WriterLease,
 } from "./backend.js";
 
-export const sqliteDialect: Dialect = {
+const sqliteDialect: Dialect = {
   name: "sqlite",
   bool: (value) => (value ? 1 : 0),
   readBool: (value) => {

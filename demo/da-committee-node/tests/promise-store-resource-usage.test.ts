@@ -34,5 +34,17 @@ describe("retained Postgres store input domain", () => {
         storeEncodedBytes: one.storeEncodedBytes - 1,
       }),
     ).rejects.toThrow("resource domain");
+    await expect(
+      store.promiseStoreResourceUsage({
+        storeRecords: 0,
+        storeEncodedBytes: one.storeEncodedBytes,
+      }),
+    ).rejects.toThrow("resource domain");
+    expect(
+      await store.promiseStoreResourceUsage({
+        storeRecords: 1,
+        storeEncodedBytes: one.storeEncodedBytes,
+      }),
+    ).toEqual(one);
   });
 });

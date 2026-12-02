@@ -11,7 +11,6 @@ export {
   MIDGARD_CARDANO_MAX_VALUE_CBOR_BYTES,
   MIDGARD_LEDGER_OUTPUT_COMMITMENT_VERSION,
   MIDGARD_LEDGER_OUTPUT_FIELD_INDEX,
-  MIDGARD_TX_SIZE_DERIVED_ASSET_COUNT,
   type MidgardLedgerOutputAsset,
   type MidgardLedgerOutputAssetFrontier,
   type MidgardLedgerOutputCommitment,

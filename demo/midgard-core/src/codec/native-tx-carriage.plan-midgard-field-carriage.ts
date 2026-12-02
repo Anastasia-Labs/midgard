@@ -34,7 +34,7 @@ export const fail: (
 };
 
 /** The tier a plan carries its preimage under. */
-export type MidgardFieldCarriageTier = MidgardFieldCarriage["carriage"];
+type MidgardFieldCarriageTier = MidgardFieldCarriage["carriage"];
 
 /**
  * One raw carriage UTxO a publisher has to create: a §8.5 nothing-but-bytes
@@ -108,7 +108,7 @@ export type MidgardFieldCarriagePlan = {
  * or in a referenced datum. What separates them is whose byte budget pays —
  * tier 1 spends the consuming transaction's, tier 2 spends a prior one's — and
  * that is a property of the consuming transaction, not of the preimage. See
- * `planTxOrderMaterialCarriageV1` in the SDK for the caller this exists for: a
+ * `planTxOrderMaterialCarriage` in the SDK for the caller this exists for: a
  * forced order whose fields fit tier 1 individually but not all at once.
  */
 export const planMidgardFieldCarriage = ({

@@ -15,7 +15,7 @@ import { ensureHash32 } from "./codec/hash.js";
 import { type MidgardLedgerOutputAsset } from "./ledger-output-commitment.js";
 import { type MidgardValidationMerkleFrontier } from "./validation-merkle.js";
 
-export const MIDGARD_LEDGER_OUTPUT_VALUE_VERSION = 1 as const;
+const MIDGARD_LEDGER_OUTPUT_VALUE_VERSION = 1 as const;
 
 export const MidgardLedgerOutputValueStages = Object.freeze({
   Assets: 0,
@@ -23,7 +23,7 @@ export const MidgardLedgerOutputValueStages = Object.freeze({
   Terminal: 2,
 } as const);
 
-export type MidgardLedgerOutputValueStage =
+type MidgardLedgerOutputValueStage =
   (typeof MidgardLedgerOutputValueStages)[keyof typeof MidgardLedgerOutputValueStages];
 
 export type MidgardLedgerOutputValueControl = {

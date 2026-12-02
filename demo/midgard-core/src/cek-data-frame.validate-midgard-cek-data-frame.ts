@@ -56,7 +56,7 @@ export type MidgardCekDataFrame =
       readonly kind: "map";
     });
 
-export const MidgardCekDataFrameTags = Object.freeze({
+const MidgardCekDataFrameTags = Object.freeze({
   ConstrSmall: 0n,
   ConstrLarge: 1n,
   List: 2n,

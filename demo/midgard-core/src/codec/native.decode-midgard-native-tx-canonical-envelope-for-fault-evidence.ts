@@ -4,7 +4,6 @@ import { MidgardTxCodecError, MidgardTxCodecErrorCodes } from "./errors.js";
 import { computeHash32 } from "./hash.js";
 import {
   decodeMidgardNativeTxCompact,
-  encodeMidgardNativeTxBodyCompact,
   materializeMidgardNativeTxFromCanonical,
   type MidgardNativeTxBodyCanonical,
   type MidgardNativeTxCanonical,
@@ -14,12 +13,13 @@ import {
   type MidgardNativeTxWitnessSetCanonical,
   requireNativeTxVersion,
   validateMidgardNativeTxCanonical,
-  verifyMidgardNativeTxFullConsistency,
 } from "./native.validate-midgard-native-tx-canonical.js";
 import {
   decodeNativeTxBodyCanonicalValue,
+  encodeMidgardNativeTxBodyCompact,
   encodeNativeTxBodyCanonicalValue,
 } from "./native-body.js";
+import { verifyMidgardNativeTxFullConsistency } from "./native-consistency.js";
 import { MIDGARD_NATIVE_TX_VERSION } from "./native-constants.js";
 import {
   asFixedArray,
@@ -48,7 +48,7 @@ export const encodeMidgardNativeTxCanonical = (
   return encodeCbor([
     version,
     encodeNativeTxBodyCanonicalValue(tx.body),
-    encodeNativeTxWitnessSetCanonicalValue(version, tx.witnessSet),
+    encodeNativeTxWitnessSetCanonicalValue(tx.witnessSet),
     encodeValidityCode(tx.validity),
   ]);
 };
@@ -65,7 +65,6 @@ export const decodeMidgardNativeTxCanonicalEnvelopeForFaultEvidence = (
     witnessSet: decodeNativeTxWitnessSetCanonicalValue(
       value[2],
       "transaction[2]",
-      version,
     ),
     validity: decodeValidityCode(value[3], "transaction[3]"),
   };

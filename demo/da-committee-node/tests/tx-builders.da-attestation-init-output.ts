@@ -13,11 +13,7 @@ import {
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import {
-  DA_ATTESTATION_OUTPUT_LOVELACE_ALLOWANCE,
-  DA_L1_SUBMITTER_FEE_HEADROOM_LOVELACE,
-  DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE,
-} from "../src/config.js";
+import { DA_ATTESTATION_OUTPUT_LOVELACE_ALLOWANCE } from "../src/config.js";
 import {
   addSignaturesToDaAttestationDatum,
   buildAddSignaturesTx,
@@ -360,10 +356,6 @@ describe("DA attestation init output", () => {
 
     expect(widestLovelace).toBeLessThanOrEqual(
       DA_ATTESTATION_OUTPUT_LOVELACE_ALLOWANCE,
-    );
-    expect(DA_L1_SUBMITTER_MIN_PLAIN_ADA_LOVELACE).toBe(
-      DA_L1_SUBMITTER_FEE_HEADROOM_LOVELACE +
-        DA_ATTESTATION_OUTPUT_LOVELACE_ALLOWANCE,
     );
   });
 });

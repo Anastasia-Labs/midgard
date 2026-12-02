@@ -12,7 +12,7 @@ export {
  */
 export type Hash32 = Buffer;
 
-export const HASH32_LENGTH = 32;
+const HASH32_LENGTH = 32;
 export const HASH28_LENGTH = 28;
 
 /**

@@ -153,7 +153,6 @@ export const registerLifecycleTests = () => {
       signer,
       signerValidation,
       coordinator: {
-        retryPublishedSignatures: true,
         publishSignature: async (record) => {
           published.push(record.headerHash);
           return "posted";

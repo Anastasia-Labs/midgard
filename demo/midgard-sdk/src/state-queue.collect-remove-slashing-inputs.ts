@@ -9,7 +9,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import { requireExactBountyRouting } from "./bounty-routing.js";
 import { LinkedListError, NodeKey } from "./linked-list.js";
 import {
   type EmulatorStateQueueRemoveSlashingParams,
@@ -61,11 +60,6 @@ export const findLinkStateQueueUTxO = (
  * Returns a sorted array of `StateQueueUTxO`s where the confirmed state's UTxO
  * is the head element, and the following elements are linked from their
  * previous elements.
- *
- * TODO: Make it more efficient. Currently that same list of all state queue
- *       UTxOs is traversed to find the next link UTxO multiple times. It might
- *       be better to drop link UTxOs when found so that subsequent lookups
- *       become cheaper.
  */
 export const sortStateQueueUTxOs = (
   stateQueueUTxOs: StateQueueUTxO[],
@@ -92,10 +86,24 @@ export const sortStateQueueUTxOs = (
 
     const { utxo: confirmedStateUTxO, link: linkToOldestBlock } =
       filteredForConfirmedState[0];
+    const byKey = new Map<string, StateQueueUTxO>();
+    for (const u of stateQueueUTxOs) {
+      if (u.datum.key !== "Empty" && !byKey.has(u.datum.key.Key.key)) {
+        byKey.set(u.datum.key.Key.key, u);
+      }
+    }
     const sorted: StateQueueUTxO[] = [confirmedStateUTxO];
     let link = linkToOldestBlock;
     while (link !== "Empty") {
-      const linkUTxO = yield* findLinkStateQueueUTxO(link, stateQueueUTxOs);
+      const linkUTxO = byKey.get(link.Key.key);
+      if (linkUTxO === undefined) {
+        return yield* Effect.fail(
+          new LinkedListError({
+            message: "Failed to find link state queue UTxO",
+            cause: "Link not found among given state queue UTxOs",
+          }),
+        );
+      }
       sorted.push(linkUTxO);
       link = linkUTxO.datum.next;
     }
@@ -117,31 +125,6 @@ const requireSingleNonAdaPolicyId = (
     );
   }
   return [...policyIds][0]!;
-};
-
-/**
- * Checks the fraud prover's reward the way the on-chain guard will, so a
- * builder that pays the wrong shape fails here rather than on-chain. A
- * bond-consuming slash always pays the reward, so a plan without one is
- * refused.
- */
-export const requireFraudProverRewardRouting = (
-  ctx: Parameters<BuildTxWithRedeemer>[0],
-  reward: FraudProverRewardPlan | undefined,
-  label: string,
-): void => {
-  if (reward === undefined)
-    throw new Error(
-      `${label}: a bond-consuming slash must route the fraud-prover reward.`,
-    );
-  requireExactBountyRouting(
-    ctx.outputs,
-    {
-      claimantAddress: reward.proverEnterpriseAddress,
-      lovelace: reward.lovelace,
-    },
-    label,
-  );
 };
 
 export const resolveRemoveSlashingApproach = (
@@ -167,11 +150,6 @@ export const resolveRemoveSlashingApproach = (
         },
       };
     case "slashActiveOperator":
-      requireFraudProverRewardRouting(
-        ctx,
-        slashing.fraudProverReward,
-        "state-queue remove active-operator fraud-prover reward",
-      );
       return {
         SlashActiveOperator: {
           active_operators_redeemer_index: requireMintRedeemerIndex(
@@ -185,11 +163,6 @@ export const resolveRemoveSlashingApproach = (
         },
       };
     case "slashRetiredOperator":
-      requireFraudProverRewardRouting(
-        ctx,
-        slashing.fraudProverReward,
-        "state-queue remove retired-operator fraud-prover reward",
-      );
       return {
         SlashRetiredOperator: {
           retired_operators_redeemer_index: requireMintRedeemerIndex(

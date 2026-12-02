@@ -30,13 +30,13 @@ import {
   hashValue,
 } from "./da-transport.parse-public-retained-da-profile.js";
 
-export const DaLedgerSnapshotStatus = {
+const DaLedgerSnapshotStatus = {
   ok: 0,
   not_held: 1,
   rejected: 2,
 } as const;
 
-export type DaLedgerSnapshotStatus = keyof typeof DaLedgerSnapshotStatus;
+type DaLedgerSnapshotStatus = keyof typeof DaLedgerSnapshotStatus;
 
 export type DaLedgerSnapshotRequest = {
   readonly deploymentFingerprint: Buffer;
@@ -52,7 +52,7 @@ export type DaLedgerSnapshotEntry = {
   readonly output: Uint8Array;
 };
 
-export type DaLedgerSnapshotPage = {
+type DaLedgerSnapshotPage = {
   readonly entries: readonly DaLedgerSnapshotEntry[];
   /** The page reaches the end of the ledger. */
   readonly done: boolean;

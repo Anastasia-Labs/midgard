@@ -8,7 +8,6 @@ import {
   DA_TRANSPORT_LIMITS,
   DA_TRANSPORT_PROTOCOL_VERSION,
   daDeploymentFingerprintFromHex,
-  type DaPayloadChunkManifest,
   decodeDaCapabilitiesRequestCbor,
   decodeDaPayloadByHeaderRequestCbor,
   decodeDaPayloadChunkRequestCbor,
@@ -20,7 +19,6 @@ import {
   encodeDaPayloadSubmitResponseCbor,
   normalizeDaDeploymentFingerprintHex,
 } from "@al-ft/midgard-core/da-transport";
-import * as SDK from "@al-ft/midgard-sdk/da";
 
 import type { DaPayloadRecord } from "../../domain.js";
 import {
@@ -38,7 +36,6 @@ import {
   tryServeVerifiedMetadata,
 } from "./payload-protocols.metadata-for-payload.js";
 import {
-  DaLibp2pPayloadProtocolError,
   type DaLibp2pPayloadProtocolHandlersOptions,
   type DaLibp2pPayloadProtocolLimits,
   type DaLibp2pPayloadProtocolStore,
@@ -53,7 +50,6 @@ import {
   payloadByHeaderAbsentResponse,
   payloadBytesFromRecord,
   type StoredPayloadResolution,
-  validateChunkManifest,
   validateSubmitManifest,
 } from "./payload-protocols.validate-limits.js";
 
@@ -163,8 +159,6 @@ export class DaLibp2pPayloadProtocolHandlers<
     if (payloadBytes.length === 0) return rejected("empty_payload");
     if (payloadBytes.length > this.limits.maxPayloadBytes)
       return rejected("payload_too_large");
-    if (request.payloadSchemaVersion !== Number(SDK.DA_PAYLOAD_VERSION))
-      return rejected("payload_schema_version_mismatch");
     const actualPayloadHash = computeDaSha256Hash(payloadBytes);
     if (!actualPayloadHash.equals(payloadHash))
       return rejected("payload_hash_mismatch");
@@ -285,8 +279,9 @@ export class DaLibp2pPayloadProtocolHandlers<
       });
     }
 
-    const chunkManifest = this.chunkManifestFor(
+    const chunkManifest = chunkManifestFor(
       resolved.payloadBytes,
+      this.limits.maxChunkBytes,
       resolved.payloadHash,
     );
     this.chunkCache.set(
@@ -480,24 +475,6 @@ export class DaLibp2pPayloadProtocolHandlers<
       payloadBytes,
       payloadHash,
     };
-  }
-
-  private chunkManifestFor(
-    payloadBytes: Buffer,
-    payloadHash?: Buffer,
-  ): DaPayloadChunkManifest {
-    const manifest = chunkManifestFor(
-      payloadBytes,
-      this.limits.maxChunkBytes,
-      payloadHash,
-    );
-    const check = validateChunkManifest(manifest, this.limits);
-    if (!check.ok) {
-      throw new DaLibp2pPayloadProtocolError(
-        `generated invalid chunk manifest: ${check.reasonCode}`,
-      );
-    }
-    return manifest;
   }
 
   private matchesDeployment(value: Buffer): boolean {

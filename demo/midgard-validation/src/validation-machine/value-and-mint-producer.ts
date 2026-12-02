@@ -15,12 +15,10 @@ import {
 } from "@al-ft/midgard-core/codec";
 import { Effect } from "effect";
 
+import { hash32 } from "../bytes.js";
 import { UNSET_REASON_COORDINATE } from "../rejection-reason.js";
 import { outputCborMeetsMinAda } from "../value-accounting.js";
-import {
-  emptyMidgardInputResolutionSchedule,
-  hash32,
-} from "./input-resolution.js";
+import { emptyMidgardInputResolutionSchedule } from "./input-resolution.js";
 import type { PreparedValidationTransaction } from "./prepared-validation-transaction.js";
 import type { ValidationTraceWalkState } from "./trace-builder-types.js";
 import {

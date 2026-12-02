@@ -19,7 +19,7 @@ export const MIDGARD_VALIDATION_DISPUTE_MAX_VALIDITY_RANGE_MS =
 /** R: the allowance for everything after the game leaves ReadyForOneStep. */
 export const MIDGARD_VALIDATION_DISPUTE_RESOLUTION_ALLOWANCE_MS =
   SELECTED_DEPLOYMENT_PROFILE.timing.dispute_resolution_allowance_ms;
-export const MIDGARD_VALIDATION_DISPUTE_MAX_BISECTION_ROUNDS =
+const MIDGARD_VALIDATION_DISPUTE_MAX_BISECTION_ROUNDS =
   MIDGARD_CONSENSUS_LIMITS.maxValidationBisectionRounds;
 /**
  * The most clock-charged moves a thread can make: the defense post, every
@@ -43,7 +43,7 @@ export const MIDGARD_VALIDATION_DISPUTE_THREAD_FEE_RESERVE_LOVELACE =
   BigInt(MIDGARD_VALIDATION_DISPUTE_MAX_THREAD_CHARGED_MOVES) *
   BigInt(SELECTED_DEPLOYMENT_PROFILE.limits.max_dispute_move_fee_lovelace);
 
-export type MidgardValidationDisputeTurn =
+type MidgardValidationDisputeTurn =
   | {
       readonly type: "awaitingOperator";
       readonly midpoint: number;
@@ -72,11 +72,6 @@ export type MidgardValidationDispute = {
   readonly challengerClockMs: number;
   readonly turn: MidgardValidationDisputeTurn;
 };
-
-export type MidgardValidationDisputeWinner =
-  | "defender"
-  | "challenger"
-  | "neither";
 
 const requireSafeUnsigned = (value: number, field: string): number => {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -112,7 +107,7 @@ const nextTurn = (low: number, high: number): MidgardValidationDisputeTurn =>
     : { type: "awaitingOperator", midpoint: midpoint(low, high) };
 
 /** A move's validity range: lower and upper bounds, at most L_d apart. */
-export type MidgardValidationDisputeMoveTime = {
+type MidgardValidationDisputeMoveTime = {
   readonly currentTimeLower: number;
   readonly currentTimeUpper: number;
 };
@@ -156,7 +151,7 @@ const charge = (
   return clock - elapsed;
 };
 
-export const midgardValidationDescriptorsCanDispute = (
+const midgardValidationDescriptorsCanDispute = (
   operator: MidgardValidationTraceDescriptor,
   challenger: MidgardValidationTraceDescriptor,
 ): boolean => {
@@ -180,29 +175,6 @@ export const midgardValidationDescriptorsCanDispute = (
 export const MIDGARD_VALIDATION_CASE_OPEN_WINDOW_MS = Math.floor(
   MIDGARD_CONSENSUS_LIMITS.blockMaturityMs / 2,
 );
-
-/**
- * The case open guard, mirroring the validator: VerifySource's validity upper
- * bound is at most `blockEnd + M/2`, where `blockEnd` is the challenged
- * block's state-queue `block_time`.
- */
-export const canOpenMidgardValidationCase = ({
-  currentTimeUpper,
-  blockEnd,
-}: {
-  readonly currentTimeUpper: number;
-  readonly blockEnd: number;
-}): boolean => {
-  try {
-    requireSafeUnsigned(currentTimeUpper, "currentTimeUpper");
-    requireSafeUnsigned(blockEnd, "blockEnd");
-    return (
-      currentTimeUpper <= blockEnd + MIDGARD_VALIDATION_CASE_OPEN_WINDOW_MS
-    );
-  } catch {
-    return false;
-  }
-};
 
 export const openMidgardValidationDispute = ({
   operatorDescriptor,
@@ -365,78 +337,4 @@ export const enterMidgardValidationDisputeResolution = ({
       time.currentTimeLower,
     ),
   };
-};
-
-/**
- * The side to move loses once its whole remaining clock has passed since the
- * turn started, read from the timeout transaction's lower bound.
- * ReadyForOneStep is the challenger's turn, since only the challenger can exit
- * it, so its timeout is the defender's win.
- */
-export const timeoutMidgardValidationDispute = ({
-  dispute,
-  currentTimeLower,
-}: {
-  readonly dispute: MidgardValidationDispute;
-  readonly currentTimeLower: number;
-}): MidgardValidationDisputeWinner => {
-  requireVersion(dispute);
-  requireSafeUnsigned(currentTimeLower, "currentTimeLower");
-  const moverClock =
-    dispute.turn.type === "awaitingOperator"
-      ? dispute.operatorClockMs
-      : dispute.challengerClockMs;
-  if (currentTimeLower <= dispute.turnStartedAt + moverClock) {
-    throw new Error("Validation dispute mover's clock has not run out");
-  }
-  switch (dispute.turn.type) {
-    case "awaitingOperator":
-      return "challenger";
-    case "awaitingChallenger":
-    case "readyForOneStep":
-      return "defender";
-  }
-};
-
-/**
- * Selects the authenticated proof for the only legal bisection move owned by
- * `role`. Transaction construction can consume this result without
- * reimplementing midpoint or turn semantics.
- */
-export const selectMidgardValidationDisputeReveal = ({
-  dispute,
-  role,
-  proofs,
-}: {
-  readonly dispute: MidgardValidationDispute;
-  readonly role: "operator" | "challenger";
-  readonly proofs: readonly MidgardValidationTraceProof[];
-}):
-  | {
-      readonly type: "revealOperator";
-      readonly proof: MidgardValidationTraceProof;
-    }
-  | {
-      readonly type: "revealChallenger";
-      readonly proof: MidgardValidationTraceProof;
-    }
-  | {
-      readonly type: "readyForOneStep";
-    } => {
-  if (dispute.turn.type === "readyForOneStep") {
-    return { type: "readyForOneStep" };
-  }
-  if (
-    (dispute.turn.type === "awaitingOperator" && role !== "operator") ||
-    (dispute.turn.type === "awaitingChallenger" && role !== "challenger")
-  ) {
-    throw new Error(`Validation dispute is not awaiting the ${role}`);
-  }
-  const proof = proofs[dispute.turn.midpoint];
-  if (proof === undefined || proof.stateIndex !== dispute.turn.midpoint) {
-    throw new Error("Local validation trace is missing the required midpoint");
-  }
-  return dispute.turn.type === "awaitingOperator"
-    ? { type: "revealOperator", proof }
-    : { type: "revealChallenger", proof };
 };

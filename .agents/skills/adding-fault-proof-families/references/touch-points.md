@@ -62,7 +62,7 @@ facet imports/exports; unused siblings supply none. It checks source presence;
 the runtime admission, real applied-script binding, order and restoration tests
 own correctness. [script: .agents/skills/adding-fault-proof-families/scripts/family-checklist.mjs]
 
-## Node (`demo/midgard-node`)
+## Node (`demo/mg-sequencer`)
 
 | Surface                                                                        | Enforced by                                                                                                                                                                                    |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -97,7 +97,7 @@ own correctness. [script: .agents/skills/adding-fault-proof-families/scripts/fam
 | `tests/support/emulator/validators.make-always-succeeds-fault-proof-contracts.ts` `scaffoldChain(appendedFamilyFallback, "<category>")` entry (core sizes the chain)                                                                                                                                                                       | typecheck                                                                                                                                                                                 |
 | `tests/<kebab>-lifecycle.test.ts` and `tests/support/<kebab>-*.ts`                                                                                                                                                                                                                                                                         | `family-checklist.mjs` `tests` (file name only); both polarities are `[review]`                                                                                                           |
 
-## Watcher (`demo/midgard-watcher`)
+## Watcher (`demo/mg-challenger`)
 
 | Surface                                                                                              | Enforced by                                                |
 | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |

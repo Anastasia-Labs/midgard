@@ -15,14 +15,14 @@ export type ProjectionReadStmts = Readonly<{
   selectTxStatusByHash: StatementSync;
   selectDepositByEventId: StatementSync;
   selectAddressHistory?: StatementSync;
-  selectRetainedPayload?: StatementSync;
-  selectRetainedPayloadMeta?: StatementSync;
-  selectRetainedPayloadSha256?: StatementSync;
+  selectRetainedPayload: StatementSync;
+  selectRetainedPayloadMeta: StatementSync;
+  selectRetainedPayloadSha256: StatementSync;
 }>;
 
 export const prepareReadStmts = (
   db: DatabaseSync,
-  options: Readonly<{ indexHistory: boolean; retainDaPayloads: boolean }>,
+  options: Readonly<{ indexHistory: boolean }>,
 ): ProjectionReadStmts => ({
   getMeta: db.prepare("SELECT value FROM projection_meta WHERE key = ?"),
   selectUtxo: db.prepare("SELECT output_cbor FROM live_utxos WHERE outref = ?"),
@@ -77,17 +77,13 @@ export const prepareReadStmts = (
         ),
       }
     : {}),
-  ...(options.retainDaPayloads
-    ? {
-        selectRetainedPayload: db.prepare(
-          "SELECT header_hash, payload_sha256, payload_cbor FROM retained_da_payloads WHERE header_hash = ?",
-        ),
-        selectRetainedPayloadMeta: db.prepare(
-          "SELECT payload_sha256, LENGTH(payload_cbor) AS payload_bytes FROM retained_da_payloads WHERE header_hash = ?",
-        ),
-        selectRetainedPayloadSha256: db.prepare(
-          "SELECT payload_sha256 FROM retained_da_payloads WHERE header_hash = ?",
-        ),
-      }
-    : {}),
+  selectRetainedPayload: db.prepare(
+    "SELECT header_hash, payload_sha256, payload_cbor FROM retained_da_payloads WHERE header_hash = ?",
+  ),
+  selectRetainedPayloadMeta: db.prepare(
+    "SELECT payload_sha256, LENGTH(payload_cbor) AS payload_bytes FROM retained_da_payloads WHERE header_hash = ?",
+  ),
+  selectRetainedPayloadSha256: db.prepare(
+    "SELECT payload_sha256 FROM retained_da_payloads WHERE header_hash = ?",
+  ),
 });

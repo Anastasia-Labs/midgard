@@ -33,9 +33,7 @@ export const exactBytes = (
   return Buffer.from(value);
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 fields 0/1 — spend and reference inputs, fixed 3-byte output index
-// ---------------------------------------------------------------------------
 
 /** §5.4/§5.3: the output index is a CBOR uint16, so 0..65,535. */
 export const MIDGARD_MAX_OUTPUT_INDEX = 65_535;
@@ -97,9 +95,7 @@ export const encodeMidgardSpendInputItem = (input: MidgardTxInput): Buffer => {
   return encoded;
 };
 
-// ---------------------------------------------------------------------------
 // §5.3 fields 3/4 — required observers and signers, asserted 28-byte width
-// ---------------------------------------------------------------------------
 
 /**
  * §5.3 fields 3/4: the item *is* the raw 28-byte hash — no interior CBOR. The
@@ -109,9 +105,7 @@ export const encodeMidgardSpendInputItem = (input: MidgardTxInput): Buffer => {
 export const encodeMidgardHash28Item = (hash: Uint8Array): Buffer =>
   exactBytes(hash, MIDGARD_HASH28_ITEM_BYTES, "observer/signer item");
 
-// ---------------------------------------------------------------------------
 // §5.6 field 5 — mint, enveloped per-policy items
-// ---------------------------------------------------------------------------
 
 /** §5.6 caps asset names at the ledger's 32 bytes. */
 export const MIDGARD_MAX_ASSET_NAME_BYTES = 32;

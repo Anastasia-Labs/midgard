@@ -70,12 +70,10 @@ const seedOptions = (command: Command): Command =>
       "--wallet-seed-phrase-env <name>",
       "environment variable holding the wallet seed phrase",
     )
-    .option("--seed-env <name>", "alias for --wallet-seed-phrase-env")
     .option(
       "--wallet-seed-phrase-file <path>",
       "absolute path of a mode-0600 file holding the wallet seed phrase",
-    )
-    .option("--seed-file <path>", "alias for --wallet-seed-phrase-file");
+    );
 
 const commonOptions = (command: Command): Command =>
   l1AccessOptions(

@@ -154,17 +154,6 @@ describe("scheduler refresh witness selection", () => {
     expect(selection.activeNode.utxo.txHash).toBe(activeHead.utxo.txHash);
   });
 
-  it("encodes scheduler datums with a definite root array for deployed validators", () => {
-    expect(
-      SDK.encodeSchedulerDatumForChain({
-        ActiveOperator: {
-          operator: "aa",
-          start_time: 42n,
-        },
-      } satisfies SDK.SchedulerDatum),
-    ).toBe("d87a8241aa182a");
-  });
-
   it("rejects missing scheduler roots instead of bootstrapping during commit witness resolution", async () => {
     const result = await Effect.runPromise(
       Effect.either(requireExistingSchedulerWitnessUtxo([], "scheduler-unit")),

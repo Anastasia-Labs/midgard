@@ -60,7 +60,6 @@ it("keeps the late oversized output ordinal ahead of an invalid signature", () =
       minFeeA: 0n,
       minFeeB: 0n,
       expectedNetworkId: 0n,
-      concurrency: 1,
     },
   );
   expect(phaseA).toMatchObject({

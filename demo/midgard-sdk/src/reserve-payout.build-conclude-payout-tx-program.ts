@@ -43,7 +43,6 @@ import {
   type BuiltReservePayoutTx,
   completeWithFinalLayoutProgram,
 } from "./reserve-payout/completion.js";
-import { formatLayout } from "./reserve-payout/diagnostics.js";
 import { fail, ReservePayoutTxError } from "./reserve-payout/errors.js";
 import { fetchHubOracleReferenceProgram } from "./reserve-payout/hub-reference.js";
 import {
@@ -247,11 +246,7 @@ export const buildConcludePayoutTxProgram = (
       resolveLayout: () =>
         requireResolvedLayout(concludePayoutLayout, "payout conclusion"),
     });
-  }).pipe(
-    Effect.tap((built) =>
-      Effect.logInfo(`Payout conclusion layout: ${formatLayout(built.layout)}`),
-    ),
-  );
+  });
 
 export const buildRefundInvalidWithdrawalTxProgram = (
   lucid: LucidEvolution,

@@ -80,11 +80,7 @@ export class PostgresRetirementOperations {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(172947,725726)");
       await this.instanceLock.assertHeldAtServer(client);
-      const persistedFloor = await readPostgresRetirementFloor(client);
-      const floor =
-        persistedFloor === undefined
-          ? undefined
-          : (await readPostgresRetirementData(client)).retirementFloor;
+      const floor = await readPostgresRetirementFloor(client);
       if (floor && !floor.breach) {
         const { digest: _digest, ...prior } = floor;
         const next = makeRetirementFloor({

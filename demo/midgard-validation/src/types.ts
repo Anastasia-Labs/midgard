@@ -200,7 +200,6 @@ export type PhaseAConfig = {
   readonly expectedNetworkId: bigint;
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
-  readonly concurrency: number;
   readonly consensusProfile?: MidgardConsensusProfile;
 };
 

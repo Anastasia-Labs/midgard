@@ -7,9 +7,9 @@ import { encodeCbor } from "./codec/cbor.js";
 import { ensureHash32, type Hash32 } from "./codec/hash.js";
 import { MIDGARD_VALIDATION_MERKLE_MAX_LEAF_COUNT } from "./validation-merkle.js";
 
-export const MIDGARD_CEK_BLOB_FRONTIER_VERSION = 1 as const;
+const MIDGARD_CEK_BLOB_FRONTIER_VERSION = 1 as const;
 
-export type MidgardCekBlobFrontierPeak = {
+type MidgardCekBlobFrontierPeak = {
   readonly height: number;
   readonly root: Hash32;
   readonly byteLength: bigint;

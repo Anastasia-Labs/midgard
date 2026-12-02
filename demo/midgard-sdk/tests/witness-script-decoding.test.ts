@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { acceptedVerdictSubject } from "../src/fraud-proof/proof-thread-substrate.js";
 import {
-  WITNESS_SCRIPT_DECODING_PHYSICAL_SCRIPTS,
   WitnessScriptDecodingBoundSchema,
   WitnessScriptDecodingScanStateSchema,
 } from "../src/fraud-proof/witness-script-decoding.js";
@@ -47,17 +46,5 @@ describe("witnessScriptDecoding V1 ABI", () => {
         WitnessScriptDecodingScanStateSchema as never,
       ),
     ).toEqual(value);
-  });
-
-  it("pins the physical titles and parameter order", () => {
-    expect(
-      WITNESS_SCRIPT_DECODING_PHYSICAL_SCRIPTS.map((script) => script.role),
-    ).toEqual(["firstStep", "itemAuthenticator", "resumableScan", "terminal"]);
-    expect(WITNESS_SCRIPT_DECODING_PHYSICAL_SCRIPTS[1].parameters).toEqual([
-      "step_03_validator_script_hash",
-      "computation_thread_token_policy_id",
-      "field_preimage_certificate_policy_id",
-      "script_decode_policy_id",
-    ]);
   });
 });

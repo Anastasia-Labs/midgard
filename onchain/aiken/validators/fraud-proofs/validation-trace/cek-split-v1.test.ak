@@ -3205,10 +3205,8 @@ test bounded_context_stage9_item_bind_refuses_another_item() fail {
   run_stage9_item_bind(fn(_) { stage9_item_control(1) })
 }
 
-/// The context-binding wire the SDK binder is checked against: prepared, work
-/// witness, transaction ID, auxiliary, bound and staged. The SDK fixtures
-/// `cek-context-binding.json` (normal) and `cek-context-binding-forced.json`
-/// hold these exact bytes.
+/// The context-binding wire: prepared, work witness, transaction ID,
+/// auxiliary, bound and staged.
 fn context_binding_wire(f: CekStepFixtureV1) -> Data {
   let staged = context_staged_fixture(f)
   let prepared_data: Data = prepared(f)
@@ -3228,12 +3226,12 @@ fn context_binding_wire(f: CekStepFixtureV1) -> Data {
   )
 }
 
-test bounded_context_binding_wire_matches_sdk() {
+test bounded_context_binding_wire_is_pinned() {
   let vector = context_binding_wire(context_step_fixture())
   blake2b_256(cbor.serialise(vector)) == #"a66cdb35e3859293b52cab5d69f51a68e45a1ed5ad85a6e69f46707716063719"
 }
 
-test bounded_context_binding_wire_matches_sdk_for_a_normal_source() {
+test bounded_context_binding_wire_is_pinned_for_a_normal_source() {
   let f = context_step_fixture()
   let vector = context_binding_wire(
     CekStepFixtureV1 {

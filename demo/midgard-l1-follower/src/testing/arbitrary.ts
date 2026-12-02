@@ -11,7 +11,7 @@ import {
 export type ForkPruneOption = Readonly<{ prune?: boolean }>;
 
 /** A random fork episode whose rollback stays within `k`. */
-export const forkEpisodeArbitrary = (
+const forkEpisodeArbitrary = (
   k: number,
   options: ForkPruneOption = {},
 ): fc.Arbitrary<ForkEpisode> =>

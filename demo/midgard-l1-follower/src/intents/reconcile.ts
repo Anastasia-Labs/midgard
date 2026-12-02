@@ -54,7 +54,7 @@ export type ReconcileAction =
   | "wait_transient";
 
 /** The settled outcome of a state, before any mempool or predicate read. */
-export const settledAction = (
+const settledAction = (
   status: IntentStatus,
   securityParameter: number,
 ): Exclude<
@@ -92,7 +92,7 @@ export const settledAction = (
  * live: a predicate read at a view that lacks the intent's inputs says
  * nothing about whether it is still wanted).
  */
-export const liveAction = (
+const liveAction = (
   observed: Readonly<{
     inputsAvailable: boolean;
     attemptedAtTip: boolean;

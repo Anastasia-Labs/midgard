@@ -14,8 +14,6 @@ import {
   headerCommittedCounts,
   headerCommittedRoots,
   type PayloadVerificationOptions,
-  readMonotonicNow,
-  recordTiming,
   type VerifiedDaPayload,
 } from "./payload.da-payload-validation-error.js";
 import {
@@ -101,15 +99,12 @@ export const verifyDaPayloadAgainstHeader = async (
     );
   }
   const storedPayloadBuffer = asBufferView(storedPayloadCbor);
-  const hashStartedAt = readMonotonicNow(options.timing);
   const payloadSha256 = bytesToHex(sha256(storedPayloadBuffer));
-  recordTiming(options.timing, "stored_hash", hashStartedAt);
   let payloadBuffer: Buffer;
   try {
     payloadBuffer = (
       await unwrapDaPayload(storedPayloadBuffer, {
         maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-        timing: options.timing,
       })
     ).innerBytes;
   } catch (cause) {
@@ -123,82 +118,77 @@ export const verifyDaPayloadAgainstHeader = async (
     fieldName: "expected header hash",
     byteLength: 28,
   });
-  const payload = decodeDaPayloadStrict(payloadBuffer, options.timing);
-  const semanticStartedAt = readMonotonicNow(options.timing);
-  try {
-    if (payload.block_body.header_hash !== normalizedHeaderHash) {
-      throw new DaPayloadValidationError(
-        "header_hash_mismatch",
-        `payload header_hash ${payload.block_body.header_hash} does not match L1 header hash ${normalizedHeaderHash}`,
-      );
-    }
-    if (hashBlockHeaderCbor(header) !== normalizedHeaderHash) {
-      throw new DaPayloadValidationError(
-        "header_hash_mismatch",
-        `L1 V1 header body does not hash to expected header_hash ${normalizedHeaderHash}`,
-      );
-    }
-    if (headerCborHex(payload.block_body.header) !== headerCborHex(header)) {
-      throw new DaPayloadValidationError(
-        "header_mismatch",
-        "payload embedded V1 header does not match the L1 header",
-      );
-    }
-    if (header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
-      throw new DaPayloadValidationError(
-        "version_mismatch",
-        `V1 header protocol_version must equal ${MIDGARD_PROTOCOL_VERSION.toString()}, got ${header.protocolVersion.toString()}`,
-      );
-    }
-    const roots = await computeDaPayloadRoots(payload);
-    const counts = payload.block_body.counts;
-    const rootMismatchFields = daPayloadRootMismatches(
-      header,
-      headerCommittedRoots(roots),
+  const payload = decodeDaPayloadStrict(payloadBuffer);
+  if (payload.block_body.header_hash !== normalizedHeaderHash) {
+    throw new DaPayloadValidationError(
+      "header_hash_mismatch",
+      `payload header_hash ${payload.block_body.header_hash} does not match L1 header hash ${normalizedHeaderHash}`,
     );
-    if (rootMismatchFields.length > 0) {
-      throw new DaPayloadValidationError(
-        "root_mismatch",
-        `V1 DA payload roots do not match L1 header: ${rootMismatchFields.join(",")}`,
-      );
-    }
-    const countMismatchFields = daPayloadCountMismatches(
-      daPayloadHeaderCounts(header),
-      headerCommittedCounts(counts),
-    );
-    if (countMismatchFields.length > 0) {
-      throw new DaPayloadValidationError(
-        "count_mismatch",
-        `V1 DA payload counts do not match L1 header: ${countMismatchFields.join(",")}`,
-      );
-    }
-    return {
-      payload,
-      storedPayloadCbor: storedPayloadBuffer,
-      innerPayloadCbor: payloadBuffer,
-      payloadSha256,
-      roots,
-      counts,
-      validation: {
-        payloadVersion: Number(payload.version),
-        rootsMatch: true,
-        stateQueueOutRef: options.stateQueueOutRef,
-        headerHash: normalizedHeaderHash,
-        // The body-built validation-trace pair, not the header's pinned one.
-        rootSummary: roots,
-        countSummary: counts,
-        l1Header: {
-          startTime: header.startTime.toString(),
-          endTime: header.endTime.toString(),
-          operatorVkey: header.operatorVkey,
-          prevHeaderHash: header.prevHeaderHash,
-          protocolVersion: header.protocolVersion.toString(),
-        },
-      },
-    };
-  } finally {
-    recordTiming(options.timing, "semantic_validation", semanticStartedAt);
   }
+  if (hashBlockHeaderCbor(header) !== normalizedHeaderHash) {
+    throw new DaPayloadValidationError(
+      "header_hash_mismatch",
+      `L1 V1 header body does not hash to expected header_hash ${normalizedHeaderHash}`,
+    );
+  }
+  if (headerCborHex(payload.block_body.header) !== headerCborHex(header)) {
+    throw new DaPayloadValidationError(
+      "header_mismatch",
+      "payload embedded V1 header does not match the L1 header",
+    );
+  }
+  if (header.protocolVersion !== BigInt(MIDGARD_PROTOCOL_VERSION)) {
+    throw new DaPayloadValidationError(
+      "version_mismatch",
+      `V1 header protocol_version must equal ${MIDGARD_PROTOCOL_VERSION.toString()}, got ${header.protocolVersion.toString()}`,
+    );
+  }
+  const roots = await computeDaPayloadRoots(payload);
+  const counts = payload.block_body.counts;
+  const rootMismatchFields = daPayloadRootMismatches(
+    header,
+    headerCommittedRoots(roots),
+  );
+  if (rootMismatchFields.length > 0) {
+    throw new DaPayloadValidationError(
+      "root_mismatch",
+      `V1 DA payload roots do not match L1 header: ${rootMismatchFields.join(",")}`,
+    );
+  }
+  const countMismatchFields = daPayloadCountMismatches(
+    daPayloadHeaderCounts(header),
+    headerCommittedCounts(counts),
+  );
+  if (countMismatchFields.length > 0) {
+    throw new DaPayloadValidationError(
+      "count_mismatch",
+      `V1 DA payload counts do not match L1 header: ${countMismatchFields.join(",")}`,
+    );
+  }
+  return {
+    payload,
+    storedPayloadCbor: storedPayloadBuffer,
+    innerPayloadCbor: payloadBuffer,
+    payloadSha256,
+    roots,
+    counts,
+    validation: {
+      payloadVersion: Number(payload.version),
+      rootsMatch: true,
+      stateQueueOutRef: options.stateQueueOutRef,
+      headerHash: normalizedHeaderHash,
+      // The body-built validation-trace pair, not the header's pinned one.
+      rootSummary: roots,
+      countSummary: counts,
+      l1Header: {
+        startTime: header.startTime.toString(),
+        endTime: header.endTime.toString(),
+        operatorVkey: header.operatorVkey,
+        prevHeaderHash: header.prevHeaderHash,
+        protocolVersion: header.protocolVersion.toString(),
+      },
+    },
+  };
 };
 
 export const daPayloadSha256 = (payloadCbor: Uint8Array): string =>

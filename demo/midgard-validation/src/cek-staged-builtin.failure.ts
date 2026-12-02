@@ -66,7 +66,7 @@ const MAX_INTEGER_TO_BYTES_WORDS = 1_024n;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-const isUtf8 = (bytes: Uint8Array): boolean => {
+export const isUtf8 = (bytes: Uint8Array): boolean => {
   try {
     utf8.decode(bytes);
     return true;

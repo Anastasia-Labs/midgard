@@ -58,7 +58,7 @@ export type OgmiosHealthEvidence = NonNullable<SubmitSlotSnapshot["health"]>;
  * rather than exit. A malformed answer, a slot length other than the
  * profile's or a wrong network never takes this class.
  */
-export type OgmiosSlotEvidenceUnavailableReason =
+type OgmiosSlotEvidenceUnavailableReason =
   | "ogmios_unreachable"
   | "ogmios_query_unavailable"
   | "ogmios_not_connected"

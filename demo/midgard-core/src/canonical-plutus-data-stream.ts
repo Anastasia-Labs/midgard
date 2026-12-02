@@ -25,7 +25,7 @@ export type MidgardDataStreamFrame =
     };
 
 /** Where a bounded run stopped (`StreamOutcomeV1`). */
-export type MidgardDataStreamOutcome =
+type MidgardDataStreamOutcome =
   | { readonly kind: "canonical" }
   | { readonly kind: "nonCanonical" }
   | {
@@ -38,7 +38,7 @@ export type MidgardDataStreamOutcome =
     };
 
 /** The most bytes one node reads past its first byte's offset. */
-export const MIDGARD_DATA_STREAM_MAX_NODE_READ_BYTES = 67;
+const MIDGARD_DATA_STREAM_MAX_NODE_READ_BYTES = 67;
 
 /** The empty stack's hash chain. */
 export const MIDGARD_DATA_STREAM_EMPTY_STACK_ROOT: Buffer = Buffer.alloc(0);
@@ -108,7 +108,7 @@ const constr = (tag: number, fields: readonly Buffer[]): Buffer =>
   ]);
 
 /** `cbor.serialise` of one `StreamFrameV1`. */
-export const encodeMidgardDataStreamFrame = (
+const encodeMidgardDataStreamFrame = (
   frame: MidgardDataStreamFrame,
 ): Buffer => {
   switch (frame.kind) {
@@ -154,7 +154,7 @@ export const runMidgardDataStream = (
   input: MidgardDataStreamRunInput,
 ): MidgardDataStreamOutcome => runMidgardDataStreamTracked(input).outcome;
 
-export type MidgardDataStreamRunInput = {
+type MidgardDataStreamRunInput = {
   readonly bytes: Uint8Array;
   readonly full: boolean;
   readonly rootStart: number;

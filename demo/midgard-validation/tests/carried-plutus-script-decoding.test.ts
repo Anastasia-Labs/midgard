@@ -123,7 +123,6 @@ const admit = async (spelling: Spelling) => {
     expectedNetworkId: 0n,
     minFeeA: 0n,
     minFeeB: spelling.minFeeB ?? 0n,
-    concurrency: 1,
     consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   });
   if (!("ledgerTx" in phaseA)) return phaseA;

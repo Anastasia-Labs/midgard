@@ -5,7 +5,6 @@ export {
 export {
   collectRemoveSlashingInputs,
   findLinkStateQueueUTxO,
-  requireFraudProverRewardRouting,
   sortStateQueueUTxOs,
 } from "./state-queue.collect-remove-slashing-inputs.js";
 export {

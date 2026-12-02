@@ -51,8 +51,6 @@ const makeProvider = (opts?: {
   readonly utxos?: readonly MidgardUtxo[];
   readonly submit?: (txCborHex: string) => Promise<SubmitTxResult>;
   readonly status?: (txId: string) => Promise<TxStatus>;
-  readonly maxSubmitTxCborBytes?: number;
-  readonly omitProtocolParameterSubmitLimit?: boolean;
 }): MidgardProvider => ({
   getUtxos: async (address) =>
     (opts?.utxos ?? []).filter((utxo) => utxo.output.address === address),
@@ -64,11 +62,9 @@ const makeProvider = (opts?: {
     currentSlot: 0n,
     consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     supportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
-    codecSupportedScriptLanguages: MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
     protocolFeeParameters: { minFeeA: 0n, minFeeB: 0n },
     submissionLimits: {
       maxSubmitTxCborBytes:
-        opts?.maxSubmitTxCborBytes ??
         MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
     },
     validation: {
@@ -82,13 +78,8 @@ const makeProvider = (opts?: {
     networkId: 0n,
     currentSlot: 0n,
     strictnessProfile: "phase1_midgard",
-    ...(opts?.omitProtocolParameterSubmitLimit === true
-      ? {}
-      : {
-          maxSubmitTxCborBytes:
-            opts?.maxSubmitTxCborBytes ??
-            MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
-        }),
+    maxSubmitTxCborBytes:
+      MIDGARD_CONSENSUS_PROFILE.limits.maxTxCanonicalCborBytes,
   }),
   getCurrentSlot: async () => 0n,
   submitTx:
@@ -329,53 +320,6 @@ describe("submit/status chaining", () => {
     if (effect._tag === "Left") {
       expect(effect.left).toBeInstanceOf(ProviderPayloadError);
     }
-  });
-
-  it("rejects signed submission before posting when provider size limits are exceeded", async () => {
-    const { completed, wallet } = await makeSignedFixture();
-    const signed = await completed.sign(wallet);
-    let submitCalls = 0;
-    const provider = makeProvider({
-      maxSubmitTxCborBytes: signed.txCbor.length - 1,
-      submit: async (txCborHex) => {
-        submitCalls += 1;
-        return {
-          txId: txCborHex.slice(0, 64),
-          status: "queued",
-          httpStatus: 202,
-          duplicate: false,
-        };
-      },
-    });
-
-    await expect(signed.submit({ provider })).rejects.toBeInstanceOf(
-      ProviderPayloadError,
-    );
-    expect(submitCalls).toBe(0);
-  });
-
-  it("uses mandatory protocol-info submit limits when protocol parameters omit them", async () => {
-    const { completed, wallet } = await makeSignedFixture();
-    const signed = await completed.sign(wallet);
-    let submitCalls = 0;
-    const provider = makeProvider({
-      maxSubmitTxCborBytes: signed.txCbor.length - 1,
-      omitProtocolParameterSubmitLimit: true,
-      submit: async (txCborHex) => {
-        submitCalls += 1;
-        return {
-          txId: txCborHex.slice(0, 64),
-          status: "queued",
-          httpStatus: 202,
-          duplicate: false,
-        };
-      },
-    });
-
-    await expect(signed.submit({ provider })).rejects.toBeInstanceOf(
-      ProviderPayloadError,
-    );
-    expect(submitCalls).toBe(0);
   });
 
   it("rejects public constructor bypasses for trusted builder and submission objects", async () => {

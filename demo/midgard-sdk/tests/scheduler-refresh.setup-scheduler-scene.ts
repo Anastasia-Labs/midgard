@@ -20,12 +20,11 @@ import {
   validatorToAddress,
   validatorToScriptHash,
 } from "@lucid-evolution/lucid";
-import { describe, expect, it } from "vitest";
+import { expect } from "vitest";
 
 import {
   type AuthenticatedValidator,
   type BuildSchedulerRefreshTxConfig,
-  encodeSchedulerDatumForChain,
   SCHEDULER_ASSET_NAME,
 } from "../src/index.js";
 
@@ -260,16 +259,3 @@ export const setupSchedulerScene = async (): Promise<SchedulerScene> => {
     },
   };
 };
-
-describe("scheduler refresh datum encoding", () => {
-  it("encodes scheduler datums with a definite root array for deployed validators", () => {
-    expect(
-      encodeSchedulerDatumForChain({
-        ActiveOperator: {
-          operator: "aa",
-          start_time: 42n,
-        },
-      }),
-    ).toBe("d87a8241aa182a");
-  });
-});

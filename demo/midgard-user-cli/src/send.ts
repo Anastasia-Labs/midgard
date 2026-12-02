@@ -4,15 +4,13 @@
  * optionally polling `/tx-status` until accepted or committed (`--wait`).
  */
 import { LucidMidgard } from "@al-ft/lucid-midgard";
-import { type Network } from "@lucid-evolution/lucid";
 
 import { type UserCliDeps } from "./deps.js";
-import { loadUserDeployment } from "./manifest.js";
+import { resolveL2Session } from "./l2.js";
 import {
   parseAddress,
   parseAssets,
   parseLovelace,
-  parseNetwork,
   parsePositiveMs,
   refuse,
 } from "./options.js";
@@ -59,40 +57,11 @@ export const runSend = async (
       ? undefined
       : parsePositiveMs(options.timeoutMs, "--timeout-ms");
   const seedPhrase = resolveSeedPhrase(seedSourceOf(options), deps.env);
-  const explicitNetwork =
-    options.network === undefined
-      ? undefined
-      : parseNetwork(options.network, "--network");
-  const deployment =
-    options.manifest !== undefined
-      ? await loadUserDeployment(options.manifest)
-      : undefined;
-  if (
-    explicitNetwork !== undefined &&
-    deployment !== undefined &&
-    deployment.network !== explicitNetwork
-  )
-    refuse(
-      `--network ${explicitNetwork} does not match manifest network ${deployment.network}.`,
-    );
-
-  const provider = await deps.connectL2(
-    options.nodeEndpoint,
+  const { provider, network } = await resolveL2Session(
+    options,
+    deps,
     options.submitEndpoint ?? deps.env.MIDGARD_SEQUENCER_URL,
   );
-  const protocolInfo = await provider.getProtocolInfo();
-  if (
-    deployment !== undefined &&
-    protocolInfo.hubOraclePolicyId !== deployment.hubOraclePolicyId
-  )
-    refuse(
-      `The node serves hubOraclePolicyId ${protocolInfo.hubOraclePolicyId ?? "(none reported)"}, not this manifest's ${deployment.hubOraclePolicyId}.`,
-    );
-
-  const network: Network =
-    explicitNetwork ??
-    deployment?.network ??
-    parseNetwork(protocolInfo.network, "node protocol-info network");
   const to = parseAddress(options.to, "--to", network);
   const wallet = walletOf(seedPhrase, network);
 

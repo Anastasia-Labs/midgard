@@ -31,7 +31,7 @@ import {
 const VALIDATION_CONTEXT_VERSION_V1 = 1n;
 
 /** The header values the validation context commits to. */
-export type MidgardValidationContextHeaderV1 = {
+type MidgardValidationContextHeaderV1 = {
   /** `header.end_time`; a block with L2 transactions ends at its commit time. */
   readonly endTimeMs: bigint;
   readonly blockSlot: bigint;
@@ -41,7 +41,7 @@ export type MidgardValidationContextHeaderV1 = {
 };
 
 /** The canonical transaction bytes a source variant carries. */
-export type MidgardValidationSourceTransactionV1 = {
+type MidgardValidationSourceTransactionV1 = {
   readonly canonicalTransactionCbor: Uint8Array;
 };
 
@@ -61,12 +61,11 @@ export type MidgardValidationSourceV1 =
       readonly forced?: never;
     };
 
-export type MidgardValidationInitialStateInputV1 =
-  MidgardValidationContextHeaderV1 & {
-    readonly eventKeyCbor: Uint8Array;
-    readonly source: MidgardValidationSourceV1;
-    readonly preUtxosRoot: Uint8Array;
-  };
+type MidgardValidationInitialStateInputV1 = MidgardValidationContextHeaderV1 & {
+  readonly eventKeyCbor: Uint8Array;
+  readonly source: MidgardValidationSourceV1;
+  readonly preUtxosRoot: Uint8Array;
+};
 
 type DerivedSourceV1 = {
   readonly sourceKind: MidgardValidationSourceKindName;

@@ -179,19 +179,18 @@ export const decodeNativeTxBodyCanonicalValue = (
  * defined over bytes, and the Aiken twins hash first and walk the grammar
  * separately (`verify_canonical_mint_preimage_cbor` is the pattern: one
  * `field_commitment` check, then an in-place walk). Making this function decode
- * would put a §5.1 parse on the honest path of every transaction — the cost the
- * reversion exists to remove — and would give the format a second verdict on
- * canonicality. Callers that need the grammar checked use
- * {@link decodeMidgardFieldPreimageV1} or the per-field readers in
+ * would put a §5.1 parse on the honest path of every transaction and would give
+ * the format a second verdict on canonicality. Callers that need the grammar
+ * checked use `decodeMidgardFieldPreimage` or the per-field readers in
  * `native-tx-field-item-decoders.ts`; producers that build the bytes go
- * through `encodeMidgardFieldPreimageForFieldV1`, which cannot emit a
+ * through `encodeMidgardFieldPreimageForField`, which cannot emit a
  * non-canonical preimage.
  *
  * Field identity is positional (§4), so fields 0/1 and 3/4 alias on identical
  * content; the positional-identity invariant is what makes that safe, and it is
  * enforced at the verification entry points, not here.
  */
-export const deriveNativeTxBodyCompact = (
+export const deriveMidgardNativeTxBodyCompact = (
   body: MidgardNativeTxBodyCanonical,
 ): MidgardNativeTxBodyCompact => ({
   spendInputsHash: midgardFieldCommitment(body.spendInputsPreimageCbor),
@@ -210,20 +209,20 @@ export const deriveNativeTxBodyCompact = (
   networkId: body.networkId,
 });
 
-export const encodeNativeTxBodyCompactCbor = (
+export const encodeMidgardNativeTxBodyCompact = (
   body: MidgardNativeTxBodyCompact,
 ): Buffer => encodeCbor(encodeNativeTxBodyCompactValue(body));
 
-export const decodeNativeTxBodyCompactCbor = (
+export const decodeMidgardNativeTxBodyCompact = (
   bytes: Uint8Array,
 ): MidgardNativeTxBodyCompact =>
   decodeNativeTxBodyCompactValue(decodeSingleCbor(bytes), "transaction_body");
 
-export const encodeNativeTxBodyCanonicalCbor = (
+export const encodeMidgardNativeTxBodyCanonical = (
   body: MidgardNativeTxBodyCanonical,
 ): Buffer => encodeCbor(encodeNativeTxBodyCanonicalValue(body));
 
-export const decodeNativeTxBodyCanonicalCbor = (
+export const decodeMidgardNativeTxBodyCanonical = (
   bytes: Uint8Array,
 ): MidgardNativeTxBodyCanonical =>
   decodeNativeTxBodyCanonicalValue(decodeSingleCbor(bytes), "transaction_body");

@@ -55,7 +55,7 @@ export const MIDGARD_MAX_PUBLISHABLE_CARRIAGE_BYTES = largestPayloadWithin(
 );
 
 /** One publication that a plan requires and `maxTxSize` will not accept. */
-export type MidgardUnpublishableChunk = {
+type MidgardUnpublishableChunk = {
   readonly chunkIndex: number;
   readonly byteLength: number;
   /** Size of the signed publication transaction these bytes would produce. */

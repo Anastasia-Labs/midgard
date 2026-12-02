@@ -262,16 +262,6 @@ describe("MidgardNodeProvider", () => {
           ...MIDGARD_SUPPORTED_SCRIPT_LANGUAGES.slice(1),
         ],
       },
-      {
-        ...protocolInfoJson,
-        codecSupportedScriptLanguages: [
-          {
-            ...MIDGARD_SUPPORTED_SCRIPT_LANGUAGES[0],
-            unknownCodecLanguageField: true,
-          },
-          ...MIDGARD_SUPPORTED_SCRIPT_LANGUAGES.slice(1),
-        ],
-      },
     ];
 
     for (const payload of unknownKeyProtocolInfos) {
