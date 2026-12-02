@@ -15,7 +15,6 @@ import {
   encodeMidgardTxOutput,
   midgardValueToCmlValue,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { screenMidgardForcedTxAdmission } from "@al-ft/midgard-core/consensus-validation";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { hashMidgardValidationRejectionReasonV1 } from "@al-ft/midgard-core/validation-trace";
@@ -309,7 +308,6 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           canonicalTransactionCbor: shape.transaction.canonicalCbor,
           sourceKind: "forced",
           ledgerWitnessEntries: result!.ledgerWitnessEntries,

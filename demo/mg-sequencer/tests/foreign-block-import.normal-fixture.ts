@@ -134,7 +134,6 @@ export const normalFixture = async (
   const replay = await Effect.runPromise(
     replayValidationVerdictEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       canonicalTransactionCbor: tx.txCbor,
       ledgerWitnessEntries: [{ outRef: spent, output }],
       blockTimeMs: 2,

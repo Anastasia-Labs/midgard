@@ -4,7 +4,6 @@ import {
   encodeMidgardNativeTxCanonical,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { parseL1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
@@ -253,10 +252,7 @@ export class CompleteTx {
     context?: CompleteTxContext,
   ) {
     this.#txCbor = encodeMidgardNativeTxCanonical(tx);
-    assertConsensusTransaction(
-      this.#txCbor,
-      context?.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE,
-    );
+    assertConsensusTransaction(this.#txCbor);
     this.txHex = this.#txCbor.toString("hex");
     this.#txId = computeMidgardNativeTxId(tx);
     this.txIdHex = this.#txId.toString("hex");
@@ -644,10 +640,7 @@ export class PartiallySignedTx {
       );
     }
     this.#txCbor = encodeMidgardNativeTxCanonical(tx);
-    assertConsensusTransaction(
-      this.#txCbor,
-      context?.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE,
-    );
+    assertConsensusTransaction(this.#txCbor);
     this.txHex = this.#txCbor.toString("hex");
     this.#txId = computeMidgardNativeTxId(tx);
     this.txIdHex = this.#txId.toString("hex");
@@ -866,7 +859,6 @@ export const runSharedLocalPreflight = async ({
   }
 
   const params = await provider.getProtocolParameters();
-  const protocolInfo = await provider.getProtocolInfo();
   assertTxNetworkMatchesExpected(completed.tx, params.networkId, "Provider");
   const concurrency = normalizeValidationConcurrency(
     options.validationConcurrency,
@@ -876,7 +868,6 @@ export const runSharedLocalPreflight = async ({
     expectedNetworkId: params.networkId,
     minFeeA: params.minFeeA,
     minFeeB: params.minFeeB,
-    consensusProfile: protocolInfo.consensusProfile,
   };
   const phaseA = await Effect.runPromise(
     runPhaseAValidation([queuedTxFromComplete(completed)], phaseAConfig),

@@ -1,7 +1,4 @@
-import {
-  MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { Network } from "@lucid-evolution/lucid";
 
 import {
@@ -66,7 +63,6 @@ export type LucidMidgardConfigSnapshot = {
   readonly apiVersion: number;
   readonly midgardNativeTxVersion: number;
   readonly currentSlot: bigint;
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly hubOraclePolicyId?: string;
   readonly supportedScriptLanguages: readonly ProtocolScriptLanguage[];
   readonly protocolFeeParameters: {

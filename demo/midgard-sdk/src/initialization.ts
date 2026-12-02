@@ -1,8 +1,4 @@
 import {
-  isMidgardConsensusProfile,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
-import {
   type BuildTxWithRedeemer,
   calculateMinLovelaceFromUTxO,
   credentialToAddress,
@@ -91,7 +87,6 @@ export type AtomicProtocolInitReferenceScripts = {
 
 export type InitializationParams = {
   midgardValidators: MidgardValidators;
-  consensusProfile: MidgardConsensusProfile;
   fraudProofCatalogueMerkleRoot: string;
   daParams: DaParamsDatumType;
   oneShotNonceUTxO: UTxO;
@@ -156,11 +151,6 @@ export const incompleteInitializationTxProgram = (
     }
 
     const { midgardValidators } = params;
-    if (!isMidgardConsensusProfile(params.consensusProfile)) {
-      throw new Error(
-        "Protocol initialization requires an exact compiled consensus profile",
-      );
-    }
     const history = midgardValidators.eventHistory;
     if (
       history === null ||

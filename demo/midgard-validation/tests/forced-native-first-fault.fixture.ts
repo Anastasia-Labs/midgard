@@ -1,4 +1,4 @@
-import { computeHash28, MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
+import { computeHash28 } from "@al-ft/midgard-core";
 import { encodeCbor, encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import {
   encodeMidgardForcedTxCanonical,
@@ -21,7 +21,6 @@ import { ledgerRootOver } from "./validation-ledger-trie.js";
 import { replayValidationMachineEvent } from "./validation-machine-event-replay.trace.js";
 
 export const nativeFaultContext = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   blockTimeMs: 1750000000000,
   expectedNetworkId: 0n,
   minFeeA: 0n,

@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import {
   daPayloadFramePressureStage,
   maxDaPayloadInnerBytes,
@@ -82,7 +81,6 @@ export const commitDaPayloadSections = ({
             transactionRootValues?.get(txId.toString("hex")) ??
               encodeTransactionRootValue(
                 entry[TxColumns.TX],
-                MIDGARD_CONSENSUS_PROFILE,
               ),
           ] as const;
         }),

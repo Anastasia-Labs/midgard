@@ -218,7 +218,6 @@ export const committedBlock = async (
     const replay = await Effect.runPromise(
       replayValidationVerdictEvent({
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         canonicalTransactionCbor: tx.txCbor,
         ledgerWitnessEntries: spent.map((outRef) => ({
           outRef,
@@ -376,7 +375,6 @@ export const forcedBlock = async (
   const replay = await Effect.runPromise(
     replayValidationVerdictEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       canonicalTransactionCbor: cbor,
       ledgerWitnessEntries: parent,
       blockTimeMs: 2,

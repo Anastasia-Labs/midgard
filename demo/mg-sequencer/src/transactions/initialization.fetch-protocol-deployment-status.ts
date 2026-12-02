@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDeployment from "@al-ft/midgard-sdk/deployment";
 import * as SDKUsers from "@al-ft/midgard-sdk/users";
@@ -336,7 +335,6 @@ export const buildAtomicProtocolInitTxProgram = (
     const daParams = yield* deriveOperatorDaParams(nodeConfig);
     return yield* SDKDeployment.incompleteInitializationTxProgram(lucid, {
       midgardValidators: contracts,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       fraudProofCatalogueMerkleRoot,
       daParams,
       oneShotNonceUTxO: nonceUtxo,

@@ -2,7 +2,6 @@ import {
   encodeMidgardNativeTxCanonical,
   type MidgardNativeTxFull,
 } from "@al-ft/midgard-core/codec";
-import { isMidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import { validateMidgardConsensusTxCbor } from "@al-ft/midgard-core/consensus-validation";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { LedgerColumns } from "@al-ft/midgard-validation/ledger";
@@ -11,7 +10,6 @@ import type { PhaseAResult, RejectedTx } from "@al-ft/midgard-validation/types";
 import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
-import type { LucidMidgardConfigSnapshot } from "./builder/context.js";
 import { type CompleteTxMetadata } from "./builder/metadata.js";
 import {
   addrWitnessMetadata,
@@ -94,15 +92,7 @@ export const midgardProgram = <T>(
 
 export const txBuilderConstructorToken = Symbol("TxBuilder.constructor");
 
-export const assertConsensusTransaction = (
-  txCbor: Uint8Array,
-  consensusProfile: LucidMidgardConfigSnapshot["consensusProfile"],
-): void => {
-  if (!isMidgardConsensusProfile(consensusProfile)) {
-    throw new BuilderInvariantError(
-      "Transaction uses an unsupported consensus profile",
-    );
-  }
+export const assertConsensusTransaction = (txCbor: Uint8Array): void => {
   const violation = validateMidgardConsensusTxCbor(txCbor);
   if (violation !== null) {
     throw new BuilderInvariantError(

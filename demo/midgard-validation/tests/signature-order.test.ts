@@ -6,7 +6,6 @@ import {
   encodeMidgardValidationMachineState,
   locateMidgardTransactionFieldItemFault,
   MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 import { decodeSingleCbor } from "@al-ft/midgard-core/codec";
 import { MIDGARD_ADDRESS_WITNESS_ITEM_BYTES } from "@al-ft/midgard-core/codec/native-tx-field-access";
@@ -37,7 +36,6 @@ import {
 import { TEST_PRIVATE_KEY } from "./validation-fixtures.make-min-ada-funded-exact-size-output-item.js";
 import { mutationStepsOver } from "./validation-ledger-trie.js";
 const context = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x41)]),
   sourceKind: "normal" as const,
   blockTimeMs: 1_750_000_000_000,

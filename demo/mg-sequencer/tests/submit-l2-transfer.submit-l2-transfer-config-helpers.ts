@@ -15,7 +15,6 @@ import {
 } from "../src/commands/command-utils.js";
 import { parseSubmitL2TransferConfig } from "../src/commands/submit-l2-transfer.compare-assets-by-coverage.js";
 import { makeStaticMidgardProvider } from "../src/commands/transfer-build-core.make-static-midgard-provider.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   makeMidgardTxOutput,
   makeOutRefCbor,
@@ -26,10 +25,6 @@ export const TEST_SEED =
 
 export const OTHER_TEST_SEED =
   "panther fly crawl express smile lend company blue slogan dawn wall tip angle tomorrow battle myth category vanish misery ocean include salon wood rail";
-
-export const launchDeploymentIdentity = ContractDeploymentIdentity.make({
-  kind: "derived" as const,
-});
 
 export const mkQueued = (txId: Buffer, txCbor: Buffer): QueuedTx => ({
   txId,

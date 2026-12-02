@@ -21,7 +21,6 @@ import {
   transferSubmissionJournalPath,
 } from "../src/commands/submit-l2-transfer.submission-journal.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   admitted,
   connectionRefused,
@@ -32,7 +31,6 @@ import {
   utxos,
 } from "./submit-l2-transfer.fake-node.js";
 import {
-  launchDeploymentIdentity,
   OTHER_TEST_SEED,
   TEST_SEED,
 } from "./submit-l2-transfer.submit-l2-transfer-config-helpers.js";
@@ -89,13 +87,7 @@ describe("submit-l2-transfer submission journal", () => {
             sleep: async () => {},
           }
         : undefined,
-    }).pipe(
-      Effect.provideService(
-        ContractDeploymentIdentity,
-        launchDeploymentIdentity,
-      ),
-      Effect.provide(NodeConfig.layer),
-    );
+    }).pipe(Effect.provide(NodeConfig.layer));
 
   const run = (change?: TransferChange) => Effect.runPromise(transfer(change));
 

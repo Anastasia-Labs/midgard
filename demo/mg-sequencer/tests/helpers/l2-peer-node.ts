@@ -10,7 +10,6 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpRouter } from "@effect/platform";
 import { NodeHttpServer } from "@effect/platform-node";
 import { SqlClient } from "@effect/sql";

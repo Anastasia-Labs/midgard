@@ -7,10 +7,7 @@ import {
   encodeMidgardTxOutput,
   materializeMidgardForcedTxFromCanonical,
 } from "@al-ft/midgard-core/codec";
-import {
-  MIDGARD_CONSENSUS_LIMITS,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 import {
   screenMidgardForcedTxAdmission,
   validateMidgardConsensusTxCbor,
@@ -212,7 +209,6 @@ describe("forced admission screens", () => {
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           canonicalTransactionCbor: transaction.canonicalCbor,
           sourceKind: "forced",
           ledgerWitnessEntries: result.ledgerWitnessEntries,

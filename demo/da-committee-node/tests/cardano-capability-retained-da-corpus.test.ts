@@ -5,7 +5,6 @@ import {
   decodeMidgardNativeTxFullFromCanonicalCbor,
   decodeMidgardVersionedScriptListPreimage,
   hashMidgardVersionedScript,
-  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
@@ -85,7 +84,6 @@ describe("Cardano capability corpus production DA admission", () => {
               },
             ],
             {
-              consensusProfile: MIDGARD_CONSENSUS_PROFILE,
               expectedNetworkId: 0n,
               minFeeA: 0n,
               minFeeB: 0n,

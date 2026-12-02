@@ -6,7 +6,6 @@
  * 1,000 and of 50,000 UTxOs. A block touches a few paths of the trie, so
  * the count grows with the trie's depth, never with the parent ledger.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeTransitionIntegerCbor,
@@ -187,7 +186,6 @@ const producedOf = async (
   const replay = await Effect.runPromise(
     replayValidationVerdictEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       canonicalTransactionCbor: Buffer.from(
         small.payload.block_body.transaction_preimages[0]![1],
         "hex",

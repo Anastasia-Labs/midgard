@@ -4,7 +4,6 @@
 
 import {
   type MidgardBoundedItemChunkProof,
-  type MidgardConsensusProfile,
   type MidgardLedgerOutputProofWitness,
   type MidgardRedeemerItemProofControl,
   type MidgardRedeemerItemProofWitness,
@@ -35,7 +34,6 @@ import { type ValidationMachineNativeScriptFrame } from "./native-script-frame.j
 import type { PreStateLedger } from "./pre-state-ledger.js";
 
 export type ValidationMachineReplayInput = {
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly eventKeyCbor: Buffer;
   readonly transactionId: Buffer;
   readonly canonicalTransactionCbor: Buffer;

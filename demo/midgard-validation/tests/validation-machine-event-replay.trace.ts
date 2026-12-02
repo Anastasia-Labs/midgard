@@ -1,8 +1,4 @@
 import {
-  MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core";
-import {
   type L1SlotConfig,
   parseL1SlotConfig,
 } from "@al-ft/midgard-core/l1-slot-config";
@@ -23,7 +19,6 @@ import { buildDeterministicValidationMachineTrace } from "./helpers/trace-commit
 import { ledgerRootOver, mutationStepsOver } from "./validation-ledger-trie.js";
 
 export type ValidationMachineEventReplayInput = Readonly<{
-  consensusProfile: MidgardConsensusProfile;
   eventKeyCbor: Buffer;
   canonicalTransactionCbor: Buffer;
   /** The complete prior ledger, whose descriptor root must equal priorUtxosRoot. */
@@ -110,7 +105,6 @@ export const replayValidationMachineEvent = (
       ledgerMutationSteps.at(-1)?.postRoot ?? priorRoot
     ).toString("hex");
     const replayInput: ValidationMachineReplayInput = {
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       eventKeyCbor: Buffer.from(input.eventKeyCbor),
       canonicalTransactionCbor: Buffer.from(input.canonicalTransactionCbor),
       transactionId: verdictEvent.transactionId,

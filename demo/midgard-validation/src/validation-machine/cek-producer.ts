@@ -5,6 +5,7 @@
 import {
   buildMidgardBoundedItemChunkProof,
   hashMidgardResolvedContextItemLeaf,
+  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 
 import {
@@ -174,8 +175,7 @@ export const produceCek = (
             constantWitnesses: graph.constantWitnesses,
             executionIndex: evaluation.executionIndex,
             maxSteps:
-              prepared.input.consensusProfile.limits
-                .maxValidationMachineStepCount,
+              MIDGARD_CONSENSUS_PROFILE.limits.maxValidationMachineStepCount,
             executionBudget: evaluation.executionBudget,
           })
         : null;

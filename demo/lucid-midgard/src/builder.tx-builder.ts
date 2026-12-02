@@ -596,7 +596,6 @@ export class TxBuilder {
       provider: this.context.provider.provider,
       wallet: () => this.context.wallet,
       networkId: configNetworkId(this.context.config),
-      consensusProfile: this.context.config.consensusProfile,
       resolvedReferenceOutputsByOutRef,
     };
     const enrichedMetadata = attachProviderMetadata(

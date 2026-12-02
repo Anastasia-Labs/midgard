@@ -155,16 +155,6 @@ export const assertBuilderContextsComposable = (
     );
   }
   if (
-    left.config.apiVersion !== right.config.apiVersion ||
-    left.config.consensusProfile.profileId !==
-      right.config.consensusProfile.profileId
-  ) {
-    throw new BuilderInvariantError(
-      "Cannot compose builders with different consensus profiles",
-      `left=${left.config.consensusProfile.profileId} right=${right.config.consensusProfile.profileId}`,
-    );
-  }
-  if (
     left.provider.diagnostics.endpoint !==
       right.provider.diagnostics.endpoint ||
     left.provider.diagnostics.protocolInfoSource !==

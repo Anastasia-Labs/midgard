@@ -8,6 +8,7 @@ import {
   encodeCbor,
   hashMidgardMintAssetLeaf,
   hashMidgardResolvedContextItemLeaf,
+  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 import {
   decodeMidgardTxOutput,
@@ -81,8 +82,7 @@ export const produceValueAndMint = (
       ledgerDescriptorState,
       outputCbors,
     } = prepared;
-    const maxAssets =
-      prepared.input.consensusProfile.limits.maxDistinctAssetCount;
+    const maxAssets = MIDGARD_CONSENSUS_PROFILE.limits.maxDistinctAssetCount;
     const mintAssets = [...prepared.phaseALedgerTx!.mint.assets];
     const contributions: ValidationValueContribution[] = [];
     for (const node of nodes) {

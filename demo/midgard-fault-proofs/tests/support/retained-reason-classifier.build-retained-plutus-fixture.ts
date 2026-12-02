@@ -7,7 +7,6 @@ import {
   encodeMidgardTxOutput,
   encodeMidgardVersionedScript,
   hashMidgardVersionedScript,
-  MIDGARD_CONSENSUS_PROFILE,
   midgardFieldCommitment,
   protectMidgardAddress,
 } from "@al-ft/midgard-core";
@@ -123,7 +122,6 @@ const buildRetainedPlutusFixture = async (
   const replay = await Effect.runPromise(
     replayValidationMachineEvent({
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       eventKeyCbor: Buffer.from(
         Data.to(eventKey, asLucidSchema(EventKeySchema)),
         "hex",

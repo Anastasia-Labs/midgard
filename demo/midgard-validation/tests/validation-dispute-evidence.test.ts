@@ -6,7 +6,6 @@ import {
   encodeCbor,
   hashMidgardValidationMachineState,
   hashMidgardValidationRejectionReasonV1,
-  MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_VALIDATION_NO_REJECTION_CODE_HASH,
   type MidgardValidationVerdictName,
 } from "@al-ft/midgard-core";
@@ -80,7 +79,6 @@ const assertPinnedAuxiliaryEnvelope = (cbor: Buffer): void => {
 };
 
 const baseContext = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   eventKeyCbor: encodeCbor([2n, Buffer.alloc(32, 0x73)]),
   sourceKind: "forced" as const,
   blockTimeMs: 1_750_000_000_000,

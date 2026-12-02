@@ -17,7 +17,6 @@ import {
   transferSubmissionJournalPath,
 } from "../src/commands/submit-l2-transfer.submission-journal.js";
 import { NodeConfig } from "../src/services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   admitted,
   destination,
@@ -28,7 +27,6 @@ import {
   utxosOf,
 } from "./submit-l2-transfer.fake-node.js";
 import {
-  launchDeploymentIdentity,
   mkNodeUtxo,
   TEST_SEED,
 } from "./submit-l2-transfer.submit-l2-transfer-config-helpers.js";
@@ -75,13 +73,7 @@ describe("submit-l2-transfer --exclude-out-ref", () => {
         walletSeedPhraseEnv: DEFAULT_WALLET_SEED_ENV,
         env: {},
       }),
-    }).pipe(
-      Effect.provideService(
-        ContractDeploymentIdentity,
-        launchDeploymentIdentity,
-      ),
-      Effect.provide(NodeConfig.layer),
-    );
+    }).pipe(Effect.provide(NodeConfig.layer));
 
   const run = (excludeOutRefs: readonly string[], journaled = true) =>
     Effect.runPromise(transfer(excludeOutRefs, journaled));

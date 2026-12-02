@@ -192,7 +192,6 @@ export const buildConfigSnapshot = ({
     apiVersion: protocolInfo.apiVersion,
     midgardNativeTxVersion: protocolInfo.midgardNativeTxVersion,
     currentSlot: protocolInfo.currentSlot,
-    consensusProfile: protocolInfo.consensusProfile,
     ...(protocolInfo.hubOraclePolicyId === undefined
       ? {}
       : { hubOraclePolicyId: protocolInfo.hubOraclePolicyId }),

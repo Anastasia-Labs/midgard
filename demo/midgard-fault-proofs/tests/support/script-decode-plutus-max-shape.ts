@@ -9,7 +9,7 @@
  * item. The honest program ignores its argument and a padding constant and
  * returns unit, and it branches on nothing.
  */
-import { encodeCbor, MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
+import { encodeCbor } from "@al-ft/midgard-core";
 import {
   encodeMidgardTxOutput,
   type MidgardNativeTxFull,
@@ -279,7 +279,6 @@ export const producerVerdict = async (
       createdAt: new Date(0),
     },
     {
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       expectedNetworkId: 0n,
       minFeeA: 0n,
       minFeeB: 0n,

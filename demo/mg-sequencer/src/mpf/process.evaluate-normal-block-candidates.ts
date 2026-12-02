@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation";
 import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
@@ -19,6 +18,4 @@ export const evaluateNormalBlockCandidates = (input: {
     bucketConcurrency: input.bucketConcurrency,
     enforceScriptBudget: true,
     evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
-    maxScriptExecutionSteps:
-      MIDGARD_CONSENSUS_PROFILE.limits.maxValidationMachineStepCount,
   });

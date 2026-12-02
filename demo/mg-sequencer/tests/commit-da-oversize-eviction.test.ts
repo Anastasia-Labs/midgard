@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect, Either, Logger } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -105,7 +104,6 @@ const submit = (
   return runQuietSubmission(
     submitTxBackedCommit({
       contracts: {},
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       hubOraclePolicyId: "ab".repeat(28),
       latestBlock: {},
       endTime: new Date(Number(header.endTime)),

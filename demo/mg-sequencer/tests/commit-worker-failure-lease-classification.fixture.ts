@@ -7,7 +7,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
@@ -97,7 +96,6 @@ export const baseCommitArgs = {
       policyId: "aa".repeat(28),
     },
   } as never,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   hubOraclePolicyId: "ab".repeat(28),
   latestBlock: {
     utxo: {

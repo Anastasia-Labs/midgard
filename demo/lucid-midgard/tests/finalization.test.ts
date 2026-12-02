@@ -11,7 +11,6 @@ import {
   MIDGARD_POSIX_TIME_NONE,
   midgardFieldCommitment,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { CML } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -106,7 +105,6 @@ describe("TxBuilder finalization", () => {
     });
     expect(importedRaw.txHex).toBe(completed.txHex);
     const detached = new CompleteTx(completed.tx, completed.metadata, {
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       networkId: 0n,
       resolvedReferenceOutputsByOutRef: new Map([
         [

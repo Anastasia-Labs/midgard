@@ -68,7 +68,6 @@ export class ValidationTraceDisagreement extends Error {
 /** The replay input a producer reads: the transaction and its context, never its classification. */
 export type ValidationTraceTransactionInput = Pick<
   ValidationMachineReplayInput,
-  | "consensusProfile"
   | "transactionId"
   | "canonicalTransactionCbor"
   | "sourceKind"

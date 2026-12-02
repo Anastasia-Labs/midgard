@@ -1,6 +1,5 @@
 import {
   deriveMidgardForcedTxFaultEvidenceMaterial,
-  MIDGARD_CONSENSUS_PROFILE,
   screenMidgardForcedTxAdmission,
 } from "@al-ft/midgard-core";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
@@ -117,7 +116,6 @@ describe("forced admission at the tx-order mint", () => {
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           canonicalTransactionCbor: tx,
           sourceKind: "forced",
           ledgerWitnessEntries: result.ledgerWitnessEntries,

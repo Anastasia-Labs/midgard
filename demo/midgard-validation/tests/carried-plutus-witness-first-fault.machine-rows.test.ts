@@ -1,8 +1,4 @@
-import {
-  encodeCbor,
-  ledgerEd25519SignatureReady,
-  MIDGARD_CONSENSUS_PROFILE,
-} from "@al-ft/midgard-core";
+import { encodeCbor, ledgerEd25519SignatureReady } from "@al-ft/midgard-core";
 import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
@@ -64,7 +60,6 @@ const HONEST_PLUTUS = encodeCbor([
 ]).toString("hex");
 
 const context = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   blockTimeMs: 1_750_000_000_000,
   expectedNetworkId: 0n,
   minFeeA: 0n,

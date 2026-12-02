@@ -2,7 +2,6 @@ import {
   encodeMidgardAddressText,
   encodeMidgardSpendInputItem,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import {
   encodeEventToStepValueCbor,
@@ -174,7 +173,6 @@ export const buildTestBlock = async (
       const replay = await Effect.runPromise(
         replayValidationVerdictEvent({
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           canonicalTransactionCbor: cbor,
           ledgerWitnessEntries: [...ledger].map(([key, value]) => ({
             outRef: Buffer.from(key, "hex"),

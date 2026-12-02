@@ -474,12 +474,7 @@ export class DaLibp2pRetainedDaSource implements RetainedDaPayloadSource {
         }),
       ),
     );
-    const payloadEnvelopeCbor = Buffer.concat(chunks);
-    if (payloadEnvelopeCbor.length !== manifest.totalBytes)
-      throw new InvalidRetainedDaResponseError(
-        "chunked payload total size does not match manifest",
-      );
-    return payloadEnvelopeCbor;
+    return Buffer.concat(chunks);
   }
 
   private async fetchMetadata(

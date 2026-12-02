@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core";
 import {
   encodeMidgardForcedTxCanonical,
   materializeMidgardForcedTxFromCanonical,
@@ -43,7 +42,6 @@ import { ledgerRootOver } from "./validation-ledger-trie.js";
 import { replayValidationMachineEvent } from "./validation-machine-event-replay.trace.js";
 
 const context = {
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   blockTimeMs: 1_750_000_000_000,
   expectedNetworkId: 0n,
   minFeeA: 0n,

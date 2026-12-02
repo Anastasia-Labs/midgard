@@ -111,7 +111,6 @@ export const inProcessL2Node = ({
           expectedNetworkId: NETWORK_ID,
           minFeeA: MIN_FEE_A,
           minFeeB: MIN_FEE_B,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         },
       ),
     );

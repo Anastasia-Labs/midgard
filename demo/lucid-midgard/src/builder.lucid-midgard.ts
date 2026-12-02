@@ -401,7 +401,6 @@ export class LucidMidgard {
       provider: this.#providerSnapshot.provider,
       wallet: () => this.selectedWallet,
       networkId: configNetworkId(this.#config),
-      consensusProfile: this.#config.consensusProfile,
       resolvedReferenceOutputsByOutRef,
     };
   }

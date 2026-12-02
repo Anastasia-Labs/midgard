@@ -3,7 +3,7 @@ import {
   EMPTY_NULL_ROOT,
   verifyMidgardNativeScript,
 } from "@al-ft/midgard-core/codec";
-import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_LIMITS } from "@al-ft/midgard-core/consensus-profile";
 
 import { carriedPlutusWitnessScriptFault } from "./carried-plutus-script-decoding.js";
 import { type MidgardRawEnvelopePhaseAProjection } from "./ledger-tx/codec.js";
@@ -134,7 +134,6 @@ export const validateScriptEvaluationPreconditions = (
  */
 export const validateDeclaredExUnits = (
   tx: Pick<MidgardLedgerTx, "txId" | "redeemers">,
-  limits: MidgardConsensusProfile["limits"],
 ): RejectedTx | null => {
   let memory = 0n;
   let steps = 0n;
@@ -142,8 +141,12 @@ export const validateDeclaredExUnits = (
     memory += redeemer.exUnits.memory;
     steps += redeemer.exUnits.steps;
   }
-  const maxMemory = BigInt(limits.minSupportedTransactionExecutionMemoryUnits);
-  const maxSteps = BigInt(limits.minSupportedTransactionExecutionCpuUnits);
+  const maxMemory = BigInt(
+    MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionMemoryUnits,
+  );
+  const maxSteps = BigInt(
+    MIDGARD_CONSENSUS_LIMITS.minSupportedTransactionExecutionCpuUnits,
+  );
   return memory > maxMemory || steps > maxSteps
     ? reject(
         tx.txId,

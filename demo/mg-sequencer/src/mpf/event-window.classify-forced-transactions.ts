@@ -2,10 +2,7 @@ import {
   computeMidgardForcedTxProofCommitment,
   deriveMidgardForcedTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core/codec";
-import {
-  MIDGARD_CONSENSUS_PROFILE,
-  MIDGARD_CONSENSUS_PROFILE_ID,
-} from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import {
   type Ledger,
   ledgerTrie,
@@ -177,8 +174,6 @@ export const classifyForcedTransactions = ({
             l1SlotConfig: validation.l1SlotConfig,
             enforceScriptBudget: true,
             evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
-            maxScriptExecutionSteps:
-              MIDGARD_CONSENSUS_PROFILE.limits.maxValidationMachineStepCount,
           },
         ).pipe(
           Effect.mapError(

@@ -3,7 +3,6 @@ import {
   encodeCbor,
   encodeMidgardForcedTxCanonical,
   ledgerEd25519SignatureReady,
-  MIDGARD_CONSENSUS_PROFILE,
   screenMidgardForcedTxAdmission,
 } from "@al-ft/midgard-core";
 import { validatePhaseASingle } from "@al-ft/midgard-validation/phase-a";
@@ -60,7 +59,6 @@ it.each([16384, 16385])(
         createdAt: new Date(0),
       },
       {
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         expectedNetworkId: 0n,
         minFeeA: 0n,
         minFeeB: 0n,
