@@ -55,7 +55,6 @@ import {
   withLedgerParameters,
 } from "./validation-trace-dispute-one-step-play.js";
 import { makeRunner, type Runner } from "./validation-trace-dispute-runner.js";
-import { reportFit } from "./validation-trace-dispute-scripted-defender.js";
 
 /**
  * The drive of the successor's thread through the step after our trace's
@@ -418,11 +417,8 @@ export const resolutionDrive = <
         "EnterResolution",
         "PrepareResolution",
         ...labels,
-      ].entries()) {
-        reportFit(label, [moves[index]!.cbor]);
+      ].entries())
         reported.set(label, moves[index]!.cbor);
-      }
-      reportFit("CloseAwardedThread", [close!.cbor]);
     },
 
     /** The signed move reported under `label`. */

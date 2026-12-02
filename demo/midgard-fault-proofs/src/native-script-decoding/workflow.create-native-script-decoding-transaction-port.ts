@@ -16,10 +16,7 @@ import { buildInit } from "../submit-init.submit-init.js";
 import { keyValuePhasProof } from "../transition-trace/phas.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { type CompleteCanonicalReplayContext } from "../workflow/complete-replay.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -111,7 +108,6 @@ export const namesField = (a: Prepared) =>
 export const createNativeScriptDecodingTransactionPort = (
   config: BoundConfig,
 ): CursorFamilyTransactionPort<"nativeScriptDecoding"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "nativeScriptDecoding",
   prepare: async (args) =>
     await prepareNativeScriptDecodingWorkflowArtifact({

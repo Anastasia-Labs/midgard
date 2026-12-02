@@ -42,7 +42,6 @@ import {
   AUTHENTICATION_SEAMS,
   coverage,
   ed25519Keypair,
-  expectRefusedOnChain,
   FAMILY,
   garbageWitness,
   HONEST_ACCEPTED_WITNESSES,
@@ -357,7 +356,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     const thread = await run.initThread(block.blockOutRef);
     // Transaction membership: a foreign transactions root cannot bind the
     // header's counted root, whatever proof rides with it.
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step01Accepted(thread, honest, block.blockOutRef, {
         ...block.txInclusion,
         transactionsPhasRoot: "11".repeat(32),
@@ -382,7 +381,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       Buffer.alloc(28, 0x77).toString("hex"),
       "ef".repeat(32),
     );
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step02(
         bound.nextThreadOutRef,
         {
@@ -426,7 +425,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       resolved: prior.resolved,
     });
     expect(foreignEvidence.witnessCarriage).toBe("Certified");
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       submitScanWithForeignCertificate({
         harness,
         family,
@@ -460,7 +459,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     await expect(run.terminal(threadOutRef, honest)).rejects.toThrow(
       /does not contradict the block/u,
     );
-    await expectRefusedOnChain(() => run.finalizeDirect(threadOutRef));
+    await expectOnchainRefusal(() => run.finalizeDirect(threadOutRef));
     coverage.scenario("honest_accepted_block_refusal");
     coverage.reason(REASON);
 
@@ -480,7 +479,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       { ...honest, inputIndex: 1n },
       block.preState,
     );
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step02(
         boundOutOfRange.nextThreadOutRef,
         { ...honest, inputIndex: 1n },
@@ -566,7 +565,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     const run = familyDriver(harness, family, references, certificateReference);
     const thread = await run.initThread(block.blockOutRef);
     // Forced leaf: a leaf carrying another verdict is not in the forced root.
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step01Forced(thread.threadOutRef, honest, {
         ...block.forcedSource,
         membership: {
@@ -583,7 +582,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
       sourceKey: block.sourceKey,
       rejectionReason: { SpendInputSignerMissing: { input_index: 1n } },
     });
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step01Forced(
         thread.threadOutRef,
         { ...honest, subject: shifted, inputIndex: 1n },
@@ -600,7 +599,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     // Credential seam: a pub-key coordinate whose signer really is missing
     // cannot skip the witness scan through the direct exit; the validator
     // classifies the resolved credential itself.
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step02(
         bound.nextThreadOutRef,
         {
@@ -630,7 +629,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     await expect(run.terminal(scan.nextThreadOutRef, honest)).rejects.toThrow(
       /does not contradict the block/u,
     );
-    await expectRefusedOnChain(() => run.finalizeDirect(scan.nextThreadOutRef));
+    await expectOnchainRefusal(() => run.finalizeDirect(scan.nextThreadOutRef));
     coverage.scenario("honest_forced_rejection_refusal");
   }, 600_000);
 
@@ -682,7 +681,7 @@ describe("spendInputSignerMissing registered-chain lifecycle", () => {
     );
     // Credential seam: the same forced claim on this coordinate cannot take
     // the witness-scan door; the validator classifies the credential itself.
-    await expectRefusedOnChain(() =>
+    await expectOnchainRefusal(() =>
       run.step02(
         step01.nextThreadOutRef,
         {

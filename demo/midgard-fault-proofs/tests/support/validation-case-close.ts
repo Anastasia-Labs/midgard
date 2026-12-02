@@ -180,8 +180,8 @@ export const closeTimedOutThread = async (
   thread: Thread,
 ) => {
   const { built, next } = buildCloseTimedOutThread(world, opened, thread);
-  const { hash, budget } = await submitSigned(world, await built);
-  return { opened: await next(hash), hash, budget };
+  const { hash } = await submitSigned(world, await built);
+  return { opened: await next(hash), hash };
 };
 
 /** `validation_case_v1.case_outcome`. */

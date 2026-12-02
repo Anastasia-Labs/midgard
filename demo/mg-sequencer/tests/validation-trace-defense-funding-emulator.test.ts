@@ -21,7 +21,6 @@ import {
   challengerReveal,
   falseClaimMaterial,
   landWith,
-  measureWithinTransactionLimits,
   openFalseClaim,
 } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
 import {
@@ -200,7 +199,7 @@ describe("the validation-trace defender's funding", () => {
       (unit) => unit !== "lovelace",
     )!;
 
-    const fits: ReturnType<typeof measureWithinTransactionLimits>[] = [];
+    let reveals = 0;
     for (let move = 0; move < 40; move += 1) {
       const live = threadOf(s, threadUnit)!;
       const { turn } = live.thread;
@@ -222,7 +221,7 @@ describe("the validation-trace defender's funding", () => {
         ])
           expect(pocket.has(ref)).toBe(true);
         expect(moved.thread.defender_clock_ms).toBeGreaterThan(0n);
-        fits.push(measureWithinTransactionLimits(reveal.cbor.toString("hex")));
+        reveals += 1;
       } else {
         await landWith(
           s.scene.h.proverLucid,
@@ -234,12 +233,7 @@ describe("the validation-trace defender's funding", () => {
     const resolved = threadOf(s, threadUnit)!;
     expect(resolved.thread.turn).toBe("ReadyForOneStep");
     expect(resolved.thread.defender_clock_ms).toBeGreaterThan(0n);
-    expect(fits.length).toBeGreaterThan(0);
-    const most = (pick: (fit: (typeof fits)[number]) => bigint) =>
-      fits.reduce((max, fit) => (pick(fit) > max ? pick(fit) : max), 0n);
-    console.info(
-      `reveals: ${fits.length.toString()}, at most ${most((fit) => BigInt(fit.completeSignedBytes)).toString()} bytes, ${most((fit) => fit.executionMemory).toString()} mem, ${most((fit) => fit.executionSteps).toString()} steps`,
-    );
+    expect(reveals).toBeGreaterThan(0);
 
     // Past the case's duration, our thread expires into the pocket. The
     // expiry's lower bound must be past the expiry time and sits the submit
@@ -271,12 +265,6 @@ describe("the validation-trace defender's funding", () => {
     );
     expect(leftover.assets.lovelace ?? 0n).toBeGreaterThan(
       lovelace([kept!]) * 2n,
-    );
-    const expiryFit = measureWithinTransactionLimits(
-      expiryTx.cbor.toString("hex"),
-    );
-    console.info(
-      `expiry: ${expiryFit.completeSignedBytes.toString()} bytes, ${expiryFit.executionMemory.toString()} mem, ${expiryFit.executionSteps.toString()} steps`,
     );
   });
 

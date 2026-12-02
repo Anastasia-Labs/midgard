@@ -45,7 +45,6 @@ export type MissingWorkflowAdapterRegistration = {
 export type ReadyWorkflowAdapterRegistration = {
   readonly category: FraudProofCatalogueCategoryName;
   readonly status: "ready";
-  readonly adapterVersion: string;
   readonly runner: WorkflowAdapterRunner;
   readonly guarantees: readonly string[];
 };

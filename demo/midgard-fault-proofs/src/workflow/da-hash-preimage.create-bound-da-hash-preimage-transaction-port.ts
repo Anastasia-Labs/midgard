@@ -22,7 +22,6 @@ import {
 import { observeFraudProofWorkflowHeader } from "./family-l1-observation.js";
 import { type WorkflowJsonObject } from "./identity.js";
 import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
   type LinearFamilyCapturedAction,
   type LinearFamilyTransactionPort,
 } from "./linear-family-adapter.js";
@@ -151,7 +150,6 @@ const createBoundDaHashPreimageTransactionPort = ({
     );
   };
   return Object.freeze({
-    portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
     category: "daHashPreimage",
     prepare: async () => {
       throw new Error(

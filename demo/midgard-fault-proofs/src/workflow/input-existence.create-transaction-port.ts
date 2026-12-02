@@ -16,10 +16,7 @@ import {
   inputExistenceProofForStage,
   prepareLedgerAbsenceArtifact,
 } from "./ledger-absence-artifact.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { proofMaterialsAccess } from "./proof-materials-view.js";
 import { workflowStepTransaction } from "./step-transaction.js";
 
@@ -35,7 +32,6 @@ export const inputExistenceTransactionPort = <
   return (
     config: BoundConfig<Category>,
   ): LinearFamilyTransactionPort<Category> => ({
-    portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
     category,
     prepare: async ({ evidence, replayContext, classification }) =>
       await prepareLedgerAbsenceArtifact({

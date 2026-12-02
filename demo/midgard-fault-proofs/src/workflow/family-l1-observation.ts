@@ -44,13 +44,9 @@ import { admitFraudProofRawL1Snapshot } from "./raw-l1-snapshot.js";
 import type { VerifiedFraudProofReleaseEconomicsPolicy } from "./release-economics-policy.js";
 import type { VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 
-export const FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT =
-  "midgard-fraud-proof-family-l1-observation-port-v1" as const;
-
 export interface FraudProofFamilyL1ObservationPort<
   Category extends FraudProofCatalogueCategoryName,
 > {
-  readonly portVersion: typeof FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT;
   readonly category: Category;
   /** Raw authenticated authority retained for live global prerequisites. */
   readonly rawL1?: FraudProofRawL1SnapshotAuthority;
@@ -188,7 +184,6 @@ export const createFraudProofFamilyRawL1ObservationPort = <
     }),
   });
   const port: FraudProofFamilyL1ObservationPort<Category> = {
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category: definition.category,
     rawL1: authority,
     publications: createFraudProofAuthenticatedPublicationObserver({

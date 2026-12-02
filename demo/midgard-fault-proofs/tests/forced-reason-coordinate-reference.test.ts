@@ -36,7 +36,7 @@ import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-sc
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.js";
 import { makeReferenceNativeTx } from "./support/no-reference-input-native.js";
-import { submitRawNoReferenceInputForcedStep } from "./support/no-reference-input-raw-step.js";
+import { submitRawForcedInputExistenceStep } from "./support/raw-input-existence-step.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./support/submit-init/forced-transitions.js";
 import { buildAndSubmit } from "./support/submit-steps.js";
 
@@ -283,14 +283,15 @@ const setupScenario = async (inputIndex: bigint) => {
       certificatePolicyId: harness.contracts.fieldPreimageCertificate.policyId,
     });
   const rawStep = (threadOutRef: string, stepIndex: 0 | 1 | 2 | 3) =>
-    submitRawNoReferenceInputForcedStep({
+    submitRawForcedInputExistenceStep({
       blueprint: harness.realBlueprint,
       network: "Custom",
       witnessReferenceScripts: harness.witnessReferenceScripts,
       ...common,
       threadOutRef,
       stepIndex,
-      references: referenceScripts,
+      referenceScripts,
+      field: 1,
     });
   const remove = async () => {
     const removal = await publishRemovalReferenceScripts({

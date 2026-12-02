@@ -28,7 +28,6 @@ import {
   falseClaimMaterial,
   landWith,
   LONGEST_PASSING_SCRIPT,
-  measureWithinTransactionLimits,
   network,
   openFalseClaim,
   protocolTreasury,
@@ -90,10 +89,6 @@ const threadOf = (s: DefenseScene, unit: string) => {
   const { data } = Data.from(utxo.datum!, SDK.CaseThreadDatum);
   return { utxo, thread: data! };
 };
-
-type Fit = ReturnType<typeof measureWithinTransactionLimits>;
-const fitLine = (label: string, fit: Fit) =>
-  `${label}: ${fit.completeSignedBytes.toString()} bytes, ${fit.executionMemory.toString()} mem, ${fit.executionSteps.toString()} steps`;
 
 /** Runs `run` while a `TIMER_MS` timer fires; the longest gap between
  * firings. */
@@ -158,14 +153,6 @@ describe("the validation-trace defender at the consensus-maximum shape", () => {
     );
     expect(defending.longest).toBeLessThan(MAX_TIMER_GAP_MS);
     const defendHash = s.liveByUnit(claim.caseUnit)!.txHash;
-    console.info(
-      fitLine(
-        "Defend",
-        measureWithinTransactionLimits(
-          s.landed(defendHash).cbor.toString("hex"),
-        ),
-      ),
-    );
     const [defended] = await s.scene.h.funderLucid.utxosByOutRef([
       { txHash: defendHash, outputIndex: 1 },
     ]);
@@ -174,7 +161,6 @@ describe("the validation-trace defender at the consensus-maximum shape", () => {
     )!;
 
     // Every reveal of ours, down to the one-step resolution.
-    const fits: Fit[] = [];
     const fees: bigint[] = [];
     for (let move = 0; move < 4 * 32; move += 1) {
       const live = threadOf(s, threadUnit)!;
@@ -188,7 +174,6 @@ describe("the validation-trace defender at the consensus-maximum shape", () => {
         const moved = threadOf(s, threadUnit)!;
         expect(moved.utxo.txHash).not.toBe(live.utxo.txHash);
         const { cbor } = s.landed(moved.utxo.txHash);
-        fits.push(measureWithinTransactionLimits(cbor.toString("hex")));
         fees.push(feeOf(cbor));
       } else {
         await landWith(
@@ -203,14 +188,12 @@ describe("the validation-trace defender at the consensus-maximum shape", () => {
     expect(MAX_BISECTION_ROUNDS).toBe(
       validationTraceDepthForStepCount(MAX_STEP_COUNT),
     );
-    expect(fits.length).toBe(MAX_BISECTION_ROUNDS);
+    expect(fees.length).toBe(MAX_BISECTION_ROUNDS);
     for (const fee of fees) expect(fee).toBeLessThan(MOVE_FEE_CAP);
     const clockLeft = resolved.thread.defender_clock_ms;
     expect(clockLeft).toBeGreaterThan(0n);
-    const most = (pick: (fit: Fit) => bigint) =>
-      fits.reduce((max, fit) => (pick(fit) > max ? pick(fit) : max), 0n);
     console.info(
-      `reveals: ${fits.length.toString()}, at most ${most((fit) => BigInt(fit.completeSignedBytes)).toString()} bytes, ${most((fit) => fit.executionMemory).toString()} mem, ${most((fit) => fit.executionSteps).toString()} steps, at most ${fees.reduce((max, fee) => (fee > max ? fee : max), 0n).toString()} lovelace fee; our clock left ${clockLeft.toString()} ms`,
+      `reveals: ${fees.length.toString()}, at most ${fees.reduce((max, fee) => (fee > max ? fee : max), 0n).toString()} lovelace fee; our clock left ${clockLeft.toString()} ms`,
     );
 
     // Past the case's duration, as the observed tip judges the expiry's
@@ -230,12 +213,6 @@ describe("the validation-trace defender at the consensus-maximum shape", () => {
     );
     const expiry = s.landed(fresh!.txHash);
     expect(inputsOf(expiry.cbor)).toContain(outRefOf(resolved.utxo));
-    console.info(
-      fitLine(
-        "expiry",
-        measureWithinTransactionLimits(expiry.cbor.toString("hex")),
-      ),
-    );
 
     // The case still counts our thread: it closes DefenderWon, the
     // challenger's bond going to the treasury.

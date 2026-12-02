@@ -67,7 +67,7 @@ const identity = {
   schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
   hubOraclePolicyId: "aa".repeat(28),
   category: "valueNotPreserved",
-  target: { kind: "state_queue_header", headerHash: "ab".repeat(28) },
+  target: { headerHash: "ab".repeat(28) },
 } as const;
 const action = {
   actionId: "fold:9:thread",

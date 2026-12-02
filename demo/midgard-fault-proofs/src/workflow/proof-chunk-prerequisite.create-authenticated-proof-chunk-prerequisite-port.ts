@@ -184,7 +184,6 @@ export const createAuthenticatedProofChunkPrerequisitePort = <
       ),
     );
   const port: ProofChunkPrerequisitePort<Category> = {
-    portVersion: PROOF_CHUNK_PREREQUISITE,
     category,
     classifyDirectCapacityFailure: (cause) => {
       const message = cause instanceof Error ? cause.message : String(cause);

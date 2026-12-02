@@ -253,7 +253,7 @@ export const workflowIdentity = (
   schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
   hubOraclePolicyId: "d1".repeat(28),
   category: "networkId",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 });
 
 /** The scan-thread datum the forced door writes, and the ones it becomes. */

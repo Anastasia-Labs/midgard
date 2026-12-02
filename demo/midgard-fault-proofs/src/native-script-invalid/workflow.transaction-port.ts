@@ -5,10 +5,7 @@ import { resolvePublishedProofChunks } from "../publish-proof-chunks.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { type ResolvedProverSigner } from "../runtime.js";
 import { parseSubmitStep01TxInclusion } from "../step-support.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -47,7 +44,6 @@ import {
 export const transactionPort = (
   config: BoundConfig,
 ): CursorFamilyTransactionPort<"nativeScriptInvalid"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "nativeScriptInvalid",
   prepare: async ({ evidence, classification }) =>
     await prepareNativeScriptInvalidWorkflowArtifact({

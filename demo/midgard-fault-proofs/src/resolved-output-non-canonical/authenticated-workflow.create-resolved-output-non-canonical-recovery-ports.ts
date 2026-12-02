@@ -7,10 +7,7 @@ import type { Ledger } from "../ledger-store/index.js";
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import { completeCanonicalReplayPredecessorStoreLedger } from "../workflow/complete-replay.admit-complete-canonical-replay-predecessor.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.replay-context-identity.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -144,7 +141,6 @@ export const createResolvedOutputNonCanonicalRecoveryPorts = (
       ),
   );
   const transactions: CursorFamilyTransactionPort<typeof category> = {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category,
     prepare: material.prepare,
     capture: async ({ action, artifact, holder }) => {

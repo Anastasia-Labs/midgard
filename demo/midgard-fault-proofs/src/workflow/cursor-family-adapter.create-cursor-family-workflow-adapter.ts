@@ -4,7 +4,6 @@ import { WorkflowActionChangedError } from "./action-changed.js";
 import type { CanonicalBlockClassification } from "./classification.js";
 import {
   cacheKey,
-  CURSOR_FAMILY_TRANSACTION_PORT,
   type CursorFamilyCapturedAction,
   type CursorFamilyTransactionPort,
   preflightOf,
@@ -14,15 +13,10 @@ import {
   cursorFamilyObservation,
   type CursorFamilySpec,
 } from "./cursor-family-state.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "./family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "./family-l1-observation.js";
 import type { WorkflowJsonObject } from "./identity.js";
 import { normalizeWorkflowJson, sameJson } from "./identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAction,
   type FraudProofWorkflowObservation,
@@ -56,12 +50,7 @@ export const createCursorFamilyWorkflowAdapter = <
   }) => Promise<WorkflowJsonObject>;
 }): FraudProofFamilyWorkflowAdapter => {
   const category = spec.category;
-  if (
-    l1.portVersion !== FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT ||
-    l1.category !== category ||
-    transactions.portVersion !== CURSOR_FAMILY_TRANSACTION_PORT ||
-    transactions.category !== category
-  ) {
+  if (l1.category !== category || transactions.category !== category) {
     throw new Error(`${category} cursor-family ports changed identity`);
   }
   const prepared = new Map<string, CursorFamilyCapturedAction>();
@@ -104,9 +93,7 @@ export const createCursorFamilyWorkflowAdapter = <
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence, classification, replayContext }) => {
       if (classification.category !== category) {
         throw new Error(`${category} port received another classification`);

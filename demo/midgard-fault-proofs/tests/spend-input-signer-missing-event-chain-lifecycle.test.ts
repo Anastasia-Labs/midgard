@@ -21,10 +21,10 @@ import {
   spendOf,
 } from "./spend-input-signer-missing-lifecycle.event-chain.js";
 import {
-  expectRefusedOnChain,
   newHarness,
   registeredContracts,
 } from "./spend-input-signer-missing-lifecycle.registered-contracts.js";
+import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 
 describe("spendInputSignerMissing over a same-block spend", () => {
   it("convicts a wrongful forced rejection of a signed spend of an output an earlier forced transaction created", async () => {
@@ -109,6 +109,6 @@ describe("spendInputSignerMissing over a same-block spend", () => {
     await expect(run.terminal(terminal, evidence)).rejects.toThrow(
       /does not contradict the block/u,
     );
-    await expectRefusedOnChain(() => run.finalizeDirect(terminal));
+    await expectOnchainRefusal(() => run.finalizeDirect(terminal));
   }, 900_000);
 });

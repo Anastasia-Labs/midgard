@@ -18,10 +18,7 @@ import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import { WITHDRAWAL_MISTAG_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.create-complete-canonical-replay-union.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.replay-context-identity.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -103,7 +100,6 @@ export const withdrawalMistagEvidenceRequirement = async ({
 export const createWithdrawalMistagTransactionPort = (
   config: BoundConfig,
 ): CursorFamilyTransactionPort<"withdrawalMistag"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "withdrawalMistag",
   prepare: async (args) =>
     await prepareWithdrawalMistagWorkflowArtifact({

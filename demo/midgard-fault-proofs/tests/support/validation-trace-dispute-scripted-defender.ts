@@ -28,7 +28,6 @@ import {
   type DefenseTrace,
 } from "./validation-trace-dispute-defend.js";
 import type { Scene } from "./validation-trace-dispute-open-scene.js";
-import { measureWithinTransactionLimits } from "./validation-trace-dispute-transaction-limits.js";
 
 type Hash = ReturnType<typeof midgardValidationTraceLeafHash>;
 
@@ -203,16 +202,3 @@ export const isTurn = (
   thread: SDK.CaseThread,
   turn: "AwaitingOperator" | "AwaitingChallenger",
 ): boolean => typeof thread.turn !== "string" && turn in thread.turn;
-
-/** Checks each signed transaction against the limits and prints the largest
- * size and execution units among them. */
-export const reportFit = (label: string, cbors: readonly string[]): void => {
-  if (cbors.length === 0) throw new Error(`no ${label} to measure`);
-  const measured = cbors.map(measureWithinTransactionLimits);
-  const max = (
-    key: "completeSignedBytes" | "executionMemory" | "executionSteps",
-  ) => Math.max(...measured.map((row) => Number(row[key])));
-  console.info(
-    `fit ${label} (${measured.length.toString()} txs, max): bytes=${max("completeSignedBytes").toString()} mem=${max("executionMemory").toString()} steps=${max("executionSteps").toString()}`,
-  );
-};

@@ -21,7 +21,6 @@ import { MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS } from "@al-ft/midgard-core";
 import {
   commitSceneSuccessor,
   falseClaimMaterial,
-  measureWithinTransactionLimits,
   openFalseClaim,
 } from "@al-ft/midgard-fault-proofs/test-support/validation-trace-defender-scene";
 import { SqlClient } from "@effect/sql";
@@ -153,10 +152,6 @@ describe("the validation-trace defender's tick", () => {
     expect(inputsOf(defend.cbor)).toContain(outRefOf(claim.caseUtxo));
     expect(defend.at).toBeLessThan(
       startedAtOf(claim.caseUtxo) + MIDGARD_VALIDATION_DISPUTE_SIDE_CLOCK_MS,
-    );
-    const fit = measureWithinTransactionLimits(defend.cbor.toString("hex"));
-    console.info(
-      `Defend: ${fit.completeSignedBytes.toString()} bytes, ${fit.executionMemory.toString()} mem, ${fit.executionSteps.toString()} steps`,
     );
     // The Defend left our node.
     const defendedNode = s.liveByUnit(s.scene.operator.nodeUnit)!;

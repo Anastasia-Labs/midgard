@@ -28,10 +28,7 @@ import {
   stringField,
   WITNESS_ROLES,
 } from "./input-set-uniqueness.prepare-input-set-uniqueness-artifact.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "./proof-materials-view.js";
 import { workflowStepTransaction } from "./step-transaction.js";
@@ -39,7 +36,6 @@ import { workflowStepTransaction } from "./step-transaction.js";
 export const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"inputSetUniqueness"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "inputSetUniqueness",
   prepare: async ({ evidence, classification }) =>
     await prepareInputSetUniquenessArtifact({

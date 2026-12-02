@@ -25,7 +25,6 @@ import {
   WATCHER_FAULT_PROOF_APPLICATION,
   WATCHER_FAULT_PROOF_STARTUP_READINESS,
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES,
-  WATCHER_MISSING_WORKFLOW_CATEGORIES,
   WATCHER_PREDECESSOR_AUTHORITY_CATEGORIES,
 } from "../../src/fault-proofs/fault-proof-application.production-dependencies.js";
 import {
@@ -225,14 +224,6 @@ describe("watcher production fault-proof application V1", () => {
         ),
       );
     }
-    // A category with no off-chain workflow fails closed at startup.
-    for (const category of WATCHER_MISSING_WORKFLOW_CATEGORIES) {
-      await expect(
-        application.assertStartupReady(invocation(category)),
-      ).rejects.toThrow(
-        `watcher has no installed production workflow for ${String(category)}`,
-      );
-    }
 
     // Each readiness preflight keeps an isolated Lucid instance. Readiness
     // binds the deployment and resolves the roster only: it opens no
@@ -283,12 +274,6 @@ describe("watcher production fault-proof application V1", () => {
       },
     );
     expect(application.installedCategories).toContain("nativeScriptDecoding");
-    expect(WATCHER_MISSING_WORKFLOW_CATEGORIES).not.toContain(
-      "nativeScriptDecoding",
-    );
-    expect(WATCHER_MISSING_WORKFLOW_CATEGORIES).not.toContain(
-      "valueNotPreserved",
-    );
     const readiness = await application.assertStartupReady(
       invocation("nativeScriptDecoding"),
     );

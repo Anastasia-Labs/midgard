@@ -7,8 +7,6 @@ import {
 } from "../src/workflow/field-carriage-prerequisite.field-carriage-prerequisite-port.js";
 import type { FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAction,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -64,7 +62,7 @@ export const identity: FraudProofWorkflowIdentity = {
   schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
   hubOraclePolicyId: "ab".repeat(28),
   category: "nonExistentInput",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 };
 
 export const context = {
@@ -94,9 +92,7 @@ const transaction = (): LocallyEvaluatedTransaction => ({
 });
 
 export const base = (): FraudProofFamilyWorkflowAdapter => ({
-  adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
   category: "nonExistentInput",
-  safety: FRAUD_PROOF_WORKFLOW_SAFETY,
   prepare: vi.fn(async () => ({ source: "public-da" })),
   observe: vi.fn(async () => ({
     kind: "action_required" as const,
@@ -129,7 +125,6 @@ export const prerequisite = ({
 }: {
   readonly phase?: "publication" | "certificate" | "satisfied";
 } = {}): FieldCarriagePrerequisitePort<"nonExistentInput"> => ({
-  portVersion: FIELD_CARRIAGE_PREREQUISITE,
   category: "nonExistentInput",
   resolveAuthenticated: vi.fn(async () => ({
     publications: [],

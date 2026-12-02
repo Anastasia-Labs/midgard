@@ -22,7 +22,6 @@ import { buildInit } from "../submit-init.submit-init.js";
 import { buildForcedTransactionLeafMembershipProof } from "../transition-trace/witnesses.build-source-membership-proof.js";
 import { REDEEMER_CANONICITY_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.create-complete-canonical-replay-union.js";
 import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
   type CursorFamilyCapturedAction,
   type CursorFamilyTransactionPort,
 } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
@@ -364,7 +363,6 @@ const captureRedeemerAction = async (
 const createRedeemerCanonicityTransactionPort = (
   workflow: RedeemerWorkflowCore,
 ): CursorFamilyTransactionPort<"redeemerCanonicity"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "redeemerCanonicity",
   prepare: async ({ evidence }) =>
     await prepareRedeemerCanonicityWorkflowArtifact(evidence),

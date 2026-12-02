@@ -473,7 +473,7 @@ describe("resumable workflow", () => {
     expect(result.identity).toMatchObject({
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       category: "doubleSpend",
-      target: { kind: "state_queue_header", headerHash: evidence.headerHash },
+      target: { headerHash: evidence.headerHash },
     });
   });
 
@@ -679,7 +679,7 @@ describe("resumable workflow", () => {
       schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
       hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       category: "doubleSpend",
-      target: { kind: "state_queue_header", headerHash: "f4".repeat(28) },
+      target: { headerHash: "f4".repeat(28) },
     };
     const identities: FraudProofWorkflowIdentity[] = [
       base,
@@ -687,7 +687,7 @@ describe("resumable workflow", () => {
       { ...base, category: "invalidRange" },
       {
         ...base,
-        target: { kind: "state_queue_header", headerHash: "f6".repeat(28) },
+        target: { headerHash: "f6".repeat(28) },
       },
       { ...base, decisionDigest: "a7".repeat(32) },
       { ...base, decisionDigest: "a8".repeat(32) },

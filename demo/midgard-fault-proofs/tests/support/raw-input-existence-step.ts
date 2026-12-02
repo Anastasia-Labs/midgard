@@ -23,6 +23,7 @@ import {
   type InputExistenceStepCarriagePlan,
   prepareInputExistenceStepCarriage,
 } from "../../src/input-existence/prepare-step-carriage.js";
+import { forcedInputExistenceMaterial } from "../../src/input-existence/reopen-forced.js";
 import {
   requireLinearFaultReferenceScript,
   requireLinearFaultThreadUtxo,
@@ -472,3 +473,22 @@ export const submitRawInputExistenceStep = async ({
     selectedInput: prepared.selectedInput,
   };
 };
+
+/** The raw step over a forced rejection, reopening the input the verdict
+ * names in `field` (0 spend inputs, 1 reference inputs). */
+export const submitRawForcedInputExistenceStep = ({
+  prepared,
+  field,
+  ...args
+}: Omit<Parameters<typeof submitRawInputExistenceStep>[0], "prepared"> & {
+  readonly prepared: Parameters<typeof forcedInputExistenceMaterial>[0];
+  readonly field: 0 | 1;
+}) =>
+  submitRawInputExistenceStep({
+    ...args,
+    prepared: forcedInputExistenceMaterial(
+      prepared,
+      field,
+      args.signer.paymentKeyHash,
+    ),
+  });

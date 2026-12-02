@@ -20,9 +20,6 @@ import {
   workflowTransactionReferenceInputOutRefs,
 } from "./transaction-boundary.js";
 
-export const CURSOR_FAMILY_TRANSACTION_PORT =
-  "midgard-production-cursor-family-transaction-port-v1" as const;
-
 export type CursorFamilyCapturedAction = Readonly<{
   transaction: LocallyEvaluatedTransaction;
   mutationLease?: StateQueueMutationLease;
@@ -31,7 +28,6 @@ export type CursorFamilyCapturedAction = Readonly<{
 export interface CursorFamilyTransactionPort<
   Category extends FraudProofCatalogueCategoryName,
 > {
-  readonly portVersion: typeof CURSOR_FAMILY_TRANSACTION_PORT;
   readonly category: Category;
   prepare(input: {
     readonly evidence: CanonicalBlockEvidence;

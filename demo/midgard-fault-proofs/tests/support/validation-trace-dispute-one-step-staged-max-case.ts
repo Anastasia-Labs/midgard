@@ -17,7 +17,6 @@ import {
   type STAGED_INTEGER_ARMS,
   stagedDrive,
 } from "./validation-trace-dispute-one-step-staged-drive.js";
-import { reportFit } from "./validation-trace-dispute-scripted-defender.js";
 import { stagedScript } from "./validation-trace-dispute-staged-scripts.js";
 
 /**
@@ -83,10 +82,6 @@ export const stagedMaxCase = ({
           `fee ${label}: ${drive.feeOf(label).toString()} lovelace, ${drive.bytesOf(label).toString()} bytes`,
         );
       }
-      const staged = [
-        ...new Set(live.map((outRef) => outRef.split("#")[0]!)),
-      ].map(signedOf);
-      reportFit("Staging", staged);
       const deposit = live.reduce((sum, outRef) => {
         const [hash, index] = outRef.split("#");
         return (
@@ -124,7 +119,6 @@ export const stagedMaxCase = ({
           scene.h.proverSigner.address,
         );
       }
-      reportFit("Staging reclaim", (reclaims as string[]).map(signedOf));
     }, 1_200_000);
   });
 

@@ -8,10 +8,6 @@ import type {
   FraudProofWorkflowObservation,
   FraudProofWorkflowPreflight,
 } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import { WorkflowActionUnbuiltError } from "./orchestrator.unbuilt-actions.js";
 import {
   FraudProofThreadReclaimUnfundedError,
@@ -84,13 +80,7 @@ export const withOwnThreadReclaim = <
     "policy"
   >;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    base.adapterVersion !== FRAUD_PROOF_WORKFLOW_ADAPTER ||
-    base.category !== category ||
-    base.safety.evidenceSource !== FRAUD_PROOF_WORKFLOW_SAFETY.evidenceSource ||
-    base.safety.scriptCarriage !== FRAUD_PROOF_WORKFLOW_SAFETY.scriptCarriage ||
-    base.safety.localEvaluation !== FRAUD_PROOF_WORKFLOW_SAFETY.localEvaluation
-  ) {
+  if (base.category !== category) {
     throw new Error(`${category} thread reclaim changed adapter identity`);
   }
   const finalDepth = releaseFinality.policy.automaticRecoveryMaxDepth + 2;
@@ -168,9 +158,7 @@ export const withOwnThreadReclaim = <
     readonly input: Readonly<Record<string, unknown>>;
   }) => isThreadReclaimInput(action.input);
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async (input) => await base.prepare(input),
     ...(base.prepareRaw === undefined ? {} : { prepareRaw: base.prepareRaw }),
     // The base names its own actions' alarm; this wrapper's own pause on

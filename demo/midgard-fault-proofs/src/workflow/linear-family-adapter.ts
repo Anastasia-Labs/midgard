@@ -9,27 +9,17 @@ import {
   cacheKey,
   preflightOf,
 } from "./cursor-family-adapter.admit-reference-scripts.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "./family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "./family-l1-observation.js";
 import { sameJson, type WorkflowJsonObject } from "./identity.js";
 import type { LinearFamilyCategory } from "./linear-family-spec.js";
 import { linearFamilyObservation } from "./linear-family-state.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-  type FraudProofFamilyWorkflowAdapter,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
+import { type FraudProofFamilyWorkflowAdapter } from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import type { ProofMaterialsHolder } from "./proof-materials-view.js";
 import {
   type LocallyEvaluatedTransaction,
   submitCapturedTransaction,
 } from "./transaction-boundary.js";
-
-export const LINEAR_FAMILY_TRANSACTION_PORT =
-  "midgard-production-linear-family-transaction-port-v1" as const;
 
 export type LinearFamilyCapturedAction = Readonly<{
   transaction: LocallyEvaluatedTransaction;
@@ -40,7 +30,6 @@ export type LinearFamilyCapturedAction = Readonly<{
 export interface LinearFamilyTransactionPort<
   Category extends LinearFamilyCategory,
 > extends Pick<FraudProofFamilyWorkflowAdapter, "prepareRaw"> {
-  readonly portVersion: typeof LINEAR_FAMILY_TRANSACTION_PORT;
   readonly category: Category;
   /** Pure public-evidence preparation; no operator file/API input. */
   prepare(input: {
@@ -108,12 +97,7 @@ export const createLinearFamilyWorkflowAdapter = <
   readonly l1: FraudProofFamilyL1ObservationPort<Category>;
   readonly transactions: LinearFamilyTransactionPort<Category>;
 }): FraudProofFamilyWorkflowAdapter => {
-  if (
-    l1.portVersion !== FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT ||
-    l1.category !== category ||
-    transactions.portVersion !== LINEAR_FAMILY_TRANSACTION_PORT ||
-    transactions.category !== category
-  ) {
+  if (l1.category !== category || transactions.category !== category) {
     throw new Error(`${category} linear workflow ports changed identity`);
   }
   const prepared = new Map<string, LinearFamilyCapturedAction>();
@@ -131,9 +115,7 @@ export const createLinearFamilyWorkflowAdapter = <
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence, replayContext, classification }) => {
       if (classification.category !== category) {
         throw new Error(

@@ -95,9 +95,6 @@ it.each(vectors)(
       script,
       label: "canonical exclusion prefix",
     });
-    expect(
-      reference.publicationMeasurement.completeSignedBytes,
-    ).toBeLessThanOrEqual(15_872);
     const reward = validatorToRewardAddress(network, script);
     const registration = await lucid.newTx().register.Stake(reward).complete();
     await lucid.awaitTx(

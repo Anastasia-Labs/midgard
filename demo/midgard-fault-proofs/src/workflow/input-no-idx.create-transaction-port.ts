@@ -26,10 +26,7 @@ import {
   WITNESS_ROLES,
 } from "./input-no-idx.admit-input-no-idx-artifact.js";
 import { record } from "./input-no-idx.parse-inclusion.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import { proofMaterialsAccess } from "./proof-materials-view.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
@@ -80,7 +77,6 @@ const captureRemoval = async (
 const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"nonExistentInputNoIndex"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "nonExistentInputNoIndex",
   prepare: async ({ evidence, classification }) =>
     await prepareInputNoIdxArtifact({ evidence, classification }),

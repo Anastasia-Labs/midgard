@@ -540,9 +540,8 @@ measurement does not establish a public-network deadline guarantee. See the
   the family application registry's keys are the installed set. The
   [watcher application](src/fault-proofs/fault-proof-application.ts) derives
   `WATCHER_INSTALLED_WORKFLOW_CATEGORIES` from them in catalogue order and
-  names no family itself; `WATCHER_MISSING_WORKFLOW_CATEGORIES` is the
-  catalogue's complement of the registry, currently empty. Installation is
-  source scope only, not live acceptance.
+  names no family itself. Installation is source scope only, not live
+  acceptance.
 - [Catalogue status](../../docs/fault-proofs/catalogue-status.md): source
   inventory, deployment identity, and acceptance boundaries.
 - [Automatic watcher journeys](../../docs/fault-proofs/automatic-watcher-journeys.md):

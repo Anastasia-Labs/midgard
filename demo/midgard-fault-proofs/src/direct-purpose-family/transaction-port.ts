@@ -12,10 +12,7 @@ import { buildInit } from "../submit-init.submit-init.js";
 import type { FaultProofWitnessReferenceScripts } from "../witness-reference-scripts.js";
 import type { CompleteCanonicalReplayContext } from "../workflow/complete-replay.js";
 import { parseComputationThreadStage } from "../workflow/computation-thread-steps.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -193,7 +190,6 @@ export const createDirectWalkTransactionPort = <
     return utxo;
   };
   return {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category,
     prepare: async (args) =>
       await prepareDirectPurposeArtifact(artifactFamily, {

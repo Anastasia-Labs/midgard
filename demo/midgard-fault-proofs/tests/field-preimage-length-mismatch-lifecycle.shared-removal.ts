@@ -224,7 +224,6 @@ export const removeThroughSharedFieldRecovery = async (
     hubOraclePolicyId,
     category: "fieldPreimageLengthMismatch",
     target: {
-      kind: "state_queue_header",
       headerHash: fixture.fraudulent.headerHash,
     },
   };

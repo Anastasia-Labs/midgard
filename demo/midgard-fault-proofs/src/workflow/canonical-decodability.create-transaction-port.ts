@@ -14,10 +14,7 @@ import {
   record,
   WITNESS_ROLES,
 } from "./canonical-decodability.admit-canonical-decodability-artifact.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "./cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "./cursor-family-adapter.admit-reference-scripts.js";
 import { CURSOR_FAMILY_ACTION } from "./cursor-family-state.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import {
@@ -91,7 +88,6 @@ const stringField = (
 export const createTransactionPort = (
   config: BoundConfig,
 ): CursorFamilyTransactionPort<"canonicalDecodability"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "canonicalDecodability",
   prepare: async () => {
     throw new Error(

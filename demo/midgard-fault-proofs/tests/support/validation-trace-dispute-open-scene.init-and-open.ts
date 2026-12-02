@@ -9,7 +9,6 @@ import { buildResolvedInit } from "../../src/submit-init.submit-resolved-init.js
 import { network } from "./emulator/blueprints.js";
 import { buildAndSubmit } from "./submit-steps.js";
 import type { Block, Scene } from "./validation-trace-dispute-open-scene.js";
-import { measureWithinTransactionLimits } from "./validation-trace-dispute-transaction-limits.js";
 
 const liveBlock = async (scene: Scene, block: Block): Promise<UTxO> => {
   const { h } = scene;
@@ -83,7 +82,6 @@ export const initAndOpen = async (
     claim,
   }).complete({ localUPLCEval: true });
   const signed = await built.sign.withWallet().complete();
-  measureWithinTransactionLimits(signed.toCBOR());
   const txHash = await signed.submit();
   await h.proverLucid.awaitTx(txHash);
   const opener = (

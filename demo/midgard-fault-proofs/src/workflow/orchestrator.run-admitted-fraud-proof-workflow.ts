@@ -117,7 +117,7 @@ export const runAdmittedFraudProofWorkflow = async ({
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId,
     category,
-    target: { kind: "state_queue_header", headerHash },
+    target: { headerHash },
     ...(decisionDigest === undefined ? {} : { decisionDigest }),
   });
   const workflowId = computeFraudProofWorkflowId(identity);

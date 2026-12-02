@@ -152,7 +152,7 @@ export const doubleSpendHarness = ({
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId: "d1".repeat(28),
     category: "doubleSpend",
-    target: { kind: "state_queue_header", headerHash: HEADER_HASH },
+    target: { headerHash: HEADER_HASH },
   } as const;
   const workflowId = h32(0x51);
   const config = {

@@ -90,7 +90,7 @@ const verifiedCompletion = (
     schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
     hubOraclePolicyId,
     category: job.category,
-    target: { kind: "state_queue_header", headerHash: job.headerHash },
+    target: { headerHash: job.headerHash },
     decisionDigest: job.decisionDigest,
   }),
   terminalTxHash: verification.terminalTxHash,

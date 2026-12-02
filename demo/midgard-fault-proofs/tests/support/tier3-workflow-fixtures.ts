@@ -122,7 +122,7 @@ export const workflowIdentity = (
   schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
   hubOraclePolicyId: "d1".repeat(28),
   category,
-  target: { kind: "state_queue_header", headerHash: HEADER_HASH },
+  target: { headerHash: HEADER_HASH },
 });
 
 export const observe = async ({

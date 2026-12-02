@@ -23,8 +23,6 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 import type { ResolvedProverSigner } from "../runtime.js";
 import { WorkflowActionChangedError } from "../workflow/action-changed.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowAdapterContext,
   type FraudProofWorkflowObservation,
@@ -358,9 +356,7 @@ export const createValidationTraceDisputeWorkflowAdapter = ({
   };
 
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: CATEGORY,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence, replayContext, classification }) =>
       await artifactCheck.prepare(
         { evidence, replayContext, classification },

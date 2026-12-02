@@ -14,10 +14,7 @@ import { buildReferenceInputNoIdxStep03 } from "../submit-reference-input-no-idx
 import { buildReferenceInputNoIdxStep04 } from "../submit-reference-input-no-idx-step-04.submit-reference-input-no-idx-step04.js";
 import type { FraudProofWorkflowDeploymentBinding } from "./deployment-manifest-binding.js";
 import type { FieldPreimageCertificateBinding } from "./family-definition.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { exactArtifactRecord } from "./native-index-artifact.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
@@ -149,7 +146,6 @@ const captureRemoval = async (
 export const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"referenceInputNoIdx"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "referenceInputNoIdx",
   prepare: async ({ evidence, classification }) =>
     await prepareReferenceInputNoIdxArtifact({

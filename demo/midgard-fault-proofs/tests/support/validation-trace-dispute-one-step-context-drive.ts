@@ -56,7 +56,6 @@ import {
   threadPlace,
   withLedgerParameters,
 } from "./validation-trace-dispute-one-step-play.js";
-import { reportFit } from "./validation-trace-dispute-scripted-defender.js";
 
 /** A driven stage that verifies its step in one hop. */
 export type SingleHopCekContextStage = Exclude<
@@ -309,11 +308,8 @@ export const contextStepDrive = ({
         "ContextStaged",
         ...labels,
         "ContextSettle",
-      ].entries()) {
-        reportFit(label, [moves[index]!.cbor]);
+      ].entries())
         reported.set(label, moves[index]!.cbor);
-      }
-      reportFit("CloseAwardedThread", [close!.cbor]);
     },
 
     /** The signed move reported under `label`. */

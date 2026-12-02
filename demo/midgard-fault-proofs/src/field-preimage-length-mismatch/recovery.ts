@@ -1,9 +1,6 @@
 import { WorkflowActionChangedError } from "../workflow/action-changed.js";
 import { encodeWorkflowArtifact } from "../workflow/artifact-codec.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -76,7 +73,6 @@ export const createFieldPreimageLengthRecoveryPorts = (
     return current.evidence;
   };
   const transactions: CursorFamilyTransactionPort<typeof CATEGORY> = {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category: CATEGORY,
     prepare: async ({ evidence, classification }) => {
       current = undefined;

@@ -16,8 +16,6 @@ import {
   type WorkflowJsonObject,
 } from "../src/workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type WorkflowRawFamilyEvidence,
 } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
@@ -111,9 +109,7 @@ const fixtureFor = async () => {
     async () => ({ kind: "pending", reason: "routing boundary" }),
   );
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: forbidden,
     prepareRaw,
     observe,
@@ -174,7 +170,6 @@ it("routes authenticated raw length mismatch into raw preparation, preparing it 
     },
   });
   expect(fixture.observe.mock.calls[0]![0].identity.target).toEqual({
-    kind: "state_queue_header",
     headerHash: fixture.headerHash,
   });
   // A restart holds nothing: the same evidence prepares the same artifact.

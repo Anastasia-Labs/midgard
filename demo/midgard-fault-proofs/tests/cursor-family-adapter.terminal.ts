@@ -1,14 +1,8 @@
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { cursorFamilyObservation } from "../src/workflow/cursor-family-state.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import type {
   FraudProofWorkflowIdentity,
   FraudProofWorkflowTerminal,
@@ -38,17 +32,15 @@ export const identity: FraudProofWorkflowIdentity = {
   schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
   hubOraclePolicyId: "aa".repeat(28),
   category: "executionNativeScriptInvalid",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 };
 
 export const signed = ({
-  bodyHash = txHash,
   submittedHash = txHash,
   includedReferenceOutRef = referenceOutRef,
   inlineScript = false,
   submit,
 }: {
-  readonly bodyHash?: string;
   readonly submittedHash?: string;
   readonly includedReferenceOutRef?: string;
   readonly inlineScript?: boolean;
@@ -56,7 +48,7 @@ export const signed = ({
 } = {}): LocallyEvaluatedTransaction["signed"] => {
   const [referenceTxHash, referenceIndex] = includedReferenceOutRef.split("#");
   return {
-    toHash: () => bodyHash,
+    toHash: () => txHash,
     submit: submit ?? (async () => submittedHash),
     toTransaction: () => ({
       witness_set: () => ({
@@ -97,7 +89,6 @@ export const l1 = (
   stageRef: { value: FraudProofRawL1FamilyStage },
   confirmed = async (_txHash: string) => false,
 ): FraudProofFamilyL1ObservationPort<"executionNativeScriptInvalid"> => ({
-  portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
   category: "executionNativeScriptInvalid",
   publications: {} as never,
   observeHeader: async () => {
@@ -111,7 +102,6 @@ export const l1 = (
 export const port = (
   capture: CursorFamilyTransactionPort<"executionNativeScriptInvalid">["capture"],
 ): CursorFamilyTransactionPort<"executionNativeScriptInvalid"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "executionNativeScriptInvalid",
   prepare: async () => ({ prepared: true }),
   capture,

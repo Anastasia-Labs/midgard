@@ -99,34 +99,6 @@ export const PHYSICAL_STEPS = [
   "step-04",
 ] as const;
 
-/**
- * Asserts that a submission was refused by a validator during local UPLC
- * evaluation, not by a builder precondition. Lucid's default evaluator reports
- * `failed script execution`; the scalus evaluator this suite runs under
- * reports the evaluation error together with the budget spent before the
- * abort. Anything else is a non-validator failure and fails the test.
- */
-export const expectRefusedOnChain = async (
-  build: () => Promise<unknown>,
-): Promise<string> => {
-  let failure: unknown;
-  try {
-    await build();
-  } catch (error) {
-    failure = error;
-  }
-  if (failure === undefined)
-    throw new Error(
-      "expected the validator to refuse this transaction, but it succeeded",
-    );
-  const text = failure instanceof Error ? failure.message : String(failure);
-  if (!/failed script execution|Error evaluated at/u.test(text))
-    throw new Error(
-      `expected an on-chain validator refusal, got a non-validator failure: ${text}`,
-    );
-  return text;
-};
-
 export const coverage = createLifecycleCoverageRecorder();
 
 export type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;

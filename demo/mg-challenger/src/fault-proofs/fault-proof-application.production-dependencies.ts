@@ -101,14 +101,6 @@ export const installedLaunchScope = (
   return scope;
 };
 
-/** Catalogue categories the registry does not carry: those whose evidence the DA payload does not carry. */
-export const WATCHER_MISSING_WORKFLOW_CATEGORIES: readonly FraudProofCatalogueCategoryName[] =
-  Object.freeze(
-    FRAUD_PROOF_CATALOGUE_CATEGORY_ORDER.filter(
-      (category) => !registeredWorkflowCategories.has(category),
-    ),
-  );
-
 if (
   registeredWorkflowCategories.size !==
   WATCHER_INSTALLED_WORKFLOW_CATEGORIES.length

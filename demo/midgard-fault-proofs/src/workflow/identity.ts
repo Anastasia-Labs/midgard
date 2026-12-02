@@ -9,7 +9,6 @@ export const FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION =
   "midgard-fraud-proof-workflow-identity-v1" as const;
 
 export type FraudProofWorkflowTarget = {
-  readonly kind: "state_queue_header";
   /** Canonical 28-byte Midgard header hash. */
   readonly headerHash: string;
 };
@@ -120,7 +119,6 @@ export const normalizeFraudProofWorkflowIdentity = (
     throw new Error(`unknown workflow category: ${String(identity.category)}`);
   }
   const target: FraudProofWorkflowTarget = {
-    kind: "state_queue_header",
     headerHash: normalizeHeaderHash(identity.target.headerHash),
   };
   return Object.freeze({

@@ -99,7 +99,6 @@ export const runAcceptedForcedAdapter = async ({
     hubOraclePolicyId: "a1".repeat(28),
     category: "networkId",
     target: {
-      kind: "state_queue_header" as const,
       headerHash: prepared.headerHash,
     },
   };

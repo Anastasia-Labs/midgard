@@ -12,10 +12,7 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { workflowActuationAuthorizingDecisionDigest } from "../workflow/actuation-permit.assert-workflow-actuation-permit-identity.js";
 import { OBSERVER_ORDER_INVALID_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.create-complete-canonical-replay-union.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { STATE_QUEUE_REMOVAL_REFERENCE_SCRIPTS } from "../workflow/cursor-family-runtime.js";
 import {
   type FamilyAssemblyContext,
@@ -198,7 +195,6 @@ const createTransactionPort = (
 ): CursorFamilyTransactionPort<"observerOrderInvalid"> => {
   const actuator = boundFor(context);
   return {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category: CATEGORY,
     prepare: async ({ evidence }) =>
       await prepareObserverOrderWorkflowArtifact(evidence),

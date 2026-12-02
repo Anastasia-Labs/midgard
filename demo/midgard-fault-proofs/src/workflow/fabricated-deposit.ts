@@ -31,10 +31,7 @@ import {
   type LinearFamilyReferenceScripts,
 } from "./family-definition.family-adapter-arm.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import type { FraudProofWorkflowAction } from "./orchestrator.js";
 import { admitRemovalTransaction } from "./removal-admission.js";
 import { workflowStepTransaction } from "./step-transaction.js";
@@ -151,7 +148,6 @@ const captureRemoval = async (
 const transactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"fabricatedDeposit"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "fabricatedDeposit",
   prepare: async ({ evidence, classification }) => {
     if (

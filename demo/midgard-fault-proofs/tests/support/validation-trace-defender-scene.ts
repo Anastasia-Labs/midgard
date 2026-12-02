@@ -47,4 +47,3 @@ export {
   verifySource,
 } from "./validation-trace-dispute-open-scene.js";
 export { commitSceneSuccessor } from "./validation-trace-dispute-scene-successor.js";
-export { measureWithinTransactionLimits } from "./validation-trace-dispute-transaction-limits.js";

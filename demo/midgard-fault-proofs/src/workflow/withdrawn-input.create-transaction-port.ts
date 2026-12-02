@@ -12,10 +12,7 @@ import { buildWithdrawnInputStep03 } from "../withdrawn-input/submit-withdrawn-i
 import { WITHDRAWN_INPUT_COMPLETE_CANONICAL_REPLAY } from "./complete-replay.create-complete-canonical-replay-union.js";
 import { defineLinearFamily } from "./family-definition.family-definition.js";
 import type { FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import {
   admitNativeInclusionArtifact,
   exactArtifactRecord,
@@ -38,7 +35,6 @@ import {
 const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"withdrawnInput"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "withdrawnInput",
   prepare: async ({ evidence, classification }) =>
     await prepareWithdrawnInputArtifact({

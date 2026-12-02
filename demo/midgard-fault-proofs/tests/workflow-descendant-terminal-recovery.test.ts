@@ -7,7 +7,6 @@ import { STATE_QUEUE_ROOT_ASSET_NAME } from "@al-ft/midgard-sdk/state-queue";
 import { CML, toUnit } from "@lucid-evolution/lucid";
 import { expect, it, vi } from "vitest";
 
-import { CURSOR_FAMILY_TRANSACTION_PORT } from "../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { createCursorFamilyWorkflowAdapter } from "../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import {
   createFraudProofFamilyAuthenticatedL1TerminalVerifier,
@@ -101,10 +100,8 @@ it("completes on another caller's correction over our in-flight descendant, and 
         { role: "removal", outRef: proof.outRef, scriptHash: "66".repeat(28) },
       ],
       signed: {
-        ...signed({
-          bodyHash: peel.txHash,
-          includedReferenceOutRef: proof.outRef,
-        }),
+        ...signed({ includedReferenceOutRef: proof.outRef }),
+        toHash: () => peel.txHash,
         toTransaction: () =>
           CML.Transaction.new(
             CML.TransactionBody.from_cbor_hex(peel.bodyCbor),
@@ -144,7 +141,6 @@ it("completes on another caller's correction over our in-flight descendant, and 
       spec,
       l1,
       transactions: {
-        portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category: "doubleSpend",
         prepare: async () => ({}),
         capture,

@@ -13,15 +13,6 @@ import type { FraudProofOwnThreads } from "./raw-l1-family-derivation.own-thread
 import { type VerifiedFraudProofReleaseFinalityPolicy } from "./release-finality-policy.js";
 import type { WorkflowFundingShortfallError } from "./workflow-funding-shortfall.js";
 
-export const FRAUD_PROOF_WORKFLOW_ADAPTER =
-  "midgard-fraud-proof-workflow-adapter-v1" as const;
-
-export const FRAUD_PROOF_WORKFLOW_SAFETY = Object.freeze({
-  evidenceSource: "authenticated-l1-public-retained-da-v1",
-  scriptCarriage: "reference-script-only",
-  localEvaluation: "required-before-submit",
-} as const);
-
 export type FraudProofWorkflowAction = {
   /** Stable within a workflow; changing action data requires a new id. */
   readonly actionId: string;
@@ -131,9 +122,7 @@ export type FraudProofWorkflowAdapterContext = {
  * UPLC evaluation and authenticated reference-script-only semantics.
  */
 export interface FraudProofFamilyWorkflowAdapter {
-  readonly adapterVersion: typeof FRAUD_PROOF_WORKFLOW_ADAPTER;
   readonly category: FraudProofCatalogueCategoryName;
-  readonly safety: typeof FRAUD_PROOF_WORKFLOW_SAFETY;
   prepare(input: {
     readonly evidence: CanonicalBlockEvidence;
     /** Opaque, admitted predecessor authority for ledger-relative families. */

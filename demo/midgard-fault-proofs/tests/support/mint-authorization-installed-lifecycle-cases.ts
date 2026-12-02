@@ -26,10 +26,7 @@ import { classifyCanonicalBlockViolations } from "../../src/workflow/classificat
 import { MINT_AUTHORIZATION_COMPLETE_CANONICAL_REPLAY } from "../../src/workflow/complete-replay.create-complete-canonical-replay-union.js";
 import { createCursorFamilyWorkflowAdapter } from "../../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import { MINT_AUTHORIZATION_CURSOR_SPEC } from "../../src/workflow/cursor-family-spec.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../../src/workflow/family-l1-observation.js";
 import {
   createAuthenticatedFieldCarriagePrerequisitePort,
   withFieldCarriagePrerequisite,
@@ -413,7 +410,7 @@ export const captureAndRestart = async (name: string): Promise<void> => {
     schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
     hubOraclePolicyId: "aa".repeat(28),
     category: "mintAuthorization",
-    target: { kind: "state_queue_header", headerHash: setup.headerHash },
+    target: { headerHash: setup.headerHash },
   };
   const workflowId = computeFraudProofWorkflowId(identity);
   const threadUnit = toUnit(
@@ -426,7 +423,6 @@ export const captureAndRestart = async (name: string): Promise<void> => {
   );
   const confirmed = new Set<string>();
   const l1: FraudProofFamilyL1ObservationPort<"mintAuthorization"> = {
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category: "mintAuthorization",
     publications: {} as never,
     observeHeader: async () => fixture.evidence.observation,

@@ -120,7 +120,6 @@ export const installWorkflowApplicationRegistry = ({
       return freezeRegistration({
         category: registration.category,
         status: "ready",
-        adapterVersion: WORKFLOW_APPLICATION_REGISTRY_SCHEMA_VERSION,
         runner: installation.runner,
         guarantees: [
           "runner is module-admitted for the exact catalogue category",

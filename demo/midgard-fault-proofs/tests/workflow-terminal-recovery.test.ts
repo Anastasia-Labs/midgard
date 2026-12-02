@@ -1,9 +1,6 @@
 import { expect, it } from "vitest";
 
-import {
-  createFraudProofFamilyAuthenticatedL1TerminalVerifier,
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-} from "../src/workflow/family-l1-observation.js";
+import { createFraudProofFamilyAuthenticatedL1TerminalVerifier } from "../src/workflow/family-l1-observation.js";
 import {
   FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
   FRAUD_PROOF_WORKFLOW_TERMINAL_SCHEMA_VERSION,
@@ -63,7 +60,6 @@ const verify = async (
   inclusionOnly = false,
 ) => {
   const verifier = createFraudProofFamilyAuthenticatedL1TerminalVerifier({
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category: "daHashPreimage",
     publications: {
       observerVersion: FRAUD_PROOF_AUTHENTICATED_PUBLICATION_OBSERVER,
@@ -89,7 +85,7 @@ const verify = async (
       schemaVersion: FRAUD_PROOF_WORKFLOW_IDENTITY_SCHEMA_VERSION,
       hubOraclePolicyId: "99".repeat(28),
       category: "daHashPreimage",
-      target: { kind: "state_queue_header", headerHash: candidate.headerHash },
+      target: { headerHash: candidate.headerHash },
     },
     workflowId: hash("bb"),
     candidate: stored,

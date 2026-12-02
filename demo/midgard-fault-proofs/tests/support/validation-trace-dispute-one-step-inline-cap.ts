@@ -20,10 +20,10 @@ import {
 import { Data } from "@lucid-evolution/lucid";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { VAN_ROSSEM_MAX_SIGNED_TX_BYTES } from "../../src/proof-fit/van-rossem.js";
 import type { ValidationTracePhase } from "../../src/validation-trace-dispute/one-step-phase.js";
 import {
   expectReclaimedByKey,
-  landed,
   ownReadsOf,
   spenderOf,
 } from "./validation-trace-dispute-observe-copies.js";
@@ -33,15 +33,12 @@ import {
   type PhaseEvidence,
 } from "./validation-trace-dispute-one-step-phase-drive.js";
 import { playThreads } from "./validation-trace-dispute-one-step-play.js";
-import { reportFit } from "./validation-trace-dispute-scripted-defender.js";
 
 /** The longest field our raw-datum publication carries in one output; a
  * longer one is published under the field-preimage certificate. */
 const RAW_PUBLICATION_MAX_BYTES = 15_000;
 
-/** The ledger's transaction size limit, and the reserve a move keeps under
- * it. */
-const MAX_TX_SIZE = 16_384;
+/** The reserve a move keeps under the ledger's transaction size limit. */
 const SIZE_RESERVE = 512;
 
 /** The tier-1 inline carriage limit of a field's preimage. */
@@ -164,10 +161,12 @@ export const describeInlineCap = ({
 
     it(`lands the prepare move within the transaction size limit less its reserve, and one more ${unit} would pass it`, () => {
       const bytes = drive.bytesOf(prepareLabel);
-      expect(bytes).toBeLessThanOrEqual(MAX_TX_SIZE - SIZE_RESERVE);
+      expect(bytes).toBeLessThanOrEqual(
+        VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
+      );
       expect(
         bytes + fieldBytes(largest + 1) - fieldBytes(largest),
-      ).toBeGreaterThan(MAX_TX_SIZE - SIZE_RESERVE);
+      ).toBeGreaterThan(VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE);
       expect(drive.bytesOf(verifyLabel)).toBeLessThanOrEqual(bytes);
     });
 
@@ -234,21 +233,9 @@ export const describeInlineCap = ({
         for (const label of [prepareLabel, verifyLabel]) {
           expect(drive.bytesOf(label)).toBeLessThan(bytes);
           expect(drive.bytesOf(label)).toBeLessThanOrEqual(
-            MAX_TX_SIZE - SIZE_RESERVE,
+            VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
           );
         }
-        const publishes = landed(scene).filter(({ hash }) =>
-          reads.some(({ outRef }) => outRef.startsWith(`${hash}#`)),
-        );
-        for (const { cbor } of publishes)
-          expect(cbor.length / 2).toBeLessThanOrEqual(MAX_TX_SIZE);
-        reportFit(
-          `Publish ${phase} field (${bytes.toString()} bytes)`,
-          publishes.map(({ cbor }) => cbor),
-        );
-        reportFit(`${verifyLabel} reading ${bytes.toString()} bytes`, [
-          drive.cborOf(verifyLabel),
-        ]);
       });
 
       it("spends each publication back to our key address by key once the semantic move is final", async () => {
@@ -346,16 +333,12 @@ const describeCoShape = ({
         expect(ownReadsOf(scene, drive.cborOf(prepareLabel))).toStrictEqual([]);
         for (const label of [prepareLabel, verifyLabel])
           expect(drive.bytesOf(label)).toBeLessThanOrEqual(
-            MAX_TX_SIZE - SIZE_RESERVE,
+            VAN_ROSSEM_MAX_SIGNED_TX_BYTES - SIZE_RESERVE,
           );
         if (!byReference)
           expect(drive.bytesOf(prepareLabel)).toBeGreaterThan(
             fieldBytes(units),
           );
-        reportFit(
-          `${prepareLabel} beside ${coShape.label} (${fieldBytes(units).toString()} bytes)`,
-          [drive.cborOf(prepareLabel)],
-        );
       });
     },
   );

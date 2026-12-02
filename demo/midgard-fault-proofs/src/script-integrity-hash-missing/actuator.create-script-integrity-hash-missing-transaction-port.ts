@@ -1,10 +1,7 @@
 import { Data } from "@lucid-evolution/lucid";
 
 import { buildInit } from "../submit-init.submit-init.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import {
   captureCursorRemoval,
   cursorFamilyActionInput,
@@ -53,7 +50,6 @@ import {
 export const createScriptIntegrityHashMissingTransactionPort = (
   config: BoundScriptIntegrityHashMissingActuatorConfig,
 ): CursorFamilyTransactionPort<"scriptIntegrityHashMissing"> => ({
-  portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
   category: "scriptIntegrityHashMissing",
   prepare: prepareScriptIntegrityHashMissingArtifact,
   capture: async ({ action, artifact, holder }) => {

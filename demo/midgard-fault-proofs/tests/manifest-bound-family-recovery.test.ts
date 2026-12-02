@@ -13,11 +13,7 @@ import {
   normalizeWorkflowJson,
   workflowJsonDigest,
 } from "../src/workflow/identity.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-  type FraudProofFamilyWorkflowAdapter,
-} from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
+import { type FraudProofFamilyWorkflowAdapter } from "../src/workflow/orchestrator.fraud-proof-family-workflow-adapter.js";
 import {
   computeFraudProofReleaseFinalityPolicyDigest,
   FRAUD_PROOF_RELEASE_FINALITY_AUTHORITY,
@@ -76,9 +72,7 @@ const recovery = () => {
     throw new Error("read-only recovery entered construction or submission");
   });
   const adapter: FraudProofFamilyWorkflowAdapter = {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: forbidden,
     preflight: forbidden,
     submit: forbidden,

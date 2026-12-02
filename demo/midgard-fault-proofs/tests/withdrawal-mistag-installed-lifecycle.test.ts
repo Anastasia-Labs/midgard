@@ -263,7 +263,7 @@ describe("withdrawalMistag installed cursor actuator", () => {
           schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
           hubOraclePolicyId: "aa".repeat(28),
           category: "withdrawalMistag",
-          target: { kind: "state_queue_header", headerHash: setup.headerHash },
+          target: { headerHash: setup.headerHash },
         };
         const workflowId = computeFraudProofWorkflowId(identity);
         const proofUnit = toUnit(

@@ -22,7 +22,6 @@ import {
 } from "@al-ft/midgard-sdk/da";
 import { Constr, Data, fromText, type UTxO } from "@lucid-evolution/lucid";
 
-import { type CompleteSignedTransactionMeasurement } from "./submit-init-emulator-shared.js";
 import { bondMarkerName, caseIdOf } from "./validation-case-names.js";
 import {
   bondLovelace,
@@ -190,14 +189,11 @@ export const openCase = async (
   world: CaseWorld,
   traces: DeepGameTraces,
   options: { readonly headerHash?: string } = {},
-): Promise<
-  OpenCase & { readonly budget: CompleteSignedTransactionMeasurement }
-> => {
+): Promise<OpenCase> => {
   const { opened, built } = await buildOpenCase(world, traces, options);
-  const { hash, budget } = await submitSigned(world, await built);
+  const { hash } = await submitSigned(world, await built);
   return {
     ...opened,
-    budget,
     utxo: await createdAt(world, hash, 0),
     bond: await createdAt(world, hash, 1),
   };
@@ -417,8 +413,8 @@ export const defend = async (
   defender: Defender,
 ) => {
   const { built, next } = await buildDefend(world, opened, defender);
-  const { hash, budget } = await submitSigned(world, await built, [
+  const { hash } = await submitSigned(world, await built, [
     defender.signingKey,
   ]);
-  return { ...(await next(hash)), budget };
+  return await next(hash);
 };

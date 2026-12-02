@@ -9,7 +9,6 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { StateQueueMutationLeaseCoordinator } from "../remove-fraudulent-block.js";
 import type { ResolvedProverSigner } from "../runtime.js";
-import { CURSOR_FAMILY_TRANSACTION_PORT } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { createCursorFamilyWorkflowAdapter } from "../workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import {
   captureCursorRemoval,
@@ -144,7 +143,6 @@ export const createValidationTraceRemoval = ({
       spec: VALIDATION_TRACE_REMOVAL_SPEC,
       l1: removal.l1For(headerHash),
       transactions: {
-        portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
         category: CATEGORY,
         prepare: async () => {
           throw new Error(

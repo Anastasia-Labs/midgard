@@ -37,7 +37,6 @@ import {
 } from "./proof-materials-view.js";
 import {
   parseScriptDecodeAction,
-  SCRIPT_DECODE_PREREQUISITE,
   scriptDecodeAction,
   scriptDecodeDatumDigest,
 } from "./script-decode-prerequisite.actions.js";
@@ -108,7 +107,6 @@ export const createScriptDecodePrerequisitePort = <
     });
 
   const port: ScriptDecodePrerequisitePort<Category> = {
-    portVersion: SCRIPT_DECODE_PREREQUISITE,
     category,
     inspect: async ({ baseAction, artifact, holder }) => {
       const script = await scriptOf({ action: baseAction, artifact });

@@ -19,10 +19,7 @@ import type {
 import type { CursorFamilyTransactionPort } from "../../src/workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { createCursorFamilyWorkflowAdapter } from "../../src/workflow/cursor-family-adapter.create-cursor-family-workflow-adapter.js";
 import type { CursorFamilySpec } from "../../src/workflow/cursor-family-state.js";
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../../src/workflow/family-l1-observation.js";
 import {
   computeFraudProofWorkflowId,
   type FraudProofWorkflowIdentity,
@@ -214,7 +211,7 @@ export const driveDirectWalkLifecycle = async <
     schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
     hubOraclePolicyId: "aa".repeat(28),
     category: family.category,
-    target: { kind: "state_queue_header", headerHash: setup.headerHash },
+    target: { headerHash: setup.headerHash },
   };
   const workflowId = computeFraudProofWorkflowId(identity);
   const threadUnit = toUnit(
@@ -227,7 +224,6 @@ export const driveDirectWalkLifecycle = async <
   );
   const confirmed = new Set<string>();
   const l1: FraudProofFamilyL1ObservationPort<Category> = {
-    portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
     category: family.category,
     publications: {} as never,
     observeHeader: async () => evidence.observation,

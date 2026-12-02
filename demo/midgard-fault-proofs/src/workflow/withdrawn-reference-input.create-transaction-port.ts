@@ -17,10 +17,7 @@ import {
   type LinearFamilyAssemblyContext,
   type LinearFamilyReferenceScripts,
 } from "./family-definition.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { exactArtifactRecord } from "./native-index-artifact.js";
 import { type FraudProofWorkflowAction } from "./orchestrator.js";
 import {
@@ -162,7 +159,6 @@ const captureRemoval = async (
 export const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"withdrawnReferenceInput"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "withdrawnReferenceInput",
   prepare: async ({ evidence, classification }) =>
     await prepareWithdrawnReferenceInputArtifact({

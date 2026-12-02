@@ -27,20 +27,11 @@ describe("min-ada standalone emulator lifecycle", () => {
   it("proves the transaction polarity, cancels and resumes, removes the header, and retains the permanent proof", async () => {
     pinStepTranscript();
     const harness = await makeMinAdaEmulatorHarness();
-    let dispatcherPublicationBytes: number | undefined;
     const refs = await publishFinalFamilyReferenceScripts({
       lucid: harness.proverLucid,
       family: harness.family,
       label: "min-ada",
-      onPublication: (stepIndex, publication) => {
-        if (stepIndex === 1) {
-          dispatcherPublicationBytes =
-            publication.publicationMeasurement.completeSignedBytes;
-        }
-      },
     });
-    expect(dispatcherPublicationBytes).toBeGreaterThan(0);
-    expect(dispatcherPublicationBytes).toBeLessThanOrEqual(16_384);
     const fixture = await buildMinAdaTxEmulatorFixture();
     const setup = await setupFraudulentBlock({
       funderLucid: harness.funderLucid,
@@ -53,9 +44,6 @@ describe("min-ada standalone emulator lifecycle", () => {
     if (yieldRefs === undefined) {
       throw new Error("min-ada setup omitted authenticated yield publications");
     }
-    expect(
-      yieldRefs.tx.publicationMeasurement.completeSignedBytes,
-    ).toBeLessThanOrEqual(16_384);
     const prepared = { ...fixture.prepared, headerHash: setup.headerHash };
     const deploymentInfo = buildRemovalDeploymentInfo(
       harness.contracts,

@@ -120,6 +120,11 @@ const config = defineConfig({
         test: {
           name: "interactive-emulator",
           include: interactiveTests,
+          // Holds every submission to the fault-proof scene's emulator to the
+          // Van Rossem limits, as the fault-proof suite does.
+          setupFiles: [
+            "../midgard-fault-proofs/tests/support/emulator/van-rossem-submit-guard.ts",
+          ],
           globalSetup: [...runSetup, interactiveEmulatorSetup],
           env: {
             // The suite's env defaults name the testing profile; this project

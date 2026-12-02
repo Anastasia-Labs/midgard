@@ -12,10 +12,7 @@ import { buildMinFeeStep01 } from "../submit-min-fee-step-01.js";
 import { buildMinFeeStep02 } from "../submit-min-fee-step-02.js";
 import type { LinearFamilyFieldCarriageRequirement } from "./family-definition.js";
 import type { FieldCarriageRequirement } from "./field-carriage-prerequisite.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import {
   actionInput,
   admitWorkflowArtifact,
@@ -83,7 +80,6 @@ const resolveFieldCarriages = async (
 export const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"minFee"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "minFee",
   prepare: async ({ evidence, classification }) => {
     if (

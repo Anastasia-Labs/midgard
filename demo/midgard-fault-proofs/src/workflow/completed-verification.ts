@@ -47,7 +47,6 @@ export const verifyCompletedFraudProofWorkflow = async ({
     hubOraclePolicyId: binding.hubOraclePolicyId,
     category: binding.definition.category,
     target: {
-      kind: "state_queue_header",
       headerHash: binding.definition.headerHash,
     },
     decisionDigest,

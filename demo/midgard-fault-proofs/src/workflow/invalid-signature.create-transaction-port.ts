@@ -18,10 +18,7 @@ import {
   prepareInvalidSignatureArtifact,
 } from "./invalid-signature.admit-invalid-signature-artifact.js";
 import type { AdmittedArtifact } from "./invalid-signature.parse-address-witnesses.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "./linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "./linear-family-adapter.js";
 import { resolveDirectFirstProofChunks } from "./proof-chunk-prerequisite.route-action-identity.js";
 import {
   type ProofMaterialsAccess,
@@ -122,7 +119,6 @@ const resolveFieldCarriage = async (
 export const createTransactionPort = (
   config: BoundConfig,
 ): LinearFamilyTransactionPort<"invalidSignature"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "invalidSignature",
   prepare: async ({ evidence, classification }) => {
     if (
@@ -199,13 +195,7 @@ export const createTransactionPort = (
               await buildInvalidSignatureStep01Forced({
                 lucid: config.lucid,
                 contracts: {
-                  steps: contracts.invalidSignature.steps.map(
-                    (step, index) => ({
-                      ...step,
-                      blueprintTitle: `fraud_proofs/invalid_signature/step_0${index + 1}.main.spend`,
-                      referenceOutRef: `${config.referenceScripts.steps[index]!.txHash}#${config.referenceScripts.steps[index]!.outputIndex}`,
-                    }),
-                  ) as never,
+                  steps: contracts.invalidSignature.steps,
                   computationThread: contracts.computationThread,
                   fraudProof: contracts.fraudProof,
                 },

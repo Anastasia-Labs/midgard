@@ -26,8 +26,6 @@ import type {
   WorkflowJsonObject,
 } from "../workflow/identity.js";
 import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
   type FraudProofFamilyWorkflowAdapter,
   type FraudProofWorkflowObservation,
   type FraudProofWorkflowPreflight,
@@ -538,9 +536,7 @@ export const createNetworkIdWorkflowAdapter = (
   };
 
   return {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category,
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({
       evidence,
       classification,

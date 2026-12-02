@@ -1,17 +1,11 @@
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import {
   type FraudProofWorkflowIdentity,
   type FraudProofWorkflowTerminal,
 } from "../src/workflow/identity.js";
-import {
-  LINEAR_FAMILY_TRANSACTION_PORT,
-  type LinearFamilyTransactionPort,
-} from "../src/workflow/linear-family-adapter.js";
+import { type LinearFamilyTransactionPort } from "../src/workflow/linear-family-adapter.js";
 import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-derivation.js";
 import { type LocallyEvaluatedTransaction } from "../src/workflow/transaction-boundary.js";
 
@@ -36,7 +30,7 @@ export const identity: FraudProofWorkflowIdentity = {
   schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
   hubOraclePolicyId: "aa".repeat(28),
   category: "daHashPreimage",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 };
 
 export const signed = ({
@@ -95,7 +89,6 @@ export const l1 = (
   stageRef: { value: FraudProofRawL1FamilyStage },
   confirmed = async (_txHash: string) => false,
 ): FraudProofFamilyL1ObservationPort<"daHashPreimage"> => ({
-  portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
   category: "daHashPreimage",
   publications: {} as never,
   observeHeader: async () => {
@@ -109,7 +102,6 @@ export const l1 = (
 export const port = (
   capture: LinearFamilyTransactionPort<"daHashPreimage">["capture"],
 ): LinearFamilyTransactionPort<"daHashPreimage"> => ({
-  portVersion: LINEAR_FAMILY_TRANSACTION_PORT,
   category: "daHashPreimage",
   prepare: async () => ({ prepared: true }),
   capture,

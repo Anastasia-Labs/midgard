@@ -5,10 +5,7 @@ import type { ResolvedProverSigner } from "../runtime.js";
 import type { RetainedDaPayloadSource } from "../transition-trace/fetch.js";
 import { workflowActuationAuthorizingDecisionDigest } from "../workflow/actuation-permit.assert-workflow-actuation-permit-identity.js";
 import { MINT_DECLARED_ASSET_LIMIT_COMPLETE_CANONICAL_REPLAY } from "../workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
-import {
-  CURSOR_FAMILY_TRANSACTION_PORT,
-  type CursorFamilyTransactionPort,
-} from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
+import { type CursorFamilyTransactionPort } from "../workflow/cursor-family-adapter.admit-reference-scripts.js";
 import { STATE_QUEUE_REMOVAL_REFERENCE_SCRIPTS } from "../workflow/cursor-family-runtime.js";
 import {
   type FamilyAssemblyContext,
@@ -155,7 +152,6 @@ const createTransactionPort = (
 ): CursorFamilyTransactionPort<"mintDeclaredAssetLimit"> => {
   const actuator = boundFor(context);
   return {
-    portVersion: CURSOR_FAMILY_TRANSACTION_PORT,
     category: CATEGORY,
     prepareRaw: async (routed) => {
       if (routed.kind !== "mint_declared_asset_limit")

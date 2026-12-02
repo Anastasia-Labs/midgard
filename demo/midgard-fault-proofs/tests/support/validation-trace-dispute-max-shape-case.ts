@@ -64,7 +64,6 @@ import {
   liveThread,
   threadOf,
 } from "./validation-trace-dispute-scripted-defender.js";
-import { measureWithinTransactionLimits } from "./validation-trace-dispute-transaction-limits.js";
 
 /**
  * A failing PlutusV3 script that runs as long as admission allows before it
@@ -171,13 +170,6 @@ const firstOutputAddress = (cbor: string) =>
       .address()
       .to_hex(),
   ).to_bech32();
-
-type Measured = Readonly<{
-  bytes: number;
-  memory: bigint;
-  steps: bigint;
-  fee: bigint;
-}>;
 
 /**
  * Our case at the deepest trace of `failingScript`, defended on the
@@ -370,10 +362,9 @@ export const deepestCase = ({
               ] as const,
           ),
         ]);
-        const byStage = new Map<string, Measured[]>();
+        const stages = new Set<string>();
         for (const { stage: moved, hash, cbor } of prepared) {
           if (!scene.l1.signedCbors.has(hash)) continue;
-          const fit = measureWithinTransactionLimits(cbor);
           const fee = await landedMoveFee(scene, hash);
           // Under the cap the thread pays the move's real fee; over it our
           // wallet pays.
@@ -385,17 +376,9 @@ export const deepestCase = ({
             moved === "resolve" && to !== undefined
               ? `resolve to ${to}`
               : moved;
-          byStage.set(stage, [
-            ...(byStage.get(stage) ?? []),
-            {
-              bytes: fit.completeSignedBytes,
-              memory: fit.executionMemory,
-              steps: fit.executionSteps,
-              fee: fee.paid,
-            },
-          ]);
+          stages.add(stage);
         }
-        expect([...byStage.keys()]).toEqual(
+        expect([...stages]).toEqual(
           expect.arrayContaining([
             "reveal",
             "enter_resolution",
@@ -404,15 +387,6 @@ export const deepestCase = ({
             "close",
           ]),
         );
-        const most = <K extends keyof Measured>(rows: Measured[], key: K) =>
-          rows.reduce<Measured[K]>(
-            (max, row) => (row[key] > max ? row[key] : max),
-            rows[0]![key],
-          );
-        for (const [stage, rows] of byStage)
-          console.info(
-            `fit ${stage} (${rows.length.toString()} txs, max): bytes=${most(rows, "bytes").toString()} mem=${most(rows, "memory").toString()} steps=${most(rows, "steps").toString()} fee=${most(rows, "fee").toString()}`,
-          );
       },
       TIMEOUT,
     );

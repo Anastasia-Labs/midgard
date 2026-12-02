@@ -1,14 +1,10 @@
 import type { EvidenceProvenance } from "@al-ft/midgard-sdk/fraud-proof";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
-  type FraudProofFamilyL1ObservationPort,
-} from "../src/workflow/family-l1-observation.js";
+import { type FraudProofFamilyL1ObservationPort } from "../src/workflow/family-l1-observation.js";
 import type { FraudProofWorkflowIdentity } from "../src/workflow/identity.js";
 import {
   createMissingSignatureWorkflowAdapter,
-  MISSING_SIGNATURE_TRANSACTION_PORT,
   type MissingSignatureTransactionPort,
 } from "../src/workflow/missing-signature-adapter.js";
 import type { FraudProofRawL1FamilyStage } from "../src/workflow/raw-l1-family-derivation.js";
@@ -31,7 +27,7 @@ const identity: FraudProofWorkflowIdentity = {
   schemaVersion: "midgard-fraud-proof-workflow-identity-v1",
   hubOraclePolicyId: "aa".repeat(28),
   category: "missingSignature",
-  target: { kind: "state_queue_header", headerHash },
+  target: { headerHash },
 };
 
 const signed = ({
@@ -89,7 +85,6 @@ const l1 = (
   stageRef: { value: FraudProofRawL1FamilyStage },
   confirmed: Set<string>,
 ): FraudProofFamilyL1ObservationPort<"missingSignature"> => ({
-  portVersion: FRAUD_PROOF_FAMILY_L1_OBSERVATION_PORT,
   category: "missingSignature",
   publications: {} as never,
   observeHeader: async () => {
@@ -102,7 +97,6 @@ const l1 = (
 const port = (
   capture: MissingSignatureTransactionPort["capture"],
 ): MissingSignatureTransactionPort => ({
-  portVersion: MISSING_SIGNATURE_TRANSACTION_PORT,
   category: "missingSignature",
   prepare: async () => ({ prepared: true }),
   capture,

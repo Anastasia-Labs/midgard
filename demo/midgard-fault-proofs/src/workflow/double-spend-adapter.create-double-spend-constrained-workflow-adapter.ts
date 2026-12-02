@@ -37,10 +37,6 @@ import type {
   FraudProofWorkflowTerminal,
   WorkflowJsonObject,
 } from "./identity.js";
-import {
-  FRAUD_PROOF_WORKFLOW_ADAPTER,
-  FRAUD_PROOF_WORKFLOW_SAFETY,
-} from "./orchestrator.fraud-proof-family-workflow-adapter.js";
 import type {
   FraudProofFamilyWorkflowAdapter,
   FraudProofWorkflowAction,
@@ -650,9 +646,7 @@ export const createDoubleSpendConstrainedWorkflowAdapter = (
   };
 
   return {
-    adapterVersion: FRAUD_PROOF_WORKFLOW_ADAPTER,
     category: "doubleSpend",
-    safety: FRAUD_PROOF_WORKFLOW_SAFETY,
     prepare: async ({ evidence }) => {
       const prepared = await prepareDoubleSpendFromCanonicalEvidence({
         evidence,
