@@ -21,7 +21,6 @@ export const getProtocolInfoHandler = Effect.gen(function* () {
         nodeConfig,
         currentSlot: lucid.api.currentSlot(),
         hubOraclePolicyId: deploymentIdentity.hubOraclePolicyId,
-        consensusProfile: deploymentIdentity.consensusProfile,
       }),
     catch: (error) => error,
   });

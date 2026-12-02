@@ -1,5 +1,4 @@
 import { decodeMidgardForcedTxFullFromCanonicalCbor } from "@al-ft/midgard-core/codec";
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data as LucidData } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -52,7 +51,6 @@ export const commitDaSourceContributions = (input: {
   readonly candidates: readonly EntryWithTimeStamp[];
   /** Stored transaction root values, by transaction id hex. */
   readonly material: ReadonlyMap<string, { readonly rootValue: Buffer }>;
-  readonly profile: MidgardConsensusProfile;
 }) => {
   const forced = input.forced.map((row) =>
     decodeMidgardForcedTxFullFromCanonicalCbor(
@@ -129,7 +127,7 @@ export const commitDaSourceContributions = (input: {
     }
     const rootValue =
       input.material.get(idHex)?.rootValue ??
-      encodeTransactionRootValue(row[TxColumns.TX], input.profile);
+      encodeTransactionRootValue(row[TxColumns.TX]);
     transactionRootValues.set(idHex, rootValue);
     return ordinarySourceBytes(id, row[TxColumns.TX], rootValue) + traceBytes;
   });
@@ -145,7 +143,6 @@ export const planAdditiveCommitDa = (input: {
   readonly window: Extract<CommitEventWindow, { endTimeMs: number }>;
   readonly candidates: readonly EntryWithTimeStamp[];
   readonly material: ReadonlyMap<string, { readonly rootValue: Buffer }>;
-  readonly profile: MidgardConsensusProfile;
   readonly maxInnerBytes: number;
 }) =>
   Effect.gen(function* () {

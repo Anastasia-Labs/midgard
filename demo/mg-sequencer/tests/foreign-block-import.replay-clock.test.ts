@@ -120,7 +120,6 @@ it("replays a catch-up forced verdict at its authenticated commit clock instead 
   const encoded = await Effect.runPromise(
     encodeForcedInclusionValueV1({
       nativeTxCbor: canonicalTransactionCbor,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       verdict: forcedVerdictForRejection(commitVerdict.rejection),
     }),
   );

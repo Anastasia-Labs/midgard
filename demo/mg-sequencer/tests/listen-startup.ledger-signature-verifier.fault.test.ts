@@ -24,7 +24,6 @@ import {
   findLedgerSignatureVerifierUnavailable,
   LEDGER_ED25519_READY_TIMEOUT_MS,
 } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServer } from "@effect/platform";
 import { PgClient } from "@effect/sql-pg";
 import { generateSeedPhrase } from "@lucid-evolution/lucid";
@@ -115,7 +114,6 @@ describe("node startup when the ledger signature verifier fails to initialise", 
               ContractDeploymentIdentity,
               ContractDeploymentIdentity.make({
                 kind: "derived",
-                consensusProfile: MIDGARD_CONSENSUS_PROFILE,
               }),
             ),
             Effect.provide(Globals.Default),

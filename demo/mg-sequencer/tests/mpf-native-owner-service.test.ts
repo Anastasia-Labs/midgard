@@ -60,11 +60,10 @@ const event = (
 
 describe.skipIf(!binaryPresent)("production native MPF owner service", () => {
   const temporaryPaths: string[] = [];
-  let binarySha256 = "";
+  const binarySha256 = nativeOwnerBinarySha256();
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = nativeOwnerBinarySha256();
   });
 
   afterEach(async () => {

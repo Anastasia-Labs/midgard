@@ -1,6 +1,5 @@
 import { dirname } from "node:path";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import {
   canonicalCommittedWithdrawalTransitionEffect,
@@ -399,8 +398,6 @@ export const processMpfs = (
     );
     yield* refuseMalformedMempoolCandidates(decodedMempoolTxs);
 
-    const consensusProfile =
-      config.consensusProfile ?? MIDGARD_CONSENSUS_PROFILE;
     if (
       (includedForcedTransactionEntries.length > 0 ||
         decodedMempoolTxs.length > 0) &&
@@ -437,7 +434,6 @@ export const processMpfs = (
                 }),
             }),
             blockTime: effectiveBlockTime!,
-            consensusProfile,
             validation: config!.forcedValidation!,
           });
     includedForcedTransactionEntries = classifiedForcedTransactions.map(
@@ -578,9 +574,7 @@ export const processMpfs = (
           transactionRootValues.set(txHashHex, precomputedRootValue);
         } else {
           const rootValue = () =>
-            Effect.try(() =>
-              encodeTransactionRootValue(decoded.txCbor, consensusProfile),
-            );
+            Effect.try(() => encodeTransactionRootValue(decoded.txCbor));
           const committable = yield* attempt(rootValue());
           if (!committable.ok) {
             return yield* rejectOwnFailure(
@@ -694,7 +688,6 @@ export const processMpfs = (
           expectedNetworkId: validation.expectedNetworkId,
           minFeeA: validation.minFeeA,
           minFeeB: validation.minFeeB,
-          consensusProfile,
         };
         const proofPhaseA: {
           accepted: PhaseAValidatedTx[];
@@ -801,7 +794,6 @@ export const processMpfs = (
                   blockSlot,
                   l1SlotConfig: validation.l1SlotConfig,
                   bucketConcurrency: validation.bucketConcurrency,
-                  consensusProfile,
                 }),
             }),
           rejectionEntries,

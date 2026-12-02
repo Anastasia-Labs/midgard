@@ -6,7 +6,6 @@ import {
   encodeMidgardAddressText,
   midgardValueToCmlValue,
 } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation/phase-b";
@@ -223,7 +222,6 @@ describe("submit-l2-transfer tx building", () => {
       networkId: 0n,
       minFeeA: 44n,
       minFeeB: 155_381n,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     });
 
     expect(
@@ -234,7 +232,6 @@ describe("submit-l2-transfer tx building", () => {
         expectedNetworkId: 0n,
         minFeeA: 44n,
         minFeeB: 155_381n,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
     expect(phaseA.rejected).toHaveLength(0);

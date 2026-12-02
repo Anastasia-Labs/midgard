@@ -27,7 +27,6 @@ export type DaPayloadChunkResponse = {
   readonly payloadHash: Buffer;
   readonly chunkIndex: number;
   readonly chunkBytes: Buffer | null;
-  readonly chunkHash: Buffer | null;
 };
 
 export type DaMetadataByHeaderResponse = {

@@ -1,3 +1,4 @@
+import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
@@ -10,10 +11,7 @@ import {
 } from "../../database/index.js";
 import { DatabaseError } from "../../database/utils/common.js";
 import type { LedgerDelta } from "../../mpf/ledger-delta.js";
-import {
-  type ContractDeploymentIdentityValue,
-  type Database,
-} from "../../services/index.js";
+import { type Database } from "../../services/index.js";
 import {
   serializeStateQueueUTxO,
   type WorkerInput,
@@ -28,7 +26,6 @@ import {
 
 const baseRootsFromStateQueueTail = (
   latestBlock: SDKStateQueue.StateQueueUTxO,
-  _consensusProfile: ContractDeploymentIdentityValue["consensusProfile"],
 ): Effect.Effect<
   PendingBlockFinalizationsDB.PendingBlockFinalizationMetadata["baseRoots"],
   SDK.DataCoercionError,
@@ -93,7 +90,6 @@ export const buildPendingJournalMetadata = ({
   blockEndTimeMs,
   expectedRoots,
   expectedCounts,
-  consensusProfile,
   hubOraclePolicyId,
 }: {
   readonly latestBlock: SDKStateQueue.StateQueueUTxO;
@@ -101,7 +97,6 @@ export const buildPendingJournalMetadata = ({
   readonly blockEndTimeMs: number;
   readonly expectedRoots: PendingBlockFinalizationsDB.PendingBlockFinalizationMetadata["expectedRoots"];
   readonly expectedCounts: PendingBlockFinalizationsDB.PendingBlockFinalizationMetadata["expectedCounts"];
-  readonly consensusProfile: ContractDeploymentIdentityValue["consensusProfile"];
   readonly hubOraclePolicyId: string;
 }): Effect.Effect<
   PendingBlockFinalizationsDB.PendingBlockFinalizationMetadata,
@@ -118,13 +113,10 @@ export const buildPendingJournalMetadata = ({
     const serializedBase = yield* serializeStateQueueUTxO(latestBlock);
     const baseHeaderHash = yield* stateQueueBaseHeaderHash(latestBlock);
     const baseTailOutRef = stateQueueOutRef(latestBlock);
-    const baseRoots = yield* baseRootsFromStateQueueTail(
-      latestBlock,
-      consensusProfile,
-    );
+    const baseRoots = yield* baseRootsFromStateQueueTail(latestBlock);
     return {
       hubOraclePolicyId,
-      consensusProfileId: consensusProfile.profileId,
+      consensusProfileId: MIDGARD_CONSENSUS_PROFILE_ID,
       stateQueueLeaseToken,
       baseSnapshotId:
         workerInput.data.baseSnapshotId ??
@@ -185,7 +177,6 @@ export const assertLiveTailCommitBase = (
 export const resolveLiveTailCommitBase = (
   contracts: SDK.MidgardValidators,
   expectedTail: SDKStateQueue.StateQueueUTxO,
-  _consensusProfile: ContractDeploymentIdentityValue["consensusProfile"],
 ): Effect.Effect<
   SDKStateQueue.StateQueueUTxO,
   | SDK.LucidError

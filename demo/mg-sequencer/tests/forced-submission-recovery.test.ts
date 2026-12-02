@@ -62,7 +62,6 @@ const entry = async (label: number): Promise<DB.Entry> => {
     DB.encodeForcedInclusionValueV1({
       nativeTxCbor: bytes,
       verdict: "ForcedTxValid",
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     }),
   );
   return {
@@ -169,7 +168,6 @@ describe("forced submission persistence and recovery", () => {
         DB.encodeForcedInclusionValueV1({
           nativeTxCbor: nativeBytes,
           verdict: "ForcedTxValid",
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       ),
     ).rejects.toThrow();

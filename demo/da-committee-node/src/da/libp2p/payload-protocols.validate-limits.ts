@@ -250,7 +250,6 @@ export const encodePayloadChunkNotFound = (
     payloadHash,
     chunkIndex,
     chunkBytes: null,
-    chunkHash: null,
   });
 
 export const emptyMetadataResponse = (

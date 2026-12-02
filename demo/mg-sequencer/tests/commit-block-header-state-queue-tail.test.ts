@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
@@ -156,7 +155,7 @@ describe("commit-block expected state-queue tail lookup (landed queue)", () => {
 
     const actual = await overLandedQueue(
       [replacement],
-      resolveLiveTailCommitBase(contracts, expected, MIDGARD_CONSENSUS_PROFILE),
+      resolveLiveTailCommitBase(contracts, expected),
     );
 
     expect(actual.utxo.txHash).toBe(replacement.utxo.txHash);
@@ -176,13 +175,7 @@ describe("commit-block expected state-queue tail lookup (landed queue)", () => {
 
     const outcome = await overLandedQueue(
       [advanced, newTail],
-      Effect.either(
-        resolveLiveTailCommitBase(
-          contracts,
-          expected,
-          MIDGARD_CONSENSUS_PROFILE,
-        ),
-      ),
+      Effect.either(resolveLiveTailCommitBase(contracts, expected)),
     );
     expect(outcome).toMatchObject({
       _tag: "Left",
@@ -202,13 +195,7 @@ describe("commit-block expected state-queue tail lookup (landed queue)", () => {
     });
     const missingOutcome = await overLandedQueue(
       [other],
-      Effect.either(
-        resolveLiveTailCommitBase(
-          contracts,
-          expected,
-          MIDGARD_CONSENSUS_PROFILE,
-        ),
-      ),
+      Effect.either(resolveLiveTailCommitBase(contracts, expected)),
     );
     expect(missingOutcome).toMatchObject({
       _tag: "Left",

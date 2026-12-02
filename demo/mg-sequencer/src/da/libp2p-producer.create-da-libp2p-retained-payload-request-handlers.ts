@@ -194,7 +194,6 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
         payloadHash,
         chunkIndex: request.chunkIndex,
         chunkBytes: null,
-        chunkHash: null,
       });
     }
 
@@ -217,7 +216,7 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
               !resolved.payloadHash.equals(payloadHash)
             )
               return undefined;
-            cached = chunkCache.set(
+            chunkCache.set(
               headerHashHex,
               payloadHashHex,
               resolved.payloadBytes,
@@ -245,22 +244,12 @@ export const createDaLibp2pRetainedPayloadRequestHandlers = ({
       offset,
       Math.min(offset + manifest.maxChunkBytes, payloadBytes.length),
     );
-    const chunkHash =
-      cached?.chunkHashes[request.chunkIndex] ??
-      computeDaSha256Hash(chunkBytes);
-    if (
-      cached !== undefined &&
-      cached.chunkHashes[request.chunkIndex] === undefined
-    ) {
-      cached.chunkHashes[request.chunkIndex] = chunkHash;
-    }
     return encodeDaPayloadChunkResponseCbor({
       status: "found",
       headerHash,
       payloadHash,
       chunkIndex: request.chunkIndex,
       chunkBytes,
-      chunkHash,
     });
   });
 
@@ -412,7 +401,6 @@ const encodeRetainedPayloadChunkNotFound = (
     payloadHash,
     chunkIndex,
     chunkBytes: null,
-    chunkHash: null,
   });
 
 const decodeRetainedPayloadRequest = <T>(decode: () => T, label: string): T => {

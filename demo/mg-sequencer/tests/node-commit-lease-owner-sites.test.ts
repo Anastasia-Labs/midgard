@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { SqlClient } from "@effect/sql";
 import { Effect, Exit, Ref } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -178,7 +177,6 @@ const probeWorkerLeaseOwner = (owner: string) => {
         ContractDeploymentIdentity,
         ContractDeploymentIdentity.make({
           kind: "derived",
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       ),
     ),

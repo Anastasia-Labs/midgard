@@ -27,10 +27,7 @@ import {
 import { NodeConfig } from "../services/config.js";
 import { type IntentJournal, openPlan } from "../services/intent-journal.js";
 import { Lucid } from "../services/lucid.js";
-import {
-  type ContractDeploymentIdentityValue,
-  loadRealBlueprint,
-} from "../services/midgard-contracts.load-reference-script-auth-validator.js";
+import { loadRealBlueprint } from "../services/midgard-contracts.load-reference-script-auth-validator.js";
 import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { ensureAvailabilityChallengeRewardAccountsRegisteredProgram } from "./availability-challenge-registration.js";
 import {
@@ -319,7 +316,6 @@ export const buildAtomicProtocolInitTxProgram = (
   fraudProofCatalogueMerkleRoot: string,
   validTo: bigint | undefined,
   referenceScripts: AtomicProtocolInitReferenceScripts,
-  consensusProfile: ContractDeploymentIdentityValue["consensusProfile"] = MIDGARD_CONSENSUS_PROFILE,
 ): Effect.Effect<
   TxBuilder,
   | SDK.LucidError
@@ -340,7 +336,7 @@ export const buildAtomicProtocolInitTxProgram = (
     const daParams = yield* deriveOperatorDaParams(nodeConfig);
     return yield* SDKDeployment.incompleteInitializationTxProgram(lucid, {
       midgardValidators: contracts,
-      consensusProfile,
+      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       fraudProofCatalogueMerkleRoot,
       daParams,
       oneShotNonceUTxO: nonceUtxo,
@@ -446,7 +442,6 @@ const initializationAttempt = (
         fraudProofCatalogueDeploymentInfo.root,
         initDeadline,
         referenceScripts,
-        contracts.consensusProfile,
       ),
       "Failed to build atomic real protocol initialization transaction",
       keys.nonce,

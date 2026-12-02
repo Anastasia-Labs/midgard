@@ -12,7 +12,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 
@@ -96,7 +95,6 @@ it.each(
         entries: decode(item.entries) as ForcedTransactionsDB.Entry[],
         ledger,
         blockTime: decode(item.blockTime) as Date,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation: {
           ...(decode(item.validation) as {
             expectedNetworkId: bigint;

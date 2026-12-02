@@ -20,10 +20,7 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
 import { startMgNodeRuntime } from "../src/runtime.js";
-import {
-  MgNodeSoftOverlay,
-  type SoftFeedApplyResult,
-} from "../src/soft-feed/overlay.js";
+import { MgNodeSoftOverlay } from "../src/soft-feed/overlay.js";
 import {
   ALICE_ADDR,
   ALICE_ADDR_BYTES,
@@ -98,7 +95,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
     const pubAddr = publisherNode.getMultiaddrs()[0]!.toString();
 
     const dataDir = mkdtempSync(join(tmpdir(), "mg-node-soft-feed-"));
-    const results: SoftFeedApplyResult[] = [];
     const runtime = await startMgNodeRuntime({
       dataDir,
       source: chain.source(),
@@ -113,7 +109,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
         enabled: true,
         peers: [pubAddr],
         activeOperatorKey: async () => activeOpKey,
-        onBatchResult: (res) => results.push(res),
       },
     });
 
@@ -385,7 +380,6 @@ describe("mg-node signed libp2p soft-confirmation feed & ephemeral overlay (#100
       });
       await runtime.sync();
       expect(overlay.active).toBe(false);
-      expect(results.some((r) => r.accepted)).toBe(true);
     } finally {
       await runtime.close();
       await publisherNode.stop();

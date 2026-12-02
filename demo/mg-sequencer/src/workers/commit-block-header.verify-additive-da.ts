@@ -1,4 +1,3 @@
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import type * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
@@ -16,7 +15,6 @@ import { commitDaFrameNoticeForOutcome } from "./utils/commit-block-planner.comm
  * additionally construct the actual header and run its hard frame/count guard. */
 export const verifyAdditiveCommitDaFrame = (input: {
   readonly processed: Effect.Effect.Success<ReturnType<typeof processMpfs>>;
-  readonly profile: MidgardConsensusProfile;
   readonly nodeConfig: {
     readonly NETWORK: string;
     readonly MIN_FEE_A: bigint;
@@ -34,7 +32,6 @@ export const verifyAdditiveCommitDaFrame = (input: {
   Effect.gen(function* () {
     const {
       processed,
-      profile,
       nodeConfig,
       additivePlan,
       latestBlockForSchedulerPlanning,
@@ -87,7 +84,6 @@ export const verifyAdditiveCommitDaFrame = (input: {
         processed,
         parent: latestBlockForSchedulerPlanning,
         lucid: rescueLucid,
-        profile: profile,
         endTimeMs: fixedHistoryEndTime.getTime(),
         blockTimeMs,
         slotConfig: proofValidationSlotConfig,

@@ -47,11 +47,10 @@ if (!binaryPresent) {
  */
 describe.skipIf(!binaryPresent)("native MPF owner child restarts", () => {
   const temporaryPaths: string[] = [];
-  let binarySha256 = "";
+  const binarySha256 = nativeOwnerBinarySha256();
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = nativeOwnerBinarySha256();
   });
 
   afterEach(async () => {

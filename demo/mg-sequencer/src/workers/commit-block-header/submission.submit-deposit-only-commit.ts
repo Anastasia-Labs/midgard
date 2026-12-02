@@ -19,7 +19,6 @@ import type {
 import type { NativeMpfReplayBuild } from "../../mpf/transition-trace.apply-trace-ledger-ops-to-mpf.js";
 import type { RetainedValidationTraceMember } from "../../mpf/validation-trace.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
-import type { ContractDeploymentIdentityValue } from "../../services/index.js";
 import type {
   WorkerInput,
   WorkerOutput,
@@ -59,7 +58,6 @@ import { makeEventCommitments } from "./transition-commitments.js";
 
 export const submitDepositOnlyCommit = ({
   contracts,
-  consensusProfile,
   hubOraclePolicyId,
   latestBlock,
   endTime,
@@ -89,7 +87,6 @@ export const submitDepositOnlyCommit = ({
   nativeMpfReplay,
 }: CommitSubmissionHooks & {
   readonly contracts: SDK.MidgardValidators;
-  readonly consensusProfile: ContractDeploymentIdentityValue["consensusProfile"];
   readonly hubOraclePolicyId: string;
   readonly latestBlock: SDKStateQueue.StateQueueUTxO;
   readonly endTime: Date;
@@ -123,10 +120,7 @@ export const submitDepositOnlyCommit = ({
       yield* Effect.all(
         [
           resolveDepositsRoot(includedDepositEntries),
-          resolveForcedTransactionsRoot(
-            includedForcedTransactionEntries,
-            consensusProfile,
-          ),
+          resolveForcedTransactionsRoot(includedForcedTransactionEntries),
           resolveWithdrawalsRoot(includedWithdrawalEntries),
         ],
         { concurrency: "unbounded" },
@@ -222,9 +216,7 @@ export const submitDepositOnlyCommit = ({
         Effect.zipRight(
           PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission,
         ),
-        Effect.andThen(
-          resolveLiveTailCommitBase(contracts, latestBlock, consensusProfile),
-        ),
+        Effect.andThen(resolveLiveTailCommitBase(contracts, latestBlock)),
         Effect.flatMap((commitBaseTail) =>
           buildUnsignedCommitTx(
             contracts,
@@ -234,7 +226,6 @@ export const submitDepositOnlyCommit = ({
             depositsRoot,
             withdrawalsRoot,
             transitionCommitments,
-            consensusProfile,
             endTime,
             blockEndTimeCapMs,
             blockTimeMs,
@@ -308,7 +299,6 @@ export const submitDepositOnlyCommit = ({
                       transitionCommitments.transitionStepCount,
                     validationTraceCount: BigInt(validationTraceCount),
                   },
-                  consensusProfile,
                   hubOraclePolicyId,
                 });
                 const journalLedgerState =

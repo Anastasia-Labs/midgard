@@ -24,7 +24,6 @@ import { type Assets } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
 import { NodeConfig as NodeConfigService } from "../services/config.make-config.js";
-import { ContractDeploymentIdentity } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   fetchNodeTxStatus,
   type ResolvedWalletSeedPhrase,
@@ -314,11 +313,7 @@ export const submitJournaledL2TransferProgram = ({
   readonly resolvedWalletSeedPhrase: ResolvedWalletSeedPhrase;
   readonly assertWalletAddress?: (walletAddress: string) => void;
   readonly apiSubmitRetryPolicy?: NativeTransferSubmitRetryPolicy;
-}): Effect.Effect<
-  JournaledL2TransferResult,
-  Error,
-  NodeConfigService | ContractDeploymentIdentity
-> =>
+}): Effect.Effect<JournaledL2TransferResult, Error, NodeConfigService> =>
   Effect.gen(function* () {
     const { submissionId } = submission;
     const sender = yield* resolveL2TransferSenderProgram({
@@ -452,7 +447,7 @@ export const submitL2TransferCommandProgram = ({
 }): Effect.Effect<
   SubmitL2TransferResult | JournaledL2TransferResult,
   Error,
-  NodeConfigService | ContractDeploymentIdentity
+  NodeConfigService
 > =>
   submission === undefined
     ? submitL2TransferProgram({

@@ -9,10 +9,6 @@ import type { SubmitTxResult, TxStatus } from "../core/types.js";
 import { isSubmitAdmissionStatus } from "../core/types.js";
 import type { MidgardProvider } from "../provider.js";
 
-type SubmitContext = {
-  readonly provider?: MidgardProvider;
-};
-
 const DEFAULT_AWAIT_TX_STATUSES: readonly TxStatusKind[] = [
   "accepted",
   "committed",
@@ -247,7 +243,7 @@ const waitForPollInterval = (
 
 export const resolveProvider = (
   provider: MidgardProvider | undefined,
-  context: SubmitContext | undefined,
+  context: { readonly provider?: MidgardProvider } | undefined,
 ): MidgardProvider => {
   const resolved = provider ?? context?.provider;
   if (resolved === undefined) {

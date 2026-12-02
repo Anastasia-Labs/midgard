@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
 import {
   type DeploymentManifest,
   type DeploymentManifestL1Finality,
@@ -63,7 +62,6 @@ export type ContractDeploymentIdentityValue = {
    */
   readonly hubOraclePolicyId?: string;
   readonly path?: string;
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly l1Finality?: DeploymentManifestL1Finality;
   /** Exact parser-admitted manifest; absent for derived/dev contract bundles. */
   readonly manifest?: DeploymentManifest;

@@ -81,7 +81,6 @@ const forcedEntry = ({
     const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor,
       verdict,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     });
     return {
       [ForcedTransactionsDB.Columns.TX_ORDER_ID]:

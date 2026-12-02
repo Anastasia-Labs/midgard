@@ -41,7 +41,7 @@ import {
 } from "./commit-block-header.pending-user-event-counts-up-to.js";
 import { planAdditiveCommitDa } from "./commit-block-header.plan-additive-da.js";
 import {
-  commitEventLimitsFromConsensusProfile,
+  COMMIT_EVENT_LIMITS,
   planHistoryCommitEventWindow,
 } from "./commit-block-header.plan-event-window.js";
 import { recordSuccessfulBuildCalibration as recordBuildCalibration } from "./commit-block-header.record-successful-build-calibration.js";
@@ -374,9 +374,7 @@ export const buildOnVerifiedCommitBaseProgram = (
       ),
       schedulerWindowStartTimeMs: currentSchedulerWindow?.startTimeMs,
       schedulerWindowEndTimeMs: schedulerAwareCommitSelection.blockEndTimeCapMs,
-      limits: commitEventLimitsFromConsensusProfile(
-        deploymentIdentity.consensusProfile,
-      ),
+      limits: COMMIT_EVENT_LIMITS,
     }).pipe(Effect.provideService(Lucid, lucidForEventPlan));
     if (eventPlan.kind === "clock_hold") {
       yield* Effect.logInfo(
@@ -477,7 +475,6 @@ export const buildOnVerifiedCommitBaseProgram = (
       window: eventPlan.window,
       candidates: candidateSelection.candidateTxs,
       material: txDeltas.material,
-      profile: deploymentIdentity.consensusProfile,
       maxInnerBytes: daFrameInnerLimit,
     });
     if (additivePlan.kind === "frame_hold") {
@@ -544,7 +541,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         : undefined,
       txDeltas,
       baseLedger: commitBase.ledger,
-      consensusProfile: deploymentIdentity.consensusProfile,
       forcedValidation: {
         expectedNetworkId: nodeConfig.NETWORK === "Mainnet" ? 1n : 0n,
         minFeeA: nodeConfig.MIN_FEE_A,
@@ -571,7 +567,6 @@ export const buildOnVerifiedCommitBaseProgram = (
     });
     yield* verifyAdditiveCommitDaFrame({
       processed,
-      profile: deploymentIdentity.consensusProfile,
       nodeConfig,
       additivePlan,
       latestBlockForSchedulerPlanning,
@@ -735,7 +730,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         );
         const output = yield* submitDepositOnlyCommit({
           contracts: submissionContracts,
-          consensusProfile: deploymentIdentity.consensusProfile,
           hubOraclePolicyId,
           latestBlock,
           endTime: fixedHistoryEndTime,
@@ -774,7 +768,6 @@ export const buildOnVerifiedCommitBaseProgram = (
         yield* Effect.logInfo("🔹 Checking for user events...");
         const output = yield* submitTxBackedCommit({
           contracts: submissionContracts,
-          consensusProfile: deploymentIdentity.consensusProfile,
           hubOraclePolicyId,
           latestBlock,
           endTime,

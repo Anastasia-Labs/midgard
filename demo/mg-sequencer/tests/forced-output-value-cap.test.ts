@@ -266,7 +266,6 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
         ],
         ledger: await ledgerOfOutputs(initialState),
         blockTime: time,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation,
       }),
     );
@@ -303,7 +302,6 @@ describe("forced transaction output Value at the 5,000-byte cap", () => {
           ],
           ledger: await ledgerOfOutputs(initialState),
           blockTime: time,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           validation,
         }),
       );

@@ -140,7 +140,6 @@ export const fixture = async (
       ForcedTransactionsDB.encodeForcedInclusionValueV1({
         nativeTxCbor: forcedBytes,
         verdict,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
     const entry: ForcedTransactionsDB.Entry = {
@@ -170,7 +169,6 @@ export const fixture = async (
         entries: [entry],
         ledger: await ledgerOfOutputs([[spent, output]]),
         blockTime: new Date(1_750_000_000_000),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation: {
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           expectedNetworkId: 0n,

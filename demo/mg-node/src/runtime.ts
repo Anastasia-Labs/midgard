@@ -26,10 +26,7 @@ import {
 } from "./p2p/peer-server.js";
 import type { L1EventsReader } from "./projection/l1-events.js";
 import { MgNodeProjectionStore } from "./projection/store.js";
-import {
-  MgNodeSoftOverlay,
-  type SoftFeedApplyResult,
-} from "./soft-feed/overlay.js";
+import { MgNodeSoftOverlay } from "./soft-feed/overlay.js";
 import {
   type SoftFeedSubscriber,
   startMgNodeSoftFeedSubscriber,
@@ -61,7 +58,6 @@ export type MgNodeRuntimeOptions = Readonly<{
     enabled: boolean;
     peers?: readonly string[];
     activeOperatorKey?: () => Promise<string | undefined>;
-    onBatchResult?: (result: SoftFeedApplyResult) => void;
   }>;
   submit?: Readonly<{
     endpoints: readonly SequencerEndpoint[];
@@ -231,7 +227,6 @@ export const startMgNodeRuntime = async (
         landedTipHeaderHash: () => projection?.tip()?.headerHash,
         activeOperatorKey,
         existingHost: peerServer?.libp2p,
-        onBatchResult: options.softFeed?.onBatchResult,
       });
     }
 

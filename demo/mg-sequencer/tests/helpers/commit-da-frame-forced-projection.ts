@@ -43,7 +43,6 @@ export const forcedProjectionEntry = (
     const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
       nativeTxCbor,
       verdict: "ForcedTxValid",
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     }).pipe(Effect.orDie);
     return {
       tx_order_id: deterministicFixtureOutputReferenceId(

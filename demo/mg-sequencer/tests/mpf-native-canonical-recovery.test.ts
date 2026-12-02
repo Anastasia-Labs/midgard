@@ -33,13 +33,12 @@ import {
 describe("native canonical root recovery", () => {
   const paths: string[] = [];
   const services = new Set<ProductionNativeMpfOwnerService>();
-  let binarySha256: string;
+  const binarySha256 = nativeOwnerBinarySha256();
   const ancestorKey = Buffer.alloc(32, 41);
   const ancestorValue = Buffer.alloc(64, 51);
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = nativeOwnerBinarySha256();
   });
 
   afterEach(async () => {

@@ -202,7 +202,6 @@ describe("deposit flow emulator", { concurrent: false }, () => {
             decodeMidgardNativeTxFullFromCanonicalCbor(forcedTransfer.txCbor),
           ),
           verdict: "ForcedTxValid",
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       );
       const forcedEventId = Buffer.from(

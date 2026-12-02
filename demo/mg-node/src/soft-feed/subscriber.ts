@@ -11,7 +11,7 @@ import { tcp } from "@libp2p/tcp";
 import { multiaddr } from "@multiformats/multiaddr";
 import { createLibp2p, type Libp2p } from "libp2p";
 
-import type { MgNodeSoftOverlay, SoftFeedApplyResult } from "./overlay.js";
+import type { MgNodeSoftOverlay } from "./overlay.js";
 
 const MAX_QUEUED_SOFT_MESSAGES = 64;
 
@@ -38,7 +38,6 @@ export type SoftFeedSubscriberOptions = Readonly<{
   /** Optional shared `mg-node` libp2p host (with GossipSub enabled) to avoid spawning a second host. */
   existingHost?: Libp2p;
   listenMultiaddrs?: readonly string[];
-  onBatchResult?: (result: SoftFeedApplyResult) => void;
 }>;
 
 export type SoftFeedSubscriber = Readonly<{
@@ -99,17 +98,14 @@ export const startMgNodeSoftFeedSubscriber = async (
       try {
         const batch = decodeSoftFeedBatchCbor(raw);
         const activeOperatorKey = await options.activeOperatorKey();
-        const result = options.overlay.applyBatch(batch, {
+        options.overlay.applyBatch(batch, {
           hubOraclePolicyId: options.hubOraclePolicyId,
           landedTipHeaderHash: options.landedTipHeaderHash(),
           activeOperatorKey,
         });
-        options.onBatchResult?.(result);
       } catch {
-        options.onBatchResult?.({
-          accepted: false,
-          reason: "invalid_tx_delta",
-        });
+        // A batch that does not decode, or whose active operator cannot be
+        // read, is dropped.
       } finally {
         queuedCount -= 1;
       }

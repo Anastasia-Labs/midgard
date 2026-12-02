@@ -1,5 +1,4 @@
 import { RETENTION_MS_PER_DAY } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { SqlClient } from "@effect/sql";
@@ -153,7 +152,6 @@ export const withSweepServices = <A, E, R>(
         ContractDeploymentIdentity.make({
           kind: "manifest",
           hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           manifest,
         }),
       ),

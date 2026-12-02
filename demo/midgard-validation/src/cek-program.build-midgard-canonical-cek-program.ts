@@ -13,6 +13,7 @@ import {
   verifyMidgardCekProgramMaterial,
 } from "@al-ft/midgard-core";
 
+import { sameBytes } from "./bytes.js";
 import type { MidgardCekConstantValueWitness } from "./cek-builtin.js";
 import {
   encodeMidgardCekCanonicalConstant,
@@ -26,7 +27,6 @@ import {
   type MidgardCekProgramMaterialKind,
   type MidgardCekProgramMaterialNode,
   rootHex,
-  sameBytes,
   storedFlatProgramBytes,
 } from "./cek-program.unwrap-canonical-cbor-byte-string.js";
 import { plutusDataFromCborIterative } from "./plutus-data-iterative.decode.js";

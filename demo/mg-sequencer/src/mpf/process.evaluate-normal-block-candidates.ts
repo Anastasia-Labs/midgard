@@ -1,4 +1,4 @@
-import type { MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type { L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
 import { runPhaseBValidationWithPatch } from "@al-ft/midgard-validation";
 import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
@@ -12,7 +12,6 @@ export const evaluateNormalBlockCandidates = (input: {
   readonly blockSlot: bigint;
   readonly l1SlotConfig: L1SlotConfig;
   readonly bucketConcurrency: number;
-  readonly consensusProfile: MidgardConsensusProfile;
 }) =>
   runPhaseBValidationWithPatch(input.candidates, input.state, {
     nowCardanoSlotNo: input.blockSlot,
@@ -21,5 +20,5 @@ export const evaluateNormalBlockCandidates = (input: {
     enforceScriptBudget: true,
     evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
     maxScriptExecutionSteps:
-      input.consensusProfile.limits.maxValidationMachineStepCount,
+      MIDGARD_CONSENSUS_PROFILE.limits.maxValidationMachineStepCount,
   });

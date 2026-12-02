@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   DaRequestResponseProtocol,
@@ -54,7 +53,6 @@ const manifest: DaProducerPublicationManifest = {
 const identity = ContractDeploymentIdentity.make({
   kind: "manifest",
   hubOraclePolicyId: manifest.deploymentFingerprint,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 const acquire = (payload: SDKDa.DaPayload) =>
   Effect.runPromise(

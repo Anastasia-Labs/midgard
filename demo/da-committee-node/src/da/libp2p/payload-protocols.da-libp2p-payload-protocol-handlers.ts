@@ -314,7 +314,6 @@ export class DaLibp2pPayloadProtocolHandlers<
         payloadHash,
         chunkIndex: request.chunkIndex,
         chunkBytes: null,
-        chunkHash: null,
       });
     }
     const headerHashHex = headerHash.toString("hex");
@@ -340,7 +339,7 @@ export class DaLibp2pPayloadProtocolHandlers<
               !resolved.payloadHash.equals(payloadHash)
             )
               return undefined;
-            cached = this.chunkCache.set(
+            this.chunkCache.set(
               headerHashHex,
               payloadHashHex,
               resolved.payloadBytes,
@@ -367,21 +366,12 @@ export class DaLibp2pPayloadProtocolHandlers<
       offset,
       Math.min(offset + this.limits.maxChunkBytes, payloadBytes.length),
     );
-    const chunkHash =
-      cached?.chunkHashes[request.chunkIndex] ??
-      computeDaSha256Hash(chunkBytes);
-    if (
-      cached !== undefined &&
-      cached.chunkHashes[request.chunkIndex] === undefined
-    )
-      cached.chunkHashes[request.chunkIndex] = chunkHash;
     return encodeDaPayloadChunkResponseCbor({
       status: "found",
       headerHash,
       payloadHash,
       chunkIndex: request.chunkIndex,
       chunkBytes,
-      chunkHash,
     });
   }
 

@@ -10,7 +10,6 @@ import type { AddressInfo } from "node:net";
  * readiness catalogue row of that kind.
  */
 import type { TransportReadiness } from "@al-ft/l1-node-transport";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { NodeHttpServer } from "@effect/platform-node";
 import { SqlClient } from "@effect/sql";
@@ -325,7 +324,6 @@ export const readyz = ({
           ContractDeploymentIdentity,
           ContractDeploymentIdentity.make({
             kind: "derived",
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
         Effect.provide(Globals.Default),

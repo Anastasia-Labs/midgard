@@ -10,7 +10,6 @@
 import {
   findLedgerSignatureVerifierUnavailable,
   LedgerSignatureVerifierUnavailableError,
-  MIDGARD_CONSENSUS_PROFILE,
 } from "@al-ft/midgard-core";
 import { runPhaseAValidation } from "@al-ft/midgard-validation/phase-a";
 import { Cause, Effect, Either } from "effect";
@@ -53,7 +52,6 @@ const phaseA = runPhaseAValidation([], {
   expectedNetworkId: 0n,
   minFeeA: 0n,
   minFeeB: 0n,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 
 const expectVerifierFault = (error: unknown) =>

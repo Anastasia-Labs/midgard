@@ -28,10 +28,6 @@
     "mg-challenger/src/availability/published-payload.ts": {
       "reason": "Watcher finality and observation depth against cd or k.",
       "sites": ["BigInt(observation.nativePoint.finalityDepth) <"]
-    },
-    "mg-challenger/src/indexers/authenticated-state-queue-observation.parse-persisted-header.ts": {
-      "reason": "Watcher finality and observation depth against cd or k.",
-      "sites": ["BigInt(record.finalityDepth) < BigInt(RELEASE_FINALITY_DEPTH)"]
     }
   },
   "midgard/exact-fee-no-change-output": {

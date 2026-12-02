@@ -2,7 +2,10 @@ import {
   computeMidgardForcedTxProofCommitment,
   deriveMidgardForcedTxFaultEvidenceMaterial,
 } from "@al-ft/midgard-core/codec";
-import { type MidgardConsensusProfile } from "@al-ft/midgard-core/consensus-profile";
+import {
+  MIDGARD_CONSENSUS_PROFILE,
+  MIDGARD_CONSENSUS_PROFILE_ID,
+} from "@al-ft/midgard-core/consensus-profile";
 import {
   type Ledger,
   ledgerTrie,
@@ -50,13 +53,11 @@ export const classifyForcedTransactions = ({
   entries,
   ledger,
   blockTime,
-  consensusProfile,
   validation,
 }: {
   readonly entries: readonly ForcedTransactionsDB.Entry[];
   readonly ledger: Ledger;
   readonly blockTime: Date;
-  readonly consensusProfile: MidgardConsensusProfile;
   readonly validation: NonNullable<ProcessMpfsConfig["forcedValidation"]>;
 }): Effect.Effect<
   readonly ClassifiedForcedTransaction[],
@@ -83,7 +84,7 @@ export const classifyForcedTransactions = ({
       const profileId =
         entry[ForcedTransactionsDB.Columns.CONSENSUS_PROFILE_ID];
       if (
-        profileId !== consensusProfile.profileId ||
+        profileId !== MIDGARD_CONSENSUS_PROFILE_ID ||
         nativeTxCbor == null ||
         transactionCommitment == null
       ) {
@@ -113,7 +114,6 @@ export const classifyForcedTransactions = ({
           expectedNetworkId: validation.expectedNetworkId,
           minFeeA: validation.minFeeA,
           minFeeB: validation.minFeeB,
-          consensusProfile,
         },
       ).pipe(
         Effect.mapError(
@@ -178,7 +178,7 @@ export const classifyForcedTransactions = ({
             enforceScriptBudget: true,
             evaluateCekVerdict: evaluateMidgardCekVerdictAsync,
             maxScriptExecutionSteps:
-              consensusProfile.limits.maxValidationMachineStepCount,
+              MIDGARD_CONSENSUS_PROFILE.limits.maxValidationMachineStepCount,
           },
         ).pipe(
           Effect.mapError(
@@ -236,7 +236,6 @@ export const classifyForcedTransactions = ({
       const encoded = yield* ForcedTransactionsDB.encodeForcedInclusionValueV1({
         nativeTxCbor,
         verdict,
-        consensusProfile,
       });
       // Classification must preserve the submission identity authenticated at ingest.
       const submittedSource = yield* Effect.try({

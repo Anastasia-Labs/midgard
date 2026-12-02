@@ -6,7 +6,6 @@
  * a purpose kind past 64 bits (a tag-2 bignum) and a policy index of
  * 2^64 - 1.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -74,7 +73,6 @@ describe("the forced-inclusion value the node hashes", () => {
         ForcedTransactionsDB.encodeForcedInclusionValueV1({
           nativeTxCbor: encodedTransaction(),
           verdict,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       );
       expect(value.toString("hex")).toBe(`${TX_AND_SOURCE}${aiken}ff`);

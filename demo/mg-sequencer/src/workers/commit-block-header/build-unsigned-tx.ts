@@ -14,7 +14,6 @@ import {
   journaledIntent,
 } from "../../services/intent-journal.js";
 import { Lucid } from "../../services/lucid.js";
-import type { ContractDeploymentIdentityValue } from "../../services/midgard-contracts.load-reference-script-auth-validator.js";
 import {
   type NoInlineSubmitDefer,
   type TxSignError,
@@ -105,7 +104,6 @@ export const buildUnsignedCommitTx = (
   depositsRoot: string,
   withdrawalsRoot: string,
   transitionCommitments: SDK.HeaderTransitionCommitments,
-  _consensusProfile: ContractDeploymentIdentityValue["consensusProfile"],
   endDate: Date,
   maximumEndTimeMs?: number,
   fixedBlockTimeMs?: number,

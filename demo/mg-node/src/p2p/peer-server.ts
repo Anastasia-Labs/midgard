@@ -278,7 +278,6 @@ export const startMgNodePeerServer = async (
         payloadHash,
         chunkIndex,
         chunkBytes: null,
-        chunkHash: null,
       });
     }
     const headerHashHex = headerHash.toString("hex");
@@ -296,12 +295,7 @@ export const startMgNodePeerServer = async (
     if (payloadBytes === undefined) {
       const row = options.projection.queryRetainedDaPayload(headerHash);
       if (row !== undefined && row.payloadSha256.equals(payloadHash)) {
-        cached = chunkCache.set(
-          headerHashHex,
-          payloadHashHex,
-          row.payloadCbor,
-          [],
-        );
+        chunkCache.set(headerHashHex, payloadHashHex, row.payloadCbor, []);
         payloadBytes = row.payloadCbor;
       }
     }
@@ -313,25 +307,18 @@ export const startMgNodePeerServer = async (
         payloadHash,
         chunkIndex,
         chunkBytes: null,
-        chunkHash: null,
       });
     }
     const chunkBytes = payloadBytes.subarray(
       offset,
       Math.min(offset + maxChunkBytes, payloadBytes.length),
     );
-    const chunkHash =
-      cached?.chunkHashes[chunkIndex] ?? computeDaSha256Hash(chunkBytes);
-    if (cached !== undefined && cached.chunkHashes[chunkIndex] === undefined) {
-      cached.chunkHashes[chunkIndex] = chunkHash;
-    }
     return encodeDaPayloadChunkResponseCbor({
       status: "found",
       headerHash,
       payloadHash,
       chunkIndex,
       chunkBytes,
-      chunkHash,
     });
   });
 

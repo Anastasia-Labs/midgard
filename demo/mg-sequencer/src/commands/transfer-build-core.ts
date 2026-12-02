@@ -10,6 +10,5 @@ export {
   makeStaticMidgardProvider,
   makeTransferMidgard,
   type PrivateKeyInput,
-  type TransferConsensusProfile,
   type TransferNetworkName,
 } from "./transfer-build-core.make-static-midgard-provider.js";

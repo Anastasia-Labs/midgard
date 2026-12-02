@@ -156,7 +156,6 @@ export const startPeerNode = async (options: PeerNodeOptions) => {
       ContractDeploymentIdentity,
       ContractDeploymentIdentity.make({
         kind: "derived",
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     ),
   ).pipe(Layer.provideMerge(base));

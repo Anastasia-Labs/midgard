@@ -183,8 +183,8 @@ describe("throughput drill clients against the node's admission", () => {
         // workers and finality observer would issue them.
         const perClass = policy.classes.read.peer.burst + 5;
         const responses = await Promise.all([
-          ...Array.from({ length: perClass }, (_, index) =>
-            fetch(`${endpoint}/tx-status?tx_hash=${index.toString(16)}`),
+          ...Array.from({ length: perClass }, () =>
+            fetch(`${endpoint}/protocol-info`),
           ),
           ...Array.from({ length: perClass }, () =>
             fetch(`${endpoint}/submit`, {

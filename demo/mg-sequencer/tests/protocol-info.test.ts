@@ -48,8 +48,7 @@ describe("encodeProtocolInfo", () => {
         { name: "MidgardV1", tag: 0x80 },
       ],
     });
-    // The advertised profile is the compiled one, never a caller-supplied
-    // substitute.
+    // The advertised profile is the compiled one.
     expect(consensusProfile).toBe(MIDGARD_CONSENSUS_PROFILE);
   });
 
@@ -61,17 +60,6 @@ describe("encodeProtocolInfo", () => {
         hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
       }).currentSlot,
     ).toBe("9007199254740993");
-  });
-
-  it("advertises the compiled consensus profile when it is passed explicitly", () => {
-    expect(
-      encodeProtocolInfo({
-        nodeConfig,
-        currentSlot: 123456,
-        hubOraclePolicyId: HUB_ORACLE_POLICY_ID,
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
-      }).consensusProfile,
-    ).toBe(MIDGARD_CONSENSUS_PROFILE);
   });
 
   it("rejects unsafe numeric current slots", () => {

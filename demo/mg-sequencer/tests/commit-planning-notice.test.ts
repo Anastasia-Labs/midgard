@@ -1,6 +1,5 @@
 import { Worker } from "node:worker_threads";
 
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { SqlClient } from "@effect/sql";
@@ -165,7 +164,6 @@ it("real driver epochs cross the compiled planning notifier and dispatcher lossl
           identity: {
             kind: "derived",
             hubOraclePolicyId: "dd".repeat(28),
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           },
           baseRoot: selected.authority.baseUtxosRoot,
           startTimeMs: 100,

@@ -3,7 +3,6 @@ import {
   MIDGARD_SUPPORTED_SCRIPT_LANGUAGES,
 } from "@al-ft/midgard-core/codec";
 import {
-  isMidgardConsensusProfile,
   MIDGARD_CONSENSUS_LIMITS,
   MIDGARD_CONSENSUS_PROFILE,
   MIDGARD_PROTOCOL_INFO_API_VERSION,
@@ -80,16 +79,11 @@ export const encodeProtocolInfo = ({
   nodeConfig,
   currentSlot,
   hubOraclePolicyId,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly nodeConfig: ProtocolInfoConfig;
   readonly currentSlot: number | bigint;
   readonly hubOraclePolicyId: unknown;
-  readonly consensusProfile?: MidgardConsensusProfile;
 }): ProtocolInfo => {
-  if (!isMidgardConsensusProfile(consensusProfile)) {
-    throw new Error("Unsupported consensus profile");
-  }
   const configuredMax = positiveSafeInteger(
     nodeConfig.MAX_SUBMIT_TX_CBOR_BYTES,
     "MAX_SUBMIT_TX_CBOR_BYTES",

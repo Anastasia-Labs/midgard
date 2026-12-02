@@ -142,7 +142,6 @@ describe("transaction and forced root V1 golden contract", () => {
         encodeForcedInclusionValueV1({
           nativeTxCbor: Buffer.from(entry.canonicalTransactionCborHex, "hex"),
           verdict: decoded.verdict,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         }),
       );
       expect(encoded.value.toString("hex")).toBe(entry.valueCborHex);

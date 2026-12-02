@@ -398,7 +398,6 @@ export const forcedBlock = async (
   const encoded = await Effect.runPromise(
     encodeForcedInclusionValueV1({
       nativeTxCbor: cbor,
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       verdict: committed,
     }),
   );

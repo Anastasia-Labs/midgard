@@ -1,5 +1,4 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { heightAtDepth } from "@al-ft/midgard-l1-follower/heads";
@@ -293,7 +292,6 @@ describe("retention L1 view exemption sets", () => {
             ContractDeploymentIdentity.make({
               kind: "manifest",
               hubOraclePolicyId: "cd".repeat(28),
-              consensusProfile: MIDGARD_CONSENSUS_PROFILE,
             }),
           ),
         ),

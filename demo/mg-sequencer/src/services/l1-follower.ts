@@ -286,7 +286,6 @@ const followL1 = <R>(
         forcedOrderIngestion: forcedOrderIngestionHook({
           store,
           config: plan.forcedOrders,
-          consensusProfile: identity.consensusProfile,
           ledger: transportLedgerOutputs(transport),
           sources: [
             storeTxContentSource(store),

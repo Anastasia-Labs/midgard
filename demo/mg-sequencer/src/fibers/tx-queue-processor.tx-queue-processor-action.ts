@@ -1,3 +1,4 @@
+import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { evaluateMidgardCekVerdictAsync } from "@al-ft/midgard-validation/phase-b";
 import { RejectCodes } from "@al-ft/midgard-validation/types";
 import { processedTxFromValidatedTx } from "@al-ft/midgard-validation/validation-candidate";

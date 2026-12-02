@@ -60,11 +60,10 @@ const outputsOf = async (ledger: Ledger, outRefs: readonly Buffer[]) => {
 describe.skipIf(!binaryPresent)("native restore to a persisted ledger", () => {
   const paths: string[] = [];
   const services: ProductionNativeMpfOwnerService[] = [];
-  let binarySha256: string;
+  const binarySha256 = nativeOwnerBinarySha256();
 
   beforeAll(async () => {
     await prepareEventFlatDigest();
-    binarySha256 = nativeOwnerBinarySha256();
   });
 
   afterEach(async () => {

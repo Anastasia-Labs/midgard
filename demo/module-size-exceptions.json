@@ -1,7 +1,7 @@
 [
   {
     "file": "../.agents/skills/adding-fault-proof-families/scripts/family-checklist.check-family.mjs",
-    "max": 619,
+    "max": 551,
     "reason": "One ordered checkFamily routine shares catalogue, deployment-member and reached SDK evidence while accumulating family findings. Independent parsers are extracted; splitting the remaining function body requires a separate finding/state interface rather than a pure declaration move."
   },
   {
@@ -16,22 +16,17 @@
   },
   {
     "file": "da-committee-node/src/committee-service.committee-service.ts",
-    "max": 1423,
+    "max": 1411,
     "reason": "CommitteeService is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
   },
   {
-    "file": "da-committee-node/src/da/libp2p/payload-protocols.da-libp2p-payload-protocol-handlers.ts",
-    "max": 511,
-    "reason": "DaLibp2pPayloadProtocolHandlers is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
-  },
-  {
     "file": "da-committee-node/src/store/postgres.postgres-committee-store.ts",
-    "max": 988,
+    "max": 965,
     "reason": "PostgresCommitteeStore is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
   },
   {
     "file": "da-committee-node/tests/committee-service.test/lifecycle.ts",
-    "max": 1124,
+    "max": 995,
     "reason": "registerLifecycleTests is the dominant indivisible declaration (1093 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -41,22 +36,22 @@
   },
   {
     "file": "da-committee-node/tests/config.load-committee-config.ts",
-    "max": 1237,
+    "max": 1128,
     "reason": "Test registration “loadCommitteeConfig” (981 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "da-committee-node/tests/coordinator.coordinator-witness-and-candidate-planning.ts",
-    "max": 960,
+    "max": 959,
     "reason": "Test registration “coordinator witness and candidate planning” (606 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "da-committee-node/tests/libp2p-attestation-exchange.da-attestation-exchange-over-real-libp2p.ts",
-    "max": 849,
+    "max": 844,
     "reason": "Test registration “DA attestation exchange over real libp2p” (239 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "da-committee-node/tests/libp2p-payload-protocols.test.ts",
-    "max": 756,
+    "max": 745,
     "reason": "Test registration “canonical V1 DA libp2p payload protocols” (692 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -66,42 +61,42 @@
   },
   {
     "file": "da-committee-node/tests/peer-coordinator.test.ts",
-    "max": 595,
+    "max": 579,
     "reason": "Test registration “PeerSignatureCoordinator” (616 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "da-committee-node/tests/store-factory.test.ts",
-    "max": 566,
+    "max": 555,
     "reason": "Test registration “openCommitteeStore” (688 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "da-committee-node/tests/submitter.test.ts",
-    "max": 1521,
+    "max": 1470,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "da-committee-node/tests/tx-builders.da-attestation-init-output.ts",
-    "max": 518,
+    "max": 510,
     "reason": "Test registration “DA attestation init output” (173 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "lucid-midgard/src/builder.complete-tx.ts",
-    "max": 938,
+    "max": 909,
     "reason": "The transaction builder, trusted completion factories and validation callbacks form a mutually dependent ownership group. They share branded construction and transaction lifecycle invariants; separating the group requires redesigning those boundaries rather than moving independent declarations."
   },
   {
     "file": "lucid-midgard/src/builder.tx-builder.ts",
-    "max": 952,
+    "max": 926,
     "reason": "TxBuilder is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
   },
   {
     "file": "lucid-midgard/tests/finalization.test.ts",
-    "max": 703,
+    "max": 631,
     "reason": "Test registration “TxBuilder finalization” (650 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "lucid-midgard/tests/provider.test.ts",
-    "max": 647,
+    "max": 637,
     "reason": "Test registration “MidgardNodeProvider” (611 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -111,17 +106,17 @@
   },
   {
     "file": "midgard-core/src/availability-operation-journal.ts",
-    "max": 518,
+    "max": 513,
     "reason": "One constructor closure owns the journal's leases, reservations, transitions and retention over a single SQLite connection; its methods share that connection. Opening the database and creating its schema live in availability-operation-journal.schema.ts and the shared SQL operations and transaction helper in availability-operation-journal.storage.ts, both loaded through the package's subpath imports so Node strip-types and bundled ESM/CJS consumers resolve them."
   },
   {
     "file": "midgard-core/src/cek-proof.verify-one-program-material.ts",
-    "max": 929,
+    "max": 923,
     "reason": "verifyOneProgramMaterial is the dominant indivisible declaration (869 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-core/src/deployment-manifest-identity/catalogue-roles.deployment-manifest-contract-names.ts",
-    "max": 739,
+    "max": 713,
     "reason": "One frozen declarative contract-name catalogue owns the complete deployment-role universe and its literal type: the protocol, canonical-route, CEK and validation-phase resolver, script-decode and direct fault-proof family roles. Splitting it creates catalogue assembly and inferred-type indirection without separating implementation; keeping all names together supports completeness review."
   },
   {
@@ -131,12 +126,12 @@
   },
   {
     "file": "midgard-core/tests/cek-proof.test.ts",
-    "max": 775,
+    "max": 768,
     "reason": "Test registration “V1 CEK commitments” (718 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-core/tests/consensus-validation.test.ts",
-    "max": 548,
+    "max": 534,
     "reason": "Test registration “canonical V1 consensus transaction bounds” (509 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -146,12 +141,12 @@
   },
   {
     "file": "midgard-core/tests/deployment-manifest-identity.deployment-manifest-v1-shared-identity.ts",
-    "max": 804,
+    "max": 730,
     "reason": "Test registration “DeploymentManifestV1 shared identity” (778 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-core/tests/native-codec.test.ts",
-    "max": 700,
+    "max": 699,
     "reason": "Test registration “Midgard native v1 codec” (598 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -161,7 +156,7 @@
   },
   {
     "file": "midgard-fault-proofs/src/input-set-uniqueness/submit-input-set-uniqueness-step-02.submit-input-set-uniqueness-step02.ts",
-    "max": 545,
+    "max": 516,
     "reason": "buildInputSetUniquenessStep02 is the dominant indivisible declaration (477 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -171,32 +166,32 @@
   },
   {
     "file": "midgard-fault-proofs/tests/support/native-script-decoding-prover.run-native-script-decoding-prover.ts",
-    "max": 647,
+    "max": 642,
     "reason": "runNativeScriptDecodingProver is the dominant indivisible declaration (598 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/src/network-id/workflow-adapter.create-network-id-workflow-adapter.ts",
-    "max": 1533,
+    "max": 1062,
     "reason": "createNetworkIdWorkflowAdapter is the dominant indivisible declaration (1438 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/src/remove-fraudulent-block.build-remove-fraudulent-block.ts",
-    "max": 763,
+    "max": 750,
     "reason": "buildRemoveFraudulentBlock is the dominant indivisible declaration (611 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/src/script-integrity-hash-missing/actuator.create-script-integrity-hash-missing-transaction-port.ts",
-    "max": 538,
+    "max": 510,
     "reason": "createScriptIntegrityHashMissingTransactionPort is the dominant indivisible declaration (487 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/src/transition-trace/fetch.da-libp2p-retained-da-source.ts",
-    "max": 558,
+    "max": 551,
     "reason": "DaLibp2pRetainedDaSource is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
   },
   {
     "file": "midgard-fault-proofs/src/transition-trace/submit.submit-transition-trace-final.ts",
-    "max": 828,
+    "max": 787,
     "reason": "buildTransitionTraceFinalStep is the dominant indivisible declaration (714 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -206,167 +201,162 @@
   },
   {
     "file": "midgard-fault-proofs/src/value-not-preserved/workflow.create-manifest-bound-value-conservation-workflow.ts",
-    "max": 651,
+    "max": 544,
     "reason": "createManifestBoundValueConservationWorkflow is the dominant indivisible declaration (572 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
-    "file": "midgard-fault-proofs/src/workflow/adapters.workflow-adapter-registration-rows.ts",
-    "max": 579,
-    "reason": "workflowAdapterRegistrationRows: a single declarative catalogue keyed by category keeps its complete role-to-entry relationship reviewable; category, status and the common reason derive from catalogue order. Fragmenting the literal adds assembly indirection without a new concern."
-  },
-  {
     "file": "midgard-fault-proofs/src/workflow/double-spend-adapter.create-double-spend-constrained-workflow-adapter.ts",
-    "max": 1027,
+    "max": 728,
     "reason": "createDoubleSpendConstrainedWorkflowAdapter is the dominant indivisible declaration (957 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/field-preimage-length-mismatch-lifecycle.test.ts",
-    "max": 907,
+    "max": 883,
     "reason": "Test registration “field-preimage-length-mismatch registered-chain lifecycle” (831 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/helpers/input-existence-chronology-fixture.ts",
-    "max": 505,
+    "max": 504,
     "reason": "inputExistenceChronologyFixture is the dominant indivisible declaration: one routine builds every chronology's events, transition steps, roots and target openings over shared local ledger state, so each scenario's ordering stays in one place. Dividing it requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/ledger-delta-dense-trace-totality.test.ts",
-    "max": 705,
+    "max": 690,
     "reason": "Test registration “ledger-delta dense trace totality v1” (682 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/linear-family-adapter.test.ts",
-    "max": 761,
+    "max": 511,
     "reason": "Test registration “production linear family adapter V1” (678 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/mint-declared-asset-limit-lifecycle.test.ts",
-    "max": 1445,
+    "max": 1381,
     "reason": "Test registration “mintDeclaredAssetLimit registered-chain lifecycle” (1302 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/network-id-forced-workflow.test.ts",
-    "max": 1099,
+    "max": 684,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "midgard-fault-proofs/tests/network-id-wrongful-rejection-lifecycle.test.ts",
-    "max": 836,
+    "max": 794,
     "reason": "Test registration “networkId wrongful-rejection real lifecycle” (747 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/observer-order-invalid-lifecycle.make-harness.ts",
-    "max": 575,
+    "max": 564,
     "reason": "makeHarness is the dominant indivisible declaration (510 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/observer-order-invalid-lifecycle.test.ts",
-    "max": 795,
+    "max": 710,
     "reason": "Test registration “observerOrderInvalid registered-chain lifecycle” (671 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/output-reference-script-decoding-lifecycle.test.ts",
-    "max": 1045,
+    "max": 1020,
     "reason": "Test registration “outputReferenceScriptDecoding registered-chain lifecycle” (918 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/proof-chunk-prerequisite.production-proof-chunk-prerequisite-v1.ts",
-    "max": 655,
+    "max": 518,
     "reason": "Test registration “production proof-chunk prerequisite V1” (619 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/protected-output-signer-missing-lifecycle.test.ts",
-    "max": 1245,
+    "max": 1107,
     "reason": "Test registration “protectedOutputSignerMissing registered-chain lifecycle” (1102 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/resolved-output-non-canonical-lifecycle.test.ts",
-    "max": 960,
+    "max": 904,
     "reason": "Retained test registration “resolvedOutputNonCanonical registered-chain lifecycle” (850 lines): callbacks share suite-local fixtures, hooks or mocks. Top-level fixture helpers were extracted where independent; dividing the registration changes fixture lifetime or requires a separate harness refactor. The inline-datum step's cases are in resolved-output-non-canonical-datum-lifecycle.test.ts."
   },
   {
     "file": "midgard-fault-proofs/tests/script-integrity-hash-missing-lifecycle.test.ts",
-    "max": 2049,
+    "max": 1919,
     "reason": "Test registration “script-integrity-hash-missing real lifecycle” (1920 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/spend-input-signer-missing-lifecycle.test.ts",
-    "max": 874,
+    "max": 794,
     "reason": "Test registration “spendInputSignerMissing registered-chain lifecycle” (776 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-event-history-list.journey.ts",
-    "max": 792,
+    "max": 741,
     "reason": "journey is the dominant indivisible declaration (742 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-fabricated-deposit.test.ts",
-    "max": 1326,
+    "max": 1193,
     "reason": "Test registration “fabricated-deposit fault-proof emulator lifecycle” (887 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-fabricated-withdrawal.test.ts",
-    "max": 1377,
+    "max": 1258,
     "reason": "Test registration “fabricated-withdrawal fault-proof emulator lifecycle” (934 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-input-no-idx.test.ts",
-    "max": 876,
+    "max": 690,
     "reason": "Test registration “input-no-idx fault-proof emulator lifecycle” (784 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-input-set-uniqueness-lifecycle.test.ts",
-    "max": 587,
+    "max": 548,
     "reason": "Test registration “input-set-uniqueness emulator lifecycle” (526 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-invalid-signature-lifecycle.test.ts",
-    "max": 752,
+    "max": 741,
     "reason": "Test registration “invalid-signature emulator lifecycle” (686 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-ledger-rules.test.ts",
-    "max": 664,
+    "max": 611,
     "reason": "Two end-to-end emulator journeys, invalid range and non-existent input, each one test whose stages build on the chain state the previous stage left, so neither test body divides. Independent fixture helpers already live in tests/support."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-adversarial.test.ts",
-    "max": 1023,
+    "max": 1007,
     "reason": "Test registration “native-script-decoding adversarial-prover emulator suite” (944 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-direction-a.test.ts",
-    "max": 530,
+    "max": 522,
     "reason": "Test registration “native-script-decoding direction-A emulator lifecycle” (457 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-native-script-decoding-negatives.test.ts",
-    "max": 727,
+    "max": 721,
     "reason": "Test registration “native-script-decoding aborts, refusals and resume” (633 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-reference-input-no-idx-lifecycle.test.ts",
-    "max": 998,
+    "max": 811,
     "reason": "Test registration “reference-input-no-idx fault-proof emulator lifecycle” (915 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator-transition-trace-subvariants.test.ts",
-    "max": 578,
+    "max": 527,
     "reason": "Test registration “transition-trace omitted/out-of-window/count subvariant lifecycle” (501 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init-emulator.test.ts",
-    "max": 788,
+    "max": 741,
     "reason": "Test registration “fault-proof emulator integration” (708 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/submit-init.fault-proof-deployment-contract-resolution.ts",
-    "max": 544,
+    "max": 512,
     "reason": "Test registration “fault-proof deployment contract resolution” (590 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/support/emulator/contracts.build-minimal-fault-proof-contracts.ts",
-    "max": 1290,
+    "max": 1138,
     "reason": "Builds the direct purpose chains (missing-redeemer, missing-script-source, unused-redeemer, receive-purpose-language, distinct-asset-accumulation-limit) side by side over shared contract state."
   },
   {
@@ -376,62 +366,62 @@
   },
   {
     "file": "midgard-fault-proofs/tests/support/invalid-signature-wrongful-emulator.run-invalid-signature-wrongful-rejection-scenario.ts",
-    "max": 575,
+    "max": 563,
     "reason": "runInvalidSignatureWrongfulRejectionScenario is the dominant indivisible declaration (522 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/support/mint-authorization-installed-lifecycle-cases.ts",
-    "max": 835,
+    "max": 634,
     "reason": "captureAndRestart is the dominant indivisible declaration: the body of the test registration “mintAuthorization installed cursor actuator” which its five part files (mint-authorization-installed-lifecycle{,-native-wide,-native-deep,-reference,-field-maxima}.test.ts) share to run disjoint cases in parallel. Its staged control flow shares one scenario's harness, journal and adapter; dividing it changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/support/resolved-output-non-canonical-emulator.make-resolved-output-stages.ts",
-    "max": 870,
+    "max": 855,
     "reason": "makeResolvedOutputStages is the dominant indivisible declaration (783 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations were extracted. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/support/submit-init/operator-retirement.ts",
-    "max": 717,
+    "max": 715,
     "reason": "retireFixtureOperatorAfterInactivity is the dominant indivisible declaration (600 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. Every strike cites an undelivered tx order minted by the fixture, since an operator with no neglected L1 work cannot be struck."
   },
   {
     "file": "midgard-fault-proofs/tests/support/transition-trace-final-cases.register-transition-trace-final-cases.ts",
-    "max": 923,
+    "max": 848,
     "reason": "transitionTraceFinalCaseRunner is the dominant indivisible declaration (807 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/support/value-conservation-lifecycle-cases.ts",
-    "max": 1297,
+    "max": 1253,
     "reason": "registerValueConservationCases is the dominant indivisible declaration: the test registration “universal value conservation” which its three part files (value-conservation-lifecycle{,-forced-assets,-non-forced-assets}.test.ts) share to run disjoint cases in parallel. Its callback shares suite-local fixtures and staged control flow; dividing it changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/transaction-output-non-canonical-lifecycle.test.ts",
-    "max": 949,
+    "max": 870,
     "reason": "Test registration “transactionOutputNonCanonical registered-chain lifecycle” (846 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/transition-trace-challenger.transition-trace-challenger-tooling.ts",
-    "max": 1960,
+    "max": 1958,
     "reason": "Test registration “transition-trace challenger tooling” (1878 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/transition-trace-installed-lifecycle.test.ts",
-    "max": 954,
+    "max": 878,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "midgard-fault-proofs/tests/transition-trace-l1-evidence.test.ts",
-    "max": 1398,
+    "max": 1157,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "midgard-fault-proofs/tests/witness-script-decoding-lifecycle.make-harness.ts",
-    "max": 797,
+    "max": 779,
     "reason": "makeHarness is the dominant indivisible declaration (728 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-fault-proofs/tests/witness-script-decoding-lifecycle.test.ts",
-    "max": 996,
+    "max": 863,
     "reason": "Test registration “witnessScriptDecoding registered-chain lifecycle” (910 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -441,27 +431,27 @@
   },
   {
     "file": "midgard-fault-proofs/tests/workflow-runtime.compiled-manifest-bound-production-runtime-v1.ts",
-    "max": 1677,
+    "max": 620,
     "reason": "Test registration “compiled manifest-bound production runtime V1” (1775 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/workflow-tier3-actions.test.ts",
-    "max": 1006,
+    "max": 506,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "midgard-fault-proofs/tests/workflow.resumable-workflow.ts",
-    "max": 1327,
+    "max": 717,
     "reason": "Test registration “resumable workflow” (1340 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-fault-proofs/tests/zero-input-wrongful-rejection-lifecycle.test.ts",
-    "max": 538,
+    "max": 526,
     "reason": "Test registration “zeroInput wrongful-rejection real lifecycle” (475 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-l1-follower/src/store/fact-store.ts",
-    "max": 596,
+    "max": 593,
     "reason": "The fact store is one state owner: start, the writer lane, the lease fence, the live-outref cache and the generation listeners share private state, and the record logic itself lives in store/tracked-set-record.ts."
   },
   {
@@ -476,7 +466,7 @@
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-journey.test.ts",
-    "max": 1199,
+    "max": 1195,
     "reason": "Test registration “pooled DA bond journey driver” (1174 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -486,7 +476,7 @@
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/da-bond-pool-live-port.create-live-da-bond-pool-journey-port.ts",
-    "max": 1623,
+    "max": 1602,
     "reason": "createLiveDaBondPoolJourneyPort is the dominant indivisible declaration (1473 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The journey is a tool, so the availability command flow reads through the Kupmios adapter (anchor, status and the Open commitment's unit history from Kupo and Ogmios) and the CLI it spawns selects the node-ledger access; no role store is opened."
   },
   {
@@ -501,22 +491,22 @@
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/history-event-cases.test.ts",
-    "max": 985,
+    "max": 907,
     "reason": "Test registration (460 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/staging-recovery.test.ts",
-    "max": 831,
+    "max": 829,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "midgard-node-tools/devnet/watcher-journeys/staging.stage-journey.ts",
-    "max": 742,
+    "max": 711,
     "reason": "stageJourney is the dominant indivisible declaration (669 lines); the DA path and healthy predecessor of an owned devnet or an attached stack live behind the JourneyDaPath port in staging.journey-da-path.ts. Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-node-tools/src/commands/e2e-state-correction-reconciliation.reconcile-state-correction-independent-evidence.ts",
-    "max": 813,
+    "max": 672,
     "reason": "reconcileStateCorrectionIndependentEvidence is the dominant indivisible declaration (774 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -526,17 +516,17 @@
   },
   {
     "file": "midgard-node-tools/src/commands/e2e-stress-l2-throughput/summary-artifact.parse-e2-el2-stress-summary.ts",
-    "max": 535,
+    "max": 531,
     "reason": "parseE2EL2StressSummary is the dominant indivisible declaration (507 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-node-tools/src/commands/stress-wallets/consolidation.consolidate-stress-wallets-unlocked.ts",
-    "max": 635,
+    "max": 626,
     "reason": "consolidateStressWalletsUnlocked is the dominant indivisible declaration (573 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-node-tools/tests/e2e-state-correction-reconciliation.test.ts",
-    "max": 695,
+    "max": 588,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
@@ -546,32 +536,32 @@
   },
   {
     "file": "midgard-node-tools/tests/e2e-summary.test.ts",
-    "max": 608,
+    "max": 557,
     "reason": "Test registration “e2e run summary” (593 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-node-tools/tests/stress-wallets.test.ts",
-    "max": 2226,
+    "max": 2082,
     "reason": "Test registration “stress wallet commands” (2164 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/scripts/generate-transaction-root-v1-fixture.mjs",
-    "max": 666,
+    "max": 660,
     "reason": "makeAiken is the dominant indivisible declaration (200 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/scripts/throughput-valid-stress.mjs",
-    "max": 3536,
+    "max": 3209,
     "reason": "The stress CLI retains its main execution and coupled producer, submission, metrics and cleanup state. Independent schema/reporting helpers live in their own modules. Dividing this remaining cohort requires an explicit lifecycle API so cancellation, admission order and resource cleanup remain consistent."
   },
   {
     "file": "mg-sequencer/src/mpf/process.process-mpfs.ts",
-    "max": 1433,
+    "max": 1281,
     "reason": "processMpfs is the dominant indivisible declaration (1445 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/src/mpf/root-view-store.ts",
-    "max": 1499,
+    "max": 1493,
     "reason": "MidgardMpfRootViewStore is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
   },
   {
@@ -581,17 +571,17 @@
   },
   {
     "file": "mg-sequencer/src/services/always-succeeds.make-always-succeeds-service.ts",
-    "max": 550,
+    "max": 522,
     "reason": "makeAlwaysSucceedsService is the dominant indivisible declaration (529 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move. The canonicalDecodePrepare member aliases the canonical prepare validator."
   },
   {
     "file": "mg-sequencer/src/services/midgard-contracts.midgard-contracts-from-deployment-manifest.ts",
-    "max": 626,
+    "max": 606,
     "reason": "Restores protocol contracts, the catalogue policy and fault-proof chains in one Effect sequence with shared contract/hash state. Member restoration derives from SDK recipes; further extraction of the remaining sequence needs separately verified behavior preservation."
   },
   {
     "file": "mg-sequencer/src/services/mpf-native-owner/service.production-native-mpf-owner-service.ts",
-    "max": 883,
+    "max": 879,
     "reason": "ProductionNativeMpfOwnerService is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules."
   },
   {
@@ -601,12 +591,12 @@
   },
   {
     "file": "mg-sequencer/src/transactions/register-active-operator.operator-lifecycle-program.ts",
-    "max": 949,
+    "max": 911,
     "reason": "operatorLifecycleProgram is the dominant indivisible declaration (881 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/src/workers/commit-block-header.build-on-verified-base-program.ts",
-    "max": 902,
+    "max": 802,
     "reason": "buildOnVerifiedCommitBaseProgram is the dominant indivisible declaration (807 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -621,197 +611,197 @@
   },
   {
     "file": "mg-sequencer/tests/availability-challenge-operation.test.ts",
-    "max": 643,
+    "max": 625,
     "reason": "Test registration “availability operation signed recovery” (562 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/availability-challenge-pool-slash-lifecycle.test.ts",
-    "max": 748,
+    "max": 743,
     "reason": "Test registration “pooled DA bond challenge and slash lifecycle” (689 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/availability-challenge-sdk-lifecycle.test.ts",
-    "max": 577,
+    "max": 568,
     "reason": "Test registration “production SDK availability builders” (539 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/benchmark-regression.test.mjs",
-    "max": 905,
+    "max": 704,
     "reason": "One suite covers the throughput drill's corpus reader, report summaries and open-loop scheduler; its registrations share suite-local corpus fixtures and temporary directories. Dividing it is a separate test-harness split, not a declaration move."
   },
   {
     "file": "mg-sequencer/tests/commit-block-planner.test.ts",
-    "max": 737,
+    "max": 688,
     "reason": "Test registration “commit block planner” (704 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/commit-end-time.test.ts",
-    "max": 507,
+    "max": 506,
     "reason": "Test registration “commit end-time resolver” (482 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/commit-stage-eviction.test.ts",
-    "max": 745,
+    "max": 633,
     "reason": "One commit-stage eviction family over real processMpfs and Postgres, sharing one hoisted fixture that reduces Phase A, Phase B, the root value and program collection to injectable effects that its vi.mock factories close over. Each stage is covered in both polarities (the transaction's own failure rejects it; a node fault or a non-reproducing failure holds), plus coverage deferral and rejection."
   },
   {
     "file": "mg-sequencer/tests/contract-deployment-info.contract-deployment-info.ts",
-    "max": 1168,
+    "max": 1117,
     "reason": "Test registration “contract deployment info” (1149 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/da-bond-command.test.ts",
-    "max": 954,
+    "max": 942,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "mg-sequencer/tests/da-payload-libp2p-producer.test.ts",
-    "max": 849,
+    "max": 811,
     "reason": "Test registration “DA payload libp2p producer publication” (773 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/database.test/availability.ts",
-    "max": 634,
+    "max": 615,
     "reason": "registerAvailabilityTests is the dominant indivisible declaration (593 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/tests/database.test/finalization.register-finalization-tests.ts",
-    "max": 703,
+    "max": 640,
     "reason": "One finalization test registration covers the forced-admission and block-time cases; its cases share suite-local fixtures."
   },
   {
     "file": "mg-sequencer/tests/database.test/history.ts",
-    "max": 1014,
+    "max": 729,
     "reason": "registerHistoryTests is the dominant indivisible declaration (975 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/tests/database.test/ledger.ts",
-    "max": 1498,
+    "max": 910,
     "reason": "registerLedgerTests is the dominant indivisible declaration (1439 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/tests/database.test/mpf.ts",
-    "max": 643,
+    "max": 512,
     "reason": "registerMpfTests is the dominant indivisible declaration (678 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/tests/deposit-flow-emulator-merge-payout.test.ts",
-    "max": 1200,
+    "max": 896,
     "reason": "Test registration “deposit flow emulator” (1094 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/deposit-flow-emulator-shared.ts",
-    "max": 1804,
+    "max": 1459,
     "reason": "Shared emulator harness: beforeAll/afterAll/afterEach own environment restoration, a writable manifest directory and per-test protocol lifecycle. Its mutually dependent helpers reference those bindings and hooks. Independent helpers live in their own modules; splitting the retained cohort needs an explicit harness ownership API."
   },
   {
     "file": "mg-sequencer/tests/forced-transactions.test.ts",
-    "max": 670,
+    "max": 562,
     "reason": "Test registration “V1 forced transaction material” (866 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/helpers/availability-challenge-emulator.create-fixture.ts",
-    "max": 827,
+    "max": 813,
     "reason": "createFixture is the dominant indivisible declaration (688 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-sequencer/tests/initialization-emulator.test.ts",
-    "max": 742,
+    "max": 594,
     "reason": "Test registration “initialization emulator” (684 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/l1-control-plane.test.ts",
-    "max": 1250,
+    "max": 1189,
     "reason": "Test registration “L1 control-plane serialization” (1237 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/mempool-ledger-cache.mempool-ledger-cache.ts",
-    "max": 859,
+    "max": 550,
     "reason": "Test registration “mempool ledger cache” (826 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/merge-maturity-preflight.test.ts",
-    "max": 874,
+    "max": 810,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "mg-sequencer/tests/midgard-local-script-eval.test.ts",
-    "max": 884,
+    "max": 872,
     "reason": "Test registration “Midgard local script evaluation primitives” (816 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/mpf-audit-merge-permit-emulator.test.ts",
-    "max": 877,
+    "max": 673,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "mg-sequencer/tests/mpf-native-owner-service.test.ts",
-    "max": 623,
+    "max": 610,
     "reason": "Test registration (731 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/mpf.test.ts",
-    "max": 2379,
+    "max": 2302,
     "reason": "Test registration “Midgard MPF wrapper” (2432 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/native-transaction-integration.test.ts",
-    "max": 2789,
+    "max": 2761,
     "reason": "Test registration “native transaction integration” (2696 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/operator-lifecycle-emulator.test.ts",
-    "max": 960,
+    "max": 635,
     "reason": "Test registration “operator lifecycle emulator” (895 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/production-lifecycle-streaming-emulator.test.ts",
-    "max": 947,
+    "max": 835,
     "reason": "Test registration “streams public raw events through production reconciliation, native commitment, refund, payout and reclaim” (939 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/reference-publication.test.ts",
-    "max": 622,
+    "max": 618,
     "reason": "Test registration “funds the consolidation fees of a wallet holding exactly the lane requirements” (67 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/reserve-payout-builders.test.ts",
-    "max": 1200,
+    "max": 1099,
     "reason": "Test registration “reserve/payout transaction builder primitives” (1082 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/reserve-payout-economic-acceptance-emulator.test.ts",
-    "max": 595,
+    "max": 521,
     "reason": "Test registration “enforces reserve sibling/accounting and exact payout economics on a real settled withdrawal” (539 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/scheduler-refresh.test.ts",
-    "max": 709,
+    "max": 649,
     "reason": "Test registration “scheduler refresh witness selection” (649 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/sdk-abi-fixtures.test.ts",
-    "max": 1051,
+    "max": 1002,
     "reason": "Test registration “SDK canonical ABI fixtures” (1000 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/state-reconciliation.test.ts",
-    "max": 804,
+    "max": 787,
     "reason": "Test registration “state reconciliation evaluator” (874 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/transactions-utils.validity-window-submit-recovery.ts",
-    "max": 830,
+    "max": 759,
     "reason": "Test registration “validity-window submit recovery” (796 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-sequencer/tests/transition-trace-builder.test.ts",
-    "max": 735,
+    "max": 666,
     "reason": "Test registration “transition trace builder” (677 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-sdk/src/fraud-proof/contracts/families/validation-trace-dispute.build-validation-trace-dispute-chain.ts",
-    "max": 1448,
+    "max": 1308,
     "reason": "Builds the validation-trace dispute chain in protocol order with shared authenticated-contract state. Titles and member identities derive from core metadata; splitting the remaining Effect body requires a separately verified behavior-preserving refactor."
   },
   {
@@ -831,37 +821,37 @@
   },
   {
     "file": "midgard-sdk/tests/event-abi.vectors.ts",
-    "max": 733,
+    "max": 695,
     "reason": "vectors: a single declarative catalogue/map keeps its complete role-to-entry relationship reviewable. Independent helpers live in their own modules; fragmenting the literal adds assembly indirection without a new concern."
   },
   {
     "file": "midgard-sdk/tests/fault-proof.fault-proof-abi.ts",
-    "max": 1113,
+    "max": 1063,
     "reason": "Test registration “fault-proof ABI” (1061 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-sdk/tests/fault-proof.fault-proof-contract-builder.ts",
-    "max": 1290,
+    "max": 1249,
     "reason": "Test registration “fault-proof contract builder” (1186 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. Its expectations recompute bindings with the pinned WASM API in the shared independent test oracle and name every shared source-authentication and map owner."
   },
   {
     "file": "midgard-validation/scripts/generate-validation-one-step-aiken-fixture.mjs",
-    "max": 885,
+    "max": 882,
     "reason": "generated is the dominant indivisible declaration (251 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "midgard-validation/src/cek-executor.structural-executor.ts",
-    "max": 1781,
+    "max": 1771,
     "reason": "StructuralExecutor is one state owner: its methods share private state and lifecycle invariants. Further extraction would redesign ownership rather than separate independent declarations; surrounding helpers live in their own modules. Variable lookup refuses Cardano's unbound index 0 at the step it occurs. Case on a constant delegates to cek-executor.case-constant.ts through a host that carries the semantic store; builtin argument presentation is presentMidgardCekDirectArgument in cek-builtin.argument-kinds.ts; a semantic step's arguments and result are presented, and whether a builtin step is semantic is decided, in cek-executor.semantic-presentation.ts."
   },
   {
     "file": "midgard-validation/tests/cek-executor.test.ts",
-    "max": 848,
+    "max": 836,
     "reason": "Test registration “V1 CEK trace generator” (783 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor. The nested headList step's list result is checked by its semantic summary."
   },
   {
     "file": "midgard-validation/tests/data-breadth-boundary.test.ts",
-    "max": 1026,
+    "max": 986,
     "reason": "Test registration “canonical V1 Cardano Data breadth boundaries” (867 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -876,77 +866,77 @@
   },
   {
     "file": "midgard-validation/tests/ordered-collection-redeemer-boundary.test.ts",
-    "max": 605,
+    "max": 603,
     "reason": "Test registration “canonical V1 spend-redeemer Cardano boundary” (468 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-validation/tests/phase-b.test.ts",
-    "max": 903,
+    "max": 873,
     "reason": "Test registration “phase B validation” (712 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-validation/tests/plutus-data-unary-depth-boundary.test.ts",
-    "max": 1076,
+    "max": 1040,
     "reason": "Test registration “canonical V1 Plutus Data unary-depth boundary” (976 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "midgard-validation/tests/validation-machine.deterministic-validation-machine.ts",
-    "max": 2459,
+    "max": 2248,
     "reason": "Test registration “deterministic validation machine” (2387 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-challenger/src/availability/runtime.create-watcher-availability-runtime.ts",
-    "max": 820,
+    "max": 818,
     "reason": "createWatcherAvailabilityRuntime is the dominant indivisible declaration (809 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-challenger/src/fault-proofs/fault-decision-bridge.create-bridge.ts",
-    "max": 573,
+    "max": 555,
     "reason": "createBridge is the dominant indivisible declaration (575 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-challenger/src/fault-proofs/fault-proof-progress-authority.ts",
-    "max": 569,
+    "max": 530,
     "reason": "createWatcherFaultProofProgressAuthority is one state owner: admission, departure, reconciliation and completion close over one objective index, decision cache and authority epoch, and share their revision checks; splitting it would redesign that ownership rather than separate independent declarations."
   },
   {
     "file": "mg-challenger/src/fault-proofs/fault-proof-supervisor.create-supervisor.ts",
-    "max": 1115,
+    "max": 1026,
     "reason": "createSupervisor is the dominant indivisible declaration (828 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
     "file": "mg-challenger/tests/availability/concurrent-challenges.test.ts",
-    "max": 967,
+    "max": 964,
     "reason": "Concurrent challenge registrations share the imported hoisted mock fixture; further division needs a fixture lifetime refactor."
   },
   {
     "file": "mg-challenger/tests/availability/source-capture.test.ts",
-    "max": 563,
+    "max": 555,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "mg-challenger/tests/fault-proofs/fault-decision-bridge.test.ts",
-    "max": 1240,
+    "max": 1163,
     "reason": "Test registration “production fault decision bridge” (1248 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-challenger/tests/fault-proofs/fault-proof-application-decision-time.test.ts",
-    "max": 566,
+    "max": 561,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "mg-challenger/tests/fault-proofs/fault-proof-application.test.ts",
-    "max": 698,
+    "max": 614,
     "reason": "Test registration “watcher production fault-proof application V1” (600 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-challenger/tests/fault-proofs/fault-proof-objective-progress.test.ts",
-    "max": 1365,
+    "max": 1274,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
     "file": "mg-challenger/tests/fault-proofs/fault-proof-supervisor.test.ts",
-    "max": 725,
+    "max": 700,
     "reason": "Test registration “production fault-proof supervisor” (514 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -961,12 +951,12 @@
   },
   {
     "file": "mg-challenger/tests/runtime/deployment-identity.test.ts",
-    "max": 789,
+    "max": 678,
     "reason": "Test registration “watcher deployment identity” (749 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
     "file": "mg-challenger/tests/storage/retained-da-runtime.test.ts",
-    "max": 1119,
+    "max": 1057,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
@@ -976,7 +966,7 @@
   },
   {
     "file": "mg-challenger/tests/support/published-deposit-trace.stage-published-deposit-trace.ts",
-    "max": 813,
+    "max": 785,
     "reason": "stagePublishedDepositTrace is the dominant indivisible declaration (759 lines); it stages for the journey's own committee or an attached stack's, whose attestation, onboarding order and honest successor share its checkpoint and cleanup ordering, while its options, attached-stack span and DA-path guards live in published-deposit-trace.trace-options.ts. Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -991,7 +981,7 @@
   },
   {
     "file": "scripts/deployment-profiles.test.mjs",
-    "max": 1047,
+    "max": 1031,
     "reason": "One suite over every deployment profile; the all-profile operator-economics cases live in their own module."
   }
 ]

@@ -2,8 +2,6 @@ import { connect, type Socket } from "node:net";
 
 import { Effect, Runtime } from "effect";
 
-import type { DatabasePoolRole } from "./database.js";
-
 /** The protocol code of a CancelRequest, after its length (16). */
 const CANCEL_REQUEST_CODE = 80877102;
 
@@ -40,7 +38,7 @@ const isCancelRequest = (chunk: unknown): boolean =>
  * was an unhandled rejection that terminated the node).
  */
 export const databaseUpstreamSocket = (
-  role: DatabasePoolRole,
+  role: string,
   host: string,
   port: number,
 ): Effect.Effect<() => Socket> =>

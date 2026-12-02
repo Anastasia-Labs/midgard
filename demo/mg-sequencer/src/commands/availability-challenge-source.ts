@@ -11,6 +11,7 @@
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
+import type { KupmiosAccess } from "../l1-external/kupmios-access.js";
 import type { AvailabilityUnitHistory } from "./availability-challenge.plan-availability-command-action.js";
 import type { ToolL1Access } from "./l1-command-access.js";
 
@@ -49,7 +50,7 @@ export class AvailabilityHistoryUnavailableError extends Error {
 /** Refuses, before anything is read, an access with no history reader. */
 export function assertAvailabilityAccessServed(
   access: Pick<ToolL1Access, "kind">,
-): asserts access is Readonly<{ kind: "kupmios" }> {
+): void {
   if (access.kind !== "kupmios")
     throw new AvailabilityHistoryUnavailableError(
       access.kind,
@@ -57,13 +58,12 @@ export function assertAvailabilityAccessServed(
     );
 }
 
-/** The canonical source over the tool access `--l1` selected. */
+/** The canonical source over the Kupmios access `--l1 kupmios` selected. */
 export const availabilityCommandCanonicalSource = async (input: {
   readonly lucid: LucidEvolution;
-  readonly access: ToolL1Access;
+  readonly access: KupmiosAccess;
 }): Promise<AvailabilityCanonicalSource> => {
   const access = input.access;
-  assertAvailabilityAccessServed(access);
   const { availabilityKupmiosSource } = await import(
     "../l1-external/kupmios-availability-source.js"
   );

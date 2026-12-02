@@ -1,7 +1,3 @@
-import {
-  MIDGARD_CONSENSUS_PROFILE,
-  type MidgardConsensusProfile,
-} from "@al-ft/midgard-core/consensus-profile";
 import { Effect, Option } from "effect";
 
 import {
@@ -56,7 +52,6 @@ export const resolveWithdrawalsRoot = (
 
 export const resolveForcedTransactionsRoot = (
   forcedTransactionEntries: readonly ForcedTransactionsDB.Entry[],
-  _consensusProfile: MidgardConsensusProfile = MIDGARD_CONSENSUS_PROFILE,
 ): Effect.Effect<Option.Option<string>, MpfError, never> =>
   Effect.gen(function* () {
     if (forcedTransactionEntries.length <= 0) {

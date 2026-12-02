@@ -286,7 +286,6 @@ const entryOf = (nativeTxCbor: Buffer, label: number) =>
   ForcedTransactionsDB.encodeForcedInclusionValueV1({
     nativeTxCbor,
     verdict: "ForcedTxValid",
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
   }).pipe(
     Effect.map(
       (encoded): ForcedTransactionsDB.Entry => ({
@@ -337,7 +336,6 @@ const leafOf = (
       entries: [entry],
       ledger: yield* Effect.promise(() => ledgerOfOutputs(initialState)),
       blockTime: new Date("2026-07-23T12:01:00.000Z"),
-      consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       validation: {
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
         expectedNetworkId: 0n,

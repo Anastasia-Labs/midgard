@@ -52,8 +52,6 @@ export const buildDepositorTransfer = async (
     networkId: 0n,
     minFeeA: production.nodeConfig.MIN_FEE_A,
     minFeeB: production.nodeConfig.MIN_FEE_B,
-    consensusProfile:
-      fixture.runtimeOverrides!.deploymentIdentity.consensusProfile,
   });
 };
 

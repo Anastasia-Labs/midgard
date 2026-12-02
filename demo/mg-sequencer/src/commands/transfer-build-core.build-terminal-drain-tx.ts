@@ -2,7 +2,6 @@ import {
   addAssets as addAssetMaps,
   normalizeAssets,
 } from "@al-ft/midgard-core/assets";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { compareOutRefs, outRefLabel } from "@al-ft/midgard-core/out-ref";
 import { type Assets } from "@lucid-evolution/lucid";
 
@@ -17,7 +16,6 @@ import {
   subtractAssetMaps,
   toBuiltTransferTx,
   toMidgardUtxo,
-  type TransferConsensusProfile,
   type TransferNetworkName,
 } from "./transfer-build-core.make-static-midgard-provider.js";
 
@@ -34,7 +32,6 @@ export const buildTransferTx = async ({
   network,
   networkId,
   fee = 0n,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly senderAddress: string;
   readonly destinationAddress: string;
@@ -44,7 +41,6 @@ export const buildTransferTx = async ({
   readonly network?: TransferNetworkName;
   readonly networkId: bigint;
   readonly fee?: bigint;
-  readonly consensusProfile?: TransferConsensusProfile;
 }): Promise<BuiltTransferTx> => {
   if (selectedInputs.length === 0) {
     throw new Error("Cannot build a transfer without selected inputs.");
@@ -68,7 +64,6 @@ export const buildTransferTx = async ({
     networkId,
     minFeeA: 0n,
     minFeeB: 0n,
-    consensusProfile,
   });
   let txBuilder = midgard
     .newTx()
@@ -107,7 +102,6 @@ export const buildTransferTxWithMinFee = async ({
   minFeeA,
   minFeeB,
   maxSubmitTxCborBytes,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly senderAddress: string;
   readonly destinationAddress: string;
@@ -119,7 +113,6 @@ export const buildTransferTxWithMinFee = async ({
   readonly minFeeA: bigint;
   readonly minFeeB: bigint;
   readonly maxSubmitTxCborBytes?: number;
-  readonly consensusProfile?: TransferConsensusProfile;
 }): Promise<BuiltTransferTx> => {
   if (availableUtxos.length === 0) {
     throw new Error("Cannot build a transfer without available inputs.");
@@ -134,7 +127,6 @@ export const buildTransferTxWithMinFee = async ({
     minFeeA,
     minFeeB,
     ...(maxSubmitTxCborBytes === undefined ? {} : { maxSubmitTxCborBytes }),
-    consensusProfile,
   });
   const completed = await midgard
     .newTx()
@@ -171,7 +163,6 @@ export const buildTerminalDrainTx = async ({
   minFeeB,
   feeCap = DEFAULT_TERMINAL_DRAIN_FEE_CAP_LOVELACE,
   maxFeeIterations = DEFAULT_TERMINAL_DRAIN_MAX_FEE_ITERATIONS,
-  consensusProfile = MIDGARD_CONSENSUS_PROFILE,
 }: {
   readonly senderAddress: string;
   readonly destinationAddress: string;
@@ -183,7 +174,6 @@ export const buildTerminalDrainTx = async ({
   readonly minFeeB: bigint;
   readonly feeCap?: bigint;
   readonly maxFeeIterations?: number;
-  readonly consensusProfile?: TransferConsensusProfile;
 }): Promise<BuiltTransferTx> => {
   if (availableUtxos.length === 0) {
     throw new Error("Cannot build a terminal drain without available inputs.");
@@ -228,7 +218,6 @@ export const buildTerminalDrainTx = async ({
       networkId,
       minFeeA: 0n,
       minFeeB: fee,
-      consensusProfile,
     });
     const completed = await midgard
       .newTx()

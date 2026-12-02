@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { HttpServerRequest, HttpServerResponse } from "@effect/platform";
 import { Effect, Ref } from "effect";
 import { describe, expect, it } from "vitest";
@@ -105,7 +104,6 @@ const readyz = (
           ContractDeploymentIdentity,
           ContractDeploymentIdentity.make({
             kind: "derived",
-            consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           }),
         ),
         Effect.provide(Globals.Default),

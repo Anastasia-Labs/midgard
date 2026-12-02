@@ -29,7 +29,6 @@ export const OTHER_TEST_SEED =
 
 export const launchDeploymentIdentity = ContractDeploymentIdentity.make({
   kind: "derived" as const,
-  consensusProfile: MIDGARD_CONSENSUS_PROFILE,
 });
 
 export const mkQueued = (txId: Buffer, txCbor: Buffer): QueuedTx => ({

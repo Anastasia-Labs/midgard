@@ -88,7 +88,6 @@ describe("forced admission at the tx-order mint", () => {
           ],
           ledger: await ledgerOf([]),
           blockTime: time,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           validation: {
             l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
             expectedNetworkId: 0n,

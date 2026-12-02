@@ -105,7 +105,6 @@ export const replayValidationVerdictEvent = (
         input.canonicalTransactionCbor,
       );
       return {
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         canonicalTransactionCbor,
         transactionId: Buffer.from(
           input.sourceKind === "forced"
@@ -131,7 +130,6 @@ export const replayValidationVerdictEvent = (
     const phaseA = yield* Effect.try({
       try: () =>
         validatePhaseASingle(queued, {
-          consensusProfile: snapshot.consensusProfile,
           expectedNetworkId: input.expectedNetworkId,
           minFeeA: input.minFeeA,
           minFeeB: input.minFeeB,
@@ -182,7 +180,7 @@ export const replayValidationVerdictEvent = (
           ? {}
           : { cekExecutionMode: input.cekExecutionMode }),
         maxScriptExecutionSteps:
-          snapshot.consensusProfile.limits.maxValidationMachineStepCount,
+          MIDGARD_CONSENSUS_PROFILE.limits.maxValidationMachineStepCount,
         ...(committedScriptRun !== undefined
           ? { committedScriptRun }
           : evaluateScriptRun === undefined

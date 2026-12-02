@@ -26,8 +26,6 @@ import { parsePositiveMs, refuse } from "./options.js";
 import {
   createIntent,
   fileSubmissionStore,
-  type IntentRecord,
-  readIntent,
   recordDirectory,
   requireSameIntent,
   type SubmissionKind,
@@ -95,16 +93,6 @@ export const recordDirectoryOf = (
     kind,
     submissionId,
   );
-
-/** The intent already on disk for this id, refused unless it is this one. */
-export const existingIntent = async (
-  directory: string,
-  wanted: Omit<IntentRecord, "version" | "intent">,
-): Promise<IntentRecord | undefined> => {
-  const existing = await readIntent(directory);
-  if (existing !== undefined) requireSameIntent(existing, wanted);
-  return existing;
-};
 
 const readReferenceScript = async (
   view: UserL1View,

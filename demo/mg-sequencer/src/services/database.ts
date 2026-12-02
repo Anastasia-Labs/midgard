@@ -36,20 +36,8 @@ export class BatchSql extends Context.Tag("BatchSql")<
   SqlClient.SqlClient
 >() {}
 
-export type DatabasePoolRole = "batch" | "worker";
-
 /** How long a new database connection may take to establish. */
 export const DATABASE_CONNECT_TIMEOUT = Duration.seconds(10);
-
-export const databaseConnectTimeout = (
-  role: DatabasePoolRole,
-): Duration.Duration => {
-  switch (role) {
-    case "batch":
-    case "worker":
-      return DATABASE_CONNECT_TIMEOUT;
-  }
-};
 
 export type DatabaseStartupRetryOptions = {
   readonly baseDelay: Duration.DurationInput;
@@ -77,7 +65,7 @@ export const DATABASE_STARTUP_RETRY: DatabaseStartupRetryOptions = {
  */
 export const retryDatabaseConnectionAtStartup = <A, E, R>(
   layer: Layer.Layer<A, E, R>,
-  role: DatabasePoolRole,
+  role: string,
   options: DatabaseStartupRetryOptions = DATABASE_STARTUP_RETRY,
 ): Layer.Layer<A, StartupStepFailedError, R> => {
   const key = `database_pool:${role}`;
@@ -120,7 +108,7 @@ export const retryDatabaseConnectionAtStartup = <A, E, R>(
  * Builds the PostgreSQL client layer from the decoded node configuration.
  */
 const createPgLayerEffect = (
-  role: DatabasePoolRole,
+  role: string,
   resolveMaxConnections: (config: NodeConfigDep) => number,
 ) =>
   Effect.gen(function* () {
@@ -148,7 +136,7 @@ const createPgLayerEffect = (
       // postgres.js opens pool connections lazily during steady-state traffic,
       // so every role needs enough establishment headroom under load. This
       // does not change statement, request, or endpoint latency timeouts.
-      connectTimeout: databaseConnectTimeout(role),
+      connectTimeout: DATABASE_CONNECT_TIMEOUT,
     });
     const mappedLayer = Layer.mapError(pgClientLayer, (e) => {
       switch (e._tag) {

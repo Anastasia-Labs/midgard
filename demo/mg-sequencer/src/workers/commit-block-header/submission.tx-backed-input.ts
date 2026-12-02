@@ -15,14 +15,12 @@ import type {
   RetainedTransitionTraceMember,
   RetainedValidationTraceMember,
 } from "../../mpf/index.js";
-import type { ContractDeploymentIdentityValue } from "../../services/index.js";
 import type { WorkerInput } from "../utils/commit-block-header.js";
 import type { CommitSubmissionHooks } from "./submission-hooks.js";
 
 /** The transaction-backed submission boundary, including separate coverage and commit clocks. */
 export type SubmitTxBackedCommitInput = CommitSubmissionHooks & {
   readonly contracts: SDK.MidgardValidators;
-  readonly consensusProfile: ContractDeploymentIdentityValue["consensusProfile"];
   readonly hubOraclePolicyId: string;
   readonly latestBlock: SDKStateQueue.StateQueueUTxO;
   readonly endTime: Date;

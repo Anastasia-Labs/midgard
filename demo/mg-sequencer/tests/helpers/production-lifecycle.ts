@@ -171,10 +171,7 @@ export const openProductionLifecycle = async (
             .wallet()
             .address(),
         },
-        contracts: {
-          ...fixture.contracts,
-          consensusProfile: identity.consensusProfile,
-        },
+        contracts: fixture.contracts,
         identity:
           hubOraclePolicyId === undefined
             ? identity

@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import { describe, expect, it } from "vitest";
 
@@ -20,7 +19,6 @@ it("the additive full source budget covers real canonical DA encoding", async ()
     withdrawals: [],
     forced: [],
     candidates,
-    profile: MIDGARD_CONSENSUS_PROFILE,
   });
   const content = blockContentFor(candidates);
   const actual = daPayloadOf({

@@ -160,7 +160,6 @@ describe("forced admission screens", () => {
           entries: [await forcedEntry({ label: 8, transaction })],
           ledger: await ledgerOfOutputs(initialState),
           blockTime: time,
-          consensusProfile: MIDGARD_CONSENSUS_PROFILE,
           validation,
         }),
       );

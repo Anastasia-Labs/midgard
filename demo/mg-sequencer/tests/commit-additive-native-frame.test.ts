@@ -1,5 +1,4 @@
 import { encodeMidgardSpendInputItem } from "@al-ft/midgard-core/codec";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { maxDaPayloadInnerBytes } from "@al-ft/midgard-core/da-payload-sizing";
 import { Effect } from "effect";
 import { expect, it } from "vitest";
@@ -96,7 +95,6 @@ it("accounts for repeated script references without republishing their program b
       withdrawals: [],
       forced: [],
       candidates: [h.entry(consumer)],
-      profile: MIDGARD_CONSENSUS_PROFILE,
     });
     const plan = selectAdditiveCommitFrame({
       ...contributions,
@@ -123,7 +121,6 @@ it("accounts for repeated script references without republishing their program b
     await runNativeFrameDatabase(
       verifyAdditiveCommitDaFrame({
         processed: built.processed,
-        profile: MIDGARD_CONSENSUS_PROFILE,
         nodeConfig: { NETWORK: "Preprod", MIN_FEE_A: 0n, MIN_FEE_B: 0n },
         additivePlan: plan,
         latestBlockForSchedulerPlanning: h.parent(root),

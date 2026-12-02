@@ -121,7 +121,6 @@ export const replayValidationTransaction = (
       expectedNetworkId: input.expectedNetworkId,
       minFeeA: input.minFeeA,
       minFeeB: input.minFeeB,
-      consensusProfile: input.consensusProfile,
     });
 
     const ledgerState = new Map<string, Buffer>();

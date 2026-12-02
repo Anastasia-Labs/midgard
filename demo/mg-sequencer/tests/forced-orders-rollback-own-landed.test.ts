@@ -14,7 +14,6 @@
  *   `l1_own_block_forced_order_orphaned:<count>` until the header leaves
  *   the landed queue.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { SqlClient } from "@effect/sql";
 import { Effect, Logger } from "effect";
 import { describe, expect, it } from "vitest";
@@ -73,7 +72,6 @@ const hookOf = (
   const hook = forcedOrderIngestionHook({
     store,
     config: FORCED_CONFIG,
-    consensusProfile: MIDGARD_CONSENSUS_PROFILE,
     contentSourcesConfigured: true,
     run,
     log: (line) => logs.push(line),

@@ -7,7 +7,6 @@ import { createHash } from "node:crypto";
 
 import { encodeMidgardTxOutput } from "@al-ft/midgard-core/codec";
 import { decodeSingleCbor, encodeCbor } from "@al-ft/midgard-core/codec/cbor";
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { buildCanonicalMidgardLedgerEntryOutputMaterial } from "@al-ft/midgard-validation/ledger-output-descriptor";
@@ -41,14 +40,12 @@ describe("V1 forced transaction material", () => {
       ForcedTransactionsDB.encodeForcedInclusionValueV1({
         nativeTxCbor,
         verdict: "ForcedTxValid",
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
     const rejected = await Effect.runPromise(
       ForcedTransactionsDB.encodeForcedInclusionValueV1({
         nativeTxCbor,
         verdict: { ForcedTxInvalid: { reason: "FeeBelowMinimum" } },
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
       }),
     );
     const decoded = Data.from(
@@ -324,7 +321,6 @@ describe("V1 forced transaction material", () => {
         entries,
         ledger: await ledgerOfOutputs([[initialInput, output]]),
         blockTime: new Date("2026-07-23T12:01:00.000Z"),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation: {
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           expectedNetworkId: 0n,
@@ -415,7 +411,6 @@ describe("V1 forced transaction material", () => {
         entries: [await forcedEntry({ label: 3, transaction })],
         ledger: await ledgerOf([]),
         blockTime: new Date("2026-07-23T12:01:00.000Z"),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation: {
           l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
           expectedNetworkId: 0n,
@@ -481,7 +476,6 @@ describe("forced transaction references at their ledger position", () => {
         entries: [await forcedEntry({ label: 9, transaction })],
         ledger: await ledgerOfOutputs(initialState),
         blockTime: new Date("2026-07-23T12:01:00.000Z"),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         validation,
       }),
     );
