@@ -132,11 +132,12 @@ export type MidgardValidators = {
   referenceScriptAuth: MintingValidator;
   hubOracle: AuthenticatedValidator;
   daParamsGovernor: AuthenticatedValidator;
-  daAttestation: AuthenticatedValidator;
+  /** Deployment-parameterized withdraw-zero DA verifier (`committee` or `celestia`). */
+  daVerifier: WithdrawalValidator;
   /**
    * The pooled DA committee bond (the return type of
    * `buildDaBondPoolValidator`): one mint + spend script holding the pool NFT.
-   * Apply reads it as a reference input; Timeout slashes it.
+   * Committee DA verifier reads it as a reference input; Timeout slashes it.
    */
   daBondPool: AuthenticatedValidator;
   /** Commitment-bound availability challenge, tranche and carrier authority. */

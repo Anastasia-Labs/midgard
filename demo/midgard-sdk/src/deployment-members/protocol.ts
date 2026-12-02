@@ -8,14 +8,10 @@ export const protocolRecipes = {
   daParamsGovernorMint: mint((c) => c.daParamsGovernor),
   daBondPoolSpend: spend((c) => c.daBondPool),
   daBondPoolMint: mint((c) => c.daBondPool),
-  daAttestationSpend: spend((c) => c.daAttestation),
-  daAttestationMint: mint((c) => c.daAttestation),
+  daVerifierWithdraw: withdraw((c) => c.daVerifier),
   stateQueueSpend: spend((c) => c.stateQueue),
   stateQueueMint: mint((c) => c.stateQueue),
   stateQueueCommitWithdraw: withdraw((c) => c.stateQueue.yields.commit),
-  stateQueueUnattestedTimeoutWithdraw: withdraw(
-    (c) => c.stateQueue.yields.unattestedTimeout,
-  ),
   stateQueueUnavailableTimeoutWithdraw: withdraw(
     (c) => c.stateQueue.yields.unavailableTimeout,
   ),

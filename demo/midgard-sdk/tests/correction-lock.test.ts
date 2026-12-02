@@ -33,7 +33,6 @@ describe("correction-lock SDK wire boundary", () => {
       {
         FraudProof: { fraud_proof_asset_name: "33".repeat(32) },
       },
-      "AttestationTimeout",
       {
         AvailabilityChallenge: { challenge_asset_name: "44".repeat(32) },
       },

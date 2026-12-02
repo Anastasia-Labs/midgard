@@ -9,6 +9,7 @@ import {
   parseStateQueueCorrectionTransition,
 } from "../src/index.js";
 import {
+  challengeAssetFor,
   common,
   fraudLock,
   idleLockReference,
@@ -37,17 +38,17 @@ describe("state-queue correction transition V1", () => {
         { headerHash: h28(0x33), outRef: outRef(0x33, 0) },
       ],
       redeemers: timeoutRedeemer({
-        RemoveUnattestedBlockAfterTimeout: {
+        RemoveUnavailableBlockAfterTimeout: {
           yield_to_ref_input_index: 0n,
-          timed_out_header_hash: target,
+          unavailable_header_hash: target,
+          challenge_asset_name: challengeAssetFor(target),
           removal_approach: {
-            PruneUnattestedBlockDescendant: {
-              predecessor_ref_input_index: 0n,
-              timed_out_node_input_outref: {
+            PruneUnavailableBlockDescendant: {
+              unavailable_node_input_outref: {
                 transactionId: h32(0x11),
                 outputIndex: 0n,
               },
-              timed_out_node_output_index: 1n,
+              unavailable_node_output_index: 1n,
             },
           },
         },
@@ -55,7 +56,7 @@ describe("state-queue correction transition V1", () => {
     } satisfies DeriveStateQueueCorrectionTransitionInput;
     const transition = deriveStateQueueCorrectionTransition(input);
     expect(transition).toMatchObject({
-      removalApproach: "PruneUnattestedBlockDescendant",
+      removalApproach: "PruneUnavailableBlockDescendant",
       timedOutHeaderHash: target,
       removedHeaderHashes: [removed],
       consumedQueueOutRefs: [outRef(0x11, 0), outRef(0x22, 0)],
@@ -81,11 +82,12 @@ describe("state-queue correction transition V1", () => {
       ],
       nextQueue: [{ headerHash: null, outRef: outRef(0xcc, 0) }],
       redeemers: timeoutRedeemer({
-        RemoveUnattestedBlockAfterTimeout: {
+        RemoveUnavailableBlockAfterTimeout: {
           yield_to_ref_input_index: 0n,
-          timed_out_header_hash: target,
+          unavailable_header_hash: target,
+          challenge_asset_name: challengeAssetFor(target),
           removal_approach: {
-            RemoveLastUnattestedBlock: {
+            RemoveLastUnavailableBlock: {
               predecessor_input_outref: {
                 transactionId: h32(0x00),
                 outputIndex: 0n,
@@ -97,7 +99,7 @@ describe("state-queue correction transition V1", () => {
       }),
     } satisfies DeriveStateQueueCorrectionTransitionInput;
     expect(deriveStateQueueCorrectionTransition(terminal)).toMatchObject({
-      removalApproach: "RemoveLastUnattestedBlock",
+      removalApproach: "RemoveLastUnavailableBlock",
       removedHeaderHashes: [target],
     });
     expect(
@@ -153,11 +155,12 @@ describe("state-queue correction transition V1", () => {
       ],
       nextQueue: [{ headerHash: null, outRef: outRef(0xcc, 0) }],
       redeemers: timeoutRedeemer({
-        RemoveUnattestedBlockAfterTimeout: {
+        RemoveUnavailableBlockAfterTimeout: {
           yield_to_ref_input_index: 0n,
-          timed_out_header_hash: target,
+          unavailable_header_hash: target,
+          challenge_asset_name: challengeAssetFor(target),
           removal_approach: {
-            RemoveLastUnattestedBlock: {
+            RemoveLastUnavailableBlock: {
               predecessor_input_outref: {
                 transactionId: h32(0x00),
                 outputIndex: 0n,
@@ -186,11 +189,12 @@ describe("state-queue correction transition V1", () => {
   it("strictly parses shared removal provenance and rejects forged-but-rehashed semantics", () => {
     const target = h28(0x11);
     const redeemers = timeoutRedeemer({
-      RemoveUnattestedBlockAfterTimeout: {
+      RemoveUnavailableBlockAfterTimeout: {
         yield_to_ref_input_index: 0n,
-        timed_out_header_hash: target,
+        unavailable_header_hash: target,
+        challenge_asset_name: challengeAssetFor(target),
         removal_approach: {
-          RemoveLastUnattestedBlock: {
+          RemoveLastUnavailableBlock: {
             predecessor_input_outref: {
               transactionId: h32(0x00),
               outputIndex: 0n,
@@ -324,7 +328,11 @@ describe("state-queue correction transition V1", () => {
             datum: {
               Locked: {
                 target_header_hash: target,
-                correction_identity: "AttestationTimeout",
+                correction_identity: {
+                  AvailabilityChallenge: {
+                    challenge_asset_name: challengeAssetFor(target),
+                  },
+                },
               },
             },
           },

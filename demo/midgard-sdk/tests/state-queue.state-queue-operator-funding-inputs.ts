@@ -23,6 +23,7 @@ import {
   requireFraudProverRewardRouting,
   requireOperatorWalletInputs,
   type SpendingValidator as SdkSpendingValidator,
+  type WithdrawalValidator,
 } from "../src/index.js";
 import { applyExpectedScriptParams } from "./fault-proof.expected-parameter-application.js";
 
@@ -230,7 +231,7 @@ export type StateQueueTestContracts = {
   readonly hubOracle: AuthenticatedValidator;
   readonly correctionLock: SdkSpendingValidator;
   readonly computationThread: AuthenticatedValidator;
-  readonly daAttestation: AuthenticatedValidator;
+  readonly daVerifier: WithdrawalValidator;
   readonly stateQueue: AuthenticatedValidator;
   readonly commitYield: SdkSpendingValidator;
   readonly fraudRemovalYield: SdkSpendingValidator;

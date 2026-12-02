@@ -176,55 +176,33 @@ export const decodeStateQueueMintRedeemer = (
   }
 };
 
-/** Normalizes the distinct unattested and unavailable timeout wires without
- * widening availability-challenge removal beyond the queue head. */
+/** Normalizes `RemoveUnavailableBlockAfterTimeout` removal approaches (valid anywhere in the queue). */
 export const timeoutRemoval = (decoded: StateQueueRedeemerType) => {
   if (typeof decoded !== "object" || decoded === null) return null;
-  if ("RemoveUnattestedBlockAfterTimeout" in decoded) {
-    const timeout = decoded.RemoveUnattestedBlockAfterTimeout;
-    const approach = timeout.removal_approach;
-    return "PruneUnattestedBlockDescendant" in approach
-      ? {
-          target: timeout.timed_out_header_hash,
-          name: "PruneUnattestedBlockDescendant" as const,
-          prune: true,
-          headOnly: false,
-          anchor:
-            approach.PruneUnattestedBlockDescendant.timed_out_node_input_outref,
-          outputIndex:
-            approach.PruneUnattestedBlockDescendant.timed_out_node_output_index,
-        }
-      : {
-          target: timeout.timed_out_header_hash,
-          name: "RemoveLastUnattestedBlock" as const,
-          prune: false,
-          headOnly: false,
-          anchor: approach.RemoveLastUnattestedBlock.predecessor_input_outref,
-          outputIndex:
-            approach.RemoveLastUnattestedBlock.predecessor_output_index,
-        };
-  }
   if ("RemoveUnavailableBlockAfterTimeout" in decoded) {
     const timeout = decoded.RemoveUnavailableBlockAfterTimeout;
     const approach = timeout.removal_approach;
-    return "PruneTimedOutBlockDescendant" in approach
+    return "PruneUnavailableBlockDescendant" in approach
       ? {
           target: timeout.unavailable_header_hash,
-          name: "PruneTimedOutBlockDescendant" as const,
+          name: "PruneUnavailableBlockDescendant" as const,
           prune: true,
-          headOnly: true,
+          headOnly: false,
           anchor:
-            approach.PruneTimedOutBlockDescendant.timed_out_node_input_outref,
+            approach.PruneUnavailableBlockDescendant
+              .unavailable_node_input_outref,
           outputIndex:
-            approach.PruneTimedOutBlockDescendant.timed_out_node_output_index,
+            approach.PruneUnavailableBlockDescendant
+              .unavailable_node_output_index,
         }
       : {
           target: timeout.unavailable_header_hash,
-          name: "RemoveTimedOutHead" as const,
+          name: "RemoveLastUnavailableBlock" as const,
           prune: false,
-          headOnly: true,
-          anchor: approach.RemoveTimedOutHead.confirmed_state_input_outref,
-          outputIndex: approach.RemoveTimedOutHead.confirmed_state_output_index,
+          headOnly: false,
+          anchor: approach.RemoveLastUnavailableBlock.predecessor_input_outref,
+          outputIndex:
+            approach.RemoveLastUnavailableBlock.predecessor_output_index,
         };
   }
   return null;

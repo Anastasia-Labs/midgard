@@ -96,37 +96,46 @@ export const refusal = (
 
 describe("Open commitment binding", () => {
   const open = (
-    status: Parameters<typeof assertDaAvailabilityOpenCommitment>[0]["status"],
+    daCommitment: string,
+    availabilityChallenge: Parameters<
+      typeof assertDaAvailabilityOpenCommitment
+    >[0]["availabilityChallenge"] = null,
   ) =>
     assertDaAvailabilityOpenCommitment({
       commitment,
       deploymentIdentity: DEPLOYMENT,
       queueAssetName: STATE_QUEUE_NODE_ASSET_NAME_PREFIX + HEADER,
-      status,
+      daCommitment,
+      availabilityChallenge,
       parameters: PARAMETERS,
     });
 
-  it("accepts the commitment that hashes to Attested{commitment_hash}", () => {
-    expect(open({ Attested: { commitment_hash: commitmentHash } })).toBe(
-      commitmentHash,
-    );
+  it("accepts the commitment that hashes to da_commitment when unchallenged", () => {
+    expect(open(commitmentHash, null)).toBe(commitmentHash);
   });
 
-  it("refuses a commitment whose hash differs from the attested one", () => {
-    refusal(
-      () => open({ Attested: { commitment_hash: "44".repeat(32) } }),
-      "commitment-hash-mismatch",
-    );
+  it("refuses a commitment whose hash differs from da_commitment", () => {
+    refusal(() => open("44".repeat(32), null), "commitment-hash-mismatch");
   });
 
-  it("refuses a node that is not Attested, another deployment or another block", () => {
-    expect(() => open("Unattested")).toThrow(/Attested queue node/);
+  it("refuses an already-challenged/published node, another deployment or another block", () => {
+    expect(() =>
+      open(commitmentHash, {
+        Challenged: { challenge_asset_name: `44414348${"11".repeat(28)}` },
+      }),
+    ).toThrow(/unchallenged queue node/);
+    expect(() =>
+      open(commitmentHash, {
+        Published: { terminal_commitment: "88".repeat(32) },
+      }),
+    ).toThrow(/unchallenged queue node/);
     expect(() =>
       assertDaAvailabilityOpenCommitment({
         commitment,
         deploymentIdentity: "12".repeat(28),
         queueAssetName: STATE_QUEUE_NODE_ASSET_NAME_PREFIX + HEADER,
-        status: { Attested: { commitment_hash: commitmentHash } },
+        daCommitment: commitmentHash,
+        availabilityChallenge: null,
         parameters: PARAMETERS,
       }),
     ).toThrow(/another deployment/);
@@ -135,7 +144,8 @@ describe("Open commitment binding", () => {
         commitment,
         deploymentIdentity: DEPLOYMENT,
         queueAssetName: STATE_QUEUE_NODE_ASSET_NAME_PREFIX + "23".repeat(28),
-        status: { Attested: { commitment_hash: commitmentHash } },
+        daCommitment: commitmentHash,
+        availabilityChallenge: null,
         parameters: PARAMETERS,
       }),
     ).toThrow(/commitment's block/);

@@ -7,7 +7,7 @@ import {
   applyBlueprintParams,
   availabilityResponseGeometry,
   buildAvailabilityChallengeValidator,
-  buildDaAttestationValidator,
+  buildCommitteeDaVerifierValidator,
   buildDaBondPoolValidator,
   buildDaParamsGovernorValidator,
   DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
@@ -97,15 +97,14 @@ const availabilityChallenge = (daBondPoolPolicyId: string) =>
     PARAMETERS,
   );
 
-const daAttestation = (
+const committeeDaVerifier = (
   contracts: {
     readonly hubOraclePolicyId?: string;
     readonly daBondPoolPolicyId?: string;
   } = {},
 ) =>
-  buildDaAttestationValidator(
+  buildCommitteeDaVerifierValidator(
     blueprint,
-    NETWORK,
     {
       daParamsGovernor: { policyId: DA_PARAMS_POLICY_ID },
       hubOracle: {
@@ -113,7 +112,6 @@ const daAttestation = (
       },
       daBondPool: { policyId: contracts.daBondPoolPolicyId ?? pool().policyId },
     },
-    REFERENCE_SCRIPT_AUTH_POLICY_ID,
     PARAMETERS,
   );
 
@@ -225,12 +223,11 @@ describe("DA bond pool script identity", () => {
     ["hub_oracle_policy_id", { hubOraclePolicyId: "99".repeat(28) }],
     ["da_bond_pool_policy_id", { daBondPoolPolicyId: "aa".repeat(28) }],
   ] as const)(
-    "changes the DA attestation policy id when %s changes",
+    "changes the committee DA verifier script hash when %s changes",
     (_field, override) => {
-      const moved = daAttestation(override);
-      const base = daAttestation();
-      expect(moved.policyId).not.toBe(base.policyId);
-      expect(moved.spendingScriptHash).not.toBe(base.spendingScriptHash);
+      const moved = committeeDaVerifier(override);
+      const base = committeeDaVerifier();
+      expect(moved.withdrawalScriptHash).not.toBe(base.withdrawalScriptHash);
     },
   );
 });

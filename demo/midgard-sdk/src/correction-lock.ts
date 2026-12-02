@@ -28,7 +28,6 @@ export const CorrectionIdentitySchema = Data.Enum([
       fraud_proof_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),
     }),
   }),
-  Data.Literal("AttestationTimeout"),
   Data.Object({
     AvailabilityChallenge: Data.Object({
       challenge_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),

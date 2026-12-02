@@ -1,7 +1,4 @@
-export {
-  DA_ATTESTATION_TIMEOUT_MS,
-  StateQueueError,
-} from "./state-queue.build-state-queue-removal-tx.js";
+export { StateQueueError } from "./state-queue.build-state-queue-removal-tx.js";
 export {
   collectRemoveSlashingInputs,
   findLinkStateQueueUTxO,
@@ -30,18 +27,10 @@ export {
 } from "./state-queue.emulator-state-queue-commit-block-header-params.js";
 export { incompleteEmulatorCommitBlockHeaderTxProgram } from "./state-queue.incomplete-emulator-commit-block-header-tx-program.js";
 export {
-  incompletePruneUnattestedBlockDescendantTxProgram,
-  incompleteRemoveLastUnattestedBlockTxProgram,
-} from "./state-queue.incomplete-prune-unattested-block-descendant-tx-program.js";
-export {
   incompleteRemoveFraudulentBlocksLinkTxProgram,
   incompleteRemoveLastFraudulentBlockHeaderTxProgram,
-  type StateQueuePruneUnattestedDescendantParams,
-  type StateQueueRemoveLastUnattestedBlockParams,
-  type StateQueueTimeoutRemovalReferenceScriptUTxOs,
 } from "./state-queue.incomplete-remove-fraudulent-blocks-link-tx-program.js";
 export {
-  AttestationTimeoutRemovalApproachSchema,
   BlockRemovalApproach,
   BlockRemovalApproachSchema,
   CompletedFraudWitness,
@@ -57,7 +46,7 @@ export {
   StateQueueSpendRedeemerSchema,
   type StateQueueUTxO,
   type StateQueueYieldWitness,
-  UnattestedTimeoutRemovalApproachSchema,
+  UnavailableRemovalApproachSchema,
 } from "./state-queue.state-queue-redeemer-schema.js";
 export {
   fetchConfirmedStateAndItsLinkProgram,

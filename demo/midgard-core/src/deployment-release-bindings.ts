@@ -84,12 +84,14 @@ export const releaseStringMap = (
   );
 };
 
+export type DeploymentReleaseDaMode = "committee-v1" | "celestia-v1";
+
 export type DeploymentReleaseBindings = Readonly<{
   schemaVersion: typeof DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION;
   fundingProfileBundleDigest: string;
   ruleBundleCommitment: string;
   programCommitments: Readonly<Record<string, string>>;
-  da: Readonly<{ mode: "authenticated_committee_v1"; identityDigest: string }>;
+  da: Readonly<{ mode: DeploymentReleaseDaMode; identityDigest: string }>;
   artifacts: Readonly<{
     blueprintHash: string;
     releaseProvenanceDigest?: string;
@@ -112,8 +114,10 @@ export const parseDeploymentReleaseBindings = (
   if (record.schemaVersion !== DEPLOYMENT_RELEASE_BINDINGS_SCHEMA_VERSION)
     releaseFail("invalid_field", `${path}.schemaVersion`);
   const da = releaseRecord(record.da, `${path}.da`, ["mode", "identityDigest"]);
-  if (da.mode !== "authenticated_committee_v1")
-    releaseFail("invalid_field", `${path}.da.mode`);
+  const daMode: DeploymentReleaseDaMode =
+    da.mode === "committee-v1" || da.mode === "celestia-v1"
+      ? da.mode
+      : releaseFail("invalid_field", `${path}.da.mode`);
   const artifacts = releaseRecord(
     record.artifacts,
     `${path}.artifacts`,
@@ -138,7 +142,7 @@ export const parseDeploymentReleaseBindings = (
       RELEASE_HEX_32,
     ),
     da: Object.freeze({
-      mode: "authenticated_committee_v1",
+      mode: daMode,
       identityDigest: releaseString(
         da.identityDigest,
         `${path}.da.identityDigest`,

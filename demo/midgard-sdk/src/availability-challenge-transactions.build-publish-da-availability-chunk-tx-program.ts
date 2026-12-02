@@ -175,21 +175,21 @@ export const challenged = (
   return r;
 };
 
-/** The queue node's status is exactly the `Challenged` the record implies. */
+/** The queue node's challenge marker is exactly the `Challenged` the record implies. */
 export const assertChallengedNode = (
   q: StateQueueUTxO,
   r: Availability.DaAvailabilityChallengeRecord,
 ) => {
   const node = Data.castFrom(q.datum.data, StateQueueNode);
-  const status = node.da_attestation;
+  const status = node.availability_challenge;
   if (
     q.assetName !==
       STATE_QUEUE_NODE_ASSET_NAME_PREFIX + r.commitment.header_hash ||
-    typeof status !== "object" ||
+    node.da_commitment !==
+      Availability.daAvailabilityCommitmentHash(r.commitment) ||
+    status === null ||
     !("Challenged" in status) ||
-    status.Challenged.challenge_asset_name !== r.challenge_asset_name ||
-    status.Challenged.commitment_hash !==
-      Availability.daAvailabilityCommitmentHash(r.commitment)
+    status.Challenged.challenge_asset_name !== r.challenge_asset_name
   )
     fail("Queue does not authenticate the challenge");
   return node;

@@ -79,10 +79,8 @@ export type StateQueueCorrectionTransition = Readonly<{
   finalityDepth: string;
   timedOutHeaderHash: string;
   removalApproach:
-    | "PruneUnattestedBlockDescendant"
-    | "RemoveLastUnattestedBlock"
-    | "PruneTimedOutBlockDescendant"
-    | "RemoveTimedOutHead";
+    | "PruneUnavailableBlockDescendant"
+    | "RemoveLastUnavailableBlock";
   consumedQueueOutRefs: readonly string[];
   continuedQueueOutRefs: readonly Readonly<{
     headerHash: string | null;
@@ -206,7 +204,6 @@ export const exactRecord = (
 export const parseCorrectionIdentity = (
   value: unknown,
 ): CorrectionIdentity | null => {
-  if (value === "AttestationTimeout") return value;
   const fraud = exactRecord(value, ["FraudProof"]);
   if (fraud !== null) {
     const fields = exactRecord(fraud.FraudProof, ["fraud_proof_asset_name"]);

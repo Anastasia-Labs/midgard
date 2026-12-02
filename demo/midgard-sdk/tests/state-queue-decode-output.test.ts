@@ -72,7 +72,8 @@ const rootDatum = (headerHash: string, link: string | null) =>
 
 const nodeDatum = (
   value: SDK.Header,
-  status: SDK.DaAvailabilityStateQueueStatus,
+  daCommitment: string,
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null,
   link: string | null,
 ) =>
   datum({
@@ -83,7 +84,8 @@ const nodeDatum = (
             header: value,
             // A commit time after the window's end, as a catch-up slice has.
             block_time: value.endTime + 7n,
-            da_attestation: status,
+            da_commitment: daCommitment,
+            availability_challenge: availabilityChallenge,
             proven_fraud: null,
           },
           SDK.StateQueueNode,
@@ -122,6 +124,7 @@ describe("decodeStateQueueOutput: queue elements", () => {
       nodeKey: null,
       nextKey: link,
       headerHash: "ef".repeat(28),
+      daCommitment: null,
       daStatus: null,
       endTimeMs: 7_000n,
       blockTimeMs: null,
@@ -136,11 +139,7 @@ describe("decodeStateQueueOutput: queue elements", () => {
     const decoded = decode(
       value(
         [[POLICY, PREFIX + hash, 1n]],
-        nodeDatum(
-          block,
-          { Attested: { commitment_hash: "11".repeat(32) } },
-          null,
-        ),
+        nodeDatum(block, "11".repeat(32), null, null),
       ),
     );
     expect(decoded).toMatchObject({
@@ -149,7 +148,8 @@ describe("decodeStateQueueOutput: queue elements", () => {
       nodeKey: hash,
       nextKey: null,
       headerHash: hash,
-      daStatus: `Attested:${"11".repeat(32)}`,
+      daCommitment: "11".repeat(32),
+      daStatus: `Committed:${"11".repeat(32)}`,
       endTimeMs: 2_001n,
       blockTimeMs: 2_008n,
       problems: [],
@@ -204,7 +204,7 @@ describe("decodeStateQueueOutput: what is not a valid queue element", () => {
     for (const [name, inline] of [
       [ROOT_ASSET, null],
       [ROOT_ASSET, Buffer.from(Data.to(42n), "hex")],
-      [PREFIX + hash, nodeDatum(block, "Unattested", null)],
+      [PREFIX + hash, nodeDatum(block, "11".repeat(32), null, null)],
     ] as const)
       expect(decode(value([[POLICY, name, 1n]], inline))).toMatchObject({
         kind: "invalid",
@@ -217,7 +217,12 @@ describe("decodeStateQueueOutput: what is not a valid queue element", () => {
     const hash = SDK.stateQueueHeaderHash(block);
     const wrong = "99".repeat(28);
     const node = (name: string) =>
-      decode(value([[POLICY, name, 1n]], nodeDatum(block, "Unattested", null)));
+      decode(
+        value(
+          [[POLICY, name, 1n]],
+          nodeDatum(block, "11".repeat(32), null, null),
+        ),
+      );
     expect(node(PREFIX + wrong)).toMatchObject({
       kind: "node",
       headerHash: hash,

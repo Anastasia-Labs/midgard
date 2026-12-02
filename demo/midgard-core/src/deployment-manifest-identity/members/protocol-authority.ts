@@ -52,18 +52,11 @@ export const protocolAuthorityMembers = defineDeploymentFamily("protocol", {
     validatorTitle: "da_bond_pool.da_bond_pool.mint",
     familyPaths: [],
   },
-  daAttestationSpend: {
-    purpose: "spend",
-    reference: { role: "da-attestation spending", token: "DaAttestationSpend" },
-    commands: ["da"],
-    validatorTitle: "da_attestation.da_attestation.spend",
-    familyPaths: [],
-  },
-  daAttestationMint: {
-    purpose: "mint",
-    reference: { role: "da-attestation minting", token: "DaAttestationMint" },
+  daVerifierWithdraw: {
+    purpose: "withdraw",
+    reference: { role: "da-verifier withdrawal", token: "DaVerifierWithdraw" },
     commands: ["protocol-init", "da"],
-    validatorTitle: "da_attestation.da_attestation.mint",
+    validatorTitle: "da_verifier.committee.withdraw",
     familyPaths: [],
   },
   stateQueueSpend: {
@@ -88,16 +81,6 @@ export const protocolAuthorityMembers = defineDeploymentFamily("protocol", {
     },
     commands: ["protocol-init", "state-queue"],
     validatorTitle: "state_queue_yields.commit.withdraw",
-    familyPaths: [],
-  },
-  stateQueueUnattestedTimeoutWithdraw: {
-    purpose: "withdraw",
-    reference: {
-      role: "state-queue unattested-timeout withdrawal",
-      token: "StateQueueUnattestedYield",
-    },
-    commands: ["protocol-init", "state-queue"],
-    validatorTitle: "state_queue_yields.remove_unattested.withdraw",
     familyPaths: [],
   },
   stateQueueUnavailableTimeoutWithdraw: {

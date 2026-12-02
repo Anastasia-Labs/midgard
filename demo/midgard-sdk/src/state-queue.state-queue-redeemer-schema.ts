@@ -120,32 +120,15 @@ export const BlockRemovalApproach = asDataType<BlockRemovalApproach>(
   BlockRemovalApproachSchema,
 );
 
-export const AttestationTimeoutRemovalApproachSchema = Data.Enum([
+export const UnavailableRemovalApproachSchema = Data.Enum([
   Data.Object({
-    PruneTimedOutBlockDescendant: Data.Object({
-      confirmed_state_ref_input_index: Data.Integer(),
-      timed_out_node_input_outref: OutputReferenceSchema,
-      timed_out_node_output_index: Data.Integer(),
+    PruneUnavailableBlockDescendant: Data.Object({
+      unavailable_node_input_outref: OutputReferenceSchema,
+      unavailable_node_output_index: Data.Integer(),
     }),
   }),
   Data.Object({
-    RemoveTimedOutHead: Data.Object({
-      confirmed_state_input_outref: OutputReferenceSchema,
-      confirmed_state_output_index: Data.Integer(),
-    }),
-  }),
-]);
-
-export const UnattestedTimeoutRemovalApproachSchema = Data.Enum([
-  Data.Object({
-    PruneUnattestedBlockDescendant: Data.Object({
-      predecessor_ref_input_index: Data.Integer(),
-      timed_out_node_input_outref: OutputReferenceSchema,
-      timed_out_node_output_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    RemoveLastUnattestedBlock: Data.Object({
+    RemoveLastUnavailableBlock: Data.Object({
       predecessor_input_outref: OutputReferenceSchema,
       predecessor_output_index: Data.Integer(),
     }),
@@ -183,18 +166,11 @@ export const StateQueueRedeemerSchema = Data.Enum([
     }),
   }),
   Data.Object({
-    RemoveUnattestedBlockAfterTimeout: Data.Object({
-      yield_to_ref_input_index: Data.Integer(),
-      timed_out_header_hash: HeaderHashSchema,
-      removal_approach: UnattestedTimeoutRemovalApproachSchema,
-    }),
-  }),
-  Data.Object({
     RemoveUnavailableBlockAfterTimeout: Data.Object({
       yield_to_ref_input_index: Data.Integer(),
       unavailable_header_hash: HeaderHashSchema,
       challenge_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),
-      removal_approach: AttestationTimeoutRemovalApproachSchema,
+      removal_approach: UnavailableRemovalApproachSchema,
     }),
   }),
   Data.Object({
@@ -255,12 +231,6 @@ export const applyStateQueueZeroYield = (
 
 export const StateQueueSpendRedeemerSchema = Data.Enum([
   Data.Literal("LinkedListMutation"),
-  Data.Object({
-    AttachDaAttestation: Data.Object({
-      state_queue_input_index: Data.Integer(),
-      da_attestation_mint_redeemer_index: Data.Integer(),
-    }),
-  }),
   Data.Object({
     AvailabilityStatusUpdate: Data.Object({
       state_queue_input_index: Data.Integer(),

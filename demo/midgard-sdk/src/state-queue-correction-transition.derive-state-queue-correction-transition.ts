@@ -45,10 +45,7 @@ export const deriveStateQueueCorrectionTransition = (
   if (
     decoded === null ||
     typeof decoded !== "object" ||
-    !(
-      "RemoveUnattestedBlockAfterTimeout" in decoded ||
-      "RemoveUnavailableBlockAfterTimeout" in decoded
-    )
+    !("RemoveUnavailableBlockAfterTimeout" in decoded)
   ) {
     return null;
   }
@@ -182,19 +179,10 @@ export const correctionLockWitnessMatchesTransition = ({
   if (
     typeof decoded === "object" &&
     decoded !== null &&
-    "RemoveUnattestedBlockAfterTimeout" in decoded
-  ) {
-    const timeout = decoded.RemoveUnattestedBlockAfterTimeout;
-    terminal = "RemoveLastUnattestedBlock" in timeout.removal_approach;
-    targetHeaderHash = timeout.timed_out_header_hash;
-    identityMatches = witness.correctionIdentity === "AttestationTimeout";
-  } else if (
-    typeof decoded === "object" &&
-    decoded !== null &&
     "RemoveUnavailableBlockAfterTimeout" in decoded
   ) {
     const timeout = decoded.RemoveUnavailableBlockAfterTimeout;
-    terminal = "RemoveTimedOutHead" in timeout.removal_approach;
+    terminal = "RemoveLastUnavailableBlock" in timeout.removal_approach;
     targetHeaderHash = timeout.unavailable_header_hash;
     identityMatches =
       typeof witness.correctionIdentity === "object" &&

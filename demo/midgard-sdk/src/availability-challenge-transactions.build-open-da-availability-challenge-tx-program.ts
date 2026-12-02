@@ -126,11 +126,12 @@ export const buildOpenDaAvailabilityChallengeTxProgram = (
       address = d.contracts.availabilityChallenge.spendingScriptAddress;
     const q = await state(p.queue, d);
     const node = Data.castFrom(q.datum.data, StateQueueNode);
-    const commitmentHash = assertDaAvailabilityOpenCommitment({
+    assertDaAvailabilityOpenCommitment({
       commitment: p.commitment,
       deploymentIdentity: d.hubOraclePolicyId,
       queueAssetName: q.assetName,
-      status: node.da_attestation,
+      daCommitment: node.da_commitment,
+      availabilityChallenge: node.availability_challenge,
       parameters: d.parameters,
     });
     assertDaAvailabilityOpenWithinChallengeWindow({
@@ -190,9 +191,8 @@ export const buildOpenDaAvailabilityChallengeTxProgram = (
           ...q.datum,
           data: castStateQueueNodeToData({
             ...node,
-            da_attestation: {
+            availability_challenge: {
               Challenged: {
-                commitment_hash: commitmentHash,
                 challenge_asset_name: plan.challengeAssetName,
               },
             },

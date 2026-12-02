@@ -188,14 +188,16 @@ export const assertDaAvailabilityChallengeRecordMinAda = (input: {
 
 /**
  * The Open's commitment binding: the commitment names this deployment and the
- * queue node's block, and hashes to the node's `Attested{commitment_hash}`.
+ * queue node's block, the node is unchallenged (`availability_challenge === null`),
+ * and the commitment hashes to the node's immutable `da_commitment`.
  * Returns that hash.
  */
 export const assertDaAvailabilityOpenCommitment = (input: {
   readonly commitment: Availability.DaAvailabilityCommitment;
   readonly deploymentIdentity: string;
   readonly queueAssetName: string;
-  readonly status: StateQueueNode["da_attestation"];
+  readonly daCommitment: string;
+  readonly availabilityChallenge: StateQueueNode["availability_challenge"];
   readonly parameters: Availability.DaAvailabilityParameters;
 }): string => {
   Availability.assertCanonicalDaAvailabilityCommitment(
@@ -209,18 +211,12 @@ export const assertDaAvailabilityOpenCommitment = (input: {
     STATE_QUEUE_NODE_ASSET_NAME_PREFIX + input.commitment.header_hash
   )
     fail("Queue node is not the commitment's block");
-  if (typeof input.status !== "object" || !("Attested" in input.status))
-    fail("Challenge opening requires an Attested queue node");
+  if (input.availabilityChallenge !== null)
+    fail("Challenge opening requires an unchallenged queue node");
   const hash = Availability.daAvailabilityCommitmentHash(input.commitment);
-  const attested = (
-    input.status as Extract<
-      StateQueueNode["da_attestation"],
-      { Attested: unknown }
-    >
-  ).Attested.commitment_hash;
-  if (hash !== attested)
+  if (hash !== input.daCommitment)
     fail(
-      `Commitment hash ${hash} does not match the node's Attested commitment_hash ${attested}`,
+      `Commitment hash ${hash} does not match the node's da_commitment ${input.daCommitment}`,
       "commitment-hash-mismatch",
     );
   return hash;

@@ -8,12 +8,13 @@ import {
   AVAILABILITY_CHALLENGE_SCRIPT_TITLES,
   availabilityResponseGeometry,
   buildAvailabilityChallengeValidator,
-  buildDaAttestationValidator,
+  buildCelestiaDaVerifierValidator,
+  buildCommitteeDaVerifierValidator,
   buildDaParamsGovernorValidator,
-  DA_ATTESTATION_SCRIPT_TITLES,
   DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE_MEASUREMENT_CANDIDATE,
   DA_AVAILABILITY_PROFILE_BOND_AMOUNTS,
   DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
+  DA_VERIFIER_SCRIPT_TITLES,
   daAvailabilityParameters,
   encodeDaAvailabilityParameters,
   makeMintingPolicy,
@@ -78,16 +79,14 @@ const applyByTitle = (
     }),
   );
 
-const attestation = () =>
-  buildDaAttestationValidator(
+const committeeDaVerifier = () =>
+  buildCommitteeDaVerifierValidator(
     blueprint,
-    NETWORK,
     {
       daParamsGovernor: { policyId: DA_PARAMS_POLICY_ID },
       hubOracle: { policyId: HUB_ORACLE_POLICY_ID },
       daBondPool: { policyId: DA_BOND_POOL_POLICY_ID },
     },
-    REFERENCE_SCRIPT_AUTH_POLICY_ID,
     PARAMETERS,
   );
 
@@ -111,34 +110,34 @@ describe("public protocol deployment recipes", () => {
     ).toThrow();
   });
 
-  it("builds the DA attestation with the hub and pool policies in the blueprint's slots", () => {
-    for (const title of Object.values(DA_ATTESTATION_SCRIPT_TITLES)) {
-      expect(blueprintParameterTitles(title)).toEqual([
-        "da_params_policy_id",
-        "reference_script_auth_policy_id",
-        "hub_oracle_policy_id",
-        "da_bond_pool_policy_id",
-        "availability_parameters",
-      ]);
-    }
+  it("builds committee and celestia DA verifiers in the blueprint's slots", () => {
+    expect(
+      blueprintParameterTitles(DA_VERIFIER_SCRIPT_TITLES.committee),
+    ).toEqual([
+      "da_params_policy_id",
+      "hub_oracle_policy_id",
+      "da_bond_pool_policy_id",
+      "availability_parameters",
+    ]);
+    expect(
+      blueprintParameterTitles(DA_VERIFIER_SCRIPT_TITLES.celestia),
+    ).toEqual([]);
     const valueByTitle: Readonly<Record<string, Data>> = {
       da_params_policy_id: DA_PARAMS_POLICY_ID,
-      reference_script_auth_policy_id: REFERENCE_SCRIPT_AUTH_POLICY_ID,
       hub_oracle_policy_id: HUB_ORACLE_POLICY_ID,
       da_bond_pool_policy_id: DA_BOND_POOL_POLICY_ID,
       availability_parameters: ENCODED_PARAMETERS,
     };
-    const built = attestation();
-    expect(built.policyId).toBe(
-      makeMintingPolicy(
-        applyByTitle(DA_ATTESTATION_SCRIPT_TITLES.mint, valueByTitle),
-      ).policyId,
+    const builtCommittee = committeeDaVerifier();
+    expect(builtCommittee.withdrawalScriptHash).toBe(
+      makeWithdrawalValidator(
+        applyByTitle(DA_VERIFIER_SCRIPT_TITLES.committee, valueByTitle),
+      ).withdrawalScriptHash,
     );
-    expect(built.spendingScriptHash).toBe(
-      makeSpendingValidator(
-        NETWORK,
-        applyByTitle(DA_ATTESTATION_SCRIPT_TITLES.spend, valueByTitle),
-      ).spendingScriptHash,
+    const builtCelestia = buildCelestiaDaVerifierValidator(blueprint);
+    expect(builtCelestia.withdrawalScriptHash).toMatch(/^[0-9a-f]{56}$/);
+    expect(builtCelestia.withdrawalScriptHash).not.toBe(
+      builtCommittee.withdrawalScriptHash,
     );
   });
 

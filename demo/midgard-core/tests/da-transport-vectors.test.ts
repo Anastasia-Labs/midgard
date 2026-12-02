@@ -322,14 +322,18 @@ describe("DA transport full message vectors", () => {
         payloadHash,
         reasonCode: "busy",
         retryAfterMs: 1500,
+        signatureWitness: null,
+        availabilityCommitmentCbor: null,
       } satisfies DaPayloadSubmitResponse,
       [
-        "85",
+        "87",
         "04",
         `581c${h("02", 28)}`,
         `5820${h("03", 32)}`,
         "6462757379",
         "1905dc",
+        "f6",
+        "f6",
       ].join(""),
     );
 
@@ -1138,7 +1142,7 @@ describe("DA transport full message vectors", () => {
           reasonCode: "busy",
           retryAfterMs: 1500,
         }),
-        arity: 5,
+        arity: 7,
         decode: decodeDaPayloadSubmitResponseCbor,
       },
       {
@@ -1361,9 +1365,7 @@ const conflictingSignatureHeaderEvidence =
 
 const withoutLastTupleItem = (encoded: Uint8Array): Buffer => {
   const decoded = decodeSingleCbor(encoded);
-  if (!isUnknownArray(decoded)) {
-    throw new Error("expected a CBOR tuple");
-  }
+  if (!isUnknownArray(decoded)) throw new Error("expected a CBOR tuple");
   return encodeCbor(decoded.slice(0, -1));
 };
 
@@ -1373,9 +1375,7 @@ const replaceTupleItem = (
   value: unknown,
 ): Buffer => {
   const decoded = decodeSingleCbor(encoded);
-  if (!isUnknownArray(decoded)) {
-    throw new Error("expected a CBOR tuple");
-  }
+  if (!isUnknownArray(decoded)) throw new Error("expected a CBOR tuple");
   const replaced = [...decoded];
   replaced[index] = value;
   return encodeCbor(replaced);

@@ -52,9 +52,11 @@ import {
   reconstructDaAvailabilityPayload,
   verifyDaAvailabilityPayloadCommitment,
 } from "../src/availability-challenge.js";
-import { DaAvailabilityStateQueueStatus } from "../src/da-availability-state.js";
-import { daAvailabilityStateQueueStatusIdentity } from "../src/da-availability-state.js";
-import { daAvailabilityStateQueueStatusPermitsMerge } from "../src/da-availability-state.js";
+import {
+  daAvailabilityChallengePermitsMerge,
+  DaAvailabilityChallengeStatus,
+  daAvailabilityNodeIdentity,
+} from "../src/da-availability-state.js";
 import {
   build,
   CANDIDATE_GEOMETRY,
@@ -552,11 +554,8 @@ describe("canonical DA availability commitment V1", () => {
     ).toThrow("response geometry does not equal the authenticated");
 
     for (const status of [
-      "Unattested",
-      { Attested: { commitment_hash: COMMITMENT_HASH } },
       {
         Challenged: {
-          commitment_hash: COMMITMENT_HASH,
           challenge_asset_name: CHALLENGE_ASSET,
         },
       },
@@ -564,75 +563,62 @@ describe("canonical DA availability commitment V1", () => {
     ] as const) {
       expect(
         Data.from(
-          Data.to(status, DaAvailabilityStateQueueStatus),
-          DaAvailabilityStateQueueStatus,
+          Data.to(status, DaAvailabilityChallengeStatus),
+          DaAvailabilityChallengeStatus,
         ),
       ).toEqual(status);
     }
-    // Aiken StateQueueStatusV1: Attested is constructor 1 with the one
-    // commitment hash; Challenged is constructor 2, hash then challenge name.
-    expect(
-      Data.to(
-        { Attested: { commitment_hash: COMMITMENT_HASH } },
-        DaAvailabilityStateQueueStatus,
-      ),
-    ).toBe(Data.to(new Constr(1, [COMMITMENT_HASH])));
+    // Aiken ChallengeStatus: Challenged is constructor 0 with challenge_asset_name;
+    // Published is constructor 1 with terminal_commitment.
     expect(
       Data.to(
         {
           Challenged: {
-            commitment_hash: COMMITMENT_HASH,
             challenge_asset_name: CHALLENGE_ASSET,
           },
         },
-        DaAvailabilityStateQueueStatus,
+        DaAvailabilityChallengeStatus,
       ),
-    ).toBe(Data.to(new Constr(2, [COMMITMENT_HASH, CHALLENGE_ASSET])));
+    ).toBe(Data.to(new Constr(0, [CHALLENGE_ASSET])));
+    expect(
+      Data.to(
+        {
+          Published: { terminal_commitment: "88".repeat(32) },
+        },
+        DaAvailabilityChallengeStatus,
+      ),
+    ).toBe(Data.to(new Constr(1, ["88".repeat(32)])));
   });
 
   it("names each availability state by its commitment hash and challenge", () => {
-    expect(daAvailabilityStateQueueStatusIdentity("Unattested")).toBe(
-      "Unattested",
+    expect(daAvailabilityNodeIdentity(COMMITMENT_HASH, null)).toBe(
+      `Committed:${COMMITMENT_HASH}`,
     );
     expect(
-      daAvailabilityStateQueueStatusIdentity({
-        Attested: { commitment_hash: COMMITMENT_HASH },
-      }),
-    ).toBe(`Attested:${COMMITMENT_HASH}`);
-    expect(
-      daAvailabilityStateQueueStatusIdentity({
+      daAvailabilityNodeIdentity(COMMITMENT_HASH, {
         Challenged: {
-          commitment_hash: COMMITMENT_HASH,
           challenge_asset_name: CHALLENGE_ASSET,
         },
       }),
     ).toBe(`Challenged:${COMMITMENT_HASH}:${CHALLENGE_ASSET}`);
     expect(
-      daAvailabilityStateQueueStatusIdentity({
+      daAvailabilityNodeIdentity(COMMITMENT_HASH, {
         Published: { terminal_commitment: "88".repeat(32) },
       }),
-    ).toBe(`Published:${"88".repeat(32)}`);
+    ).toBe(`Published:${COMMITMENT_HASH}:${"88".repeat(32)}`);
   });
 
-  it("matches the on-chain merge gate for every availability state", () => {
-    expect(daAvailabilityStateQueueStatusPermitsMerge("Unattested")).toBe(
-      false,
-    );
+  it("matches the on-chain merge gate for every availability challenge status", () => {
+    expect(daAvailabilityChallengePermitsMerge(null)).toBe(true);
     expect(
-      daAvailabilityStateQueueStatusPermitsMerge({
-        Attested: { commitment_hash: COMMITMENT_HASH },
-      }),
-    ).toBe(true);
-    expect(
-      daAvailabilityStateQueueStatusPermitsMerge({
+      daAvailabilityChallengePermitsMerge({
         Challenged: {
-          commitment_hash: COMMITMENT_HASH,
           challenge_asset_name: CHALLENGE_ASSET,
         },
       }),
     ).toBe(false);
     expect(
-      daAvailabilityStateQueueStatusPermitsMerge({
+      daAvailabilityChallengePermitsMerge({
         Published: { terminal_commitment: "88".repeat(32) },
       }),
     ).toBe(true);
@@ -1037,8 +1023,8 @@ describe("canonical DA availability commitment V1", () => {
         challengeRecord: {
           ...recordEvidence,
           datumCborHex: Data.to(
-            { Attested: { commitment_hash: COMMITMENT_HASH } },
-            DaAvailabilityStateQueueStatus,
+            { Published: { terminal_commitment: COMMITMENT_HASH } },
+            DaAvailabilityChallengeStatus,
           ),
         },
         parameters,

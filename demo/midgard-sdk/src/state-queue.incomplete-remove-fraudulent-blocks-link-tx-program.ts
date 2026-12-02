@@ -3,14 +3,11 @@ import {
   type BuildTxWithRedeemer,
   Data,
   LucidEvolution,
-  Script,
   toUnit,
   TxBuilder,
-  UTxO,
 } from "@lucid-evolution/lucid";
 
 import { outputReferenceFromUTxO } from "./common.js";
-import { type CorrectionLockUTxO } from "./correction-lock.js";
 import {
   encodeLinkedListNodeView,
   LinkedListNodeView,
@@ -26,13 +23,8 @@ import {
   type EmulatorStateQueueRemoveFraudulentBlocksLinkHeaderParams,
   type EmulatorStateQueueRemoveLastFraudulentBlockHeaderParams,
   type StateQueueFetchConfig,
-  type StateQueueRemoveReferenceScriptUTxOs,
 } from "./state-queue.emulator-state-queue-commit-block-header-params.js";
-import {
-  StateQueueRedeemer,
-  type StateQueueUTxO,
-  type StateQueueYieldWitness,
-} from "./state-queue.state-queue-redeemer-schema.js";
+import { StateQueueRedeemer } from "./state-queue.state-queue-redeemer-schema.js";
 import {
   requireOwnMintPurpose,
   requireReferenceInputIndex,
@@ -299,34 +291,3 @@ export const incompleteRemoveFraudulentBlocksLinkTxProgram = (
     yieldWitness: params.yieldWitness,
   });
 };
-
-export type StateQueueTimeoutRemovalReferenceScriptUTxOs = Pick<
-  StateQueueRemoveReferenceScriptUTxOs,
-  "correctionLockSpend" | "stateQueueSpend" | "stateQueueMint"
->;
-
-export type StateQueueTimeoutRemovalCommonParams = {
-  readonly timedOutBlockUTxO: StateQueueUTxO;
-  readonly additionalInputs?: readonly UTxO[];
-  readonly additionalRefInputs?: readonly UTxO[];
-  readonly hubOracleRefInput: UTxO;
-  readonly correctionLockInput: CorrectionLockUTxO;
-  readonly correctionLockSpendingScript: Script;
-  readonly validFrom: bigint;
-  readonly validTo: bigint;
-  readonly stateQueueSpendingScript: Script;
-  readonly stateQueueMintingScript: Script;
-  readonly yieldWitness: StateQueueYieldWitness;
-  readonly referenceScripts?: StateQueueTimeoutRemovalReferenceScriptUTxOs;
-};
-
-export type StateQueuePruneUnattestedDescendantParams =
-  StateQueueTimeoutRemovalCommonParams & {
-    readonly predecessorRefInput: StateQueueUTxO;
-    readonly removedDescendantUTxO: StateQueueUTxO;
-  };
-
-export type StateQueueRemoveLastUnattestedBlockParams =
-  StateQueueTimeoutRemovalCommonParams & {
-    readonly predecessorUTxO: StateQueueUTxO;
-  };

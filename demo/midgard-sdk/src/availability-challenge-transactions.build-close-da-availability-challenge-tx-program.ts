@@ -85,7 +85,7 @@ export const buildCloseDaAvailabilityChallengeTxProgram = (
           ...q.datum,
           data: castStateQueueNodeToData({
             ...node,
-            da_attestation: {
+            availability_challenge: {
               Published: {
                 terminal_commitment:
                   Availability.daAvailabilityPublishedTerminalCommitment(

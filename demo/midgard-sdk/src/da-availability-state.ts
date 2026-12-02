@@ -2,21 +2,14 @@ import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data } from "@lucid-evolution/lucid";
 
 /**
- * Exact on-chain DA lifecycle carried by a state-queue node (Aiken
- * `StateQueueStatusV1`). `commitment_hash` is the untagged blake2b-256 of the
- * attested commitment's Plutus Data (`daAvailabilityCommitmentHash`); a
- * challenged node also carries its challenge record's DACH identity.
+ * Exact on-chain availability-challenge status carried by `StateQueueNode.availability_challenge`
+ * (Aiken `availability_challenge.ChallengeStatus`). Absent (`null`) means no
+ * availability challenge is open or has completed on this node; `celestia-v1`
+ * deployments leave this field permanently `null`.
  */
-export const DaAvailabilityStateQueueStatusSchema = Data.Enum([
-  Data.Literal("Unattested"),
-  Data.Object({
-    Attested: Data.Object({
-      commitment_hash: Data.Bytes({ minLength: 32, maxLength: 32 }),
-    }),
-  }),
+export const DaAvailabilityChallengeStatusSchema = Data.Enum([
   Data.Object({
     Challenged: Data.Object({
-      commitment_hash: Data.Bytes({ minLength: 32, maxLength: 32 }),
       challenge_asset_name: Data.Bytes({ minLength: 32, maxLength: 32 }),
     }),
   }),
@@ -26,52 +19,43 @@ export const DaAvailabilityStateQueueStatusSchema = Data.Enum([
     }),
   }),
 ]);
-export type DaAvailabilityStateQueueStatus = Data.Static<
-  typeof DaAvailabilityStateQueueStatusSchema
+export type DaAvailabilityChallengeStatus = Data.Static<
+  typeof DaAvailabilityChallengeStatusSchema
 >;
-export const DaAvailabilityStateQueueStatus =
-  asDataType<DaAvailabilityStateQueueStatus>(
-    DaAvailabilityStateQueueStatusSchema,
+export const DaAvailabilityChallengeStatus =
+  asDataType<DaAvailabilityChallengeStatus>(
+    DaAvailabilityChallengeStatusSchema,
   );
 
-export const NO_DA_ATTESTATION: DaAvailabilityStateQueueStatus = "Unattested";
-
-export type DaAvailabilityStateQueueStatusKind =
-  | "Unattested"
-  | "Attested"
+export type DaAvailabilityChallengeStatusKind =
+  | "Unchallenged"
   | "Challenged"
   | "Published";
 
-export const daAvailabilityStateQueueStatusKind = (
-  status: DaAvailabilityStateQueueStatus,
-): DaAvailabilityStateQueueStatusKind => {
-  if (status === "Unattested") return "Unattested";
-  if ("Attested" in status) return "Attested";
+export const daAvailabilityChallengeStatusKind = (
+  status: DaAvailabilityChallengeStatus | null,
+): DaAvailabilityChallengeStatusKind => {
+  if (status === null) return "Unchallenged";
   if ("Challenged" in status) return "Challenged";
   return "Published";
 };
 
 /**
- * Mirrors the state-queue validator's merge rule: only an Attested or
- * Published head may merge to the confirmed state.
+ * Mirrors the state-queue validator's merge rule: a head merges whenever no
+ * availability challenge is live (`null` or `Published`).
  */
-export const daAvailabilityStateQueueStatusPermitsMerge = (
-  status: DaAvailabilityStateQueueStatus,
-): boolean => {
-  const kind = daAvailabilityStateQueueStatusKind(status);
-  return kind === "Attested" || kind === "Published";
-};
+export const daAvailabilityChallengePermitsMerge = (
+  status: DaAvailabilityChallengeStatus | null,
+): boolean => status === null || "Published" in status;
 
-/** Canonical diagnostic/idempotency identity for a decoded status datum. */
-export const daAvailabilityStateQueueStatusIdentity = (
-  status: DaAvailabilityStateQueueStatus,
+/** Canonical diagnostic/idempotency identity for a node's DA commitment + challenge status. */
+export const daAvailabilityNodeIdentity = (
+  daCommitment: string,
+  challengeStatus: DaAvailabilityChallengeStatus | null,
 ): string => {
-  if (status === "Unattested") return status;
-  if ("Attested" in status) {
-    return `Attested:${status.Attested.commitment_hash}`;
+  if (challengeStatus === null) return `Committed:${daCommitment}`;
+  if ("Challenged" in challengeStatus) {
+    return `Challenged:${daCommitment}:${challengeStatus.Challenged.challenge_asset_name}`;
   }
-  if ("Challenged" in status) {
-    return `Challenged:${status.Challenged.commitment_hash}:${status.Challenged.challenge_asset_name}`;
-  }
-  return `Published:${status.Published.terminal_commitment}`;
+  return `Published:${daCommitment}:${challengeStatus.Published.terminal_commitment}`;
 };

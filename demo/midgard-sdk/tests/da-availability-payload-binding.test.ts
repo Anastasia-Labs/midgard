@@ -4,11 +4,10 @@ import { daAvailabilityCommitmentHash } from "../src/availability-challenge.asse
 import { daAvailabilityPublishedTerminalCommitment } from "../src/availability-challenge.assert-canonical-da-availability-publication-datum.js";
 import { buildDaAvailabilityCommitment } from "../src/availability-challenge.build-da-availability-commitment.js";
 import {
-  daAvailabilityStatusBinds,
   type DaPayloadAvailabilityAuthority,
   daPayloadAvailabilityBinding,
 } from "../src/da-availability-payload-binding.js";
-import type { DaAvailabilityStateQueueStatus } from "../src/da-availability-state.js";
+import type { DaAvailabilityChallengeStatus } from "../src/da-availability-state.js";
 import { availabilityResponseGeometry } from "../src/index.js";
 
 const authority: DaPayloadAvailabilityAuthority = {
@@ -36,62 +35,54 @@ const hash = daAvailabilityCommitmentHash(commitment);
 const terminal = daAvailabilityPublishedTerminalCommitment(commitment);
 
 const binding = (
-  status: DaAvailabilityStateQueueStatus,
+  daCommitment: string,
+  availabilityChallenge: DaAvailabilityChallengeStatus | null = null,
   bytes: Uint8Array = payload,
   under: DaPayloadAvailabilityAuthority = authority,
 ) =>
   daPayloadAvailabilityBinding({
-    status,
+    daCommitment,
+    availabilityChallenge,
     authority: under,
     headerHash,
     payload: bytes,
   });
 
 describe("a fetched payload against its node's availability commitment", () => {
-  it("is unbound while the node is Unattested, whatever its bytes", () => {
-    expect(binding("Unattested")).toBe("unbound");
-    expect(binding("Unattested", other)).toBe("unbound");
-    expect(daAvailabilityStatusBinds("Unattested")).toBe(false);
-  });
-
-  it("is bound to an Attested or Challenged node's commitment hash", () => {
-    const challenged: DaAvailabilityStateQueueStatus = {
-      Challenged: { commitment_hash: hash, challenge_asset_name: "00" },
+  it("is bound to an unchallenged or Challenged node's da_commitment hash", () => {
+    const challenged: DaAvailabilityChallengeStatus = {
+      Challenged: { challenge_asset_name: `44414348${"00".repeat(28)}` },
     };
-    for (const status of [
-      { Attested: { commitment_hash: hash } },
-      { Attested: { commitment_hash: hash.toUpperCase() } },
-      challenged,
+    for (const [commitmentHex, challenge] of [
+      [hash, null],
+      [hash.toUpperCase(), null],
+      [hash, challenged],
     ] as const) {
-      expect(daAvailabilityStatusBinds(status)).toBe(true);
-      expect(binding(status)).toBe("bound");
-      expect(binding(status, other)).toBe("mismatch");
+      expect(binding(commitmentHex, challenge)).toBe("bound");
+      expect(binding(commitmentHex, challenge, other)).toBe("mismatch");
     }
   });
 
-  it("is bound to a Published node's terminal commitment, not the commitment hash", () => {
-    expect(binding({ Published: { terminal_commitment: terminal } })).toBe(
-      "bound",
-    );
+  it("checks both da_commitment and Published terminal commitment", () => {
     expect(
-      binding({ Published: { terminal_commitment: terminal } }, other),
+      binding(hash, { Published: { terminal_commitment: terminal } }),
+    ).toBe("bound");
+    expect(
+      binding(hash, { Published: { terminal_commitment: terminal } }, other),
     ).toBe("mismatch");
-    expect(binding({ Published: { terminal_commitment: hash } })).toBe(
+    expect(binding(hash, { Published: { terminal_commitment: hash } })).toBe(
       "mismatch",
     );
-    expect(binding({ Attested: { commitment_hash: terminal } })).toBe(
-      "mismatch",
-    );
+    expect(binding(terminal, null)).toBe("mismatch");
   });
 
   it("is a mismatch under another deployment's authority or for bytes that build no commitment", () => {
-    const status = { Attested: { commitment_hash: hash } };
     expect(
-      binding(status, payload, {
+      binding(hash, null, payload, {
         ...authority,
         deploymentIdentity: "c8".repeat(28),
       }),
     ).toBe("mismatch");
-    expect(binding(status, new Uint8Array())).toBe("mismatch");
+    expect(binding(hash, null, new Uint8Array())).toBe("mismatch");
   });
 });

@@ -15,6 +15,7 @@ import {
   hashBlockHeader,
   type Header as HeaderType,
   incompleteEmulatorCommitBlockHeaderTxProgram,
+  makeCelestiaDaCommitProof,
   requireInputIndex,
   requireMintRedeemerIndex,
   requireReferenceInputIndex,
@@ -128,6 +129,13 @@ export const submitCommitHeaderTx = async ({
     orderedStateQueue.length <= 2 ? undefined : orderedStateQueue[1]!.utxo;
   const continuedActiveOperatorDatum = Data.void();
   const validityStartSlot = lucid.currentSlot() + 1;
+  const headerHash = await Effect.runPromise(hashBlockHeader(header));
+  const daCommitProof = makeCelestiaDaCommitProof({
+    verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+    headerHash,
+    height: BigInt(orderedStateQueue.length),
+    shareCommitment: Buffer.alloc(32, orderedStateQueue.length),
+  });
   const commitTx = await Effect.runPromise(
     incompleteEmulatorCommitBlockHeaderTxProgram(
       lucid,
@@ -171,6 +179,8 @@ export const submitCommitHeaderTx = async ({
           referenceInput: commitYield,
           script: contracts.commitYield.spendingScript,
         },
+        daCommitProof,
+        daVerifierScript: contracts.daVerifier.withdrawalScript,
       },
     ),
   );
@@ -179,7 +189,6 @@ export const submitCommitHeaderTx = async ({
   const commitSigned = await commitUnsigned.sign.withWallet().complete();
   await lucid.awaitTx(await commitSigned.submit());
 
-  const headerHash = await Effect.runPromise(hashBlockHeader(header));
   const blockUnit = toUnit(
     contracts.stateQueue.policyId,
     STATE_QUEUE_NODE_ASSET_NAME_PREFIX + headerHash,

@@ -13,7 +13,7 @@ import {
   ActiveOperatorSpendRedeemer,
 } from "./active-operators.js";
 import { type CorrectionLockUTxO } from "./correction-lock.js";
-import { NO_DA_ATTESTATION, type StateQueueNode } from "./ledger-state.js";
+import { type StateQueueNode } from "./ledger-state.js";
 import {
   StateQueueError,
   StateQueueRedeemer,
@@ -30,31 +30,6 @@ export const MIN_SETTLEMENT_OUTPUT_LOVELACE = 5_000_000n;
 
 export const COMMIT_MAX_VALIDITY_RANGE_MS =
   SELECTED_DEPLOYMENT_PROFILE.timing.max_validity_range_ms;
-
-export const assertCommitHeadDaDeadline = (
-  head: StateQueueNode,
-  inclusiveValidityUpperBoundMs: number,
-  nowMs = Date.now(),
-): Effect.Effect<void, StateQueueError> => {
-  const deadlineMs =
-    head.block_time +
-    BigInt(SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms);
-  if (
-    head.da_attestation === NO_DA_ATTESTATION &&
-    BigInt(inclusiveValidityUpperBoundMs) >= deadlineMs
-  ) {
-    return Effect.fail(
-      new StateQueueError({
-        message:
-          BigInt(nowMs) >= deadlineMs
-            ? "Commit paused until expired unattested suffix is corrected"
-            : "Commit waiting for DA attestation: validity upper bound reaches the head deadline",
-        cause: `inclusive_upper_bound_ms=${inclusiveValidityUpperBoundMs},da_deadline_ms=${deadlineMs}`,
-      }),
-    );
-  }
-  return Effect.void;
-};
 
 export const isCommitValidityInterval = ({
   validFrom,
@@ -112,6 +87,10 @@ export type StateQueueCommitWitnessContext = {
   readonly stateQueueSpendingScriptRef?: UTxO;
   readonly stateQueueMintingScriptRef?: UTxO;
   readonly stateQueueCommitYieldScriptRef: UTxO;
+  /** Published reference script for `contracts.daVerifier`; attached inline when omitted. */
+  readonly daVerifierScriptRef?: UTxO;
+  /** Additional reference UTxOs required by `daCommitProof.extraRefInputs` (e.g., DaParams + DA bond pool). */
+  readonly daVerifierExtraRefInputs?: readonly UTxO[];
   /** The operator wallet's spendable UTxOs (its wallet view), funding the commit. */
   readonly operatorWalletInputs: readonly UTxO[];
 };

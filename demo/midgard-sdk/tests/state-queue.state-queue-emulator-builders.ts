@@ -131,7 +131,7 @@ describe("state-queue emulator builders", () => {
         ...commitArgs,
         headerNodeLovelace: STATE_QUEUE_NODE_MIN_LOVELACE - 1n,
       }),
-    ).rejects.toThrow(/failed script execution Withdraw\[0\]/);
+    ).rejects.toThrow(/failed script execution Withdraw\[[01]\]/);
     const commit = await submitCommitHeaderTx({
       emulator,
       lucid,

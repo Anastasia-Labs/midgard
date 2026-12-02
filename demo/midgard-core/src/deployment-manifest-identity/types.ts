@@ -142,6 +142,48 @@ export type DeploymentManifestContractEntry = {
   readonly eventHistoryRetentionAddresses?: DeploymentManifestEventHistoryRetentionAddresses;
 };
 
+export type DeploymentManifestDaScheme = "committee-v1" | "celestia-v1";
+
+export type DeploymentManifestCommitteeDa = {
+  readonly scheme: "committee-v1";
+  readonly committeeVkeys: readonly string[];
+  readonly committeeSignersHash: string;
+  readonly threshold: number;
+  readonly transportProfile: {
+    readonly protocolVersion: typeof DA_TRANSPORT_PROTOCOL_VERSION;
+    readonly runtimeManifestSchemaVersion: typeof DA_RUNTIME_MANIFEST_SCHEMA_VERSION;
+    readonly envelopeEncoding: "identity" | "zstd";
+    readonly zstdLevel: number;
+    readonly limits: typeof DA_TRANSPORT_LIMITS;
+    readonly retentionDays: number;
+  };
+};
+
+export type DeploymentManifestCelestiaDa = {
+  readonly scheme: "celestia-v1";
+  readonly namespaceHex: string;
+  readonly maxBlobBytes: number;
+  readonly envelopeEncoding: "identity" | "zstd";
+  readonly zstdLevel: number;
+};
+
+export type DeploymentManifestDa =
+  | DeploymentManifestCommitteeDa
+  | DeploymentManifestCelestiaDa;
+
+export const DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS = Object.freeze([
+  "daParamsGovernorSpend",
+  "daParamsGovernorMint",
+  "daBondPoolSpend",
+  "daBondPoolMint",
+  "availabilityChallengeSpend",
+  "availabilityChallengeMint",
+  "availabilityChallengeOpenWithdraw",
+  "availabilityChallengeSettleWithdraw",
+  "availabilityChallengeCloseWithdraw",
+  "availabilityChallengeTimeoutWithdraw",
+] as const);
+
 export type DeploymentManifestStepStatus =
   | "pending"
   | "in_progress"
@@ -210,19 +252,7 @@ export type DeploymentManifest = {
       }
     >
   >;
-  readonly da: {
-    readonly committeeVkeys: readonly string[];
-    readonly committeeSignersHash: string;
-    readonly threshold: number;
-    readonly transportProfile: {
-      readonly protocolVersion: typeof DA_TRANSPORT_PROTOCOL_VERSION;
-      readonly runtimeManifestSchemaVersion: typeof DA_RUNTIME_MANIFEST_SCHEMA_VERSION;
-      readonly envelopeEncoding: "identity" | "zstd";
-      readonly zstdLevel: number;
-      readonly limits: typeof DA_TRANSPORT_LIMITS;
-      readonly retentionDays: number;
-    };
-  };
+  readonly da: DeploymentManifestDa;
   readonly artifacts: {
     readonly blueprintHash: string;
   };
@@ -246,7 +276,7 @@ export type DeploymentManifest = {
   readonly economics: DeploymentManifestEconomics;
   readonly deploymentProfile: DeploymentProfile;
   readonly deploymentProfileDigest: string;
-  readonly availabilityChallenge: DeploymentManifestAvailabilityChallenge;
+  readonly availabilityChallenge: DeploymentManifestAvailabilityChallenge | null;
   /**
    * The L1 slot-to-time mapping applied to the transaction-info validator
    * and required of every role that builds script contexts. A named network

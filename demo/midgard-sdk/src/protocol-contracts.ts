@@ -42,11 +42,6 @@ export const DA_BOND_POOL_SCRIPT_TITLES = {
   spend: deployedTitle("daBondPoolSpend"),
 } as const;
 
-export const DA_ATTESTATION_SCRIPT_TITLES = {
-  mint: deployedTitle("daAttestationMint"),
-  spend: deployedTitle("daAttestationSpend"),
-} as const;
-
 export const AVAILABILITY_CHALLENGE_SCRIPT_TITLES = {
   mint: deployedTitle("availabilityChallengeMint"),
   spend: deployedTitle("availabilityChallengeSpend"),
@@ -223,38 +218,6 @@ export const buildDaBondPoolValidator = (
     DA_BOND_POOL_SCRIPT_TITLES,
     poolParameters,
     () => poolParameters,
-  );
-};
-
-/**
- * Bondless DA attestation. Apply checks the commitment's deployment identity
- * against the hub policy and reads the pool (by its policy) as a reference
- * input; the attestation does not depend on the availability policy.
- */
-export const buildDaAttestationValidator = (
-  blueprint: FaultProofBlueprint,
-  network: Network,
-  contracts: {
-    readonly daParamsGovernor: { readonly policyId: string };
-    readonly hubOracle: { readonly policyId: string };
-    readonly daBondPool: { readonly policyId: string };
-  },
-  referenceScriptAuthPolicyId: string,
-  availabilityParameters: DaAvailabilityParameters,
-): AuthenticatedValidator => {
-  const attestationParameters = [
-    contracts.daParamsGovernor.policyId,
-    referenceScriptAuthPolicyId,
-    contracts.hubOracle.policyId,
-    contracts.daBondPool.policyId,
-    Data.from(encodeDaAvailabilityParameters(availabilityParameters)),
-  ];
-  return buildAuthenticatedBlueprintValidator(
-    blueprint,
-    network,
-    DA_ATTESTATION_SCRIPT_TITLES,
-    attestationParameters,
-    () => attestationParameters,
   );
 };
 

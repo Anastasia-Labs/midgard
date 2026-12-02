@@ -102,6 +102,8 @@ export type DaAvailabilityChallengeSnapshot = {
   readonly poolDatum?: DaBondPoolDatum;
   readonly queue?: StateQueueUTxO;
   readonly confirmedState: StateQueueUTxO;
+  /** The queue element (root or block node) whose `next` points to `headerHash`. */
+  readonly predecessor?: StateQueueUTxO;
   readonly descendant?: StateQueueUTxO;
   readonly correctionLock: UTxO;
   readonly terminal?: UTxO;
@@ -117,8 +119,8 @@ export type OpenDaAvailabilityChallengeParams =
   DaAvailabilityTransactionResources & {
     /**
      * The full signed commitment. Its hash must equal the queue node's
-     * `Attested{commitment_hash}`; recover it from the Apply transaction with
-     * `recoverDaAvailabilityCommitmentFromApplyTx` when it is not at hand.
+     * `da_commitment`; recover it from the CommitBlockHeader transaction with
+     * `recoverDaAvailabilityCommitmentFromCommitTx` when it is not at hand.
      */
     readonly commitment: Availability.DaAvailabilityCommitment;
     readonly queue: UTxO;
@@ -157,7 +159,12 @@ export type CloseDaAvailabilityChallengeParams =
 
 export type DaAvailabilityRemovalParams = DaAvailabilityTransactionResources & {
   readonly queue: UTxO;
-  readonly confirmedState: UTxO;
+  /**
+   * Immediately preceding state-queue element (root or prior block node).
+   * Required when removing the challenged block itself (`descendant` omitted);
+   * ignored when pruning a descendant.
+   */
+  readonly predecessor?: UTxO;
   readonly descendant?: UTxO;
   readonly correctionLock: UTxO;
   readonly challengeAssetName: string;

@@ -18,10 +18,8 @@ import {
 } from "./correction-lock.js";
 import {
   castStateQueueNodeToData,
-  getStateQueueNodeFromStateQueueDatum,
   hashBlockHeader,
   type Header,
-  NO_DA_ATTESTATION,
 } from "./ledger-state.js";
 import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
@@ -36,7 +34,6 @@ import {
   StateQueueError,
   type StateQueueFetchConfig,
   type StateQueueUTxO,
-  utxoToStateQueueUTxO,
 } from "./state-queue.js";
 import {
   buildDeterministicCommitTxBuilder,
@@ -45,7 +42,6 @@ import {
 } from "./state-queue-transactions.build-deterministic-commit-tx-builder.js";
 import {
   ACTIVE_OPERATOR_MATURITY_DURATION_MS,
-  assertCommitHeadDaDeadline,
   COMMIT_MAX_VALIDITY_RANGE_MS,
   commitBlockTimeOfValidTo,
   commitHeaderFitsBlockTime,
@@ -59,6 +55,7 @@ export const buildCommitBlockHeaderTxProgram = ({
   latestBlock,
   updatedNodeDatum,
   newHeader,
+  daCommitProof,
   validFrom,
   validTo,
   witness,
@@ -102,7 +99,6 @@ export const buildCommitBlockHeaderTxProgram = ({
         }),
       );
     }
-    const inclusiveValidityUpperBound = validTo - 1;
     const blockTime = commitBlockTimeOfValidTo(validTo);
     if (!isCommitValidityInterval({ validFrom, validTo })) {
       return yield* Effect.fail(
@@ -122,34 +118,17 @@ export const buildCommitBlockHeaderTxProgram = ({
         }),
       );
     }
-    if (!queueIsEmpty) {
-      const head =
-        witness.headStateQueueNodeRefInput === undefined
-          ? latestBlock
-          : yield* utxoToStateQueueUTxO(
-              witness.headStateQueueNodeRefInput,
-              contracts.stateQueue.policyId,
-            ).pipe(
-              Effect.mapError(
-                (cause) =>
-                  new StateQueueError({
-                    message: "Failed to decode canonical append-fence head",
-                    cause,
-                  }),
-              ),
-            );
-      const headNode = yield* getStateQueueNodeFromStateQueueDatum(
-        head.datum,
-      ).pipe(
-        Effect.mapError(
-          (cause) =>
-            new StateQueueError({
-              message: "Failed to inspect append-fence head DA deadline",
-              cause,
-            }),
-        ),
+    if (
+      daCommitProof.verifierScriptHash !==
+      contracts.daVerifier.withdrawalScriptHash
+    ) {
+      return yield* Effect.fail(
+        new StateQueueError({
+          message:
+            "Refusing to build a commit transaction whose DA commit proof targets a different da_verifier script hash",
+          cause: `proof_verifier=${daCommitProof.verifierScriptHash},deployment_verifier=${contracts.daVerifier.withdrawalScriptHash}`,
+        }),
       );
-      yield* assertCommitHeadDaDeadline(headNode, inclusiveValidityUpperBound);
     }
     const newHeaderHash = yield* hashBlockHeader(newHeader);
     const headerNodeUnit = toUnit(
@@ -167,7 +146,8 @@ export const buildCommitBlockHeaderTxProgram = ({
       data: castStateQueueNodeToData({
         header: newHeader,
         block_time: blockTime,
-        da_attestation: NO_DA_ATTESTATION,
+        da_commitment: daCommitProof.daCommitment.toString("hex"),
+        availability_challenge: null,
         proven_fraud: null,
       }) as LinkedListNodeView["data"],
     };
@@ -240,6 +220,11 @@ export const buildCommitBlockHeaderTxProgram = ({
     const tx = yield* buildDeterministicCommitTxBuilder({
       contracts,
       witness,
+      daCommitProof,
+      daVerifierRewardAddress: scriptRewardAddress(
+        network,
+        contracts.daVerifier.withdrawalScript,
+      ),
       headerNodeUnit,
       appendedNodeDatumCbor,
       previousHeaderNodeDatumCbor: updatedNodeDatumCbor,

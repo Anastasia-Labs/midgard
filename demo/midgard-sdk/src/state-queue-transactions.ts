@@ -14,7 +14,6 @@ export {
 } from "./state-queue-transactions.build-deterministic-commit-tx-builder.js";
 export { buildMergeToConfirmedStateTxProgram } from "./state-queue-transactions.build-merge-to-confirmed-state-tx-program.js";
 export {
-  assertCommitHeadDaDeadline,
   COMMIT_MAX_VALIDITY_RANGE_MS,
   commitBlockTimeOfValidTo,
   commitHeaderFitsBlockTime,

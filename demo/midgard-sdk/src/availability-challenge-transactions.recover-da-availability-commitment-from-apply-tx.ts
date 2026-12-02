@@ -1,160 +1,136 @@
-import {
-  CML,
-  coreToTxOutput,
-  Data,
-  type LucidEvolution,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, Data, type UTxO } from "@lucid-evolution/lucid";
 
 import * as Availability from "./availability-challenge.js";
 import { fail } from "./availability-challenge-transactions.at.js";
 import {
   cborTransaction,
-  plutusDataHash,
   type RecoverDaAvailabilityCommitmentParams,
   type RecoveredDaAvailabilityCommitment,
 } from "./availability-challenge-transactions.build-timeout-da-availability-challenge-tx-program.js";
-import {
-  DA_ATTESTATION_ASSET_NAME_PREFIX,
-  DaAttestationDatum,
-} from "./da-attestation.js";
+import { DaVerifierRedeemer } from "./da-commit-proof.js";
+import { CommitteeDaProof } from "./da-verifier.js";
 
 /**
- * Recovers the full attested commitment an Open needs from the Apply
- * transaction that set the node's `Attested{commitment_hash}`: finds the
- * input holding the DAAT token that Apply burns, reads that output from its
- * producing transaction, and parses `DaAttestationDatum.availability_commitment`.
- * A hashed datum falls back to the Apply transaction's witness datums, then
- * to the provider's datum lookup.
- *
- * The spent DAAT UTxO is gone from every UTxO view once Apply lands, so the
- * producing transaction is the primary source. In the Lucid emulator (which
- * deletes spent UTxOs at each block and keeps no transaction bodies) only this
- * path works, and only when `fetchTransactionCbor` serves the CBOR the harness
- * submitted; its datum table holds hashed datums alone, so the provider
- * fallback never sees an inline DAAT datum.
+ * Recovers the full attested `CommitmentV1` an availability-challenge Open
+ * needs directly from the `CommitBlockHeader` transaction's withdraw-zero
+ * `committee_da_verifier` redeemer (`DaVerifierRedeemer.proof ->
+ * CommitteeDaProof.availability_commitment`).
  */
-export const recoverDaAvailabilityCommitmentFromApplyTx = async (
-  lucid: Pick<LucidEvolution, "config">,
+export const recoverDaAvailabilityCommitmentFromCommitTx = async (
   params: RecoverDaAvailabilityCommitmentParams,
 ): Promise<RecoveredDaAvailabilityCommitment> => {
-  const apply =
-    (await cborTransaction(params.fetchTransactionCbor, params.applyTxHash)) ??
+  const commitTx =
+    (await cborTransaction(params.fetchTransactionCbor, params.commitTxHash)) ??
     fail(
-      `Apply transaction ${params.applyTxHash} is unknown`,
+      `Commit transaction ${params.commitTxHash} is unknown`,
       "apply-commitment-unrecoverable",
     );
   try {
-    const body = apply.body();
-    const burned: string[] = [];
-    const policyTokens = body
-      .mint()
-      ?.get_assets(CML.ScriptHash.from_hex(params.daAttestationPolicyId));
-    const names = policyTokens?.keys();
-    for (let i = 0; i < (names?.len() ?? 0); i++) {
-      const name = names!.get(i);
-      const hex = Buffer.from(name.to_raw_bytes()).toString("hex");
-      if (
-        hex.startsWith(DA_ATTESTATION_ASSET_NAME_PREFIX) &&
-        policyTokens!.get(name) === -1n
-      )
-        burned.push(hex);
-    }
-    if (burned.length !== 1)
-      fail(
-        "Apply transaction must burn exactly one DAAT token",
+    const withdrawals = commitTx.body().withdrawals();
+    if (!withdrawals) {
+      return fail(
+        "Commit transaction carries no withdrawals",
         "apply-commitment-unrecoverable",
       );
-    const unit = params.daAttestationPolicyId + burned[0]!;
-    const headerHash = burned[0]!.slice(
-      DA_ATTESTATION_ASSET_NAME_PREFIX.length,
-    );
-    const inputs = body.inputs();
-    for (let i = 0; i < inputs.len(); i++) {
-      const input = inputs.get(i);
-      const outRef = {
-        txHash: input.transaction_id().to_hex(),
-        outputIndex: Number(input.index()),
-      };
-      const producer = await cborTransaction(
-        params.fetchTransactionCbor,
-        outRef.txHash,
-      );
-      if (producer === undefined) continue;
-      let output: ReturnType<typeof coreToTxOutput> | undefined;
-      try {
-        const outputs = producer.body().outputs();
-        if (outRef.outputIndex < outputs.len())
-          output = coreToTxOutput(outputs.get(outRef.outputIndex));
-      } finally {
-        producer.free();
-      }
-      if (output === undefined || output.assets[unit] !== 1n) continue;
-      let datumCbor = output.datum ?? undefined;
-      let source: RecoveredDaAvailabilityCommitment["source"] = "inline-datum";
-      if (datumCbor == null && output.datumHash != null) {
-        const witnessDatums = apply.witness_set().plutus_datums();
-        for (let j = 0; j < (witnessDatums?.len() ?? 0); j++) {
-          const candidate = witnessDatums!.get(j);
-          if (CML.hash_plutus_data(candidate).to_hex() === output.datumHash) {
-            datumCbor = candidate.to_cbor_hex();
-            source = "witness-datum";
-          }
-        }
-      }
-      if (datumCbor == null && output.datumHash != null) {
-        const provider = lucid.config().provider;
-        const resolved = provider
-          ? await provider.getDatum(output.datumHash).catch(() => undefined)
-          : undefined;
-        if (
-          resolved !== undefined &&
-          plutusDataHash(resolved) === output.datumHash
-        ) {
-          datumCbor = resolved;
-          source = "provider-datum";
-        }
-      }
-      if (datumCbor == null)
-        return fail(
-          "Spent DAAT output carries no resolvable datum",
-          "apply-commitment-unrecoverable",
-        );
-      const attestation = Data.from(datumCbor, DaAttestationDatum);
-      const commitment = attestation.availability_commitment;
-      Availability.assertCanonicalDaAvailabilityCommitment(commitment);
-      if (
-        attestation.header_hash !== headerHash ||
-        commitment.header_hash !== headerHash
-      )
-        fail(
-          "DAAT datum does not name the burned token's block",
-          "apply-commitment-unrecoverable",
-        );
-      const commitmentHash =
-        Availability.daAvailabilityCommitmentHash(commitment);
-      if (
-        params.expectedCommitmentHash !== undefined &&
-        commitmentHash !== params.expectedCommitmentHash
-      )
-        fail(
-          `Recovered commitment hash ${commitmentHash} does not match ${params.expectedCommitmentHash}`,
-          "commitment-hash-mismatch",
-        );
-      return {
-        commitment,
-        commitmentHash,
-        headerHash,
-        attestationOutRef: outRef,
-        source,
-      };
     }
-    return fail(
-      "No producing transaction of the Apply inputs yields the DAAT output",
-      "apply-commitment-unrecoverable",
-    );
+    const keys = withdrawals.keys();
+    const sortedWithdrawals: {
+      readonly raw: Buffer;
+      readonly scriptHash: string | undefined;
+      readonly coin: bigint;
+    }[] = [];
+    for (let i = 0; i < keys.len(); i++) {
+      const rewardAddress = keys.get(i);
+      const raw = Buffer.from(rewardAddress.to_address().to_raw_bytes());
+      const scriptHash = rewardAddress.payment().as_script()?.to_hex();
+      const coin = withdrawals.get(rewardAddress) ?? -1n;
+      sortedWithdrawals.push({ raw, scriptHash, coin });
+    }
+    sortedWithdrawals.sort((a, b) => Buffer.compare(a.raw, b.raw));
+
+    const targetScriptHash = params.daVerifierScriptHash.toLowerCase();
+    const matchingIndexes = sortedWithdrawals
+      .map((entry, idx) => ({ entry, idx }))
+      .filter(({ entry }) => entry.scriptHash === targetScriptHash);
+    if (matchingIndexes.length !== 1 || matchingIndexes[0]!.entry.coin !== 0n) {
+      return fail(
+        `Commit transaction must carry a unique 0-ADA withdrawal for da_verifier ${targetScriptHash}`,
+        "apply-commitment-unrecoverable",
+      );
+    }
+    const rewardIndex = BigInt(matchingIndexes[0]!.idx);
+    const flatRedeemers = commitTx.witness_set().redeemers()?.to_flat_format();
+    let redeemerDataHex: string | undefined;
+    for (let i = 0; i < (flatRedeemers?.len() ?? 0); i++) {
+      const candidate = flatRedeemers!.get(i);
+      if (
+        candidate.tag() === CML.RedeemerTag.Reward &&
+        candidate.index() === rewardIndex
+      ) {
+        redeemerDataHex = candidate.data().to_cbor_hex();
+        break;
+      }
+    }
+    if (redeemerDataHex === undefined) {
+      return fail(
+        `Commit transaction is missing the Reward redeemer at index ${rewardIndex.toString()}`,
+        "apply-commitment-unrecoverable",
+      );
+    }
+    let outer: DaVerifierRedeemer;
+    let proof: CommitteeDaProof;
+    try {
+      outer = Data.from(redeemerDataHex, DaVerifierRedeemer);
+      proof = Data.castFrom(outer.proof, CommitteeDaProof);
+    } catch (cause) {
+      return fail(
+        `Commit transaction da_verifier redeemer is not a valid CommitteeDaProof: ${cause instanceof Error ? cause.message : String(cause)}`,
+        "apply-commitment-unrecoverable",
+      );
+    }
+    const commitment = proof.availability_commitment;
+    Availability.assertCanonicalDaAvailabilityCommitment(commitment);
+    const headerHash = commitment.header_hash;
+    if (outer.header_hash !== headerHash) {
+      return fail(
+        "da_verifier redeemer header_hash does not match availability_commitment.header_hash",
+        "apply-commitment-unrecoverable",
+      );
+    }
+    const commitmentHash =
+      Availability.daAvailabilityCommitmentHash(commitment);
+    if (outer.da_commitment !== commitmentHash) {
+      return fail(
+        "da_verifier redeemer da_commitment does not match availability_commitment hash",
+        "commitment-hash-mismatch",
+      );
+    }
+    if (
+      params.expectedHeaderHash !== undefined &&
+      headerHash !== params.expectedHeaderHash
+    ) {
+      return fail(
+        `Recovered commitment header_hash ${headerHash} does not match ${params.expectedHeaderHash}`,
+        "apply-commitment-unrecoverable",
+      );
+    }
+    if (
+      params.expectedCommitmentHash !== undefined &&
+      commitmentHash !== params.expectedCommitmentHash
+    ) {
+      return fail(
+        `Recovered commitment hash ${commitmentHash} does not match ${params.expectedCommitmentHash}`,
+        "commitment-hash-mismatch",
+      );
+    }
+    return {
+      commitment,
+      commitmentHash,
+      headerHash,
+      commitTxHash: params.commitTxHash,
+    };
   } finally {
-    apply.free();
+    commitTx.free();
   }
 };
 

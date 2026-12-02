@@ -203,26 +203,19 @@ export const challengeRecordV1Data = (record) =>
     requireInt("responseDeadline", record.responseDeadline),
   ]);
 
-/** `StateQueueStatusV1`, keyed by `kind` in constructor order. */
+/** `ChallengeStatus`, keyed by `kind` in constructor order. */
 export const stateQueueStatusV1Data = (status) => {
   switch (status.kind) {
-    case "Unattested":
-      return constr(0, []);
-    case "Attested":
-      return constr(1, [
-        requireBytes("commitmentHash", status.commitmentHash, 32),
-      ]);
     case "Challenged":
-      return constr(2, [
-        requireBytes("commitmentHash", status.commitmentHash, 32),
+      return constr(0, [
         requireBytes("challengeAssetName", status.challengeAssetName, 32),
       ]);
     case "Published":
-      return constr(3, [
+      return constr(1, [
         requireBytes("terminalCommitment", status.terminalCommitment, 32),
       ]);
     default:
-      throw new Error(`unknown StateQueueStatusV1 arm ${String(status.kind)}`);
+      throw new Error(`unknown ChallengeStatus arm ${String(status.kind)}`);
   }
 };
 

@@ -1,4 +1,10 @@
-export { NO_DA_ATTESTATION } from "./da-availability-state.js";
+export {
+  daAvailabilityChallengePermitsMerge,
+  DaAvailabilityChallengeStatus,
+  daAvailabilityChallengeStatusKind,
+  DaAvailabilityChallengeStatusSchema,
+  daAvailabilityNodeIdentity,
+} from "./da-availability-state.js";
 export {
   BoundedBlobFrontierPeak,
   BoundedBlobFrontierPeakSchema,

@@ -43,6 +43,7 @@ export {
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES,
 } from "./deployment-manifest-identity/reference-script-contracts.js";
 export {
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   DEPLOYMENT_MANIFEST_L1_FINALITY,
   DEPLOYMENT_MANIFEST_OPTIONAL_ROOT_KEYS,
   DEPLOYMENT_MANIFEST_ROOT_KEYS,
@@ -51,7 +52,11 @@ export {
   type DeploymentManifestAvailabilityChallenge,
   type DeploymentManifestCanonicalRational,
   type DeploymentManifestCardanoProtocolParameters,
+  type DeploymentManifestCelestiaDa,
+  type DeploymentManifestCommitteeDa,
   type DeploymentManifestContractEntry,
+  type DeploymentManifestDa,
+  type DeploymentManifestDaScheme,
   type DeploymentManifestEconomics,
   type DeploymentManifestEconomicsProfile,
   type DeploymentManifestEventHistoryBounds,

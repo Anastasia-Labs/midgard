@@ -28,7 +28,7 @@ export {
 } from "./availability-challenge-transactions.build-publish-da-availability-chunk-tx-program.js";
 export {
   buildPruneDaUnavailableBlockDescendantTxProgram,
-  buildRemoveDaUnavailableHeadTxProgram,
+  buildRemoveDaUnavailableBlockTxProgram,
   buildTimeoutDaAvailabilityChallengeTxProgram,
   type RecoverDaAvailabilityCommitmentParams,
   type RecoveredDaAvailabilityCommitment,
@@ -58,7 +58,7 @@ export {
 } from "./availability-challenge-transactions.plan-da-availability-timeout.js";
 export {
   type DaAvailabilitySnapshotUtxos,
-  recoverDaAvailabilityCommitmentFromApplyTx,
+  recoverDaAvailabilityCommitmentFromCommitTx,
 } from "./availability-challenge-transactions.recover-da-availability-commitment-from-apply-tx.js";
 export {
   DA_AVAILABILITY_VALIDITY_BACKDATE_MS,

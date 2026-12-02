@@ -211,7 +211,6 @@ export type AvailabilityChallengeValidator = AuthenticatedValidator & {
 
 export type StateQueueYieldValidators = {
   readonly commit: WithdrawalValidator;
-  readonly unattestedTimeout: WithdrawalValidator;
   readonly unavailableTimeout: WithdrawalValidator;
   readonly fraudRemoval: WithdrawalValidator;
   readonly merge: WithdrawalValidator;

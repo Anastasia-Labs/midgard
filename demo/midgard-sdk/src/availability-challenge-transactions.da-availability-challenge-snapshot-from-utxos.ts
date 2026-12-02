@@ -79,16 +79,39 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
           daBondPoolUnit(d.contracts.daBondPool.policyId),
         );
   const poolDatum = pool ? authenticPool(d, pool) : undefined;
+  let predecessor: StateQueueUTxO | undefined;
   let descendant: StateQueueUTxO | undefined;
-  if (queue && queue.datum.next !== "Empty") {
-    const u = byUnit(
-      utxos.stateQueueUtxos,
-      d.contracts.stateQueue.policyId +
-        STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
-        queue.datum.next.Key.key,
-      true,
-    )!;
-    descendant = await state(u, d);
+  if (queue) {
+    if (root.datum.next !== "Empty" && root.datum.next.Key.key === headerHash) {
+      predecessor = root;
+    } else {
+      for (const candidate of utxos.stateQueueUtxos) {
+        if (
+          candidate.address !== d.contracts.stateQueue.spendingScriptAddress ||
+          candidate.scriptRef != null
+        )
+          continue;
+        const parsed = await state(candidate, d).catch(() => undefined);
+        if (
+          parsed &&
+          parsed.datum.next !== "Empty" &&
+          parsed.datum.next.Key.key === headerHash
+        ) {
+          predecessor = parsed;
+          break;
+        }
+      }
+    }
+    if (queue.datum.next !== "Empty") {
+      const u = byUnit(
+        utxos.stateQueueUtxos,
+        d.contracts.stateQueue.policyId +
+          STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
+          queue.datum.next.Key.key,
+        true,
+      )!;
+      descendant = await state(u, d);
+    }
   }
   let record: UTxO | undefined,
     r: Availability.DaAvailabilityChallengeRecord | undefined,
@@ -97,9 +120,9 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
   const tranches: DaAvailabilityChallengeSnapshot["tranches"][number][] = [];
   if (queue) {
     const node = Data.castFrom(queue.datum.data, StateQueueNode),
-      status = node.da_attestation;
-    // Only a Challenged node has a record; an Attested one has nothing to read.
-    if (typeof status === "object" && "Challenged" in status) {
+      status = node.availability_challenge;
+    // Only a Challenged node has a record; an unchallenged one has nothing to read.
+    if (status !== null && "Challenged" in status) {
       const name = status.Challenged.challenge_asset_name;
       record = byUnit(utxos.availabilityUtxos, policy + name);
       // A locked removal legitimately outlives the burned record.
@@ -194,6 +217,7 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
     correctionLock,
     tranches,
     ...(queue ? { queue } : {}),
+    ...(predecessor ? { predecessor } : {}),
     ...(descendant ? { descendant } : {}),
     ...(record ? { record } : {}),
     ...(r ? { recordDatum: r } : {}),

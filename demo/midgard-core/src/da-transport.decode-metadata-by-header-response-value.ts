@@ -1,5 +1,6 @@
 import { encodeCbor } from "./codec/cbor.js";
 import {
+  DA_ON_CHAIN_WITNESS_LENGTH,
   DaGenericFoundStatus,
   DaLocalPayloadStatus,
   DaMetadataStatus,
@@ -49,21 +50,57 @@ import {
 
 const encodePayloadSubmitResponseValue = (
   message: DaPayloadSubmitResponse,
-): unknown[] => [
-  cborEnum(DaPayloadSubmitStatus, message.status, "status"),
-  ensureDaHeaderHash(message.headerHash),
-  ensureDaPayloadHash(message.payloadHash),
-  message.reasonCode == null
-    ? null
-    : stringValue(message.reasonCode, "reason_code"),
-  cborOptionalUint(message.retryAfterMs, "retry_after_ms"),
-];
+): unknown[] => {
+  const witness =
+    message.signatureWitness == null
+      ? null
+      : bytesValue(message.signatureWitness, "signature_witness");
+  if (witness !== null && witness.length !== DA_ON_CHAIN_WITNESS_LENGTH) {
+    throw new Error(
+      `signature_witness must be ${DA_ON_CHAIN_WITNESS_LENGTH} bytes`,
+    );
+  }
+  const commitmentCbor =
+    message.availabilityCommitmentCbor == null
+      ? null
+      : bytesValue(
+          message.availabilityCommitmentCbor,
+          "availability_commitment_cbor",
+        );
+  return [
+    cborEnum(DaPayloadSubmitStatus, message.status, "status"),
+    ensureDaHeaderHash(message.headerHash),
+    ensureDaPayloadHash(message.payloadHash),
+    message.reasonCode == null
+      ? null
+      : stringValue(message.reasonCode, "reason_code"),
+    cborOptionalUint(message.retryAfterMs, "retry_after_ms"),
+    witness,
+    commitmentCbor,
+  ];
+};
 
 const decodePayloadSubmitResponseValue = (
   value: unknown,
   fieldName: string,
 ): DaPayloadSubmitResponse => {
-  const v = fixedArray(value, 5, fieldName);
+  const v = fixedArray(value, 7, fieldName);
+  const signatureWitness = optionalBytesValue(
+    v[5],
+    `${fieldName}.signature_witness`,
+  );
+  if (
+    signatureWitness !== null &&
+    signatureWitness.length !== DA_ON_CHAIN_WITNESS_LENGTH
+  ) {
+    throw new Error(
+      `${fieldName}.signature_witness must be ${DA_ON_CHAIN_WITNESS_LENGTH} bytes`,
+    );
+  }
+  const availabilityCommitmentCbor = optionalBytesValue(
+    v[6],
+    `${fieldName}.availability_commitment_cbor`,
+  );
   return {
     status: decodedEnum(DaPayloadSubmitStatus, v[0], `${fieldName}.status`),
     headerHash: headerHashValue(v[1], `${fieldName}.header_hash`),
@@ -71,6 +108,8 @@ const decodePayloadSubmitResponseValue = (
     reasonCode: optionalStringValue(v[3], `${fieldName}.reason_code`),
     retryAfterMs:
       v[4] == null ? null : ensureUint(v[4], `${fieldName}.retry_after_ms`),
+    signatureWitness,
+    availabilityCommitmentCbor,
   };
 };
 

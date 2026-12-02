@@ -2,7 +2,7 @@ import { MIDGARD_PROTOCOL_VERSION } from "@al-ft/midgard-core/consensus-profile"
 import { Data } from "@lucid-evolution/lucid";
 import { blake2b } from "@noble/hashes/blake2.js";
 
-import { daAvailabilityStateQueueStatusIdentity } from "./da-availability-state.js";
+import { daAvailabilityNodeIdentity } from "./da-availability-state.js";
 import { ConfirmedState } from "./ledger-state.confirmed-state-next-header-protocol-version.js";
 import type { Header } from "./ledger-state.header-schema.js";
 import {
@@ -50,7 +50,9 @@ export type DecodedStateQueueOutput = Readonly<{
   nextKey: string | null;
   /** A node: blake2b-224 of its header. The root: the confirmed header hash. */
   headerHash: string | null;
-  /** A node's DA status identity (`daAvailabilityStateQueueStatusIdentity`). */
+  /** A node's immutable DA commitment hex; null at the root. */
+  daCommitment: string | null;
+  /** A node's DA status identity (`daAvailabilityNodeIdentity`). */
   daStatus: string | null;
   /** The covered window's end: a node's header end, the root's end. */
   endTimeMs: bigint | null;
@@ -70,6 +72,7 @@ const invalid = (
   nodeKey: null,
   nextKey: null,
   headerHash: null,
+  daCommitment: null,
   daStatus: null,
   endTimeMs: null,
   blockTimeMs: null,
@@ -156,6 +159,7 @@ export const decodeStateQueueOutput = (
       nodeKey: null,
       nextKey,
       headerHash: root.headerHash.toLowerCase(),
+      daCommitment: null,
       daStatus: null,
       endTimeMs: root.endTime,
       blockTimeMs: null,
@@ -181,7 +185,11 @@ export const decodeStateQueueOutput = (
     nodeKey,
     nextKey,
     headerHash,
-    daStatus: daAvailabilityStateQueueStatusIdentity(node.da_attestation),
+    daCommitment: node.da_commitment.toLowerCase(),
+    daStatus: daAvailabilityNodeIdentity(
+      node.da_commitment.toLowerCase(),
+      node.availability_challenge,
+    ),
     endTimeMs: node.header.endTime,
     blockTimeMs: node.block_time,
     problems,

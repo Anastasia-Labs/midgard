@@ -223,8 +223,9 @@ export const incompleteInitializationTxProgram = (
     }
     // Fund the lock for the largest Locked datum now. Lucid's automatic minimum
     // would fund only Idle, and the first correction would then have to top the
-    // lock up (a correction may add ADA to the lock, never remove it). FraudProof and AvailabilityChallenge carry equal-width 32-byte identities;
-    // AttestationTimeout is smaller. All target header hashes are 28 bytes.
+    // lock up (a correction may add ADA to the lock, never remove it). FraudProof
+    // and AvailabilityChallenge carry equal-width 32-byte identities. All target
+    // header hashes are 28 bytes.
     const correctionLockAssets = { [correctionLockUnit]: 1n };
     const correctionLockLovelace = calculateMinLovelaceFromUTxO(
       coinsPerUtxoByte,
@@ -376,14 +377,13 @@ export const incompleteInitializationTxProgram = (
       .register.Stake(
         scriptRewardAddress(
           network,
-          midgardValidators.stateQueue.yields.commit.withdrawalScript,
+          midgardValidators.daVerifier.withdrawalScript,
         ),
       )
       .register.Stake(
         scriptRewardAddress(
           network,
-          midgardValidators.stateQueue.yields.unattestedTimeout
-            .withdrawalScript,
+          midgardValidators.stateQueue.yields.commit.withdrawalScript,
         ),
       )
       .register.Stake(

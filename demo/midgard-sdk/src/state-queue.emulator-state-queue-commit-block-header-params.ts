@@ -15,6 +15,7 @@ import {
   UnauthenticUtxoError,
 } from "./common.js";
 import { type CorrectionLockUTxO } from "./correction-lock.js";
+import { type DaCommitProof } from "./da-commit-proof.js";
 import { getStateToken } from "./internals.js";
 import { ConfirmedState, Header } from "./ledger-state.js";
 import {
@@ -98,6 +99,11 @@ export type EmulatorStateQueueCommitBlockHeaderParams = {
   stateQueueSpendingScript: Script;
   stateQueueMintingScript: Script;
   readonly yieldWitness: StateQueueYieldWitness;
+  /** Upfront DA commitment proof verified via withdraw-zero `da_verifier`. */
+  readonly daCommitProof: DaCommitProof;
+  readonly daVerifierScript: Script;
+  readonly daVerifierScriptRef?: UTxO;
+  readonly daVerifierExtraRefInputs?: readonly UTxO[];
 };
 
 type AlreadySlashedRemoveParams = {

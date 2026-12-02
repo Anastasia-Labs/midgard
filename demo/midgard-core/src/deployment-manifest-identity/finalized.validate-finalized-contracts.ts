@@ -25,6 +25,40 @@ import {
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES,
 } from "./reference-script-contracts.js";
+import {
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+  type DeploymentManifestDaScheme,
+} from "./types.js";
+
+const COMMITTEE_ONLY_CONTRACT_SET = new Set<string>(
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+);
+
+export const expectedDeploymentContractNamesForDaScheme = (
+  daScheme: DeploymentManifestDaScheme,
+): readonly string[] =>
+  daScheme === "celestia-v1"
+    ? DEPLOYMENT_MANIFEST_CONTRACT_NAMES.filter(
+        (name) => !COMMITTEE_ONLY_CONTRACT_SET.has(name),
+      )
+    : DEPLOYMENT_MANIFEST_CONTRACT_NAMES;
+
+export const expectedReferenceScriptRolesForDaScheme = (
+  daScheme: DeploymentManifestDaScheme,
+): readonly string[] => {
+  const allRoles = Object.keys(
+    DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
+  );
+  if (daScheme !== "celestia-v1") return allRoles;
+  return allRoles.filter(
+    (role) =>
+      !COMMITTEE_ONLY_CONTRACT_SET.has(
+        DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE[
+          role as keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE
+        ],
+      ),
+  );
+};
 
 // Script-hash derivation is a pure function of (type, cborHex), but each
 // derivation pays a full CBOR decode of the compiled script. A manifest
@@ -58,18 +92,16 @@ export const deriveScriptHashCached = (
 
 export const validateFinalizedContracts = (
   contracts: Record<string, unknown>,
+  daScheme: DeploymentManifestDaScheme = "committee-v1",
 ): void => {
-  requireExactKeys(
-    contracts,
-    DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
-    [],
-    "contracts",
-  );
+  const expectedContractNames =
+    expectedDeploymentContractNamesForDaScheme(daScheme);
+  requireExactKeys(contracts, expectedContractNames, [], "contracts");
   const referenceScriptContractNames = new Set<string>(
     Object.values(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE),
   );
   const scriptHashByName = new Map<string, string>();
-  for (const contractName of DEPLOYMENT_MANIFEST_CONTRACT_NAMES) {
+  for (const contractName of expectedContractNames) {
     const field = `contracts.${contractName}`;
     const entry = requireRecord(contracts[contractName], field);
     const historyFamily =
@@ -246,10 +278,9 @@ export const validateFinalizedReferenceScripts = (
   referenceScripts: Record<string, unknown>,
   referenceScriptAuthPolicy: Record<string, unknown>,
   contracts: Record<string, unknown>,
+  daScheme: DeploymentManifestDaScheme = "committee-v1",
 ): void => {
-  const roles = Object.keys(
-    DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
-  );
+  const roles = expectedReferenceScriptRolesForDaScheme(daScheme);
   requireExactKeys(referenceScripts, roles, [], "referenceScripts");
   const policyId = requireHex(
     referenceScriptAuthPolicy.policyId,

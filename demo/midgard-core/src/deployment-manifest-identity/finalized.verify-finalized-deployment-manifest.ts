@@ -2,6 +2,7 @@ import { MIDGARD_CONSENSUS_PROFILE } from ".././consensus-profile.js";
 import { parseDeploymentManifestEventHistoryRecipe } from "./event-history.js";
 import {
   deriveScriptHashCached,
+  expectedReferenceScriptRolesForDaScheme,
   validateFinalizedContracts,
   validateFinalizedReferenceScripts,
 } from "./finalized.validate-finalized-contracts.js";
@@ -173,11 +174,12 @@ export const verifyFinalizedDeploymentManifest = (
       `Deployment manifest referenceScriptAuthPolicy.policyId mismatch: expected ${derivedPolicyId}`,
     );
   }
+  const daScheme = validateFinalizedDa(candidate.da);
   const tokenNames = requireRecord(
     authPolicy.tokenNames,
     "Deployment manifest referenceScriptAuthPolicy.tokenNames",
   );
-  const roles = Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES);
+  const roles = expectedReferenceScriptRolesForDaScheme(daScheme);
   requireExactKeys(
     tokenNames,
     roles,
@@ -221,7 +223,7 @@ export const verifyFinalizedDeploymentManifest = (
     candidate.contracts,
     "Deployment manifest contracts",
   );
-  validateFinalizedContracts(contracts);
+  validateFinalizedContracts(contracts, daScheme);
   for (const [name, kind] of [
     ["deposit", "Deposit"],
     ["withdrawal", "Withdrawal"],
@@ -268,8 +270,8 @@ export const verifyFinalizedDeploymentManifest = (
     ),
     authPolicy,
     contracts,
+    daScheme,
   );
-  validateFinalizedDa(candidate.da);
 
   const artifacts = requireRecord(
     candidate.artifacts,
@@ -307,7 +309,7 @@ export const verifyFinalizedDeploymentManifest = (
     "prepareHubOracleNonce",
     "deployNodeRuntimeReferenceScripts",
     "initProtocol",
-    "availabilityRegistration",
+    ...(daScheme === "committee-v1" ? ["availabilityRegistration"] : []),
   ]) {
     const step = requireRecord(steps[requiredStep], `steps.${requiredStep}`);
     if (step.status !== "complete") {

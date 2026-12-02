@@ -1,21 +1,9 @@
 import { asDataType } from "@al-ft/midgard-core/lucid-data";
 import { Data, fromText, toUnit } from "@lucid-evolution/lucid";
 
-import { DaAvailabilityCommitmentSchema } from "./availability-challenge.js";
-import { AddressSchema, type AuthenticatedValidator } from "./common.js";
-import { HeaderHashSchema } from "./ledger-state.js";
+import { type AuthenticatedValidator } from "./common.js";
 
 export const DA_PARAMS_ASSET_NAME = fromText("MIDGARD_DA_PARAMS");
-
-export const DA_ATTESTATION_ASSET_NAME_PREFIX = fromText("DAAT");
-
-export const EMPTY_ATTESTED_SIGNER_BITMAP =
-  "0000000000000000000000000000000000000000000000000000000000000000";
-
-const ATTESTED_SIGNER_BITMAP_BYTES = 32;
-
-export const ATTESTED_SIGNER_BITMAP_HEX_LENGTH =
-  ATTESTED_SIGNER_BITMAP_BYTES * 2;
 
 export const SIGNATURE_HEX_LENGTH = 64 * 2;
 
@@ -152,143 +140,6 @@ export const daParamsFloorViolations = (params: {
   return violations;
 };
 
-export const DaAttestationDatumSchema = Data.Object({
-  header_hash: HeaderHashSchema,
-  availability_commitment: DaAvailabilityCommitmentSchema,
-  da_threshold: Data.Integer(),
-  committee_signers_hash: Data.Bytes({ minLength: 32, maxLength: 32 }),
-  rescue_beneficiary: AddressSchema,
-  attested_signers: Data.Bytes({ minLength: 32, maxLength: 32 }),
-  attestation_count: Data.Integer(),
-});
-
-export type DaAttestationDatum = Data.Static<typeof DaAttestationDatumSchema>;
-
-export const DaAttestationDatum = asDataType<DaAttestationDatum>(
-  DaAttestationDatumSchema,
-);
-
-export const DaAttestationMintRedeemerSchema = Data.Enum([
-  Data.Object({
-    Init: Data.Object({
-      output_index: Data.Integer(),
-      da_params_ref_input_index: Data.Integer(),
-      state_queue_ref_input_index: Data.Integer(),
-      state_queue_mint_ref_script_input_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    ApplyToStateQueue: Data.Object({
-      da_attestation_input_index: Data.Integer(),
-      da_params_ref_input_index: Data.Integer(),
-      state_queue_input_index: Data.Integer(),
-      state_queue_output_index: Data.Integer(),
-      state_queue_mint_ref_script_input_index: Data.Integer(),
-      /**
-       * The authentic DA bond pool reference input, indexed over the ledger's
-       * sorted reference-input set. It must be `Bonded` and back at least one
-       * `da_bond_lovelace` above its floor.
-       */
-      pool_ref_input_index: Data.Integer(),
-      /**
-       * Receives exactly the burned attestation's value (less its DAAT) at
-       * `rescue_beneficiary`.
-       */
-      refund_output_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    RescueStrandedAttestation: Data.Object({
-      da_attestation_input_index: Data.Integer(),
-      da_params_ref_input_index: Data.Integer(),
-      refund_output_index: Data.Integer(),
-    }),
-  }),
-]);
-
-export type DaAttestationMintRedeemer = Data.Static<
-  typeof DaAttestationMintRedeemerSchema
->;
-
-export const DaAttestationMintRedeemer = asDataType<DaAttestationMintRedeemer>(
-  DaAttestationMintRedeemerSchema,
-);
-
-export const DaAttestationSpendRedeemerSchema = Data.Enum([
-  Data.Object({
-    AddSignatures: Data.Object({
-      output_index: Data.Integer(),
-      da_params_ref_input_index: Data.Integer(),
-      signatures: Data.Bytes(),
-    }),
-  }),
-  Data.Object({
-    BurnForStateQueue: Data.Object({
-      mint_redeemer_index: Data.Integer(),
-    }),
-  }),
-  Data.Object({
-    BurnForRescue: Data.Object({
-      mint_redeemer_index: Data.Integer(),
-    }),
-  }),
-]);
-
-export type DaAttestationSpendRedeemer = Data.Static<
-  typeof DaAttestationSpendRedeemerSchema
->;
-
-export const DaAttestationSpendRedeemer =
-  asDataType<DaAttestationSpendRedeemer>(DaAttestationSpendRedeemerSchema);
-
-/**
- * The rescue path's entire authorization condition, mirrored off-chain.
- *
- * An attestation freezes both governed values at Init, and `ApplyToStateQueue`
- * requires both to still match. So it is stranded exactly when *either* has
- * moved — and that disjunction is the exact complement of the apply gate, which
- * is load-bearing rather than tidy.
- *
- * Testing only the committee hash would leave a second, silent strand:
- * governance may change `da_threshold` over an unchanged committee, and such an
- * attestation could then never apply (the threshold no longer matches) and
- * never be rescued (the committee hash still matches), while `AddSignatures`
- * kept accepting signatures that could never amount to anything. Its ADA would
- * be locked for good — the exact failure clause (c) exists to rule out.
- *
- * Nor is the disjunction too permissive: whenever it holds, the apply gate is
- * unsatisfiable no matter how many further signatures are gathered, so this can
- * never take value from an attestation still in flight. Rescuable and appliable
- * are complements, never both.
- *
- * There is deliberately no deadline and no configured value here: the state
- * condition *is* the proof of strandedness.
- *
- * The Aiken twin is the `expect or { ... }` in the `RescueStrandedAttestation`
- * branch of `onchain/aiken/validators/da-attestation.ak`.
- */
-export const daAttestationIsStranded = (params: {
-  readonly attestationDatum: Pick<
-    DaAttestationDatum,
-    "committee_signers_hash" | "da_threshold"
-  >;
-  readonly daParamsDatum: Pick<
-    DaParamsDatum,
-    "committee_signers_hash" | "da_threshold"
-  >;
-}): boolean =>
-  params.attestationDatum.committee_signers_hash !==
-    params.daParamsDatum.committee_signers_hash ||
-  params.attestationDatum.da_threshold !== params.daParamsDatum.da_threshold;
-
 export const daParamsUnit = (
   daParamsGovernor: AuthenticatedValidator,
 ): string => toUnit(daParamsGovernor.policyId, DA_PARAMS_ASSET_NAME);
-
-export const daAttestationAssetName = (headerHash: string): string =>
-  DA_ATTESTATION_ASSET_NAME_PREFIX + headerHash;
-
-export const daAttestationUnit = (
-  daAttestation: AuthenticatedValidator,
-  headerHash: string,
-): string => toUnit(daAttestation.policyId, daAttestationAssetName(headerHash));

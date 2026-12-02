@@ -72,20 +72,16 @@ export const removal = async (
 ): Promise<BuiltDaAvailabilityTransaction> => {
   p = alignResources(lucid, p);
   const q = await state(p.queue, d),
-    root = await state(p.confirmedState, d),
+    predecessor = p.predecessor ? await state(p.predecessor, d) : undefined,
     desc = p.descendant ? await state(p.descendant, d) : undefined;
-  if (
-    q.assetName !== STATE_QUEUE_NODE_ASSET_NAME_PREFIX + p.headerHash ||
-    root.datum.key !== "Empty" ||
-    root.datum.next === "Empty" ||
-    root.datum.next.Key.key !== p.headerHash
-  )
-    fail("Unavailable removal requires the current queue head");
+  if (q.assetName !== STATE_QUEUE_NODE_ASSET_NAME_PREFIX + p.headerHash)
+    fail("Unavailable removal queue node does not match headerHash");
   const node = Data.castFrom(q.datum.data, StateQueueNode);
   if (
-    typeof node.da_attestation !== "object" ||
-    !("Challenged" in node.da_attestation) ||
-    node.da_attestation.Challenged.challenge_asset_name !== p.challengeAssetName
+    node.availability_challenge === null ||
+    !("Challenged" in node.availability_challenge) ||
+    node.availability_challenge.Challenged.challenge_asset_name !==
+      p.challengeAssetName
   )
     fail("Unavailable queue identity mismatch");
   if (desc) {
@@ -95,8 +91,16 @@ export const removal = async (
       q.datum.next.Key.key !== desc.datum.key.Key.key
     )
       fail("Removal requires the immediate descendant");
-  } else if (q.datum.next !== "Empty")
-    fail("Remove head only after its descendants are pruned");
+  } else {
+    if (q.datum.next !== "Empty")
+      fail("Remove unavailable block only after its descendants are pruned");
+    if (
+      !predecessor ||
+      predecessor.datum.next === "Empty" ||
+      predecessor.datum.next.Key.key !== p.headerHash
+    )
+      fail("Unavailable removal requires the immediate predecessor");
+  }
   auth(p.correctionLock, d.contracts.correctionLock.spendingScriptAddress, [
     correctionLockUnit(d.hubOraclePolicyId),
   ]);
@@ -118,7 +122,7 @@ export const removal = async (
         Data.to(locked, CorrectionLockDatum)
   )
     fail("Correction lock does not authorize this challenge transition");
-  const continued = desc ? q : root,
+  const continued = desc ? q : predecessor!,
     removed = desc ?? q;
   const outputs: DaAvailabilityExpectedOutput[] = [
     {
@@ -137,7 +141,7 @@ export const removal = async (
   ];
   const inputs = [
     q.utxo,
-    ...(desc ? [desc.utxo] : [root.utxo]),
+    ...(desc ? [desc.utxo] : [predecessor!.utxo]),
     p.correctionLock,
   ];
   const refs = [
@@ -154,7 +158,6 @@ export const removal = async (
       "correction-lock spending",
       d.contracts.correctionLock.spendingScript,
     ),
-    ...(desc ? [root.utxo] : []),
   ];
   if (initial && p.fundingQueueTailRefInput) {
     const tail = await state(p.fundingQueueTailRefInput, d);
@@ -168,7 +171,7 @@ export const removal = async (
   let tx = lucid
     .newTx()
     .collectFrom(
-      [q.utxo, ...(desc ? [desc.utxo] : [root.utxo])],
+      [q.utxo, ...(desc ? [desc.utxo] : [predecessor!.utxo])],
       Data.to("LinkedListMutation", StateQueueSpendRedeemer),
     )
     .collectFrom([p.correctionLock], ((ctx) => {
@@ -354,33 +357,28 @@ export const removal = async (
             challenge_asset_name: p.challengeAssetName,
             removal_approach: desc
               ? {
-                  PruneTimedOutBlockDescendant: {
-                    confirmed_state_ref_input_index: requireReferenceInputIndex(
-                      ctx,
-                      root.utxo,
-                      "root",
-                    ),
-                    timed_out_node_input_outref: outputReferenceFromUTxO(
+                  PruneUnavailableBlockDescendant: {
+                    unavailable_node_input_outref: outputReferenceFromUTxO(
                       q.utxo,
                     ),
-                    timed_out_node_output_index: at(
+                    unavailable_node_output_index: at(
                       ctx,
                       continuedIndex,
                       outputs[continuedIndex]!,
-                      "continued unavailable head",
+                      "continued unavailable block",
                     ),
                   },
                 }
               : {
-                  RemoveTimedOutHead: {
-                    confirmed_state_input_outref: outputReferenceFromUTxO(
-                      root.utxo,
+                  RemoveLastUnavailableBlock: {
+                    predecessor_input_outref: outputReferenceFromUTxO(
+                      predecessor!.utxo,
                     ),
-                    confirmed_state_output_index: at(
+                    predecessor_output_index: at(
                       ctx,
                       continuedIndex,
                       outputs[continuedIndex]!,
-                      "continued root",
+                      "continued predecessor",
                     ),
                   },
                 },

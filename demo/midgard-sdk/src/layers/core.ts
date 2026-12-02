@@ -13,6 +13,7 @@ export * from "../cbor.js";
 export * from "../common.js";
 export * from "../correction-lock.js";
 export * from "../da-availability-state.js";
+export * from "../da-commit-proof.js";
 export * from "../deployment-manifest-validators.js";
 export * from "../fraud-proof/catalogue.js";
 export {

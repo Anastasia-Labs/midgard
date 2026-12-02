@@ -23,6 +23,7 @@ import {
   requireInteger,
   requireRecord,
 } from "./primitives.js";
+import type { DeploymentManifestDaScheme } from "./types.js";
 
 /** The DA committee's signer-set hash: blake2b-256 of its concatenated vkeys. */
 export const computeDeploymentManifestDaCommitteeSignersHash = (
@@ -32,11 +33,59 @@ export const computeDeploymentManifestDaCommitteeSignersHash = (
     midgardBlake2b(hexToBytes(committeeVkeys.join("")), { dkLen: 32 }),
   );
 
-export const validateFinalizedDa = (value: unknown): void => {
+export const validateFinalizedDa = (
+  value: unknown,
+): DeploymentManifestDaScheme => {
   const da = requireRecord(value, "Deployment manifest da");
+  if (da.scheme === "celestia-v1") {
+    requireExactKeys(
+      da,
+      [
+        "scheme",
+        "namespaceHex",
+        "maxBlobBytes",
+        "envelopeEncoding",
+        "zstdLevel",
+      ],
+      [],
+      "da",
+    );
+    const namespaceHex = requireHex(da.namespaceHex, 29, "da.namespaceHex");
+    // Celestia v0 namespace: 1 byte version (0x00) + 18 zero bytes + 10-byte namespace ID.
+    if (!namespaceHex.startsWith("00".repeat(19))) {
+      throw new Error(
+        "Deployment manifest da.namespaceHex must be a valid Celestia v0 namespace (19 leading zero bytes)",
+      );
+    }
+    const maxBlobBytes = requireInteger(da.maxBlobBytes, "da.maxBlobBytes", 1);
+    if (maxBlobBytes > DA_TRANSPORT_LIMITS.maxPayloadBytes) {
+      throw new Error(
+        `Deployment manifest da.maxBlobBytes must not exceed ${String(DA_TRANSPORT_LIMITS.maxPayloadBytes)}`,
+      );
+    }
+    if (da.envelopeEncoding !== "identity" && da.envelopeEncoding !== "zstd") {
+      throw new Error("Deployment manifest da.envelopeEncoding is unsupported");
+    }
+    const zstdLevel = requireInteger(da.zstdLevel, "da.zstdLevel", 1);
+    if (zstdLevel > 19) {
+      throw new Error("Deployment manifest da.zstdLevel must not exceed 19");
+    }
+    return "celestia-v1";
+  }
+  if (da.scheme !== "committee-v1") {
+    throw new Error(
+      "Deployment manifest da.scheme must be committee-v1 or celestia-v1",
+    );
+  }
   requireExactKeys(
     da,
-    ["committeeVkeys", "committeeSignersHash", "threshold", "transportProfile"],
+    [
+      "scheme",
+      "committeeVkeys",
+      "committeeSignersHash",
+      "threshold",
+      "transportProfile",
+    ],
     [],
     "da",
   );
@@ -154,6 +203,7 @@ export const validateFinalizedDa = (value: unknown): void => {
       )})`,
     );
   }
+  return "committee-v1";
 };
 
 // Content digests (computeDeploymentManifestJsonDigest of the whole manifest)

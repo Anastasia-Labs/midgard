@@ -55,8 +55,7 @@ const HEADER_CBOR =
 const HEADER_HASH = "301691e40a826a8e3137c82143db177f6e61c2ecb559adae804415d9";
 const HEADER_TRANSITION_COMMITMENTS_CBOR =
   "d8799f58200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8582004040404040404040404040404040404040404040404040404040404040404045820050505050505050505050505050505050505050505050505050505050505050558200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a800000100010100ff";
-const STATE_QUEUE_NODE_CBOR =
-  "d8799fd8799f582001010101010101010101010101010101010101010101010101010101010101015820020202020202020202020202020202020202020202020202020202020202020258200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a858200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a85820030303030303030303030303030303030303030303030303030303030303030358200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8582004040404040404040404040404040404040404040404040404040404040404045820050505050505050505050505050505050505050505050505050505050505050558200e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a800000100010100010200000000581c06060606060606060606060606060606060606060606060606060606581c0707070707070707070707070707070707070707070707070707070701ff02d87a9f5820aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaffd87a80ff";
+const STATE_QUEUE_NODE_CBOR = `d8799f${HEADER_CBOR}025820${"aa".repeat(32)}d87a80d87a80ff`;
 const TRANSITION_STEP_CBOR =
   "d8799f0102d87b9f58203333333333333333333333333333333333333333333333333333333333333333ffd87b805820444444444444444444444444444444444444444444444444444444444444444458205555555555555555555555555555555555555555555555555555555555555555ff";
 const TRANSITION_STEP_HASH =
@@ -174,12 +173,11 @@ describe("HeaderV1", () => {
 
   it("has the exact L03 StateQueueNodeV1 topology and datum vector", () => {
     const node = {
-      proven_fraud: null,
       header: header(),
       block_time: 2n,
-      da_attestation: {
-        Attested: { commitment_hash: "aa".repeat(32) },
-      },
+      da_commitment: "aa".repeat(32),
+      availability_challenge: null,
+      proven_fraud: null,
     } as const;
 
     expect(encodeStateQueueNodeCbor(node).toString("hex")).toBe(
@@ -276,10 +274,11 @@ describe("HeaderV1", () => {
     const value = header();
     const datum = {
       data: castStateQueueNodeToData({
-        proven_fraud: null,
         header: value,
         block_time: value.endTime,
-        da_attestation: "Unattested",
+        da_commitment: "aa".repeat(32),
+        availability_challenge: null,
+        proven_fraud: null,
       }) as Parameters<typeof Data.castFrom>[0],
     };
     await expect(
@@ -288,10 +287,11 @@ describe("HeaderV1", () => {
 
     const wrongVersionDatum = {
       data: castStateQueueNodeToData({
-        proven_fraud: null,
         header: { ...value, protocolVersion: 2n },
         block_time: value.endTime,
-        da_attestation: "Unattested",
+        da_commitment: "aa".repeat(32),
+        availability_challenge: null,
+        proven_fraud: null,
       }) as Parameters<typeof Data.castFrom>[0],
     };
     await expect(

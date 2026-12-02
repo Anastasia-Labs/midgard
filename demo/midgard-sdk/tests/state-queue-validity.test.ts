@@ -1,32 +1,28 @@
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import type { LucidEvolution, TxBuilder, UTxO } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { castActiveOperatorDatumToData } from "../src/active-operators.js";
+import { makeCelestiaDaCommitProof } from "../src/da-commit-proof.js";
 import {
   EMPTY_MERKLE_TREE_ROOT,
   GENESIS_HEADER_HASH,
 } from "../src/ledger-constants.js";
 import {
   castConfirmedStateToData,
-  castStateQueueNodeToData,
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   type Header,
   makeGenesisConfirmedState,
-  type StateQueueNode,
 } from "../src/ledger-state.js";
 import {
   encodeLinkedListNodeView,
   type LinkedListNodeView,
-  STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
 } from "../src/linked-list.js";
 import {
   STATE_QUEUE_ROOT_ASSET_NAME,
   type StateQueueUTxO,
 } from "../src/state-queue.js";
 import {
-  assertCommitHeadDaDeadline,
   buildCommitBlockHeaderTxProgram,
   buildMergeToConfirmedStateTxProgram,
   COMMIT_MAX_VALIDITY_RANGE_MS,
@@ -138,10 +134,21 @@ const makeCommitParams = (
     contracts: {
       stateQueue: stateQueueValidator,
       activeOperators: activeOperatorsValidator,
+      daVerifier: {
+        withdrawalScriptCBOR: "00",
+        withdrawalScript: DUMMY_SCRIPT,
+        withdrawalScriptHash: OPERATOR_KEY_HASH,
+      },
     } as unknown as CommitBlockHeaderParams["contracts"],
     latestBlock,
     updatedNodeDatum,
     newHeader,
+    daCommitProof: makeCelestiaDaCommitProof({
+      verifierScriptHash: OPERATOR_KEY_HASH,
+      headerHash: "aa".repeat(28),
+      height: 1n,
+      shareCommitment: Buffer.alloc(32, 0x11),
+    }),
     validFrom,
     validTo,
     witness: {
@@ -191,137 +198,26 @@ const makeValidityRecordingLucid = () => {
 };
 
 describe("production commit validity binding", () => {
-  const headEndTime = 1_000_000;
-  const deadline =
-    headEndTime + SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms;
-  const head = (): StateQueueNode => ({
-    header: {
-      ...makeCommitParams({} as LucidEvolution, 0, headEndTime + 1).newHeader,
-    },
-    block_time: BigInt(headEndTime),
-    proven_fraud: null,
-    da_attestation: "Unattested",
-  });
+  it("rejects a DA commit proof targeting a mismatched da_verifier script hash before opening the transaction builder", async () => {
+    const validFrom = 1_000_000;
+    const validTo = validFrom + COMMIT_MAX_VALIDITY_RANGE_MS;
+    const recordingLucid = makeValidityRecordingLucid();
+    const params = makeCommitParams(recordingLucid.lucid, validFrom, validTo);
 
-  it("permits an unattested head strictly before its DA deadline", async () => {
-    await expect(
-      Effect.runPromise(
-        assertCommitHeadDaDeadline(head(), deadline - 1, headEndTime),
-      ),
-    ).resolves.toBeUndefined();
-  });
-
-  it.each([0, 1])(
-    "rejects an unattested head at or after the deadline (%i ms)",
-    async (offset) => {
-      await expect(
-        Effect.runPromise(
-          assertCommitHeadDaDeadline(head(), deadline + offset, headEndTime),
-        ),
-      ).rejects.toThrow("waiting for DA attestation");
-    },
-  );
-
-  it("counts a catch-up head's DA deadline from its block time, not its end", async () => {
-    const catchUp = {
-      ...head(),
-      header: { ...head().header, endTime: BigInt(headEndTime - 3_600_000) },
-    };
-    await expect(
-      Effect.runPromise(
-        assertCommitHeadDaDeadline(catchUp, deadline - 1, headEndTime),
-      ),
-    ).resolves.toBeUndefined();
-    await expect(
-      Effect.runPromise(
-        assertCommitHeadDaDeadline(catchUp, deadline, headEndTime),
-      ),
-    ).rejects.toThrow("waiting for DA attestation");
-  });
-
-  it("distinguishes an already expired head from waiting for attestation", async () => {
-    await expect(
-      Effect.runPromise(
-        assertCommitHeadDaDeadline(head(), deadline + 1, deadline),
-      ),
-    ).rejects.toThrow("expired unattested suffix");
-  });
-
-  it("permits an attested head beyond the unattested deadline", async () => {
-    await expect(
-      Effect.runPromise(
-        assertCommitHeadDaDeadline(
-          {
-            ...head(),
-            da_attestation: {
-              Attested: { commitment_hash: "11".repeat(32) },
-            },
-          },
-          deadline + 1,
-          deadline,
-        ),
-      ),
-    ).resolves.toBeUndefined();
-  });
-
-  it.each([false, true])(
-    "checks the canonical head before opening the transaction builder (separate head: %s)",
-    async (separateHead) => {
-      const recordingLucid = makeValidityRecordingLucid();
-      const params = makeCommitParams(
-        recordingLucid.lucid,
-        deadline - 60_000,
-        deadline + 1,
-      );
-      const pendingDatum: LinkedListNodeView = {
-        key: { Key: { key: "ab".repeat(28) } },
-        next: "Empty",
-        data: castStateQueueNodeToData(head()) as LinkedListNodeView["data"],
-      };
-      const pending = {
-        ...params.latestBlock,
-        datum: pendingDatum,
-        utxo: {
-          ...params.latestBlock.utxo,
-          datum: encodeLinkedListNodeView(pendingDatum),
-          assets: {
-            lovelace: 5_000_000n,
-            [`${DUMMY_POLICY_ID}${STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${"ab".repeat(28)}`]:
-              1n,
-          },
+    const result = await Effect.runPromiseExit(
+      buildCommitBlockHeaderTxProgram({
+        ...params,
+        daCommitProof: {
+          ...params.daCommitProof,
+          verifierScriptHash: "ff".repeat(28),
         },
-      };
-      await expect(
-        Effect.runPromise(
-          buildCommitBlockHeaderTxProgram({
-            ...params,
-            latestBlock: separateHead
-              ? {
-                  ...pending,
-                  datum: {
-                    ...pendingDatum,
-                    data: castStateQueueNodeToData({
-                      ...head(),
-                      da_attestation: {
-                        Attested: { commitment_hash: "11".repeat(32) },
-                      },
-                    }) as LinkedListNodeView["data"],
-                  },
-                }
-              : pending,
-            witness: {
-              ...params.witness,
-              confirmedStateRefInput: params.latestBlock.utxo,
-              headStateQueueNodeRefInput: separateHead
-                ? pending.utxo
-                : undefined,
-            },
-          }),
-        ),
-      ).rejects.toThrow("expired unattested suffix");
-      expect(recordingLucid.newTx).not.toHaveBeenCalled();
-    },
-  );
+      }),
+    );
+
+    expect(result._tag).toBe("Failure");
+    expect(JSON.stringify(result)).toContain("different da_verifier");
+    expect(recordingLucid.newTx).not.toHaveBeenCalled();
+  });
 
   it("passes the exact bounded interval to the Lucid transaction builder", async () => {
     const validFrom = 1_000_000;
@@ -403,7 +299,11 @@ describe("production commit validity binding", () => {
             datum: {
               Locked: {
                 target_header_hash: "99".repeat(28),
-                correction_identity: "AttestationTimeout",
+                correction_identity: {
+                  AvailabilityChallenge: {
+                    challenge_asset_name: `44414348${"99".repeat(28)}`,
+                  },
+                },
               },
             },
           },
@@ -422,7 +322,11 @@ describe("production commit validity binding", () => {
     const lockedDatum = {
       Locked: {
         target_header_hash: "99".repeat(28),
-        correction_identity: "AttestationTimeout" as const,
+        correction_identity: {
+          AvailabilityChallenge: {
+            challenge_asset_name: `44414348${"99".repeat(28)}`,
+          },
+        },
       },
     };
     const params = {

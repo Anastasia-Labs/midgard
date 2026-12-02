@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   castConfirmedStateToData,
   castStateQueueNodeToData,
-  type DaAvailabilityStateQueueStatus,
+  type DaAvailabilityChallengeStatus,
   encodeLinkedListNodeView,
   type LinkedListNodeView,
   STATE_QUEUE_NODE_ASSET_NAME_PREFIX,
@@ -61,16 +61,30 @@ const largestHeader = (): StateQueueNode["header"] => {
   };
 };
 
-const STATUSES: Record<string, DaAvailabilityStateQueueStatus> = {
-  Unattested: "Unattested",
-  Attested: { Attested: { commitment_hash: h32(0x0c) } },
+const STATUSES: Record<
+  string,
+  {
+    readonly daCommitment: string;
+    readonly challenge: DaAvailabilityChallengeStatus | null;
+  }
+> = {
+  CommitteeUnchallenged: { daCommitment: h32(0x0c), challenge: null },
+  CelestiaUnchallenged: {
+    daCommitment: `${"0000000000000001"}${h32(0x0c)}`,
+    challenge: null,
+  },
   Challenged: {
-    Challenged: {
-      commitment_hash: h32(0x0c),
-      challenge_asset_name: h32(0x0d),
+    daCommitment: h32(0x0c),
+    challenge: {
+      Challenged: {
+        challenge_asset_name: h32(0x0d),
+      },
     },
   },
-  Published: { Published: { terminal_commitment: h32(0x0e) } },
+  Published: {
+    daCommitment: h32(0x0c),
+    challenge: { Published: { terminal_commitment: h32(0x0e) } },
+  },
 };
 
 const coinsPerUtxoByte = BigInt(
@@ -112,14 +126,18 @@ const elementMinUtxo = (
 
 /** A linked node at every field's width bound, holding exactly the floor. */
 const nodeMinUtxo = (
-  status: DaAvailabilityStateQueueStatus,
+  status: {
+    readonly daCommitment: string;
+    readonly challenge: DaAvailabilityChallengeStatus | null;
+  },
   provenFraud: string | null,
 ): { readonly minLovelace: bigint; readonly outputBytes: number } => {
   const nodeKey = h28(0x10);
   const node: StateQueueNode = {
     header: largestHeader(),
     block_time: MAX_BOUNDED_INT,
-    da_attestation: status,
+    da_commitment: status.daCommitment,
+    availability_challenge: status.challenge,
     proven_fraud: provenFraud,
   };
   const view: LinkedListNodeView = {
@@ -196,12 +214,14 @@ describe("state-queue node lovelace floor", () => {
     expect(headroom).toBeGreaterThan(1);
   });
 
-  it("orders the ledger minimum Challenged > Attested > Unattested", () => {
+  it("orders the ledger minimum Challenged > CommitteeUnchallenged and CelestiaUnchallenged > CommitteeUnchallenged", () => {
     const min = (kind: string) =>
       nodeMinUtxo(STATUSES[kind]!, null).minLovelace;
-    expect(min("Challenged")).toBeGreaterThan(min("Attested"));
-    expect(min("Attested")).toBeGreaterThan(min("Unattested"));
-    expect(min("Published")).toBeLessThan(min("Challenged"));
+    expect(min("Challenged")).toBeGreaterThan(min("CommitteeUnchallenged"));
+    expect(min("CelestiaUnchallenged")).toBeGreaterThan(
+      min("CommitteeUnchallenged"),
+    );
+    expect(min("Published")).toBe(min("Challenged"));
   });
 
   it("costs more for a proven-fraud mark than without one", () => {

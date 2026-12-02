@@ -30,8 +30,8 @@ const input = {
   schedulerPolicyId: "55".repeat(28),
   fraudProofPolicyId: "66".repeat(28),
   settlementPolicyId: "77".repeat(28),
-  daAttestationPolicyId: "88".repeat(28),
-  availabilityChallengePolicyId: "99".repeat(28),
+  daVerifierScriptHash: "88".repeat(28),
+  availabilityChallengePolicyId: "99".repeat(28) as string | null,
   referenceScriptAuthPolicyId: "aa".repeat(28),
   l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
 };
@@ -131,6 +131,31 @@ describe("queue deployment recipes", () => {
     ).rejects.toThrow(/Failed to encode active-operators address/);
   });
 
+  it("builds state-queue and correction-lock cleanly with availabilityChallengePolicyId = null (celestia-v1)", async () => {
+    const celestiaQueue = await Effect.runPromise(
+      SDK.buildStateQueueValidator({
+        ...input,
+        availabilityChallengePolicyId: null,
+      }),
+    );
+    const committeeQueue = await Effect.runPromise(
+      SDK.buildStateQueueValidator(input),
+    );
+    expect(celestiaQueue.policyId).not.toBe(committeeQueue.policyId);
+    const celestiaLock = await Effect.runPromise(
+      SDK.buildCorrectionLockValidator({
+        ...input,
+        availabilityChallengePolicyId: null,
+      }),
+    );
+    const committeeLock = await Effect.runPromise(
+      SDK.buildCorrectionLockValidator(input),
+    );
+    expect(celestiaLock.spendingScriptHash).not.toBe(
+      committeeLock.spendingScriptHash,
+    );
+  });
+
   it.each([
     "hubOraclePolicyId",
     "activeOperatorsPolicyId",
@@ -138,7 +163,7 @@ describe("queue deployment recipes", () => {
     "schedulerPolicyId",
     "fraudProofPolicyId",
     "settlementPolicyId",
-    "daAttestationPolicyId",
+    "daVerifierScriptHash",
     "availabilityChallengePolicyId",
     "referenceScriptAuthPolicyId",
   ] as const)("refuses malformed state-queue policy/hash %s", async (field) => {

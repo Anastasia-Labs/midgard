@@ -49,7 +49,7 @@ const fixture = () => {
     ruleBundleCommitment: "bc".repeat(32),
     programCommitments: { "validation-machine-v1": "cd".repeat(32) },
     da: {
-      mode: "authenticated_committee_v1",
+      mode: "committee-v1",
       identityDigest: computeDeploymentManifestJsonDigest(manifest.da),
     },
     artifacts: {

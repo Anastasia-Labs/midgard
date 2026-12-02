@@ -8,13 +8,10 @@ import {
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
+import { scriptRewardAddress } from "./cardano-addresses.js";
 import { HashingError } from "./common.js";
 import { CorrectionLockDatum } from "./correction-lock.js";
-import {
-  castStateQueueNodeToData,
-  hashBlockHeader,
-  NO_DA_ATTESTATION,
-} from "./ledger-state.js";
+import { castStateQueueNodeToData, hashBlockHeader } from "./ledger-state.js";
 import {
   encodeLinkedListNodeView,
   LinkedListNodeView,
@@ -38,6 +35,7 @@ import {
   requireSpendRedeemerIndex,
   requireUniqueOutputIndex,
 } from "./tx-context-redeemer.js";
+import { dedupeAndSortUtxos } from "./tx-out-ref-order.js";
 import { outputDatumCborMatches } from "./tx-output-utils.js";
 
 export const incompleteEmulatorCommitBlockHeaderTxProgram = (
@@ -90,7 +88,8 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
           (params.validTo === undefined
             ? params.newHeader.endTime
             : params.validTo - 1n),
-        da_attestation: NO_DA_ATTESTATION,
+        da_commitment: params.daCommitProof.daCommitment.toString("hex"),
+        availability_challenge: null,
         proven_fraud: null,
       }) as LinkedListNodeView["data"],
     };
@@ -167,6 +166,56 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
     const stateQueueCommitSpendRedeemer = (() =>
       STATE_QUEUE_LINKED_LIST_MUTATION_REDEEMER) satisfies BuildTxWithRedeemer;
 
+    const network = lucid.config().network;
+    if (network === undefined) {
+      return yield* Effect.fail(
+        new StateQueueError({
+          message:
+            "Cannot build an emulator state-queue commit without a configured Lucid network",
+          cause: "lucid.config().network is undefined",
+        }),
+      );
+    }
+    const referenceInputs = dedupeAndSortUtxos([
+      ...(params.additionalRefInputs ?? []),
+      params.schedulerRefInput,
+      params.correctionLockRefInput.utxo,
+      ...(params.confirmedStateRefInput === undefined
+        ? []
+        : [params.confirmedStateRefInput]),
+      ...(params.headStateQueueNodeRefInput === undefined
+        ? []
+        : [params.headStateQueueNodeRefInput]),
+      params.yieldWitness.referenceInput,
+      ...(params.daVerifierScriptRef === undefined
+        ? []
+        : [params.daVerifierScriptRef]),
+      ...(params.daVerifierExtraRefInputs ?? []),
+    ]);
+    const daVerifierRedeemer = ((ctx) =>
+      params.daCommitProof.encodeVerifierRedeemer({
+        newBlockOutputIndex: Number(
+          requireUniqueOutputIndex(
+            ctx.outputs,
+            (output) =>
+              output.address === config.stateQueueAddress &&
+              outputDatumCborMatches(output, newBlockDatumCbor) &&
+              (output.assets[
+                toUnit(config.stateQueuePolicyId, newBlockAssetName)
+              ] ?? 0n) === 1n,
+            "emulator state-queue commit new block",
+          ),
+        ),
+        refInputIndexOf: (outRef) =>
+          Number(
+            requireReferenceInputIndex(
+              ctx,
+              outRef,
+              "emulator da verifier reference input",
+            ),
+          ),
+      })) satisfies BuildTxWithRedeemer;
+
     const additionalInputs = params.additionalInputs ?? [];
     let tx = lucid.newTx();
     if (additionalInputs.length > 0) {
@@ -178,18 +227,7 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
         [params.activeOperatorInput],
         encodeActiveOperatorSpendRedeemer(params.activeOperatorSpendRedeemer),
       )
-      .readFrom([
-        ...(params.additionalRefInputs ?? []),
-        params.schedulerRefInput,
-        params.correctionLockRefInput.utxo,
-        ...(params.confirmedStateRefInput === undefined
-          ? []
-          : [params.confirmedStateRefInput]),
-        ...(params.headStateQueueNodeRefInput === undefined
-          ? []
-          : [params.headStateQueueNodeRefInput]),
-        params.yieldWitness.referenceInput,
-      ])
+      .readFrom(referenceInputs)
       .pay.ToContract(
         config.stateQueueAddress,
         { kind: "inline", value: newBlockDatumCbor },
@@ -207,10 +245,19 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
         params.anchorUTxO.utxo.assets,
       )
       .mintAssets(newBlockAssets, stateQueueCommitRedeemer)
+      .withdraw(
+        scriptRewardAddress(network, params.daVerifierScript),
+        0n,
+        daVerifierRedeemer,
+      )
       .addSignerKey(params.newHeader.operatorVkey)
       .attach.Script(params.stateQueueSpendingScript)
       .attach.Script(params.stateQueueMintingScript)
       .attach.Script(params.activeOperatorSpendingScript);
+
+    if (params.daVerifierScriptRef === undefined) {
+      tx = tx.attach.Script(params.daVerifierScript);
+    }
 
     tx = applyStateQueueZeroYield(lucid, tx, params.yieldWitness);
 

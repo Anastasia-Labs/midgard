@@ -231,6 +231,9 @@ export const submitSetupTx = async ({
       contracts.fraudRemovalYield.spendingScript,
     )
     .register.Stake(
+      scriptRewardAddress(network, contracts.daVerifier.withdrawalScript),
+    )
+    .register.Stake(
       scriptRewardAddress(network, contracts.commitYield.spendingScript),
     )
     .register.Stake(

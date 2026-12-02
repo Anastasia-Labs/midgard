@@ -79,29 +79,33 @@ const derive = ({
             : value !== undefined &&
                 typeof value === "object" &&
                 value !== null &&
-                "RemoveUnattestedBlockAfterTimeout" in value
-              ? ({
-                  kind: "correction_transition",
-                  consumedOutRef: lockOutRef,
-                  continuedOutRef: `${transactionHash}#9`,
-                  targetHeaderHash:
-                    value.RemoveUnattestedBlockAfterTimeout
-                      .timed_out_header_hash,
-                  correctionIdentity: "AttestationTimeout",
-                  previousDatum: "Idle",
-                  nextDatum:
-                    "RemoveLastUnattestedBlock" in
-                    value.RemoveUnattestedBlockAfterTimeout.removal_approach
-                      ? "Idle"
-                      : {
-                          Locked: {
-                            target_header_hash:
-                              value.RemoveUnattestedBlockAfterTimeout
-                                .timed_out_header_hash,
-                            correction_identity: "AttestationTimeout" as const,
+                "RemoveUnavailableBlockAfterTimeout" in value
+              ? (() => {
+                  const timeout = value.RemoveUnavailableBlockAfterTimeout;
+                  const identity = {
+                    AvailabilityChallenge: {
+                      challenge_asset_name: timeout.challenge_asset_name,
+                    },
+                  } as const;
+                  return {
+                    kind: "correction_transition",
+                    consumedOutRef: lockOutRef,
+                    continuedOutRef: `${transactionHash}#9`,
+                    targetHeaderHash: timeout.unavailable_header_hash,
+                    correctionIdentity: identity,
+                    previousDatum: "Idle",
+                    nextDatum:
+                      "RemoveLastUnavailableBlock" in timeout.removal_approach
+                        ? "Idle"
+                        : {
+                            Locked: {
+                              target_header_hash:
+                                timeout.unavailable_header_hash,
+                              correction_identity: identity,
+                            },
                           },
-                        },
-                } as const)
+                  } as const;
+                })()
               : value !== undefined &&
                   typeof value === "object" &&
                   value !== null &&
@@ -202,17 +206,17 @@ describe("authenticated state-queue replay checkpoint V1", () => {
       previousQueue: anchor,
       nextQueue: [anchor[0]!, { headerHash: header1, outRef: `${h32("6")}#0` }],
       value: {
-        RemoveUnattestedBlockAfterTimeout: {
+        RemoveUnavailableBlockAfterTimeout: {
           yield_to_ref_input_index: 0n,
-          timed_out_header_hash: header1,
+          unavailable_header_hash: header1,
+          challenge_asset_name: `44414348${header1}`,
           removal_approach: {
-            PruneUnattestedBlockDescendant: {
-              predecessor_ref_input_index: 0n,
-              timed_out_node_input_outref: {
+            PruneUnavailableBlockDescendant: {
+              unavailable_node_input_outref: {
                 transactionId: h32("1"),
                 outputIndex: 0n,
               },
-              timed_out_node_output_index: 0n,
+              unavailable_node_output_index: 0n,
             },
           },
         },

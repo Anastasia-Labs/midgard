@@ -15,6 +15,7 @@ import { type LucidDataSchema } from "@al-ft/midgard-core/lucid-data";
 import { h32 } from "@al-ft/midgard-test-support/hex";
 import {
   CML,
+  Constr,
   Data,
   type LucidEvolution,
   type UTxO,
@@ -25,12 +26,14 @@ import { describe, expect, it } from "vitest";
 import {
   AddressData,
   addressDataFromBech32,
+  buildCelestiaDaVerifierValidator,
   castConfirmedStateToData,
   EMPTY_HEADER_TRANSITION_COMMITMENTS,
   EMPTY_MERKLE_TREE_ROOT,
   l1SlotConfigParameterData,
   type LinkedListNodeView,
   makeGenesisConfirmedState,
+  parseFaultProofBlueprint,
   updateLatestBlocksDatumAndGetTheNewHeaderProgram,
 } from "../src/index.js";
 import {
@@ -67,9 +70,12 @@ export const buildTestContracts = async (
   l1SlotConfig: L1SlotConfig,
 ): Promise<StateQueueTestContracts> => {
   const hubOracleScript = alwaysScript(alwaysBlueprint, "hub_oracle", "mint");
+  const daVerifier = buildCelestiaDaVerifierValidator(
+    parseFaultProofBlueprint(realBlueprint),
+  );
   const base = {
     hubOracle: makeAuthenticatedValidator(hubOracleScript, hubOracleScript),
-    daAttestation: alwaysAuthenticated(alwaysBlueprint, "state_queue"),
+    daVerifier,
     scheduler: alwaysAuthenticated(alwaysBlueprint, "scheduler"),
     activeOperators: alwaysAuthenticated(alwaysBlueprint, "active_operators"),
     retiredOperators: alwaysAuthenticated(alwaysBlueprint, "retired_operators"),
@@ -86,11 +92,14 @@ export const buildTestContracts = async (
     alwaysBlueprint,
     "escape_hatch",
   );
+  const someAvailabilityPolicy = new Constr(0, [
+    availabilityChallenge.policyId,
+  ]);
   const correctionLock = makeSpendingValidator(
     applyAllBlueprintParamsToScript(
       realBlueprint,
       "correction_lock.spend.spend",
-      [base.hubOracle.policyId, availabilityChallenge.policyId],
+      [base.hubOracle.policyId, someAvailabilityPolicy],
     ),
   );
   const stateQueueMintingScriptCBOR = applyAllBlueprintParamsToScript(
@@ -105,8 +114,8 @@ export const buildTestContracts = async (
       base.scheduler.policyId,
       base.fraudProof.policyId,
       base.settlement.policyId,
-      base.daAttestation.policyId,
-      availabilityChallenge.policyId,
+      base.daVerifier.withdrawalScriptHash,
+      someAvailabilityPolicy,
       base.scheduler.policyId,
     ],
   );
@@ -116,8 +125,7 @@ export const buildTestContracts = async (
     "state_queue.spend.spend",
     [
       stateQueueMinting.policyId,
-      base.daAttestation.policyId,
-      availabilityChallenge.policyId,
+      someAvailabilityPolicy,
       base.fraudProof.policyId,
     ],
   );
@@ -132,7 +140,7 @@ export const buildTestContracts = async (
         base.activeOperators.policyId,
         activeOperatorsAddressData,
         base.scheduler.policyId,
-        base.daAttestation.policyId,
+        base.daVerifier.withdrawalScriptHash,
         l1SlotConfigParameterData(l1SlotConfig),
       ],
     ),

@@ -12,5 +12,6 @@ export * from "../da-bond-pool.js";
 export * from "../da-bond-pool-quorum.js";
 export * from "../da-bond-pool-transactions.js";
 export * from "../da-payload.js";
+export * from "../da-verifier.js";
 export * from "../fraud-proof/validation-auxiliary-witness.js";
 export * from "../fraud-proof/validation-dispute.js";

@@ -1,6 +1,6 @@
 import { deploymentValidatorTitle as deployedTitle } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import { Address, Data, Network } from "@lucid-evolution/lucid";
+import { Address, Constr, Data, Network } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import {
@@ -20,6 +20,18 @@ import {
 } from "./fraud-proof/contracts/blueprint.js";
 import { l1SlotConfigParameterData } from "./fraud-proof/contracts/cek-context.js";
 
+const POLICY_ID_HEX_REGEX = /^[0-9a-f]{56}$/u;
+
+const optionPolicyIdParam = (policyId: string | null): Data => {
+  if (policyId === null) return new Constr(1, []);
+  if (!POLICY_ID_HEX_REGEX.test(policyId)) {
+    throw new Error(
+      `Invalid m_availability_policy_id (availability_policy_id): expected 28-byte hash hex, got "${policyId}"`,
+    );
+  }
+  return new Constr(0, [policyId]);
+};
+
 export const CORRECTION_LOCK_SCRIPT_TITLES = {
   spend: deployedTitle("correctionLockSpend"),
 } as const;
@@ -28,7 +40,7 @@ export type BuildCorrectionLockValidatorParams = {
   readonly blueprint: FaultProofBlueprint;
   readonly network: Network;
   readonly hubOraclePolicyId: string;
-  readonly availabilityChallengePolicyId: string;
+  readonly availabilityChallengePolicyId: string | null;
 };
 
 /** Apply the correction lock's trusted deployment parameters. */
@@ -41,7 +53,10 @@ export const buildCorrectionLockValidator = (
       applyBlueprintParams(
         params.blueprint,
         CORRECTION_LOCK_SCRIPT_TITLES.spend,
-        [params.hubOraclePolicyId, params.availabilityChallengePolicyId],
+        [
+          params.hubOraclePolicyId,
+          optionPolicyIdParam(params.availabilityChallengePolicyId),
+        ],
       ),
     ),
   );
@@ -50,7 +65,6 @@ export const STATE_QUEUE_SCRIPT_TITLES = {
   mint: deployedTitle("stateQueueMint"),
   spend: deployedTitle("stateQueueSpend"),
   commitYield: deployedTitle("stateQueueCommitWithdraw"),
-  unattestedTimeoutYield: deployedTitle("stateQueueUnattestedTimeoutWithdraw"),
   unavailableTimeoutYield: deployedTitle(
     "stateQueueUnavailableTimeoutWithdraw",
   ),
@@ -69,8 +83,8 @@ export type BuildStateQueueValidatorParams = {
   readonly schedulerPolicyId: string;
   readonly fraudProofPolicyId: string;
   readonly settlementPolicyId: string;
-  readonly daAttestationPolicyId: string;
-  readonly availabilityChallengePolicyId: string;
+  readonly daVerifierScriptHash: string;
+  readonly availabilityChallengePolicyId: string | null;
   readonly referenceScriptAuthPolicyId: string;
   /**
    * The deployment's L1 slot mapping (the manifest's `l1SlotConfig`). It is
@@ -96,6 +110,9 @@ export const buildStateQueueValidator = (
         ),
     );
     const { blueprint, network, referenceScriptAuthPolicyId } = params;
+    const mAvailabilityPolicyId = optionPolicyIdParam(
+      params.availabilityChallengePolicyId,
+    );
     const mintParameters = [
       params.hubOraclePolicyId,
       params.correctionLockScriptHash,
@@ -105,8 +122,8 @@ export const buildStateQueueValidator = (
       params.schedulerPolicyId,
       params.fraudProofPolicyId,
       params.settlementPolicyId,
-      params.daAttestationPolicyId,
-      params.availabilityChallengePolicyId,
+      params.daVerifierScriptHash,
+      mAvailabilityPolicyId,
       referenceScriptAuthPolicyId,
     ] as const;
     const mintingScriptCBOR = yield* tryBuild(
@@ -124,8 +141,7 @@ export const buildStateQueueValidator = (
       () =>
         applyBlueprintParams(blueprint, STATE_QUEUE_SCRIPT_TITLES.spend, [
           minting.policyId,
-          params.daAttestationPolicyId,
-          params.availabilityChallengePolicyId,
+          mAvailabilityPolicyId,
           params.fraudProofPolicyId,
         ]),
     );
@@ -153,24 +169,16 @@ export const buildStateQueueValidator = (
           params.activeOperatorsPolicyId,
           activeOperatorsAddress,
           params.schedulerPolicyId,
-          params.daAttestationPolicyId,
+          params.daVerifierScriptHash,
           l1SlotConfig,
         ]),
-        unattestedTimeout: yield* buildYield(
-          STATE_QUEUE_SCRIPT_TITLES.unattestedTimeoutYield,
-          [
-            minting.policyId,
-            params.hubOraclePolicyId,
-            params.correctionLockScriptHash,
-          ],
-        ),
         unavailableTimeout: yield* buildYield(
           STATE_QUEUE_SCRIPT_TITLES.unavailableTimeoutYield,
           [
             minting.policyId,
             params.hubOraclePolicyId,
             params.correctionLockScriptHash,
-            params.availabilityChallengePolicyId,
+            mAvailabilityPolicyId,
           ],
         ),
         fraudRemoval: yield* buildYield(
@@ -189,7 +197,6 @@ export const buildStateQueueValidator = (
           params.hubOraclePolicyId,
           params.correctionLockScriptHash,
           params.settlementPolicyId,
-          params.daAttestationPolicyId,
         ]),
       },
     };

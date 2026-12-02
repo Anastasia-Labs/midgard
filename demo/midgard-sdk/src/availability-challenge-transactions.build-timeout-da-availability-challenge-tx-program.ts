@@ -142,60 +142,38 @@ export const buildPruneDaUnavailableBlockDescendantTxProgram = (
     return removal(lucid, d, p);
   });
 
-export const buildRemoveDaUnavailableHeadTxProgram = (
+export const buildRemoveDaUnavailableBlockTxProgram = (
   lucid: LucidEvolution,
   d: DaAvailabilityDeployment,
   p: DaAvailabilityRemovalParams,
 ) =>
   effect(() => {
-    if (p.descendant) fail("Head removal cannot include a descendant");
+    if (p.descendant) fail("Block removal cannot include a descendant");
     return removal(lucid, d, p);
   });
 
 export type RecoverDaAvailabilityCommitmentParams = {
-  readonly applyTxHash: string;
-  /** The DA attestation policy whose DAAT token the Apply transaction burns. */
-  readonly daAttestationPolicyId: string;
+  /** Transaction hash of the `CommitBlockHeader` transaction that created the node. */
+  readonly commitTxHash: string;
+  /** The committee `da_verifier` withdrawal script hash whose redeemer carries `CommitteeDaProof`. */
+  readonly daVerifierScriptHash: string;
   /**
-   * A transaction's CBOR by id, or `undefined` when unknown. Called for the
-   * Apply transaction and for the transactions that produced its inputs. Lucid
-   * providers expose no transaction fetch, so the caller wires one (Blockfrost
-   * `/txs/{hash}/cbor`, an Ogmios/chain-sync archive, or the CBOR it submitted
-   * itself).
+   * A transaction's CBOR by id, or `undefined` when unknown.
    */
   readonly fetchTransactionCbor: (
     txHash: string,
   ) => Promise<string | undefined>;
   /** When given, the recovered commitment must hash to it. */
   readonly expectedCommitmentHash?: string;
+  /** When given, the recovered commitment must name this header hash. */
+  readonly expectedHeaderHash?: string;
 };
 
 export type RecoveredDaAvailabilityCommitment = {
   readonly commitment: Availability.DaAvailabilityCommitment;
   readonly commitmentHash: string;
   readonly headerHash: string;
-  /** The spent DAAT UTxO the commitment was read from. */
-  readonly attestationOutRef: {
-    readonly txHash: string;
-    readonly outputIndex: number;
-  };
-  /**
-   * `inline-datum`: the DAAT output's inline datum in its producing
-   * transaction (the normal case: attestations carry inline datums).
-   * `witness-datum`: a hashed DAAT datum resolved from the Apply transaction's
-   * witness datums. `provider-datum`: a hashed DAAT datum the provider's datum
-   * table resolves.
-   */
-  readonly source: "inline-datum" | "witness-datum" | "provider-datum";
-};
-
-export const plutusDataHash = (cbor: string) => {
-  const data = CML.PlutusData.from_cbor_hex(cbor);
-  try {
-    return CML.hash_plutus_data(data).to_hex();
-  } finally {
-    data.free();
-  }
+  readonly commitTxHash: string;
 };
 
 export const cborTransaction = async (

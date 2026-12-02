@@ -201,19 +201,10 @@ const POOL_SPEND_REDEEMERS = [
 ];
 
 const STATUSES = [
-  { label: "status_unattested", status: { kind: "Unattested" } },
-  {
-    label: "status_attested",
-    status: {
-      kind: "Attested",
-      commitmentHash: seeded("attested/commitment-hash", 32),
-    },
-  },
   {
     label: "status_challenged",
     status: {
       kind: "Challenged",
-      commitmentHash: seeded("challenged/commitment-hash", 32),
       challengeAssetName: concatBytes(
         utf8(CHALLENGE_ASSET_NAME_PREFIX_V1),
         seeded("challenged/challenge-asset-name", 28),
@@ -375,10 +366,10 @@ const SECTIONS = [
     render: renderPoolSpendRedeemer,
   },
   {
-    title: "StateQueueStatusV1",
+    title: "ChallengeStatus",
     group: "statuses",
     key: "status",
-    type: "availability.StateQueueStatusV1",
+    type: "availability.ChallengeStatus",
     render: renderStatus,
   },
   {

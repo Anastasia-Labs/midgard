@@ -301,6 +301,7 @@ export const finalizedManifest = () => {
       ),
     ),
     da: {
+      scheme: "committee-v1" as const,
       committeeVkeys: ["44".repeat(32)],
       committeeSignersHash: bytesToHex(
         blake2b(hexToBytes("44".repeat(32)), { dkLen: 32 }),

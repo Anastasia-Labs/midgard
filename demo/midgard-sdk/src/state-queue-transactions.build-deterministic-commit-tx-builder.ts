@@ -10,6 +10,7 @@ import {
 import { Effect } from "effect";
 
 import type { MidgardValidators } from "./common.js";
+import type { DaCommitProof } from "./da-commit-proof.js";
 import { type Header } from "./ledger-state.js";
 import { type LinkedListNodeView } from "./linked-list.js";
 import {
@@ -140,6 +141,8 @@ const deriveCommitLayoutFromRedeemerContext = ({
 export type DeterministicCommitTxBuilderInput = {
   readonly contracts: MidgardValidators;
   readonly witness: StateQueueCommitWitnessContext;
+  readonly daCommitProof: DaCommitProof;
+  readonly daVerifierRewardAddress: string;
   readonly headerNodeUnit: string;
   readonly appendedNodeDatumCbor: string;
   readonly previousHeaderNodeDatumCbor: string;
@@ -154,6 +157,8 @@ export type DeterministicCommitTxBuilderInput = {
 export const buildDeterministicCommitTxBuilder = ({
   contracts,
   witness,
+  daCommitProof,
+  daVerifierRewardAddress,
   headerNodeUnit,
   appendedNodeDatumCbor,
   previousHeaderNodeDatumCbor,
@@ -194,6 +199,10 @@ export const buildDeterministicCommitTxBuilder = ({
       ...(witness.headStateQueueNodeRefInput === undefined
         ? []
         : [witness.headStateQueueNodeRefInput]),
+      ...(witness.daVerifierScriptRef === undefined
+        ? []
+        : [witness.daVerifierScriptRef]),
+      ...(witness.daVerifierExtraRefInputs ?? []),
     ]);
 
     let commitLayout: StateQueueCommitLayout | undefined;
@@ -229,6 +238,18 @@ export const buildDeterministicCommitTxBuilder = ({
         witness.operatorKeyHash,
         layoutFromContext(ctx),
       )) satisfies BuildTxWithRedeemer;
+    const daVerifierRedeemer = ((ctx) =>
+      daCommitProof.encodeVerifierRedeemer({
+        newBlockOutputIndex: Number(layoutFromContext(ctx).newBlockOutputIndex),
+        refInputIndexOf: (outRef) =>
+          Number(
+            requireContextReferenceInputIndex(
+              ctx,
+              outRef,
+              "da verifier reference input",
+            ),
+          ),
+      })) satisfies BuildTxWithRedeemer;
 
     const makeCommitTx = () => {
       const tx = makeBaseCommitTx(stateQueueCommitSpendRedeemer)
@@ -248,7 +269,8 @@ export const buildDeterministicCommitTxBuilder = ({
         .addSignerKey(witness.operatorKeyHash)
         .mintAssets(commitMintAssets, stateQueueCommitMintRedeemer)
         .withdraw(yieldRewardAddress, 0n, (() =>
-          encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer);
+          encodeStateQueueYieldRedeemer()) satisfies BuildTxWithRedeemer)
+        .withdraw(daVerifierRewardAddress, 0n, daVerifierRedeemer);
       const withActiveOperatorsScript =
         witness.activeOperatorsSpendingScriptRef === undefined
           ? tx.attach.Script(witness.activeOperatorsSpendingScript)
@@ -259,11 +281,17 @@ export const buildDeterministicCommitTxBuilder = ({
               contracts.stateQueue.spendingScript,
             )
           : withActiveOperatorsScript;
-      return witness.stateQueueMintingScriptRef === undefined
-        ? withStateQueueSpendingScript.attach.Script(
-            contracts.stateQueue.mintingScript,
+      const withStateQueueMintingScript =
+        witness.stateQueueMintingScriptRef === undefined
+          ? withStateQueueSpendingScript.attach.Script(
+              contracts.stateQueue.mintingScript,
+            )
+          : withStateQueueSpendingScript;
+      return witness.daVerifierScriptRef === undefined
+        ? withStateQueueMintingScript.attach.Script(
+            contracts.daVerifier.withdrawalScript,
           )
-        : withStateQueueSpendingScript;
+        : withStateQueueMintingScript;
     };
 
     const builtCommitTx = yield* Effect.tryPromise({
@@ -301,6 +329,7 @@ export type CommitBlockHeaderParams = {
   readonly latestBlock: StateQueueUTxO;
   readonly updatedNodeDatum: LinkedListNodeView;
   readonly newHeader: Header;
+  readonly daCommitProof: DaCommitProof;
   readonly validFrom: number;
   readonly validTo: number;
   readonly witness: StateQueueCommitWitnessContext;

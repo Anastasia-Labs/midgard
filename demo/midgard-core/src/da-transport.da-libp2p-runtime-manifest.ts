@@ -275,6 +275,8 @@ export type DaPayloadSubmitResponse = {
   readonly payloadHash: Buffer;
   readonly reasonCode: string | null;
   readonly retryAfterMs: number | null;
+  readonly signatureWitness?: Buffer | null;
+  readonly availabilityCommitmentCbor?: Buffer | null;
 };
 
 export type DaCapabilitiesRequest = {

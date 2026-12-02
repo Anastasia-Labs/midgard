@@ -7,7 +7,7 @@ import { Data } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 
 import { DataCoercionError } from "./common.js";
-import { DaAvailabilityStateQueueStatusSchema } from "./da-availability-state.js";
+import { DaAvailabilityChallengeStatusSchema } from "./da-availability-state.js";
 import { EMPTY_MERKLE_TREE_ROOT } from "./ledger-constants.js";
 import {
   Header,
@@ -220,7 +220,8 @@ export const makeHeaderTransitionCommitmentsProgram = (
 export const StateQueueNodeSchema = Data.Object({
   header: HeaderSchema,
   block_time: Data.Integer(),
-  da_attestation: DaAvailabilityStateQueueStatusSchema,
+  da_commitment: Data.Bytes(),
+  availability_challenge: Data.Nullable(DaAvailabilityChallengeStatusSchema),
   proven_fraud: Data.Nullable(Data.Bytes({ minLength: 32, maxLength: 32 })),
 });
 

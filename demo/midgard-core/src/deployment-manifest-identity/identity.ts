@@ -215,10 +215,24 @@ export const verifyDeploymentManifestIdentity = (
       "Deployment manifest economics must match deployment profile",
     );
   }
-  parseDeploymentManifestAvailabilityChallenge(
-    candidate.availabilityChallenge,
-    matchedProfile,
-  );
+  const daCandidate =
+    typeof candidate.da === "object" &&
+    candidate.da !== null &&
+    !Array.isArray(candidate.da)
+      ? (candidate.da as Record<string, unknown>)
+      : null;
+  if (daCandidate?.scheme === "celestia-v1") {
+    if (candidate.availabilityChallenge !== null) {
+      throw new Error(
+        "Deployment manifest availabilityChallenge must be null for celestia-v1",
+      );
+    }
+  } else {
+    parseDeploymentManifestAvailabilityChallenge(
+      candidate.availabilityChallenge,
+      matchedProfile,
+    );
+  }
   verifyDeploymentManifestL1SlotConfig(
     candidate.network,
     candidate.l1SlotConfig,

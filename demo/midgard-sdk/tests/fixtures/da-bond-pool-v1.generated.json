@@ -112,28 +112,12 @@
   ],
   "statuses": [
     {
-      "label": "status_unattested",
-      "status": {
-        "kind": "Unattested"
-      },
-      "cborHex": "d87980"
-    },
-    {
-      "label": "status_attested",
-      "status": {
-        "kind": "Attested",
-        "commitmentHash": "1812669f321a6d6ff415c95f964373ee69f4bb64138673d59e3501a44f7660b1"
-      },
-      "cborHex": "d87a9f58201812669f321a6d6ff415c95f964373ee69f4bb64138673d59e3501a44f7660b1ff"
-    },
-    {
       "label": "status_challenged",
       "status": {
         "kind": "Challenged",
-        "commitmentHash": "6426bc988586066644a5a5c1244b39718244330c5cceb2cb46d46c395b42d7ab",
         "challengeAssetName": "444143485fa27817e153fc1db5f8bff917abe67473bb3579cf5c66963b7cc793"
       },
-      "cborHex": "d87b9f58206426bc988586066644a5a5c1244b39718244330c5cceb2cb46d46c395b42d7ab5820444143485fa27817e153fc1db5f8bff917abe67473bb3579cf5c66963b7cc793ff"
+      "cborHex": "d8799f5820444143485fa27817e153fc1db5f8bff917abe67473bb3579cf5c66963b7cc793ff"
     },
     {
       "label": "status_published",
@@ -141,7 +125,7 @@
         "kind": "Published",
         "terminalCommitment": "1cac0802b9a93f5d2fe6e3cc5e5e8fa0a205df13b4bac0b1368ecb6dc0966226"
       },
-      "cborHex": "d87c9f58201cac0802b9a93f5d2fe6e3cc5e5e8fa0a205df13b4bac0b1368ecb6dc0966226ff"
+      "cborHex": "d87a9f58201cac0802b9a93f5d2fe6e3cc5e5e8fa0a205df13b4bac0b1368ecb6dc0966226ff"
     }
   ],
   "parameters": [

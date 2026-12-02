@@ -35,7 +35,7 @@ import {
   parseDaAvailabilityCommitmentCbor,
   parseDaAvailabilityParametersCbor,
 } from "../src/availability-challenge.js";
-import { DaAvailabilityStateQueueStatus } from "../src/da-availability-state.js";
+import { DaAvailabilityChallengeStatus } from "../src/da-availability-state.js";
 import {
   type DaBondPoolDatum,
   DaBondPoolMintRedeemer,
@@ -295,8 +295,6 @@ describe("da-bond-pool-v1 goldens through the SDK codecs", () => {
       "CompleteWithdraw",
     ]);
     expect(POOL_FIXTURE.statuses.map((vector) => vector.status.kind)).toEqual([
-      "Unattested",
-      "Attested",
       "Challenged",
       "Published",
     ]);
@@ -353,12 +351,12 @@ describe("da-bond-pool-v1 goldens through the SDK codecs", () => {
     const status = enumValueOf(
       vector.status,
       statusField,
-    ) as DaAvailabilityStateQueueStatus;
-    it("DaAvailabilityStateQueueStatus reproduces the hex and decodes it", () => {
-      expect(Data.to(status, DaAvailabilityStateQueueStatus)).toBe(
+    ) as DaAvailabilityChallengeStatus;
+    it("DaAvailabilityChallengeStatus reproduces the hex and decodes it", () => {
+      expect(Data.to(status, DaAvailabilityChallengeStatus)).toBe(
         vector.cborHex,
       );
-      expect(Data.from(vector.cborHex, DaAvailabilityStateQueueStatus)).toEqual(
+      expect(Data.from(vector.cborHex, DaAvailabilityChallengeStatus)).toEqual(
         status,
       );
     });

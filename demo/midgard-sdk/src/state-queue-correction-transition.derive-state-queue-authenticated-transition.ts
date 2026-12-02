@@ -131,10 +131,7 @@ export const deriveStateQueueAuthenticatedTransition = (
 
   let transitionKind: StateQueueAuthenticatedTransitionKind;
   let correctionTransition: StateQueueCorrectionTransition | null = null;
-  if (
-    "RemoveUnattestedBlockAfterTimeout" in decoded ||
-    "RemoveUnavailableBlockAfterTimeout" in decoded
-  ) {
+  if ("RemoveUnavailableBlockAfterTimeout" in decoded) {
     correctionTransition = deriveStateQueueCorrectionTransition(input);
     if (correctionTransition === null) return null;
     transitionKind = "timeout_correction";
@@ -249,10 +246,8 @@ export const parseStateQueueCorrectionTransition = (
     !NATURAL.test(record.finalityDepth as string) ||
     BigInt(record.finalityDepth as string) === 0n ||
     !HEX_28.test(record.timedOutHeaderHash as string) ||
-    (record.removalApproach !== "PruneUnattestedBlockDescendant" &&
-      record.removalApproach !== "RemoveLastUnattestedBlock" &&
-      record.removalApproach !== "PruneTimedOutBlockDescendant" &&
-      record.removalApproach !== "RemoveTimedOutHead") ||
+    (record.removalApproach !== "PruneUnavailableBlockDescendant" &&
+      record.removalApproach !== "RemoveLastUnavailableBlock") ||
     !Array.isArray(record.consumedQueueOutRefs) ||
     record.consumedQueueOutRefs.some(
       (outRef) => !OUT_REF.test(outRef as string),

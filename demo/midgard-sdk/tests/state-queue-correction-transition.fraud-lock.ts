@@ -55,25 +55,35 @@ export const common = {
   mintPolicyIds: [h28(0xbb)],
 } as const;
 
-export const timeoutLock = (target: string, terminal: boolean) => ({
-  referenceInputOutRefs: [],
-  correctionLockWitness: {
-    kind: "correction_transition" as const,
-    consumedOutRef: outRef(0xff, 0),
-    continuedOutRef: outRef(0xcc, 9),
-    targetHeaderHash: target,
-    correctionIdentity: "AttestationTimeout" as const,
-    previousDatum: "Idle" as const,
-    nextDatum: terminal
-      ? ("Idle" as const)
-      : ({
-          Locked: {
-            target_header_hash: target,
-            correction_identity: "AttestationTimeout" as const,
-          },
-        } as const),
-  },
-});
+export const challengeAssetFor = (target: string): string =>
+  `44414348${target}`;
+
+export const timeoutLock = (target: string, terminal: boolean) => {
+  const correctionIdentity = {
+    AvailabilityChallenge: {
+      challenge_asset_name: challengeAssetFor(target),
+    },
+  } as const;
+  return {
+    referenceInputOutRefs: [],
+    correctionLockWitness: {
+      kind: "correction_transition" as const,
+      consumedOutRef: outRef(0xff, 0),
+      continuedOutRef: outRef(0xcc, 9),
+      targetHeaderHash: target,
+      correctionIdentity,
+      previousDatum: "Idle" as const,
+      nextDatum: terminal
+        ? ("Idle" as const)
+        : ({
+            Locked: {
+              target_header_hash: target,
+              correction_identity: correctionIdentity,
+            },
+          } as const),
+    },
+  };
+};
 
 export const idleLockReference = {
   referenceInputOutRefs: [outRef(0xff, 0)],

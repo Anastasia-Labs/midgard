@@ -249,8 +249,7 @@ export const parseStateQueueAuthenticatedTransition = (
     canonical.transitionKind === "timeout_correction" &&
     typeof decoded === "object" &&
     decoded !== null &&
-    ("RemoveUnattestedBlockAfterTimeout" in decoded ||
-      "RemoveUnavailableBlockAfterTimeout" in decoded) &&
+    "RemoveUnavailableBlockAfterTimeout" in decoded &&
     canonical.correctionTransition !== null
   ) {
     const nested = canonical.correctionTransition;
