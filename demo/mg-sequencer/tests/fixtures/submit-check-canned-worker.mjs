@@ -1,7 +1,7 @@
 // A submit check worker for the pool's tests. It never decodes: every body
 // is accepted with tx id 32 × 0x11, full hash 32 × 0x22 and the body itself
-// as the canonical bytes, and its one `spentOutRefs` entry is the number of
-// bodies in the batch it came in. A body spelling "hang" in ASCII makes the worker spin forever.
+// as the canonical bytes, and `fee` is the number of bodies in the batch it
+// came in. A body spelling "hang" in ASCII makes the worker spin forever.
 // It loads, taking batches and saying so, after `config.cannedLoadDelayMs`
 // (default 0), as a slow import would; never when that is negative.
 import { parentPort, workerData } from "node:worker_threads";
@@ -23,8 +23,10 @@ const answer = ({ batch, bodies }) => {
       ok: true,
       bytes,
       txIdHex: "11".repeat(32),
-      spentOutRefs: [String(bodies.length)],
+      spentOutRefs: [],
       producedOutRefs: [],
+      fee: BigInt(bodies.length),
+      byteLength: view.length,
     };
   });
   parentPort.postMessage({ batch, results }, transfer);

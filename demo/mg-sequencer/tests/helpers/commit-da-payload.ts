@@ -1,4 +1,3 @@
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
@@ -51,10 +50,7 @@ export const daPayloadOf = ({
     transactions: processedMempoolTxs.map((row) =>
       entry(
         row[TxColumns.TX_ID],
-        encodeTransactionRootValue(
-          row[TxColumns.TX],
-          MIDGARD_CONSENSUS_PROFILE,
-        ),
+        encodeTransactionRootValue(row[TxColumns.TX]),
       ),
     ),
     transaction_preimages: processedMempoolTxs.map((row) =>

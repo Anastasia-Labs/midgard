@@ -226,7 +226,7 @@ const RULES = { expectedNetworkId: 0n, minFeeA: 0n, minFeeB: 0n };
 const checked = (tx: Signed) => {
   const verdict = validatePhaseASingle(
     { ...tx, arrivalSeq: 0n, createdAt: at(5) },
-    { ...RULES, concurrency: 1 },
+    RULES,
   );
   if ("code" in verdict)
     throw new Error(`Phase A rejects ${hex(tx.txId)}: ${verdict.code}`);
@@ -288,7 +288,6 @@ const block = (
           rows.slice(0, certified).map(({ tx }) => checked(tx)),
           admissionCertRulesKey(admissionRulesKey(RULES), slotConfig),
         ),
-        consensusProfile: MIDGARD_CONSENSUS_PROFILE,
         currentBlockStartTime: at(0),
         fixedBlockEndTime: at(10),
         fixedBlockTime: at(10),
@@ -327,9 +326,9 @@ const block = (
         included: processed.mempoolTxHashes.map(hex),
         rejected: processed.rejectedMempoolTxHashes.map(hex),
         events: [
-          processed.includedDepositEntriesCount,
-          processed.includedWithdrawalEntriesCount,
-          processed.includedForcedTransactionEntriesCount,
+          processed.includedDepositEntries.length,
+          processed.includedWithdrawalEntries.length,
+          processed.includedForcedTransactionEntries.length,
         ],
       };
     }),

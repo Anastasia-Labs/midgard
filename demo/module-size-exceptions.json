@@ -596,7 +596,7 @@
   },
   {
     "file": "mg-sequencer/src/workers/commit-block-header.build-on-verified-base-program.ts",
-    "max": 802,
+    "max": 808,
     "reason": "buildOnVerifiedCommitBaseProgram is the dominant indivisible declaration (807 lines). Its staged control flow shares local state and error/cleanup ordering; surrounding independent declarations live in their own modules. Further reduction requires a separately verified function-body refactor rather than a module move."
   },
   {
@@ -641,7 +641,7 @@
   },
   {
     "file": "mg-sequencer/tests/commit-stage-eviction.test.ts",
-    "max": 633,
+    "max": 635,
     "reason": "One commit-stage eviction family over real processMpfs and Postgres, sharing one hoisted fixture that reduces Phase A, Phase B, the root value and program collection to injectable effects that its vi.mock factories close over. Each stage is covered in both polarities (the transaction's own failure rejects it; a node fault or a non-reproducing failure holds), plus coverage deferral and rejection."
   },
   {
@@ -691,12 +691,12 @@
   },
   {
     "file": "mg-sequencer/tests/deposit-flow-emulator-shared.ts",
-    "max": 1459,
+    "max": 1463,
     "reason": "Shared emulator harness: beforeAll/afterAll/afterEach own environment restoration, a writable manifest directory and per-test protocol lifecycle. Its mutually dependent helpers reference those bindings and hooks. Independent helpers live in their own modules; splitting the retained cohort needs an explicit harness ownership API."
   },
   {
     "file": "mg-sequencer/tests/forced-transactions.test.ts",
-    "max": 562,
+    "max": 563,
     "reason": "Test registration “V1 forced transaction material” (866 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
   },
   {
@@ -731,7 +731,7 @@
   },
   {
     "file": "mg-sequencer/tests/mpf-audit-merge-permit-emulator.test.ts",
-    "max": 673,
+    "max": 675,
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {

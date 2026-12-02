@@ -77,7 +77,7 @@ const verdictsOf = async (directory: string) => {
       32_768,
       rules,
       nowMs,
-    ).check;
+    );
     if (!checked.ok) {
       verdicts.set(index, {
         stage: "ingress",

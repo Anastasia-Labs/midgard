@@ -3,7 +3,6 @@
  * `/submit` and the production queue processor: once the tx is accepted, its
  * stored delta holds the material its submit check derived.
  */
-import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { Emulator, generateSeedPhrase, Lucid } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
@@ -61,7 +60,7 @@ it("stores a submitted tx's commit material with its delta once it is accepted",
   );
   const material = decodeCommitMaterial(stored!.material!);
   expect(material.rootValue).toEqual(
-    encodeTransactionRootValue(transfer.txCbor, MIDGARD_CONSENSUS_PROFILE),
+    encodeTransactionRootValue(transfer.txCbor),
   );
   expect(
     candidateOfEncodedMaterial(stored!.material!, {
