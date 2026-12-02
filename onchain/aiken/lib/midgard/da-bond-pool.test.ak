@@ -251,15 +251,15 @@ test da_bond_pool_pins_remove_unavailable_constructor_index() {
     yield_to_ref_input_index: 0,
     unavailable_header_hash: #"0101010101010101010101010101010101010101010101010101010101010101",
     challenge_asset_name: #"4441434802020202020202020202020202020202020202020202020202020202",
-    removal_approach: state_queue.RemoveTimedOutHead {
-      confirmed_state_input_outref: outref(3),
-      confirmed_state_output_index: 0,
+    removal_approach: state_queue.RemoveLastUnavailableBlock {
+      predecessor_input_outref: outref(3),
+      predecessor_output_index: 0,
     },
   }
   let redeemer_data: Data = redeemer
   let constructor_index = builtin.un_constr_data(redeemer_data).1st
   and {
-    constructor_index == 5,
+    constructor_index == 4,
     constructor_index == pool.remove_unavailable_block_after_timeout_constructor_index,
   }
 }

@@ -1433,7 +1433,8 @@ fn state_queue_reference_input_with(
     proven_fraud: None,
     header: fixture.header,
     block_time,
-    da_attestation: state_queue.no_da_attestation,
+    da_commitment: #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    availability_challenge: None,
   }
   let element: linked_list.Element<Data, state_queue.StateQueueNode> = linked_list.Element {
     data: linked_list.Node { data: node },

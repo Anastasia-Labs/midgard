@@ -227,54 +227,16 @@ test da_bond_pool_v1_golden_pool_spend_complete_withdraw_decodes() {
   decoded == pool_spend_complete_withdraw()
 }
 
-// StateQueueStatusV1
+// ChallengeStatus
 
-fn status_unattested() -> availability.StateQueueStatusV1 {
-  availability.Unattested
-}
-
-const status_unattested_cbor: ByteArray = #"d87980"
-
-test da_bond_pool_v1_golden_status_unattested_cbor() {
-  let value: Data = status_unattested()
-  builtin.serialise_data(value) == status_unattested_cbor
-}
-
-test da_bond_pool_v1_golden_status_unattested_decodes() {
-  expect Some(data) = cbor.deserialise(status_unattested_cbor)
-  expect decoded: availability.StateQueueStatusV1 = data
-  decoded == status_unattested()
-}
-
-fn status_attested() -> availability.StateQueueStatusV1 {
-  availability.Attested {
-    commitment_hash: #"1812669f321a6d6ff415c95f964373ee69f4bb64138673d59e3501a44f7660b1",
-  }
-}
-
-const status_attested_cbor: ByteArray =
-  #"d87a9f58201812669f321a6d6ff415c95f964373ee69f4bb64138673d59e3501a44f7660b1ff"
-
-test da_bond_pool_v1_golden_status_attested_cbor() {
-  let value: Data = status_attested()
-  builtin.serialise_data(value) == status_attested_cbor
-}
-
-test da_bond_pool_v1_golden_status_attested_decodes() {
-  expect Some(data) = cbor.deserialise(status_attested_cbor)
-  expect decoded: availability.StateQueueStatusV1 = data
-  decoded == status_attested()
-}
-
-fn status_challenged() -> availability.StateQueueStatusV1 {
+fn status_challenged() -> availability.ChallengeStatus {
   availability.Challenged {
-    commitment_hash: #"6426bc988586066644a5a5c1244b39718244330c5cceb2cb46d46c395b42d7ab",
     challenge_asset_name: #"444143485fa27817e153fc1db5f8bff917abe67473bb3579cf5c66963b7cc793",
   }
 }
 
 const status_challenged_cbor: ByteArray =
-  #"d87b9f58206426bc988586066644a5a5c1244b39718244330c5cceb2cb46d46c395b42d7ab5820444143485fa27817e153fc1db5f8bff917abe67473bb3579cf5c66963b7cc793ff"
+  #"d8799f5820444143485fa27817e153fc1db5f8bff917abe67473bb3579cf5c66963b7cc793ff"
 
 test da_bond_pool_v1_golden_status_challenged_cbor() {
   let value: Data = status_challenged()
@@ -283,18 +245,18 @@ test da_bond_pool_v1_golden_status_challenged_cbor() {
 
 test da_bond_pool_v1_golden_status_challenged_decodes() {
   expect Some(data) = cbor.deserialise(status_challenged_cbor)
-  expect decoded: availability.StateQueueStatusV1 = data
+  expect decoded: availability.ChallengeStatus = data
   decoded == status_challenged()
 }
 
-fn status_published() -> availability.StateQueueStatusV1 {
+fn status_published() -> availability.ChallengeStatus {
   availability.Published {
     terminal_commitment: #"1cac0802b9a93f5d2fe6e3cc5e5e8fa0a205df13b4bac0b1368ecb6dc0966226",
   }
 }
 
 const status_published_cbor: ByteArray =
-  #"d87c9f58201cac0802b9a93f5d2fe6e3cc5e5e8fa0a205df13b4bac0b1368ecb6dc0966226ff"
+  #"d87a9f58201cac0802b9a93f5d2fe6e3cc5e5e8fa0a205df13b4bac0b1368ecb6dc0966226ff"
 
 test da_bond_pool_v1_golden_status_published_cbor() {
   let value: Data = status_published()
@@ -303,7 +265,7 @@ test da_bond_pool_v1_golden_status_published_cbor() {
 
 test da_bond_pool_v1_golden_status_published_decodes() {
   expect Some(data) = cbor.deserialise(status_published_cbor)
-  expect decoded: availability.StateQueueStatusV1 = data
+  expect decoded: availability.ChallengeStatus = data
   decoded == status_published()
 }
 

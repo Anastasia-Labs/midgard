@@ -46,7 +46,7 @@ fn correction_transition(
   current_datum: correction_lock.Datum,
   own_input: Input,
   hub_oracle_policy_id: PolicyId,
-  availability_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   hub_datum: hub.Datum,
   tx: Transaction,
 ) -> Bool {
@@ -84,27 +84,13 @@ fn correction_transition(
         },
       )
     }
-    state_queue.RemoveUnattestedBlockAfterTimeout {
-      timed_out_header_hash,
-      removal_approach,
-      ..
-    } ->
-      (
-        correction_lock.Locked {
-          target_header_hash: timed_out_header_hash,
-          correction_identity: correction_lock.AttestationTimeout,
-        },
-        when removal_approach is {
-          state_queue.PruneUnattestedBlockDescendant { .. } -> False
-          state_queue.RemoveLastUnattestedBlock { .. } -> True
-        },
-      )
     state_queue.RemoveUnavailableBlockAfterTimeout {
       unavailable_header_hash,
       challenge_asset_name,
       removal_approach,
       ..
     } -> {
+      expect Some(availability_policy_id) = m_availability_policy_id
       expect bytearray.length(challenge_asset_name) == 32
       let expected_locked = correction_lock.Locked {
         target_header_hash: unavailable_header_hash,
@@ -151,8 +137,8 @@ fn correction_transition(
       (
         expected_locked,
         when removal_approach is {
-          state_queue.PruneTimedOutBlockDescendant { .. } -> False
-          state_queue.RemoveTimedOutHead { .. } -> True
+          state_queue.PruneUnavailableBlockDescendant { .. } -> False
+          state_queue.RemoveLastUnavailableBlock { .. } -> True
         },
       )
     }
@@ -183,7 +169,7 @@ fn correction_transition(
 
 validator spend(
   hub_oracle_policy_id: PolicyId,
-  availability_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
 ) {
   spend(
     datum: Option<correction_lock.Datum>,
@@ -215,7 +201,7 @@ validator spend(
           current_datum,
           own_input,
           hub_oracle_policy_id,
-          availability_policy_id,
+          m_availability_policy_id,
           hub_datum,
           tx,
         )
@@ -349,13 +335,6 @@ fn test_lock_input(datum: correction_lock.Datum) -> Input {
   }
 }
 
-fn test_timeout_locked(target: ByteArray) -> correction_lock.Datum {
-  correction_lock.Locked {
-    target_header_hash: target,
-    correction_identity: correction_lock.AttestationTimeout,
-  }
-}
-
 fn test_fraud_locked(asset_name: ByteArray) -> correction_lock.Datum {
   correction_lock.Locked {
     target_header_hash: test_target,
@@ -371,26 +350,6 @@ fn test_availability_locked(asset_name: ByteArray) -> correction_lock.Datum {
     correction_identity: correction_lock.AvailabilityChallenge {
       challenge_asset_name: asset_name,
     },
-  }
-}
-
-fn test_timeout_redeemer(terminal: Bool) -> state_queue.MintRedeemer {
-  let removal_approach = if terminal {
-    state_queue.RemoveLastUnattestedBlock {
-      predecessor_input_outref: test_outref(#"03", 0),
-      predecessor_output_index: 0,
-    }
-  } else {
-    state_queue.PruneUnattestedBlockDescendant {
-      predecessor_ref_input_index: 1,
-      timed_out_node_input_outref: test_outref(#"04", 0),
-      timed_out_node_output_index: 0,
-    }
-  }
-  state_queue.RemoveUnattestedBlockAfterTimeout {
-    yield_to_ref_input_index: 0,
-    timed_out_header_hash: test_target,
-    removal_approach,
   }
 }
 
@@ -424,15 +383,14 @@ fn test_availability_redeemer(
   terminal: Bool,
 ) -> state_queue.MintRedeemer {
   let removal_approach = if terminal {
-    state_queue.RemoveTimedOutHead {
-      confirmed_state_input_outref: test_outref(#"03", 0),
-      confirmed_state_output_index: 0,
+    state_queue.RemoveLastUnavailableBlock {
+      predecessor_input_outref: test_outref(#"03", 0),
+      predecessor_output_index: 0,
     }
   } else {
-    state_queue.PruneTimedOutBlockDescendant {
-      confirmed_state_ref_input_index: 1,
-      timed_out_node_input_outref: test_outref(#"04", 0),
-      timed_out_node_output_index: 0,
+    state_queue.PruneUnavailableBlockDescendant {
+      unavailable_node_input_outref: test_outref(#"04", 0),
+      unavailable_node_output_index: 0,
     }
   }
   state_queue.RemoveUnavailableBlockAfterTimeout {
@@ -570,7 +528,7 @@ fn test_correction_tx(
 fn run_test_correction(current: correction_lock.Datum, tx: Transaction) -> Bool {
   spend.spend(
     test_hub_policy,
-    test_misc_policy,
+    Some(test_misc_policy),
     Some(current),
     correction_lock.Correct { hub_oracle_ref_input_index: 0 },
     test_lock_input(current).output_reference,
@@ -578,18 +536,19 @@ fn run_test_correction(current: correction_lock.Datum, tx: Transaction) -> Bool 
   )
 }
 
-test correction_lock_handler_accepts_permissionless_timeout_acquire_resume_and_clear() {
+test correction_lock_handler_accepts_fraud_acquire_resume_and_clear() {
   let hub_input = test_hub_ref_input(test_hub_policy, test_state_queue_policy)
-  let locked = test_timeout_locked(test_target)
+  let fraud_ref = [test_fraud_proof_ref_input(test_proof_asset_name)]
+  let locked = test_fraud_locked(test_proof_asset_name)
   and {
     run_test_correction(
       correction_lock.Idle,
       test_correction_tx(
         correction_lock.Idle,
         locked,
-        test_timeout_redeemer(False),
+        test_fraud_redeemer(False),
         hub_input,
-        [],
+        fraud_ref,
       ),
     ),
     run_test_correction(
@@ -597,9 +556,9 @@ test correction_lock_handler_accepts_permissionless_timeout_acquire_resume_and_c
       test_correction_tx(
         locked,
         locked,
-        test_timeout_redeemer(False),
+        test_fraud_redeemer(False),
         hub_input,
-        [],
+        fraud_ref,
       ),
     ),
     run_test_correction(
@@ -607,9 +566,9 @@ test correction_lock_handler_accepts_permissionless_timeout_acquire_resume_and_c
       test_correction_tx(
         locked,
         correction_lock.Idle,
-        test_timeout_redeemer(True),
+        test_fraud_redeemer(True),
         hub_input,
-        [],
+        fraud_ref,
       ),
     ),
   }
@@ -619,10 +578,10 @@ test correction_lock_handler_accepts_permissionless_timeout_acquire_resume_and_c
 fn test_acquire_with_lock_value(value: assets.Value) -> Bool {
   let tx = test_correction_tx(
     correction_lock.Idle,
-    test_timeout_locked(test_target),
-    test_timeout_redeemer(False),
+    test_fraud_locked(test_proof_asset_name),
+    test_fraud_redeemer(False),
     test_hub_ref_input(test_hub_policy, test_state_queue_policy),
-    [],
+    [test_fraud_proof_ref_input(test_proof_asset_name)],
   )
   expect [lock_output] = tx.outputs
   run_test_correction(
@@ -664,29 +623,34 @@ test correction_lock_handler_rejects_ada_top_up_with_added_token() fail {
 }
 
 test correction_lock_handler_rejects_other_target_resume() fail {
-  let current = test_timeout_locked(test_other_target)
+  let current = correction_lock.Locked {
+    target_header_hash: test_other_target,
+    correction_identity: correction_lock.FraudProof {
+      fraud_proof_asset_name: test_proof_asset_name,
+    },
+  }
   run_test_correction(
     current,
     test_correction_tx(
       current,
-      test_timeout_locked(test_target),
-      test_timeout_redeemer(False),
+      test_fraud_locked(test_proof_asset_name),
+      test_fraud_redeemer(False),
       test_hub_ref_input(test_hub_policy, test_state_queue_policy),
-      [],
+      [test_fraud_proof_ref_input(test_proof_asset_name)],
     ),
   )
 }
 
 test correction_lock_handler_rejects_nonterminal_unlock() fail {
-  let current = test_timeout_locked(test_target)
+  let current = test_fraud_locked(test_proof_asset_name)
   run_test_correction(
     current,
     test_correction_tx(
       current,
       correction_lock.Idle,
-      test_timeout_redeemer(False),
+      test_fraud_redeemer(False),
       test_hub_ref_input(test_hub_policy, test_state_queue_policy),
-      [],
+      [test_fraud_proof_ref_input(test_proof_asset_name)],
     ),
   )
 }
@@ -710,10 +674,10 @@ test correction_lock_handler_rejects_cross_deployment_state_queue_policy() fail 
     current,
     test_correction_tx(
       current,
-      test_timeout_locked(test_target),
-      test_timeout_redeemer(False),
+      test_fraud_locked(test_proof_asset_name),
+      test_fraud_redeemer(False),
       test_hub_ref_input(test_hub_policy, test_other_state_queue_policy),
-      [],
+      [test_fraud_proof_ref_input(test_proof_asset_name)],
     ),
   )
 }
@@ -724,10 +688,10 @@ test correction_lock_handler_rejects_forged_hub_policy() fail {
     current,
     test_correction_tx(
       current,
-      test_timeout_locked(test_target),
-      test_timeout_redeemer(False),
+      test_fraud_locked(test_proof_asset_name),
+      test_fraud_redeemer(False),
       test_hub_ref_input(test_misc_policy, test_state_queue_policy),
-      [],
+      [test_fraud_proof_ref_input(test_proof_asset_name)],
     ),
   )
 }
@@ -930,29 +894,42 @@ test correction_lock_handler_rejects_availability_acquire_before_response_deadli
   )
 }
 
-test correction_lock_handler_accepts_single_step_timeout_without_retained_lock() {
+test correction_lock_handler_accepts_single_step_fraud_without_retained_lock() {
   run_test_correction(
     correction_lock.Idle,
     test_correction_tx(
       correction_lock.Idle,
       correction_lock.Idle,
-      test_timeout_redeemer(True),
+      test_fraud_redeemer(True),
+      test_hub_ref_input(test_hub_policy, test_state_queue_policy),
+      [test_fraud_proof_ref_input(test_proof_asset_name)],
+    ),
+  )
+}
+
+test correction_lock_handler_rejects_availability_switch_from_fraud_identity() fail {
+  let challenge_asset_name = #"4441434888888888888888888888888888888888888888888888888888888888"
+  let current = test_fraud_locked(test_proof_asset_name)
+  run_test_correction(
+    current,
+    test_correction_tx(
+      current,
+      test_availability_locked(challenge_asset_name),
+      test_availability_redeemer(challenge_asset_name, False),
       test_hub_ref_input(test_hub_policy, test_state_queue_policy),
       [],
     ),
   )
 }
 
-test correction_lock_handler_rejects_timeout_switch_from_fraud_identity() fail {
-  let current = test_fraud_locked(test_proof_asset_name)
-  run_test_correction(
-    current,
-    test_correction_tx(
-      current,
-      test_timeout_locked(test_target),
-      test_timeout_redeemer(False),
-      test_hub_ref_input(test_hub_policy, test_state_queue_policy),
-      [],
-    ),
+test correction_lock_handler_rejects_availability_when_policy_is_none() fail {
+  let challenge_asset_name = #"4441434888888888888888888888888888888888888888888888888888888888"
+  spend.spend(
+    test_hub_policy,
+    None,
+    Some(correction_lock.Idle),
+    correction_lock.Correct { hub_oracle_ref_input_index: 0 },
+    test_lock_input(correction_lock.Idle).output_reference,
+    test_availability_acquire_tx(challenge_asset_name),
   )
 }

@@ -119,7 +119,8 @@ pub fn terminal(
   let node = state_queue.StateQueueNode {
     header,
     block_time: header.end_time,
-    da_attestation: state_queue.no_da_attestation,
+    da_commitment: #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    availability_challenge: None,
     proven_fraud: Some(proof_asset),
   }
   let datum: state_queue.Datum = linked_list.Element {

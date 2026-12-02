@@ -6,7 +6,6 @@ use cardano/assets.{AssetName, Lovelace, PolicyId}
 use cardano/transaction.{
   Input, Output, OutputReference, Transaction, ValidityRange,
 }
-use env
 use midgard/availability_challenge as availability
 use midgard/common/utils
 use midgard/fraud_proof
@@ -33,25 +32,21 @@ pub const block_asset_name_prefix: AssetName = "MBLC"
 pub const block_asset_name_prefix_length: Int =
   bytearray.length(block_asset_name_prefix)
 
-pub const no_da_attestation: availability.StateQueueStatusV1 =
-  availability.Unattested
-
-/// F04's canonical V1 deadline for applying a DA attestation to a committed
-/// block, measured from the node's `block_time`. That time is commit-bound
-/// (`commit_bound_header_time_is_valid`), so this duration has one
-/// authenticated on-chain origin rather than a submitter-selected clock.
-pub const da_attestation_timeout_v1: Int = env.da_attestation_timeout_v1
-
 pub type StateQueueNode {
   header: HeaderV1,
   /// POSIX milliseconds at which the block was committed: the commit
   /// transaction's inclusive validity upper bound. `header.end_time` is what
   /// the block covers; `block_time` is when it was committed, and every
-  /// maturity and attestation clock runs from it. The commit arm binds it to
+  /// maturity and challenge clock runs from it. The commit arm binds it to
   /// the header's hashed `block_slot` (`commit_bound_header_time_is_valid`),
   /// and no transition may change it.
   block_time: Int,
-  da_attestation: availability.StateQueueStatusV1,
+  /// Immutable DA commitment verified upfront at `CommitBlockHeader` time by
+  /// the deployment-parameterized `da_verifier` withdraw-zero validator.
+  da_commitment: ByteArray,
+  /// Optional availability-challenge marker for interactive challenge schemes
+  /// (`committee-v1`). Always `None` for non-challenge schemes (`celestia-v1`).
+  availability_challenge: Option<availability.ChallengeStatus>,
   /// Completed fraud, never proof initiation. The marked header cannot merge.
   proven_fraud: Option<AssetName>,
 }
@@ -135,14 +130,10 @@ pub const state_queue_node_min_lovelace_v1: Lovelace = 5_000_000
 
 pub type SpendRedeemer {
   LinkedListMutation
-  AttachDaAttestation {
-    state_queue_input_index: Int,
-    da_attestation_mint_redeemer_index: Int,
-  }
-  /// Authorizes only the retained-DA status transitions whose availability
-  /// policy redeemer names this exact queue input and its exact continuation.
-  /// Timeout correction deliberately uses `LinkedListMutation`: it removes a
-  /// node and must never be laundered through this status-only arm.
+  /// Authorizes only the retained-DA challenge status transitions whose
+  /// availability policy redeemer names this exact queue input and its exact
+  /// continuation. Timeout correction deliberately uses `LinkedListMutation`:
+  /// it removes a node and must never be laundered through this status-only arm.
   AvailabilityStatusUpdate {
     state_queue_input_index: Int,
     state_queue_output_index: Int,
@@ -228,32 +219,18 @@ pub fn slashing_approach_admits_removal_v1(
   }
 }
 
-/// Permissionless suffix correction for an expired unattested block anywhere
-/// in the queue. Preserve its predecessor and remove descendants before the
-/// target, so no retained transition is re-linked across discarded state.
-pub type UnattestedTimeoutRemovalApproach {
-  PruneUnattestedBlockDescendant {
-    predecessor_ref_input_index: Int,
-    timed_out_node_input_outref: OutputReference,
-    timed_out_node_output_index: Int,
+/// Removal for an unavailable block anywhere in the queue after an
+/// availability challenge times out. Descendants are pruned first, then the
+/// unavailable target itself is removed against its predecessor (root or
+/// previous block node).
+pub type UnavailableRemovalApproach {
+  PruneUnavailableBlockDescendant {
+    unavailable_node_input_outref: OutputReference,
+    unavailable_node_output_index: Int,
   }
-  RemoveLastUnattestedBlock {
+  RemoveLastUnavailableBlock {
     predecessor_input_outref: OutputReference,
     predecessor_output_index: Int,
-  }
-}
-
-/// Head-only removal for an unavailable block after an availability challenge.
-/// This wire type remains separate from unattested timeout suffix correction.
-pub type AttestationTimeoutRemovalApproach {
-  PruneTimedOutBlockDescendant {
-    confirmed_state_ref_input_index: Int,
-    timed_out_node_input_outref: OutputReference,
-    timed_out_node_output_index: Int,
-  }
-  RemoveTimedOutHead {
-    confirmed_state_input_outref: OutputReference,
-    confirmed_state_output_index: Int,
   }
 }
 
@@ -269,7 +246,7 @@ pub type MintRedeemer {
     active_operators_input_index: Int,
     active_operators_redeemer_index: Int,
     /// Required exactly when the queue is non-empty. The singleton root binds
-    /// the append to the current head for the timeout fence.
+    /// the append to the current head for the append fence.
     m_confirmed_state_ref_input_index: Option<Int>,
     /// Required when the current head differs from the consumed append anchor
     /// (the tail). Omitted for a one-node queue, where the authenticated anchor
@@ -284,16 +261,6 @@ pub type MintRedeemer {
     fraud_proof_ref_input_index: Int,
     block_removal_approach: BlockRemovalApproach,
   }
-  /// Permissionless liveness correction. It never consumes an operator bond:
-  /// missing DA attestation may be committee failure, so it is not evidence of
-  /// operator fraud. The current state-queue node is the authoritative
-  /// applied-attestation state and the shared input that serializes this path
-  /// against `AttachDaAttestation`.
-  RemoveUnattestedBlockAfterTimeout {
-    yield_to_ref_input_index: Int,
-    timed_out_header_hash: HeaderHash,
-    removal_approach: UnattestedTimeoutRemovalApproach,
-  }
   /// Deterministic DA-availability correction. The dedicated availability
   /// validator authenticates the expired challenge record and burns its
   /// challenge on the first transaction; the CorrectionLock singleton then
@@ -302,7 +269,7 @@ pub type MintRedeemer {
     yield_to_ref_input_index: Int,
     unavailable_header_hash: HeaderHash,
     challenge_asset_name: AssetName,
-    removal_approach: AttestationTimeoutRemovalApproach,
+    removal_approach: UnavailableRemovalApproach,
   }
   MergeToConfirmedStateV1 {
     yield_to_ref_input_index: Int,
@@ -463,39 +430,10 @@ fn get_node_info(
       )
 }
 
-/// Unattested→Attested: the DA policy attaches the hash of the burned,
-/// authenticated commitment before the attestation deadline measured from the
-/// node's commit time.
-pub fn validate_da_attestation_attachment(
-  inputs: List<Input>,
-  outputs: List<Output>,
-  state_queue_policy: PolicyId,
-  state_queue_input_index: Int,
-  state_queue_output_index: Int,
-  expected_header_hash: HeaderHash,
-  commitment_hash: ByteArray,
-  validity_range: ValidityRange,
-) -> Bool {
-  let block_time <- da_availability_status_transition(
-    inputs,
-    outputs,
-    state_queue_policy,
-    state_queue_input_index,
-    state_queue_output_index,
-    expected_header_hash,
-    no_da_attestation,
-    availability.Attested { commitment_hash },
-  )
-  let (_, inclusive_tx_upper_bound) = utils.get_inclusive_bounds_of_a_short_validity_range(
-    validity_range,
-  )
-  inclusive_tx_upper_bound <= block_time + da_attestation_timeout_v1
-}
-
-/// Attested→Challenged for the availability open: the node keeps its
-/// commitment hash and gains the challenge name. Returns the node's
-/// commit-bound `block_time`, from which the open measures its challenge
-/// window.
+/// None→Some(Challenged) for the availability open: the node keeps its
+/// immutable `da_commitment` (pinned to `commitment_hash`) and gains the
+/// challenge name. Returns the node's commit-bound `block_time`, from which
+/// the open measures its challenge window.
 pub fn validate_da_challenge_open_transition_v1(
   inputs: List<Input>,
   outputs: List<Output>,
@@ -513,16 +451,15 @@ pub fn validate_da_challenge_open_transition_v1(
     state_queue_input_index,
     state_queue_output_index,
     expected_header_hash,
-    availability.Attested { commitment_hash },
-    availability.Challenged { commitment_hash, challenge_asset_name },
+    commitment_hash,
+    None,
+    Some(availability.Challenged { challenge_asset_name }),
   )
   block_time
 }
 
-/// Exact in-place availability status transition for one authenticated linked-
-/// list node. The availability policy uses this for Challenged→Published; the
-/// helpers above cover the deadline-bound Unattested→Attested and
-/// Attested→Challenged transitions.
+/// Exact in-place availability challenge transition for one authenticated
+/// linked-list node (`da_commitment` stays immutable).
 pub fn validate_da_availability_status_transition(
   inputs: List<Input>,
   outputs: List<Output>,
@@ -530,8 +467,9 @@ pub fn validate_da_availability_status_transition(
   state_queue_input_index: Int,
   state_queue_output_index: Int,
   expected_header_hash: HeaderHash,
-  expected_input_status: availability.StateQueueStatusV1,
-  expected_output_status: availability.StateQueueStatusV1,
+  expected_commitment_hash: ByteArray,
+  expected_input_challenge: Option<availability.ChallengeStatus>,
+  expected_output_challenge: Option<availability.ChallengeStatus>,
 ) -> Bool {
   let _block_time <- da_availability_status_transition(
     inputs,
@@ -540,17 +478,17 @@ pub fn validate_da_availability_status_transition(
     state_queue_input_index,
     state_queue_output_index,
     expected_header_hash,
-    expected_input_status,
-    expected_output_status,
+    expected_commitment_hash,
+    expected_input_challenge,
+    expected_output_challenge,
   )
   True
 }
 
-/// The one decode of both node sides. Only the status may change: the node's
-/// full value, address, link, header, commit time and fraud marker are carried
-/// exactly, and the output carries no reference script (the
-/// state-queue element invariant, `element_output_has_no_reference_script`).
-/// The continuation receives the node's commit time, `block_time`.
+/// The one decode of both node sides. Only `availability_challenge` may
+/// change: the node's full value, address, link, header, commit time,
+/// immutable `da_commitment`, and fraud marker are carried exactly, and the
+/// output carries no reference script.
 fn da_availability_status_transition(
   inputs: List<Input>,
   outputs: List<Output>,
@@ -558,8 +496,9 @@ fn da_availability_status_transition(
   state_queue_input_index: Int,
   state_queue_output_index: Int,
   expected_header_hash: HeaderHash,
-  expected_input_status: availability.StateQueueStatusV1,
-  expected_output_status: availability.StateQueueStatusV1,
+  expected_commitment_hash: ByteArray,
+  expected_input_challenge: Option<availability.ChallengeStatus>,
+  expected_output_challenge: Option<availability.ChallengeStatus>,
   return: fn(Int) -> result,
 ) -> result {
   expect Some(Input { output: input_output, .. }) = inputs
@@ -585,10 +524,12 @@ fn da_availability_status_transition(
   let input_header_data: Data = input_block.header
   expect input_header_hash == utils.serialise_and_hash_28(input_header_data)
   expect output_link == input_link
-  expect input_block.da_attestation == expected_input_status
+  expect input_block.da_commitment == expected_commitment_hash
+  expect input_block.availability_challenge == expected_input_challenge
   expect output_block.header == input_block.header
   expect output_block.block_time == input_block.block_time
-  expect output_block.da_attestation == expected_output_status
+  expect output_block.da_commitment == input_block.da_commitment
+  expect output_block.availability_challenge == expected_output_challenge
   expect output_block.proven_fraud == input_block.proven_fraud
   return(input_block.block_time)
 }

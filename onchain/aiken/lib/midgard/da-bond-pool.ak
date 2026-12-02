@@ -20,7 +20,7 @@ pub const da_bond_pool_asset_name: AssetName = "MIDGARD_DA_BOND_POOL"
 /// `state_queue.MintRedeemer`. Slash checks only this index; the state-queue
 /// mint and its yield decode the redeemer in full in the same transaction.
 /// `da-bond-pool.test.ak` pins it against the real type.
-pub const remove_unavailable_block_after_timeout_constructor_index: Int = 5
+pub const remove_unavailable_block_after_timeout_constructor_index: Int = 4
 
 /// `Bonded` backs attestations. `Withdrawing` refuses new attestations until the
 /// quorum cancels the withdrawal or completes it at or after `unlock_at`.

@@ -4,6 +4,10 @@ Status: Implemented in #686–#691, with the timeout slash in #693 (spec
 [#685](https://github.com/Anastasia-Labs/midgard/issues/685)). The implementation
 amended the spec in places; see
 [Amendments during implementation](#amendments-during-implementation).
+Later amended by [Modular Data Availability Backend](modular-da-backend.md):
+commitments attach upfront at `CommitBlockHeader` via `committee_da_verifier`
+(replacing the multi-tx `DAAT` ceremony), and `RemoveUnavailableBlockAfterTimeout`
+may execute on any challenged node in the state queue rather than head-only.
 
 Recorded: 2026-09-27. Decided: 2026-09-27.
 

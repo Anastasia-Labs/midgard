@@ -15,7 +15,7 @@ use env
 use midgard/availability_challenge as availability
 use midgard/common/utils
 use midgard/correction_lock
-use midgard/da_attestation_types as da_attestation
+use midgard/da_verifier
 use midgard/fraud_proof
 use midgard/hub_oracle as hub
 use midgard/ledger_state.{
@@ -30,20 +30,17 @@ use midgard/scheduler
 use midgard/script_context_v1.{L1SlotConfigV1}
 use midgard/settlement
 use midgard/state_queue.{
-  AttachDaAttestation, AttestationTimeoutRemovalApproach,
   AvailabilityStatusUpdate, BlockRemovalApproach, CommitBlockHeader, Deinit,
   DescendantOfValidationTraceConviction, HeaderView, InitV1, LinkedListMutation,
   MergeToConfirmedStateV1, MintRedeemer, OperatorAlreadySlashed,
-  PruneTimedOutBlockDescendant, PruneUnattestedBlockDescendant,
-  RemoveFraudulentBlockHeader, RemoveFraudulentBlocksLink,
-  RemoveLastFraudulentBlock, RemoveLastUnattestedBlock, RemoveTimedOutHead,
-  RemoveUnattestedBlockAfterTimeout, RemoveUnavailableBlockAfterTimeout,
+  PruneUnavailableBlockDescendant, RemoveFraudulentBlockHeader,
+  RemoveFraudulentBlocksLink, RemoveLastFraudulentBlock,
+  RemoveLastUnavailableBlock, RemoveUnavailableBlockAfterTimeout,
   SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
-  StateQueueNode, UnattestedTimeoutRemovalApproach,
+  StateQueueNode, UnavailableRemovalApproach,
   commit_bound_header_time_is_valid, confirmed_state_asset_name,
-  da_attestation_timeout_v1, decode_header_view,
-  element_output_has_no_reference_script, finalize_linked_list,
-  get_confirmed_state_root, get_state_queue_node, no_da_attestation,
+  decode_header_view, element_output_has_no_reference_script,
+  finalize_linked_list, get_confirmed_state_root, get_state_queue_node,
   state_queue_node_min_lovelace_v1,
 }
 use midgard/state_queue_yield
@@ -136,28 +133,18 @@ pub fn commit_block_header_carries_confirmed_state_v1(
   }
 }
 
-/// Append fence. An unattested head accepts descendants only through a
-/// validity window ending strictly before its timeout boundary. Once attached,
-/// the exact configured DA policy marker restores appendability. An unknown
-/// non-empty marker authorizes neither branch.
-pub fn state_queue_head_allows_append_v1(
-  head: StateQueueNode,
-  _da_attestation_policy_id: PolicyId,
-  validity_range: ValidityRange,
-) -> Bool {
+/// Append fence. Every committed block already carries an upfront verified
+/// `da_commitment`. A queue head accepts descendants unless it has proven fraud
+/// or an active unresolved `Availability challenge`.
+pub fn state_queue_head_allows_append_v1(head: StateQueueNode) -> Bool {
   let header = decode_header_view(head.header)
-  let (_, inclusive_tx_upper_bound) = utils.get_inclusive_bounds_of_a_short_validity_range(
-    validity_range,
-  )
   and {
     header_v1_is_valid(header),
     head.proven_fraud == None,
-    when head.da_attestation is {
-      availability.Unattested ->
-        inclusive_tx_upper_bound < head.block_time + da_attestation_timeout_v1
-      availability.Attested { .. } -> True
-      availability.Challenged { .. } -> False
-      availability.Published { .. } -> True
+    when head.availability_challenge is {
+      None -> True
+      Some(availability.Challenged { .. }) -> False
+      Some(availability.Published { .. }) -> True
     },
   }
 }
@@ -315,7 +302,6 @@ fn header_carries_l2_material(header: HeaderView) -> Bool {
 
 fn merge_to_confirmed_state(
   own_policy_id: PolicyId,
-  da_attestation_policy_id: PolicyId,
   settlement_script_hash: PolicyId,
   self: Transaction,
   expected_protocol_version: Int,
@@ -354,16 +340,17 @@ fn merge_to_confirmed_state(
         StateQueueNode {
           header: input_header_data,
           block_time: input_block_time,
-          da_attestation,
+          availability_challenge,
           proven_fraud,
+          ..
         }: StateQueueNode
       = input_header_node_data
     expect proven_fraud == None
     expect
-      when da_attestation is {
-        availability.Attested { .. } -> True
-        availability.Published { .. } -> True
-        _ -> False
+      when availability_challenge is {
+        None -> True
+        Some(availability.Published { .. }) -> True
+        Some(availability.Challenged { .. }) -> False
       }
 
     let input_header = decode_header_view(input_header_data)
@@ -434,8 +421,7 @@ fn merge_to_confirmed_state(
 
 validator spend(
   state_queue_mint_script_hash: ByteArray,
-  da_attestation_policy_id: PolicyId,
-  availability_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   fraud_proof_policy_id: PolicyId,
 ) {
   spend(
@@ -450,32 +436,12 @@ validator spend(
           state_queue_mint_script_hash,
           tx.mint,
         )
-      AttachDaAttestation {
-        state_queue_input_index,
-        da_attestation_mint_redeemer_index,
-      } -> {
-        expect Some(Input { output_reference, .. }) = tx.inputs
-          |> list.at(state_queue_input_index)
-        expect output_reference == own_ref
-
-        let mint_redeemer_data = tx.redeemers
-          |> utils.get_redeemer_at(
-              Mint(da_attestation_policy_id),
-              da_attestation_mint_redeemer_index,
-            )
-        expect
-            da_attestation.ApplyToStateQueue {
-              state_queue_input_index: redeemer_state_queue_input_index,
-              ..
-            }: da_attestation.MintRedeemer
-          = mint_redeemer_data
-        redeemer_state_queue_input_index == state_queue_input_index
-      }
       AvailabilityStatusUpdate {
         state_queue_input_index,
         state_queue_output_index,
         availability_mint_redeemer_index,
       } -> {
+        expect Some(availability_policy_id) = m_availability_policy_id
         expect Some(Input { output_reference, .. }) = tx.inputs
           |> list.at(state_queue_input_index)
         expect output_reference == own_ref
@@ -653,37 +619,9 @@ pub fn remove_last_fraudulent_block_v1(
     |> finalize_linked_list(state_queue_policy_id)
 }
 
-/// The authenticated state-queue node is the applied-attestation singleton.
-/// `AttachDaAttestation` changes this exact node from `no_da_attestation` to
-/// the configured DA policy, so a timeout correction and an attachment spend
-/// the same UTxO and cannot both confirm. A separately minted or thresholded
-/// DAAT is not an absence oracle and is deliberately not treated as one: until
-/// it wins that state transition, the block remains unapplied-attestation
-/// state. Refetching after either confirmation makes the losing race reject.
-pub fn unattested_block_timeout_elapsed_v1(
-  timed_out_header_hash: ByteArray,
-  authenticated_header_hash: ByteArray,
-  node: StateQueueNode,
-  validity_range: ValidityRange,
-) -> Bool {
-  let header = decode_header_view(node.header)
-  let inclusive_tx_lower_bound = utils.get_inclusive_lower_bound_of_interval(
-    validity_range,
-  )
-  and {
-    authenticated_header_hash == timed_out_header_hash,
-    authenticated_header_hash == crypto.blake2b_224(
-      builtin.serialise_data(node.header),
-    ),
-    node.da_attestation == no_da_attestation,
-    header_v1_is_valid(header),
-    inclusive_tx_lower_bound >= node.block_time + da_attestation_timeout_v1,
-  }
-}
-
 /// Linked-list authentication supplies the NFT key and datum. Check their
-/// protocol identity before either referencing or continuing the predecessor.
-fn timeout_predecessor_is_valid_v1(key: Option<ByteArray>, data: Data) -> Bool {
+/// protocol identity before continuing the predecessor during removal.
+fn removal_predecessor_is_valid_v1(key: Option<ByteArray>, data: Data) -> Bool {
   when key is {
     None -> {
       expect confirmed_state: ConfirmedState = data
@@ -699,130 +637,6 @@ fn timeout_predecessor_is_valid_v1(key: Option<ByteArray>, data: Data) -> Bool {
   }
 }
 
-/// Prune the current descendant of an authenticated, expired unattested target.
-/// The predecessor may be the confirmed root or an immature queued block.
-/// Structural dependency, not descendant operator identity, authorizes pruning.
-pub fn prune_unattested_block_descendant_v1(
-  state_queue_policy_id: PolicyId,
-  inputs: List<Input>,
-  outputs: List<Output>,
-  reference_inputs: List<Input>,
-  mint: assets.Value,
-  validity_range: ValidityRange,
-  timed_out_header_hash: ByteArray,
-  predecessor_ref_input_index: Int,
-  timed_out_node_input_outref: OutputReference,
-  timed_out_node_output_index: Int,
-) -> Bool {
-  // Authenticate the immediate predecessor, without waiting for the healthy
-  // prefix to merge. Spending that predecessor invalidates this reference;
-  // the correction lock serializes competing suffix corrections and merges.
-  expect Some(Input { output: predecessor_output, .. }) = reference_inputs
-    |> list.at(predecessor_ref_input_index)
-  expect
-    {
-      let
-          _address,
-          _lovelace,
-          predecessor_key,
-          predecessor_data,
-          predecessor_link
-        <- linked_list.get_element_info(predecessor_output)
-      and {
-        timeout_predecessor_is_valid_v1(predecessor_key, predecessor_data),
-        predecessor_link == Some(timed_out_header_hash),
-      }
-    }
-      |> finalize_linked_list(state_queue_policy_id)
-
-  expect Some(timed_out_node_output) = outputs
-    |> list.at(timed_out_node_output_index)
-  expect element_output_has_no_reference_script(timed_out_node_output)
-  {
-    let
-        _timed_out_node_input,
-        timed_out_node_lovelace_change,
-        m_timed_out_node_header_hash,
-        timed_out_node_data,
-        _removed_descendant_input,
-        _removed_descendant_lovelace,
-        _removed_descendant_header_hash,
-        removed_descendant_data,
-        _removed_descendant_link
-      <- linked_list.remove(
-      anchor_input_outref: timed_out_node_input_outref,
-      continued_anchor_element_output: timed_out_node_output,
-      inputs: inputs,
-      tx_mint: mint,
-    )
-    expect Some(authenticated_header_hash) = m_timed_out_node_header_hash
-    // The state-queue node lovelace floor: the continued node keeps its
-    // lovelace exactly.
-    expect timed_out_node_lovelace_change == 0
-    expect timed_out_node: StateQueueNode = timed_out_node_data
-    expect
-      unattested_block_timeout_elapsed_v1(
-        timed_out_header_hash,
-        authenticated_header_hash,
-        timed_out_node,
-        validity_range,
-      )
-    expect removed_descendant: StateQueueNode = removed_descendant_data
-    expect
-      decode_header_view(removed_descendant.header).protocol_version == protocol_version_v1
-    True
-  }
-    |> finalize_linked_list(state_queue_policy_id)
-}
-
-/// Remove the terminal unattested target from its immediate predecessor.
-/// Retain the entire prefix, including an immature predecessor, without changing
-/// its committed data or value. Never splice a descendant across discarded state.
-pub fn remove_last_unattested_block_v1(
-  state_queue_policy_id: PolicyId,
-  inputs: List<Input>,
-  outputs: List<Output>,
-  mint: assets.Value,
-  validity_range: ValidityRange,
-  timed_out_header_hash: ByteArray,
-  predecessor_input_outref: OutputReference,
-  predecessor_output_index: Int,
-) -> Bool {
-  expect Some(predecessor_output) = outputs
-    |> list.at(predecessor_output_index)
-  expect element_output_has_no_reference_script(predecessor_output)
-  {
-    let
-        _predecessor_input,
-        predecessor_lovelace_change,
-        predecessor_key,
-        predecessor_data,
-        _timed_out_node_input,
-        _timed_out_node_lovelace,
-        authenticated_header_hash,
-        timed_out_node_data,
-        timed_out_node_link
-      <- linked_list.remove(
-      anchor_input_outref: predecessor_input_outref,
-      continued_anchor_element_output: predecessor_output,
-      inputs: inputs,
-      tx_mint: mint,
-    )
-    expect timeout_predecessor_is_valid_v1(predecessor_key, predecessor_data)
-    expect predecessor_lovelace_change == 0
-    expect timed_out_node: StateQueueNode = timed_out_node_data
-    expect
-      unattested_block_timeout_elapsed_v1(
-        timed_out_header_hash,
-        authenticated_header_hash,
-        timed_out_node,
-        validity_range,
-      )
-    timed_out_node_link == None
-  }
-    |> finalize_linked_list(state_queue_policy_id)
-}
-
 fn unavailable_target_matches_v1(
   unavailable_header_hash: ByteArray,
   authenticated_header_hash: ByteArray,
@@ -834,45 +648,28 @@ fn unavailable_target_matches_v1(
     authenticated_header_hash == crypto.blake2b_224(
       builtin.serialise_data(node.header),
     ),
-    // The challenge name is minted once, by the open that wrote this status
-    // together with the record holding the commitment behind its hash, so the
-    // name alone identifies the challenge.
-    when node.da_attestation is {
-      availability.Challenged { challenge_asset_name: challenged_name, .. } ->
-        challenged_name == challenge_asset_name
-      _ -> False
-    },
+    // The challenge name is minted once, by the open that wrote this marker
+    // together with the record holding the commitment behind `da_commitment`.
+    node.availability_challenge == Some(
+      availability.Challenged { challenge_asset_name },
+    ),
     header_v1_is_valid(decode_header_view(node.header)),
   }
 }
 
+/// Prune the current descendant of a timed-out challenged node anywhere in the
+/// state queue. Structural dependency authorizes pruning descendants before
+/// removing the target node itself.
 pub fn prune_unavailable_block_descendant_v1(
   state_queue_policy_id: PolicyId,
   inputs: List<Input>,
   outputs: List<Output>,
-  reference_inputs: List<Input>,
   mint: assets.Value,
   unavailable_header_hash: ByteArray,
   challenge_asset_name: ByteArray,
-  confirmed_state_ref_input_index: Int,
   unavailable_node_input_outref: OutputReference,
   unavailable_node_output_index: Int,
 ) -> Bool {
-  expect Some(Input { output: confirmed_state_output, .. }) = reference_inputs
-    |> list.at(confirmed_state_ref_input_index)
-  expect
-    {
-      let _address, _lovelace, m_key, confirmed_state_data, head_link <- linked_list.get_element_info(
-        confirmed_state_output,
-      )
-      expect m_key == None
-      expect confirmed_state: ConfirmedState = confirmed_state_data
-      expect
-        confirmed_state_next_header_protocol_version_v1(confirmed_state) != None
-      head_link == Some(unavailable_header_hash)
-    }
-      |> finalize_linked_list(state_queue_policy_id)
-
   expect Some(unavailable_node_output) = outputs
     |> list.at(unavailable_node_output_index)
   expect element_output_has_no_reference_script(unavailable_node_output)
@@ -895,8 +692,8 @@ pub fn prune_unavailable_block_descendant_v1(
     )
     expect Some(authenticated_header_hash) = m_anchor_header_hash
     // The state-queue node lovelace floor: the continued node keeps its
-    // lovelace exactly.
-    expect anchor_lovelace_change == 0
+    // lovelace at or above its prior value.
+    expect anchor_lovelace_change >= 0
     expect anchor_node: StateQueueNode = anchor_node_data
     expect
       unavailable_target_matches_v1(
@@ -911,40 +708,44 @@ pub fn prune_unavailable_block_descendant_v1(
     |> finalize_linked_list(state_queue_policy_id)
 }
 
-pub fn remove_unavailable_head_v1(
+/// Remove the terminal timed-out unavailable target from its immediate
+/// predecessor (either the confirmed-state root or an earlier queued block).
+pub fn remove_last_unavailable_block_v1(
   state_queue_policy_id: PolicyId,
   inputs: List<Input>,
   outputs: List<Output>,
   mint: assets.Value,
   unavailable_header_hash: ByteArray,
   challenge_asset_name: ByteArray,
-  confirmed_state_input_outref: OutputReference,
-  confirmed_state_output_index: Int,
+  predecessor_input_outref: OutputReference,
+  predecessor_output_index: Int,
 ) -> Bool {
-  expect Some(confirmed_state_output) = outputs
-    |> list.at(confirmed_state_output_index)
-  expect element_output_has_no_reference_script(confirmed_state_output)
+  expect Some(predecessor_output) = outputs
+    |> list.at(predecessor_output_index)
+  expect element_output_has_no_reference_script(predecessor_output)
   {
     let
-        _root_input,
-        _root_lovelace_change,
-        m_root_key,
-        confirmed_state_data,
+        _predecessor_input,
+        predecessor_lovelace_change,
+        predecessor_key,
+        predecessor_data,
         _removed_input,
         _removed_lovelace,
         authenticated_header_hash,
         removed_node_data,
         removed_link
       <- linked_list.remove(
-      anchor_input_outref: confirmed_state_input_outref,
-      continued_anchor_element_output: confirmed_state_output,
+      anchor_input_outref: predecessor_input_outref,
+      continued_anchor_element_output: predecessor_output,
       inputs: inputs,
       tx_mint: mint,
     )
-    expect m_root_key == None
-    expect confirmed_state: ConfirmedState = confirmed_state_data
+    expect removal_predecessor_is_valid_v1(predecessor_key, predecessor_data)
     expect
-      confirmed_state_next_header_protocol_version_v1(confirmed_state) != None
+      when predecessor_key is {
+        None -> True
+        Some(_) -> predecessor_lovelace_change >= 0
+      }
     expect removed_node: StateQueueNode = removed_node_data
     expect
       unavailable_target_matches_v1(
@@ -964,7 +765,7 @@ pub fn validate_commit_block_header_v1(
   active_operators_script_hash: PolicyId,
   active_operators_addr: Address,
   scheduler_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
+  da_verifier_script_hash: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
   new_block_output_index: Int,
@@ -984,6 +785,7 @@ pub fn validate_commit_block_header_v1(
         outputs,
         reference_inputs,
         mint,
+        withdrawals,
         extra_signatories,
         redeemers,
         validity_range,
@@ -1052,19 +854,30 @@ pub fn validate_commit_block_header_v1(
         StateQueueNode {
           header: output_header_data,
           block_time: output_block_time,
-          da_attestation,
+          da_commitment,
+          availability_challenge,
           proven_fraud,
         }: StateQueueNode
       = output_node_data
     expect proven_fraud == None
-    expect da_attestation == no_da_attestation
+    expect availability_challenge == None
 
     // 4. The new block in state queue must have the hash of the header
-    //    as its linked list key.
+    //    as its linked list key, and its upfront `da_commitment` must be
+    //    verified by the deployment-parameterized `da_verifier` withdraw-zero
+    //    validator in this same transaction.
     let output_header_hash = crypto.blake2b_224(
       builtin.serialise_data(output_header_data),
     )
     expect output_header_key == output_header_hash
+    expect
+      da_verifier.require_da_verifier_withdraw(
+        withdrawals,
+        redeemers,
+        da_verifier_script_hash,
+        output_header_hash,
+        da_commitment,
+      )
 
     // 5. New element's data must be `HeaderV1` with a valid time range,
     //    bound to the commit time.
@@ -1132,12 +945,7 @@ pub fn validate_commit_block_header_v1(
           confirmed_state_ref_input_index,
           m_head_state_queue_node_ref_input_index,
         )
-        expect
-          state_queue_head_allows_append_v1(
-            head_node,
-            da_attestation_policy_id,
-            validity_range,
-          )
+        expect state_queue_head_allows_append_v1(head_node)
 
         // 10a. New block must properly carry over data from previous
         //      block.
@@ -1193,82 +1001,19 @@ pub fn validate_commit_block_header_v1(
     |> finalize_linked_list(own_policy_id)
 }
 
-pub fn validate_remove_unattested_v1(
-  hub_oracle_script_hash: PolicyId,
-  correction_lock_script_hash: ByteArray,
-  own_policy_id: PolicyId,
-  self: Transaction,
-  timed_out_header_hash: ByteArray,
-  removal_approach: UnattestedTimeoutRemovalApproach,
-) -> Bool {
-  let correction_lock_address = from_script(correction_lock_script_hash)
-  let
-      Transaction {
-        inputs,
-        outputs,
-        reference_inputs,
-        mint,
-        validity_range,
-        ..
-      }
-    = self
-
-  // The state-queue node itself serializes DA attachment and
-  // permissionless timeout correction. No operator-directory input,
-  // slash redeemer, fraud proof, reward, or signature authorizes this
-  // liveness path.
-  expect _correction_lock_input = correction_lock.unique_input(
-    inputs,
-    hub_oracle_script_hash,
-    correction_lock_address,
-  )
-  when removal_approach is {
-    PruneUnattestedBlockDescendant {
-      predecessor_ref_input_index,
-      timed_out_node_input_outref,
-      timed_out_node_output_index,
-    } ->
-      prune_unattested_block_descendant_v1(
-        own_policy_id,
-        inputs: inputs,
-        outputs: outputs,
-        reference_inputs: reference_inputs,
-        mint: mint,
-        validity_range: validity_range,
-        timed_out_header_hash: timed_out_header_hash,
-        predecessor_ref_input_index: predecessor_ref_input_index,
-        timed_out_node_input_outref: timed_out_node_input_outref,
-        timed_out_node_output_index: timed_out_node_output_index,
-      )
-    RemoveLastUnattestedBlock {
-      predecessor_input_outref,
-      predecessor_output_index,
-    } ->
-      remove_last_unattested_block_v1(
-        own_policy_id,
-        inputs: inputs,
-        outputs: outputs,
-        mint: mint,
-        validity_range: validity_range,
-        timed_out_header_hash: timed_out_header_hash,
-        predecessor_input_outref: predecessor_input_outref,
-        predecessor_output_index: predecessor_output_index,
-      )
-  }
-}
-
 pub fn validate_remove_unavailable_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  availability_policy_id: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   own_policy_id: PolicyId,
   self: Transaction,
   unavailable_header_hash: ByteArray,
   challenge_asset_name: AssetName,
-  removal_approach: AttestationTimeoutRemovalApproach,
+  removal_approach: UnavailableRemovalApproach,
 ) -> Bool {
+  expect Some(availability_policy_id) = m_availability_policy_id
   let correction_lock_address = from_script(correction_lock_script_hash)
-  let Transaction { inputs, outputs, reference_inputs, mint, .. } = self
+  let Transaction { inputs, outputs, mint, .. } = self
   let lock_input = correction_lock.unique_input(
     inputs,
     hub_oracle_script_hash,
@@ -1290,36 +1035,33 @@ pub fn validate_remove_unavailable_v1(
         }
     }
   when removal_approach is {
-    PruneTimedOutBlockDescendant {
-      confirmed_state_ref_input_index,
-      timed_out_node_input_outref,
-      timed_out_node_output_index,
+    PruneUnavailableBlockDescendant {
+      unavailable_node_input_outref,
+      unavailable_node_output_index,
     } ->
       prune_unavailable_block_descendant_v1(
         own_policy_id,
         inputs,
         outputs,
-        reference_inputs,
         mint,
         unavailable_header_hash,
         challenge_asset_name,
-        confirmed_state_ref_input_index,
-        timed_out_node_input_outref,
-        timed_out_node_output_index,
+        unavailable_node_input_outref,
+        unavailable_node_output_index,
       )
-    RemoveTimedOutHead {
-      confirmed_state_input_outref,
-      confirmed_state_output_index,
+    RemoveLastUnavailableBlock {
+      predecessor_input_outref,
+      predecessor_output_index,
     } ->
-      remove_unavailable_head_v1(
+      remove_last_unavailable_block_v1(
         own_policy_id,
         inputs,
         outputs,
         mint,
         unavailable_header_hash,
         challenge_asset_name,
-        confirmed_state_input_outref,
-        confirmed_state_output_index,
+        predecessor_input_outref,
+        predecessor_output_index,
       )
   }
 }
@@ -1568,7 +1310,6 @@ pub fn validate_merge_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
   settlement_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
   own_policy_id: PolicyId,
   self: Transaction,
   header_node_key: ByteArray,
@@ -1599,7 +1340,6 @@ pub fn validate_merge_v1(
     )
   merge_to_confirmed_state(
     own_policy_id,
-    da_attestation_policy_id,
     settlement_script_hash,
     self,
     protocol_version_v1,
@@ -1653,8 +1393,8 @@ validator mint(
   scheduler_script_hash: PolicyId,
   fraud_proof_script_hash: PolicyId,
   settlement_script_hash: PolicyId,
-  da_attestation_policy_id: PolicyId,
-  availability_policy_id: PolicyId,
+  da_verifier_script_hash: PolicyId,
+  m_availability_policy_id: Option<PolicyId>,
   reference_script_auth_policy_id: PolicyId,
 ) {
   mint(redeemer: MintRedeemer, own_policy_id: PolicyId, self: Transaction) {
@@ -1741,13 +1481,6 @@ validator mint(
         require_operational_yield_v1(
           reference_script_auth_policy_id,
           state_queue_yield.commit_role,
-          yield_to_ref_input_index,
-          self,
-        )
-      RemoveUnattestedBlockAfterTimeout { yield_to_ref_input_index, .. } ->
-        require_operational_yield_v1(
-          reference_script_auth_policy_id,
-          state_queue_yield.unattested_timeout_role,
           yield_to_ref_input_index,
           self,
         )

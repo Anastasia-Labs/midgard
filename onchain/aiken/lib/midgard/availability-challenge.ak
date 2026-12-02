@@ -69,16 +69,15 @@ pub type CommitmentV1 {
   tranche_descriptors: List<TrancheDescriptorV1>,
 }
 
-/// Exact DA lifecycle carried by every state-queue node. An attested node
-/// carries the hash of the commitment its committee signed
-/// (`commitment_hash_v1`); a challenged node additionally carries the name of
-/// the challenge token whose record holds that commitment. Challenge names
-/// are bound to the deployment's availability policy by each transition
-/// validator.
-pub type StateQueueStatusV1 {
-  Unattested
-  Attested { commitment_hash: ByteArray }
-  Challenged { commitment_hash: ByteArray, challenge_asset_name: ByteArray }
+/// Optional availability-challenge marker carried by a state-queue node when
+/// the deployment uses an interactive challenge scheme (`committee-v1`).
+/// Always `None` on non-challenge DA schemes (`celestia-v1`).
+///
+/// The immutable `da_commitment` lives on `StateQueueNode` directly; this type
+/// only tracks active or closed challenges on Cardano's eUTxO model (blocking
+/// duplicate challenges, re-challenge griefing, and merge while challenged).
+pub type ChallengeStatus {
+  Challenged { challenge_asset_name: AssetName }
   Published { terminal_commitment: ByteArray }
 }
 

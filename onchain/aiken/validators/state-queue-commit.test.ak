@@ -45,6 +45,7 @@ use env
 use midgard/availability_challenge as availability
 use midgard/common/utils
 use midgard/correction_lock
+use midgard/da_verifier
 use midgard/hub_oracle as hub
 use midgard/ledger_state.{
   ConfirmedState, HeaderV1, genesis_confirmed_state_v1, protocol_version_v1,
@@ -86,7 +87,7 @@ const fraud_proof_policy =
 const settlement_policy =
   #"a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9"
 
-const da_attestation_policy =
+const da_verifier_script =
   #"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
 
 const availability_policy =
@@ -275,16 +276,16 @@ fn root_output(link: Option<ByteArray>) -> Output {
 /// A node committed in normal mode: its commit time is its header's end.
 fn node_output(
   header: HeaderV1,
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
   link: Option<ByteArray>,
 ) -> Output {
-  node_output_at(header, header.end_time, da_attestation, link)
+  node_output_at(header, header.end_time, availability_challenge, link)
 }
 
 fn node_output_at(
   header: HeaderV1,
   block_time: Int,
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
   link: Option<ByteArray>,
 ) -> Output {
   let datum: state_queue.Datum = linked_list.Element {
@@ -292,7 +293,8 @@ fn node_output_at(
       state_queue.StateQueueNode {
         header,
         block_time,
-        da_attestation,
+        da_commitment: attested_commitment_hash,
+        availability_challenge,
         proven_fraud: None,
       },
     ),
@@ -451,6 +453,11 @@ fn commit_transaction_at(
     state_queue_redeemer_index: commit_mint_redeemer_index,
   }
   let yield_redeemer: Data = state_queue.YieldStateQueueV1
+  let da_verifier_redeemer: Data = da_verifier.DaVerifierRedeemer {
+    header_hash: new_key,
+    da_commitment: attested_commitment_hash,
+    proof: 0,
+  }
   Transaction {
     ..transaction.placeholder,
     inputs: [anchor_input, active_operator_input],
@@ -475,16 +482,14 @@ fn commit_transaction_at(
     ),
     outputs: [
       relink(anchor, Some(new_key)),
-      node_output_at(
-        new_header,
-        block_time,
-        state_queue.no_da_attestation,
-        None,
-      ),
+      node_output_at(new_header, block_time, None, None),
       active_operator_output(),
     ],
     mint: assets.from_asset(state_queue_policy, node_asset_name(new_key), 1),
-    withdrawals: [Pair(Script(commit_yield_script), 0)],
+    withdrawals: [
+      Pair(Script(da_verifier_script), 0),
+      Pair(Script(commit_yield_script), 0),
+    ],
     // The commit binds `block_time` to the inclusive upper bound.
     validity_range: between(block_time - 500, block_time),
     extra_signatories: [operator],
@@ -495,6 +500,7 @@ fn commit_transaction_at(
         Spend(active_operator_input.output_reference),
         active_operator_redeemer,
       ),
+      Pair(Withdraw(Script(da_verifier_script)), da_verifier_redeemer),
       Pair(Withdraw(Script(commit_yield_script)), yield_redeemer),
     ],
   }
@@ -566,7 +572,7 @@ fn header_after(anchor: HeaderV1) -> HeaderV1 {
 /// The root reference's link names it, so no separate head reference is
 /// supplied (`m_head_state_queue_node_ref_input_index = None`).
 fn node_anchor_commit_with_head_status(
-  head_status: availability.StateQueueStatusV1,
+  head_status: Option<availability.ChallengeStatus>,
 ) -> Transaction {
   let head = head_header()
   commit_transaction(
@@ -578,29 +584,23 @@ fn node_anchor_commit_with_head_status(
   )
 }
 
-/// One-node queue whose Attested head is the spent tail.
+/// One-node queue whose unchallenged head is the spent tail.
 fn honest_node_anchor_commit() -> Transaction {
-  node_anchor_commit_with_head_status(
-    availability.Attested { commitment_hash: attested_commitment_hash },
-  )
+  node_anchor_commit_with_head_status(None)
 }
 
-/// Two-node queue: root -> Attested head -> Unattested tail. The spent anchor
-/// is the tail; the head is authenticated by the root's link and a separate
-/// reference input. Only the head is fenced, so an Unattested tail is fine.
+/// Two-node queue: root -> unchallenged head -> unchallenged tail. The spent
+/// anchor is the tail; the head is authenticated by the root's link and a
+/// separate reference input.
 fn honest_deep_queue_commit() -> Transaction {
   let head = head_header()
   let tail = tail_header()
   commit_transaction(
-    node_output(tail, state_queue.no_da_attestation, None),
+    node_output(tail, None, None),
     header_after(tail),
     [
       root_output(Some(header_hash(head))),
-      node_output(
-        head,
-        availability.Attested { commitment_hash: attested_commitment_hash },
-        Some(header_hash(tail)),
-      ),
+      node_output(head, None, Some(header_hash(tail))),
     ],
     Some(confirmed_state_ref_input_index),
     Some(head_ref_input_index),
@@ -714,7 +714,7 @@ fn validates_commit(tx: Transaction) -> Bool {
     active_operators_policy,
     address.from_script(active_operators_policy),
     scheduler_policy,
-    da_attestation_policy,
+    da_verifier_script,
     state_queue_policy,
     tx,
     new_block_output_index,
@@ -739,7 +739,7 @@ fn commit_yield_accepts(tx: Transaction) -> Bool {
     active_operators_policy,
     address.from_script(active_operators_policy),
     scheduler_policy,
-    da_attestation_policy,
+    da_verifier_script,
     test_slot_config,
     state_queue.YieldStateQueueV1,
     Script(commit_yield_script),
@@ -759,8 +759,8 @@ fn state_queue_mint_accepts(tx: Transaction) -> Bool {
     scheduler_policy,
     fraud_proof_policy,
     settlement_policy,
-    da_attestation_policy,
-    availability_policy,
+    da_verifier_script,
+    Some(availability_policy),
     reference_script_auth_policy,
     commit_redeemer_of(tx),
     state_queue_policy,
@@ -774,8 +774,7 @@ fn anchor_spend_accepts(tx: Transaction) -> Bool {
   expect InlineDatum(anchor_datum) = anchor_input.output.datum
   state_queue_validator.spend.spend(
     state_queue_policy,
-    da_attestation_policy,
-    availability_policy,
+    Some(availability_policy),
     fraud_proof_policy,
     Some(anchor_datum),
     state_queue.LinkedListMutation,
@@ -817,15 +816,57 @@ test state_queue_commit_rejects_root_anchor_without_operator_signature() fail {
 }
 
 /// Refused by the append fence `state_queue_head_allows_append_v1`
-/// (`Challenged { .. } -> False`): a challenged head halts appends.
+/// (`Some(Challenged { .. }) -> False`): a challenged head halts appends.
 test state_queue_commit_rejects_node_anchor_behind_challenged_head() fail {
   validates_commit(
     node_anchor_commit_with_head_status(
-      availability.Challenged {
-        commitment_hash: attested_commitment_hash,
-        challenge_asset_name,
-      },
+      Some(availability.Challenged { challenge_asset_name }),
     ),
+  )
+}
+
+/// Refused by `da_verifier.require_da_verifier_withdraw`: missing withdrawal.
+test state_queue_commit_rejects_missing_da_verifier_withdrawal() fail {
+  let tx = honest_root_anchor_commit()
+  validates_commit(
+    Transaction {
+      ..tx,
+      withdrawals: [Pair(Script(commit_yield_script), 0)],
+    },
+  )
+}
+
+/// Refused by `da_verifier.require_da_verifier_withdraw`: redeemer commitment mismatch.
+test state_queue_commit_rejects_da_verifier_commitment_mismatch() fail {
+  let tx = honest_root_anchor_commit()
+  let wrong_redeemer: Data = da_verifier.DaVerifierRedeemer {
+    header_hash: header_hash(
+      block_header(
+        operator,
+        confirmed_header_hash,
+        confirmed_utxo_root,
+        new_utxo_root,
+        1_000,
+        2_000,
+      ),
+    ),
+    da_commitment: #"0000000000000000000000000000000000000000000000000000000000000000",
+    proof: 0,
+  }
+  validates_commit(
+    Transaction {
+      ..tx,
+      redeemers: list.map(
+        tx.redeemers,
+        fn(pair) {
+          if pair.1st == Withdraw(Script(da_verifier_script)) {
+            Pair(pair.1st, wrong_redeemer)
+          } else {
+            pair
+          }
+        },
+      ),
+    },
   )
 }
 
@@ -1455,8 +1496,8 @@ fn init_is_accepted(tx: Transaction) -> Bool {
     scheduler_policy,
     fraud_proof_policy,
     settlement_policy,
-    da_attestation_policy,
-    availability_policy,
+    da_verifier_script,
+    Some(availability_policy),
     reference_script_auth_policy,
     InitV1 { output_index: init_root_output_index },
     state_queue_policy,

@@ -659,15 +659,15 @@ pub fn validate_close_challenge(
       state_queue_input_index,
       state_queue_output_index,
       commitment.header_hash,
-      availability.Challenged {
-        commitment_hash: availability.commitment_hash_v1(commitment),
-        challenge_asset_name,
-      },
-      availability.Published {
-        terminal_commitment: availability.published_terminal_commitment_v1(
-          commitment,
-        ),
-      },
+      availability.commitment_hash_v1(commitment),
+      Some(availability.Challenged { challenge_asset_name }),
+      Some(
+        availability.Published {
+          terminal_commitment: availability.published_terminal_commitment_v1(
+            commitment,
+          ),
+        },
+      ),
     ),
     // The challenger recovers the unspent bond and the record's lovelace in
     // one output. The committee holds no per-block bond to refund.
@@ -754,13 +754,14 @@ fn validate_state_queue_timeout_binding(
 }
 
 /// The node the removal consumes, located by its block token under the state
-/// queue policy, must still carry exactly the challenged status the record
-/// implies: both the commitment hash and the challenge name.
+/// queue policy, must still carry the committed `commitment_hash` and the
+/// exact challenged marker the record implies.
 fn timeout_node_status_matches(
   inputs: List<Input>,
   state_queue_policy_id: PolicyId,
   header_hash: ByteArray,
-  expected_status: availability.StateQueueStatusV1,
+  expected_commitment_hash: ByteArray,
+  expected_challenge_asset_name: AssetName,
 ) -> Bool {
   let node_asset_name = state_queue.block_asset_name_prefix
     |> bytearray.concat(header_hash)
@@ -776,7 +777,14 @@ fn timeout_node_status_matches(
       )
   expect node_datum: state_queue.Datum = inline_datum(node_input.output)
   expect linked_list.Node { data: node } = node_datum.data
-  node.da_attestation == expected_status
+  and {
+    node.da_commitment == expected_commitment_hash,
+    node.availability_challenge == Some(
+      availability.Challenged {
+        challenge_asset_name: expected_challenge_asset_name,
+      },
+    ),
+  }
 }
 
 /// Expired challenge: the record burns with its terminal
@@ -924,10 +932,8 @@ pub fn validate_timeout_challenge(
       tx.inputs,
       hub_datum.state_queue,
       commitment.header_hash,
-      availability.Challenged {
-        commitment_hash: availability.commitment_hash_v1(commitment),
-        challenge_asset_name,
-      },
+      availability.commitment_hash_v1(commitment),
+      challenge_asset_name,
     ),
     exact_enterprise_ada_output(
       output_at(tx.outputs, challenger_refund_output_index),

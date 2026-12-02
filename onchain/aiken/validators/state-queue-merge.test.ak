@@ -401,9 +401,6 @@ const merge_hub_oracle_policy =
 const merge_correction_lock_script =
   #"55555555555555555555555555555555555555555555555555555555"
 
-const merge_da_attestation_policy =
-  #"66666666666666666666666666666666666666666666666666666666"
-
 const merge_confirmed_header_hash =
   #"77777777777777777777777777777777777777777777777777777777"
 
@@ -471,13 +468,16 @@ fn merge_maturity() -> Int {
   merge_head_block_time() + ledger_state.block_maturity_duration_v1
 }
 
-fn merge_head_input(da_attestation: availability.StateQueueStatusV1) -> Input {
+fn merge_head_input(
+  availability_challenge: Option<availability.ChallengeStatus>,
+) -> Input {
   let datum: state_queue.Datum = linked_list.Element {
     data: linked_list.Node(
       state_queue.StateQueueNode {
         header: empty_material_header(),
         block_time: merge_head_block_time(),
-        da_attestation,
+        da_commitment: merge_commitment_hash,
+        availability_challenge,
         proven_fraud: None,
       },
     ),
@@ -516,25 +516,26 @@ fn merge_idle_correction_lock() -> Input {
 }
 
 /// Merge the head block (no L2 material, so no settlement) into the confirmed
-/// state once its maturity has elapsed, with the head carrying `da_attestation`.
+/// state once its maturity has elapsed, with the head carrying
+/// `availability_challenge`.
 fn run_merge_with_head_status(
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
 ) -> Bool {
-  run_merge_with_root_continuation(da_attestation, fn(output) { output })
+  run_merge_with_root_continuation(availability_challenge, fn(output) { output })
 }
 
 /// `run_merge_with_head_status`, with the continued confirmed-state root passed
 /// through `rewrite_root`.
 fn run_merge_with_root_continuation(
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
   rewrite_root: fn(Output) -> Output,
 ) -> Bool {
-  run_merge_from(da_attestation, rewrite_root, merge_maturity())
+  run_merge_from(availability_challenge, rewrite_root, merge_maturity())
 }
 
 /// The merge with its validity window opening at `lower_bound`.
 fn run_merge_from(
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
   rewrite_root: fn(Output) -> Output,
   lower_bound: Int,
 ) -> Bool {
@@ -548,7 +549,7 @@ fn run_merge_from(
         output_reference: merge_out_ref(0),
         output: merge_root_output(confirmed_state, Some(head_key)),
       },
-      merge_head_input(da_attestation),
+      merge_head_input(availability_challenge),
     ],
     outputs: [
       rewrite_root(
@@ -577,7 +578,6 @@ fn run_merge_from(
     merge_hub_oracle_policy,
     merge_correction_lock_script,
     settlement_policy,
-    merge_da_attestation_policy,
     merge_state_queue_policy,
     tx,
     head_key,
@@ -601,44 +601,40 @@ fn run_merge_from(
   )
 }
 
-test merge_da_gate_accepts_attested_head() {
-  run_merge_with_head_status(
-    availability.Attested { commitment_hash: merge_commitment_hash },
-  )
+test merge_da_gate_accepts_unchallenged_head() {
+  run_merge_with_head_status(None)
 }
 
 test merge_da_gate_accepts_published_head() {
   run_merge_with_head_status(
-    availability.Published { terminal_commitment: merge_terminal_commitment },
+    Some(
+      availability.Published { terminal_commitment: merge_terminal_commitment },
+    ),
   )
 }
 
 /// Refused by the merge DA gate: a live challenge blocks the merge.
 test merge_da_gate_rejects_challenged_head() fail {
   run_merge_with_head_status(
-    availability.Challenged {
-      commitment_hash: merge_commitment_hash,
-      challenge_asset_name: merge_challenge_asset_name,
-    },
+    Some(
+      availability.Challenged {
+        challenge_asset_name: merge_challenge_asset_name,
+      },
+    ),
   )
-}
-
-/// Refused by the merge DA gate: an unattested block never merges.
-test merge_da_gate_rejects_unattested_head() fail {
-  run_merge_with_head_status(availability.Unattested)
 }
 
 const merge_probe_reference_script =
   #"f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3"
 
-/// Control: `merge_da_gate_accepts_attested_head` (the same fixture with the
-/// root continuation unchanged). Refused by
+/// Control: `merge_da_gate_accepts_unchallenged_head` (the same fixture with
+/// the root continuation unchanged). Refused by
 /// `expect element_output_has_no_reference_script(continued_confirmed_state_output)`
 /// in `merge_to_confirmed_state`: the continued confirmed-state root is a
 /// state-queue element and must carry no reference script.
 test merge_rejects_continued_root_reference_script() fail {
   run_merge_with_root_continuation(
-    availability.Attested { commitment_hash: merge_commitment_hash },
+    None,
     fn(output) {
       Output { ..output, reference_script: Some(merge_probe_reference_script) }
     },
@@ -650,25 +646,21 @@ test merge_rejects_continued_root_reference_script() fail {
 // The head is a catch-up block: `block_time` is an hour after `end_time`. The
 // confirmed state still chains on `end_time` (what the block covers); only the
 // maturity clock reads `block_time`. The control is
-// `merge_da_gate_accepts_attested_head`, which opens exactly at
+// `merge_da_gate_accepts_unchallenged_head`, which opens exactly at
 // `block_time + block_maturity_duration_v1`.
 
 /// Refused by `inclusive_tx_lower_bound >= input_block_time +
 /// block_maturity_duration_v1` in `merge_to_confirmed_state`: one millisecond
 /// before maturity measured from `block_time`.
 test merge_rejects_one_millisecond_before_block_time_maturity() fail {
-  run_merge_from(
-    availability.Attested { commitment_hash: merge_commitment_hash },
-    fn(output) { output },
-    merge_maturity() - 1,
-  )
+  run_merge_from(None, fn(output) { output }, merge_maturity() - 1)
 }
 
 /// Refused by the same check: maturity measured from `end_time` is an hour
 /// early for a catch-up block.
 test merge_rejects_maturity_measured_from_end_time() fail {
   run_merge_from(
-    availability.Attested { commitment_hash: merge_commitment_hash },
+    None,
     fn(output) { output },
     empty_material_header().end_time + ledger_state.block_maturity_duration_v1,
   )

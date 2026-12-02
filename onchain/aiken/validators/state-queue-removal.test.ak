@@ -42,9 +42,6 @@ const faulty_operator =
 const rotated_operator =
   #"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-const da_attestation_policy =
-  #"dddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-
 const commitment_hash =
   #"c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
 
@@ -249,20 +246,20 @@ fn node_input(
   node_header: HeaderV1,
   link: Option<ByteArray>,
 ) -> Input {
-  node_input_with_attestation(
+  node_input_with_challenge(
     output_index,
     header_hash,
     node_header,
-    state_queue.no_da_attestation,
+    None,
     link,
   )
 }
 
-fn node_input_with_attestation(
+fn node_input_with_challenge(
   output_index: Int,
   header_hash: ByteArray,
   node_header: HeaderV1,
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
   link: Option<ByteArray>,
 ) -> Input {
   let datum: state_queue.Datum = linked_list.Element {
@@ -270,7 +267,8 @@ fn node_input_with_attestation(
       state_queue.StateQueueNode {
         header: node_header,
         block_time: node_header.end_time,
-        da_attestation,
+        da_commitment: commitment_hash,
+        availability_challenge,
         proven_fraud: None,
       },
     ),
@@ -326,23 +324,6 @@ fn continue_node(input: Input, link: Option<ByteArray>) -> Output {
   expect InlineDatum(input_datum_data) = input.output.datum
   expect linked_list.Element { data, .. }: state_queue.Datum = input_datum_data
   let continued_datum: state_queue.Datum = linked_list.Element { data, link }
-  Output { ..input.output, datum: InlineDatum(continued_datum) }
-}
-
-fn attach_da_attestation(input: Input, attested_hash: ByteArray) -> Output {
-  expect InlineDatum(input_datum_data) = input.output.datum
-  expect
-      linked_list.Element { data: linked_list.Node { data: input_node }, link }: state_queue.Datum
-    = input_datum_data
-  let continued_datum: state_queue.Datum = linked_list.Element {
-    data: linked_list.Node(
-      state_queue.StateQueueNode {
-        ..input_node,
-        da_attestation: availability.Attested { commitment_hash: attested_hash },
-      },
-    ),
-    link,
-  }
   Output { ..input.output, datum: InlineDatum(continued_datum) }
 }
 
@@ -515,312 +496,57 @@ test state_queue_removal_rejects_non_terminal_target() fail {
 }
 
 // ---------------------------------------------------------------------------
-// Permissionless attestation-timeout correction.
+// Append fence: a challenged or proven-fraud head halts appends.
 // ---------------------------------------------------------------------------
 
-test attestation_timeout_accepts_exact_boundary_and_rejects_adjacent_premature() {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let node = state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: timed_out_header,
-    block_time: timed_out_header.end_time,
-    da_attestation: state_queue.no_da_attestation,
-  }
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  and {
-    state_queue.da_attestation_timeout_v1 == 3_600_000,
-    state_queue_validator.unattested_block_timeout_elapsed_v1(
-      timed_out_header_hash,
-      timed_out_header_hash,
-      node,
-      between(boundary, boundary + 1_000),
-    ),
-    !state_queue_validator.unattested_block_timeout_elapsed_v1(
-      timed_out_header_hash,
-      timed_out_header_hash,
-      node,
-      between(boundary - 1, boundary + 999),
-    ),
-  }
-}
-
-/// Descendants are removed first while the timed-out block remains the root's
-/// current head. The root reference makes this topology claim conflict with a
-/// concurrent merge or head replacement.
-test attestation_timeout_prunes_descendant_of_current_head() {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let timed_out_head = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    Some(descendant_header_hash),
-  )
-  let descendant = node_input(
-    2,
-    descendant_header_hash,
-    header(rotated_operator, timed_out_header_hash),
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.prune_unattested_block_descendant_v1(
-    state_queue_policy,
-    inputs: [timed_out_head, descendant],
-    outputs: [continue_node(timed_out_head, None)],
-    reference_inputs: [root],
-    mint: burn_node(descendant_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_ref_input_index: 0,
-    timed_out_node_input_outref: timed_out_head.output_reference,
-    timed_out_node_output_index: 0,
-  )
-}
-
-/// A reference that does not link to the target cannot authorize pruning.
-test attestation_timeout_rejects_unlinked_predecessor_reference() fail {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(intermediate_header_hash))
-  let timed_out_node = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    Some(descendant_header_hash),
-  )
-  let descendant = node_input(
-    2,
-    descendant_header_hash,
-    header(rotated_operator, timed_out_header_hash),
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.prune_unattested_block_descendant_v1(
-    state_queue_policy,
-    inputs: [timed_out_node, descendant],
-    outputs: [continue_node(timed_out_node, None)],
-    reference_inputs: [root],
-    mint: burn_node(descendant_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_ref_input_index: 0,
-    timed_out_node_input_outref: timed_out_node.output_reference,
-    timed_out_node_output_index: 0,
-  )
-}
-
-test attestation_timeout_removes_terminal_unattested_head_at_boundary() {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let timed_out_head = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.remove_last_unattested_block_v1(
-    state_queue_policy,
-    inputs: [root, timed_out_head],
-    outputs: [continue_node(root, None)],
-    mint: burn_node(timed_out_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_input_outref: root.output_reference,
-    predecessor_output_index: 0,
-  )
-}
-
-/// If `AttachDaAttestation` wins the eUTxO race, the continued node carries the
-/// DA policy marker. A timeout transaction rebuilt against that new node must
-/// reject even though the wall-clock boundary has passed.
-test attestation_timeout_rejects_attested_head_after_race() fail {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let attested_head = node_input_with_attestation(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    availability.Attested { commitment_hash },
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.remove_last_unattested_block_v1(
-    state_queue_policy,
-    inputs: [root, attested_head],
-    outputs: [continue_node(root, None)],
-    mint: burn_node(timed_out_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_input_outref: root.output_reference,
-    predecessor_output_index: 0,
-  )
-}
-
-test attestation_timeout_rejects_nonterminal_head_removal() fail {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let timed_out_head = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    Some(descendant_header_hash),
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.remove_last_unattested_block_v1(
-    state_queue_policy,
-    inputs: [root, timed_out_head],
-    outputs: [continue_node(root, Some(descendant_header_hash))],
-    mint: burn_node(timed_out_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_input_outref: root.output_reference,
-    predecessor_output_index: 0,
-  )
-}
-
-test attestation_timeout_rejects_wrong_header_identity() fail {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let timed_out_head = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.remove_last_unattested_block_v1(
-    state_queue_policy,
-    inputs: [root, timed_out_head],
-    outputs: [continue_node(root, None)],
-    mint: burn_node(timed_out_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: descendant_header_hash,
-    predecessor_input_outref: root.output_reference,
-    predecessor_output_index: 0,
-  )
-}
-
-/// The append fence closes the starvation race at the same boundary used by
-/// timeout correction: an unattested head may be extended only when the append
-/// window ends strictly before it. A head that attached in time remains
-/// appendable later; an unknown marker does not masquerade as that attachment.
-test attestation_timeout_append_fence_pins_boundary_and_marker_identity() {
-  let head_header = header(faulty_operator, parent_header_hash)
-  let boundary = head_header.end_time + state_queue.da_attestation_timeout_v1
-  and {
-    state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: state_queue.no_da_attestation,
-      },
-      da_attestation_policy,
-      between(boundary - 1_000, boundary - 1),
-    ),
-    !state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: state_queue.no_da_attestation,
-      },
-      da_attestation_policy,
-      between(boundary - 1_000, boundary),
-    ),
-    state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: availability.Attested { commitment_hash },
-      },
-      da_attestation_policy,
-      between(boundary, boundary + 1_000),
-    ),
-    !state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: availability.Challenged {
-          commitment_hash,
-          challenge_asset_name,
-        },
-      },
-      da_attestation_policy,
-      between(boundary - 1_000, boundary - 1),
-    ),
-  }
-}
-
 fn append_head_with_status(
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
 ) -> state_queue.StateQueueNode {
   state_queue.StateQueueNode {
     proven_fraud: None,
     header: header(faulty_operator, parent_header_hash),
     block_time: header(faulty_operator, parent_header_hash).end_time,
-    da_attestation,
+    da_commitment: commitment_hash,
+    availability_challenge,
   }
 }
 
-/// One append window, early enough that even an unattested head is still
-/// appendable, so any refusal below comes from the head's DA status.
-fn append_window() -> transaction.ValidityRange {
-  let boundary = header(faulty_operator, parent_header_hash).end_time + state_queue.da_attestation_timeout_v1
-  between(boundary - 1_000, boundary - 1)
-}
-
-test append_fence_accepts_attested_head() {
+test append_fence_accepts_unchallenged_head() {
   state_queue_validator.state_queue_head_allows_append_v1(
-    append_head_with_status(availability.Attested { commitment_hash }),
-    da_attestation_policy,
-    append_window(),
+    append_head_with_status(None),
   )
 }
 
 test append_fence_accepts_published_head() {
   state_queue_validator.state_queue_head_allows_append_v1(
     append_head_with_status(
-      availability.Published { terminal_commitment: commitment_hash },
+      Some(availability.Published { terminal_commitment: commitment_hash }),
     ),
-    da_attestation_policy,
-    append_window(),
   )
 }
 
-/// Refused by the `Challenged { .. } -> False` arm of the append fence: a
-/// challenged queue head halts appends until close or timeout resolves it.
+/// Refused by the `Some(Challenged { .. }) -> False` arm of the append fence:
+/// a challenged queue head halts appends until close or timeout resolves it.
 test append_fence_refuses_challenged_head() {
   !state_queue_validator.state_queue_head_allows_append_v1(
     append_head_with_status(
-      availability.Challenged { commitment_hash, challenge_asset_name },
+      Some(availability.Challenged { challenge_asset_name }),
     ),
-    da_attestation_policy,
-    append_window(),
   )
 }
 
 /// The append fence resolves the singleton root's head both when the consumed
 /// tail is that head and when a deeper queue needs a separate authenticated
-/// head reference. This is the topology seam that makes tail extension observe
-/// timeout pruning.
-test attestation_timeout_append_fence_authenticates_single_and_deep_queue_heads() {
+/// head reference.
+test append_fence_authenticates_single_and_deep_queue_heads() {
   let head_header = header(faulty_operator, parent_header_hash)
   let head_header_hash = hash_header(head_header)
   let head_node = state_queue.StateQueueNode {
     proven_fraud: None,
     header: head_header,
     block_time: head_header.end_time,
-    da_attestation: state_queue.no_da_attestation,
+    da_commitment: commitment_hash,
+    availability_challenge: None,
   }
   let head_data: Data = head_node
   let root = root_input(0, Some(head_header_hash))
@@ -829,7 +555,8 @@ test attestation_timeout_append_fence_authenticates_single_and_deep_queue_heads(
     proven_fraud: None,
     header: header(rotated_operator, head_header_hash),
     block_time: header(rotated_operator, head_header_hash).end_time,
-    da_attestation: state_queue.no_da_attestation,
+    da_commitment: commitment_hash,
+    availability_challenge: None,
   }
   and {
     state_queue_validator.authenticated_queue_head_for_append_v1(
@@ -851,7 +578,7 @@ test attestation_timeout_append_fence_authenticates_single_and_deep_queue_heads(
   }
 }
 
-test attestation_timeout_append_fence_rejects_missing_deep_head_reference() fail {
+test append_fence_rejects_missing_deep_head_reference() fail {
   let head_header = header(faulty_operator, parent_header_hash)
   let head_header_hash = hash_header(head_header)
   let root = root_input(0, Some(head_header_hash))
@@ -859,7 +586,8 @@ test attestation_timeout_append_fence_rejects_missing_deep_head_reference() fail
     proven_fraud: None,
     header: header(rotated_operator, head_header_hash),
     block_time: header(rotated_operator, head_header_hash).end_time,
-    da_attestation: state_queue.no_da_attestation,
+    da_commitment: commitment_hash,
+    availability_challenge: None,
   }
   state_queue_validator.authenticated_queue_head_for_append_v1(
     [root],
@@ -872,62 +600,23 @@ test attestation_timeout_append_fence_rejects_missing_deep_head_reference() fail
     proven_fraud: None,
     header: head_header,
     block_time: head_header.end_time,
-    da_attestation: state_queue.no_da_attestation,
+    da_commitment: commitment_hash,
+    availability_challenge: None,
   }
 }
 
-/// A quorum application whose window closes exactly at the deadline is the
-/// last admissible attachment. It spends the same head UTxO as timeout
-/// correction, so the ledger serializes the exact-boundary race.
-test da_attestation_apply_accepts_window_ending_at_timeout_boundary() {
-  let head_header = header(faulty_operator, parent_header_hash)
-  let head_header_hash = hash_header(head_header)
-  let unattested_head = node_input(0, head_header_hash, head_header, None)
-  let boundary = head_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue.validate_da_attestation_attachment(
-    [unattested_head],
-    [attach_da_attestation(unattested_head, commitment_hash)],
-    state_queue_policy,
-    0,
-    0,
-    head_header_hash,
-    commitment_hash,
-    between(boundary - 1_000, boundary),
-  )
-}
-
-/// No transaction whose validity window extends beyond the deadline can make
-/// a late quorum win by landing before timeout correction.
-test da_attestation_apply_rejects_window_ending_after_timeout() fail {
-  let head_header = header(faulty_operator, parent_header_hash)
-  let head_header_hash = hash_header(head_header)
-  let unattested_head = node_input(0, head_header_hash, head_header, None)
-  let boundary = head_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue.validate_da_attestation_attachment(
-    [unattested_head],
-    [attach_da_attestation(unattested_head, commitment_hash)],
-    state_queue_policy,
-    0,
-    0,
-    head_header_hash,
-    commitment_hash,
-    between(boundary - 999, boundary + 1),
-  )
-}
-
 // ---------------------------------------------------------------------------
-// Challenge-timeout correction.
+// Challenge-timeout correction (works anywhere in the queue).
 // ---------------------------------------------------------------------------
 
-test availability_timeout_prunes_descendant_from_exact_challenged_head() {
+test availability_timeout_prunes_descendant_from_exact_challenged_node() {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
-  let root = root_input(0, Some(unavailable_header_hash))
-  let unavailable_head = node_input_with_attestation(
+  let unavailable_node = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    availability.Challenged { commitment_hash, challenge_asset_name },
+    Some(availability.Challenged { challenge_asset_name }),
     Some(descendant_header_hash),
   )
   let descendant = node_input(
@@ -938,14 +627,12 @@ test availability_timeout_prunes_descendant_from_exact_challenged_head() {
   )
   state_queue_validator.prune_unavailable_block_descendant_v1(
     state_queue_policy,
-    inputs: [unavailable_head, descendant],
-    outputs: [continue_node(unavailable_head, None)],
-    reference_inputs: [root],
+    inputs: [unavailable_node, descendant],
+    outputs: [continue_node(unavailable_node, None)],
     mint: burn_node(descendant_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: challenge_asset_name,
-    confirmed_state_ref_input_index: 0,
-    unavailable_node_input_outref: unavailable_head.output_reference,
+    unavailable_node_input_outref: unavailable_node.output_reference,
     unavailable_node_output_index: 0,
   )
 }
@@ -954,22 +641,22 @@ test availability_timeout_removes_terminal_exact_challenged_head() {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
   let root = root_input(0, Some(unavailable_header_hash))
-  let unavailable_head = node_input_with_attestation(
+  let unavailable_head = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    availability.Challenged { commitment_hash, challenge_asset_name },
+    Some(availability.Challenged { challenge_asset_name }),
     None,
   )
-  state_queue_validator.remove_unavailable_head_v1(
+  state_queue_validator.remove_last_unavailable_block_v1(
     state_queue_policy,
     inputs: [root, unavailable_head],
     outputs: [continue_node(root, None)],
     mint: burn_node(unavailable_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: challenge_asset_name,
-    confirmed_state_input_outref: root.output_reference,
-    confirmed_state_output_index: 0,
+    predecessor_input_outref: root.output_reference,
+    predecessor_output_index: 0,
   )
 }
 
@@ -977,84 +664,72 @@ test availability_timeout_rejects_substituted_challenge_identity() fail {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
   let root = root_input(0, Some(unavailable_header_hash))
-  let unavailable_head = node_input_with_attestation(
+  let unavailable_head = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    availability.Challenged { commitment_hash, challenge_asset_name },
+    Some(availability.Challenged { challenge_asset_name }),
     None,
   )
-  state_queue_validator.remove_unavailable_head_v1(
+  state_queue_validator.remove_last_unavailable_block_v1(
     state_queue_policy,
     inputs: [root, unavailable_head],
     outputs: [continue_node(root, None)],
     mint: burn_node(unavailable_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: other_challenge_asset_name,
-    confirmed_state_input_outref: root.output_reference,
-    confirmed_state_output_index: 0,
+    predecessor_input_outref: root.output_reference,
+    predecessor_output_index: 0,
   )
 }
 
-test availability_timeout_rejects_attested_but_unchallenged_head() fail {
+test availability_timeout_rejects_unchallenged_head() fail {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
   let root = root_input(0, Some(unavailable_header_hash))
-  let attested_head = node_input_with_attestation(
+  let unchallenged_head = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    availability.Attested { commitment_hash },
+    None,
     None,
   )
-  state_queue_validator.remove_unavailable_head_v1(
+  state_queue_validator.remove_last_unavailable_block_v1(
     state_queue_policy,
-    inputs: [root, attested_head],
+    inputs: [root, unchallenged_head],
     outputs: [continue_node(root, None)],
     mint: burn_node(unavailable_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: challenge_asset_name,
-    confirmed_state_input_outref: root.output_reference,
-    confirmed_state_output_index: 0,
+    predecessor_input_outref: root.output_reference,
+    predecessor_output_index: 0,
   )
 }
 
 /// Removes the challenged head with the redeemer naming `challenge_asset_name`,
-/// the head carrying `da_attestation`.
+/// the head carrying `availability_challenge`.
 fn remove_unavailable_head_with_status(
-  da_attestation: availability.StateQueueStatusV1,
+  availability_challenge: Option<availability.ChallengeStatus>,
 ) -> Bool {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
   let root = root_input(0, Some(unavailable_header_hash))
-  let unavailable_head = node_input_with_attestation(
+  let unavailable_head = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    da_attestation,
+    availability_challenge,
     None,
   )
-  state_queue_validator.remove_unavailable_head_v1(
+  state_queue_validator.remove_last_unavailable_block_v1(
     state_queue_policy,
     inputs: [root, unavailable_head],
     outputs: [continue_node(root, None)],
     mint: burn_node(unavailable_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: challenge_asset_name,
-    confirmed_state_input_outref: root.output_reference,
-    confirmed_state_output_index: 0,
-  )
-}
-
-/// The removal binds the challenge by its name only: the availability timeout
-/// checks the commitment hash against the record, so the state queue accepts
-/// `Challenged` under any commitment hash.
-test availability_timeout_accepts_challenged_head_under_any_commitment_hash() {
-  remove_unavailable_head_with_status(
-    availability.Challenged {
-      commitment_hash: #"0101010101010101010101010101010101010101010101010101010101010101",
-      challenge_asset_name,
-    },
+    predecessor_input_outref: root.output_reference,
+    predecessor_output_index: 0,
   )
 }
 
@@ -1062,10 +737,11 @@ test availability_timeout_accepts_challenged_head_under_any_commitment_hash() {
 /// the node is challenged under another name than the redeemer's.
 test availability_timeout_rejects_head_challenged_under_other_name() fail {
   remove_unavailable_head_with_status(
-    availability.Challenged {
-      commitment_hash,
-      challenge_asset_name: other_challenge_asset_name,
-    },
+    Some(
+      availability.Challenged {
+        challenge_asset_name: other_challenge_asset_name,
+      },
+    ),
   )
 }
 
@@ -1073,23 +749,24 @@ test availability_timeout_rejects_head_challenged_under_other_name() fail {
 /// published block has answered its challenge.
 test availability_timeout_rejects_published_head() fail {
   remove_unavailable_head_with_status(
-    availability.Published { terminal_commitment: commitment_hash },
+    Some(availability.Published { terminal_commitment: commitment_hash }),
   )
 }
 
-// Generalized timeout correction must preserve an honest prefix whose ordinary
-// seven-day maturity has not elapsed. The timeout target is its immediate child.
-type TimeoutSuffixFixture {
-  TimeoutSuffixFixture {
+// Non-head challenge-timeout correction preserves an honest prefix and removes
+// the challenged block anywhere in the queue.
+type UnavailableSuffixFixture {
+  UnavailableSuffixFixture {
     predecessor: Input,
     target: Input,
     descendant: Input,
     target_hash: ByteArray,
-    boundary: Int,
   }
 }
 
-fn timeout_suffix_fixture(with_descendant: Bool) -> TimeoutSuffixFixture {
+fn unavailable_suffix_fixture(
+  with_descendant: Bool,
+) -> UnavailableSuffixFixture {
   let predecessor_header = header(rotated_operator, parent_header_hash)
   let predecessor_hash = hash_header(predecessor_header)
   let target_header = HeaderV1 {
@@ -1104,18 +781,19 @@ fn timeout_suffix_fixture(with_descendant: Bool) -> TimeoutSuffixFixture {
     end_time: 4_000,
   }
   let descendant_hash = hash_header(descendant_header)
-  TimeoutSuffixFixture {
-    predecessor: node_input_with_attestation(
+  UnavailableSuffixFixture {
+    predecessor: node_input_with_challenge(
       0,
       predecessor_hash,
       predecessor_header,
-      availability.Attested { commitment_hash },
+      None,
       Some(target_hash),
     ),
-    target: node_input(
+    target: node_input_with_challenge(
       1,
       target_hash,
       target_header,
+      Some(availability.Challenged { challenge_asset_name }),
       if with_descendant {
         Some(descendant_hash)
       } else {
@@ -1124,65 +802,54 @@ fn timeout_suffix_fixture(with_descendant: Bool) -> TimeoutSuffixFixture {
     ),
     descendant: node_input(2, descendant_hash, descendant_header, None),
     target_hash,
-    boundary: target_header.end_time + state_queue.da_attestation_timeout_v1,
   }
 }
 
-fn remove_timeout_suffix_tail(
-  fixture: TimeoutSuffixFixture,
+fn remove_unavailable_suffix_tail(
+  fixture: UnavailableSuffixFixture,
   continued_predecessor: Output,
-  lower_bound: Int,
 ) -> Bool {
-  state_queue_validator.remove_last_unattested_block_v1(
+  state_queue_validator.remove_last_unavailable_block_v1(
     state_queue_policy,
     inputs: [fixture.predecessor, fixture.target],
     outputs: [continued_predecessor],
     mint: burn_node(fixture.target_hash),
-    validity_range: between(lower_bound, lower_bound + 1_000),
-    timed_out_header_hash: fixture.target_hash,
+    unavailable_header_hash: fixture.target_hash,
+    challenge_asset_name: challenge_asset_name,
     predecessor_input_outref: fixture.predecessor.output_reference,
     predecessor_output_index: 0,
   )
 }
 
-fn prune_timeout_suffix_child(
-  fixture: TimeoutSuffixFixture,
-  predecessor_references: List<Input>,
-) -> Bool {
+fn prune_unavailable_suffix_child(fixture: UnavailableSuffixFixture) -> Bool {
   expect InlineDatum(descendant_datum) = fixture.descendant.output.datum
   expect
       linked_list.Element { data: linked_list.Node { data: node }, .. }: state_queue.Datum
     = descendant_datum
   let removed_hash = crypto.blake2b_224(builtin.serialise_data(node.header))
-  state_queue_validator.prune_unattested_block_descendant_v1(
+  state_queue_validator.prune_unavailable_block_descendant_v1(
     state_queue_policy,
     inputs: [fixture.target, fixture.descendant],
     outputs: [continue_node(fixture.target, None)],
-    reference_inputs: predecessor_references,
     mint: burn_node(removed_hash),
-    validity_range: between(fixture.boundary, fixture.boundary + 1_000),
-    timed_out_header_hash: fixture.target_hash,
-    predecessor_ref_input_index: 0,
-    timed_out_node_input_outref: fixture.target.output_reference,
-    timed_out_node_output_index: 0,
+    unavailable_header_hash: fixture.target_hash,
+    challenge_asset_name: challenge_asset_name,
+    unavailable_node_input_outref: fixture.target.output_reference,
+    unavailable_node_output_index: 0,
   )
 }
 
-test unattested_timeout_removes_tail_behind_immature_attested_prefix() {
-  let fixture = timeout_suffix_fixture(False)
-  and {
-    fixture.boundary < 2_000 + 604_800_000,
-    remove_timeout_suffix_tail(
-      fixture,
-      continue_node(fixture.predecessor, None),
-      fixture.boundary,
-    ),
-  }
+test availability_timeout_removes_tail_behind_honest_prefix() {
+  let fixture = unavailable_suffix_fixture(False)
+  remove_unavailable_suffix_tail(
+    fixture,
+    continue_node(fixture.predecessor, None),
+  )
 }
 
-test unattested_timeout_prunes_interior_then_removes_target_preserving_prefix() {
-  let fixture = timeout_suffix_fixture(True)
-  let pruned = TimeoutSuffixFixture {
+test availability_timeout_prunes_interior_then_removes_target_preserving_prefix() {
+  let fixture = unavailable_suffix_fixture(True)
+  let pruned = UnavailableSuffixFixture {
     ..fixture,
     target: Input {
       ..fixture.target,
@@ -1191,110 +858,36 @@ test unattested_timeout_prunes_interior_then_removes_target_preserving_prefix() 
     },
   }
   and {
-    fixture.boundary < 2_000 + 604_800_000,
-    prune_timeout_suffix_child(fixture, [fixture.predecessor]),
-    remove_timeout_suffix_tail(
+    prune_unavailable_suffix_child(fixture),
+    remove_unavailable_suffix_tail(
       pruned,
       continue_node(fixture.predecessor, None),
-      fixture.boundary,
     ),
   }
 }
 
-test unattested_timeout_rejects_missing_predecessor_reference() fail {
-  let fixture = timeout_suffix_fixture(True)
-  prune_timeout_suffix_child(fixture, [])
-}
-
-test unattested_timeout_rejects_forged_predecessor_reference_token() fail {
-  let fixture = timeout_suffix_fixture(True)
-  let forged = Input {
-    ..fixture.predecessor,
-    output: Output {
-      ..fixture.predecessor.output,
-      value: assets.from_lovelace(2_000_000)
-        |> assets.add(
-            availability_policy,
-            node_asset_name(parent_header_hash),
-            1,
-          ),
-    },
-  }
-  prune_timeout_suffix_child(fixture, [forged])
-}
-
-test unattested_timeout_rejects_predecessor_header_hash_substitution() fail {
-  let fixture = timeout_suffix_fixture(True)
-  let forged = Input {
-    ..fixture.predecessor,
-    output: Output {
-      ..fixture.predecessor.output,
-      value: assets.from_lovelace(2_000_000)
-        |> assets.add(
-            state_queue_policy,
-            node_asset_name(parent_header_hash),
-            1,
-          ),
-    },
-  }
-  prune_timeout_suffix_child(fixture, [forged])
-}
-
-test unattested_timeout_rejects_replaced_predecessor_link() fail {
-  let fixture = timeout_suffix_fixture(True)
-  let replaced = Input {
-    ..fixture.predecessor,
-    output_reference: out_ref(4),
-    output: continue_node(fixture.predecessor, Some(parent_header_hash)),
-  }
-  prune_timeout_suffix_child(fixture, [replaced])
-}
-
-test unattested_timeout_rejects_attested_interior_target_after_race() fail {
-  let fixture = timeout_suffix_fixture(True)
-  let attested = TimeoutSuffixFixture {
-    ..fixture,
-    target: Input {
-      ..fixture.target,
-      output_reference: out_ref(4),
-      output: attach_da_attestation(fixture.target, commitment_hash),
-    },
-  }
-  prune_timeout_suffix_child(attested, [fixture.predecessor])
-}
-
-test unattested_timeout_rejects_premature_tail_removal() fail {
-  let fixture = timeout_suffix_fixture(False)
-  remove_timeout_suffix_tail(
-    fixture,
-    continue_node(fixture.predecessor, None),
-    fixture.boundary - 1,
-  )
-}
-
-test unattested_timeout_rejects_nonterminal_interior_target() fail {
-  let fixture = timeout_suffix_fixture(True)
+test availability_timeout_rejects_nonterminal_interior_target() fail {
+  let fixture = unavailable_suffix_fixture(True)
   expect InlineDatum(target_datum) = fixture.target.output.datum
   expect linked_list.Element { link, .. }: state_queue.Datum = target_datum
-  remove_timeout_suffix_tail(
+  remove_unavailable_suffix_tail(
     fixture,
     continue_node(fixture.predecessor, link),
-    fixture.boundary,
   )
 }
 
-test unattested_timeout_rejects_changed_predecessor_value() fail {
-  let fixture = timeout_suffix_fixture(False)
+test availability_timeout_rejects_predecessor_losing_lovelace() fail {
+  let fixture = unavailable_suffix_fixture(False)
   let continued = continue_node(fixture.predecessor, None)
   let changed = Output {
     ..continued,
     value: continued.value |> assets.add(#"", #"", -1),
   }
-  remove_timeout_suffix_tail(fixture, changed, fixture.boundary)
+  remove_unavailable_suffix_tail(fixture, changed)
 }
 
-test unattested_timeout_rejects_changed_predecessor_datum() fail {
-  let fixture = timeout_suffix_fixture(False)
+test availability_timeout_rejects_changed_predecessor_datum() fail {
+  let fixture = unavailable_suffix_fixture(False)
   let continued = continue_node(fixture.predecessor, None)
   expect InlineDatum(datum) = continued.datum
   expect
@@ -1304,17 +897,16 @@ test unattested_timeout_rejects_changed_predecessor_datum() fail {
     data: linked_list.Node(
       state_queue.StateQueueNode {
         ..node,
-        da_attestation: availability.Published {
-          terminal_commitment: empty_root,
-        },
+        availability_challenge: Some(
+          availability.Published { terminal_commitment: empty_root },
+        ),
       },
     ),
     link,
   }
-  remove_timeout_suffix_tail(
+  remove_unavailable_suffix_tail(
     fixture,
     Output { ..continued, datum: InlineDatum(changed_datum) },
-    fixture.boundary,
   )
 }
 
@@ -1371,8 +963,7 @@ fn record_completed_fraud_with(
 ) -> Bool {
   state_queue_validator.spend.spend(
     state_queue_policy,
-    da_attestation_policy,
-    availability_policy,
+    Some(availability_policy),
     completed_fraud_policy,
     None,
     state_queue.RecordCompletedFraud {
@@ -1815,11 +1406,10 @@ test completed_fraud_marked_head_cannot_append() {
     state_queue.StateQueueNode {
       header: header(faulty_operator, parent_header_hash),
       block_time: header(faulty_operator, parent_header_hash).end_time,
-      da_attestation: availability.Attested { commitment_hash },
+      da_commitment: commitment_hash,
+      availability_challenge: None,
       proven_fraud: Some(completed_fraud_asset()),
     },
-    da_attestation_policy,
-    between(3_000, 4_000),
   )
 }
 
@@ -1934,11 +1524,14 @@ test completed_fraud_da_update_preserves_marker() {
   expect InlineDatum(data) = marked.datum
   expect element: state_queue.Datum = data
   expect linked_list.Node(node) = element.data
-  let attested = availability.Attested { commitment_hash }
+  let challenged = Some(availability.Challenged { challenge_asset_name })
   let continued: state_queue.Datum = linked_list.Element {
     ..element,
     data: linked_list.Node(
-      state_queue.StateQueueNode { ..node, da_attestation: attested },
+      state_queue.StateQueueNode {
+        ..node,
+        availability_challenge: challenged,
+      },
     ),
   }
   state_queue.validate_da_availability_status_transition(
@@ -1948,8 +1541,9 @@ test completed_fraud_da_update_preserves_marker() {
     0,
     0,
     hash_header(node.header),
-    state_queue.no_da_attestation,
-    attested,
+    commitment_hash,
+    None,
+    challenged,
   )
 }
 
@@ -1957,13 +1551,13 @@ test completed_fraud_da_update_cannot_clear_marker() fail {
   let tx = completed_fraud_tx()
   expect [input] = tx.inputs
   expect [marked] = tx.outputs
-  let attested = availability.Attested { commitment_hash }
+  let challenged = Some(availability.Challenged { challenge_asset_name })
   let block = header(faulty_operator, parent_header_hash)
-  let unmarked = node_input_with_attestation(
+  let unmarked = node_input_with_challenge(
     0,
     hash_header(block),
     block,
-    attested,
+    challenged,
     Some(descendant_header_hash),
   )
   state_queue.validate_da_availability_status_transition(
@@ -1973,8 +1567,9 @@ test completed_fraud_da_update_cannot_clear_marker() fail {
     0,
     0,
     hash_header(block),
-    state_queue.no_da_attestation,
-    attested,
+    commitment_hash,
+    None,
+    challenged,
   )
 }
 
@@ -2074,97 +1669,16 @@ test fraud_last_removal_rejects_continued_anchor_reference_script() fail {
   fraud_last_removal(with_probe_reference_script)
 }
 
-/// `attestation_timeout_prunes_descendant_of_current_head`, with the continued
-/// timed-out head passed through `rewrite`.
-fn unattested_prune(rewrite: fn(Output) -> Output) -> Bool {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let timed_out_head = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    Some(descendant_header_hash),
-  )
-  let descendant = node_input(
-    2,
-    descendant_header_hash,
-    header(rotated_operator, timed_out_header_hash),
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.prune_unattested_block_descendant_v1(
-    state_queue_policy,
-    inputs: [timed_out_head, descendant],
-    outputs: [rewrite(continue_node(timed_out_head, None))],
-    reference_inputs: [root],
-    mint: burn_node(descendant_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_ref_input_index: 0,
-    timed_out_node_input_outref: timed_out_head.output_reference,
-    timed_out_node_output_index: 0,
-  )
-}
-
-test unattested_prune_reference_script_control() {
-  unattested_prune(unchanged)
-}
-
-/// Control: `unattested_prune_reference_script_control`. Refused by
-/// `expect element_output_has_no_reference_script(timed_out_node_output)` in
-/// `prune_unattested_block_descendant_v1`.
-test unattested_prune_rejects_continued_anchor_reference_script() fail {
-  unattested_prune(with_probe_reference_script)
-}
-
-/// `attestation_timeout_removes_terminal_unattested_head_at_boundary`, with the
-/// continued confirmed-state root passed through `rewrite`.
-fn unattested_last_removal(rewrite: fn(Output) -> Output) -> Bool {
-  let timed_out_header = header(faulty_operator, parent_header_hash)
-  let timed_out_header_hash = hash_header(timed_out_header)
-  let root = root_input(0, Some(timed_out_header_hash))
-  let timed_out_head = node_input(
-    1,
-    timed_out_header_hash,
-    timed_out_header,
-    None,
-  )
-  let boundary = timed_out_header.end_time + state_queue.da_attestation_timeout_v1
-  state_queue_validator.remove_last_unattested_block_v1(
-    state_queue_policy,
-    inputs: [root, timed_out_head],
-    outputs: [rewrite(continue_node(root, None))],
-    mint: burn_node(timed_out_header_hash),
-    validity_range: between(boundary, boundary + 1_000),
-    timed_out_header_hash: timed_out_header_hash,
-    predecessor_input_outref: root.output_reference,
-    predecessor_output_index: 0,
-  )
-}
-
-test unattested_last_removal_reference_script_control() {
-  unattested_last_removal(unchanged)
-}
-
-/// Control: `unattested_last_removal_reference_script_control`. Refused by
-/// `expect element_output_has_no_reference_script(predecessor_output)` in
-/// `remove_last_unattested_block_v1`.
-test unattested_last_removal_rejects_continued_anchor_reference_script() fail {
-  unattested_last_removal(with_probe_reference_script)
-}
-
-/// `availability_timeout_prunes_descendant_from_exact_challenged_head`, with
-/// the continued challenged head passed through `rewrite`.
+/// `availability_timeout_prunes_descendant_from_exact_challenged_node`, with
+/// the continued challenged node passed through `rewrite`.
 fn unavailable_prune(rewrite: fn(Output) -> Output) -> Bool {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
-  let root = root_input(0, Some(unavailable_header_hash))
-  let unavailable_head = node_input_with_attestation(
+  let unavailable_node = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    availability.Challenged { commitment_hash, challenge_asset_name },
+    Some(availability.Challenged { challenge_asset_name }),
     Some(descendant_header_hash),
   )
   let descendant = node_input(
@@ -2175,14 +1689,12 @@ fn unavailable_prune(rewrite: fn(Output) -> Output) -> Bool {
   )
   state_queue_validator.prune_unavailable_block_descendant_v1(
     state_queue_policy,
-    inputs: [unavailable_head, descendant],
-    outputs: [rewrite(continue_node(unavailable_head, None))],
-    reference_inputs: [root],
+    inputs: [unavailable_node, descendant],
+    outputs: [rewrite(continue_node(unavailable_node, None))],
     mint: burn_node(descendant_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: challenge_asset_name,
-    confirmed_state_ref_input_index: 0,
-    unavailable_node_input_outref: unavailable_head.output_reference,
+    unavailable_node_input_outref: unavailable_node.output_reference,
     unavailable_node_output_index: 0,
   )
 }
@@ -2204,22 +1716,22 @@ fn unavailable_head_removal(rewrite: fn(Output) -> Output) -> Bool {
   let unavailable_header = header(faulty_operator, parent_header_hash)
   let unavailable_header_hash = hash_header(unavailable_header)
   let root = root_input(0, Some(unavailable_header_hash))
-  let unavailable_head = node_input_with_attestation(
+  let unavailable_head = node_input_with_challenge(
     1,
     unavailable_header_hash,
     unavailable_header,
-    availability.Challenged { commitment_hash, challenge_asset_name },
+    Some(availability.Challenged { challenge_asset_name }),
     None,
   )
-  state_queue_validator.remove_unavailable_head_v1(
+  state_queue_validator.remove_last_unavailable_block_v1(
     state_queue_policy,
     inputs: [root, unavailable_head],
     outputs: [rewrite(continue_node(root, None))],
     mint: burn_node(unavailable_header_hash),
     unavailable_header_hash: unavailable_header_hash,
     challenge_asset_name: challenge_asset_name,
-    confirmed_state_input_outref: root.output_reference,
-    confirmed_state_output_index: 0,
+    predecessor_input_outref: root.output_reference,
+    predecessor_output_index: 0,
   )
 }
 
@@ -2228,8 +1740,8 @@ test unavailable_head_removal_reference_script_control() {
 }
 
 /// Control: `unavailable_head_removal_reference_script_control`. Refused by
-/// `expect element_output_has_no_reference_script(confirmed_state_output)` in
-/// `remove_unavailable_head_v1`.
+/// `expect element_output_has_no_reference_script(predecessor_output)` in
+/// `remove_last_unavailable_block_v1`.
 test unavailable_head_removal_rejects_continued_anchor_reference_script() fail {
   unavailable_head_removal(with_probe_reference_script)
 }
@@ -2237,12 +1749,7 @@ test unavailable_head_removal_rejects_continued_anchor_reference_script() fail {
 // ---------------------------------------------------------------------------
 // State-queue node lovelace floor: an arm that continues a queued node never
 // lets its lovelace fall, so no node can be drained below
-// `state_queue_node_min_lovelace_v1` after its commit. The prune arms keep the
-// continued node's lovelace exactly; the fraud-removal arms let it only grow,
-// because the SDK builders fold the removed node's lovelace into it. Each case
-// reuses the arm's fixture above with the continued node passed through
-// `with_lovelace_delta`; the paired controls are the `*_reference_script_control`
-// tests, which pass it through unchanged.
+// `state_queue_node_min_lovelace_v1` after its commit.
 // ---------------------------------------------------------------------------
 
 fn with_lovelace_delta(delta: Int) -> fn(Output) -> Output {
@@ -2284,106 +1791,26 @@ test fraud_last_removal_rejects_anchor_losing_lovelace() fail {
   fraud_last_removal(with_lovelace_delta(-1))
 }
 
-/// Control: `unattested_prune_reference_script_control`. Refused by
-/// `expect timed_out_node_lovelace_change == 0` in
-/// `prune_unattested_block_descendant_v1`.
-test unattested_prune_rejects_anchor_losing_lovelace() fail {
-  unattested_prune(with_lovelace_delta(-1))
-}
-
-/// Control: `unattested_prune_reference_script_control`. Refused by
-/// `expect timed_out_node_lovelace_change == 0` in
-/// `prune_unattested_block_descendant_v1`: the pin is exact.
-test unattested_prune_rejects_anchor_gaining_lovelace() fail {
-  unattested_prune(with_lovelace_delta(1))
-}
-
 /// Control: `unavailable_prune_reference_script_control`. Refused by
-/// `expect anchor_lovelace_change == 0` in
+/// `expect anchor_lovelace_change >= 0` in
 /// `prune_unavailable_block_descendant_v1`.
 test unavailable_prune_rejects_anchor_losing_lovelace() fail {
   unavailable_prune(with_lovelace_delta(-1))
 }
 
-/// Control: `unavailable_prune_reference_script_control`. Refused by
-/// `expect anchor_lovelace_change == 0` in
-/// `prune_unavailable_block_descendant_v1`: the pin is exact.
-test unavailable_prune_rejects_anchor_gaining_lovelace() fail {
+/// The continued challenged node may gain lovelace when pruning descendants.
+test unavailable_prune_accepts_anchor_gaining_lovelace() {
   unavailable_prune(with_lovelace_delta(1))
 }
 
 // ---------------------------------------------------------------------------
 // The clocks read the node's `block_time`, not its header's `end_time`.
-//
-// Each fixture below is a catch-up node: committed `catch_up_lag` after its
-// covered interval ends. A clock read from `end_time` would open (or close)
-// `catch_up_lag` early, so each boundary is probed at `block_time`-relative
-// values that the `end_time`-relative rule would judge differently.
 // ---------------------------------------------------------------------------
 
 const catch_up_lag = 10_000
 
 fn catch_up_block_time() -> Int {
   header(faulty_operator, parent_header_hash).end_time + catch_up_lag
-}
-
-fn catch_up_node(
-  da_attestation: availability.StateQueueStatusV1,
-) -> state_queue.StateQueueNode {
-  state_queue.StateQueueNode {
-    proven_fraud: None,
-    header: header(faulty_operator, parent_header_hash),
-    block_time: catch_up_block_time(),
-    da_attestation,
-  }
-}
-
-/// Unattested timeout: correction opens exactly at `block_time +
-/// da_attestation_timeout_v1`, and not one millisecond earlier, nor at the
-/// boundary measured from `end_time`. Refusals come from
-/// `inclusive_tx_lower_bound >= node.block_time + da_attestation_timeout_v1`
-/// in `unattested_block_timeout_elapsed_v1`.
-test attestation_timeout_runs_from_block_time() {
-  let timed_out_header_hash = hash_header(
-    header(faulty_operator, parent_header_hash),
-  )
-  let node = catch_up_node(state_queue.no_da_attestation)
-  let boundary = catch_up_block_time() + state_queue.da_attestation_timeout_v1
-  let elapsed = fn(lower) {
-    state_queue_validator.unattested_block_timeout_elapsed_v1(
-      timed_out_header_hash,
-      timed_out_header_hash,
-      node,
-      between(lower, lower + 1_000),
-    )
-  }
-  and {
-    elapsed(boundary),
-    !elapsed(boundary - 1),
-    !elapsed(boundary - catch_up_lag),
-  }
-}
-
-/// Append fence: an unattested catch-up head stays appendable through
-/// `block_time + da_attestation_timeout_v1 - 1`, past the `end_time`-relative
-/// boundary, and is fenced at `block_time + da_attestation_timeout_v1` by
-/// `inclusive_tx_upper_bound < head.block_time + da_attestation_timeout_v1`
-/// in `state_queue_head_allows_append_v1`.
-test append_fence_runs_from_block_time() {
-  let head = catch_up_node(state_queue.no_da_attestation)
-  let boundary = catch_up_block_time() + state_queue.da_attestation_timeout_v1
-  and {
-    state_queue_validator.state_queue_head_allows_append_v1(
-      head,
-      da_attestation_policy,
-      between(boundary - 1_000, boundary - 1),
-    ),
-    !state_queue_validator.state_queue_head_allows_append_v1(
-      head,
-      da_attestation_policy,
-      between(boundary - 1_000, boundary),
-    ),
-  }
 }
 
 /// `output`'s node with `block_time` replaced.

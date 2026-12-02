@@ -679,9 +679,9 @@ fn remove_unavailable_redeemer() -> Data {
     yield_to_ref_input_index: 1,
     unavailable_header_hash: challenged_header_hash,
     challenge_asset_name,
-    removal_approach: state_queue.RemoveTimedOutHead {
-      confirmed_state_input_outref: outref(5, 0),
-      confirmed_state_output_index: 1,
+    removal_approach: state_queue.RemoveLastUnavailableBlock {
+      predecessor_input_outref: outref(5, 0),
+      predecessor_output_index: 1,
     },
   }
   let redeemer_data: Data = redeemer
@@ -797,22 +797,17 @@ test da_bond_pool_slash_rejects_remove_redeemer_under_a_foreign_policy() fail {
 test da_bond_pool_slash_rejects_other_state_queue_redeemer() fail {
   let honest = honest_bonded_slash_tx()
   let slash_data: Data = slash()
-  let unattested: state_queue.MintRedeemer = state_queue.RemoveUnattestedBlockAfterTimeout {
-    yield_to_ref_input_index: 1,
-    timed_out_header_hash: challenged_header_hash,
-    removal_approach: state_queue.RemoveLastUnattestedBlock {
-      predecessor_input_outref: outref(5, 0),
-      predecessor_output_index: 1,
-    },
+  let other_redeemer: state_queue.MintRedeemer = state_queue.InitV1 {
+    output_index: 0,
   }
-  let unattested_data: Data = unattested
+  let other_data: Data = other_redeemer
   run_spend(
     slash(),
     Transaction {
       ..honest,
       redeemers: [
         Pair(Spend(pool_ref()), slash_data),
-        Pair(Mint(state_queue_policy), unattested_data),
+        Pair(Mint(state_queue_policy), other_data),
       ],
     },
   )

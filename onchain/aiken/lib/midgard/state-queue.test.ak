@@ -3,9 +3,7 @@ use aiken/primitive/bytearray
 use aiken_design_patterns/linked_list
 use cardano/address
 use cardano/assets
-use cardano/transaction.{
-  InlineDatum, Input, Output, OutputReference, ValidityRange,
-}
+use cardano/transaction.{InlineDatum, Input, Output, OutputReference}
 use env
 use midgard/availability_challenge as availability
 use midgard/common/utils
@@ -433,8 +431,7 @@ test state_queue_commit_end_time_bound_keeps_a_future_withdrawal_not_due() {
 // ## State-queue element invariant: the DA core pins `reference_script`
 //
 // `da_availability_status_transition` is the one node-continuation core behind
-// Apply (`validate_da_attestation_attachment`), Open
-// (`validate_da_challenge_open_transition_v1`) and Close
+// Open (`validate_da_challenge_open_transition_v1`) and Close
 // (`validate_da_availability_status_transition`). It requires
 // `element_output_has_no_reference_script` of the node output, because
 // `validate_completed_fraud_record` can only mark a node without one.
@@ -460,14 +457,15 @@ const da_core_probe_reference_script =
 const da_core_block_time = 5_000
 
 /// The node for `empty_header()` at the state-queue address, carrying `status`.
-fn da_core_node(status: availability.StateQueueStatusV1) -> Output {
+fn da_core_node(status: Option<availability.ChallengeStatus>) -> Output {
   let header = empty_header()
   let datum: state_queue.Datum = linked_list.Element {
     data: linked_list.Node(
       state_queue.StateQueueNode {
         header,
         block_time: da_core_block_time,
-        da_attestation: status,
+        da_commitment: da_core_commitment_hash,
+        availability_challenge: status,
         proven_fraud: None,
       },
     ),
@@ -489,7 +487,7 @@ fn da_core_node(status: availability.StateQueueStatusV1) -> Output {
   }
 }
 
-fn da_core_inputs(status: availability.StateQueueStatusV1) -> List<Input> {
+fn da_core_inputs(status: Option<availability.ChallengeStatus>) -> List<Input> {
   [
     Input {
       output_reference: OutputReference {
@@ -506,13 +504,14 @@ fn with_probe_reference_script(output: Output) -> Output {
 }
 
 fn da_core_close(rewrite: fn(Output) -> Output) -> Bool {
-  let challenged = availability.Challenged {
-    commitment_hash: da_core_commitment_hash,
-    challenge_asset_name: da_core_challenge_asset_name,
-  }
-  let published = availability.Published {
-    terminal_commitment: da_core_terminal_commitment,
-  }
+  let challenged = Some(
+    availability.Challenged {
+      challenge_asset_name: da_core_challenge_asset_name,
+    },
+  )
+  let published = Some(
+    availability.Published { terminal_commitment: da_core_terminal_commitment },
+  )
   state_queue.validate_da_availability_status_transition(
     da_core_inputs(challenged),
     [rewrite(da_core_node(published))],
@@ -520,6 +519,7 @@ fn da_core_close(rewrite: fn(Output) -> Output) -> Bool {
     0,
     0,
     header_hash(empty_header()),
+    da_core_commitment_hash,
     challenged,
     published,
   )
@@ -527,16 +527,15 @@ fn da_core_close(rewrite: fn(Output) -> Output) -> Bool {
 
 fn da_core_open(rewrite: fn(Output) -> Output) -> Int {
   state_queue.validate_da_challenge_open_transition_v1(
-    da_core_inputs(
-      availability.Attested { commitment_hash: da_core_commitment_hash },
-    ),
+    da_core_inputs(None),
     [
       rewrite(
         da_core_node(
-          availability.Challenged {
-            commitment_hash: da_core_commitment_hash,
-            challenge_asset_name: da_core_challenge_asset_name,
-          },
+          Some(
+            availability.Challenged {
+              challenge_asset_name: da_core_challenge_asset_name,
+            },
+          ),
         ),
       ),
     ],
@@ -549,37 +548,8 @@ fn da_core_open(rewrite: fn(Output) -> Output) -> Int {
   )
 }
 
-fn da_core_apply(rewrite: fn(Output) -> Output) -> Bool {
-  da_core_apply_within(
-    rewrite,
-    between(da_core_block_time, da_core_block_time + 1_000),
-  )
-}
-
-fn da_core_apply_within(
-  rewrite: fn(Output) -> Output,
-  validity_range: ValidityRange,
-) -> Bool {
-  state_queue.validate_da_attestation_attachment(
-    da_core_inputs(state_queue.no_da_attestation),
-    [
-      rewrite(
-        da_core_node(
-          availability.Attested { commitment_hash: da_core_commitment_hash },
-        ),
-      ),
-    ],
-    da_core_policy,
-    0,
-    0,
-    header_hash(empty_header()),
-    da_core_commitment_hash,
-    validity_range,
-  )
-}
-
 test state_queue_element_reference_script_predicate_is_exact() {
-  let node = da_core_node(state_queue.no_da_attestation)
+  let node = da_core_node(None)
   and {
     state_queue.element_output_has_no_reference_script(node),
     !state_queue.element_output_has_no_reference_script(
@@ -588,22 +558,13 @@ test state_queue_element_reference_script_predicate_is_exact() {
   }
 }
 
-/// Controls for the three DA core users: each accepts the honest continuation,
+/// Controls for the DA core users: each accepts the honest continuation,
 /// whose node output carries no reference script.
 test da_core_controls_accept_node_output_without_reference_script() {
   and {
-    da_core_apply(fn(output) { output }),
     da_core_open(fn(output) { output }) == da_core_block_time,
     da_core_close(fn(output) { output }),
   }
-}
-
-/// Control: `da_core_controls_accept_node_output_without_reference_script`.
-/// Refused by `expect element_output_has_no_reference_script(output)` in
-/// `da_availability_status_transition`, reached through
-/// `validate_da_attestation_attachment` (Apply).
-test da_core_apply_rejects_node_output_reference_script() fail {
-  da_core_apply(with_probe_reference_script)
 }
 
 /// Control: `da_core_controls_accept_node_output_without_reference_script`.
@@ -622,16 +583,11 @@ test da_core_close_rejects_node_output_reference_script() fail {
   da_core_close(with_probe_reference_script)
 }
 
-// ## The DA core pins `block_time`
+// ## The DA core pins `block_time` and `da_commitment`
 //
-// Apply, Open and Close rebuild the node datum field by field. `block_time`
-// is the clock of the attestation deadline, the challenge window, merge
-// maturity and fraud-record maturity, so a transition that rewrote it could
-// move every one of them. Each negative below is the honest control
-// `da_core_controls_accept_node_output_without_reference_script` with the
-// output node's `block_time` moved by one millisecond, refused by
-// `expect output_block.block_time == input_block.block_time` in
-// `da_availability_status_transition`.
+// Open and Close rebuild the node datum field by field. `block_time` is the
+// clock of the challenge window, merge maturity and fraud-record maturity, so a
+// transition that rewrote it could move every one of them.
 
 /// Move the output node's `block_time` by `delta`, leaving the rest intact.
 fn with_block_time_shifted(delta: Int) -> fn(Output) -> Output {
@@ -653,14 +609,6 @@ fn with_block_time_shifted(delta: Int) -> fn(Output) -> Output {
   }
 }
 
-test da_core_apply_rejects_a_later_block_time() fail {
-  da_core_apply(with_block_time_shifted(1))
-}
-
-test da_core_apply_rejects_an_earlier_block_time() fail {
-  da_core_apply(with_block_time_shifted(-1))
-}
-
 test da_core_open_rejects_a_later_block_time() fail {
   da_core_open(with_block_time_shifted(1)) == da_core_block_time
 }
@@ -675,29 +623,4 @@ test da_core_close_rejects_a_later_block_time() fail {
 
 test da_core_close_rejects_an_earlier_block_time() fail {
   da_core_close(with_block_time_shifted(-1))
-}
-
-/// The attestation deadline runs from `block_time`: an Apply whose upper
-/// bound is exactly `block_time + da_attestation_timeout_v1` is accepted,
-/// although it is past `end_time + da_attestation_timeout_v1`.
-test da_core_apply_accepts_the_deadline_measured_from_block_time() {
-  let deadline = da_core_block_time + state_queue.da_attestation_timeout_v1
-  and {
-    deadline > empty_header().end_time + state_queue.da_attestation_timeout_v1,
-    da_core_apply_within(
-      fn(output) { output },
-      between(deadline - 1_000, deadline),
-    ),
-  }
-}
-
-/// One millisecond past the deadline measured from `block_time` is refused by
-/// `inclusive_tx_upper_bound <= block_time + da_attestation_timeout_v1` in
-/// `validate_da_attestation_attachment`.
-test da_core_apply_rejects_one_millisecond_past_the_deadline() {
-  let deadline = da_core_block_time + state_queue.da_attestation_timeout_v1
-  !da_core_apply_within(
-    fn(output) { output },
-    between(deadline - 999, deadline + 1),
-  )
 }

@@ -10,8 +10,6 @@ use midgard/common/utils
 
 pub const commit_role: AssetName = "StateQueueCommitYield"
 
-pub const unattested_timeout_role: AssetName = "StateQueueUnattestedYield"
-
 pub const unavailable_timeout_role: AssetName = "StateQueueUnavailableYield"
 
 pub const fraud_removal_role: AssetName = "StateQueueFraudRemovalYield"

@@ -216,13 +216,17 @@ fn terminal_accumulator_asset_name() -> ByteArray {
   availability.terminal_accumulator_asset_name_v1(challenge_asset_name())
 }
 
-fn node_output(status: availability.StateQueueStatusV1) -> Output {
+fn node_output(
+  da_commitment: ByteArray,
+  status: Option<availability.ChallengeStatus>,
+) -> Output {
   let datum: state_queue.Datum = linked_list.Element {
     data: linked_list.Node(
       state_queue.StateQueueNode {
         header: header(),
         block_time: header().end_time,
-        da_attestation: status,
+        da_commitment,
+        availability_challenge: status,
         proven_fraud: None,
       },
     ),
@@ -242,29 +246,25 @@ fn node_output(status: availability.StateQueueStatusV1) -> Output {
   }
 }
 
-/// A challenged node for `committed`, whose status binds the commitment hash
-/// and the challenge name.
-fn challenged_status(
-  committed: availability.CommitmentV1,
-) -> availability.StateQueueStatusV1 {
-  availability.Challenged {
-    commitment_hash: availability.commitment_hash_v1(committed),
-    challenge_asset_name: challenge_asset_name(),
-  }
+/// A challenged node for `committed`, whose `da_commitment` binds the
+/// commitment hash and whose `availability_challenge` binds the challenge name.
+fn challenged_node_output(committed: availability.CommitmentV1) -> Output {
+  node_output(
+    availability.commitment_hash_v1(committed),
+    Some(
+      availability.Challenged { challenge_asset_name: challenge_asset_name() },
+    ),
+  )
 }
 
-fn attested_status(
-  committed: availability.CommitmentV1,
-) -> availability.StateQueueStatusV1 {
-  availability.Attested {
-    commitment_hash: availability.commitment_hash_v1(committed),
-  }
+fn attested_node_output(committed: availability.CommitmentV1) -> Output {
+  node_output(availability.commitment_hash_v1(committed), None)
 }
 
 fn state_queue_input_for(committed: availability.CommitmentV1) -> Input {
   Input {
     output_reference: outref(1),
-    output: node_output(challenged_status(committed)),
+    output: challenged_node_output(committed),
   }
 }
 
@@ -272,10 +272,14 @@ fn state_queue_input() -> Input {
   state_queue_input_for(commitment())
 }
 
-fn state_queue_input_with_status(
-  status: availability.StateQueueStatusV1,
+fn state_queue_input_with(
+  da_commitment: ByteArray,
+  status: Option<availability.ChallengeStatus>,
 ) -> Input {
-  Input { output_reference: outref(1), output: node_output(status) }
+  Input {
+    output_reference: outref(1),
+    output: node_output(da_commitment, status),
+  }
 }
 
 /// The challenge record as the open writes it: availability address, exactly
@@ -460,12 +464,15 @@ fn open_transaction_anchored(
   Transaction {
     ..transaction.placeholder,
     inputs: [
-      state_queue_input_with_status(attested_status(commitment())),
+      Input {
+        output_reference: outref(1),
+        output: attested_node_output(commitment()),
+      },
       challenger_input(claimant),
     ],
     outputs: [
       record_output(claimant, opened_at),
-      node_output(challenged_status(commitment())),
+      challenged_node_output(commitment()),
       initial_tranche_output(claimant, opened_at),
       initial_terminal_accumulator_output(claimant, opened_at),
     ],
@@ -868,12 +875,15 @@ fn maximum_open_transaction() -> Transaction {
   Transaction {
     ..transaction.placeholder,
     inputs: [
-      state_queue_input_with_status(attested_status(commitment)),
+      Input {
+        output_reference: outref(1),
+        output: attested_node_output(commitment),
+      },
       challenger_input(challenger),
     ],
     outputs: [
       maximum_record_output(commitment),
-      node_output(challenged_status(commitment)),
+      challenged_node_output(commitment),
       ..list.concat(
         maximum_initial_tranche_outputs(
           commitment,
@@ -1487,11 +1497,14 @@ fn close_transaction_for(
     ],
     outputs: [
       node_output(
-        availability.Published {
-          terminal_commitment: availability.published_terminal_commitment_v1(
-            committed,
-          ),
-        },
+        availability.commitment_hash_v1(committed),
+        Some(
+          availability.Published {
+            terminal_commitment: availability.published_terminal_commitment_v1(
+              committed,
+            ),
+          },
+        ),
       ),
       enterprise_output(
         claimant,
@@ -1794,7 +1807,7 @@ fn timeout_redeemer(
 fn timed_out_node_input(committed: availability.CommitmentV1) -> Input {
   Input {
     output_reference: outref(4),
-    output: node_output(challenged_status(committed)),
+    output: challenged_node_output(committed),
   }
 }
 
@@ -1805,10 +1818,9 @@ fn timeout_state_queue_redeemer(
     yield_to_ref_input_index: 0,
     unavailable_header_hash: header_hash(),
     challenge_asset_name: bound_challenge_asset_name,
-    removal_approach: state_queue.PruneTimedOutBlockDescendant {
-      confirmed_state_ref_input_index: 0,
-      timed_out_node_input_outref: outref(4),
-      timed_out_node_output_index: 0,
+    removal_approach: state_queue.PruneUnavailableBlockDescendant {
+      unavailable_node_input_outref: outref(4),
+      unavailable_node_output_index: 0,
     },
   }
 }
@@ -2073,9 +2085,10 @@ test availability_open_rejects_record_commitment_not_attested_by_node() fail {
   let redeemer = open_redeemer(0, 1, challenger)
   let base = open_transaction(0, 1, challenger, challenger)
   expect [_, challenger_funds] = base.inputs
-  let foreign_node = state_queue_input_with_status(
-    attested_status(maximum_commitment()),
-  )
+  let foreign_node = Input {
+    output_reference: outref(1),
+    output: attested_node_output(maximum_commitment()),
+  }
   validates_close(
     Transaction { ..base, inputs: [foreign_node, challenger_funds] },
     redeemer,
@@ -2680,8 +2693,14 @@ test availability_open_rejects_record_preimage_of_another_attested_hash() fail {
   validates_open(
     Transaction {
       ..base,
-      inputs: [state_queue_input_with_status(attested_status(attested)), funds],
-      outputs: [record, node_output(challenged_status(attested)), ..rest],
+      inputs: [
+        Input {
+          output_reference: outref(1),
+          output: attested_node_output(attested),
+        },
+        funds,
+      ],
+      outputs: [record, challenged_node_output(attested), ..rest],
     },
   )
 }
@@ -2970,14 +2989,19 @@ fn close_with_record(record: Input) -> Transaction {
   Transaction { ..base, inputs: [record, node, terminal_input] }
 }
 
-fn close_with_node_status(
-  status: availability.StateQueueStatusV1,
+fn close_with_node(
+  da_commitment: ByteArray,
+  status: Option<availability.ChallengeStatus>,
 ) -> Transaction {
   let base = honest_close()
   expect [record, _, terminal_input] = base.inputs
   Transaction {
     ..base,
-    inputs: [record, state_queue_input_with_status(status), terminal_input],
+    inputs: [
+      record,
+      state_queue_input_with(da_commitment, status),
+      terminal_input,
+    ],
   }
 }
 
@@ -3024,25 +3048,26 @@ test close_rejects_record_with_extra_lovelace() fail {
 /// `Challenged{commitment_hash_v1(record.commitment), record.challenge_asset_name}`.
 test close_rejects_node_challenged_under_another_commitment() fail {
   validates_honest_close_redeemer(
-    close_with_node_status(
-      availability.Challenged {
-        commitment_hash: availability.commitment_hash_v1(maximum_commitment()),
-        challenge_asset_name: challenge_asset_name(),
-      },
+    close_with_node(
+      availability.commitment_hash_v1(maximum_commitment()),
+      Some(
+        availability.Challenged { challenge_asset_name: challenge_asset_name() },
+      ),
     ),
   )
 }
 
 /// G6. The node carries the record's commitment hash but another challenge's
-/// name. Refused by the exact input status
-/// `Challenged{commitment_hash_v1(record.commitment), record.challenge_asset_name}`.
+/// name. Refused by the exact input status.
 test close_rejects_node_challenged_under_another_challenge() fail {
   validates_honest_close_redeemer(
-    close_with_node_status(
-      availability.Challenged {
-        commitment_hash: availability.commitment_hash_v1(commitment()),
-        challenge_asset_name: other_challenge_asset_name(),
-      },
+    close_with_node(
+      availability.commitment_hash_v1(commitment()),
+      Some(
+        availability.Challenged {
+          challenge_asset_name: other_challenge_asset_name(),
+        },
+      ),
     ),
   )
 }
@@ -3653,10 +3678,12 @@ test timeout_rejects_node_challenged_under_another_challenge() fail {
   let node = Input {
     output_reference: outref(4),
     output: node_output(
-      availability.Challenged {
-        commitment_hash: availability.commitment_hash_v1(commitment()),
-        challenge_asset_name: other_challenge_asset_name(),
-      },
+      availability.commitment_hash_v1(commitment()),
+      Some(
+        availability.Challenged {
+          challenge_asset_name: other_challenge_asset_name(),
+        },
+      ),
     ),
   }
   validates_honest_timeout_redeemer(

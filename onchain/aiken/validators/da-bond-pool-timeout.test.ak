@@ -277,11 +277,8 @@ fn terminal_name() -> ByteArray {
   availability.terminal_accumulator_asset_name_v1(challenge())
 }
 
-fn challenged_status() -> availability.StateQueueStatusV1 {
-  availability.Challenged {
-    commitment_hash: availability.commitment_hash_v1(commitment()),
-    challenge_asset_name: challenge(),
-  }
+fn challenged_status() -> Option<availability.ChallengeStatus> {
+  Some(availability.Challenged { challenge_asset_name: challenge() })
 }
 
 const opened_at = 2_500
@@ -357,7 +354,8 @@ fn terminal_input(has_timed_out_tranche: Bool) -> Input {
 fn node_input(
   output_index: Int,
   node_header: HeaderV1,
-  status: availability.StateQueueStatusV1,
+  da_commitment: ByteArray,
+  status: Option<availability.ChallengeStatus>,
   link: Option<ByteArray>,
 ) -> Input {
   let datum: state_queue.Datum = linked_list.Element {
@@ -365,7 +363,8 @@ fn node_input(
       state_queue.StateQueueNode {
         header: node_header,
         block_time: node_header.end_time,
-        da_attestation: status,
+        da_commitment,
+        availability_challenge: status,
         proven_fraud: None,
       },
     ),
@@ -421,14 +420,21 @@ fn root_input(output_index: Int) -> Input {
 /// The challenged head, still `Challenged`, linking to its descendant (prune)
 /// or terminal (head removal).
 fn target_node_input(output_index: Int, link: Option<ByteArray>) -> Input {
-  node_input(output_index, target_header(), challenged_status(), link)
+  node_input(
+    output_index,
+    target_header(),
+    availability.commitment_hash_v1(commitment()),
+    challenged_status(),
+    link,
+  )
 }
 
 fn descendant_node_input(output_index: Int) -> Input {
   node_input(
     output_index,
     descendant_header(),
-    state_queue.no_da_attestation,
+    availability.commitment_hash_v1(commitment()),
+    None,
     None,
   )
 }
@@ -818,15 +824,14 @@ fn removal_tx(
   )
   let removal_approach = when approach is {
     Prune ->
-      state_queue.PruneTimedOutBlockDescendant {
-        confirmed_state_ref_input_index: state_queue_yield_index + 1,
-        timed_out_node_input_outref: element_a.output_reference,
-        timed_out_node_output_index: anchor_output_index,
+      state_queue.PruneUnavailableBlockDescendant {
+        unavailable_node_input_outref: element_a.output_reference,
+        unavailable_node_output_index: anchor_output_index,
       }
     Head ->
-      state_queue.RemoveTimedOutHead {
-        confirmed_state_input_outref: element_a.output_reference,
-        confirmed_state_output_index: anchor_output_index,
+      state_queue.RemoveLastUnavailableBlock {
+        predecessor_input_outref: element_a.output_reference,
+        predecessor_output_index: anchor_output_index,
       }
   }
   let state_queue_redeemer: Data = state_queue.RemoveUnavailableBlockAfterTimeout {
@@ -967,8 +972,7 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
         expect spend_redeemer: state_queue.SpendRedeemer = redeemer
         state_queue_validator.spend.spend(
           state_queue_policy,
-          foreign_policy,
-          availability_policy,
+          Some(availability_policy),
           foreign_policy,
           Some(datum),
           spend_redeemer,
@@ -992,7 +996,7 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
         expect spend_redeemer: correction_lock.Redeemer = redeemer
         correction_lock_validator.spend.spend(
           hub_policy,
-          availability_policy,
+          Some(availability_policy),
           Some(lock_datum),
           spend_redeemer,
           own_ref,
@@ -1015,7 +1019,7 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
           foreign_policy,
           foreign_policy,
           foreign_policy,
-          availability_policy,
+          Some(availability_policy),
           reference_script_auth_policy,
           mint_redeemer,
           policy,
@@ -1062,7 +1066,7 @@ fn run_redeemer(tx: Transaction, entry: Pair<ScriptPurpose, Data>) -> Bool {
           state_queue_policy,
           hub_policy,
           correction_lock_script,
-          availability_policy,
+          Some(availability_policy),
           yield_redeemer,
           Script(hash),
           tx,

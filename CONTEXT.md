@@ -75,10 +75,25 @@ Governance's removal of backing from the DA bond pool, which only completes
 after every challenge the pool could still owe has run out.
 _Avoid_: bond reclaim, bond release
 
+**DA backend**:
+The deployment-selected data availability layer responsible for publishing block
+payload envelopes before L1 block commitment and retrieving/verifying them
+against the immutable commitment carried on L1. Currently either the bonded DA
+committee (`committee-v1`) or native Celestia (`celestia-v1`).
+_Avoid_: DA transport (that is only the wire layer), DA service
+
+**DA verifier**:
+The deployment-parameterized withdraw-zero validator invoked inside
+`CommitBlockHeader` to verify that a block's upfront `da_commitment` satisfies
+the deployment's DA scheme (inline committee quorum + pool backing for
+`committee-v1`; structural commitment or future Blobstream/ZK proof for
+`celestia-v1`).
+
 **Attested commitment**:
-The availability commitment the DA committee signed for a block, bound to that
-block when its attestation applies. An availability challenge can only run
-against it.
+The immutable DA commitment bound to a state-queue node at `CommitBlockHeader`
+time. Under `committee-v1`, it is the hash of the `CommitmentV1` the DA
+committee signed before commit, and an availability challenge runs against it;
+under `celestia-v1`, it is the Celestia block height and share commitment.
 
 **Availability challenge**:
 A demand on L1 that the DA committee publish a block's attested data. It ends
