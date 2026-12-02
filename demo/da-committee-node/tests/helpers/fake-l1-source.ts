@@ -51,7 +51,10 @@ const queueRow = (
 ): QueueRow => {
   const datum = nodeDatum(
     node.header,
-    node.daAttestation,
+    {
+      daCommitment: node.daCommitment,
+      availabilityChallenge: node.availabilityChallenge,
+    },
     next === undefined
       ? null
       : next.linkedListKey === "Empty"

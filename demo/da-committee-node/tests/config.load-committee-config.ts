@@ -829,12 +829,6 @@ describe("loadCommitteeConfig", () => {
       DA_SIGNER_KEY_SOURCE: "hex:" + "00".repeat(32),
     });
 
-    expect(config.daAttestationPolicyId).toBe(
-      expectedDeployment.daAttestation.policyId,
-    );
-    expect(config.daAttestationAddress).toBe(
-      expectedDeployment.daAttestation.spendingScriptAddress,
-    );
     expect(config.daParamsGovernorPolicyId).toBe(
       expectedDeployment.daParamsGovernor.policyId,
     );
@@ -847,16 +841,6 @@ describe("loadCommitteeConfig", () => {
     expect(config.stateQueueAddress).toBe(
       expectedDeployment.stateQueue.spendingScriptAddress,
     );
-    expect(
-      config.midgardNodeDeployment?.daAttestation.mint.refScriptOutRef,
-    ).toEqual({
-      // The reference-script out-ref the DA fixture records for
-      // `daAttestationMint`; a literal rather than a re-read of
-      // `expectedDeployment` so the config path is proved to carry the
-      // document's own value rather than agreeing with itself.
-      txHash: "8".padStart(64, "0"),
-      outputIndex: 0,
-    });
     expect(config.midgardNodeDeployment?.stateQueue.spend.scriptHash).toBe(
       expectedDeployment.stateQueue.spend.scriptHash,
     );

@@ -78,7 +78,8 @@ export const stateQueueHeaderRecord = ({
   blockAssetName: `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHash}`,
   header,
   computedHeaderHash: headerHash,
-  daAttestation: SDK.NO_DA_ATTESTATION,
+  daCommitment: "aa".repeat(32),
+  availabilityChallenge: null,
   observedChainPoint: {
     slot: 1,
     blockHash: "bb".repeat(32),

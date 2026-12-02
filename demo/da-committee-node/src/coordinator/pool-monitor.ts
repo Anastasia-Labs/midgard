@@ -7,10 +7,24 @@
  * reads the pool after every tick and before every apply; each read lands
  * here.
  */
-import type * as SDK from "@al-ft/midgard-sdk/da";
+import * as SDK from "@al-ft/midgard-sdk/da";
+import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { CommitteeTickRunnerDeps } from "../tick-runner.js";
-import type { OnChainCoordinatorHooks } from "./factory.js";
+
+/** Where the submitter reports its funding and pooled DA bond reads. */
+export type DaSubmitterFundingCheck = Readonly<{
+  checkedAt: string;
+  address?: string;
+  plainAdaLovelace: bigint;
+  requiredLovelace: bigint;
+  sufficient: boolean;
+}>;
+
+export type DaBondPoolMonitorHooks = {
+  readonly recordDaBondPool?: (check: DaBondPoolCheck) => void;
+  readonly recordDaBondPoolReadFailure?: (error: unknown) => void;
+};
 
 /** One successful read of the authentic pool, classified. */
 export type DaBondPoolCheck = Readonly<{
@@ -157,7 +171,7 @@ export const createDaBondPoolWiring = (
     coordinatorHooks: {
       recordDaBondPool: monitor.record,
       recordDaBondPoolReadFailure: monitor.recordReadFailure,
-    } satisfies OnChainCoordinatorHooks,
+    } satisfies DaBondPoolMonitorHooks,
     /** No L1 submitter means no pool read. */
     tickRunnerDeps: (
       coordinator:
@@ -180,3 +194,36 @@ export const createDaBondPoolWiring = (
     },
   };
 };
+
+/** Standalone L1 reader for the pooled DA bond used by the tick runner. */
+export const createDaBondPoolChecker = (deps: {
+  readonly lucidSource: () => Promise<LucidEvolution>;
+  readonly policyId: string;
+  readonly address: string;
+  readonly availabilityParameters: SDK.DaAvailabilityParameters;
+  readonly hooks?: DaBondPoolMonitorHooks;
+}): { readonly checkDaBondPool: () => Promise<DaBondPoolCheck> } => ({
+  checkDaBondPool: async (): Promise<DaBondPoolCheck> => {
+    let check: DaBondPoolCheck;
+    try {
+      const lucid = await deps.lucidSource();
+      const pool = await SDK.fetchDaBondPool(lucid, {
+        policyId: deps.policyId,
+        address: deps.address,
+      });
+      check = daBondPoolCheckFromStatus(
+        SDK.daBondPoolStatus({
+          lovelace: pool.utxo.assets.lovelace ?? 0n,
+          datum: pool.datum,
+          parameters: deps.availabilityParameters,
+        }),
+        new Date().toISOString(),
+      );
+    } catch (error) {
+      deps.hooks?.recordDaBondPoolReadFailure?.(error);
+      throw error;
+    }
+    deps.hooks?.recordDaBondPool?.(check);
+    return check;
+  },
+});

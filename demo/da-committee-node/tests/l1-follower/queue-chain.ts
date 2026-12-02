@@ -21,6 +21,7 @@ import {
   SIM_QUEUE,
   SIM_SLOT_TIME,
   simHeader,
+  type SimNodeDaState,
 } from "./queue-sim.js";
 
 const GENESIS_HASH = "00".repeat(28);
@@ -29,7 +30,7 @@ export type QueueChainNode = {
   outRef: OutRef;
   header: SDK.Header;
   hash: string;
-  status: SDK.DaAvailabilityStateQueueStatus;
+  status: SimNodeDaState;
   link: string | null;
 };
 
@@ -194,20 +195,28 @@ export class QueueChain {
       outRef: { txHash: step.txHash, index: 1 },
       header,
       hash,
-      status: "Unattested",
+      status: {
+        daCommitment: nonce.toString(16).padStart(64, "0"),
+        availabilityChallenge: null,
+      },
       link: null,
     });
     return step.event;
   }
 
-  /** Attests the oldest unattested node. */
+  /** Transitions the oldest unchallenged node to Challenged (simulates a status update). */
   attest() {
     this.beginBlock();
     const node = this.nodes[this.attested]!;
     this.attested += 1;
     const nonce = this.chain.nonce();
     node.status = {
-      Attested: { commitment_hash: nonce.toString(16).padStart(64, "0") },
+      daCommitment: node.status.daCommitment,
+      availabilityChallenge: {
+        Published: {
+          terminal_commitment: nonce.toString(16).padStart(64, "0"),
+        },
+      },
     };
     const step = this.forward({
       inputs: [node.outRef],

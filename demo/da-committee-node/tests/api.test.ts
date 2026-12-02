@@ -16,8 +16,6 @@ const readinessSnapshot = (
   contracts: {
     stateQueuePolicyId: "policy-state",
     stateQueueAddress: "addr-state",
-    daAttestationPolicyId: "policy-da",
-    daAttestationAddress: "addr-da",
     daParamsGovernorPolicyId: "policy-gov",
     daParamsGovernorAddress: "addr-gov",
     committeeSignersHash: "cc".repeat(32),

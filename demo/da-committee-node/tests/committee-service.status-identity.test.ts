@@ -7,25 +7,35 @@ import type { StateQueueHeaderRecord } from "../src/domain.js";
 const OUT_REF = `${"34".repeat(32)}#0`;
 const hash = (byte: string) => byte.repeat(32);
 
-const unattested: SDK.DaAvailabilityStateQueueStatus = "Unattested";
-const attested = (commitment: string): SDK.DaAvailabilityStateQueueStatus =>
-  ({ Attested: { commitment_hash: commitment } }) as never;
-const challenged = (
-  commitment: string,
-  asset: string,
-): SDK.DaAvailabilityStateQueueStatus =>
-  ({
-    Challenged: { commitment_hash: commitment, challenge_asset_name: asset },
-  }) as never;
-const published = (terminal: string): SDK.DaAvailabilityStateQueueStatus =>
-  ({ Published: { terminal_commitment: terminal } }) as never;
+type NodeDaState = Readonly<{
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+}>;
+
+const attested = (commitment: string): NodeDaState => ({
+  daCommitment: commitment,
+  availabilityChallenge: null,
+});
+const challenged = (commitment: string, asset: string): NodeDaState => ({
+  daCommitment: commitment,
+  availabilityChallenge: { Challenged: { challenge_asset_name: asset } },
+});
+const published = (commitment: string, terminal: string): NodeDaState => ({
+  daCommitment: commitment,
+  availabilityChallenge: { Published: { terminal_commitment: terminal } },
+});
 
 const record = (
-  daAttestation: SDK.DaAvailabilityStateQueueStatus,
+  da: NodeDaState,
   status = "attested",
   stateQueueOutRef = OUT_REF,
 ): StateQueueHeaderRecord =>
-  ({ stateQueueOutRef, daAttestation, status }) as StateQueueHeaderRecord;
+  ({
+    stateQueueOutRef,
+    daCommitment: da.daCommitment,
+    availabilityChallenge: da.availabilityChallenge,
+    status,
+  }) as StateQueueHeaderRecord;
 
 /**
  * An output's datum never changes, so a stored record and this tick's record
@@ -51,10 +61,9 @@ describe("the stored-versus-observed DA status identity of one output", () => {
     ],
     [
       "Published, another terminal",
-      published(hash("b1")),
-      published(hash("b2")),
+      published(hash("a1"), hash("b1")),
+      published(hash("a1"), hash("b2")),
     ],
-    ["Unattested, then Attested", unattested, attested(hash("a1"))],
     [
       "Attested, then Challenged",
       attested(hash("a1")),
@@ -75,10 +84,9 @@ describe("the stored-versus-observed DA status identity of one output", () => {
   );
 
   it.each([
-    ["Unattested", unattested],
     ["Attested", attested(hash("a1"))],
     ["Challenged", challenged(hash("a1"), "c1")],
-    ["Published", published(hash("b1"))],
+    ["Published", published(hash("a1"), hash("b1"))],
   ] as const)("finds nothing when both agree: %s", (_name, status) => {
     expect(
       statusIdentityMismatch([record(status)], [record(status)]),

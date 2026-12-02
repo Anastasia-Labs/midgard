@@ -5,7 +5,10 @@ import {
 import type { DaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
 
 import { deferredAvailabilityResponder } from "./availability/deferred-responder.js";
-import { availabilityResponderFromConfig } from "./availability/factory.js";
+import {
+  availabilityParametersFromConfig,
+  availabilityResponderFromConfig,
+} from "./availability/factory.js";
 import { committeePromiseAdmission } from "./availability/promise-admission.js";
 import { assertCommitteePromiseEnrollment } from "./availability/promise-profile-selection.js";
 import { configuredRetirementBinding } from "./availability/promise-retirement-binding.js";
@@ -13,10 +16,11 @@ import type { AvailabilityResponderReport } from "./availability/responder.js";
 import type { AvailabilityResponseLoopEnforcement } from "./availability-response-loop.js";
 import { CommitteeService } from "./committee-service.js";
 import type { LoadedCommitteeConfig } from "./config.js";
-import { onChainCoordinatorFromConfig } from "./coordinator/factory.js";
-import type { DaSubmitterFundingCheck } from "./coordinator/lucid-submitter.js";
-import { createDaBondPoolWiring } from "./coordinator/pool-monitor.js";
-import { SubmitterReconciler } from "./coordinator/submitter-reconciler.js";
+import {
+  createDaBondPoolChecker,
+  createDaBondPoolWiring,
+  type DaSubmitterFundingCheck,
+} from "./coordinator/pool-monitor.js";
 import {
   createDaLibp2pAttestationGossipHandlers,
   createDaLibp2pAttestationRequestHandlers,
@@ -26,6 +30,7 @@ import {
   DaLibp2pNode,
   DaLibp2pPayloadSource,
   type DaPeerRegistry,
+  type PreCommitPayloadSigner,
   StoreBackedDaAttestationProtocol,
 } from "./da/libp2p/index.js";
 import { followerDaAttestationReader } from "./l1/da-attestation-reader.js";
@@ -38,7 +43,6 @@ import {
   untilCommitteeL1SourceSeeded,
 } from "./l1/follower/source-wait.js";
 import { PeerSignatureCoordinator } from "./peer/coordinator.js";
-import { PeerSignaturePoller } from "./peer/poller.js";
 import { daAvailabilityCommitmentAuthorityFromConfig } from "./peer/signatures.js";
 import { resolveRemoteDaAttestationTargets } from "./peer/targets.js";
 import type {
@@ -154,11 +158,26 @@ export const openCommitteeNodeRuntime = async (
       availabilityCommitmentAuthority,
       store,
     });
+    const preCommitSignerSlot: { current?: PreCommitPayloadSigner } = {};
+    const preCommitSigner: PreCommitPayloadSigner | undefined =
+      signer !== undefined &&
+      signerValidation !== undefined &&
+      config.signerIndex !== undefined
+        ? (input) =>
+            preCommitSignerSlot.current === undefined
+              ? Promise.resolve({
+                  ok: false,
+                  reasonCode: "node_not_ready",
+                  retryAfterMs: 1_000,
+                })
+              : preCommitSignerSlot.current(input)
+        : undefined;
     const requestHandlers = new Map([
       ...createDaLibp2pPayloadRequestHandlers({
         deploymentFingerprint: config.deploymentFingerprint,
         store,
         limits: config.daTransport.limits,
+        ...(preCommitSigner === undefined ? {} : { preCommitSigner }),
       }),
       ...createDaLibp2pProofRequestHandlers({
         deploymentFingerprint: config.deploymentFingerprint,
@@ -214,7 +233,7 @@ export const openCommitteeNodeRuntime = async (
       requestTimeoutMs: config.peerRequestTimeoutMs,
     });
     // The latest check of the submitter's plain ADA against the next round.
-    let l1SubmitterFunding: DaSubmitterFundingCheck | undefined;
+    const l1SubmitterFunding: DaSubmitterFundingCheck | undefined = undefined;
     // The pooled DA bond as last read; transitions are JSON events on stderr.
     const daBondPool = createDaBondPoolWiring({
       writeEvent: (event) => {
@@ -225,50 +244,18 @@ export const openCommitteeNodeRuntime = async (
       await untilCommitteeL1SourceSeeded(follower.source, {
         ...(onL1Held === undefined ? {} : { onHeld: onL1Held }),
       });
-    const onChainCoordinator = config.l1SubmissionEnabled
-      ? await onChainCoordinatorFromConfig(
-          config,
-          follower.lucid,
-          daChainReader,
-          store,
-          undefined,
-          {
-            recordSubmitterFunding: (check) => {
-              l1SubmitterFunding = check;
-            },
-            ...daBondPool.coordinatorHooks,
-          },
-        )
-      : undefined;
-    const peerPoller =
-      onChainCoordinator !== undefined && daAttestationPeers.length > 0
-        ? new PeerSignaturePoller({
-            deploymentFingerprint: config.deploymentFingerprint,
-            peers: daAttestationPeers,
-            localPeerId: daIdentity.peerId,
-            attestationExchange,
-            signerValidation: committeeValidation,
-            store,
-            requestTimeoutMs: config.peerRequestTimeoutMs,
-          })
-        : undefined;
-    const submitterReconciler =
-      onChainCoordinator === undefined
-        ? undefined
-        : new SubmitterReconciler({
-            deploymentFingerprint: config.deploymentFingerprint,
-            committeeValidation,
-            store,
-            coordinator: onChainCoordinator,
-            peerPoller,
-            availabilityCommitmentAuthority,
-            submitterId: config.l1SubmitterId,
-          });
+    const daBondPoolChecker = createDaBondPoolChecker({
+      lucidSource: follower.lucid,
+      policyId: config.midgardNodeDeployment.daBondPool.policyId,
+      address: config.midgardNodeDeployment.daBondPool.spendingScriptAddress,
+      availabilityParameters: availabilityParametersFromConfig(config),
+      hooks: daBondPool.coordinatorHooks,
+    });
     const coordinator =
       signer !== undefined &&
       signerValidation !== undefined &&
       config.signerIndex !== undefined &&
-      (daAttestationPeers.length > 0 || onChainCoordinator !== undefined)
+      daAttestationPeers.length > 0
         ? new PeerSignatureCoordinator({
             deploymentFingerprint: config.deploymentFingerprint,
             peers: daAttestationPeers,
@@ -282,7 +269,6 @@ export const openCommitteeNodeRuntime = async (
             retryInitialDelayMs: config.peerRetryInitialDelayMs,
             retryMaxDelayMs: config.peerRetryMaxDelayMs,
             retryMaxAttempts: config.peerRetryMaxAttempts,
-            onChainCoordinator,
           })
         : undefined;
     let actuationReady = config.availabilityPromiseAdoption === undefined;
@@ -306,13 +292,12 @@ export const openCommitteeNodeRuntime = async (
       get coordinator() {
         return actuationReady ? coordinator : undefined;
       },
-      get submitterReconciler() {
-        return actuationReady ? submitterReconciler : undefined;
-      },
       daChainReader,
       daLibp2pNode,
       daPeerRegistry,
     });
+    preCommitSignerSlot.current = (input) =>
+      service.signPreCommitPayload(input);
     await service.initialize();
     if (!actuationReady) {
       await untilCommitteeL1SourceReady(follower.source, {
@@ -377,7 +362,7 @@ export const openCommitteeNodeRuntime = async (
       l1Retention: follower.retention,
       startupCompactionFailure,
       daLibp2pNode,
-      onChainCoordinator,
+      daBondPoolChecker,
       availabilityRuntime,
       daBondPool,
       submitterFunding: () => l1SubmitterFunding,

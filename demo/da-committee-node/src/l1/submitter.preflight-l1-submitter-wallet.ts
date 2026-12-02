@@ -1,3 +1,6 @@
+import type { LucidEvolution } from "@lucid-evolution/lucid";
+
+import type { CommitteeConfig, CommitteeL1ClientConfig } from "../config.js";
 import {
   type L1SubmitterPreflightLucid,
   type L1SubmitterPreflightOptions,
@@ -171,3 +174,49 @@ const preflightResult = (
     : { autoFundLovelace: extra.autoFundLovelace }),
   errors: extra.errors ?? readinessErrors(summary),
 });
+
+export type CommitteeLucidSource = () => Promise<LucidEvolution>;
+
+const l1SubmitterPreflightOptionsFromConfig = (
+  config: CommitteeConfig,
+): L1SubmitterPreflightOptions => {
+  if (config.l1SubmitterKeySource === undefined) {
+    throw new Error(
+      "L1_SUBMITTER_KEY_SOURCE is required for L1 wallet preflight",
+    );
+  }
+  return {
+    submitterKeySource: config.l1SubmitterKeySource,
+    minPlainAdaLovelace: config.l1SubmitterPreflight.minPlainAdaLovelace,
+    minCollateralLovelace: config.l1SubmitterPreflight.minCollateralLovelace,
+    minSpendableUtxoCount: config.l1SubmitterPreflight.minSpendableUtxoCount,
+    ...(config.l1SubmitterPreflight.autoFundKeySource === undefined
+      ? {}
+      : { autoFundKeySource: config.l1SubmitterPreflight.autoFundKeySource }),
+    autoFundBufferLovelace: config.l1SubmitterPreflight.autoFundBufferLovelace,
+    retryCount: config.l1SubmitterPreflight.retryCount,
+    retryDelayMs: config.l1SubmitterPreflight.retryDelayMs,
+  };
+};
+
+export const l1SubmitterWalletPreflightFromConfig = async (
+  config: CommitteeL1ClientConfig,
+  lucidSource: CommitteeLucidSource,
+): Promise<L1SubmitterPreflightResult> => {
+  if (!config.l1SubmissionEnabled) {
+    throw new Error(
+      "L1 wallet preflight requires DA_L1_SUBMISSION_ENABLED=true",
+    );
+  }
+  if (config.l1SubmitterKeySource === undefined) {
+    throw new Error(
+      "L1_SUBMITTER_KEY_SOURCE is required for L1 wallet preflight",
+    );
+  }
+  const lucid = await lucidSource();
+  await selectL1SubmitterWallet(lucid, config.l1SubmitterKeySource);
+  return preflightL1SubmitterWallet(
+    lucid,
+    l1SubmitterPreflightOptionsFromConfig(config),
+  );
+};

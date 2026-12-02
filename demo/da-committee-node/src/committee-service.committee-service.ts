@@ -35,12 +35,13 @@ import {
   STORE_INTEGRITY,
   terminalRecordOf,
 } from "./committee-service.l1-tick.js";
+import { signPreCommitCommitteePayload } from "./committee-service.sign-pre-commit-payload.js";
 import { signVerifiedCommitteePayload } from "./committee-service.sign-verified-payload.js";
 import { l1SourceAuthorityDigest } from "./config.js";
-import type { DaSubmitterFundingCheck } from "./coordinator/lucid-submitter.js";
 import {
   type DaBondPoolCheck,
   daBondPoolReadinessReasons,
+  type DaSubmitterFundingCheck,
 } from "./coordinator/pool-monitor.js";
 import {
   daPayloadSha256,
@@ -377,8 +378,6 @@ export class CommitteeService {
       contracts: {
         stateQueuePolicyId: this.deps.config.stateQueuePolicyId,
         stateQueueAddress: this.deps.config.stateQueueAddress,
-        daAttestationPolicyId: this.deps.config.daAttestationPolicyId,
-        daAttestationAddress: this.deps.config.daAttestationAddress,
         daParamsGovernorPolicyId: this.deps.config.daParamsGovernorPolicyId,
         daParamsGovernorAddress: this.deps.config.daParamsGovernorAddress,
         committeeSignersHash: this.deps.config.daParams.committeeSignersHash,
@@ -1149,11 +1148,7 @@ export class CommitteeService {
     errors: string[],
     payloadFetches: CommitteePayloadFetchObservation[],
   ): Promise<void> {
-    if (
-      this.deps.submitterReconciler === undefined ||
-      !this.isSubmitterHeaderScope(record)
-    )
-      return;
+    if (!this.isSubmitterHeaderScope(record)) return;
     const existing = await (this.deps.store.getDaPayloadStatus?.(
       record.headerHash,
     ) ?? this.deps.store.getDaPayload(record.headerHash));
@@ -1165,52 +1160,38 @@ export class CommitteeService {
     }
   }
 
+  /**
+   * Pre-commit DA payload verification and Ed25519 signing invoked directly
+   * by the libp2p `payload-submit` handler before the operator submits
+   * `CommitBlockHeader`.
+   */
+  async signPreCommitPayload(input: {
+    readonly headerHash: string;
+    readonly payloadBytes: Buffer;
+    readonly payloadSha256: string;
+    readonly innerBytes: Buffer;
+  }) {
+    if (
+      this.storeIntegrity !== undefined ||
+      this.l1SourceMismatch !== undefined
+    ) {
+      return {
+        ok: false as const,
+        reasonCode: "node_not_ready",
+        retryAfterMs: 5_000,
+      };
+    }
+    return signPreCommitCommitteePayload(this.deps, input, (decision) => {
+      this.promiseAdmission = decision;
+    });
+  }
+
   private async reconcileHeader(
     record: StateQueueHeaderRecord,
-    errors: string[],
+    _errors: string[],
   ): Promise<boolean> {
-    const reconciler = this.deps.submitterReconciler;
-    if (reconciler === undefined) return false;
-    // The tick's facts decide; the stored l1_reconcile record never does.
     const standing = reconcileStandingOf(record, this.deps.l1.parameters);
-    if (standing !== "owed") return standing !== "waiting";
-    const effect = await this.beginDecisionEffectUnlessInFlight(
-      record,
-      "l1_reconcile",
-    );
-    if (effect === undefined) {
-      return false;
-    }
-    let result: Awaited<ReturnType<typeof reconciler.reconcileHeader>>;
-    try {
-      result = await reconciler.reconcileHeader(record);
-    } catch (error) {
-      await this.completeFailedAfterThrow(effect, error);
-      throw error;
-    }
-    await this.deps.store.completeDecisionEffect({
-      effectId: effect.effectId,
-      expectedAttemptCount: effect.attemptCount,
-      status: result.status === "reconciled" ? "reconciled" : "failed",
-      updatedAt: this.nowIso(),
-      ...(result.status === "reconciled"
-        ? {}
-        : {
-            lastError:
-              result.reason ??
-              (result.status === "skipped"
-                ? "L1 reconciliation was skipped"
-                : "L1 reconciliation failed"),
-          }),
-    });
-    if (result.status === "post_failed") {
-      errors.push(
-        `failed to reconcile DA attestation for ${record.headerHash}${
-          result.reason === undefined ? "" : `: ${result.reason}`
-        }`,
-      );
-    }
-    return result.status === "reconciled";
+    return standing === "attested" || standing === "final";
   }
 
   private isSubmitterHeaderScope(record: StateQueueHeaderRecord): boolean {
@@ -1315,29 +1296,6 @@ export class CommitteeService {
         reason: error.message,
       });
       return undefined;
-    }
-  }
-
-  /**
-   * Records a failed outcome for an attempt whose external effect threw, so
-   * the attempt does not stay in flight for the life of the process. The
-   * original error is what the caller reports; a failure to record is
-   * secondary and must not mask it.
-   */
-  private async completeFailedAfterThrow(
-    effect: DecisionOutboxRecord,
-    error: unknown,
-  ): Promise<void> {
-    try {
-      await this.deps.store.completeDecisionEffect({
-        effectId: effect.effectId,
-        expectedAttemptCount: effect.attemptCount,
-        status: "failed",
-        updatedAt: this.nowIso(),
-        lastError: error instanceof Error ? error.message : String(error),
-      });
-    } catch {
-      // The store releases the in-flight claim even when completion fails.
     }
   }
 

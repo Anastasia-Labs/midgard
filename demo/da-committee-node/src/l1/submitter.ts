@@ -12,9 +12,11 @@ export {
 } from "./submitter.classify-l1-submitter-utxos.js";
 export {
   assertL1SubmitterWalletPreflight,
+  type CommitteeLucidSource,
   formatL1SubmitterPreflightFailure,
   L1SubmitterPreflightError,
   l1SubmitterPreflightResultToJson,
+  l1SubmitterWalletPreflightFromConfig,
   preflightL1SubmitterWallet,
 } from "./submitter.preflight-l1-submitter-wallet.js";
 export {

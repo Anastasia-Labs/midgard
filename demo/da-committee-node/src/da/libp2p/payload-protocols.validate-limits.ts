@@ -54,6 +54,25 @@ export type DaLibp2pPayloadProtocolLimits = {
   readonly requestTimeoutMs: number;
 };
 
+export type PreCommitPayloadSignResult =
+  | {
+      readonly ok: true;
+      readonly signatureWitness: Buffer;
+      readonly availabilityCommitmentCbor: Buffer;
+    }
+  | {
+      readonly ok: false;
+      readonly reasonCode: string;
+      readonly retryAfterMs?: number;
+    };
+
+export type PreCommitPayloadSigner = (input: {
+  readonly headerHash: string;
+  readonly payloadBytes: Buffer;
+  readonly payloadSha256: string;
+  readonly innerBytes: Buffer;
+}) => Promise<PreCommitPayloadSignResult>;
+
 export type DaLibp2pPayloadProtocolHandlersOptions<
   Store extends
     DaLibp2pPublicRetainedDaPayloadStore = DaLibp2pPayloadProtocolStore,
@@ -62,6 +81,13 @@ export type DaLibp2pPayloadProtocolHandlersOptions<
   readonly store: Store;
   readonly limits?: Partial<DaLibp2pPayloadProtocolLimits>;
   readonly now?: () => Date;
+  /**
+   * Optional pre-commit signing hook: verifies the inner payload against its
+   * embedded header, persists the verified payload and local signature, and
+   * returns the 65-byte Ed25519 signature witness + `CommitmentV1` CBOR
+   * directly in `DaPayloadSubmitResponse` (publish-before-L1-commit flow).
+   */
+  readonly preCommitSigner?: PreCommitPayloadSigner;
   /**
    * Where a refused payload-submit over a settled record is reported.
    * Defaults to `console.warn`.
@@ -160,6 +186,10 @@ export const validateSubmitManifest = (
 export const encodeSubmitAccepted = (
   headerHash: Buffer,
   payloadHash: Buffer,
+  witness?: {
+    readonly signatureWitness: Buffer;
+    readonly availabilityCommitmentCbor: Buffer;
+  },
 ): Buffer =>
   encodeDaPayloadSubmitResponseCbor({
     status: "accepted",
@@ -167,7 +197,87 @@ export const encodeSubmitAccepted = (
     payloadHash,
     reasonCode: null,
     retryAfterMs: null,
+    ...(witness === undefined
+      ? {}
+      : {
+          signatureWitness: witness.signatureWitness,
+          availabilityCommitmentCbor: witness.availabilityCommitmentCbor,
+        }),
   });
+
+export const encodeSubmitDuplicate = (
+  headerHash: Buffer,
+  payloadHash: Buffer,
+  witness?: {
+    readonly signatureWitness: Buffer;
+    readonly availabilityCommitmentCbor: Buffer;
+  },
+): Buffer =>
+  encodeDaPayloadSubmitResponseCbor({
+    status: "duplicate",
+    headerHash,
+    payloadHash,
+    reasonCode: null,
+    retryAfterMs: null,
+    ...(witness === undefined
+      ? {}
+      : {
+          signatureWitness: witness.signatureWitness,
+          availabilityCommitmentCbor: witness.availabilityCommitmentCbor,
+        }),
+  });
+
+export const encodeSubmitPreCommitResult = (
+  headerHash: Buffer,
+  payloadHash: Buffer,
+  sameExisting: boolean,
+  signed: PreCommitPayloadSignResult,
+): Buffer => {
+  if (!signed.ok) {
+    return encodeDaPayloadSubmitResponseCbor({
+      status: signed.retryAfterMs !== undefined ? "deferred" : "rejected",
+      headerHash,
+      payloadHash,
+      reasonCode: signed.reasonCode,
+      retryAfterMs: signed.retryAfterMs ?? null,
+    });
+  }
+  const witness = {
+    signatureWitness: signed.signatureWitness,
+    availabilityCommitmentCbor: signed.availabilityCommitmentCbor,
+  };
+  return sameExisting
+    ? encodeSubmitDuplicate(headerHash, payloadHash, witness)
+    : encodeSubmitAccepted(headerHash, payloadHash, witness);
+};
+
+export const resolveStoredPayloadRecord = (
+  record: DaPayloadRecord | undefined,
+  maxPayloadBytes: number,
+  optionalHashFn: (value: string | undefined) => Buffer | null,
+  normalizeHashFn: (value: string | undefined) => string,
+  hasBytes: (record: DaPayloadRecord) => boolean,
+): StoredPayloadResolution => {
+  if (record === undefined || !hasBytes(record)) return { kind: "missing" };
+  if (record.validationStatus === "conflicted") {
+    return {
+      kind: "conflict",
+      payloadHash: optionalHashFn(record.payloadSha256),
+    };
+  }
+  const payloadBytes = payloadBytesFromRecord(record);
+  if (payloadBytes === null) {
+    return { kind: "invalid", reasonCode: "stored_payload_bytes_malformed" };
+  }
+  if (payloadBytes.length > maxPayloadBytes) {
+    return { kind: "invalid", reasonCode: "stored_payload_too_large" };
+  }
+  const payloadHash = computeDaSha256Hash(payloadBytes);
+  if (payloadHash.toString("hex") !== normalizeHashFn(record.payloadSha256)) {
+    return { kind: "invalid", reasonCode: "stored_payload_hash_mismatch" };
+  }
+  return { kind: "found", record, payloadBytes, payloadHash };
+};
 
 export const encodeSubmitConflict = (
   headerHash: Buffer,

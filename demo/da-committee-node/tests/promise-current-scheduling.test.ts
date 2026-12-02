@@ -84,7 +84,8 @@ const fixture = async (commitClockOffsetMs = 0) => {
         {
           header: payload.header,
           block_time: payload.header.endTime + BigInt(commitClockOffsetMs),
-          da_attestation: status,
+          da_commitment: status.Attested.commitment_hash,
+          availability_challenge: null,
           proven_fraud: null,
         },
         SDK.StateQueueNode,
@@ -105,7 +106,8 @@ const fixture = async (commitClockOffsetMs = 0) => {
     header: payload.header,
     rawStateQueueDatumCbor: node.datum,
     computedHeaderHash: payload.headerHash,
-    daAttestation: status,
+    daCommitment: status.Attested.commitment_hash,
+    availabilityChallenge: null,
     observedChainPoint: {
       slot: point.slot,
       blockHeight: point.blockNo,
@@ -177,11 +179,11 @@ describe("current timing scheduling versus protected restoration", () => {
           {
             header: f.args.liabilities[0]!.header.header,
             block_time: f.args.liabilities[0]!.header.header.endTime,
-            da_attestation: {
+            da_commitment: SDKDa.daAvailabilityCommitmentHash(
+              f.args.liabilities[0]!.commitment,
+            ),
+            availability_challenge: {
               Challenged: {
-                commitment_hash: SDKDa.daAvailabilityCommitmentHash(
-                  f.args.liabilities[0]!.commitment,
-                ),
                 challenge_asset_name: "90".repeat(32),
               },
             },

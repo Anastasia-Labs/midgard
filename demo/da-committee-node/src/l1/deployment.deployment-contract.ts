@@ -79,17 +79,16 @@ export type MidgardNodeDeployment = {
     >
   >;
   readonly fraudProof: MidgardAuthenticatedDeployment;
-  readonly daAttestation: MidgardAuthenticatedDeployment;
   /**
    * The pooled DA committee bond: one pool UTxO at the pool's spending script
-   * holding the pool NFT. Apply reads it as a reference input and requires it
+   * holding the pool NFT. Commit reads it as a reference input and requires it
    * to back at least one `da_bond_lovelace` above its floor.
    */
   readonly daBondPool: MidgardAuthenticatedDeployment;
   readonly daParamsGovernor: MidgardAuthenticatedDeployment;
   readonly stateQueue: MidgardAuthenticatedDeployment;
   /**
-   * The state-queue spend yields its five state transitions to withdrawal
+   * The state-queue spend yields its four state transitions to withdrawal
    * scripts, so the spend contract alone does not describe the validator the
    * SDK builders need. Each name is a first-class deployment-manifest contract
    * and is parsed like any other.
@@ -102,7 +101,6 @@ export type MidgardNodeDeployment = {
 export type DaAttestationValidatorSet = {
   readonly hubOracle: AuthenticatedValidator;
   readonly availabilityChallenge: AvailabilityChallengeValidator;
-  readonly daAttestation: AuthenticatedValidator;
   readonly daBondPool: AuthenticatedValidator;
   readonly daParamsGovernor: AuthenticatedValidator;
   readonly stateQueue: StateQueueValidator;

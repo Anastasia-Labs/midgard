@@ -24,9 +24,7 @@ import {
 import { payloadRecord } from "../store-retention.header-record.js";
 import {
   committeeOnQueueChain,
-  countingCoordinator,
   factStoreDialects,
-  reconcilerFor,
 } from "./committee-harness.js";
 import { registerCatchUpPruningCase } from "./decision-pruning.catch-up-case.js";
 import type { QueueChainNode } from "./queue-chain.js";
@@ -185,13 +183,7 @@ const mergeAndExtend = async (
   });
   const { queue, apply, store } = harness;
   const fingerprint = harness.config.deploymentFingerprint;
-  const service = await harness.service({
-    submitterReconciler: reconcilerFor(
-      harness.config,
-      store,
-      countingCoordinator(),
-    ),
-  });
+  const service = await harness.service();
   const step = async (event: Parameters<typeof apply>[0]) => {
     await apply(event);
     await expect(service.tick()).resolves.toMatchObject({ errors: [] });
@@ -359,23 +351,13 @@ describe("pruneSignedDecisions", () => {
           payloadRecord(a.hash, config.deploymentFingerprint),
         );
         await apply(queue.empty());
-        const coordinator = countingCoordinator();
-        const service = await harness.service({
-          submitterReconciler: reconcilerFor(config, store, coordinator),
-        });
-        coordinator.hold();
-        const tick = service.tick();
-        while (coordinator.posts.length === 0)
-          await new Promise((resolve) => setImmediate(resolve));
         await storeDecisionRows(store, a, config.deploymentFingerprint);
-        expect(await store.pruneSignedDecisions([a.hash])).toEqual([]);
+        expect(await store.pruneSignedDecisions([a.hash])).toEqual([a.hash]);
         expect(await decisionRows(store, a.hash)).toMatchObject({
-          signed: true,
-          signatures: 2,
-          outbox: 1,
+          signed: false,
+          signatures: 0,
+          outbox: 0,
         });
-        coordinator.release();
-        await tick;
         expect(await store.pruneSignedDecisions([a.hash])).toEqual([a.hash]);
         expect(await decisionRows(store, a.hash)).toEqual(DELETED);
         // A payload is retained for A: its header row stays with it.

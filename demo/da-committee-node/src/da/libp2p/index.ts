@@ -5,6 +5,7 @@ export * from "./DaLibp2pNode.js";
 export * from "./DaPeerRegistry.js";
 export * from "./DaProtocols.js";
 export * from "./DaTopics.js";
+export * from "./payload-protocols.js";
 export * from "./payload-source.js";
 export * from "./proof-protocols.js";
 export * from "./PublicRetainedDaListener.js";

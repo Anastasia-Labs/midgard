@@ -317,7 +317,8 @@ const eventToStepEntriesFor = (
 export const makeObservedNode = ({
   header,
   headerHash,
-  daAttestation = SDK.NO_DA_ATTESTATION,
+  daCommitment = "aa".repeat(32),
+  availabilityChallenge = null,
   depth = 10,
   outRef = "ab".repeat(32) + "#0",
   slot = 1,
@@ -327,7 +328,8 @@ export const makeObservedNode = ({
 }: {
   readonly header: Header;
   readonly headerHash: string;
-  readonly daAttestation?: SDK.DaAvailabilityStateQueueStatus;
+  readonly daCommitment?: string;
+  readonly availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
   readonly depth?: number;
   readonly outRef?: string;
   readonly slot?: number;
@@ -339,7 +341,8 @@ export const makeObservedNode = ({
   assetName,
   linkedListKey,
   header,
-  daAttestation,
+  daCommitment,
+  availabilityChallenge,
   chainPoint: {
     slot,
     blockHash,
@@ -357,10 +360,14 @@ export const stateQueueNodeDatumCbor = ({
   header,
   headerHash,
   blockTime = header.endTime,
+  daCommitment = "aa".repeat(32),
+  availabilityChallenge = null,
 }: {
   readonly header: Header;
   readonly headerHash: string;
   readonly blockTime?: bigint;
+  readonly daCommitment?: string;
+  readonly availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
 }): string =>
   SDK.encodeLinkedListNodeView({
     key: { Key: { key: headerHash } },
@@ -369,7 +376,8 @@ export const stateQueueNodeDatumCbor = ({
       {
         header,
         block_time: blockTime,
-        da_attestation: SDK.NO_DA_ATTESTATION,
+        da_commitment: daCommitment,
+        availability_challenge: availabilityChallenge,
         proven_fraud: null,
       },
       SDK.StateQueueNode,

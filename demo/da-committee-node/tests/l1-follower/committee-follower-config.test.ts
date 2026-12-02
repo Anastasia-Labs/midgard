@@ -154,9 +154,7 @@ describe("the committee's tracked set", () => {
     return loadedConfig({
       hubOraclePolicyId: hash28("a1"),
       daParamsGovernorPolicyId: hash28("a2"),
-      daAttestationPolicyId: hash28("a3"),
       daParamsGovernorAddress: scriptAddress(hash28("b1")),
-      daAttestationAddress: scriptAddress(hash28("b2")),
       correctionLockAddress: scriptAddress(hash28("b3")),
       midgardNodeDeployment: {
         ...deployment,
@@ -165,11 +163,6 @@ describe("the committee's tracked set", () => {
           deployment.daParamsGovernor,
           hash28("a2"),
           hash28("c1"),
-        ),
-        daAttestation: withHashes(
-          deployment.daAttestation,
-          hash28("a3"),
-          hash28("c2"),
         ),
         daBondPool: withHashes(
           deployment.daBondPool,
@@ -188,12 +181,10 @@ describe("the committee's tracked set", () => {
   /** The facts each entry must capture, and controls nothing may. */
   const outputs: readonly (readonly [string, string, boolean])[] = [
     ["DA params governor address", config.daParamsGovernorAddress, true],
-    ["DA attestation address", config.daAttestationAddress, true],
     ["correction lock address", config.correctionLockAddress, true],
     // The protocol-init tx pays the hub oracle to its policy's own script.
     ["hub oracle output", scriptAddress(hash28("a1")), true],
     ["DA params governor credential", stakedScriptAddress(hash28("c1")), true],
-    ["DA attestation credential", stakedScriptAddress(hash28("c2")), true],
     ["DA bond pool credential", stakedScriptAddress(hash28("c3")), true],
     [
       "availability challenge credential",

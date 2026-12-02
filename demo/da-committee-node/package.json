@@ -33,20 +33,10 @@
       "types": "./dist/store.d.ts",
       "import": "./dist/store.js"
     },
-    "./coordinator/lucid-submitter": {
-      "midgard-source": "./src/coordinator/lucid-submitter.ts",
-      "types": "./dist/coordinator/lucid-submitter.d.ts",
-      "import": "./dist/coordinator/lucid-submitter.js"
-    },
     "./coordinator/pool-monitor": {
       "midgard-source": "./src/coordinator/pool-monitor.ts",
       "types": "./dist/coordinator/pool-monitor.d.ts",
       "import": "./dist/coordinator/pool-monitor.js"
-    },
-    "./coordinator/tx-builders": {
-      "midgard-source": "./src/coordinator/tx-builders.ts",
-      "types": "./dist/coordinator/tx-builders.d.ts",
-      "import": "./dist/coordinator/tx-builders.js"
     },
     "./da/libp2p": {
       "midgard-source": "./src/da/libp2p/index.ts",
@@ -125,9 +115,7 @@
             "src/store/postgres.ts",
             "src/store/public-retained-da.ts",
             "src/availability/index.ts",
-            "src/coordinator/lucid-submitter.ts",
             "src/coordinator/pool-monitor.ts",
-            "src/coordinator/tx-builders.ts",
             "src/da/libp2p/index.ts",
             "src/da/payload.ts",
             "--format",

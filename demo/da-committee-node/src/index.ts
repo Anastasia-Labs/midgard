@@ -8,13 +8,13 @@ import { createCommitteeApiServer } from "./api/server.js";
 import { createAvailabilityResponseLoop } from "./availability-response-loop.js";
 import { loadCommitteeConfig, type LoadedCommitteeConfig } from "./config.js";
 import { committeeFailureExit } from "./config-refusal-exit.js";
-import { l1SubmitterWalletPreflightFromConfig } from "./coordinator/factory.js";
 import { DaPeerRegistry } from "./da/libp2p/index.js";
 import {
   committeeL1InterventionReason,
   type CommitteeL1Readiness,
 } from "./l1/follower/l1-follower.js";
 import { untilCommitteeL1SourceReady } from "./l1/follower/source-wait.js";
+import { l1SubmitterWalletPreflightFromConfig } from "./l1/submitter.js";
 import { createL1SubmitterPreflightMonitor } from "./l1-submitter-preflight-monitor.js";
 import {
   type CommitteeNodeLocalSetup,
@@ -209,7 +209,7 @@ const main = async (): Promise<void> => {
         : Promise.resolve(storeLockRefusedTick(storeLockRefusal)),
     // The responder runs on its own interval; a scan only nudges it.
     runAvailabilityResponse: responseLoop.nudge,
-    ...runtime.daBondPool.tickRunnerDeps(runtime.onChainCoordinator),
+    ...runtime.daBondPool.tickRunnerDeps(runtime.daBondPoolChecker),
     runRetention: retention.run,
     latestL1View: () => service.latestL1View(),
     latestL1ProgressAtMs: () => service.latestL1ProgressAtMs(),

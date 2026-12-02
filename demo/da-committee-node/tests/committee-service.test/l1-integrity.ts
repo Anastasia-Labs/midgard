@@ -92,7 +92,8 @@ export const registerL1IntegrityTests = () => {
       });
       const source: {
         failure?: Error;
-        daAttestation?: SDK.DaAvailabilityStateQueueStatus;
+        daCommitment?: string;
+        availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
         nowMs: number;
       } = { nowMs: Date.parse("2026-07-28T00:00:00.000Z") };
       const store = await openTestCommitteeStore();
@@ -105,7 +106,11 @@ export const registerL1IntegrityTests = () => {
             return [
               {
                 ...node,
-                daAttestation: source.daAttestation ?? node.daAttestation,
+                daCommitment: source.daCommitment ?? node.daCommitment,
+                availabilityChallenge:
+                  source.availabilityChallenge !== undefined
+                    ? source.availabilityChallenge
+                    : node.availabilityChallenge,
               },
             ];
           },
@@ -129,43 +134,42 @@ export const registerL1IntegrityTests = () => {
 
     it.each([
       {
-        kind: "Attested",
-        status: { Attested: { commitment_hash: "33".repeat(32) } },
+        kind: "different commitment",
+        daCommitment: "33".repeat(32),
+        availabilityChallenge: null as SDK.DaAvailabilityChallengeStatus | null,
+        observedLabel: `${"33".repeat(32)}:None`,
       },
       {
         kind: "Challenged",
-        status: {
+        daCommitment: "aa".repeat(32),
+        availabilityChallenge: {
           Challenged: {
-            commitment_hash: "33".repeat(32),
             challenge_asset_name: "44".repeat(32),
           },
-        },
+        } as SDK.DaAvailabilityChallengeStatus | null,
+        observedLabel: `${"aa".repeat(32)}:Challenged:${"44".repeat(32)}`,
       },
       {
         kind: "Published",
-        status: { Published: { terminal_commitment: "55".repeat(32) } },
+        daCommitment: "aa".repeat(32),
+        availabilityChallenge: {
+          Published: { terminal_commitment: "55".repeat(32) },
+        } as SDK.DaAvailabilityChallengeStatus | null,
+        observedLabel: `${"aa".repeat(32)}:Published:${"55".repeat(32)}`,
       },
-    ] satisfies readonly {
-      kind: string;
-      status: SDK.DaAvailabilityStateQueueStatus;
-    }[])(
-      "holds every decision on a stored Unattested record the facts show $kind at the same output, and stays held",
-      async ({ status }) => {
+    ])(
+      "holds every decision on a stored record the facts show $kind at the same output, and stays held",
+      async ({ daCommitment, availabilityChallenge, observedLabel }) => {
         const { service, source, durable, node } =
           await observedCommittee("45");
         await expect(service.tick()).resolves.toMatchObject({
-          signedHeaders: 1,
-          errors: [],
-        });
-        await expect(service.tick()).resolves.toMatchObject({
-          signedHeaders: 0,
           errors: [],
         });
         const before = await durable();
-        expect(before.signatures).toHaveLength(1);
 
-        source.daAttestation = status;
-        const reason = `${STORE_INTEGRITY}: state-queue status at unchanged output ${node.outRef}: stored=Unattested, observed=${SDK.daAvailabilityStateQueueStatusIdentity(status)}`;
+        source.daCommitment = daCommitment;
+        source.availabilityChallenge = availabilityChallenge;
+        const reason = `${STORE_INTEGRITY}: state-queue status at unchanged output ${node.outRef}: stored=${node.daCommitment}:None, observed=${observedLabel}`;
         await expect(service.tick()).resolves.toMatchObject({
           signedHeaders: 0,
           held: [reason],
@@ -177,7 +181,8 @@ export const registerL1IntegrityTests = () => {
         expect(snapshot.reasons).toContain(reason);
 
         // The facts agreeing again do not clear it: only an operator does.
-        source.daAttestation = undefined;
+        source.daCommitment = undefined;
+        source.availabilityChallenge = undefined;
         await expect(service.tick()).resolves.toMatchObject({
           held: [reason],
         });

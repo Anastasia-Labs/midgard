@@ -33,7 +33,6 @@ export const daAttestationValidatorsFromDeployment = (
       ),
     },
   },
-  daAttestation: authenticatedValidatorFromDeployment(deployment.daAttestation),
   daBondPool: authenticatedValidatorFromDeployment(deployment.daBondPool),
   daParamsGovernor: authenticatedValidatorFromDeployment(
     deployment.daParamsGovernor,
@@ -43,9 +42,6 @@ export const daAttestationValidatorsFromDeployment = (
     yields: {
       commit: withdrawalValidatorFromDeployment(
         deployment.stateQueueYields.commit,
-      ),
-      unattestedTimeout: withdrawalValidatorFromDeployment(
-        deployment.stateQueueYields.unattestedTimeout,
       ),
       unavailableTimeout: withdrawalValidatorFromDeployment(
         deployment.stateQueueYields.unavailableTimeout,
@@ -114,12 +110,6 @@ export const parseMidgardNodeDeploymentInfo = (
       "fraud proof",
       lucidNetwork,
     ),
-    daAttestation: authenticatedDeployment(
-      deploymentInfo,
-      "daAttestation",
-      "DA attestation",
-      lucidNetwork,
-    ),
     daBondPool: authenticatedDeployment(
       deploymentInfo,
       "daBondPool",
@@ -166,11 +156,6 @@ export const parseMidgardNodeDeploymentInfo = (
         "stateQueueCommitWithdraw",
         "state queue commit withdraw",
       ),
-      unattestedTimeout: withdrawDeploymentContract(
-        deploymentInfo,
-        "stateQueueUnattestedTimeoutWithdraw",
-        "state queue unattested timeout withdraw",
-      ),
       unavailableTimeout: withdrawDeploymentContract(
         deploymentInfo,
         "stateQueueUnavailableTimeoutWithdraw",
@@ -195,7 +180,6 @@ const authenticatedDeployment = (
   prefix:
     | "hubOracle"
     | "availabilityChallenge"
-    | "daAttestation"
     | "daBondPool"
     | "daParamsGovernor"
     | "stateQueue"

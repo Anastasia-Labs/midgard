@@ -272,6 +272,11 @@ export const contractDeploymentManifestConfig = (
   readonly l1Origin?: L1Origin;
 } => {
   const verified = verifyFinalizedDeploymentManifest(contractDeploymentInfo);
+  if (verified.da.scheme !== "committee-v1") {
+    throw new Error(
+      `da-committee-node requires a committee-v1 deployment manifest, received ${verified.da.scheme}`,
+    );
+  }
   return {
     consensusProfile: verified.consensusProfile,
     network: verified.network,

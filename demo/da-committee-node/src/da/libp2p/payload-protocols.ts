@@ -5,4 +5,6 @@ export {
   type DaLibp2pPayloadProtocolLimits,
   type DaLibp2pPayloadProtocolStore,
   type DaLibp2pPublicRetainedDaPayloadStore,
+  type PreCommitPayloadSigner,
+  type PreCommitPayloadSignResult,
 } from "./payload-protocols.validate-limits.js";

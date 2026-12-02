@@ -169,10 +169,7 @@ export const currentPromiseScheduling = async (
       );
     if (
       node &&
-      typeof node.da_attestation === "object" &&
-      "Attested" in node.da_attestation &&
-      node.da_attestation.Attested.commitment_hash !==
-        SDKDa.daAvailabilityCommitmentHash(commitment)
+      node.da_commitment !== SDKDa.daAvailabilityCommitmentHash(commitment)
     )
       throw new Error("Scheduling node attests another commitment");
     const cutoff =
@@ -183,8 +180,8 @@ export const currentPromiseScheduling = async (
       BigInt(args.canonicalTimeMs) < cutoff ||
       snapshot.record !== undefined ||
       (node &&
-        typeof node.da_attestation === "object" &&
-        "Challenged" in node.da_attestation)
+        node.availability_challenge !== null &&
+        "Challenged" in node.availability_challenge)
     ) {
       current.add(commitmentDigest);
       continue;

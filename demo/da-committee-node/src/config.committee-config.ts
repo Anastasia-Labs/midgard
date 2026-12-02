@@ -99,8 +99,6 @@ export type CommitteeConfig = {
   readonly daParams: DaParamsConfig;
   readonly daCommitteeMembers: readonly DaCommitteeMember[];
   readonly l1SubmitterSignerIndexes: readonly number[];
-  readonly daAttestationPolicyId: string;
-  readonly daAttestationAddress: string;
   readonly daParamsGovernorPolicyId: string;
   readonly daParamsGovernorAddress: string;
   readonly stateQueuePolicyId: string;

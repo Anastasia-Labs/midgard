@@ -210,14 +210,16 @@ export const retentionFixture = async (
           {
             header: h,
             block_time: BigInt(end),
-            da_attestation: SDK.NO_DA_ATTESTATION,
+            da_commitment: "aa".repeat(32),
+            availability_challenge: null,
             proven_fraud: null,
           },
           SDK.StateQueueNode,
         ),
       }),
       computedHeaderHash: headerHash,
-      daAttestation: SDK.NO_DA_ATTESTATION,
+      daCommitment: "aa".repeat(32),
+      availabilityChallenge: null,
       observedChainPoint: {
         slot: seedChain.observed.slot,
         blockHash: seedChain.observed.blockHash,

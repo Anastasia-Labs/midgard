@@ -12,10 +12,7 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { createLibp2p } from "libp2p";
 import { describe, expect, it, vi } from "vitest";
 
-import { CommitteeService } from "../src/committee-service.js";
 import type { Libp2pDaTransportConfig } from "../src/config.js";
-import { OnChainLifecycleCoordinator } from "../src/coordinator/on-chain.js";
-import { countSetBits, setSignerBit } from "../src/coordinator/witnesses.js";
 import {
   createDaLibp2pAttestationGossipHandlers,
   createDaLibp2pAttestationRequestHandlers,
@@ -30,13 +27,11 @@ import {
 } from "../src/da/libp2p/DaLibp2pNode.js";
 import { DaPeerRegistry } from "../src/da/libp2p/DaPeerRegistry.js";
 import type {
-  DaAttestationCandidateRecord,
   DaPayloadRecord,
   DaSignatureRecord,
   DaSignatureRecordV1,
   Header,
 } from "../src/domain.js";
-import { PeerSignatureCoordinator } from "../src/peer/coordinator.js";
 import {
   type DaAvailabilityCommitmentAuthority,
   deriveExpectedDaAvailabilityCommitment,
@@ -48,18 +43,10 @@ import {
   loadDaSigner,
   signDaAttestation,
   validateDaCommittee,
-  validateDaSignerMembership,
 } from "../src/signer.js";
 import { type PostgresCommitteeStore } from "../src/store/postgres.js";
 import { bytesToHex } from "../src/utils/hex.js";
-import {
-  makeObservedNode,
-  makePayloadFixture,
-  minimalConfig,
-  payloadSourceFromBytes,
-  tempDir,
-} from "./helpers.js";
-import { fakeL1Source } from "./helpers/fake-l1-source.js";
+import { makePayloadFixture } from "./helpers.js";
 import {
   errorMessage,
   type GossipSubscribers,
@@ -313,28 +300,6 @@ describe("DA attestation exchange over real libp2p", () => {
   }, 60_000);
 });
 
-describe("DA committee reaches threshold after a single-witness add_signatures", () => {
-  it("completes the attestation from a peer signature received by gossip alone", async () => {
-    const calls = await runCommitteeLifecycle({
-      memberA: { ingestGossip: true, serveAttestations: true },
-      // Member B serves no pulls, so gossip is member A's only source.
-      memberB: { ingestGossip: true, serveAttestations: false },
-      peerSignatureSource: "gossip",
-    });
-    expect(calls).toEqual(["init", "add:0", "add:1", "apply"]);
-  }, 90_000);
-
-  it("completes the attestation from a peer signature pulled by attestationsByHeader alone", async () => {
-    const calls = await runCommitteeLifecycle({
-      // Member A ignores attestation gossip, so the pull is its only source.
-      memberA: { ingestGossip: false, serveAttestations: true },
-      memberB: { ingestGossip: true, serveAttestations: true },
-      peerSignatureSource: "pull",
-    });
-    expect(calls).toEqual(["init", "add:0", "add:1", "apply"]);
-  }, 90_000);
-});
-
 type Committee = {
   readonly deploymentFingerprint: string;
   readonly signerSeeds: readonly string[];
@@ -549,208 +514,6 @@ const startMembers = async ({
     { timeout: 20_000, interval: 100 },
   );
   return members.map(({ member }) => member);
-};
-
-/**
- * Two committee services over real libp2p against one stateful fake L1.
- * Member A submits; its first tick attests with its own witness only, which
- * reproduces the live stall. Member B then signs, and member A's second tick
- * must pick up member B's witness from `peerSignatureSource` to finish.
- */
-const runCommitteeLifecycle = async ({
-  memberA,
-  memberB,
-  peerSignatureSource,
-}: {
-  readonly memberA: MemberOptions;
-  readonly memberB: MemberOptions;
-  readonly peerSignatureSource: "gossip" | "pull";
-}): Promise<readonly string[]> => {
-  const committee = await makeCommittee(2);
-  const stores = await openStores(2, { serviceOwned: true });
-  const members = await startMembers({
-    committee,
-    stores,
-    options: [memberA, memberB],
-  });
-  const l1 = statefulL1(committee);
-  const dir = await tempDir();
-  const services = members.map((member, signerIndex) => {
-    const signer = committee.signers[signerIndex]!;
-    const store = stores[signerIndex]!;
-    const daParams = {
-      committeeHex: committee.signers.map((s) => s.publicKeyHex).join(""),
-      committeeSignersHash: committee.validation.committeeSignersHash,
-      threshold: 2,
-    };
-    const config = {
-      ...minimalConfig({
-        manifestPath: `${dir}/manifest.json`,
-        deploymentInfoPath: `${dir}/deployment.json`,
-        signerSeed: committee.signerSeeds[signerIndex]!,
-        signerPublicKey: signer.publicKeyHex,
-      }),
-      signerIndex,
-      daParams,
-      peerRequestTimeoutMs: REQUEST_TIMEOUT_MS,
-    };
-    const signerValidation = validateDaSignerMembership({
-      daParams,
-      signer,
-      signerIndex,
-    });
-    const remote = members
-      .map((peer, index) => ({ peerId: peer.peerId, signerIndex: index }))
-      .filter((peer) => peer.signerIndex !== signerIndex);
-    return new CommitteeService({
-      config,
-      store,
-      l1: fakeL1Source({
-        fetchStateQueueNodes: async () => [
-          makeObservedNode({
-            header: committee.header,
-            headerHash: committee.headerHash,
-            depth: 10,
-          }),
-        ],
-      }),
-      payloadSource: payloadSourceFromBytes(
-        committee.payloadCbor,
-        "producer-peer",
-      ),
-      signer,
-      signerValidation,
-      coordinator: new PeerSignatureCoordinator({
-        deploymentFingerprint: committee.deploymentFingerprint,
-        peers: remote,
-        localPeerId: member.peerId,
-        signer,
-        signerIndex,
-        signerValidation,
-        store,
-        attestationExchange: member.exchange,
-        requestTimeoutMs: REQUEST_TIMEOUT_MS,
-        retryInitialDelayMs: 100,
-        retryMaxDelayMs: 1_000,
-        retryMaxAttempts: 3,
-        // Only member A submits to L1.
-        onChainCoordinator:
-          signerIndex === 0
-            ? new OnChainLifecycleCoordinator({
-                threshold: 2,
-                visibilityRetryCount: 0,
-                raceRecoveryRetryCount: 0,
-                chainReader: l1.chainReader,
-                submitter: l1.submitter,
-                peerSignaturesFor: (headerHash) =>
-                  store.listDaSignatures(headerHash),
-                recordCandidate: (record) =>
-                  store.saveDaAttestationCandidate(record),
-                recordSubmission: (record) => store.saveL1Submission(record),
-              })
-            : undefined,
-      }),
-    });
-  });
-  const [serviceA, serviceB] = services;
-  const [storeA] = stores;
-  await serviceA!.initialize();
-  await serviceB!.initialize();
-
-  await expect(serviceA!.tick()).resolves.toMatchObject({
-    signedHeaders: 1,
-    errors: [],
-  });
-  expect(l1.calls).toEqual(["init", "add:0"]);
-
-  await expect(serviceB!.tick()).resolves.toMatchObject({
-    signedHeaders: 1,
-    errors: [],
-  });
-  const peerSignatureStored = async () =>
-    (await storeA!.listDaSignatures(committee.headerHash)).some(
-      (record) =>
-        record.signerIndex === 1 &&
-        record.source === "peer" &&
-        record.sourcePeer === members[1]!.peerId,
-    );
-  if (peerSignatureSource === "gossip") {
-    await vi.waitFor(
-      async () => {
-        expect(await peerSignatureStored()).toBe(true);
-      },
-      { timeout: 10_000, interval: 50 },
-    );
-  } else {
-    // Member A ingests no gossip: only its next tick's pull can supply it.
-    expect(await peerSignatureStored()).toBe(false);
-  }
-
-  await expect(serviceA!.tick()).resolves.toMatchObject({ errors: [] });
-  return l1.calls;
-};
-
-/** An L1 whose single DA attestation candidate follows submitted txs. */
-const statefulL1 = (committee: Committee) => {
-  const calls: string[] = [];
-  let candidate: DaAttestationCandidateRecord | undefined;
-  const nextOutRef = () => `${bytesToHex(Buffer.alloc(32, calls.length))}#0`;
-  const submitted = () => ({
-    status: "submitted" as const,
-    txHash: bytesToHex(Buffer.alloc(32, calls.length)),
-  });
-  return {
-    calls,
-    chainReader: {
-      fetchDaAttestationCandidates: async () =>
-        candidate === undefined ? [] : [candidate],
-    },
-    submitter: {
-      initAttestation: async () => {
-        calls.push("init");
-        candidate = {
-          deploymentFingerprint: committee.deploymentFingerprint,
-          headerHash: committee.headerHash,
-          outRef: nextOutRef(),
-          datumCbor: "d87980",
-          attestationCount: 0,
-          threshold: 2,
-          committeeSignersHash: committee.validation.committeeSignersHash,
-          bitmap: "00".repeat(32),
-          observedChainPoint: {},
-          status: "initialized",
-        };
-        return submitted();
-      },
-      addSignatures: async ({
-        candidate: current,
-        signerIndexes,
-      }: {
-        readonly candidate: DaAttestationCandidateRecord;
-        readonly signerIndexes: readonly number[];
-      }) => {
-        calls.push(`add:${signerIndexes.join(",")}`);
-        const bitmap = signerIndexes.reduce(
-          (bits, signerIndex) => setSignerBit(bits, signerIndex),
-          current.bitmap,
-        );
-        const attestationCount = countSetBits(bitmap);
-        candidate = {
-          ...current,
-          outRef: nextOutRef(),
-          bitmap,
-          attestationCount,
-          status: attestationCount >= 2 ? "threshold" : "signed",
-        };
-        return submitted();
-      },
-      applyAttestation: async () => {
-        calls.push("apply");
-        candidate = undefined;
-        return submitted();
-      },
-    },
-  };
 };
 
 const signatureRecord = ({

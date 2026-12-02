@@ -95,7 +95,6 @@ describe("the on-chain DA params, checked every tick", () => {
           chain.reads += 1;
           return chain.read();
         },
-        fetchDaAttestationCandidates: async () => [],
       } satisfies DaAttestationChainReader,
       writeEvent: () => undefined,
     });

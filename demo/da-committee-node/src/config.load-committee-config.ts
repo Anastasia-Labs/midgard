@@ -86,9 +86,6 @@ export const loadCommitteeConfig = async (
     manifestRetentionDays: manifestDaRetentionDays,
   });
 
-  const daAttestationPolicyId = midgardNodeDeployment.daAttestation.policyId;
-  const daAttestationAddress =
-    midgardNodeDeployment.daAttestation.spendingScriptAddress;
   const daParamsGovernorPolicyId =
     midgardNodeDeployment.daParamsGovernor.policyId;
   const daParamsGovernorAddress =
@@ -132,11 +129,6 @@ export const loadCommitteeConfig = async (
     daParams,
     daCommitteeMembers,
     l1SubmitterSignerIndexes,
-    daAttestationPolicyId: normalizeHex(daAttestationPolicyId, {
-      fieldName: "DA attestation policy id",
-      byteLength: 28,
-    }),
-    daAttestationAddress,
     daParamsGovernorPolicyId: normalizeHex(daParamsGovernorPolicyId, {
       fieldName: "DA params governor policy id",
       byteLength: 28,

@@ -373,7 +373,8 @@ const makeVerifiedContext = async () => {
     blockAssetName: `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${fixture.headerHash}`,
     header: fixture.header,
     computedHeaderHash: fixture.headerHash,
-    daAttestation: SDK.NO_DA_ATTESTATION,
+    daCommitment: "aa".repeat(32),
+    availabilityChallenge: null,
     observedChainPoint: {
       slot: 1,
       blockHash: "bb".repeat(32),

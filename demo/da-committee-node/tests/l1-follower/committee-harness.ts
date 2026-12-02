@@ -10,7 +10,6 @@ import {
   SIM_ORIGIN,
   simStoreOptions,
 } from "@al-ft/midgard-l1-follower/testing";
-import { blake2b } from "@noble/hashes/blake2.js";
 import { expect } from "vitest";
 
 import {
@@ -18,15 +17,10 @@ import {
   type CommitteeServiceDeps,
 } from "../../src/committee-service.js";
 import type { CommitteeConfig } from "../../src/config.js";
-import type { ReconcileAttestationArgs } from "../../src/coordinator/on-chain.js";
-import { SubmitterReconciler } from "../../src/coordinator/submitter-reconciler.js";
 import { committeeL1Source } from "../../src/l1/follower/l1-follower.js";
 import type { SlotTime } from "../../src/l1/follower/obligations.js";
 import { committeeProjection } from "../../src/l1/follower/projection.js";
-import { validateDaCommittee } from "../../src/signer.js";
-import type { CommitteeStore } from "../../src/store.js";
 import type { PostgresCommitteeStore } from "../../src/store/postgres.js";
-import { bytesToHex } from "../../src/utils/hex.js";
 import { minimalConfig, tempDir } from "../helpers.js";
 import { openTestCommitteeStore } from "../helpers/committee-store.js";
 import { postgresTestDatabases } from "../helpers/postgres-database.js";
@@ -143,55 +137,3 @@ export const committeeOnQueueChain = async (
   };
   return { queue, apply, config, store, service };
 };
-
-/** A coordinator that counts posts; `hold` keeps the next one in flight. */
-export const countingCoordinator = () => {
-  const posts: string[] = [];
-  let held: (() => void) | undefined;
-  let holdNext = false;
-  return {
-    posts,
-    hold: () => {
-      holdNext = true;
-    },
-    release: () => held?.(),
-    reconcileAttestation: async (
-      args: ReconcileAttestationArgs,
-    ): Promise<"posted"> => {
-      posts.push(args.context.validation.stateQueueOutRef);
-      if (holdNext) {
-        holdNext = false;
-        await new Promise<void>((resolve) => {
-          held = resolve;
-        });
-      }
-      return "posted";
-    },
-  };
-};
-
-/** A real submitter reconciler over `coordinator`. */
-export const reconcilerFor = (
-  config: CommitteeConfig,
-  store: CommitteeStore,
-  coordinator: ReturnType<typeof countingCoordinator>,
-) =>
-  new SubmitterReconciler({
-    deploymentFingerprint: config.deploymentFingerprint,
-    committeeValidation: validateDaCommittee({
-      daParams: {
-        ...config.daParams,
-        committeeSignersHash: bytesToHex(
-          blake2b(Buffer.from(config.daParams.committeeHex, "hex"), {
-            dkLen: 32,
-          }),
-        ),
-      },
-    }),
-    availabilityCommitmentAuthority: {
-      deploymentIdentity: config.hubOraclePolicyId,
-      responseGeometry: config.availabilityChallenge.responseGeometry,
-    },
-    store,
-    coordinator,
-  });

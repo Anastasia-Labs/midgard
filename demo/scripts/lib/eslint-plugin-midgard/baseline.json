@@ -28,10 +28,6 @@
     "mg-challenger/src/availability/published-payload.ts": {
       "reason": "Watcher finality and observation depth against cd or k.",
       "sites": ["BigInt(observation.nativePoint.finalityDepth) <"]
-    },
-    "mg-challenger/src/indexers/authenticated-state-queue-observation.parse-persisted-header.ts": {
-      "reason": "Watcher finality and observation depth against cd or k.",
-      "sites": ["BigInt(record.finalityDepth) < BigInt(RELEASE_FINALITY_DEPTH)"]
     }
   },
   "midgard/exact-fee-no-change-output": {
@@ -82,20 +78,9 @@
         "].sort((left, right) => left.headerHash.localeCompare(right.headerHash));"
       ]
     },
-    "da-committee-node/src/coordinator/on-chain.on-chain-lifecycle-coordinator-deps.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": [
-        "left.digest.localeCompare(right.digest) ||",
-        "left.id.localeCompare(right.id),"
-      ]
-    },
     "da-committee-node/src/domain.parse-da-stored-conflict-evidence-record.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
       "sites": ["`${headerHash}${commitmentDigest}`.localeCompare("]
-    },
-    "da-committee-node/src/l1/da-attestation-reader.ts": {
-      "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
-      "sites": ["left.outRef.localeCompare(right.outRef),"]
     },
     "da-committee-node/src/l1/submitter.classify-l1-submitter-utxos.ts": {
       "reason": "Call site in production source that sorts with the host's default collation. Whether the order feeds a digest, hash or on-chain datum is unchecked; moving it to \"en\" (the canonical-JSON collation) or to code-unit order is a per-site owner call, not a lint cleanup.",
@@ -416,18 +401,6 @@
     },
     "da-committee-node/tests/availability-responder-wall-ahead.test.ts": {
       "reason": "The test stubs buildPublishDaAvailabilityChunkTxProgram on the SDK root (vi.mock with a spread of the actual module) and adds a `signingCompleted` property the SDK does not export, which it reads back through the root namespace; a mock of the `/da` layer would carry that property only on the layer, so the test and the modules its stub reaches keep the root until the test is rewritten.",
-      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/coordinator.coordinator-witness-and-candidate-planning.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/submitter.test.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
-      "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
-    },
-    "da-committee-node/tests/tx-builders.da-attestation-init-output.ts": {
-      "reason": "At its module-size cap: one import per SDK layer would push it past the cap, so it keeps the SDK root entry until the file is split.",
       "sites": ["import * as SDK from \"@al-ft/midgard-sdk\";"]
     },
     "midgard-fault-proofs/src/block-replay.ts": {

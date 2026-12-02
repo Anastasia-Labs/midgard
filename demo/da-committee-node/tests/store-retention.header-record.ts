@@ -57,7 +57,8 @@ const headerRecord = (
       endTime: typeof endTimeMs === "bigint" ? endTimeMs : BigInt(endTimeMs),
     },
     computedHeaderHash: headerHash,
-    daAttestation: SDK.NO_DA_ATTESTATION,
+    daCommitment: "aa".repeat(32),
+    availabilityChallenge: null,
     observedChainPoint:
       status === "merged" || status === "removed"
         ? {
@@ -84,7 +85,8 @@ const headerRecord = (
               {
                 header: record.header,
                 block_time: BigInt(blockTimeMs),
-                da_attestation: record.daAttestation,
+                da_commitment: record.daCommitment,
+                availability_challenge: record.availabilityChallenge,
                 proven_fraud: null,
               },
               SDK.StateQueueNode,

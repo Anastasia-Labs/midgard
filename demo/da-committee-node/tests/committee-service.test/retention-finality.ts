@@ -1,5 +1,4 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
-import type * as SDK from "@al-ft/midgard-sdk/core";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { expect, it } from "vitest";
 
@@ -23,9 +22,7 @@ import {
 import { retentionCandidates } from "../helpers/retention-whole-set.js";
 import { openTestCommitteeStore } from "./fixtures.js";
 
-const ATTESTED: SDK.DaAvailabilityStateQueueStatus = {
-  Attested: { commitment_hash: "33".repeat(32) },
-};
+const ATTESTED_COMMITMENT = "33".repeat(32);
 
 export const registerRetentionFinalityTests = () => {
   it("keeps an attested payload whose commit is final: commit finality releases only the commit record", async () => {
@@ -60,7 +57,8 @@ export const registerRetentionFinalityTests = () => {
     const attested = makeObservedNode({
       header,
       headerHash,
-      daAttestation: ATTESTED,
+      daCommitment: ATTESTED_COMMITMENT,
+      availabilityChallenge: null,
       depth: FAKE_L1_PARAMETERS.securityParameter + 2,
       outRef: `${"ef".repeat(32)}#0`,
       slot: 14,

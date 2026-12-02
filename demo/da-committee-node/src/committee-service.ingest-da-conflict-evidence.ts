@@ -18,7 +18,6 @@ import type {
 } from "./availability/promise-admission.js";
 import { type CommitteeConfig } from "./config.js";
 import type { AttestationCoordinator } from "./coordinator/coordinator.js";
-import type { SubmitterReconciler } from "./coordinator/submitter-reconciler.js";
 import type {
   DaGossipMessageHandler,
   DaGossipMessageHandlerContext,
@@ -53,7 +52,6 @@ export type CommitteeServiceDeps = {
   readonly signerValidation?: DaSignerValidation;
   readonly promiseAdmission?: CommitteePromiseAdmission;
   readonly coordinator?: AttestationCoordinator;
-  readonly submitterReconciler?: Pick<SubmitterReconciler, "reconcileHeader">;
   readonly daChainReader?: DaAttestationChainReader;
   readonly daLibp2pNode?: Pick<
     DaLibp2pNode,
@@ -202,8 +200,6 @@ export type CommitteeReadinessSnapshot = {
   readonly contracts: {
     readonly stateQueuePolicyId: string;
     readonly stateQueueAddress: string;
-    readonly daAttestationPolicyId: string;
-    readonly daAttestationAddress: string;
     readonly daParamsGovernorPolicyId: string;
     readonly daParamsGovernorAddress: string;
     readonly committeeSignersHash: string;

@@ -64,7 +64,8 @@ export const headerRecordOf = (
     rawStateQueueDatumCbor: node.datumHex,
     header: decoded.header,
     computedHeaderHash: node.headerHash,
-    daAttestation: decoded.da_attestation,
+    daCommitment: decoded.da_commitment,
+    availabilityChallenge: decoded.availability_challenge,
     observedChainPoint: {
       slot: node.createdSlot,
       ...(blockHash === undefined ? {} : { blockHash }),
@@ -144,6 +145,16 @@ export const reconcileStandingOf = (
  * of the same output. An output's datum never changes, so the store
  * recorded something the chain never held.
  */
+const challengeIdentity = (
+  status: SDK.DaAvailabilityChallengeStatus | null,
+): string => {
+  if (status === null) return "None";
+  if ("Challenged" in status) {
+    return `Challenged:${status.Challenged.challenge_asset_name}`;
+  }
+  return `Published:${status.Published.terminal_commitment}`;
+};
+
 export const statusIdentityMismatch = (
   stored: readonly StateQueueHeaderRecord[],
   records: readonly StateQueueHeaderRecord[],
@@ -156,12 +167,8 @@ export const statusIdentityMismatch = (
   for (const record of records) {
     const previous = byOutRef.get(record.stateQueueOutRef);
     if (previous === undefined) continue;
-    const before = SDK.daAvailabilityStateQueueStatusIdentity(
-      previous.daAttestation,
-    );
-    const after = SDK.daAvailabilityStateQueueStatusIdentity(
-      record.daAttestation,
-    );
+    const before = `${previous.daCommitment}:${challengeIdentity(previous.availabilityChallenge)}`;
+    const after = `${record.daCommitment}:${challengeIdentity(record.availabilityChallenge)}`;
     if (before !== after)
       return `state-queue status at unchanged output ${record.stateQueueOutRef}: stored=${before}, observed=${after}`;
   }

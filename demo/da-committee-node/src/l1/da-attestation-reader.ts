@@ -3,7 +3,7 @@ import * as SDK from "@al-ft/midgard-sdk/da";
 import { Data, getAddressDetails } from "@lucid-evolution/lucid";
 
 import type { CommitteeConfig } from "../config.js";
-import type { ChainPoint, DaAttestationCandidateRecord } from "../domain.js";
+import type { ChainPoint } from "../domain.js";
 
 export type OnChainDaParams = {
   readonly outRef: string;
@@ -18,9 +18,6 @@ export type OnChainDaParams = {
 
 export interface DaAttestationChainReader {
   fetchDaParams(): Promise<OnChainDaParams>;
-  fetchDaAttestationCandidates(
-    headerHash: string,
-  ): Promise<readonly DaAttestationCandidateRecord[]>;
 }
 
 /** Where the committee's follower recorded an output. */
@@ -57,11 +54,7 @@ export const followerDaAttestationReader = (
   store: Pick<FactStore, "liveUtxos" | "blockAtOrBeforeSlot">,
   config: Pick<
     CommitteeConfig,
-    | "deploymentFingerprint"
-    | "daParamsGovernorPolicyId"
-    | "daParamsGovernorAddress"
-    | "daAttestationPolicyId"
-    | "daAttestationAddress"
+    "daParamsGovernorPolicyId" | "daParamsGovernorAddress"
   >,
 ): DaAttestationChainReader => {
   const liveWithUnit = async (
@@ -130,55 +123,6 @@ export const followerDaAttestationReader = (
         rawDatum: datum,
         observedChainPoint: await chainPoint(row),
       };
-    },
-    fetchDaAttestationCandidates: async (headerHash) => {
-      const rows = await liveWithUnit(
-        config.daAttestationPolicyId,
-        SDK.daAttestationAssetName(headerHash),
-        config.daAttestationAddress,
-        "DA attestation",
-      );
-      const records: DaAttestationCandidateRecord[] = [];
-      for (const row of rows) {
-        const datum = inlineDatum<SDK.DaAttestationDatum>(
-          row,
-          SDK.DaAttestationDatum as never,
-          "DA attestation",
-        );
-        if (datum.header_hash !== headerHash) {
-          throw new Error(
-            `DA attestation UTxO ${outRefLabel(row)} has header hash ${datum.header_hash}, expected ${headerHash}`,
-          );
-        }
-        const attestationCount = safeNumber(
-          datum.attestation_count,
-          "DA attestation count",
-        );
-        const threshold = safeNumber(
-          datum.da_threshold,
-          "DA attestation threshold",
-        );
-        records.push({
-          deploymentFingerprint: config.deploymentFingerprint,
-          headerHash,
-          outRef: outRefLabel(row),
-          datumCbor: row.output.datum!.toString("hex"),
-          attestationCount,
-          threshold,
-          committeeSignersHash: datum.committee_signers_hash,
-          bitmap: datum.attested_signers,
-          observedChainPoint: await chainPoint(row),
-          status:
-            attestationCount >= threshold
-              ? "threshold"
-              : attestationCount > 0
-                ? "signed"
-                : "initialized",
-        });
-      }
-      return records.sort((left, right) =>
-        left.outRef.localeCompare(right.outRef),
-      );
     },
   };
 };

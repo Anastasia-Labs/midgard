@@ -4,7 +4,6 @@ import {
 } from "@al-ft/midgard-core";
 import { parseL1Origin } from "@al-ft/midgard-core/l1-origin";
 import { assertRoleL1Env } from "@al-ft/midgard-l1-follower";
-import * as SDK from "@al-ft/midgard-sdk/state-queue";
 
 import type { CommitteeConfig, Env } from "./config.committee-config.js";
 import {
@@ -133,11 +132,10 @@ export const parseCommitteeEnvironment = (
     env.DA_COMMITTEE_POLL_INTERVAL_MS ?? "15000",
     "DA_COMMITTEE_POLL_INTERVAL_MS",
   );
-  // A committee that cannot read L1 for the attestation timeout has already
-  // failed the duty that timeout exists for, so that is the default deadline.
+  // Default L1 view staleness fatality window (10 minutes).
   const l1ViewFatalMs = resolveL1ViewFatalMs({
     value: env.L1_VIEW_FATAL_MS,
-    defaultMs: Number(SDK.DA_ATTESTATION_TIMEOUT_MS),
+    defaultMs: 600_000,
     pollIntervalMs,
     fieldName: "L1_VIEW_FATAL_MS",
   });

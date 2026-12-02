@@ -39,32 +39,6 @@ const paramsDatum: SDK.DaParamsDatum = {
   update_threshold: 2n,
 };
 
-const headerHash = "12".repeat(28);
-const attestationDatum = (
-  header: string,
-  count: bigint,
-): SDK.DaAttestationDatum => ({
-  header_hash: header,
-  availability_commitment: SDK.buildDaAvailabilityCommitment({
-    deploymentIdentity: "99".repeat(28),
-    headerHash: header,
-    payload: Buffer.from("public retained DA"),
-    responseGeometry: SDK.availabilityResponseGeometry({
-      chunkByteLength: 14_020,
-      trancheByteLength: 4 * 1_024 * 1_024,
-      maxTrancheCount: 16,
-    }),
-  }),
-  da_threshold: 2n,
-  committee_signers_hash: "34".repeat(32),
-  rescue_beneficiary: {
-    paymentCredential: { PublicKeyCredential: ["56".repeat(28)] },
-    stakeCredential: null,
-  },
-  attested_signers: "80" + "00".repeat(31),
-  attestation_count: count,
-});
-
 const output = (
   txByte: string,
   address: string,
@@ -100,18 +74,6 @@ const paramsOutput = (
     SDK.DA_PARAMS_ASSET_NAME,
     Buffer.from(
       Data.to(paramsDatum as never, SDK.DaParamsDatum as never),
-      "hex",
-    ),
-  );
-
-const attestationOutput = (txByte: string, datum: SDK.DaAttestationDatum) =>
-  output(
-    txByte,
-    config.daAttestationAddress,
-    config.daAttestationPolicyId,
-    SDK.daAttestationAssetName(headerHash),
-    Buffer.from(
-      Data.to(datum as never, SDK.DaAttestationDatum as never),
       "hex",
     ),
   );
@@ -197,79 +159,5 @@ describe("the DA params and attestations, read from the follower's facts", () =>
         config,
       ).fetchDaParams(),
     ).rejects.toThrow("DA params read refused: not_initialized: no cursor");
-  });
-
-  it("classifies each attestation output by its count, sorted by output", async () => {
-    const store = facts([
-      attestationOutput("cc", attestationDatum(headerHash, 2n)),
-      attestationOutput("bb", attestationDatum(headerHash, 1n)),
-      attestationOutput("dd", attestationDatum(headerHash, 0n)),
-    ]);
-    const records = await followerDaAttestationReader(
-      store,
-      config,
-    ).fetchDaAttestationCandidates(headerHash);
-    expect(
-      records.map(({ outRef, status, attestationCount, threshold }) => ({
-        outRef,
-        status,
-        attestationCount,
-        threshold,
-      })),
-    ).toEqual([
-      {
-        outRef: `${"bb".repeat(32)}#0`,
-        status: "signed",
-        attestationCount: 1,
-        threshold: 2,
-      },
-      {
-        outRef: `${"cc".repeat(32)}#0`,
-        status: "threshold",
-        attestationCount: 2,
-        threshold: 2,
-      },
-      {
-        outRef: `${"dd".repeat(32)}#0`,
-        status: "initialized",
-        attestationCount: 0,
-        threshold: 2,
-      },
-    ]);
-    expect(records[0]).toMatchObject({
-      deploymentFingerprint: config.deploymentFingerprint,
-      headerHash,
-      committeeSignersHash: "34".repeat(32),
-      bitmap: "80" + "00".repeat(31),
-    });
-  });
-
-  it("refuses an attestation output under the header's token whose datum names another header", async () => {
-    const store = facts([
-      attestationOutput("bb", attestationDatum(headerHash, 1n)),
-      attestationOutput("cc", attestationDatum("99".repeat(28), 1n)),
-    ]);
-    await expect(
-      followerDaAttestationReader(store, config).fetchDaAttestationCandidates(
-        headerHash,
-      ),
-    ).rejects.toThrow(/has header hash .* expected/u);
-  });
-
-  it("refuses an attestation output with no inline datum", async () => {
-    const store = facts([
-      output(
-        "bb",
-        config.daAttestationAddress,
-        config.daAttestationPolicyId,
-        SDK.daAttestationAssetName(headerHash),
-        null,
-      ),
-    ]);
-    await expect(
-      followerDaAttestationReader(store, config).fetchDaAttestationCandidates(
-        headerHash,
-      ),
-    ).rejects.toThrow(/has no inline datum/u);
   });
 });

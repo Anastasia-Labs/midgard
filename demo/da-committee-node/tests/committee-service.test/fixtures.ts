@@ -80,8 +80,12 @@ export const retainedSignedPayload = async (
   });
 };
 
-export const attestedDaStatus = (): SDKCore.DaAvailabilityStateQueueStatus => ({
-  Attested: { commitment_hash: "aa".repeat(32) },
+export const attestedDaStatus = (): {
+  readonly daCommitment: string;
+  readonly availabilityChallenge: SDKCore.DaAvailabilityChallengeStatus | null;
+} => ({
+  daCommitment: "aa".repeat(32),
+  availabilityChallenge: null,
 });
 
 export const rootSummaryFromHeader = (

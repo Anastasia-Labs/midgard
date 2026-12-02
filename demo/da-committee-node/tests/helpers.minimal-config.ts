@@ -53,7 +53,6 @@ export const minimalStateQueueYields =
       (
         [
           ["commit", "stateQueueCommitWithdraw", "c1"],
-          ["unattestedTimeout", "stateQueueUnattestedTimeoutWithdraw", "c2"],
           ["unavailableTimeout", "stateQueueUnavailableTimeoutWithdraw", "c3"],
           ["fraudRemoval", "stateQueueFraudRemovalWithdraw", "c4"],
           ["merge", "stateQueueMergeWithdraw", "c5"],
@@ -155,12 +154,6 @@ export const minimalConfig = ({
       spendingScriptHash: "97".repeat(28),
       spendingScriptAddress: "addr_test1fraudproof",
     }),
-    daAttestation: minimalAuthenticatedDeployment({
-      prefix: "daAttestation",
-      policyId: "33".repeat(28),
-      spendingScriptHash: "66".repeat(28),
-      spendingScriptAddress: "addr_test1daattestation",
-    }),
     daBondPool: minimalAuthenticatedDeployment({
       prefix: "daBondPool",
       policyId: "5b".repeat(28),
@@ -238,8 +231,6 @@ export const minimalConfig = ({
     },
   ],
   l1SubmitterSignerIndexes: [0],
-  daAttestationPolicyId: "33".repeat(28),
-  daAttestationAddress: "addr_test1daattestation",
   daParamsGovernorPolicyId: "55".repeat(28),
   daParamsGovernorAddress: "addr_test1daparams",
   stateQueuePolicyId: "44".repeat(28),

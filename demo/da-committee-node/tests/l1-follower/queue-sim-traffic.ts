@@ -123,19 +123,28 @@ export const rootDatum = (
     link,
   });
 
+export type SimNodeDaState = Readonly<{
+  daCommitment: string;
+  availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+}>;
+
 export const nodeDatum = (
   header: SDK.Header,
-  status: SDK.DaAvailabilityStateQueueStatus,
+  da: SimNodeDaState | string,
   link: string | null,
-): Buffer =>
-  datumOf({
+): Buffer => {
+  const daCommitment = typeof da === "string" ? da : da.daCommitment;
+  const availabilityChallenge =
+    typeof da === "string" ? null : da.availabilityChallenge;
+  return datumOf({
     data: {
       Node: {
         data: Data.castTo(
           {
             header,
             block_time: header.endTime,
-            da_attestation: status,
+            da_commitment: daCommitment,
+            availability_challenge: availabilityChallenge,
             proven_fraud: null,
           },
           SDK.StateQueueNode,
@@ -144,6 +153,7 @@ export const nodeDatum = (
     },
     link,
   });
+};
 
 export const queueOutput = (assetName: string, datum: Buffer): SimOutput => ({
   address: SIM_QUEUE.stateQueueAddress,
@@ -165,7 +175,7 @@ type Element = Readonly<{
   /** Root: the confirmed header hash; node: its header hash. */
   headerHash: string;
   header: SDK.Header | null;
-  status: SDK.DaAvailabilityStateQueueStatus | null;
+  status: SimNodeDaState | null;
   /** Root only: the confirmed state's end time. */
   rootEndTimeMs: number;
 }>;
@@ -198,7 +208,10 @@ export const decodeElement = (outRef: OutRef, output: SimOutput): Element => {
     datum,
     headerHash: SDKStateQueue.stateQueueHeaderHash(node.header),
     header: node.header,
-    status: node.da_attestation,
+    status: {
+      daCommitment: node.da_commitment,
+      availabilityChallenge: node.availability_challenge,
+    },
     rootEndTimeMs: 0,
   };
 };
@@ -327,11 +340,12 @@ export const queueTraffic = (
       if (built.length > 0) commits.set(outRefKey(tail.outRef), commit);
       return built;
     }
-    const unattested = list.nodes.filter(
-      (node) => node.status === "Unattested",
+    const unchallenged = list.nodes.filter(
+      (node) =>
+        node.status !== null && node.status.availabilityChallenge === null,
     );
-    if (roll < 0.75 && unattested.length > 0) {
-      const node = rng.pick(unattested);
+    if (roll < 0.75 && unchallenged.length > 0) {
+      const node = rng.pick(unchallenged);
       return spend([node], {
         inputs: [node.outRef],
         outputs: [
@@ -339,7 +353,12 @@ export const queueTraffic = (
             node.assetName,
             nodeDatum(
               node.header!,
-              { Attested: { commitment_hash: commitmentHash(nonce) } },
+              {
+                daCommitment: node.status!.daCommitment,
+                availabilityChallenge: {
+                  Published: { terminal_commitment: commitmentHash(nonce) },
+                },
+              },
               node.datum.link,
             ),
           ),
@@ -348,7 +367,7 @@ export const queueTraffic = (
       });
     }
     const head = list.nodes[0]!;
-    if (roll < 0.9 && head.status !== "Unattested") {
+    if (roll < 0.9 && head.status !== null) {
       return spend([list.root, head], {
         inputs: [list.root.outRef, head.outRef],
         outputs: [

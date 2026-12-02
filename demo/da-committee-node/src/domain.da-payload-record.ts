@@ -18,7 +18,8 @@ export type ObservedStateQueueNode = {
   readonly linkedListKey: string | "Empty";
   readonly rawDatumCbor?: string;
   readonly header: Header;
-  readonly daAttestation: SDK.DaAvailabilityStateQueueStatus;
+  readonly daCommitment: string;
+  readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   readonly chainPoint: ChainPoint;
 };
 
@@ -38,7 +39,8 @@ export type StateQueueHeaderRecord = {
   readonly rawStateQueueDatumCbor?: string;
   readonly header: Header;
   readonly computedHeaderHash: string;
-  readonly daAttestation: SDK.DaAvailabilityStateQueueStatus;
+  readonly daCommitment: string;
+  readonly availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
   readonly observedChainPoint: ChainPoint;
   readonly finalized: boolean;
   readonly status: StateQueueHeaderStatus;

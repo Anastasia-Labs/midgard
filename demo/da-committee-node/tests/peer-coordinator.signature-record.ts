@@ -183,7 +183,8 @@ const stateQueueRecord = ({
   header,
   rawStateQueueDatumCbor: stateQueueNodeDatumCbor({ header, headerHash }),
   computedHeaderHash: headerHash,
-  daAttestation: SDK.NO_DA_ATTESTATION,
+  daCommitment: "aa".repeat(32),
+  availabilityChallenge: null,
   observedChainPoint: {
     slot: 1,
     blockHash: "aa".repeat(32),

@@ -1,4 +1,3 @@
-import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { Client } from "pg";
 import { describe, expect, it } from "vitest";
@@ -101,7 +100,8 @@ it("ordinary production header upsert also persists 513 exact linked headers", a
         blockAssetName: headerHash,
         header,
         computedHeaderHash: headerHash,
-        daAttestation: SDK.NO_DA_ATTESTATION,
+        daCommitment: "aa".repeat(32),
+        availabilityChallenge: null,
         observedChainPoint: {
           slot: index,
           blockHash: "12".repeat(32),

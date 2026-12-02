@@ -111,8 +111,6 @@ export const committeeTracked = (
     | "hubOraclePolicyId"
     | "daParamsGovernorAddress"
     | "daParamsGovernorPolicyId"
-    | "daAttestationAddress"
-    | "daAttestationPolicyId"
     | "correctionLockAddress"
     | "midgardNodeDeployment"
   >,
@@ -121,20 +119,17 @@ export const committeeTracked = (
   return {
     addresses: [
       config.daParamsGovernorAddress,
-      config.daAttestationAddress,
       config.correctionLockAddress,
     ].map(addressBytes),
     paymentCredentials: [
       config.hubOraclePolicyId,
       deployment.daParamsGovernor.spend.scriptHash,
-      deployment.daAttestation.spend.scriptHash,
       deployment.daBondPool.spend.scriptHash,
       deployment.availabilityChallenge.spend.scriptHash,
     ],
     policies: [
       config.hubOraclePolicyId,
       config.daParamsGovernorPolicyId,
-      config.daAttestationPolicyId,
       deployment.daBondPool.mint.scriptHash,
       deployment.availabilityChallenge.mint.scriptHash,
       deployment.referenceScriptAuthPolicyId,

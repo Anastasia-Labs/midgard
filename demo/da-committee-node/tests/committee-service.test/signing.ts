@@ -651,7 +651,7 @@ export const registerSigningTests = () => {
             ? makeObservedNode({
                 header,
                 headerHash,
-                daAttestation: attestedDaStatus(),
+                ...attestedDaStatus(),
                 outRef: attestedOutRef,
                 slot: 2,
                 blockHash: "de".repeat(32),

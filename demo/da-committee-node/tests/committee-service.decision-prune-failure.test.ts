@@ -61,7 +61,6 @@ describe("a failed signed-decision prune", () => {
       }
       return prune(headerHashes);
     };
-    const reconciled: string[] = [];
     const service = new CommitteeService({
       config,
       store,
@@ -77,24 +76,15 @@ describe("a failed signed-decision prune", () => {
         signer,
         signerIndex: 0,
       }),
-      submitterReconciler: {
-        reconcileHeader: async (record) => {
-          reconciled.push(record.headerHash);
-          return { status: "reconciled" };
-        },
-      },
     });
     await service.initialize();
 
     const named = `${COMMITTEE_DECISION_PRUNE_FAILED}: committee store instance lock is not held`;
     await expect(service.tick()).resolves.toMatchObject({
       scannedHeaders: 1,
-      signedHeaders: 1,
-      reconciledHeaders: 1,
       errors: [named],
     });
     expect(pruneCalls).toHaveLength(1);
-    expect(reconciled).toEqual([headerHash]);
     // The signing work the prune followed stands.
     expect(
       (await store.listSignedDecisions()).map((signed) => signed.headerHash),
