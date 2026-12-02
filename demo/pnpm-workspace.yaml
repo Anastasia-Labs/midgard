@@ -1,6 +1,7 @@
 packages:
   - lucid-midgard
   - midgard-core
+  - midgard-da
   - midgard-mpf-native
   - midgard-replica
   - mg-node
