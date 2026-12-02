@@ -58,12 +58,6 @@ const checkpoint_32 =
 const checkpoint_hash_32 =
   #"756e2088a16c3b1fa9ac93a05559a192a7beaf48db71533524d67a2742bd524a"
 
-const checkpoint_64 =
-  #"865820d4eafc0f14a743a05c3e5cc1aa36f26b420ec12a8a3c4473c5a458cd04c11f23410743007ff54300013e43000040430019c3"
-
-const checkpoint_hash_64 =
-  #"f8201734840cc29c2bb1e092512eda2dc0dcc36be0bc0bd71caf8dc1dbcb8c09"
-
 const checkpoint_288 =
   #"865820d4eafc0f14a743a05c3e5cc1aa36f26b420ec12a8a3c4473c5a458cd04c11f23410743007ff54300013e43000120430073e3"
 
@@ -85,8 +79,6 @@ const checkpoint_hash_16 =
   #"ad313e491443c5b3d4bb77b464c8a303f2ac71c31f4fa003711d619760386937"
 
 const previous_16 = #"07ebf523dfab719a922bf4ff3cb790ebac51b0078132fa789fda59a9"
-
-const previous_64 = #"27c648cbcfdbd9c23cc6e76e72c08ee8c421f579acc14d7a4e3edc48"
 
 const previous_288 = #"ea14141719dc1075c008e3aabbb96e18b5c32d07c6ab77eabde3fea3"
 
@@ -128,15 +120,6 @@ fn peaks_16() -> List<FrontierPeak> {
     FrontierPeak {
       height: 4,
       hash: #"b07c8e68e66274f6209dd8176cf2d82e6ac08eb89cac88e38f3ed414d2aa169c",
-    },
-  ]
-}
-
-fn peaks_64() -> List<FrontierPeak> {
-  [
-    FrontierPeak {
-      height: 6,
-      hash: #"6b63f2529d4547c9fd332b04880026d9164db5bbea16114e4a3083801c5a8b18",
     },
   ]
 }
@@ -315,16 +298,6 @@ fn state_16() -> step_04.State {
     previous_signer_hash: previous_16,
     signer_count: 16,
     signer_peaks: peaks_16(),
-  }
-}
-
-fn state_64() -> step_04.State {
-  step_04.State {
-    ..state_32(),
-    signer_checkpoint_hash: checkpoint_hash_64,
-    previous_signer_hash: previous_64,
-    signer_count: 64,
-    signer_peaks: peaks_64(),
   }
 }
 

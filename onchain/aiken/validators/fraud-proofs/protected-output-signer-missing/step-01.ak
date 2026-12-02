@@ -177,7 +177,6 @@ fn expected_accepted_state(block: fixture.NativeBlockFixtureV1) -> Data {
 }
 
 fn run_accepted(
-  block: fixture.NativeBlockFixtureV1,
   carriage_block: fixture.NativeBlockFixtureV1,
   output_index: Int,
   l1_tx: Transaction,
@@ -214,7 +213,7 @@ fn accepted_l1_tx(block: fixture.NativeBlockFixtureV1) -> Transaction {
 /// coordinate, forwarding the counted-root witness-set anchor.
 test protected_output_step_01_binds_an_accepted_transaction() {
   let block = fixture.native_block_fixture_v1(accepted_tx())
-  run_accepted(block, block, protected_output_index, accepted_l1_tx(block))
+  run_accepted(block, protected_output_index, accepted_l1_tx(block))
 }
 
 /// Transaction membership: a raw transactions root the header did not commit
@@ -225,20 +224,20 @@ test protected_output_step_01_refuses_a_foreign_transactions_root() fail {
     ..block,
     transactions_phas_root: #"4040404040404040404040404040404040404040404040404040404040404040",
   }
-  run_accepted(block, forged, protected_output_index, accepted_l1_tx(block))
+  run_accepted(forged, protected_output_index, accepted_l1_tx(block))
 }
 
 /// A negative output coordinate is refused before anything is opened.
 test protected_output_step_01_refuses_a_negative_output_coordinate() fail {
   let block = fixture.native_block_fixture_v1(accepted_tx())
-  run_accepted(block, block, -1, accepted_l1_tx(block))
+  run_accepted(block, -1, accepted_l1_tx(block))
 }
 
 /// The output coordinate written to thread state is the redeemer's: a datum
 /// naming another coordinate is not the successor this step derives.
 test protected_output_step_01_refuses_a_substituted_bound_coordinate() fail {
   let block = fixture.native_block_fixture_v1(accepted_tx())
-  run_accepted(block, block, 1, accepted_l1_tx(block))
+  run_accepted(block, 1, accepted_l1_tx(block))
 }
 
 /// The bound state may only continue at step 02.
@@ -251,7 +250,7 @@ test protected_output_step_01_refuses_a_wrong_successor() fail {
       expected_accepted_state(block),
     ).outputs,
   }
-  run_accepted(block, block, protected_output_index, l1_tx)
+  run_accepted(block, protected_output_index, l1_tx)
 }
 
 // #### Forced leaf

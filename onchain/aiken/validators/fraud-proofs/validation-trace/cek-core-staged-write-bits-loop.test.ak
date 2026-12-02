@@ -1011,8 +1011,6 @@ test only_write_bits_routes_to_the_write_bits_loop() {
   )
 }
 
-const loop_hash = #"5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
-
 const other_hash = #"5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
 
 /// The budget hop over an arm 31 writeBits step whose post-state charges

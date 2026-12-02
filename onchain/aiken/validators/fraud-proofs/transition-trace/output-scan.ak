@@ -15,7 +15,7 @@ validator scan_output(dispatcher: ScriptHash) {
     let control = if state.scan_cbor == #"" {
       scan.initial_control_v1()
     } else {
-      scan.decode_control_v1(state.scan_cbor)
+      scan.decode_written_control_v1(state.scan_cbor)
     }
     let (next, start, end) = pipeline.scan_batch(
       control,
@@ -30,7 +30,10 @@ validator scan_output(dispatcher: ScriptHash) {
       tx.outputs,
       delegation.State {
         ..state,
-        phase: if scan.terminal_is_exact_v1(next, bytearray.length(bytes)) {
+        phase: if scan.terminal_is_exact_well_formed_v1(
+          next,
+          bytearray.length(bytes),
+        ) {
           7
         } else {
           2

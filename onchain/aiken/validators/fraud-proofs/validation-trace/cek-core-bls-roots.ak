@@ -22,7 +22,7 @@ validator main(
     expect bound.group == 8
     expect
         Pair(37,
-        [left_root_data, right_root_data, left_data, right_data, result_data])
+        [left_root_data, right_root_data, left_data, right_data, _result_data])
       = builtin.un_constr_data(action.witness)
     expect left_root: ByteArray = left_root_data
     expect right_root: ByteArray = right_root_data

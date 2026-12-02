@@ -198,14 +198,14 @@ fn optional_summary_from_data(data: Data) -> Option<cek_data_v1.DataSummaryV1> {
   }
 }
 
-pub fn control_from_data_v1(data: Data) -> LedgerOutputValueControlV1 {
+fn control_fields_v1(data: Data) -> LedgerOutputValueControlV1 {
   expect
       [
         version_data, stage_data, asset_remaining_data, current_policy_data,
         current_assets_data, value_entries_data, result_data,
       ]
     = builtin.un_list_data(data)
-  let control = LedgerOutputValueControlV1 {
+  LedgerOutputValueControlV1 {
     version: builtin.un_i_data(version_data),
     stage: builtin.un_i_data(stage_data),
     asset_remaining: builtin.un_i_data(asset_remaining_data),
@@ -214,15 +214,26 @@ pub fn control_from_data_v1(data: Data) -> LedgerOutputValueControlV1 {
     value_entries: sequence_from_data(value_entries_data),
     result: optional_summary_from_data(result_data),
   }
+}
+
+pub fn control_from_data_v1(data: Data) -> LedgerOutputValueControlV1 {
+  let control = control_fields_v1(data)
   expect control_is_well_formed(control)
   control
 }
 
-pub fn decode_control_v1(control_cbor: ByteArray) -> LedgerOutputValueControlV1 {
-  let data <- cbor_deserialise.expect_deserialise(control_cbor)
-  let control = control_from_data_v1(data)
-  expect encode_control_v1(control) == control_cbor
-  control
+/// Reads back a control that `encode_control_v1` wrote, without repeating
+/// its checks: for bytes that a computation thread carries between its own
+/// steps, the writing step's `encode_control_v1` already proved the control
+/// well formed and its bytes canonical, and the thread admits no other writer.
+///
+/// The bytes are Midgard wire that `encode_control_v1` writes by hand, not a
+/// Plutus Data value, so they are read through the envelope entry.
+pub fn decode_written_control_v1(
+  control_cbor: ByteArray,
+) -> LedgerOutputValueControlV1 {
+  let data <- cbor_deserialise.expect_deserialise_envelope(control_cbor)
+  control_fields_v1(data)
 }
 
 fn bounded_integer_summary(integer: Int) -> cek_data_v1.DataSummaryV1 {

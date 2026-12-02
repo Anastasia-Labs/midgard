@@ -253,13 +253,6 @@ pub fn control_from_data_v1(data: Data) -> LedgerOutputScanControlV1 {
   control
 }
 
-pub fn decode_control_v1(control_cbor: ByteArray) -> LedgerOutputScanControlV1 {
-  let data <- cbor_deserialise.expect_deserialise(control_cbor)
-  let control = control_fields_v1(data)
-  expect encode_control_v1(control) == control_cbor
-  control
-}
-
 /// Reads back a control that `encode_control_v1` wrote, without repeating
 /// its checks: for bytes that a computation thread carries between its own
 /// steps, the writing step's `encode_control_v1` already proved the control

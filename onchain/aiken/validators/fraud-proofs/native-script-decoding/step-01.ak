@@ -60,7 +60,7 @@ validator main(
             output_script_hash,
             output_state_data,
             _,
-            bad_tx_id,
+            _bad_tx_id,
             bad_tx_view
           <- pass_native_tx_to_next_step_carried(
           computation_thread_token_policy_id,

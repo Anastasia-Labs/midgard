@@ -13,6 +13,11 @@
 // test names are known, prefer scripts/run-focused-check.mjs, which pins the
 // exact count as well.
 //
+// The selector goes to `aiken check -m` as given. One containing `/`
+// (`midgard/state_queue`) or ending in `.{..}` (`state_queue.{..}`, the only
+// form that reaches a top-level validators module) runs every test in every
+// module whose name contains the part before the `.`.
+//
 // `--all` runs the whole suite (`aiken check` with no `-m`) under the same
 // rules: it prints the collected count and fails on zero, on any failing
 // test, and on a missing report.
@@ -34,7 +39,7 @@ import { runShardInvocation } from "./complete-test-shards.mjs";
 import { SCRIPT_BUDGET_BASIS } from "../../../demo/midgard-core/src/script-budgets.ts";
 import { aikenBinary } from "../../../scripts/lib/aiken.mjs";
 
-const VALID_SELECTOR = /^[a-z0-9_][a-z0-9_/]*$/u;
+const VALID_SELECTOR = /^[a-z0-9_][a-z0-9_/]*(?:\/[a-z0-9_/]*|\.\{\.\.\})$/u;
 
 export const ALL_MODULES = "--all";
 const ALL_MODULES_LABEL = "(all modules)";

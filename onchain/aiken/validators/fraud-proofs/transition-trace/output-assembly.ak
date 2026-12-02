@@ -20,7 +20,7 @@ validator assembly(dispatcher: ScriptHash) {
     let descriptor_cbor = pipeline.descriptor_cbor(
       index,
       bytes,
-      scan.decode_control_v1(state.scan_cbor),
+      scan.decode_written_control_v1(state.scan_cbor),
       state.value_start,
       s1,
       s2,

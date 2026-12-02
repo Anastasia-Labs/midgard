@@ -35,7 +35,6 @@ validator mint(
         let
             Transaction {
               outputs,
-              inputs,
               reference_inputs,
               redeemers,
               mint,

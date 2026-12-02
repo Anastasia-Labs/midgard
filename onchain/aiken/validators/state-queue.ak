@@ -926,7 +926,6 @@ pub fn remove_unavailable_head_v1(
 pub fn validate_commit_block_header_v1(
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  active_operators_script_hash: PolicyId,
   active_operators_addr: Address,
   scheduler_script_hash: PolicyId,
   own_policy_id: PolicyId,
@@ -1282,17 +1281,7 @@ pub fn validate_remove_fraudulent_v1(
   block_removal_approach: BlockRemovalApproach,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
-  let
-      Transaction {
-        inputs,
-        outputs,
-        reference_inputs,
-        mint,
-        redeemers,
-        extra_signatories,
-        ..
-      }
-    = self
+  let Transaction { inputs, outputs, reference_inputs, mint, redeemers, .. } = self
 
   // 0. Verify that fraud has been proved for the specified block header,
   //    and read the fraud prover off the same authentic reference input.

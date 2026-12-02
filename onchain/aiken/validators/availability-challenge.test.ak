@@ -1226,18 +1226,6 @@ fn maximum_publication_descriptor() -> availability.TrancheDescriptorV1 {
   }
 }
 
-fn maximum_publication_commitment() -> availability.CommitmentV1 {
-  let descriptor = maximum_publication_descriptor()
-  availability.CommitmentV1 {
-    version: availability.commitment_version_v1,
-    deployment_identity: hub_policy,
-    header_hash: header_hash(),
-    payload_byte_length: descriptor.byte_length,
-    response_geometry: maximum_publication_parameters().response_geometry,
-    tranche_descriptors: [descriptor],
-  }
-}
-
 fn maximum_publication_chunk() -> ByteArray {
   builtin.replicate_byte(8_192, 42)
     |> bytearray.concat(builtin.replicate_byte(14_020 - 8_192, 42))

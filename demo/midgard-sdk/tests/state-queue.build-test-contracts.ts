@@ -121,7 +121,6 @@ export const buildTestContracts = async (
         stateQueueMinting.policyId,
         base.hubOracle.policyId,
         correctionLock.spendingScriptHash,
-        base.activeOperators.policyId,
         activeOperatorsAddressData,
         base.scheduler.policyId,
         l1SlotConfigParameterData(l1SlotConfig),

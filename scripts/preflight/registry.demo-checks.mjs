@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { packageTestTask } from "../../demo/scripts/package-tasks.mjs";
 
-import { parseSelectors } from "../../onchain/aiken/scripts/guard-focused-selector.mjs";
 import { reachablePackages } from "../contrib/reached.mjs";
 import {
   AIKEN_PROJECT,
@@ -156,24 +155,12 @@ export const aikenChecks = (root, index) => {
           if (module === undefined) {
             continue;
           }
-          // The guard's selector alphabet has no `.`; Aiken matches the module
-          // part as a substring, so the prefix before the first `.` selects
-          // the module and its `.test` siblings.
-          const selector = module.name.split(".")[0];
-          try {
-            parseSelectors([selector]);
-          } catch {
-            advise({
-              id: `aiken-unselectable-module:${module.name}`,
-              message: `module ${module.name} (${file}) cannot be spelled as a focused selector, so no focused check ran for it`,
-              steps: [
-                `Run its tests by name: node onchain/aiken/scripts/run-focused-check.mjs ${module.name} <test> ...`,
-              ],
-            });
-            continue;
-          }
+          // Aiken matches the part before the `.{..}` as a module-name
+          // substring, so this selects the module and its `.test` siblings.
+          const prefix = module.name.split(".")[0];
+          const selector = `${prefix}.{..}`;
           if (
-            index.modules.some((m) => m.hasTests && m.name.includes(selector))
+            index.modules.some((m) => m.hasTests && m.name.includes(prefix))
           ) {
             selectors.add(selector);
           } else {

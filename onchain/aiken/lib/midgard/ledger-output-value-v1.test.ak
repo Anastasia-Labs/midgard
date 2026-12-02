@@ -159,7 +159,9 @@ test folds_the_exact_plutus_value_from_reverse_memberships() {
 }
 
 test terminal_cross_language_control_decodes_canonically() {
-  let control = ledger_output_value_v1.decode_control_v1(terminal_control)
+  let control = ledger_output_value_v1.decode_written_control_v1(
+    terminal_control,
+  )
   and {
     control.stage == ledger_output_value_v1.stage_terminal,
     ledger_output_value_v1.encode_control_v1(control) == terminal_control,
@@ -204,7 +206,7 @@ test maximum_nested_value_terminal_agrees_with_typescript() {
       hash: typescript_maximum_value_asset_peak_hash_4,
     },
   ]
-  let pre_terminal = ledger_output_value_v1.decode_control_v1(
+  let pre_terminal = ledger_output_value_v1.decode_written_control_v1(
     typescript_maximum_value_pre_terminal_control,
   )
   expect Some(terminal) = ledger_output_value_v1.step_v1(
@@ -214,12 +216,13 @@ test maximum_nested_value_terminal_agrees_with_typescript() {
     lovelace,
     ledger_output_value_v1.LedgerOutputValueNoWitness,
   )
-  let decoded = ledger_output_value_v1.decode_control_v1(
+  let decoded = ledger_output_value_v1.decode_written_control_v1(
     typescript_maximum_value_terminal_control,
   )
   expect Some(result) = ledger_output_value_v1.finalize_v1(terminal)
   and {
     validation_merkle_v1.frontier_is_well_formed(asset_count, asset_peaks),
+    ledger_output_value_v1.encode_control_v1(pre_terminal) == typescript_maximum_value_pre_terminal_control,
     pre_terminal.stage == ledger_output_value_v1.stage_finalize,
     pre_terminal.asset_remaining == 0,
     pre_terminal.current_policy == policy(17),

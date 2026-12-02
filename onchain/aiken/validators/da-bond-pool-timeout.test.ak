@@ -1146,11 +1146,6 @@ fn ledger_accepts(tx: Transaction, script_count: Int) -> Bool {
   }
 }
 
-fn output_lovelace(tx: Transaction, index: Int) -> Int {
-  expect Some(output) = list.at(tx.outputs, index)
-  assets.lovelace_of(output.value)
-}
-
 fn output_at(tx: Transaction, index: Int) -> Output {
   expect Some(output) = list.at(tx.outputs, index)
   output

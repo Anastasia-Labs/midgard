@@ -241,7 +241,6 @@ fn forced_header(phas_root: ByteArray) -> ledger_state.HeaderV1 {
 
 fn run_forced_step_01(
   verdict: OperatorVerdictV1,
-  direction: Int,
   claimed_index: Int,
   state_direction: Int,
 ) -> Bool {
@@ -286,26 +285,20 @@ fn run_forced_step_01(
 }
 
 test min_ada_step_01_binds_an_accepted_forced_output() {
-  run_forced_step_01(ForcedTxValid, 0, 0, 0)
+  run_forced_step_01(ForcedTxValid, 0, 0)
 }
 
 test min_ada_step_01_binds_a_rejected_forced_output() {
   run_forced_step_01(
     ForcedTxInvalid { reason: OutputBelowMinAda { output_index: 0 } },
-    1,
     0,
     1,
   )
 }
 
-test min_ada_step_01_rejects_an_accepted_forced_leaf_as_rejection() fail {
-  run_forced_step_01(ForcedTxValid, 1, 0, 1)
-}
-
 test min_ada_step_01_rejects_a_rejected_forced_leaf_as_acceptance() fail {
   run_forced_step_01(
     ForcedTxInvalid { reason: OutputBelowMinAda { output_index: 0 } },
-    0,
     0,
     0,
   )
@@ -314,28 +307,26 @@ test min_ada_step_01_rejects_a_rejected_forced_leaf_as_acceptance() fail {
 test min_ada_step_01_rejects_a_mismatched_forced_reason_index() fail {
   run_forced_step_01(
     ForcedTxInvalid { reason: OutputBelowMinAda { output_index: 1 } },
-    1,
     0,
     1,
   )
 }
 
 test min_ada_step_01_rejects_an_unrelated_forced_reason() fail {
-  run_forced_step_01(ForcedTxInvalid { reason: FeeBelowMinimum }, 1, 0, 1)
+  run_forced_step_01(ForcedTxInvalid { reason: FeeBelowMinimum }, 0, 1)
 }
 
 test min_ada_step_01_rejects_a_negative_accepted_forced_index() fail {
-  run_forced_step_01(ForcedTxValid, 0, -1, 0)
+  run_forced_step_01(ForcedTxValid, -1, 0)
 }
 
 test min_ada_step_01_rejects_a_forced_state_with_the_wrong_direction() fail {
-  run_forced_step_01(ForcedTxValid, 0, 0, 1)
+  run_forced_step_01(ForcedTxValid, 0, 1)
 }
 
 test min_ada_step_01_binds_a_negative_rejected_forced_output() {
   run_forced_step_01(
     ForcedTxInvalid { reason: OutputBelowMinAda { output_index: -1 } },
-    1,
     -1,
     1,
   )
@@ -346,7 +337,6 @@ test min_ada_step_01_binds_a_huge_rejected_forced_output() {
     ForcedTxInvalid {
       reason: OutputBelowMinAda { output_index: 9_223_372_036_854_775_808 },
     },
-    1,
     9_223_372_036_854_775_808,
     1,
   )
@@ -355,7 +345,6 @@ test min_ada_step_01_binds_a_huge_rejected_forced_output() {
 test min_ada_step_01_binds_the_negative_reason_index_exactly() fail {
   run_forced_step_01(
     ForcedTxInvalid { reason: OutputBelowMinAda { output_index: -1 } },
-    1,
     -2,
     1,
   )

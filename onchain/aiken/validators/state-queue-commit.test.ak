@@ -705,7 +705,6 @@ fn validates_commit(tx: Transaction) -> Bool {
   state_queue_validator.validate_commit_block_header_v1(
     hub_oracle_policy,
     correction_lock_script,
-    active_operators_policy,
     address.from_script(active_operators_policy),
     scheduler_policy,
     state_queue_policy,
@@ -729,7 +728,6 @@ fn commit_yield_accepts(tx: Transaction) -> Bool {
     state_queue_policy,
     hub_oracle_policy,
     correction_lock_script,
-    active_operators_policy,
     address.from_script(active_operators_policy),
     scheduler_policy,
     test_slot_config,

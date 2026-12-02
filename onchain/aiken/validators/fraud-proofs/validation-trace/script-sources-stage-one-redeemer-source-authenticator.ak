@@ -42,7 +42,7 @@ validator main(
       tx,
       ProverOnly,
       fn(
-        input_script_hash,
+        _input_script_hash,
         _token_name,
         _prover,
         input_state,

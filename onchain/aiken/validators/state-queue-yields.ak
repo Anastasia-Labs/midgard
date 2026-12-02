@@ -14,7 +14,6 @@ validator commit(
   state_queue_policy_id: PolicyId,
   hub_oracle_script_hash: PolicyId,
   correction_lock_script_hash: ByteArray,
-  active_operators_script_hash: PolicyId,
   active_operators_addr: Address,
   scheduler_script_hash: PolicyId,
   l1_slot_config: L1SlotConfigV1,
@@ -40,7 +39,6 @@ validator commit(
     state_queue_validator.validate_commit_block_header_v1(
       hub_oracle_script_hash,
       correction_lock_script_hash,
-      active_operators_script_hash,
       active_operators_addr,
       scheduler_script_hash,
       state_queue_policy_id,

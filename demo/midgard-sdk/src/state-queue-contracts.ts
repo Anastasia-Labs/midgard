@@ -142,7 +142,6 @@ export const buildStateQueueValidator = (
           minting.policyId,
           params.hubOraclePolicyId,
           params.correctionLockScriptHash,
-          params.activeOperatorsPolicyId,
           activeOperatorsAddress,
           params.schedulerPolicyId,
           l1SlotConfig,

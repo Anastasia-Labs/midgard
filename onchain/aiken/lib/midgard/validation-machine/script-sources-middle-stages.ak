@@ -288,7 +288,6 @@ pub fn script_sources_stage_four(
 ) -> Bool {
   script_sources_stage_four_with_successor(
     pre,
-    witness,
     auxiliary,
     control,
     door,
@@ -300,7 +299,6 @@ pub fn script_sources_stage_four(
 
 pub fn script_sources_stage_four_with_successor(
   pre: validation_trace_v1.ValidationMachineStateV1,
-  witness: ValidationOneStepWitnessV1,
   auxiliary: ValidationAuxiliaryWitnessV1,
   control: ScriptSourcesControlV1,
   door: field_door.MachineFieldDoorV1,
@@ -891,8 +889,6 @@ fn script_sources_fold_mint_asset(
   next_chunk_proof: Option<bounded_item_v1.ChunkProofV1>,
 ) -> Bool {
   script_sources_fold_mint_asset_with_successor(
-    pre,
-    witness,
     control,
     chunk_proof,
     next_chunk_proof,
@@ -901,8 +897,6 @@ fn script_sources_fold_mint_asset(
 }
 
 pub fn script_sources_fold_mint_asset_with_successor(
-  pre: validation_trace_v1.ValidationMachineStateV1,
-  witness: ValidationOneStepWitnessV1,
   control: ScriptSourcesControlV1,
   chunk_proof: bounded_item_v1.ChunkProofV1,
   next_chunk_proof: Option<bounded_item_v1.ChunkProofV1>,

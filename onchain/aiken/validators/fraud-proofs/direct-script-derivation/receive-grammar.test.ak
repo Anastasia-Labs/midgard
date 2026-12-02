@@ -67,28 +67,6 @@ fn opened(outputs: List<MidgardTxOutput>) -> Pair<BoundV1, FieldOpeningV1> {
   )
 }
 
-fn semantic(
-  outputs: List<MidgardTxOutput>,
-) -> (cursor.CursorV1, ByteArray, FieldOpeningV1) {
-  let Pair(bound, opening) = opened(outputs)
-  let Pair(initial, checkpoint) = cursor.initial_v1(
-    bound,
-    outputs_field_index,
-    opening,
-    [],
-    fixture.test_certificate_policy_id,
-  )
-  let Pair(ready, checkpoint) = cursor.certify_v1(
-    initial,
-    opening,
-    checkpoint,
-    1000,
-    [],
-    fixture.test_certificate_policy_id,
-  )
-  (ready, checkpoint, opening)
-}
-
 fn grammar_step(
   budget: Int,
   route_to_outputs: Bool,

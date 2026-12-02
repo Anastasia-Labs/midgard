@@ -19,7 +19,7 @@ pub const plutarch_phas_validator_hash: ScriptHash =
   #"e36568649e8f53381836961561781c1fa250eb4939791b65922827eb"
 
 pub const plutarch_pexcludes_validator_hash: ScriptHash =
-  #"35463869b54dc6da169fac1c8d3d8a2d6c6319cff45bf186a31a4a30"
+  #"60ce41a9820b69f3acf91abaf3e18d3552b09edd28c47778fcd6d563"
 
 /// Merkelized verifier of published-chunk MPF proof carriage.
 /// Compiled from `validators/mpf-chunked-verify.ak` in this very project,

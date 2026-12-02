@@ -1178,7 +1178,6 @@ test unattested_timeout_prunes_interior_then_removes_target_preserving_prefix() 
   let pruned = TimeoutSuffixFixture {
     ..fixture,
     target: Input {
-      ..fixture.target,
       output_reference: out_ref(3),
       output: continue_node(fixture.target, None),
     },
@@ -1236,7 +1235,6 @@ test unattested_timeout_rejects_predecessor_header_hash_substitution() fail {
 test unattested_timeout_rejects_replaced_predecessor_link() fail {
   let fixture = timeout_suffix_fixture(True)
   let replaced = Input {
-    ..fixture.predecessor,
     output_reference: out_ref(4),
     output: continue_node(fixture.predecessor, Some(parent_header_hash)),
   }
@@ -1248,7 +1246,6 @@ test unattested_timeout_rejects_attested_interior_target_after_race() fail {
   let attested = TimeoutSuffixFixture {
     ..fixture,
     target: Input {
-      ..fixture.target,
       output_reference: out_ref(4),
       output: attach_da_attestation(fixture.target, commitment_hash),
     },

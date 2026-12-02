@@ -27,7 +27,7 @@ validator main(
     expect bound.group == 7
     expect Pair(36, [tag_data,
           arguments_data,
-          material_data]) = builtin.un_constr_data(action.witness)
+          _material_data]) = builtin.un_constr_data(action.witness)
     expect tag: Int = tag_data
     expect arguments: List<builtin_witness.ValueWitnessV1> = arguments_data
     let Pair(root, count) = builtin_witness.arguments_root_v1(arguments)

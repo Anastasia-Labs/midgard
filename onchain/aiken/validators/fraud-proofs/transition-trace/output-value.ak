@@ -17,11 +17,11 @@ validator value_output(dispatcher: ScriptHash) {
     expect Some(state) = datum.data
     expect state.phase == 7
     expect !list.is_empty(witnesses) && list.length(witnesses) <= 8
-    let facts = scan.decode_control_v1(state.scan_cbor)
+    let facts = scan.decode_written_control_v1(state.scan_cbor)
     let control = if state.value_cbor == #"" {
       value.initial_control_v1(facts.asset_count)
     } else {
-      value.decode_control_v1(state.value_cbor)
+      value.decode_written_control_v1(state.value_cbor)
     }
     let next = pipeline.value_batch(control, facts, witnesses)
     delegation.advance(
