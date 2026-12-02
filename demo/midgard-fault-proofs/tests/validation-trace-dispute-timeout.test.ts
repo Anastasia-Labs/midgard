@@ -366,7 +366,7 @@ describe("validation-trace dispute runner: timing out a silent defender", () => 
     await expectOnchainRefusal(timeout(1n), {
       refusedBy: "fraud_proofs/validation_trace/game_v1",
       check:
-        /^expect value_rule\( lovelace_of\(input_value\), lovelace_of\(output\.value\), fraud_prover, \)$/u,
+        /^expect value_rule\(lovelace_of\(input_value\), lovelace_of\(output\.value\)\)$/u,
     });
     expect(await live(unitA)).toStrictEqual(silent);
   }, 300_000);
