@@ -321,7 +321,7 @@ describe("public node containers", () => {
     expect(await hash()).not.toBe(before);
   });
 
-  it("shares L2 transactions with the instance attached on its host through that instance's TLS ingress, trusting the stack CA", async () => {
+  it("shares L2 transactions with the instance attached on its host, dialing that node's libp2p listener on a network the two nodes share", async () => {
     const stack = await publicStack("l2-peers", null);
     const { processes } = stack;
     const { config } = processes;
@@ -352,9 +352,6 @@ describe("public node containers", () => {
     expect(alone.services["midgard-node"]!.environment).toMatchObject({
       L2_TX_PEERS: "",
     });
-    expect(alone.services["midgard-node"]!.environment).not.toHaveProperty(
-      "NODE_EXTRA_CA_CERTS",
-    );
     expect(Object.keys(alone.networks!).sort()).toEqual([
       "midgard_net",
       "public_ingress",
@@ -364,49 +361,25 @@ describe("public node containers", () => {
     config.da.admittedProducers = [`/ip4/127.0.0.1/tcp/39012/p2p/${peerId}`];
     const model = await generated();
     const node = model.services["midgard-node"]!;
-    const ingress = model.services["public-ingress"]!;
-    // The node dials the certificate's host name, which its peer's ingress
-    // serves, and trusts the stack CA for it.
-    const host = new URL(processes.env.MIDGARD_PUBLIC_API_ORIGIN!).hostname;
+    // The node dials operator-2's node by its name on the network and the
+    // peer id the stack admits.
     expect(node.environment).toMatchObject({
-      L2_TX_PEERS: `https://${host}:8443`,
-      NODE_EXTRA_CA_CERTS: "/run/public/tls-ca.pem",
+      L2_TX_PEERS: `/dns4/l2-peer-attached/tcp/39002/p2p/${peerId}`,
     });
-    expect(node.volumes).toContainEqual(
-      expect.objectContaining({
-        source: config.public!.tlsCaFile,
-        target: "/run/public/tls-ca.pem",
-        read_only: true,
-      }),
-    );
-    // One network per direction, each named for this stack so operator-2's
-    // Compose project joins it: the stack's ingress under the host name on
-    // one, the stack's node on the other, where operator-2's ingress takes
-    // the same name. The node keeps no route into its own ingress's network.
-    const peerNetworks = Object.keys(model.networks!).filter(
-      (key) => !["midgard_net", "public_ingress"].includes(key),
-    );
-    expect(peerNetworks).toHaveLength(2);
-    const ingressPeerNetworks = Object.entries(ingress.networks!).filter(
-      ([key]) => key !== "public_ingress",
-    );
-    expect(ingressPeerNetworks).toEqual([
-      [expect.any(String), expect.objectContaining({ aliases: [host] })],
+    // One network, named for this stack so operator-2's Compose project
+    // joins it, holds the node under the name operator-2's node dials. The
+    // stack's project creates it; the ingress stays off it.
+    expect(node.networks).toEqual({
+      midgard_net: null,
+      l2_peers: { aliases: ["l2-peer-stack"] },
+    });
+    expect(model.networks!.l2_peers!.external).not.toBe(true);
+    expect(Object.keys(model.services["public-ingress"]!.networks!)).toEqual([
+      "public_ingress",
     ]);
-    const [ingressNetwork] = ingressPeerNetworks[0]!;
-    const nodeNetworks = Object.keys(node.networks!);
-    expect(nodeNetworks).toContain("midgard_net");
-    expect(nodeNetworks).not.toContain("public_ingress");
-    expect(nodeNetworks).not.toContain(ingressNetwork);
-    expect(nodeNetworks).toContain(
-      peerNetworks.find((key) => key !== ingressNetwork),
-    );
-    // The stack's project creates both.
-    for (const key of peerNetworks)
-      expect(model.networks![key]!.external).not.toBe(true);
   });
 
-  it("refuses to share with more than one instance attached on its host, whose ingresses would serve one host name", async () => {
+  it("refuses to share with more than one instance attached on its host", async () => {
     const stack = await publicStack("l2-peers-two", null);
     const { processes } = stack;
     const { config } = processes;
