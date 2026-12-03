@@ -67,7 +67,7 @@ program
   )
   .option(
     "--endpoint <url>",
-    "Midgard node HTTP endpoint used for /utxos and /submit",
+    "mg-node HTTP endpoint used for /utxos, /tx-status and /submit; the default is the local sequencer, which serves only /submit",
     defaultMidgardNodeEndpoint(),
   )
   .option(

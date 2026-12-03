@@ -55,6 +55,7 @@ export const runCanonicalEngineProcess = async ({
         env: {
           ...process.env,
           STRESS_SUBMIT_ENDPOINT: config.nodeEndpoint,
+          MIDGARD_READ_URL: config.readEndpoint,
           STRESS_MODE: "open",
           STRESS_OPEN_LOOP_RATE_TPS: config.targetRateTps.toString(),
           STRESS_MEASURED_SEC: (config.openLoopDurationMs / 1000).toString(),

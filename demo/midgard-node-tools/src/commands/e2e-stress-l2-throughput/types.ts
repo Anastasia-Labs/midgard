@@ -217,7 +217,13 @@ export type E2EL2StressConfig = {
   readonly concurrency: number;
   readonly lovelace: bigint;
   readonly feeHeadroomLovelace: bigint;
+  /** The sequencer endpoint the drill submits to. */
   readonly nodeEndpoint: string;
+  /**
+   * The endpoint `/utxos` and `/tx-status` are read from: an `mg-node`, which
+   * serves them; the sequencer does not.
+   */
+  readonly readEndpoint: string;
   readonly route?: E2EL2StressRoute;
   readonly corpusPath?: string;
   readonly corpusSliceId: string;
@@ -248,6 +254,7 @@ export type E2EL2StressConfig = {
 
 export type ParseE2EL2StressOptions = {
   readonly endpoint?: string;
+  readonly readEndpoint?: string;
   readonly route?: string;
   readonly nodeSocket?: string;
   readonly loadModel?: string;
@@ -291,7 +298,7 @@ export type ParseE2EL2StressOptions = {
 export type E2EL2StressRuntime = {
   readonly submitTransfer: StressSubmitTransfer;
   readonly fetchUtxos?: (
-    nodeEndpoint: string,
+    readEndpoint: string,
     address: string,
   ) => Promise<readonly NodeUtxo[]>;
   readonly fetch?: typeof fetch;

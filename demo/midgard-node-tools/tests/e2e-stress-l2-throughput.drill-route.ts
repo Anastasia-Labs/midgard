@@ -14,6 +14,7 @@ import {
   fakeUtxo,
   makeClock,
   makeTempDir,
+  OTHER_TEST_SEED,
   responseJson,
   TEST_SEED,
   txHashForIndex,
@@ -117,6 +118,82 @@ describe("e2e-stress-l2-throughput drill route", () => {
         ...options,
       }),
     ).toThrow("rate limits on");
+  });
+
+  // The sequencer serves `/submit` only; `/utxos` and `/tx-status` are an
+  // `mg-node`'s.
+  it("reads wallets and transaction status from the read endpoint and submits to the sequencer", async () => {
+    const outDir = await makeTempDir();
+    const clock = makeClock();
+    const config = parseE2EL2StressConfig({
+      endpoint: "http://sequencer.example",
+      readEndpoint: "http://node.example/",
+      mode: "parallel-fanout",
+      count: "1",
+      concurrency: "1",
+      stressWalletSeedPhraseEnvs: ["STRESS_A"],
+      env: { STRESS_A: OTHER_TEST_SEED },
+      outDir,
+      pollIntervalMs: "1",
+    });
+    const read: string[] = [];
+    const submitted: (string | undefined)[][] = [];
+    const result = await runE2EL2StressThroughput(config, {
+      submitTransfer: async (request) => {
+        submitted.push([
+          request.config.nodeEndpoint,
+          request.config.readEndpoint,
+        ]);
+        return {
+          txId: txHashForIndex(request.index + 1),
+          status: "queued",
+          senderAddress: request.walletAddress,
+          destinationAddress: request.destinationAddress,
+          selectedInputs: [`${"22".repeat(32)}#0`],
+          requestedAssets: { lovelace: 1_000_000n },
+          changeAssets: { lovelace: 9_000_000n },
+          walletSeedSource: request.walletSeedSource,
+          nodeEndpoint: request.config.nodeEndpoint,
+        };
+      },
+      fetch: (async (input: RequestInfo | URL) => {
+        read.push(String(input));
+        return responseJson({ status: "committed" });
+      }) as typeof fetch,
+      fetchUtxos: async (endpoint) => {
+        read.push(`${endpoint}/utxos`);
+        return [fakeUtxo];
+      },
+      now: clock.now,
+      sleep: clock.sleep,
+    });
+    expect(submitted).toEqual([
+      ["http://sequencer.example", "http://node.example"],
+    ]);
+    expect(read).toEqual([
+      "http://node.example/utxos",
+      `http://node.example/tx-status?tx_hash=${txHashForIndex(1)}`,
+    ]);
+    const parsedConfig = JSON.parse(
+      await readFile(result.configJsonPath, "utf8"),
+    ) as Record<string, unknown>;
+    expect(parsedConfig).toMatchObject({
+      nodeEndpoint: "http://sequencer.example",
+      readEndpoint: "http://node.example",
+    });
+  });
+
+  it("defaults the read endpoint to MIDGARD_READ_URL, then to the submit endpoint", () => {
+    const parse = (env: NodeJS.ProcessEnv) =>
+      parseE2EL2StressConfig({
+        walletSeedPhrase: TEST_SEED,
+        endpoint: "http://sequencer.example",
+        env,
+      }).readEndpoint;
+    expect(parse({ MIDGARD_READ_URL: "http://node.example" })).toBe(
+      "http://node.example",
+    );
+    expect(parse({})).toBe("http://sequencer.example");
   });
 
   it("labels a public-ingress drill as one-client functional evidence in every artifact", async () => {

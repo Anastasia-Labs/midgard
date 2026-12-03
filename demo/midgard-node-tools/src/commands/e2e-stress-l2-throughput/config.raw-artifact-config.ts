@@ -17,6 +17,7 @@ const rawArtifactConfig = (config: E2EL2StressConfig) => ({
   lovelace: config.lovelace.toString(10),
   feeHeadroomLovelace: config.feeHeadroomLovelace.toString(10),
   nodeEndpoint: config.nodeEndpoint,
+  readEndpoint: config.readEndpoint,
   corpusPath: config.corpusPath ?? null,
   corpusSliceId: config.corpusSliceId,
   targetRateTps: config.targetRateTps,

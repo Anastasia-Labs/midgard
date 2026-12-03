@@ -29,12 +29,12 @@ export const nextPollDelayMs = (
 
 export const readTxStatus = async ({
   fetchImpl,
-  nodeEndpoint,
+  readEndpoint,
   signal,
   txHash,
 }: {
   readonly fetchImpl: typeof fetch;
-  readonly nodeEndpoint: string;
+  readonly readEndpoint: string;
   readonly signal?: AbortSignal;
   readonly txHash: string;
 }): Promise<{
@@ -43,7 +43,7 @@ export const readTxStatus = async ({
 }> => {
   throwIfAborted(signal);
   const response = await fetchImpl(
-    `${nodeEndpoint}/tx-status?tx_hash=${encodeURIComponent(txHash)}`,
+    `${readEndpoint}/tx-status?tx_hash=${encodeURIComponent(txHash)}`,
     signal === undefined ? undefined : { signal },
   );
   const responseText = await response.text();
@@ -102,7 +102,7 @@ export const pollUntilAccepted = async ({
     try {
       const probe = await readTxStatus({
         fetchImpl,
-        nodeEndpoint: config.nodeEndpoint,
+        readEndpoint: config.readEndpoint,
         signal,
         txHash,
       });
