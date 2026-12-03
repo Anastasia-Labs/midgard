@@ -1,7 +1,6 @@
 import { Pool, type PoolClient } from "pg";
 
 import {
-  type DaAttestationCandidateRecord,
   type DaPayloadRecord,
   type DaPeerBroadcastRecord,
   type DaPeerHealthRecord,
@@ -10,7 +9,6 @@ import {
   type DaSignatureRecordV1,
   type DaStoredConflictEvidenceRecord,
   type DaStoredPayloadRecord,
-  type L1SubmissionRecord,
   parseDaSignatureRecord,
   parseDaStoredConflictEvidenceRecord,
   type StateQueueHeaderRecord,
@@ -480,8 +478,6 @@ export class PostgresCommitteeStore implements CommitteeStore {
   async readinessCounts(): Promise<CommitteeStoreReadinessCounts> {
     const result = await this.pool.query<{
       readonly totals: Readonly<Record<string, string | number>> | null;
-      readonly missing_payloads: string;
-      readonly verified_missing_l1_attestation: string;
     }>(COMMITTEE_READINESS_COUNTS_SQL);
     const row = result.rows[0];
     const total = (name: string): number => {
@@ -492,16 +488,8 @@ export class PostgresCommitteeStore implements CommitteeStore {
     };
     return {
       discoveredHeaders: total("headers"),
-      missingPayloads: Number(row?.missing_payloads ?? 0),
       verifiedPayloads: total("verified_payloads"),
-      verifiedPayloadsMissingL1Attestation: Number(
-        row?.verified_missing_l1_attestation ?? 0,
-      ),
       signatures: total("signatures"),
-      l1AttestationSubmissions: total("l1_submissions"),
-      submittedOrConfirmedL1Attestations: total(
-        "submitted_or_confirmed_headers",
-      ),
     };
   }
 
@@ -719,62 +707,6 @@ export class PostgresCommitteeStore implements CommitteeStore {
       headerHash === undefined ? [] : [headerHash],
       parseDaStoredConflictEvidenceRecord,
       assertConflictEvidenceRowIdentity,
-    );
-  }
-  async saveDaAttestationCandidate(
-    record: DaAttestationCandidateRecord,
-  ): Promise<void> {
-    return this.withClient(async (client) => {
-      await client.query(
-        `INSERT INTO committee_da_attestation_candidates (
-         header_hash,
-         out_ref,
-         record,
-         updated_at
-       )
-       VALUES ($1, $2, $3::jsonb, NOW())
-       ON CONFLICT (header_hash, out_ref) DO UPDATE SET
-         record = EXCLUDED.record,
-         updated_at = NOW()`,
-        [record.headerHash, record.outRef, encodeRecord(record)],
-      );
-    });
-  }
-  async listDaAttestationCandidates(
-    headerHash?: string,
-  ): Promise<readonly DaAttestationCandidateRecord[]> {
-    return this.listRecords<DaAttestationCandidateRecord>(
-      headerHash === undefined
-        ? `SELECT record FROM committee_da_attestation_candidates
-           ORDER BY header_hash, out_ref`
-        : `SELECT record FROM committee_da_attestation_candidates
-           WHERE header_hash = $1
-           ORDER BY header_hash, out_ref`,
-      headerHash === undefined ? [] : [headerHash],
-    );
-  }
-  async saveL1Submission(record: L1SubmissionRecord): Promise<void> {
-    return this.withClient(async (client) => {
-      await client.query(
-        `INSERT INTO committee_l1_submissions (
-         header_hash,
-         tx_kind,
-         tx_hash,
-         record,
-         updated_at
-       )
-       VALUES ($1, $2, $3, $4::jsonb, NOW())
-       ON CONFLICT (header_hash, tx_kind, tx_hash) DO UPDATE SET
-         record = EXCLUDED.record,
-         updated_at = NOW()`,
-        [record.headerHash, record.txKind, record.txHash, encodeRecord(record)],
-      );
-    });
-  }
-  async listL1Submissions(): Promise<readonly L1SubmissionRecord[]> {
-    return this.listRecords<L1SubmissionRecord>(
-      `SELECT record FROM committee_l1_submissions
-       ORDER BY header_hash, tx_kind, tx_hash`,
     );
   }
   async savePeerBroadcast(record: DaPeerBroadcastRecord): Promise<void> {

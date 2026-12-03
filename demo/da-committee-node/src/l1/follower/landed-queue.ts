@@ -1,6 +1,4 @@
 import {
-  type ChainLevel,
-  type DepthParameters,
   type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
   type SqlRow,
@@ -217,30 +215,3 @@ export const walkLandedQueue = (rows: readonly QueueRow[]): LandedQueue => {
     strays: walk.strays,
   };
 };
-
-/** An unattested header in the landed queue, with where it stands. */
-export type AwaitingHeader = Readonly<{
-  headerHash: string;
-  outRef: string;
-  endTimeMs: bigint;
-  blockTimeMs: bigint | null;
-  /** Of the node's current output (the tip block has depth 1). */
-  depth: number;
-  level: ChainLevel | null;
-  /**
-   * The queue is healthy and the node's output is `safe` (depth ≥ cd).
-   * Liveness only: signing is truthful on any fork, so a signature
-   * needs no durability, only a reason to believe the header is worth it.
-   */
-  signable: boolean;
-}>;
-
-/**
- * Pre-commit DA commits every state-queue node already carrying `da_commitment`,
- * so no landed queue node awaits post-commit attestation.
- */
-export const headersAwaitingAttestation = (
-  _queue: LandedQueue,
-  _tipHeight: number,
-  _parameters: DepthParameters,
-): AwaitingHeader[] => [];

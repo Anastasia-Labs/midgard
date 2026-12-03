@@ -49,10 +49,9 @@ SELECT 'L1 source state observation ' || (o->>'headerHash'),
 
 /**
  * What the committee's stored records read again from L1, as follower
- * retention pin targets: the slot of every stored point, the hash of every
- * L1 submission, and every stored header with the slot its record names.
- * A header's pin keeps its state-queue rows, from which its landing is
- * re-derived and its exit read.
+ * retention pin targets: the slot of every stored point and every stored
+ * header with the slot its record names. A header's pin keeps its state-queue
+ * rows, from which its landing is re-derived and its exit read.
  */
 export const readCommitteeL1PinTargets = async (
   pool: Pick<Pool, "query">,
@@ -60,9 +59,6 @@ export const readCommitteeL1PinTargets = async (
   const points = await pool.query<{ readonly slot: string }>(
     `SELECT DISTINCT slot FROM (${STORED_POINTS_SQL}) p
       WHERE slot IS NOT NULL AND block_hash IS NOT NULL`,
-  );
-  const submissions = await pool.query<{ readonly tx_hash: string }>(
-    "SELECT DISTINCT tx_hash FROM committee_l1_submissions",
   );
   const headers = await pool.query<{
     readonly header_hash: string;
@@ -73,7 +69,7 @@ export const readCommitteeL1PinTargets = async (
   );
   return {
     blocks: points.rows.map(({ slot }) => Number(slot)),
-    txs: submissions.rows.map(({ tx_hash }) => tx_hash),
+    txs: [],
     headers: headers.rows.map(({ header_hash, slot }) => ({
       headerHash: header_hash,
       slot: slot === null ? 0 : Number(slot),

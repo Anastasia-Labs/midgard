@@ -91,7 +91,6 @@ import {
   settleExpiredCommitReads,
 } from "./da-bond-pool-live-port.await-availability-inclusion.js";
 import {
-  attestWithinLedgerValidity,
   type AvailabilityRequest,
   commitWithinLedgerValidity,
   DA_BOND_POOL_COMMITTEE_SUBMITTER_SECRETS,
@@ -815,7 +814,6 @@ export const createLiveDaBondPoolJourneyPort = async (
       manifest.deploymentProfile.timing.da_challenge_window_ms,
     ),
     daVerifierScriptHash: manifest.contracts.daVerifierWithdraw?.scriptHash,
-    unitHistory: source.unitHistory,
   };
   const retryTransient = async <T>(
     label: string,
@@ -1245,129 +1243,143 @@ export const createLiveDaBondPoolJourneyPort = async (
       }>;
       // The attempt the actor last signed, to settle it if it expires.
       let signed: (CommitAttempt & Readonly<{ anchor: UTxO }>) | undefined;
-      const { block, interval, txId } = await commitWithinLedgerValidity({
-        label: `commit ${intent.label}`,
-        awaitFreshTip,
-        maxAttempts: COMMIT_VALIDITY_ATTEMPTS,
-        log,
-        settleExpired: async (error) => {
-          if (signed === undefined || signed.txId !== error.txHash) throw error;
-          const attempt = signed;
-          // From its upper bound on the ledger refuses it, so once the tip is
-          // there and the node's follower agrees, its absence is final.
-          await chain.awaitLedgerTime(error.expiryMs);
-          for (let read = 1; ; read += 1) {
-            const before = await retryTransient("expired commit", () =>
-              source.readBoundary(),
-            );
-            const headers = await readLucid.utxosAtWithUnit(
-              contracts.stateQueue.spendingScriptAddress,
-              headerUnit(attempt.block.headerHash),
-            );
-            // Kupo keeps spent matches, so this names the transaction that
-            // spent the anchor even after a later Apply re-spent the header.
-            const anchorSpend = await fetchKupoSpend({
-              kupoUrl: context.kupoUrl,
-              outRef: attempt.anchor,
-            });
-            const after = await retryTransient("expired commit", () =>
-              source.readBoundary(),
-            );
-            const decision = settleExpiredCommitReads({
-              txId: attempt.txId,
-              stable: before.pointId === after.pointId,
-              anchorSpentBy: anchorSpend?.transactionId ?? null,
-              headerHolders: headers.map((utxo) => utxo.txHash),
-              read,
-              maxReads: MAX_TRANSIENT_RETRIES,
-            });
-            if (decision === "reread") continue;
-            if (decision === "adopt")
-              return {
-                block: attempt.block,
-                interval: attempt.interval,
+      let committedOutcome: CommitAttempt;
+      try {
+        committedOutcome = await commitWithinLedgerValidity({
+          label: `commit ${intent.label}`,
+          awaitFreshTip,
+          maxAttempts: COMMIT_VALIDITY_ATTEMPTS,
+          log,
+          settleExpired: async (error) => {
+            if (signed === undefined || signed.txId !== error.txHash)
+              throw error;
+            const attempt = signed;
+            // From its upper bound on the ledger refuses it, so once the tip is
+            // there and the node's follower agrees, its absence is final.
+            await chain.awaitLedgerTime(error.expiryMs);
+            for (let read = 1; ; read += 1) {
+              const before = await retryTransient("expired commit", () =>
+                source.readBoundary(),
+              );
+              const headers = await readLucid.utxosAtWithUnit(
+                contracts.stateQueue.spendingScriptAddress,
+                headerUnit(attempt.block.headerHash),
+              );
+              // Kupo keeps spent matches, so this names the transaction that
+              // spent the anchor.
+              const anchorSpend = await fetchKupoSpend({
+                kupoUrl: context.kupoUrl,
+                outRef: attempt.anchor,
+              });
+              const after = await retryTransient("expired commit", () =>
+                source.readBoundary(),
+              );
+              const decision = settleExpiredCommitReads({
                 txId: attempt.txId,
+                stable: before.pointId === after.pointId,
+                anchorSpentBy: anchorSpend?.transactionId ?? null,
+                headerHolders: headers.map((utxo) => utxo.txHash),
+                read,
+                maxReads: MAX_TRANSIENT_RETRIES,
+              });
+              if (decision === "reread") continue;
+              if (decision === "adopt")
+                return {
+                  block: attempt.block,
+                  interval: attempt.interval,
+                  txId: attempt.txId,
+                };
+              if (decision === "absent") return undefined;
+              // Anything else spent the anchor or holds the header: a conflict,
+              // not a lapse.
+              log(
+                `commit ${intent.label}: expired ${attempt.txId} ${decision}: anchor spent by ${anchorSpend?.transactionId ?? "nothing"}, header held by ${JSON.stringify(headers.map((utxo) => utxo.txHash))}`,
+              );
+              throw error;
+            }
+          },
+          // The actor pinned the wallet before the commit and never saw it
+          // land; drop the pin so the next build reads the live wallet.
+          refreshWallet: async () => {
+            deployment.operatorLucid.clearUTxOOverride();
+          },
+          submit: async (attempt) => {
+            // The refused attempt spent nothing; drop the pinned wallet view so
+            // this build reads the live wallet.
+            if (attempt > 1) deployment.operatorLucid.clearUTxOOverride();
+            const queue = await sortedQueue();
+            const root = queue[0];
+            const tail = queue.at(-1);
+            if (root === undefined || tail === undefined)
+              throw new Error("The state queue has no root");
+            let predecessor: {
+              headerHash: string;
+              utxosRoot: string;
+              endTime: bigint;
+            };
+            if (queue.length === 1) {
+              const genesis = (
+                await Effect.runPromise(
+                  SDK.getConfirmedStateFromStateQueueDatum(root.datum),
+                )
+              ).data;
+              // Genesis closes a real interval; the first header must end after it.
+              await chain.awaitLedgerTime(Number(genesis.endTime) + 1);
+              predecessor = {
+                headerHash: genesis.headerHash,
+                utxosRoot: genesis.utxoRoot,
+                endTime: genesis.endTime,
               };
-            if (decision === "absent") return undefined;
-            // Anything else spent the anchor or holds the header: a conflict,
-            // not a lapse.
-            log(
-              `commit ${intent.label}: expired ${attempt.txId} ${decision}: anchor spent by ${anchorSpend?.transactionId ?? "nothing"}, header held by ${JSON.stringify(headers.map((utxo) => utxo.txHash))}`,
+            } else {
+              const key = tail.datum.key;
+              if (key === "Empty") throw new Error("The queue tail has no key");
+              const header = await Effect.runPromise(
+                SDK.getHeaderFromStateQueueDatum(tail.datum),
+              );
+              predecessor = {
+                headerHash: key.Key.key,
+                utxosRoot: header.utxosRoot,
+                endTime: header.endTime,
+              };
+            }
+            const interval = nextJourneyBlockInterval({
+              predecessorEndTime: predecessor.endTime,
+              nowMs: chain.now(),
+            });
+            const block = await depositEventsRetainedBlock({
+              l1SlotConfig: deployment.manifest.l1SlotConfig,
+              operatorVkey: actor.operatorVkey,
+              ...interval,
+              blockSlot: BigInt(
+                deployment.operatorLucid.unixTimeToSlot(
+                  Number(interval.endTime),
+                ),
+              ),
+              prevHeaderHash: predecessor.headerHash,
+              prevUtxosRoot: predecessor.utxosRoot,
+              priorLedger: [],
+              events: [],
+            });
+            const txId = await actor.commit(
+              block,
+              tail.utxo,
+              queue.length > 1 ? queue[1]!.utxo : undefined,
+              async ({ txHash }) => {
+                signed = { block, interval, txId: txHash, anchor: tail.utxo };
+              },
             );
-            throw error;
-          }
-        },
-        // The actor pinned the wallet before the commit and never saw it
-        // land; drop the pin so the next build reads the live wallet.
-        refreshWallet: async () => {
-          deployment.operatorLucid.clearUTxOOverride();
-        },
-        submit: async (attempt) => {
-          // The refused attempt spent nothing; drop the pinned wallet view so
-          // this build reads the live wallet.
-          if (attempt > 1) deployment.operatorLucid.clearUTxOOverride();
-          const queue = await sortedQueue();
-          const root = queue[0];
-          const tail = queue.at(-1);
-          if (root === undefined || tail === undefined)
-            throw new Error("The state queue has no root");
-          let predecessor: {
-            headerHash: string;
-            utxosRoot: string;
-            endTime: bigint;
-          };
-          if (queue.length === 1) {
-            const genesis = (
-              await Effect.runPromise(
-                SDK.getConfirmedStateFromStateQueueDatum(root.datum),
-              )
-            ).data;
-            // Genesis closes a real interval; the first header must end after it.
-            await chain.awaitLedgerTime(Number(genesis.endTime) + 1);
-            predecessor = {
-              headerHash: genesis.headerHash,
-              utxosRoot: genesis.utxoRoot,
-              endTime: genesis.endTime,
-            };
-          } else {
-            const key = tail.datum.key;
-            if (key === "Empty") throw new Error("The queue tail has no key");
-            const header = await Effect.runPromise(
-              SDK.getHeaderFromStateQueueDatum(tail.datum),
-            );
-            predecessor = {
-              headerHash: key.Key.key,
-              utxosRoot: header.utxosRoot,
-              endTime: header.endTime,
-            };
-          }
-          const interval = nextJourneyBlockInterval({
-            predecessorEndTime: predecessor.endTime,
-            nowMs: chain.now(),
-          });
-          const block = await depositEventsRetainedBlock({
-            l1SlotConfig: deployment.manifest.l1SlotConfig,
-            operatorVkey: actor.operatorVkey,
-            ...interval,
-            blockSlot: BigInt(
-              deployment.operatorLucid.unixTimeToSlot(Number(interval.endTime)),
-            ),
-            prevHeaderHash: predecessor.headerHash,
-            prevUtxosRoot: predecessor.utxosRoot,
-            priorLedger: [],
-            events: [],
-          });
-          const txId = await actor.commit(
-            block,
-            tail.utxo,
-            queue.length > 1 ? queue[1]!.utxo : undefined,
-            async ({ txHash }) => {
-              signed = { block, interval, txId: txHash, anchor: tail.utxo };
-            },
-          );
-          return { block, interval, txId };
-        },
-      });
+            return { block, interval, txId };
+          },
+        });
+      } catch (error) {
+        const refused = attestRefusalResult(error);
+        if (refused !== undefined) {
+          log(`commit ${intent.label} refused: ${JSON.stringify(refused)}`);
+          return refused;
+        }
+        throw error;
+      }
+      const { block, txId } = committedOutcome;
       const committed: JourneyBlock = {
         label: intent.label,
         header: block.header,
@@ -1382,42 +1394,10 @@ export const createLiveDaBondPoolJourneyPort = async (
       log(`commit ${intent.label} ${block.headerHash}: ${txId}`);
       await awaitActionDepth();
       return {
+        kind: "committed",
         headerHash: block.headerHash,
         txId,
-        headerEndTime: Number(interval.endTime),
       };
-    },
-
-    attest: async (headerHash) => {
-      const block = blocks.get(headerHash);
-      if (block === undefined)
-        throw new Error(`Block ${headerHash} was not committed by this port`);
-      const outcome = await attestWithinLedgerValidity({
-        label: `attest ${block.label}`,
-        attest: () => actor.attest(block),
-        refusal: (error) => {
-          const refused = attestRefusalResult(error);
-          if (refused !== undefined)
-            log(`Apply ${block.label} refused: ${JSON.stringify(refused)}`);
-          return refused;
-        },
-        awaitFreshTip,
-        // A refused transaction spent nothing; drop the pinned wallet view
-        // so the next build reads the live wallet.
-        refreshWallet: async () => {
-          deployment.operatorLucid.clearUTxOOverride();
-        },
-        maxAttempts: COMMIT_VALIDITY_ATTEMPTS,
-        log,
-      });
-      if (outcome.kind === "refused") return outcome;
-      if (outcome.kind !== "attested")
-        throw new Error(
-          `Block ${block.label} was corrected before its Apply landed`,
-        );
-      const appliedAt = await tipTime();
-      await awaitActionDepth();
-      return { kind: "applied", txId: outcome.txHash, appliedAt };
     },
 
     open: async (headerHash) => {

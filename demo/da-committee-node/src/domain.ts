@@ -1,6 +1,5 @@
 export {
   type ChainPoint,
-  type DaAttestationCandidateRecord,
   type DaCommitteeMember,
   type DaPayloadRecord,
   type DaPeerBroadcastRecord,
@@ -14,7 +13,6 @@ export {
   type DaStoredPayloadRootSet,
   type DaStoredValidationSummary,
   type Header,
-  type L1SubmissionRecord,
   type ObservedStateQueueNode,
   type PayloadCountSet,
   type PayloadRootSet,

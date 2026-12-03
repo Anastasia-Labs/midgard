@@ -73,18 +73,10 @@ describe("an attached stack's per-family time limit", () => {
       );
       // At worst the rest of operator-2's shift, our node's whole shift and
       // the staging's own cover, on top of everything the family's plan
-      // waits for, and the refused block's two attestation timeouts.
+      // waits for.
       expect(limitMs).toBe(
-        timing.journeyTimeoutMs +
-          profile.operator_shift_ms +
-          2 * coverMs +
-          2 * profile.da_attestation_timeout_ms,
+        timing.journeyTimeoutMs + profile.operator_shift_ms + 2 * coverMs,
       );
-      // The worst run of it: operator-2's shift ends just short of the
-      // staging, so it waits out our node's whole shift; the staging then
-      // runs to its refused block, which ages out one attestation timeout
-      // after it, and its removal lands within one more
-      // (stack-da-publication.ts, refusal).
       const startMs = 100_000_000;
       const waitMs = await shiftWaitMs(
         {
@@ -95,7 +87,7 @@ describe("an attached stack's per-family time limit", () => {
         profile.operator_shift_ms,
       );
       expect(limitMs - timing.journeyTimeoutMs).toBeGreaterThanOrEqual(
-        waitMs + coverMs + 2 * profile.da_attestation_timeout_ms,
+        waitMs + coverMs,
       );
     },
   );
@@ -241,20 +233,12 @@ describe.each([0.05, 0.25])(
       };
     };
 
-    // Staging waits out the refused block's attestation deadline, one
-    // attestation timeout after its block (publishStackDaPayload), and the
-    // runner then waits up to one more for its timeout removal
-    // (awaitStackDaAgedOut): neither is a correction, so the limit runs
-    // through both.
     it.each([...STACK_DA_REFUSED_CATEGORIES])(
-      "holds %s through the wait to its attestation deadline and its age-out after it",
+      "gives %s the standard attached-stack shift budget under pre-commit DA",
       (category) => {
         const { timing, coverMs, limitMs } = limitOf(category);
         expect(limitMs).toBe(
-          timing.journeyTimeoutMs +
-            profile.operator_shift_ms +
-            2 * coverMs +
-            2 * profile.da_attestation_timeout_ms,
+          timing.journeyTimeoutMs + profile.operator_shift_ms + 2 * coverMs,
         );
       },
     );

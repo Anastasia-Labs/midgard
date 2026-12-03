@@ -49,12 +49,6 @@ export const CONFIRMED_ROOTS = {
   transactions: h32("71"),
 };
 
-/** A da_attestation_timeout_ms unlike every deployment profile's, so a
- * hardcoded profile value cannot pass. */
-export const DA_TIMEOUT = 60_000;
-
-export const NOW = 10_000;
-
 export const OUT_A = "aa01";
 
 const OUT_B = "bb01";
@@ -267,8 +261,6 @@ export const input = (
     sql: next.sql,
     native: next.native,
     allowInFlight,
-    nowMs: NOW,
-    daAttestationTimeoutMs: DA_TIMEOUT,
   };
 };
 

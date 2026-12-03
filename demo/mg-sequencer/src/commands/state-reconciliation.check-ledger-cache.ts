@@ -106,14 +106,11 @@ const checkLedgerCache = (
 };
 
 /**
- * An unmerged header still Unattested past block_time + da_attestation_timeout
- * is owed a timeout correction that has not landed. Before the deadline it is
- * a normal attestation in progress, noted and passed.
+ * Unmerged headers always carry a pre-commit DA commitment; note any open
+ * availability challenge or undecodable datum.
  */
 const checkDaAttestation = (
   ctx: Context,
-  _nowMs: number,
-  _timeoutMs: number,
   allowInFlight: boolean,
 ): ReconciliationCheck => {
   if (ctx.l1 === null) {
@@ -171,7 +168,7 @@ export const evaluateStateReconciliation = (
     checkPayouts(ctx, allow),
     checkSettlements(ctx, allow),
     checkLedgerCache(ctx, allow),
-    checkDaAttestation(ctx, input.nowMs, input.daAttestationTimeoutMs, allow),
+    checkDaAttestation(ctx, allow),
   ];
   const summary = {
     pass: checks.filter((c) => c.status === "PASS").length,

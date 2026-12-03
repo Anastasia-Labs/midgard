@@ -196,7 +196,7 @@ export const stackJourneyDa = (
   const { deployment, provider, kupoUrl } = context;
   const { contracts, chain, operatorLucid: lucid } = deployment;
   const attestationTimeoutMs = BigInt(
-    deployment.manifest.deploymentProfile.timing.da_attestation_timeout_ms,
+    deployment.manifest.deploymentProfile.timing.da_challenge_window_ms,
   );
   const pause = input.pause ?? (() => delay(STACK_DA_POLL_MS));
   const { publish } = context.daProducer;
@@ -241,13 +241,8 @@ export const stackJourneyDa = (
         stateQueue: contracts.stateQueue,
         readConfirmedTransaction: input.readConfirmedTransaction,
       });
-    const node = await decodeStateQueueNode(
-      output,
-      contracts.stateQueue.policyId,
-    );
-    return node.da_commitment === "00".repeat(32)
-      ? { kind: "unattested", blockTime: node.block_time }
-      : { kind: "attested", txHash: output.txHash };
+    await decodeStateQueueNode(output, contracts.stateQueue.policyId);
+    return { kind: "attested", txHash: output.txHash };
   };
   const readRemoval = async (headerHash: string) => {
     const { readConfirmedTransaction } = input;
@@ -286,9 +281,8 @@ export const stackJourneyDa = (
     return {
       headerHash: block.headerHash,
       blockTime: node.block_time,
-      attested: node.da_commitment !== "00".repeat(32),
-      // The transaction whose output now holds the block: its commit or its
-      // DA apply. Either carries the committed header on L1.
+      attested: true,
+      // The transaction whose output now holds the block.
       block: async () => ({
         header: node.header,
         commitTxHash: block.utxo.txHash,

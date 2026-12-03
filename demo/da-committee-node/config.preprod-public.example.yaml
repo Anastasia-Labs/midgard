@@ -76,6 +76,5 @@ DA_L1_SUBMISSION_ENABLED: "false"
 # Must be below block maturity / 2: 302400000 on preprod-public
 # (profile timing.block_maturity_ms 604800000). Unset: no alert.
 # DA_RETENTION_ALERT_THRESHOLD_MS: "3600000"
-# How long L1 reads may fail before the member exits. Defaults to the
-# profile's DA attestation timeout (timing.da_attestation_timeout_ms 3600000).
+# How long L1 reads may fail before the member exits (default 3600000 ms).
 # L1_VIEW_FATAL_MS: "3600000"

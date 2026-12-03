@@ -10,20 +10,18 @@
  *
  * The chronology respects the state queue's append rule
  * (`state_queue_head_allows_append_v1` in `validators/state-queue.ak`): no
- * block can be appended while the queue head is `Challenged`, or `Unattested`
- * past its attestation timeout. The spec's "Append allowed on Challenged" is
- * wrong. So every committed block is attested (or removed) before the next
- * commit, and no merge is needed:
+ * block can be appended while the queue head is `Challenged`. Under pre-commit
+ * DA every `CommitBlockHeader` verifies DA inline against the pooled bond:
  *
- * 1. commit and attest B1 against a full pool (step 1);
+ * 1. commit B1 against a full pool (step 1);
  * 2. withhold B1, Open, wait out the response deadline, settle, Timeout-slash
  *    the pool, remove B1 (step 3);
- * 3. commit B2; Apply is refused while the pool is short, and both alert views
- *    say so (step 4);
- * 4. top up, then attest B2 within its attestation timeout (step 5);
- * 5. commit and attest B3, Open, answer every chunk, settle, Close (step 2);
- * 6. BeginWithdraw, CancelWithdraw, BeginWithdraw, wait for unlock_at,
- *    CompleteWithdraw (step 6).
+ * 3. attempt to commit B2 while the pool is short; commit is refused and both
+ *    alert views say so (step 4);
+ * 4. top up, then commit B2 against the restored pool (step 5);
+ * 5. commit B3, Open, answer every chunk, settle, Close (step 2);
+ * 6. BeginWithdraw, refuse B4 commit, CancelWithdraw, commit B4,
+ *    BeginWithdraw, wait for unlock_at, CompleteWithdraw (step 6).
  *
  * The ledger is ordered by run order; the report is ordered by the spec's six
  * steps.
@@ -55,7 +53,6 @@ export {
   DA_BOND_POOL_JOURNEY_STEP_NAMES,
   type DaBondPoolJourneyAlerts,
   type DaBondPoolJourneyAssertion,
-  type DaBondPoolJourneyAttestResult,
   type DaBondPoolJourneyBlockStatus,
   type DaBondPoolJourneyCliTx,
   type DaBondPoolJourneyCommitIntent,

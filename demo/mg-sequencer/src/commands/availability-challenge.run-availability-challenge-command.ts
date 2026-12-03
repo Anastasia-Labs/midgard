@@ -269,7 +269,6 @@ const runAvailabilityOnAccess = async (
           deployment,
           availabilityCommandBuildContext(
             manifest,
-            source.unitHistory,
             undefined,
             source.resolveUnitMintTx,
           ),

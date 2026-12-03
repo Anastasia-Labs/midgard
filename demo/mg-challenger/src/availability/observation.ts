@@ -170,9 +170,9 @@ export const createWatcherAvailabilityObservation = (input: {
       });
     },
     /**
-     * The full commitment behind an `Attested{commitment_hash}` node, recovered
-     * from the node's canonical Apply transaction at the finalized point and
-     * verified against that hash.
+     * The full commitment behind a queued node's `da_commitment`, recovered
+     * from the node's canonical CommitBlockHeader transaction at the finalized
+     * point and verified against that hash.
      */
     async attestedCommitment(
       observation: WatcherAuthenticatedStateQueueObservation,

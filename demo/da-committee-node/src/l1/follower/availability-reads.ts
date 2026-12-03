@@ -191,14 +191,6 @@ export type CommitteeAvailabilityReads = Readonly<{
     boundary: FollowerReadBoundary,
   ) => Promise<FollowerPointProof | null>;
   /**
-   * The block a valid transaction `txHash` landed in, read under
-   * `boundary`: null when the follower holds no valid such transaction.
-   */
-  submissionPoint: (
-    txHash: string,
-    boundary: FollowerReadBoundary,
-  ) => Promise<FollowerPointProof | null>;
-  /**
    * The block on the follower's chain that carries the transaction which
    * put the header's node in the state queue (its first node output), read
    * under `boundary`: null when the follower holds no such node row.
@@ -284,25 +276,6 @@ export const committeeAvailabilityReads = (
     canonicalPoint: async (point, boundary) => {
       await assertAt(boundary);
       const found = await pointOf(point);
-      await assertAt(boundary);
-      return found === null ? null : { point: found, tip: tipOf(boundary) };
-    },
-    submissionPoint: async (txHash, boundary) => {
-      await assertAt(boundary);
-      const tx = await store.txByHash(Buffer.from(txHash, "hex"));
-      if (tx === null || !tx.isValid) {
-        await assertAt(boundary);
-        return null;
-      }
-      const block = await blockAt(tx.blockSlot);
-      if (block === null)
-        throw new Error(
-          `The follower holds transaction ${txHash} without its block`,
-        );
-      const found = await pointOf({
-        slot: block.slot,
-        blockHash: block.hash.toString("hex"),
-      });
       await assertAt(boundary);
       return found === null ? null : { point: found, tip: tipOf(boundary) };
     },

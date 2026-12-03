@@ -89,7 +89,7 @@ describe("pooled DA bond journey on the emulator", () => {
     ).toBe(true);
   });
 
-  it("refuses the short and the withdrawing Apply with the builder's reason", () => {
+  it("refuses the short and the withdrawing commit with the builder's reason", () => {
     const refusals = record.stages.flatMap((stage) =>
       stage.assertions
         .filter((assertion) => assertion.name.includes("is refused with"))

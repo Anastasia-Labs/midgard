@@ -103,8 +103,6 @@ describe("paired committee retirement", () => {
       "daPayloads",
       "daSignatures",
       "daConflictEvidence",
-      "daAttestationCandidates",
-      "l1Submissions",
       "peerBroadcasts",
       "decisionOutbox",
       "promiseCapacityEvidence",
@@ -141,10 +139,10 @@ describe("paired committee retirement", () => {
     expect(await f.compact()).toEqual([]);
     expect(await f.store.listDaSignatures()).toHaveLength(2);
     f.pinned.clear();
-    f.setSubmissionReader(async () => null);
+    f.setLandingReader(async () => null);
     expect(await f.compact()).toEqual([]);
-    expect(await f.store.listL1Submissions()).toHaveLength(2);
-    f.setSubmissionReader(async (_tx, c) => ({ point: oldPoint, tip: c }));
+    expect(await f.store.listDaSignatures()).toHaveLength(2);
+    f.setLandingReader(async (_h, c) => ({ point: oldPoint, tip: c }));
     f.setRaw({
       stateQueueUtxos: [],
       availabilityUtxos: [],
@@ -187,7 +185,7 @@ describe("paired committee retirement", () => {
     await f.compact();
     for (let cycle = 0; cycle < 3; cycle++) {
       const end = (cycle + 1) * 1000000;
-      for (let i = 0; i < 63; i++) await f.seed(end + i);
+      for (let i = 0; i < 84; i++) await f.seed(end + i);
       const full = await f.store.promiseStoreResourceUsage();
       expect(full.storeRecords).toBe(507);
       const checkpoint = {
@@ -203,7 +201,7 @@ describe("paired committee retirement", () => {
       f.setPoint(checkpoint, horizonMs + end + 100000);
       await f.compact();
       f.setPoint(tip, horizonMs + end + 200000);
-      expect(await f.compact()).toHaveLength(63);
+      expect(await f.compact()).toHaveLength(84);
       const usage = await f.store.promiseStoreResourceUsage();
       expect(usage.storeRecords).toBe(3);
       expect(usage.storeEncodedBytes).toBeLessThan(8 * 1024 * 1024);

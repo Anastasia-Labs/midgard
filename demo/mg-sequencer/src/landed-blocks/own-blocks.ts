@@ -7,11 +7,8 @@
  * block reads) and its landed timestamp. The payload is the one its commit
  * built and the journal kept, taken as it is, or, when the journal keeps none
  * (the block landed before, or its prepare had none), rebuilt from the
- * journal's members. The DA
- * publication reconciler seeds that payload's publication outboxes from the
- * stored payload and delivers it, under the DA manifest it reads itself
- * (`fibers/da-publication-reconciler.ts`): a missing or corrupt manifest
- * holds delivery, never this rebase. Its transactions are in a landed
+ * journal's members (its DA commitment was already published before
+ * `CommitBlockHeader`). Its transactions are in a landed
  * block, so a rejection recorded for one while its journal was dead is
  * deleted, with every rejection whose recorded causes are all deleted ones
  * (`TxRejectionsDB.deleteWithTracedRejections`). The journal derives

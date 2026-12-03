@@ -87,7 +87,6 @@
     "tests/contract-deployment-info.manifest-l1-origin.test.ts": 2.6,
     "tests/contract-deployment-info.test.ts": 8.2,
     "tests/custom-slot-mapping.test.ts": 0.9,
-    "tests/da-attestation-config.test.ts": 1.9,
     "tests/da-bond-assemble.verifier-unavailable.test.ts": 6,
     "tests/da-bond-command.test.ts": 19.9,
     "tests/da-bond-l1-selection.test.ts": 1.9,

@@ -388,10 +388,8 @@ describe("commit end-time resolver", () => {
     expect(resolvedEndTime).toBeGreaterThanOrEqual(minimumMonotonicEndTime);
   });
 
-  // Profile timings from config/deployments: mainnet event_wait_ms, and the
-  // preprod-testing event_wait_ms and da_attestation_timeout_ms.
+  // Profile timing from config/deployments: mainnet event_wait_ms.
   const MAINNET_EVENT_WAIT_MS = 130_080_000;
-  const TESTING_DA_ATTESTATION_TIMEOUT_MS = 240_000;
   const HISTORY_BUFFER_MS = 30_000;
 
   it("builds a mainnet-length history horizon as the latest admissible end inside the range and window", async () => {
@@ -437,52 +435,40 @@ describe("commit end-time resolver", () => {
     expect(interval.validFromMs).toBeLessThanOrEqual(slotStartMs);
   });
 
-  it("takes the minimum cap for a five-minute event wait", async () => {
+  it("caps the commit end time to the minimum of validity cap and scheduler window", async () => {
     const lucid = await makeLucid();
     const currentSlot = lucid.currentSlot();
     const slotStartMs = lucid.slotToUnixTime(currentSlot);
     const nowMs = slotStartMs + 250;
     const headEndTimeMs = slotStartMs - 20_000;
-    // An unattested head admits appends whose inclusive upper bound is
-    // strictly before its end plus the attestation timeout.
-    const appendFenceEndTimeMs =
-      headEndTimeMs + TESTING_DA_ATTESTATION_TIMEOUT_MS - 1;
-    const schedulerWindowEndTimeMs = slotStartMs + 10 * 60_000;
-    const resolve = (fenceMs?: number) =>
+    const tightSchedulerWindowEndTimeMs = slotStartMs + 120_000;
+    const looseSchedulerWindowEndTimeMs = slotStartMs + 10 * 60_000;
+    const resolve = (schedulerWindowEndTimeMs?: number) =>
       resolveHistoryCommitBlockTime({
         lucid,
         currentSlot,
         latestEndTime: headEndTimeMs,
         nowMs,
         minimumFutureBufferMs: HISTORY_BUFFER_MS,
-
         schedulerWindowEndTimeMs,
-        appendFenceEndTimeMs: fenceMs,
       });
-    const caps = (fenceMs?: number) =>
-      Math.min(
-        slotStartMs + COMMIT_MINIMUM_FUTURE_BUFFER_MS,
-        schedulerWindowEndTimeMs,
-        fenceMs ?? Number.MAX_SAFE_INTEGER,
-      );
 
-    const fenced = resolve(appendFenceEndTimeMs);
-    expect(fenced.status).toBe("fits");
-    expect(fenced.maximumEndTimeMs).toBe(caps(appendFenceEndTimeMs));
-    expect(fenced.resolvedEndTime - 1).toBe(appendFenceEndTimeMs);
-    expect(fenced.resolvedEndTime - 1).toBeLessThan(
-      headEndTimeMs + TESTING_DA_ATTESTATION_TIMEOUT_MS,
+    const tight = resolve(tightSchedulerWindowEndTimeMs);
+    expect(tight.status).toBe("fits");
+    expect(tight.maximumEndTimeMs).toBe(tightSchedulerWindowEndTimeMs);
+    expect(tight.resolvedEndTime - 1).toBe(tightSchedulerWindowEndTimeMs - 1);
+
+    const loose = resolve(looseSchedulerWindowEndTimeMs);
+    expect(loose.status).toBe("fits");
+    expect(loose.maximumEndTimeMs).toBe(
+      slotStartMs + COMMIT_MINIMUM_FUTURE_BUFFER_MS,
     );
-
-    const attested = resolve(undefined);
-    expect(attested.status).toBe("fits");
-    expect(attested.maximumEndTimeMs).toBe(caps(undefined));
-    expect(attested.resolvedEndTime - 1).toBe(
+    expect(loose.resolvedEndTime - 1).toBe(
       slotStartMs + COMMIT_MINIMUM_FUTURE_BUFFER_MS - 1,
     );
   });
 
-  it("holds when the append fence expires before the submission floor", async () => {
+  it("holds when the scheduler window expires before the submission floor", async () => {
     const lucid = await makeLucid();
     const currentSlot = lucid.currentSlot();
     const slotStartMs = lucid.slotToUnixTime(currentSlot);
@@ -495,7 +481,7 @@ describe("commit end-time resolver", () => {
       latestEndTime: slotStartMs - 60_000,
       nowMs,
       minimumFutureBufferMs: HISTORY_BUFFER_MS,
-      appendFenceEndTimeMs: horizonMs,
+      schedulerWindowEndTimeMs: horizonMs,
     });
 
     expect(fit.status).toBe("exceeds_cap");

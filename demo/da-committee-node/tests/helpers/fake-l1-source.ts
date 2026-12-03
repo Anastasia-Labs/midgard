@@ -7,7 +7,6 @@ import type {
   CommitteeL1Source,
 } from "../../src/l1/follower/l1-follower.js";
 import {
-  headersAwaitingAttestation,
   type QueueRow,
   walkLandedQueue,
 } from "../../src/l1/follower/landed-queue.js";
@@ -138,11 +137,6 @@ export const fakeL1Source = (chain: FakeL1Chain): CommitteeL1Source => {
       return {
         at: { slot: FAKE_TIP_HEIGHT, height: FAKE_TIP_HEIGHT, generation: 0 },
         queue,
-        awaiting: headersAwaitingAttestation(
-          queue,
-          FAKE_TIP_HEIGHT,
-          parameters,
-        ),
         obligations: obligations({
           signed,
           presence: queue.nodes.map((node) => ({

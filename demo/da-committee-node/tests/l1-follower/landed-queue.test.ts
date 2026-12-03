@@ -17,7 +17,7 @@ const row = (
   nodeKey,
   nextKey,
   headerHash: kind === "root" ? "00".repeat(28) : nodeKey,
-  daStatus: kind === "node" ? "Unattested" : null,
+  daStatus: kind === "node" ? "Attested" : null,
   endTimeMs: kind === "node" ? 1_000n : null,
   blockTimeMs: kind === "node" ? 1_000n : null,
   problems: [],

@@ -1,7 +1,6 @@
 import type { WorkflowActuationPermitController } from "@al-ft/midgard-fault-proofs/workflow/actuation-permit";
 import type { HeaderDecision } from "@al-ft/midgard-fault-proofs/workflow/header-classifier";
 import { watcherSameCanonicalJson } from "@al-ft/midgard-replica/canonical-json";
-import { WatcherRetainedHeaderAttestationPendingError } from "@al-ft/midgard-replica/state-queue";
 import {
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherStateQueueHeaderObservation,
@@ -237,22 +236,8 @@ export const createBridge = (input: {
             await input.dependencies.observationDigest(admitted);
           verificationSubjectDigest = authenticatedObservationDigest;
           verification.start();
-          try {
-            predecessor =
-              await input.dependencies.resolvePredecessorHeader?.(header);
-          } catch (error) {
-            if (
-              !(error instanceof WatcherRetainedHeaderAttestationPendingError)
-            )
-              throw error;
-            // The predecessor's public DA attachment is not included
-            // yet. Classification of this header and every later one waits
-            // for the next observation; earlier headers keep their decisions
-            // so target selection still runs over a fully classified prefix.
-            deferredFromIndex = Math.min(deferredFromIndex, index);
-            classifications[index] = null;
-            continue;
-          }
+          predecessor =
+            await input.dependencies.resolvePredecessorHeader?.(header);
           if (token !== classificationEpoch) {
             throw new WatcherFaultDecisionRetired(
               "state-queue authority changed before fault classification",

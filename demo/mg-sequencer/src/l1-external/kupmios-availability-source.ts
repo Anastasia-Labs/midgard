@@ -76,30 +76,6 @@ const readKupoCheckpoint = async (
   };
 };
 
-/** The datums of every Kupo match holding `policyId.assetName`, live or spent. */
-export const kupoUnitHistory =
-  (input: Pick<KupmiosAvailabilitySourceInput, "kupoUrl" | "fetchImpl">) =>
-  async (
-    unit: Readonly<{ policyId: string; assetName: string }>,
-  ): Promise<readonly (string | null)[]> => {
-    const url = joinUrl(
-      normalizeKupoHttpUrl(input.kupoUrl),
-      `/matches/${unit.policyId}.${unit.assetName === "" ? "*" : unit.assetName}?resolve_hashes`,
-    );
-    const body = await fetchJsonWithTimeout(
-      input.fetchImpl ?? fetch,
-      url,
-      DEFAULT_L1_READ_TIMEOUT_MS,
-    );
-    if (!Array.isArray(body))
-      throw new Error(`Kupo returned no match array for ${url}`);
-    return body.map((match: { datum_type?: unknown; datum?: unknown }) =>
-      match.datum_type === "inline" && typeof match.datum === "string"
-        ? match.datum
-        : null,
-    );
-  };
-
 export const availabilityKupmiosSource = (
   input: KupmiosAvailabilitySourceInput,
 ): AvailabilityCanonicalSource => {
@@ -228,7 +204,6 @@ export const availabilityKupmiosSource = (
           },
         }),
     }),
-    unitHistory: kupoUnitHistory(input),
     resolveUnitMintTx: async (unit) => {
       const url = joinUrl(
         normalizeKupoHttpUrl(input.kupoUrl),

@@ -79,7 +79,7 @@ restart anything:
 | Any validator source, or any `aiken build`                                                                                               | Rebuild with `deployment:build`, then redeploy to exercise it      | [runtime: `verifyBlueprintDeploymentProfile`] the node refuses a `plutus.json` whose hash differs from `plutus.json.deployment.json`. **Blind spot:** once the build record matches, nothing at `listen` compares the manifest's `artifacts.blueprintHash` with the blueprint on disk; the node keeps running the scripts the manifest recorded, so a changed validator is silently not under test |
 | Node, DA committee or watcher TypeScript only                                                                                            | Relaunch                                                           | `[review]`                                                                                                                                                                                                                                                                                                                                                                                         |
 | A change to a database schema                                                                                                            | Recreate the database (drop it and create it empty), then relaunch | [runtime: `NodeSchema.ensure`] `listen` creates the schema on an empty database and refuses one created by a different schema                                                                                                                                                                                                                                                                      |
-| Anything in an isolated-chain run's images or config | A new isolated-chain run | [script: `isolated-chain/scripts/generate.sh`] generation refuses an existing run directory; nothing compares a generated run with the tree `[review]` |
+| Anything in an isolated-chain run's images or config                                                                                     | A new isolated-chain run                                           | [script: `isolated-chain/scripts/generate.sh`] generation refuses an existing run directory; nothing compares a generated run with the tree `[review]`                                                                                                                                                                                                                                             |
 
 The detail behind each row, with file references, is in
 [references/staleness.md](references/staleness.md). Read it when a change is
@@ -100,7 +100,7 @@ not obviously one row, or when a node refuses to attach.
 4. **Working**: ready, and the thing you care about is advancing. Blocks
    committing, DA members attesting and merges landing are absent from
    `/readyz`. Watch the node's `/pipeline-status` and the DA committee's
-   `/readyz` `counts` (`signatures`, `submittedOrConfirmedL1Attestations`).
+   `/readyz` `counts` (`signatures`, `verifiedPayloads`).
 
 Ports, paths, response fields and the metrics endpoint are in
 [references/endpoints-and-logs.md](references/endpoints-and-logs.md). Read it

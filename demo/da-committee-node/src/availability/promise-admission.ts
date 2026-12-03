@@ -35,6 +35,7 @@ export type CommitteePromiseAdmissionCandidate = Readonly<{
   verifiedPayload?: Readonly<{
     payloadHash: string;
     validation: ValidationSummary;
+    payloadCbor?: Buffer;
   }>;
 }>;
 

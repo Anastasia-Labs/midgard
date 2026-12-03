@@ -22,10 +22,6 @@ export type StateReconciliationInput = {
   readonly native: NativeRootObservation;
   readonly allowInFlight: boolean;
   readonly attempts?: number;
-  /** Wall-clock time, taken no later than the L1 read, that DA deadlines are judged at. */
-  readonly nowMs: number;
-  /** da_attestation_timeout_ms of the deployment profile the node runs. */
-  readonly daAttestationTimeoutMs: number;
 };
 
 // ---------------------------------------------------------------------------

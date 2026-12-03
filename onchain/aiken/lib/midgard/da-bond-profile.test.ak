@@ -7,7 +7,6 @@ use midgard/da_bond_profile as profile
 
 test env_challenge_window_is_ordered() {
   profile.challenge_window_is_ordered_v1(
-    env.da_attestation_timeout_v1,
     env.da_challenge_window_ms_v1,
     env.block_maturity_duration_v1,
   )
@@ -51,23 +50,23 @@ test env_pool_amounts_are_positive() {
 
 test challenge_window_bounds_are_exact() {
   and {
-    // Public figures: 1 h timeout, 24 h window, 7 d maturity.
-    profile.challenge_window_is_ordered_v1(3_600_000, 86_400_000, 604_800_000),
-    profile.challenge_window_is_ordered_v1(3_600_000, 3_600_001, 604_800_000),
-    profile.challenge_window_is_ordered_v1(3_600_000, 604_800_000, 604_800_000),
+    // Public figures: 24 h window, 7 d maturity.
+    profile.challenge_window_is_ordered_v1(86_400_000, 604_800_000),
+    profile.challenge_window_is_ordered_v1(1, 604_800_000),
+    profile.challenge_window_is_ordered_v1(604_800_000, 604_800_000),
   }
 }
 
-test challenge_window_equal_to_attestation_timeout_is_refused() {
-  !profile.challenge_window_is_ordered_v1(600_000, 600_000, 900_000)
+test challenge_window_zero_is_refused() {
+  !profile.challenge_window_is_ordered_v1(0, 900_000)
 }
 
-test challenge_window_shorter_than_attestation_timeout_is_refused() {
-  !profile.challenge_window_is_ordered_v1(600_000, 599_999, 900_000)
+test challenge_window_negative_is_refused() {
+  !profile.challenge_window_is_ordered_v1(-1, 900_000)
 }
 
 test challenge_window_past_block_maturity_is_refused() {
-  !profile.challenge_window_is_ordered_v1(600_000, 900_001, 900_000)
+  !profile.challenge_window_is_ordered_v1(900_001, 900_000)
 }
 
 test withdraw_delay_spec_form_bound_is_exact() {

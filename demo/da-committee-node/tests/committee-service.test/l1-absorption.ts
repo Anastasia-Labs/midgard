@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AvailabilityResponderAwaitingScanError as AwaitingScan } from "../../src/availability/awaiting-scan-error.js";
 import { deferredAvailabilityResponder } from "../../src/availability/deferred-responder.js";
+import { daPayloadSha256 } from "../../src/da/payload.js";
 import {
   CD,
   commit,
@@ -10,6 +11,19 @@ import {
   K,
   readyTick,
 } from "./l1-harness.js";
+
+const signHeader = async (
+  h: Harness,
+  item: Awaited<ReturnType<Harness["header"]>>,
+) => {
+  await expect(
+    h.service.signPreCommitPayload({
+      headerHash: item.headerHash,
+      payloadBytes: item.payloadCbor,
+      payloadSha256: daPayloadSha256(item.payloadCbor),
+    }),
+  ).resolves.toMatchObject({ ok: true });
+};
 
 export const registerL1AbsorptionTests = () => {
   describe("L1 absorption on the follower (rollbacks below k)", () => {
@@ -23,8 +37,8 @@ export const registerL1AbsorptionTests = () => {
       return h;
     };
 
-    // The commit is signed at depth cd, so a rollback of cd or more blocks
-    // takes its block off the chain.
+    // The commit is signed before L1 submission, then lands at depth cd; a
+    // rollback of cd or more blocks takes its block off the chain.
     it.each([
       [1, false],
       [CD, true],
@@ -34,12 +48,14 @@ export const registerL1AbsorptionTests = () => {
       async (rollback, removesCommit) => {
         const h = await start();
         const first = await h.header(3);
+        await signHeader(h, first);
         h.forward();
         h.forward();
         commit(h, first);
         await h.synced();
         await expect(readyTick(h)).resolves.toMatchObject({
-          signedHeaders: 1,
+          scannedHeaders: 1,
+          errors: [],
         });
         const decided = await h.committeeStore.listDaSignatures(
           first.headerHash,
@@ -50,7 +66,7 @@ export const registerL1AbsorptionTests = () => {
         await h.synced();
         // The first tick after the rollback decides again, and is ready.
         await expect(readyTick(h)).resolves.toMatchObject({
-          signedHeaders: 0,
+          errors: [],
         });
         expect(
           await h.committeeStore.listDaSignatures(first.headerHash),
@@ -68,7 +84,7 @@ export const registerL1AbsorptionTests = () => {
         await h.synced();
         await expect(readyTick(h)).resolves.toMatchObject({
           scannedHeaders: 1,
-          signedHeaders: 0,
+          errors: [],
         });
         expect(
           await h.committeeStore.listDaSignatures(first.headerHash),
@@ -76,22 +92,27 @@ export const registerL1AbsorptionTests = () => {
       },
     );
 
-    it("signs the sibling header committed on the fork that replaced a signed one's commit", async () => {
+    it("prunes the replaced header's decision on a fork while keeping the sibling's signed decision", async () => {
       const h = await start();
       const first = await h.header(3);
       const sibling = await h.header(4);
+      await signHeader(h, first);
       h.forward();
       h.forward();
       commit(h, first);
       await h.synced();
-      await expect(readyTick(h)).resolves.toMatchObject({ signedHeaders: 1 });
+      await expect(readyTick(h)).resolves.toMatchObject({
+        scannedHeaders: 1,
+        errors: [],
+      });
 
       h.backward(CD);
+      await signHeader(h, sibling);
       commit(h, sibling);
       await h.synced();
       await expect(readyTick(h)).resolves.toMatchObject({
         scannedHeaders: 1,
-        signedHeaders: 1,
+        errors: [],
       });
       // The replaced header's commit is on no chain and the latest final
       // block is past its end time: `cannot_land`, its decision deleted.
@@ -109,22 +130,30 @@ export const registerL1AbsorptionTests = () => {
     it("stays ready once every other output of the protocol-init tx is spent k deep: the hub oracle keeps it", async () => {
       const h = await start();
       const first = await h.header(3);
+      await signHeader(h, first);
       h.correct();
       commit(h, first, K + 2);
       const status = await h.synced();
       expect(status.prune.prunedThroughSlot).toBeGreaterThan(0);
       expect(status.protocolInit).toBe("seen");
-      await expect(readyTick(h)).resolves.toMatchObject({ signedHeaders: 1 });
+      await expect(readyTick(h)).resolves.toMatchObject({
+        scannedHeaders: 1,
+        errors: [],
+      });
     });
 
     it("holds, unready with rollback_beyond_k, on a rollback deeper than k, the process up and the decision kept", async () => {
       const h = await start();
       const first = await h.header(3);
+      await signHeader(h, first);
       h.forward();
       h.forward();
       commit(h, first, K + 1);
       await h.synced();
-      await expect(readyTick(h)).resolves.toMatchObject({ signedHeaders: 1 });
+      await expect(readyTick(h)).resolves.toMatchObject({
+        scannedHeaders: 1,
+        errors: [],
+      });
       const decided = await h.committeeStore.listDaSignatures(first.headerHash);
       const tip = await h.availabilityReads.readBoundary();
       const idle = { challenges: 0, status: "idle" as const };
@@ -137,7 +166,7 @@ export const registerL1AbsorptionTests = () => {
       await h.reached((current) => current.state === "intervention");
       for (let i = 0; i < 2; i += 1) {
         const result = await h.service.tick();
-        expect(result.signedHeaders).toBe(0);
+        expect(result.scannedHeaders).toBe(0);
         expect(result.held).toEqual([
           expect.stringMatching(/^rollback_beyond_k: /u),
         ]);

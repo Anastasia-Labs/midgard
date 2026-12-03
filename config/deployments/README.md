@@ -327,23 +327,19 @@ confirmed the slash grace and pool floor for the public testnet (2026-10-28).
 
 Validation requires:
 
-- `da_attestation_timeout_ms < da_challenge_window_ms ≤ block_maturity_ms`, so a
-  block attested at the last moment can still be challenged and a challenge and
-  a merge of the same block are never both valid;
+- `0 < da_challenge_window_ms ≤ block_maturity_ms`, so a challenge and a merge
+  of the same block are never both valid;
 - `0 < da_slash_penalty_lovelace < da_bond_lovelace`, and a positive minimum
   top-up, pool floor and challenge-record lovelace;
 - a withdrawal delay of at least the maximum validity range plus the later of
   the challenge response deadline (challenge window plus full response window)
-  and block maturity, plus the slash grace. An unavailable block is removed
-  only as the queue head, after its predecessors merge at maturity, so this is
-  stronger than the challenge path alone;
-- on public and interactive emulator profiles, a challenge window that exceeds the attestation
-  timeout by at least two maximum validity ranges plus the confirmation-depth
-  budget (`confirmation_depth` blocks at twice the 20-second mean), 2,160,000 ms
-  on public timing. A challenger must first see an Apply that landed at the
-  attestation timeout at confirmation depth, then land an open whose validity
-  range may be a full maximum range wide. The live testing profiles have two minutes
-  of slack and are exempt;
+  and block maturity, plus the slash grace;
+- on public and interactive emulator profiles, a challenge window of at least
+  two maximum validity ranges plus the confirmation-depth budget
+  (`confirmation_depth` blocks at twice the 20-second mean), 2,160,000 ms on
+  public timing. A challenger must first see a committed block at confirmation
+  depth, then land an open whose validity range may be a full maximum range
+  wide. The live testing profiles keep a shorter window and are exempt;
 - on public and interactive emulator profiles, the challenge window, the maximum validity range
   and the full response window fit before block maturity, so fraud stays
   provable after the latest DA response;

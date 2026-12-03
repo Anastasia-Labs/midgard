@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import * as SDK from "@al-ft/midgard-sdk/core";
+import { Data } from "@lucid-evolution/lucid";
 import { Client } from "pg";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
@@ -8,14 +10,15 @@ import {
   RETIREMENT_FLOOR_BREACHED,
   retirementFloorHold,
 } from "../src/committee-service.l1-tick.js";
-import { signVerifiedCommitteePayload } from "../src/committee-service.sign-verified-payload.js";
+import { signPreCommitCommitteePayload } from "../src/committee-service.sign-pre-commit-payload.js";
+import { daPayloadSha256 } from "../src/da/payload.js";
 import { validateDaSignerMembership } from "../src/signer.js";
 import {
   type CommitteeStore,
   retirementMetadataGrowthReserve,
 } from "../src/store.js";
 import { PostgresCommitteeStore } from "../src/store/postgres.js";
-import { minimalConfig, tempDir } from "./helpers.js";
+import { makePayloadFixture, minimalConfig, tempDir } from "./helpers.js";
 import {
   descendantPoint,
   expiryPoint,
@@ -76,9 +79,6 @@ describe("retirement atomic authority", () => {
       config,
       store: f.store,
       l1: fakeL1Source({ fetchStateQueueNodes: async () => [] }),
-      payloadSource: {
-        fetchPayloadCandidates: async () => ({ ok: false, attempts: [] }),
-      },
       writeEvent: () => {},
     });
     const tick = service.tick();
@@ -122,12 +122,6 @@ describe("retirement atomic authority", () => {
       config,
       store: f.store,
       l1: fakeL1Source({ fetchStateQueueNodes: async () => [] }),
-      payloadSource: {
-        fetchPayloadCandidates: async () => ({
-          ok: false as const,
-          attempts: [],
-        }),
-      },
       signer: f.signer,
       signerValidation,
       promiseAdmission: {
@@ -147,16 +141,42 @@ describe("retirement atomic authority", () => {
         }),
       },
     };
+    const candidate = await makePayloadFixture(20);
     await expect(
-      signVerifiedCommitteePayload(
+      signPreCommitCommitteePayload(
         deps,
-        f.seeded.header,
-        f.seeded.verified,
+        {
+          headerHash: candidate.headerHash,
+          payloadBytes: candidate.payloadCbor,
+          payloadSha256: daPayloadSha256(candidate.payloadCbor),
+        },
         observe,
       ),
     ).rejects.toThrow("generation");
     expect(observe).not.toHaveBeenCalled();
-    const next = await f.seed(2);
+    const fresh = await makePayloadFixture(21);
+    const freshHeader = f.header(21);
+    await f.store.upsertStateQueueHeader({
+      ...freshHeader,
+      headerHash: fresh.headerHash,
+      blockAssetName: fresh.headerHash,
+      header: fresh.header,
+      computedHeaderHash: fresh.headerHash,
+      rawStateQueueDatumCbor: SDK.encodeLinkedListNodeView({
+        key: { Key: { key: fresh.headerHash } },
+        next: "Empty",
+        data: Data.castTo(
+          {
+            header: fresh.header,
+            block_time: fresh.header.endTime,
+            da_commitment: "aa".repeat(32),
+            availability_challenge: null,
+            proven_fraud: null,
+          },
+          SDK.StateQueueNode,
+        ),
+      }),
+    });
     const positive = {
       ...deps,
       promiseAdmission: {
@@ -174,16 +194,17 @@ describe("retirement atomic authority", () => {
         }),
       },
     };
-    expect(
-      (
-        await signVerifiedCommitteePayload(
-          positive,
-          next.header,
-          next.verified,
-          observe,
-        )
-      )?.signature.signatureWitness,
-    ).toBe(next.signature.signatureWitness);
+    const signed = await signPreCommitCommitteePayload(
+      positive,
+      {
+        headerHash: fresh.headerHash,
+        payloadBytes: fresh.payloadCbor,
+        payloadSha256: daPayloadSha256(fresh.payloadCbor),
+      },
+      observe,
+    );
+    expect(signed.ok).toBe(true);
+    expect(observe).toHaveBeenCalledTimes(1);
   });
   it("deletes no signed decision under a retirement floor: retirement is the only deleter", async () => {
     const f = await setup(),

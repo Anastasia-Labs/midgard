@@ -12,15 +12,6 @@ import type { LucidEvolution } from "@lucid-evolution/lucid";
 
 import type { CommitteeTickRunnerDeps } from "../tick-runner.js";
 
-/** Where the submitter reports its funding and pooled DA bond reads. */
-export type DaSubmitterFundingCheck = Readonly<{
-  checkedAt: string;
-  address?: string;
-  plainAdaLovelace: bigint;
-  requiredLovelace: bigint;
-  sufficient: boolean;
-}>;
-
 export type DaBondPoolMonitorHooks = {
   readonly recordDaBondPool?: (check: DaBondPoolCheck) => void;
   readonly recordDaBondPoolReadFailure?: (error: unknown) => void;

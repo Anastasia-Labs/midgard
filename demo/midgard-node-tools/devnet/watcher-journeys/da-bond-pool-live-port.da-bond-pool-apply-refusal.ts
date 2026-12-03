@@ -4,8 +4,8 @@ import { type Assets } from "@lucid-evolution/lucid";
 import { Cause, Runtime } from "effect";
 
 import type {
-  DaBondPoolJourneyAttestResult,
   DaBondPoolJourneyBlockStatus,
+  DaBondPoolJourneyCommitResult,
 } from "./da-bond-pool-journey.js";
 import {
   DA_BOND_POOL_AWAIT_TIME_SLACK_MS,
@@ -129,10 +129,10 @@ export const daBondPoolApplyRefusal = (
   return visit(error);
 };
 
-/** A pool refusal as the driver's attest result; undefined for other errors. */
+/** A pool refusal as the driver's commit result; undefined for other errors. */
 export const attestRefusalResult = (
   error: unknown,
-): DaBondPoolJourneyAttestResult | undefined => {
+): Extract<DaBondPoolJourneyCommitResult, { kind: "refused" }> | undefined => {
   const refusal = daBondPoolApplyRefusal(error);
   return refusal === undefined
     ? undefined

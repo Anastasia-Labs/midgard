@@ -247,7 +247,6 @@ const main = async (): Promise<void> => {
       ...(preflight === undefined
         ? {}
         : { l1SubmitterPreflight: preflight.snapshot() }),
-      l1SubmitterFunding: runtime.submitterFunding(),
       ...runtime.daBondPool.readiness(),
       retention: { ...retention.readiness(), ...retentionDetail() },
     });
@@ -299,10 +298,8 @@ const main = async (): Promise<void> => {
 const storeLockRefusedTick = (reason: StoreLockRefusal) =>
   ({
     scannedHeaders: 0,
-    signedHeaders: 0,
     reconciledHeaders: 0,
     skippedHeaders: 0,
-    payloadFetches: [],
     errors: [reason],
   }) as const;
 

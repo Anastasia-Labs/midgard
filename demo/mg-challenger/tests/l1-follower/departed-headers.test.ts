@@ -23,10 +23,7 @@ import {
   WATCHER_DEPARTED_HEADERS_TABLE,
   watcherProjection,
 } from "@al-ft/midgard-replica/l1-follower";
-import {
-  type WatcherAuthenticatedStateQueueObservation,
-  WatcherRetainedHeaderAttestationPendingError,
-} from "@al-ft/midgard-replica/state-queue";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Data } from "@lucid-evolution/lucid";
 import { describe, expect, it } from "vitest";
@@ -39,10 +36,7 @@ import {
   modelQueue,
   type OracleEntry,
 } from "../support/l1-follower-chain-oracle.js";
-import {
-  SIM_DA_ATTESTATION_ADDRESS,
-  SIM_WATCHER_DEPLOYMENT,
-} from "../support/l1-follower-state-queue-traffic.js";
+import { SIM_WATCHER_DEPLOYMENT } from "../support/l1-follower-state-queue-traffic.js";
 import { stateQueueTraffic } from "../support/l1-follower-state-queue-traffic.scenario.js";
 
 const K = 6;
@@ -57,7 +51,7 @@ const QUEUE_ADDRESS = Buffer.concat([
 
 const protocolAddresses = [D.correctionLockSpend, D.hubOracleMint]
   .map((hash) => Buffer.concat([Buffer.of(0x70), Buffer.from(hash, "hex")]))
-  .concat([QUEUE_ADDRESS, SIM_DA_ATTESTATION_ADDRESS]);
+  .concat([QUEUE_ADDRESS]);
 
 const protects = (output: SimOutput): boolean =>
   protocolAddresses.some((address) => address.equals(output.address)) &&
@@ -81,7 +75,6 @@ const SCENARIO: ForkScenario = {
 
 type Seen = {
   predecessors: number;
-  predecessorsPending: number;
   /** Predecessors resolved after their own queue rows left the queue. */
   departedPredecessors: number;
   newestMerges: number;
@@ -170,12 +163,6 @@ const departedCheck = (seen: Seen) => {
           return `${what} ${header} resolved at ${resolved.queueOutRef}, model ${expected.outRef}`;
         return null;
       } catch (error) {
-        if (error instanceof WatcherRetainedHeaderAttestationPendingError) {
-          if (expected !== null)
-            return `${what} ${header} is pending; the model attested it at ${expected.outRef}`;
-          seen.predecessorsPending += 1;
-          return null;
-        }
         return `${what} ${header}: ${error instanceof Error ? error.message : String(error)}`;
       }
     };
@@ -279,7 +266,6 @@ const projection = (
 
 const fresh = (): Seen => ({
   predecessors: 0,
-  predecessorsPending: 0,
   departedPredecessors: 0,
   newestMerges: 0,
   mergedProofs: 0,

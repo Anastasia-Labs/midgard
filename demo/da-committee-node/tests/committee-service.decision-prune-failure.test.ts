@@ -4,13 +4,13 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { COMMITTEE_DECISION_PRUNE_FAILED } from "../src/committee-service.decision-pruning.js";
 import { CommitteeService } from "../src/committee-service.js";
+import { daPayloadSha256 } from "../src/da/payload.js";
 import { loadDaSigner, validateDaSignerMembership } from "../src/signer.js";
 import { bytesToHex } from "../src/utils/hex.js";
 import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
@@ -69,7 +69,6 @@ describe("a failed signed-decision prune", () => {
           makeObservedNode({ header, headerHash, depth: 10 }),
         ],
       }),
-      payloadSource: payloadSourceFromBytes(payloadCbor),
       signer,
       signerValidation: validateDaSignerMembership({
         daParams: config.daParams,
@@ -78,6 +77,13 @@ describe("a failed signed-decision prune", () => {
       }),
     });
     await service.initialize();
+    await expect(
+      service.signPreCommitPayload({
+        headerHash,
+        payloadBytes: payloadCbor,
+        payloadSha256: daPayloadSha256(payloadCbor),
+      }),
+    ).resolves.toMatchObject({ ok: true });
 
     const named = `${COMMITTEE_DECISION_PRUNE_FAILED}: committee store instance lock is not held`;
     await expect(service.tick()).resolves.toMatchObject({
@@ -93,7 +99,6 @@ describe("a failed signed-decision prune", () => {
     expect(degraded.scanner).toMatchObject({
       status: "degraded",
       scannedHeaders: 1,
-      signedHeaders: 1,
       reconciledHeaders: 1,
       errors: [named],
     });

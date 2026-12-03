@@ -243,14 +243,9 @@ reconcile
 reconcile
   .command("da-attested")
   .description(
-    "Reconcile DA payload and copied committee node attestation status",
+    "Reconcile local DA payload and canonical state-queue DA commitment status",
   )
   .requiredOption("--header-hash <hex>", "28-byte block header hash")
-  .option("--committee-url <url>", "Copied DA node base URL")
-  .option(
-    "--contract-deployment-info <path>",
-    "Finalized V1 contract deployment info path used to derive the committee node deployment fingerprint",
-  )
   .option(
     "--repair",
     "Backfill missing local DA payload rows from finalized journals",
@@ -259,20 +254,11 @@ reconcile
   .action(
     async (options: {
       readonly headerHash: string;
-      readonly committeeUrl?: string;
-      readonly contractDeploymentInfo?: string;
       readonly repair?: boolean;
     }) => {
       let headerHash: Buffer;
-      let deploymentFingerprint: string | undefined;
       try {
         headerHash = parseHexBytes(options.headerHash, "headerHash", 28);
-        deploymentFingerprint =
-          typeof options.contractDeploymentInfo === "string"
-            ? ContractDeploymentInfo.readFinalizedDeploymentIdentity(
-                options.contractDeploymentInfo,
-              ).hubOraclePolicyId
-            : undefined;
       } catch (error) {
         failCli("reconcile da-attested", error);
         return;
@@ -280,8 +266,6 @@ reconcile
       const mainEffect = provideDatabaseTxServices(
         ReconcileCommand.reconcileDaAttestedProgram({
           headerHash,
-          committeeUrl: options.committeeUrl,
-          deploymentFingerprint,
           repair: options.repair === true,
         }).pipe(tapJson()),
       );

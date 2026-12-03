@@ -51,8 +51,6 @@ FROM (
     "committee_promise_capacity_evidence",
     "committee_da_signatures",
     "committee_da_conflict_evidence",
-    "committee_da_attestation_candidates",
-    "committee_l1_submissions",
     "committee_peer_broadcasts",
     "committee_peer_health",
     "committee_peer_nonces",

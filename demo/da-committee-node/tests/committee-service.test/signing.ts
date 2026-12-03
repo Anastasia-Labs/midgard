@@ -2,7 +2,7 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { expect, it } from "vitest";
 
 import { CommitteeService } from "../../src/committee-service.js";
-import { type DaPayloadSource } from "../../src/da/source.js";
+import { daPayloadSha256 } from "../../src/da/payload.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
 import { PostgresCommitteeStore } from "../../src/store/postgres.js";
 import { bytesToHex } from "../../src/utils/hex.js";
@@ -10,7 +10,6 @@ import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from ".././helpers.js";
 import { fakeL1Source } from ".././helpers/fake-l1-source.js";
@@ -18,14 +17,24 @@ import { terminateInstanceLockSessions } from ".././helpers/postgres-database.js
 import {
   attestedDaStatus,
   expectedCommitment,
-  failPayloadSource,
   openTestCommitteeStore,
   postgresDatabases,
   testStoreDatabase,
 } from "./fixtures.js";
 
+const signPreCommit = (
+  service: CommitteeService,
+  headerHash: string,
+  payloadCbor: Buffer,
+) =>
+  service.signPreCommitPayload({
+    headerHash,
+    payloadBytes: payloadCbor,
+    payloadSha256: daPayloadSha256(payloadCbor),
+  });
+
 export const registerSigningTests = () => {
-  it("fetches, verifies, signs, and persists one finalized unattested header", async () => {
+  it("verifies, signs, and persists one pre-commit payload and reports readiness after tick", async () => {
     const dir = await tempDir();
     const { header, headerHash, payloadCbor } = await makePayloadFixture();
     const seed = "00".repeat(31) + "01";
@@ -51,7 +60,6 @@ export const registerSigningTests = () => {
       signerIndex: 0,
     });
     const store = await openTestCommitteeStore();
-    const payloadSource = payloadSourceFromBytes(payloadCbor);
     const service = new CommitteeService({
       config: configWithDaHash,
       store,
@@ -60,7 +68,6 @@ export const registerSigningTests = () => {
           makeObservedNode({ header, headerHash, depth: 10 }),
         ],
       }),
-      payloadSource,
       signer,
       signerValidation,
     });
@@ -73,8 +80,11 @@ export const registerSigningTests = () => {
       scanner: { status: "not_started" },
       reasons: ["state queue scanner has not completed a tick"],
     });
+    await expect(
+      signPreCommit(service, headerHash, payloadCbor),
+    ).resolves.toMatchObject({ ok: true });
     const result = await service.tick();
-    expect(result).toMatchObject({ scannedHeaders: 1, signedHeaders: 1 });
+    expect(result).toMatchObject({ scannedHeaders: 1, errors: [] });
     await expect(
       store.getDaSignature({
         headerHash,
@@ -97,10 +107,9 @@ export const registerSigningTests = () => {
         localPeerId: "committee-peer",
         l1SubmitterPreflight: { status: "not_required" },
       },
-      scanner: { status: "ok", scannedHeaders: 1, signedHeaders: 1 },
+      scanner: { status: "ok", scannedHeaders: 1 },
       counts: {
         discoveredHeaders: 1,
-        missingPayloads: 0,
         verifiedPayloads: 1,
         signatures: 1,
       },
@@ -176,10 +185,10 @@ export const registerSigningTests = () => {
           makeObservedNode({ header, headerHash, depth: 10 }),
         ],
       }),
-      payloadSource: payloadSourceFromBytes(payloadCbor),
       signer,
       signerValidation,
       coordinator: {
+        retryPublishedSignaturesForAttestedHeaders: true,
         publishSignature: async (signature) => {
           publishedWitnesses.push(signature.signatureWitness);
           await expect(
@@ -214,13 +223,12 @@ export const registerSigningTests = () => {
       },
     });
     await first.initialize();
-    await expect(first.tick()).resolves.toMatchObject({
-      errors: [
-        expect.stringContaining(
-          "simulated crash after publish before durable ack",
-        ),
-      ],
-    });
+    await expect(
+      signPreCommit(first, headerHash, payloadCbor),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(first.tick()).rejects.toThrow(
+      "simulated crash after publish before durable ack",
+    );
     await expect(
       firstStore.listDecisionOutbox(headerHash),
     ).resolves.toMatchObject([
@@ -241,12 +249,10 @@ export const registerSigningTests = () => {
           makeObservedNode({ header, headerHash, depth: 10 }),
         ],
       }),
-      payloadSource: failPayloadSource(
-        "durable local signature must suppress payload refetch",
-      ),
       signer,
       signerValidation,
       coordinator: {
+        retryPublishedSignaturesForAttestedHeaders: true,
         publishSignature: async (signature) => {
           publishedWitnesses.push(signature.signatureWitness);
           return "posted";
@@ -255,7 +261,6 @@ export const registerSigningTests = () => {
     });
     await restarted.initialize();
     await expect(restarted.tick()).resolves.toMatchObject({
-      signedHeaders: 0,
       skippedHeaders: 1,
       errors: [],
     });
@@ -322,10 +327,10 @@ export const registerSigningTests = () => {
         config: configured,
         store: crashedStore,
         l1,
-        payloadSource: payloadSourceFromBytes(payloadCbor),
         signer,
         signerValidation,
         coordinator: {
+          retryPublishedSignaturesForAttestedHeaders: true,
           // The process dies inside the publish: it never returns.
           publishSignature: async (signature) => {
             publishedWitnesses.push(signature.signatureWitness);
@@ -335,6 +340,9 @@ export const registerSigningTests = () => {
         },
       });
       await crashed.initialize();
+      await expect(
+        signPreCommit(crashed, headerHash, payloadCbor),
+      ).resolves.toMatchObject({ ok: true });
       void crashed.tick().catch(() => undefined);
       await entered;
       await expect(
@@ -354,12 +362,10 @@ export const registerSigningTests = () => {
         config: configured,
         store: restartedStore,
         l1,
-        payloadSource: failPayloadSource(
-          "durable local signature must suppress payload refetch",
-        ),
         signer,
         signerValidation,
         coordinator: {
+          retryPublishedSignaturesForAttestedHeaders: true,
           publishSignature: async (signature) => {
             publishedWitnesses.push(signature.signatureWitness);
             return "posted";
@@ -368,7 +374,6 @@ export const registerSigningTests = () => {
       });
       await restarted.initialize();
       await expect(restarted.tick()).resolves.toMatchObject({
-        signedHeaders: 0,
         skippedHeaders: 1,
         errors: [],
       });
@@ -431,6 +436,7 @@ export const registerSigningTests = () => {
       releasePublish = resolve;
     });
     const coordinator = {
+      retryPublishedSignaturesForAttestedHeaders: true,
       publishSignature: async () => {
         publishCalls += 1;
         enteredPublish();
@@ -447,7 +453,6 @@ export const registerSigningTests = () => {
             makeObservedNode({ header, headerHash, depth: 10 }),
           ],
         }),
-        payloadSource: payloadSourceFromBytes(payloadCbor),
         signer,
         signerValidation,
         coordinator,
@@ -456,10 +461,12 @@ export const registerSigningTests = () => {
     const second = service();
     await first.initialize();
     await second.initialize();
+    await expect(
+      signPreCommit(first, headerHash, payloadCbor),
+    ).resolves.toMatchObject({ ok: true });
     const firstTick = first.tick();
     await entered;
     await expect(second.tick()).resolves.toMatchObject({
-      signedHeaders: 0,
       skippedHeaders: 1,
       errors: [],
     });
@@ -469,7 +476,6 @@ export const registerSigningTests = () => {
     ]);
     releasePublish();
     await expect(firstTick).resolves.toMatchObject({
-      signedHeaders: 1,
       errors: [],
     });
     expect(publishCalls).toBe(1);
@@ -509,27 +515,6 @@ export const registerSigningTests = () => {
         outRef: `${(0xab + index).toString(16).repeat(32)}#0`,
       }),
     );
-    const payloadSource: DaPayloadSource = {
-      fetchPayloadCandidates: async (headerHash) => {
-        const fixture = fixtures.find(
-          (candidate) => candidate.headerHash === headerHash,
-        );
-        if (fixture === undefined) {
-          throw new Error(`no payload fixture for ${headerHash}`);
-        }
-        return {
-          ok: true,
-          candidates: [
-            {
-              sourcePeerId: "fixture-peer",
-              payloadCbor: fixture.payloadCbor,
-              payloadSchemaVersion: 1,
-            },
-          ],
-          attempts: [],
-        };
-      },
-    };
     const published: string[] = [];
     let blockedHeader: string | undefined;
     let enteredPublish!: () => void;
@@ -548,10 +533,10 @@ export const registerSigningTests = () => {
         l1: fakeL1Source({
           fetchStateQueueNodes: async () => nodes,
         }),
-        payloadSource,
         signer,
         signerValidation,
         coordinator: {
+          retryPublishedSignaturesForAttestedHeaders: true,
           publishSignature: async (signature) => {
             published.push(signature.headerHash);
             if (blockedHeader === undefined) {
@@ -570,6 +555,11 @@ export const registerSigningTests = () => {
     const second = service();
     await first.initialize();
     await second.initialize();
+    for (const fixture of fixtures) {
+      await expect(
+        signPreCommit(first, fixture.headerHash, fixture.payloadCbor),
+      ).resolves.toMatchObject({ ok: true });
+    }
     const firstTick = first.tick();
     await entered;
     const otherHeader = fixtures
@@ -578,7 +568,6 @@ export const registerSigningTests = () => {
 
     await expect(second.tick()).resolves.toMatchObject({
       scannedHeaders: 2,
-      signedHeaders: 1,
       errors: [],
     });
     expect(published).toEqual([blockedHeader, otherHeader]);
@@ -640,14 +629,14 @@ export const registerSigningTests = () => {
     });
     const firstOutRef = `${"ab".repeat(32)}#0`;
     const attestedOutRef = `${"ac".repeat(32)}#1`;
-    let sourceView: "unattested" | "attested" = "unattested";
+    let sourceView: "initial" | "replaced" = "initial";
     const store = await openTestCommitteeStore();
     const service = new CommitteeService({
       config: configured,
       store,
       l1: fakeL1Source({
         fetchStateQueueNodes: async () => [
-          sourceView === "attested"
+          sourceView === "replaced"
             ? makeObservedNode({
                 header,
                 headerHash,
@@ -666,7 +655,6 @@ export const registerSigningTests = () => {
               }),
         ],
       }),
-      payloadSource: payloadSourceFromBytes(payloadCbor),
       signer,
       signerValidation,
       coordinator: {
@@ -674,17 +662,18 @@ export const registerSigningTests = () => {
       },
     });
     await service.initialize();
+    await expect(
+      signPreCommit(service, headerHash, payloadCbor),
+    ).resolves.toMatchObject({ ok: true });
     await expect(service.tick()).resolves.toMatchObject({
       scannedHeaders: 1,
-      signedHeaders: 1,
       errors: [],
     });
 
     const signatures = await store.listDaSignatures(headerHash);
     expect(signatures).toHaveLength(1);
-    sourceView = "attested";
+    sourceView = "replaced";
     await expect(service.tick()).resolves.toMatchObject({
-      signedHeaders: 0,
       errors: [],
     });
     await expect(store.getStateQueueHeader(headerHash)).resolves.toMatchObject({

@@ -390,13 +390,7 @@ export const fakePort = (
       };
     },
     commitBlock: async (intent) => {
-      const txId = land(`commit ${intent.label}`);
-      const headerHash = `header-${intent.label}`;
-      blocks.set(headerHash, { status: "Unattested", endTime: clock });
       calls.push(`commit ${intent.label} ${intent.responder}`);
-      return { headerHash, txId, headerEndTime: clock };
-    },
-    attest: async (headerHash) => {
       if (faults.refuseWhileBacked)
         return { kind: "refused", reason: "l1 submitter preflight failed" };
       if (faults.refusalReason !== undefined && backing() < PARAMS.daBond)
@@ -405,16 +399,15 @@ export const fakePort = (
         return { kind: "refused", reason: "pool-withdrawing: unlock pending" };
       if (backing() < PARAMS.daBond && !faults.attestAppliesWhileShort)
         return { kind: "refused", reason: "pool-under-backed: backing short" };
-      if (faults.lateSecondApply && headerHash === "header-B2")
-        clock = block(headerHash).endTime + PARAMS.attestationTimeoutMs + 1;
-      block(headerHash).status = "Attested";
-      const txId = land(`apply ${headerHash}`);
+      const txId = land(`commit ${intent.label}`);
+      const headerHash = `header-${intent.label}`;
+      blocks.set(headerHash, { status: "Attested", endTime: clock });
       if (faults.applyMovesPool === "outref") movePool(txId);
       if (faults.applyMovesPool === "value")
         pool = { ...pool, lovelace: pool.lovelace - 1n };
       if (faults.applyMovesPool === "state")
         pool = { ...pool, state: "withdrawing", unlockAt: clock };
-      return { kind: "applied", txId };
+      return { kind: "committed", headerHash, txId };
     },
     open: async (headerHash) => {
       const txId = land(`open ${headerHash}`);

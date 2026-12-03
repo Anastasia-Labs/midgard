@@ -270,14 +270,6 @@ export const availabilityTimeoutRentRefundAddress = (
     { type: "Key", hash: actor },
   );
 
-/**
- * The inline datums of every retained output that ever held one unit, live or
- * spent (the canonical source's `unitHistory`: Kupo under `--l1 kupmios`).
- */
-export type AvailabilityUnitHistory = (
-  input: Readonly<{ policyId: string; assetName: string }>,
-) => Promise<readonly (string | null)[]>;
-
 export type AvailabilityUnitMintTxResolver = (
   input: Readonly<{ policyId: string; assetName: string }>,
 ) => Promise<Readonly<{ txHash: string; cbor: string }> | undefined>;
@@ -320,13 +312,10 @@ export type AvailabilityCommandBuildContext = Readonly<{
   fetchTransactionCbor?: (txHash: string) => Promise<string | undefined>;
   /** Locates the minting `CommitBlockHeader` transaction and its CBOR for any queue node (tail or non-tail). */
   resolveUnitMintTx?: AvailabilityUnitMintTxResolver;
-  /** Legacy unit history reader retained for command source compatibility. */
-  unitHistory: AvailabilityUnitHistory;
 }>;
 
 export const availabilityCommandBuildContext = (
   manifest: DeploymentManifest,
-  unitHistory: AvailabilityUnitHistory,
   fetchTransactionCbor?: (txHash: string) => Promise<string | undefined>,
   resolveUnitMintTx?: AvailabilityUnitMintTxResolver,
 ): AvailabilityCommandBuildContext => ({
@@ -336,5 +325,4 @@ export const availabilityCommandBuildContext = (
   daVerifierScriptHash: manifest.contracts.daVerifierWithdraw?.scriptHash,
   ...(fetchTransactionCbor === undefined ? {} : { fetchTransactionCbor }),
   ...(resolveUnitMintTx === undefined ? {} : { resolveUnitMintTx }),
-  unitHistory,
 });

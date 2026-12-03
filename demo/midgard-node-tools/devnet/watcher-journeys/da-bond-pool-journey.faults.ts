@@ -16,7 +16,6 @@ export const PARAMS: DaBondPoolJourneyParams = {
   maxTimeoutFee: 2_000_000n,
   challengeRecordLovelace: 27_000_000n,
   withdrawDelayMs: PREPROD_TESTING_TIMING.da_bond_withdraw_delay_ms,
-  attestationTimeoutMs: PREPROD_TESTING_TIMING.da_attestation_timeout_ms,
 };
 
 export const RESPONSE_WINDOW_MS =
@@ -29,10 +28,8 @@ export const CHALLENGER_REMAINING = 60_000_000n;
 export type Faults = {
   /** The Timeout reports a challenger output one lovelace short of D3. */
   underReportChallengerOutput?: boolean;
-  /** Apply lands although the pool is short. */
+  /** Commit lands although the pool is short. */
   attestAppliesWhileShort?: boolean;
-  /** The step-5 Apply of B2 lands after its attestation timeout. */
-  lateSecondApply?: boolean;
   /** CompleteWithdraw draws this much more than it was asked for. */
   completeWithdrawOffBy?: bigint;
   /** The Timeout leaves the block for a separate removal. */

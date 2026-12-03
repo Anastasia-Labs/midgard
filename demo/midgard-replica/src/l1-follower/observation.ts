@@ -11,7 +11,6 @@ import {
   WATCHER_AUTHENTICATED_STATE_QUEUE_OBSERVATION_SCHEMA_VERSION,
   type WatcherAuthenticatedStateQueueObservation,
   type WatcherReleasedHeaderProof,
-  WatcherRetainedHeaderAttestationPendingError,
   type WatcherStateQueueHeaderObservation,
 } from "../state-queue/authenticated-state-queue-observation.parse-persisted-header.js";
 import { readWatcherCheckpoints } from "./checkpoints.read.js";
@@ -388,7 +387,7 @@ export const createWatcherQueueHeaderSource = (
       });
       if (attested !== null) return attested;
     }
-    if (departed !== null && departed !== "unattested") {
+    if (departed !== null) {
       const attested = header({
         headerHash,
         headerCborHex: departed.headerCborHex,
@@ -403,8 +402,6 @@ export const createWatcherQueueHeaderSource = (
       });
       if (attested !== null) return attested;
     }
-    if (versions.length > 0 || departed !== null)
-      throw new WatcherRetainedHeaderAttestationPendingError(headerHash);
     throw new Error(
       "retained HeaderV1 has no state-queue output in the follower store",
     );

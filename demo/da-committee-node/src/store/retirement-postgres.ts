@@ -32,8 +32,6 @@ const maps = [
   ["daPayloads", "committee_da_payloads"],
   ["daSignatures", "committee_da_signatures"],
   ["daConflictEvidence", "committee_da_conflict_evidence"],
-  ["daAttestationCandidates", "committee_da_attestation_candidates"],
-  ["l1Submissions", "committee_l1_submissions"],
   ["peerBroadcasts", "committee_peer_broadcasts"],
   ["peerHealth", "committee_peer_health"],
   ["peerNonces", "committee_peer_nonces"],
@@ -72,10 +70,6 @@ const identity = (
       Number(record.signerIndex),
       String(record.nonce),
     );
-  if (family === "l1Submissions")
-    return `${String(record.headerHash)}:${String(record.txKind)}:${String(record.txHash)}`;
-  if (family === "daAttestationCandidates")
-    return `${String(record.headerHash)}:${String(record.outRef)}`;
   return String(record.headerHash);
 };
 /** The metadata row is authoritative under the same advisory transaction lock.

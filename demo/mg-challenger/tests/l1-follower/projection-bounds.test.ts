@@ -23,10 +23,7 @@ import * as SDKStateQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
 import { createChainFollower } from "../support/l1-follower-chain-oracle.js";
-import {
-  SIM_DA_ATTESTATION_ADDRESS,
-  SIM_WATCHER_DEPLOYMENT,
-} from "../support/l1-follower-state-queue-traffic.js";
+import { SIM_WATCHER_DEPLOYMENT } from "../support/l1-follower-state-queue-traffic.js";
 import { stateQueueTraffic } from "../support/l1-follower-state-queue-traffic.scenario.js";
 
 const K = 6;
@@ -40,7 +37,7 @@ const ELSEWHERE = Buffer.concat([Buffer.of(0x70), Buffer.alloc(28, 0x7e)]);
 
 const protocolAddresses = [D.correctionLockSpend, D.hubOracleMint]
   .map((hash) => Buffer.concat([Buffer.of(0x70), Buffer.from(hash, "hex")]))
-  .concat([QUEUE_ADDRESS, SIM_DA_ATTESTATION_ADDRESS, ELSEWHERE]);
+  .concat([QUEUE_ADDRESS, ELSEWHERE]);
 
 /** The protocol's own outputs: no third party spends them. */
 const protects = (output: SimOutput): boolean =>

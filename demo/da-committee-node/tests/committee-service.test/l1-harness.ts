@@ -29,12 +29,7 @@ import { committeeL1Source } from "../../src/l1/follower/l1-follower.js";
 import { committeeProjection } from "../../src/l1/follower/projection.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
 import { bytesToHex } from "../../src/utils/hex.js";
-import {
-  makePayloadFixture,
-  minimalConfig,
-  payloadSourceFromBytes,
-  tempDir,
-} from ".././helpers.js";
+import { makePayloadFixture, minimalConfig, tempDir } from ".././helpers.js";
 import { growingChainSync } from ".././helpers/scripted-chain-sync.js";
 import {
   nodeDatum,
@@ -43,7 +38,7 @@ import {
   SIM_QUEUE,
   SIM_SLOT_TIME,
 } from ".././l1-follower/queue-sim.js";
-import { failPayloadSource, openTestCommitteeStore } from "./fixtures.js";
+import { openTestCommitteeStore } from "./fixtures.js";
 
 /** cd and k of the harness chain: `minimalConfig`'s finality depth, k = 2·cd. */
 export const PARAMETERS: DepthParameters = {
@@ -56,7 +51,11 @@ export const K = PARAMETERS.securityParameter;
 const pause = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-export type Committed = Readonly<{ header: Header; headerHash: string }>;
+export type Committed = Readonly<{
+  header: Header;
+  headerHash: string;
+  payloadCbor: Buffer;
+}>;
 
 const scriptAddress = (hash: string): string =>
   credentialToAddress("Preprod", { type: "Script", hash });
@@ -198,16 +197,6 @@ export const harness = async () => {
     config,
     store: committeeStore,
     l1,
-    payloadSource: {
-      fetchPayloadCandidates: async (headerHash) => {
-        const payload = payloads.get(headerHash);
-        return (
-          payload === undefined
-            ? failPayloadSource(`no payload for ${headerHash}`)
-            : payloadSourceFromBytes(payload)
-        ).fetchPayloadCandidates(headerHash);
-      },
-    },
     signer,
     signerValidation: validateDaSignerMembership({
       daParams: config.daParams,
@@ -237,7 +226,11 @@ export const harness = async () => {
       expect(SDKStateQueue.stateQueueHeaderHash(fixture.header)).toBe(
         fixture.headerHash,
       );
-      return { header: fixture.header, headerHash: fixture.headerHash };
+      return {
+        header: fixture.header,
+        headerHash: fixture.headerHash,
+        payloadCbor: fixture.payloadCbor,
+      };
     },
     /** The commit of `committed` as the first node after the root. */
     commitTx: ({ header, headerHash }: Committed): SimTx => ({

@@ -168,7 +168,6 @@ export const openFollowerUserEvents = async (
     hubOracleMint: hashes.hubOracleMint,
     fraudProofSpend: hashes.fraudProofSpend,
     fraudProofMint: hashes.fraudProofMint,
-    daVerifierWithdraw: hashes.daVerifierWithdraw,
     ...(hashes.availabilityChallengeSpend === undefined
       ? {}
       : { availabilityChallengeSpend: hashes.availabilityChallengeSpend }),

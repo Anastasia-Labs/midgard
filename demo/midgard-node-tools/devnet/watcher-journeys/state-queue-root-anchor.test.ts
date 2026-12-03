@@ -1,4 +1,3 @@
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import type { UTxO } from "@lucid-evolution/lucid";
 import {
@@ -179,9 +178,7 @@ describe("the output a staged block is committed on after its parent", () => {
 
 /** How often a tail wait polls the fake queue, and its attestation timeout. */
 const POLL_MS = 10_000;
-const TIMEOUT_MS = BigInt(
-  SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms,
-);
+const TIMEOUT_MS = 600_000n;
 
 const failure = (wait: Promise<unknown>) =>
   wait.then(

@@ -260,7 +260,6 @@ export const validateProfile = (profile, name) => {
   const nonInteractiveTesting =
     name === "preprod-testing" || name === "local-devnet-testing";
   if (
-    timing.da_attestation_timeout_ms >= timing.block_maturity_ms ||
     timing.da_full_response_window_ms >= timing.block_maturity_ms ||
     timing.da_small_response_window_ms > timing.da_full_response_window_ms
   ) {
@@ -268,14 +267,13 @@ export const validateProfile = (profile, name) => {
       "DA response windows must be ordered and shorter than block maturity",
     );
   }
-  // A block attested at the last moment can still be challenged, and a block
-  // can never be both challengeable and mergeable.
+  // A block can never be both challengeable and mergeable.
   if (
-    timing.da_challenge_window_ms <= timing.da_attestation_timeout_ms ||
+    timing.da_challenge_window_ms <= 0 ||
     timing.da_challenge_window_ms > timing.block_maturity_ms
   ) {
     throw new Error(
-      "DA challenge window must be longer than the attestation timeout and at most block maturity",
+      "DA challenge window must be positive and at most block maturity",
     );
   }
   const specWithdrawDelayFloor = specDaBondWithdrawDelayFloorMs(timing);
@@ -332,21 +330,18 @@ export const validateProfile = (profile, name) => {
     throw new Error(
       `Block maturity must cover the longest transition-trace thread, ${maximumTransitionTraceThreadSteps()} steps (${threadBudget} ms)`,
     );
-  // An Apply may land as late as end time plus the attestation timeout, and an
-  // open must land before end time plus the challenge window. On a public
-  // profile a challenger must see that latest Apply at confirmation depth and
-  // then land an open whose validity range may be a full maximum range wide,
-  // so the span between them is at least minimumPublicOpenAfterApplyMarginMs.
-  // The testing profiles keep less and are exempt: they are not public
-  // security configurations.
+  // On a public profile a challenger must see a committed block at confirmation
+  // depth and then land an open whose validity range may be a full maximum
+  // range wide, so the challenge window is at least
+  // minimumPublicOpenAfterApplyMarginMs. The testing profiles keep less and are
+  // exempt: they are not public security configurations.
   const openAfterApplyMargin = minimumPublicOpenAfterApplyMarginMs(profile);
   if (
     !nonInteractiveTesting &&
-    timing.da_challenge_window_ms - timing.da_attestation_timeout_ms <
-      openAfterApplyMargin
+    timing.da_challenge_window_ms < openAfterApplyMargin
   ) {
     throw new Error(
-      `DA challenge window must exceed the attestation timeout by two maximum validity ranges plus confirmation depth, at least ${openAfterApplyMargin} ms`,
+      `DA challenge window must cover two maximum validity ranges plus confirmation depth, at least ${openAfterApplyMargin} ms`,
     );
   }
   // The testing profiles' short event wait is shorter than the maximum

@@ -35,7 +35,8 @@ describe("pooled DA bond journey driver", () => {
     for (const outcome of record.stages) {
       expect(outcome.status).toBe("passed");
       expect(outcome.finishedAt).toBeDefined();
-      expect(Object.keys(outcome.txIds).length).toBeGreaterThan(0);
+      if (outcome.step !== 4)
+        expect(Object.keys(outcome.txIds).length).toBeGreaterThan(0);
     }
     expect(failedAssertions(record)).toEqual([]);
     expect(
@@ -50,19 +51,20 @@ describe("pooled DA bond journey driver", () => {
     );
     expect([...ledgerTxIds].sort()).toEqual([...issued].sort());
 
-    // B1 is withheld, the others are served; the withdrawing probe block is
-    // committed while Withdrawing and attested after the Cancel.
+    // B1 is withheld, the others are served; B2 and B4 are attempted while the
+    // pool is short/withdrawing (refused) and then committed once bonded again.
     expect(calls.filter((call) => call.startsWith("commit"))).toEqual([
       "commit B1 withhold",
       "commit B2 serve",
+      "commit B2 serve",
       "commit B3 serve",
+      "commit B4 serve",
       "commit B4 serve",
     ]);
     expect(Object.keys(stage(record, 6).txIds)).toEqual([
       "begin withdraw #1",
-      "commit B4",
       "cancel withdraw",
-      "apply B4",
+      "commit B4",
       "begin withdraw #2",
       "complete withdraw",
     ]);
@@ -387,28 +389,15 @@ describe("pooled DA bond journey driver", () => {
     expect(stage(record, 1).error).toBe(record.failure?.message);
   });
 
-  it("fails step 4 when Apply is not refused while the pool is short", async () => {
+  it("fails step 4 when commit is not refused while the pool is short", async () => {
     const { record } = await tryRunDaBondPoolJourney(
       fakePort({ attestAppliesWhileShort: true }).port,
     );
     expect(record.failure?.step).toBe(4);
     expect(failedAssertions(record)).toEqual([
-      { step: 4, name: "Apply of B2 is refused with pool-under-backed" },
+      { step: 4, name: "Commit of B2 is refused with pool-under-backed" },
     ]);
-    expect(stage(record, 4).txIds["unexpected apply B2"]).toBeDefined();
-  });
-
-  it("fails step 5 when the resumed Apply lands after the attestation timeout", async () => {
-    const { record } = await tryRunDaBondPoolJourney(
-      fakePort({ lateSecondApply: true }).port,
-    );
-    expect(record.failure?.step).toBe(5);
-    expect(failedAssertions(record)).toEqual([
-      {
-        step: 5,
-        name: "Apply of B2 lands within the attestation timeout",
-      },
-    ]);
+    expect(stage(record, 4).txIds["unexpected commit B2"]).toBeDefined();
   });
 
   it("fails step 6 when CompleteWithdraw draws a different amount", async () => {
@@ -475,10 +464,9 @@ describe("pooled DA bond journey driver", () => {
           "no committee pool readiness reason",
           "committee pool monitor emits no event on its first read",
           p16("alerts before commit"),
-          "Apply of B1 lands",
-          "Apply of B1 lands within the attestation timeout",
-          "pool unchanged by Apply",
-          "pool unchanged by Apply: same pool UTxO",
+          "Commit of B1 lands",
+          "pool unchanged by commit",
+          "pool unchanged by commit: same pool UTxO",
           "B1 is Attested",
         ],
       ],
@@ -506,12 +494,11 @@ describe("pooled DA bond journey driver", () => {
         4,
         [
           "the slash left the pool short of one bond",
-          "Apply of B2 is refused with pool-under-backed",
+          "Commit of B2 is refused with pool-under-backed",
           "watcher under-backed alert fires",
           "committee reports a backing-short readiness reason",
           "committee pool monitor emits no transition while the pool stays short",
           p16("alerts while short"),
-          "B2 stays Unattested",
         ],
       ],
       [
@@ -524,18 +511,16 @@ describe("pooled DA bond journey driver", () => {
           "committee backing-short readiness reason clears",
           "committee pool monitor emits da_bond_pool_backing_restored",
           p16("alerts after top-up"),
-          "Apply of B2 lands",
-          "Apply of B2 lands within the attestation timeout",
-          "pool unchanged by Apply",
-          "pool unchanged by Apply: same pool UTxO",
+          "Commit of B2 lands",
+          "pool unchanged by commit",
+          "pool unchanged by commit: same pool UTxO",
           "B2 is Attested",
         ],
       ],
       [
         2,
         [
-          "Apply of B3 lands",
-          "Apply of B3 lands within the attestation timeout",
+          "Commit of B3 lands",
           "B3 is Attested",
           "B3 is Challenged",
           "the committee answered the challenge",
@@ -552,7 +537,7 @@ describe("pooled DA bond journey driver", () => {
           "committee pool monitor emits no event on its first read",
           p16("alerts before the withdrawal cycle"),
           ...begin("begin withdraw #1"),
-          "Apply of B4 is refused with pool-withdrawing",
+          "Commit of B4 is refused with pool-withdrawing",
           ...p18("cancel withdraw"),
           "cancel: pool is Bonded again",
           "cancel: pool value unchanged",
@@ -560,8 +545,7 @@ describe("pooled DA bond journey driver", () => {
           "committee withdrawing readiness reason clears",
           "committee pool monitor emits da_bond_pool_bonded",
           p16("alerts after cancel"),
-          "Apply of B4 lands",
-          "Apply of B4 lands within the attestation timeout",
+          "Commit of B4 lands",
           "B4 is Attested",
           ...begin("begin withdraw #2"),
           "0 < withdraw amount <= backing",
@@ -751,16 +735,16 @@ describe("pooled DA bond journey driver", () => {
         ["pool backing is its lovelace above the floor"],
       ],
       [
-        "an Apply that spends the pool",
+        "a commit that spends the pool",
         { applyMovesPool: "outref" },
         1,
-        ["pool unchanged by Apply: same pool UTxO"],
+        ["pool unchanged by commit: same pool UTxO"],
       ],
       [
-        "an Apply that moves pool value",
+        "a commit that moves pool value",
         { applyMovesPool: "value" },
         1,
-        ["pool unchanged by Apply"],
+        ["pool unchanged by commit"],
       ],
       [
         "a served challenge nobody answers",
@@ -889,16 +873,16 @@ describe("pooled DA bond journey driver", () => {
       ],
       // Refusals and the watcher and committee views of steps 1, 3, 4 and 5.
       [
-        "an Apply refused for another reason while the pool is short",
+        "a commit refused for another reason while the pool is short",
         { refusalReason: "l1 submitter preflight failed" },
         4,
-        ["Apply of B2 is refused with pool-under-backed"],
+        ["Commit of B2 is refused with pool-under-backed"],
       ],
       [
-        "an Apply refused while the pool backs a bond",
+        "a commit refused while the pool backs a bond",
         { refuseWhileBacked: true },
         1,
-        ["Apply of B1 lands"],
+        ["Commit of B1 lands"],
       ],
       [
         "a watcher silent on the Timeout that left the pool short",
@@ -955,10 +939,10 @@ describe("pooled DA bond journey driver", () => {
         [p16("alerts before commit")],
       ],
       [
-        "an Apply that makes the pool Withdrawing",
+        "a commit that makes the pool Withdrawing",
         { applyMovesPool: "state" },
         1,
-        ["pool unchanged by Apply"],
+        ["pool unchanged by commit"],
       ],
       [
         "a Timeout pool output without its datum or NFT",
@@ -1012,7 +996,7 @@ describe("pooled DA bond journey driver", () => {
       // A block-status port that lies at each require.
       ...(
         [
-          ["header-B1", "Attested", "Unattested", 1, "B1 is Attested"],
+          ["header-B1", "Attested", "Challenged", 1, "B1 is Attested"],
           ["header-B1", "Challenged", "Attested", 3, "B1 is Challenged"],
           [
             "header-B1",
@@ -1021,9 +1005,8 @@ describe("pooled DA bond journey driver", () => {
             3,
             "B1 is removed from the queue",
           ],
-          ["header-B2", "Unattested", "Attested", 4, "B2 stays Unattested"],
-          ["header-B2", "Attested", "Unattested", 5, "B2 is Attested"],
-          ["header-B3", "Attested", "Unattested", 2, "B3 is Attested"],
+          ["header-B2", "Attested", "Challenged", 5, "B2 is Attested"],
+          ["header-B3", "Attested", "Challenged", 2, "B3 is Attested"],
           ["header-B3", "Challenged", "Attested", 2, "B3 is Challenged"],
           [
             "header-B3",
@@ -1032,7 +1015,7 @@ describe("pooled DA bond journey driver", () => {
             2,
             "B3 is Published (or has since merged)",
           ],
-          ["header-B4", "Attested", "Unattested", 6, "B4 is Attested"],
+          ["header-B4", "Attested", "Challenged", 6, "B4 is Attested"],
         ] as const
       ).map(
         ([header, actual, reported, step, name]) =>
@@ -1103,7 +1086,7 @@ describe("pooled DA bond journey driver", () => {
       1, 3, 4, 5, 2,
     ]);
     expect(earlier.record.failure?.step).toBe(2);
-    const b2 = stage(earlier.record, 4).observations.find(
+    const b2 = stage(earlier.record, 5).observations.find(
       (observation) => observation.label === "B2 header hash",
     );
     if (b2?.kind !== "value" || typeof b2.value !== "string")

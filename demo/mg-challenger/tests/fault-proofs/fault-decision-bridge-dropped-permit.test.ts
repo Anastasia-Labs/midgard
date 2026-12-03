@@ -1,4 +1,3 @@
-import { WatcherRetainedHeaderAttestationPendingError } from "@al-ft/midgard-replica/state-queue";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it } from "vitest";
 
@@ -164,7 +163,7 @@ describe("a fault target the bridge stops using", () => {
 describe("a fault target a pass cannot classify", () => {
   it.each([
     ["the provider resets while the header before it replays", "earlier"],
-    ["its own predecessor's DA attachment is still pending", "target"],
+    ["the provider resets while the target itself replays", "target"],
   ] as const)(
     "keeps the target's permit, generation and replay context when %s",
     async (_deferral, where) => {
@@ -182,23 +181,20 @@ describe("a fault target a pass cannot classify", () => {
         },
         pendingAvailabilityHeaders: () => new Set(),
         classifyOverride: (fresh: ReturnType<typeof decision>) => {
+          if (
+            deferring &&
+            where === "target" &&
+            fresh.headerHash === targeted.headerHash
+          )
+            throw Object.assign(new Error("socket reset"), {
+              code: "ECONNRESET",
+            });
           if (fresh.headerHash !== earlier.headerHash) return fresh;
           if (deferring && where === "earlier")
             throw Object.assign(new Error("socket reset"), {
               code: "ECONNRESET",
             });
           return { ...fresh, decision: "healthy" as const };
-        },
-        resolvePredecessorOverride: async (header) => {
-          if (
-            deferring &&
-            where === "target" &&
-            header.headerHash === targeted.headerHash
-          )
-            throw new WatcherRetainedHeaderAttestationPendingError(
-              earlier.headerHash,
-            );
-          return undefined;
         },
       });
       const target = (await h.bridge.reconcileAndDispatch(current)).target;

@@ -55,8 +55,7 @@ lovelace); the readable column converts them. "Set at" links the profile line.
 | `timing.new_shift_inactivity_grace_period_ms`        | `480000`                                                   | ms                | 8 min       | [L35](../config/deployments/preprod-public.yaml#L35)   |
 | `timing.max_validity_range_ms`                       | `480000`                                                   | ms                | 8 min       | [L36](../config/deployments/preprod-public.yaml#L36)   |
 | `timing.max_event_validity_range_ms`                 | `600000`                                                   | ms                | 10 min      | [L37](../config/deployments/preprod-public.yaml#L37)   |
-| `timing.da_attestation_timeout_ms`                   | `3600000`                                                  | ms                | 1 h         | [L38](../config/deployments/preprod-public.yaml#L38)   |
-| `timing.da_small_response_window_ms`                 | `3600000`                                                  | ms                | 1 h         | [L39](../config/deployments/preprod-public.yaml#L39)   |
+| `timing.da_small_response_window_ms`                 | `3600000`                                                  | ms                | 1 h         | [L38](../config/deployments/preprod-public.yaml#L38)   |
 | `timing.da_full_response_window_ms`                  | `172800000`                                                | ms                | 2 d         | [L40](../config/deployments/preprod-public.yaml#L40)   |
 | `timing.da_challenge_window_ms`                      | `86400000`                                                 | ms                | 1 d         | [L46](../config/deployments/preprod-public.yaml#L46)   |
 | `timing.da_slash_grace_ms`                           | `172800000`                                                | ms                | 2 d         | [L47](../config/deployments/preprod-public.yaml#L47)   |
@@ -189,14 +188,12 @@ grace = L.
 
 ### Data availability timing
 
-- `da_attestation_timeout_ms` (1 h): how long a committed block may stay
-  unattested before timeout removal. Timeout removal does not slash.
 - `da_small_response_window_ms` (1 h) and `da_full_response_window_ms` (2 d):
   the committee's deadline to answer an availability challenge for a small
   payload (up to 64 KiB) or a full one, counted from the challenge's open.
 - `da_challenge_window_ms` (24 h): an availability challenge must open within
-  this window after the block's end time. It exceeds the
-  attestation timeout by 23 h, more than the required 36 min.
+  this window after the block's end time, well above the required 36 min
+  confirmation-and-validity margin.
 - `da_slash_grace_ms` (2 d): how long the challenger has to land the timeout
   slash once it is possible. See [open items](#open-items).
 - `da_bond_withdraw_delay_ms` (9 d 8 min): the delay between the two steps of a

@@ -2,6 +2,7 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { describe, expect, it } from "vitest";
 
 import { CommitteeService } from "../src/committee-service.js";
+import { daPayloadSha256 } from "../src/da/payload.js";
 import type { DaSignatureRecord } from "../src/domain.js";
 import { loadDaSigner, validateDaSignerMembership } from "../src/signer.js";
 import type { PostgresCommitteeStore } from "../src/store/postgres.js";
@@ -10,7 +11,6 @@ import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
@@ -60,12 +60,16 @@ describe("a header observed again after its signed decision was deleted", () => 
             makeObservedNode({ header, headerHash, depth: 10 }),
           ],
         }),
-        payloadSource: payloadSourceFromBytes(payloadCbor),
         signer,
         signerValidation,
       });
       await service.initialize();
       return service;
+    };
+    const signInput = {
+      headerHash,
+      payloadBytes: payloadCbor,
+      payloadSha256: daPayloadSha256(payloadCbor),
     };
     const decision = async (
       store: PostgresCommitteeStore,
@@ -90,24 +94,32 @@ describe("a header observed again after its signed decision was deleted", () => 
 
     const store = await openTestCommitteeStore();
     const service = await serviceOn(store);
-    await expect(service.tick()).resolves.toMatchObject({ signedHeaders: 1 });
+    await expect(
+      service.signPreCommitPayload(signInput),
+    ).resolves.toMatchObject({
+      ok: true,
+    });
     const first = bytesOf(await decision(store));
 
     // The decision is deleted while the payload is retained, then the
-    // header is read again: the same decision bytes.
+    // payload is signed again: the same decision bytes.
     expect(await store.pruneSignedDecisions([headerHash])).toEqual([
       headerHash,
     ]);
     expect(await store.listDaSignatures(headerHash)).toEqual([]);
-    await expect(service.tick()).resolves.toMatchObject({ signedHeaders: 1 });
+    await expect(
+      service.signPreCommitPayload(signInput),
+    ).resolves.toMatchObject({
+      ok: true,
+    });
     expect(bytesOf(await decision(store))).toEqual(first);
 
-    // A member holding neither the decision nor the payload fetches the
-    // payload again and signs the same decision bytes.
+    // A member holding neither the decision nor the payload signs the same
+    // payload with the exact same decision bytes.
     const fresh = await openTestCommitteeStore();
-    await expect((await serviceOn(fresh)).tick()).resolves.toMatchObject({
-      signedHeaders: 1,
-    });
+    await expect(
+      (await serviceOn(fresh)).signPreCommitPayload(signInput),
+    ).resolves.toMatchObject({ ok: true });
     expect(bytesOf(await decision(fresh))).toEqual(first);
   });
 });

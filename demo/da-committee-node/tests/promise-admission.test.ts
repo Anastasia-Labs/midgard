@@ -10,11 +10,9 @@ describe("committee fresh promise admission", () => {
     const f = await fixture();
     const initial = f.service();
     await initial.initialize();
-    expect(await initial.tick()).toMatchObject({
-      signedHeaders: 1,
-      skippedHeaders: 1,
-      errors: [],
-    });
+    await initial.tick();
+    expect(await f.signPayload(initial, f.first)).toMatchObject({ ok: true });
+    expect(await f.signPayload(initial, f.second)).toMatchObject({ ok: false });
     expect(f.sign).toHaveBeenCalledTimes(1);
     const signed = (await f.store.listDaSignatures())[0]!;
     await f.store.saveDaSignature({
@@ -27,19 +25,16 @@ describe("committee fresh promise admission", () => {
       promiseAdmission: {
         status: "insufficient_capacity",
         requiredMs: 900_000,
-        candidateHeaderHash:
-          signed.headerHash === f.first.headerHash
-            ? f.second.headerHash
-            : f.first.headerHash,
+        candidateHeaderHash: f.second.headerHash,
       },
     });
     await f.store.close();
     const reopened = await f.open();
     const restarted = f.service(reopened);
     await restarted.initialize();
-    expect(await restarted.tick()).toMatchObject({
-      signedHeaders: 0,
-      skippedHeaders: 2,
+    await restarted.tick();
+    expect(await f.signPayload(restarted, f.second)).toMatchObject({
+      ok: false,
     });
     expect(f.sign).toHaveBeenCalledTimes(1);
     expect((await reopened.listDaSignatures()).length).toBe(1);
@@ -49,15 +44,11 @@ describe("committee fresh promise admission", () => {
     const f = await fixture();
     const initial = f.service();
     await initial.initialize();
-    expect(await initial.tick()).toMatchObject({
-      signedHeaders: 1,
-      errors: [],
-    });
+    await initial.tick();
+    expect(await f.signPayload(initial, f.first)).toMatchObject({ ok: true });
     const signed = (await f.store.listDaSignatures())[0]!;
-    const signedFixture =
-      signed.headerHash === f.first.headerHash ? f.first : f.second;
-    const candidate =
-      signed.headerHash === f.first.headerHash ? f.second : f.first;
+    const signedFixture = f.first;
+    const candidate = f.second;
     const publishSignature = vi.fn(async () => "posted" as const);
     const oldOnly = new CommitteeService({
       config: {
@@ -75,13 +66,15 @@ describe("committee fresh promise admission", () => {
       },
       store: f.store,
       l1: f.provider,
-      payloadSource: f.payloadSource,
       signer: {
         publicKeyHex: f.signerValidation.signerPublicKeyHex,
         sign: f.sign,
       },
       signerValidation: f.signerValidation,
-      coordinator: { publishSignature },
+      coordinator: {
+        publishSignature,
+        retryPublishedSignaturesForAttestedHeaders: true,
+      },
       writeEvent: () => {},
     });
     await oldOnly.initialize();
@@ -92,7 +85,11 @@ describe("committee fresh promise admission", () => {
         reason: "finite_runtime_policy_unavailable",
       },
     });
-    expect(await oldOnly.tick()).toMatchObject({ signedHeaders: 0 });
+    await oldOnly.tick();
+    expect(await f.signPayload(oldOnly, candidate)).toMatchObject({
+      ok: false,
+      reasonCode: "finite_runtime_policy_unavailable",
+    });
     expect(publishSignature).toHaveBeenCalledTimes(1);
     expect(f.sign).toHaveBeenCalledTimes(1);
     expect(
@@ -113,9 +110,10 @@ describe("committee fresh promise admission", () => {
     f.assertCurrent.mockRejectedValue(new Error("generation changed"));
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      skippedHeaders: 2,
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({
+      ok: false,
+      reasonCode: "canonical_admission_boundary_changed",
     });
     expect(f.sign).not.toHaveBeenCalled();
     expect(await f.store.listDaSignatures()).toEqual([]);
@@ -133,6 +131,7 @@ describe("committee fresh promise admission", () => {
     const service = f.service();
     await service.initialize();
     await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
     expect(f.sign).not.toHaveBeenCalled();
     expect(await service.readinessSnapshot()).toMatchObject({
       promiseAdmission: {
@@ -148,7 +147,7 @@ describe("committee fresh promise admission", () => {
       complete: false,
       blocking: { kind: "bounded", remainingMs: 0 },
     });
-    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
     expect(f.sign).not.toHaveBeenCalled();
     expect(await service.readinessSnapshot()).toMatchObject({
       promiseAdmission: {
@@ -162,13 +161,10 @@ describe("committee fresh promise admission", () => {
     const f = await fixture();
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 1,
-      errors: [],
-    });
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
     const signed = (await f.store.listDaSignatures())[0]!;
-    const candidate =
-      signed.headerHash === f.first.headerHash ? f.second : f.first;
+    const candidate = f.second;
     const header = (await f.store.getStateQueueHeader(candidate.headerHash))!;
     const expected = deriveExpectedDaAvailabilityCommitment({
       authority: {
@@ -192,9 +188,8 @@ describe("committee fresh promise admission", () => {
       status: "insufficient_capacity",
       requiredMs: 900_000,
     });
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      skippedHeaders: 2,
+    expect(await f.signPayload(service, candidate)).toMatchObject({
+      ok: false,
     });
     expect(f.sign).toHaveBeenCalledTimes(1);
     // The source unit independently proves the durable >k certificate.
@@ -221,6 +216,7 @@ describe("committee fresh promise admission", () => {
     const service = f.service();
     await service.initialize();
     await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
     const signed = (await f.store.listDaSignatures())[0]!;
     const list = vi
       .spyOn(f.store, "listDaSignatures")

@@ -4,14 +4,14 @@
  * Produces the cross-language golden vectors for the pooled DA committee bond
  * and the DA types around it: the `DaBondPoolDatum`, the pool's mint and spend
  * redeemers (`onchain/aiken/lib/midgard/da-bond-pool.ak`), every arm of
- * `StateQueueStatusV1` and `ParametersV1` at max_tranche_count 1, 16 and 64
+ * `ChallengeStatus` and `ParametersV1` at max_tranche_count 1, 16 and 64
  * (`onchain/aiken/lib/midgard/availability-challenge.ak`).
  *
- * **Why this channel exists.** The pool datum decides whether an Apply may
+ * **Why this channel exists.** The pool datum decides whether a commit may
  * attest (`Bonded`) and when a withdrawal may complete (`unlock_at`); the spend
  * redeemer's constructor index picks the pool transition the validator runs;
- * the node status carries the commitment hash a challenger opens against; and
- * `ParametersV1` is applied to the attestation, pool and availability scripts,
+ * `ChallengeStatus` tracks an active challenge or on-chain publication; and
+ * `ParametersV1` is applied to the verifier, pool and availability scripts,
  * so its bytes are part of their hashes. An off-chain encoder that swapped two
  * fields or two constructors (BeginWithdraw and CancelWithdraw take the same
  * fields) would build transactions the validators refuse or, worse, read, and
@@ -23,7 +23,7 @@
  *     realistic unlock time and the largest signed 64-bit integer;
  *   * the pool mint redeemer `InitPool` and all five spend redeemers, each with
  *     distinct field values so a transposed field changes the bytes;
- *   * `StateQueueStatusV1` in all four arms;
+ *   * `ChallengeStatus` in both arms (`Challenged` and `Published`);
  *   * `ParametersV1` at max_tranche_count 1, 16 and 64 with the preprod-testing
  *     profile's `da_bond` amounts (read from
  *     `config/deployments/preprod-testing.yaml`) and the deployed 14,020-byte

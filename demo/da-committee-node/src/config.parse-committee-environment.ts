@@ -51,7 +51,6 @@ export type CommitteeEnvironmentConfig = Pick<
   | "l1SubmitterPreflight"
   | "l1SubmitterId"
   | "l1SubmitterIds"
-  | "l1LeaderFailoverMs"
   | "localState"
   | "peerRequestTimeoutMs"
   | "peerRetryInitialDelayMs"
@@ -166,10 +165,6 @@ export const parseCommitteeEnvironment = (
         : l1SubmitterId === undefined
           ? []
           : [l1SubmitterId],
-    l1LeaderFailoverMs: nonNegativeInt(
-      env.DA_L1_LEADER_FAILOVER_MS ?? "15000",
-      "DA_L1_LEADER_FAILOVER_MS",
-    ),
     localState: localState(env),
     peerRequestTimeoutMs: positiveInt(
       env.DA_PEER_REQUEST_TIMEOUT_MS ?? "5000",

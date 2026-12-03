@@ -283,22 +283,24 @@ export type WatcherDepartedAttestedHeader = Readonly<{
 
 /**
  * The departure of `header` retained in the rows (open, or closed less than
- * k blocks ago), as its last attested node; `unattested` when it left the
- * queue without one; null when no departure is retained.
+ * k blocks ago), as its last attested node; null when no departure is retained.
  */
 export const readDepartedAttestedHeader = async (
   tx: SqlTx,
   header: string,
-): Promise<WatcherDepartedAttestedHeader | "unattested" | null> => {
+): Promise<WatcherDepartedAttestedHeader | null> => {
   const row = (
     await tx.query(
       `SELECT * FROM ${WATCHER_DEPARTED_HEADERS_TABLE} WHERE header_hash = ? ORDER BY from_slot DESC LIMIT 1`,
       [Buffer.from(header, "hex")],
     )
   )[0];
-  if (row === undefined) return null;
-  if (row.attested_tx_hash === null || row.attested_tx_hash === undefined)
-    return "unattested";
+  if (
+    row === undefined ||
+    row.attested_tx_hash === null ||
+    row.attested_tx_hash === undefined
+  )
+    return null;
   return {
     headerHash: header,
     headerCborHex: hex(row.header_cbor),

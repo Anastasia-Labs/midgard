@@ -92,14 +92,9 @@ describe("configured causal admission authority", () => {
     });
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 1,
-      errors: [],
-    });
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      errors: [],
-    });
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: false });
     expect(f.sign).toHaveBeenCalledTimes(1);
     const old = await f.store.listDaSignatures();
     f.source.readSnapshot = async () => ({
@@ -112,10 +107,7 @@ describe("configured causal admission authority", () => {
       currentSchedulingCommitmentDigests: new Set(),
       retainedAttempts: [],
     });
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 1,
-      errors: [],
-    });
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: true });
     expect(await f.store.listDaSignatures()).toHaveLength(2);
     expect(
       (await f.store.listDaSignatures()).find(

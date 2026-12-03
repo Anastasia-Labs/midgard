@@ -19,7 +19,6 @@ import type { LoadedCommitteeConfig } from "./config.js";
 import {
   createDaBondPoolChecker,
   createDaBondPoolWiring,
-  type DaSubmitterFundingCheck,
 } from "./coordinator/pool-monitor.js";
 import {
   createDaLibp2pAttestationGossipHandlers,
@@ -28,7 +27,6 @@ import {
   createDaLibp2pProofRequestHandlers,
   DaLibp2pAttestationExchange,
   DaLibp2pNode,
-  DaLibp2pPayloadSource,
   type DaPeerRegistry,
   type PreCommitPayloadSigner,
   StoreBackedDaAttestationProtocol,
@@ -211,12 +209,6 @@ export const openCommitteeNodeRuntime = async (
         );
       },
     });
-    const payloadSource = new DaLibp2pPayloadSource({
-      deploymentFingerprint: config.deploymentFingerprint,
-      node: daLibp2pNode,
-      registry: daPeerRegistry,
-      limits: config.daTransport.limits,
-    });
     const daAttestationPeers = resolveRemoteDaAttestationTargets({
       peers: config.daTransport.peers,
       localPeerId: daIdentity.peerId,
@@ -232,8 +224,6 @@ export const openCommitteeNodeRuntime = async (
       store,
       requestTimeoutMs: config.peerRequestTimeoutMs,
     });
-    // The latest check of the submitter's plain ADA against the next round.
-    const l1SubmitterFunding: DaSubmitterFundingCheck | undefined = undefined;
     // The pooled DA bond as last read; transitions are JSON events on stderr.
     const daBondPool = createDaBondPoolWiring({
       writeEvent: (event) => {
@@ -282,7 +272,6 @@ export const openCommitteeNodeRuntime = async (
       config,
       store,
       l1: follower.source,
-      payloadSource,
       get signer() {
         return actuationReady ? signer : undefined;
       },
@@ -368,7 +357,6 @@ export const openCommitteeNodeRuntime = async (
       daBondPoolChecker,
       availabilityRuntime,
       daBondPool,
-      submitterFunding: () => l1SubmitterFunding,
       close,
     };
   } catch (error) {

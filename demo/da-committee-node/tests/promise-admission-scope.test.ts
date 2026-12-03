@@ -38,8 +38,9 @@ describe("one committee admission read scope", () => {
       });
       const service = f.service();
       await service.initialize();
+      await service.tick();
       let returned = false;
-      const tick = service.tick().then((result) => {
+      const attempt = f.signPayload(service, f.first).then((result) => {
         returned = true;
         return result;
       });
@@ -47,16 +48,16 @@ describe("one committee admission read scope", () => {
         expect(
           await Promise.race([
             draining.then(() => "draining"),
-            tick.then(() => "returned"),
+            attempt.then(() => "returned"),
           ]),
         ).toBe("draining");
         expect(returned).toBe(false);
         expect(f.sign).not.toHaveBeenCalled();
       } finally {
         release();
-        expect(await tick).toMatchObject({ signedHeaders: 0, errors: [] });
+        expect(await attempt).toMatchObject({ ok: false });
       }
-      expect(joined).toBe(2);
+      expect(joined).toBe(1);
       expect(await f.store.listDaSignatures()).toEqual([]);
     },
   );
@@ -75,10 +76,9 @@ describe("one committee admission read scope", () => {
     });
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 1,
-      errors: [],
-    });
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: false });
     expect(scopes).toHaveLength(2);
     expect(scopes.every((scope) => scope.signal.aborted)).toBe(true);
     expect(f.sign).toHaveBeenCalledTimes(1);
@@ -99,10 +99,8 @@ describe("one committee admission read scope", () => {
     });
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      errors: [],
-    });
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
     expect(f.sign).not.toHaveBeenCalled();
     expect(started).toBeGreaterThan(0);
     expect(completed).toBe(started);
@@ -119,10 +117,10 @@ describe("one committee admission read scope", () => {
         SDK.createDaAvailabilityReadScope({ attemptTimeoutMs: 10 }),
     });
     Object.assign(f.store, {
-      listDaSignatures: async () => {
+      listDaSignatures: async (headerHash?: string) => {
         started++;
-        await pause(30);
-        const result = await original();
+        if (headerHash === undefined) await pause(30);
+        const result = await original(headerHash);
         completed++;
         return result;
       },
@@ -130,6 +128,7 @@ describe("one committee admission read scope", () => {
     const service = f.service();
     await service.initialize();
     await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
     expect(started).toBeGreaterThan(0);
     expect(completed).toBe(started);
     expect(f.sign).not.toHaveBeenCalled();
@@ -149,10 +148,9 @@ describe("one committee admission read scope", () => {
     });
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      errors: [],
-    });
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: false });
     expect(completed).toBe(2);
     expect(f.sign).not.toHaveBeenCalled();
   });

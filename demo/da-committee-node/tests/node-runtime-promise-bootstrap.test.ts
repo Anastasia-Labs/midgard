@@ -40,9 +40,6 @@ vi.mock("../src/da/libp2p/index.js", async (original) => {
   const real = await original<typeof import("../src/da/libp2p/index.js")>();
   return {
     ...real,
-    DaLibp2pPayloadSource: class {
-      fetchPayloadCandidates = seam.payloads;
-    },
     DaLibp2pNode: class {
       setGossipHandler() {}
       start = seam.started;
@@ -58,7 +55,6 @@ const fixture = async () => {
   seam.published.mockResolvedValue("posted");
   seam.reconciled.mockResolvedValue({ status: "pending" });
   const f = await promiseAdmissionFixture();
-  seam.payloads.mockImplementation(f.payloadSource.fetchPayloadCandidates);
   const identity = await identityFromSeedHex("01".repeat(32));
   seam.openStore.mockResolvedValue(f.store);
   seam.followerStopped.mockResolvedValue(undefined);
@@ -161,7 +157,6 @@ describe("actual node unsigned promise enrollment", () => {
         runtime.service.readRetirementOperationalPins(),
       );
       expect(await runtime.service.tick()).toMatchObject({
-        signedHeaders: 0,
         errors: [],
       });
       // Actuation is now enabled: pre-commit signing reaches payload decoding

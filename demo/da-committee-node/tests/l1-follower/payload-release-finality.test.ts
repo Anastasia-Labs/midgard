@@ -126,13 +126,6 @@ const harness = async (
         }) as unknown as FollowStatus,
       slotTime: async () => slotTime,
     }),
-    payloadSource: {
-      fetchPayloadCandidates: async () => ({
-        ok: true,
-        candidates: [],
-        attempts: [],
-      }),
-    },
   });
   await service.initialize();
   /** One runtime tick, then one retention cycle on the view it accepted. */

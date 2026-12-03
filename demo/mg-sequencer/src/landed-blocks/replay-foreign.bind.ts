@@ -1,12 +1,11 @@
 /**
- * Binding the copies of foreign blocks imported while Unattested. Such a
- * copy replayed, but no committee commitment fixed the sections its header
- * does not commit, so the replayer holds it apart (`UnboundCopies`) and never
- * retains or serves it. Once the block's queue node carries a commitment,
- * this pass checks the node's retained copy against it: a matching one is
- * kept (retained, if it was held apart); another is dropped and a bound body
- * fetched and retained in its place. The block's verdict and landed row are
- * not touched: the commitment covers the bytes, not the replay.
+ * Binding retained copies of foreign blocks against their queue node's
+ * `da_commitment`. Any copy imported without commitment verification is held
+ * apart (`UnboundCopies`) and never retained or served until verified against
+ * the node's commitment; a matching copy is retained, while a mismatch is
+ * dropped and a commitment-verified copy fetched in its place. The block's
+ * verdict and landed row are not touched: the commitment covers the bytes,
+ * not the replay.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Option } from "effect";

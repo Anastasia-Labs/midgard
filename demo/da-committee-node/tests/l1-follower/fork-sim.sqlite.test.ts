@@ -79,7 +79,6 @@ describe("committee projections in the fork simulator (SQLite)", () => {
   it("the corpus reads canonical and abandoned points, submissions and spends, invalidates views, and reads a pruned store", () => {
     expect(readTotals.canonical).toBeGreaterThan(0);
     expect(readTotals.offChain).toBeGreaterThan(0);
-    expect(readTotals.submitted).toBeGreaterThan(0);
     expect(readTotals.spends).toBeGreaterThan(0);
     expect(readTotals.invalidatedViews).toBeGreaterThan(0);
     expect(readTotals.prunedReads).toBeGreaterThan(0);

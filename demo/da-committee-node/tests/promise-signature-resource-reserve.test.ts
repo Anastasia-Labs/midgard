@@ -54,8 +54,10 @@ describe("prospective signature storage reserve", () => {
       const actual = await f.store.promiseStoreResourceUsage();
       expect(await f.store.listDaSignatures()).toHaveLength(1);
       expect(await f.store.listDecisionOutbox()).toHaveLength(1);
-      expect(capture.reserve.storeRecords).toBe(2);
-      expect(actual.storeRecords - capture.before.storeRecords).toBe(2);
+      expect(capture.reserve.storeRecords).toBe(3);
+      expect(
+        actual.storeRecords - capture.before.storeRecords,
+      ).toBeLessThanOrEqual(capture.reserve.storeRecords);
       expect(
         actual.storeEncodedBytes - capture.before.storeEncodedBytes,
       ).toBeLessThanOrEqual(capture.reserve.storeEncodedBytes);
@@ -65,28 +67,23 @@ describe("prospective signature storage reserve", () => {
       config: f.config,
       store: f.store,
       l1: f.provider,
-      payloadSource: f.payloadSource,
       signer: await loadDaSigner(`hex:${"00".repeat(31)}01`),
       signerValidation: f.signerValidation,
       promiseAdmission: f.admission(),
-      coordinator: { publishSignature } as unknown as AttestationCoordinator,
+      coordinator: {
+        publishSignature,
+        retryPublishedSignaturesForAttestedHeaders: true,
+      } as unknown as AttestationCoordinator,
       writeEvent: () => {},
     });
     await service.initialize();
-    // Discovery first persists the new header's complete source observation;
-    // a projection cannot borrow an observation that is not durable yet.
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      errors: [],
-    });
-    expect(projectionFailures).toEqual([
-      "Error: Prospective source observation is unavailable",
-      "Error: Prospective source observation is unavailable",
-    ]);
-    projectionFailures.length = 0;
-    const tick = await service.tick();
+    // Observe L1 headers first so capture.before reflects existing L1 state,
+    // then sign pre-commit payload and tick to publish through the outbox.
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
     expect(projectionFailures).toEqual([]);
-    expect(tick).toMatchObject({ signedHeaders: 1, errors: [] });
+    const tick = await service.tick();
+    expect(tick).toMatchObject({ errors: [] });
     expect(publishSignature).toHaveBeenCalledTimes(1);
     expect(await f.store.listDecisionOutbox()).toMatchObject([
       { status: "published" },
@@ -111,10 +108,8 @@ describe("prospective signature storage reserve", () => {
     });
     const service = f.service();
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      errors: [],
-    });
+    await service.tick();
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: false });
     expect(reads).toBeGreaterThan(0);
     expect(f.sign).not.toHaveBeenCalled();
     expect(await f.store.listDaSignatures()).toEqual([]);

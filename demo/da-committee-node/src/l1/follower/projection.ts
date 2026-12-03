@@ -9,8 +9,6 @@ import {
 } from "@al-ft/midgard-l1-follower";
 
 import {
-  type AwaitingHeader,
-  headersAwaitingAttestation,
   type LandedQueue,
   readLiveQueueRows,
   readQueueHeaderHashesAt,
@@ -99,7 +97,6 @@ export type QueueExit = Readonly<{
 export type CommitteeView = Readonly<{
   at: Readonly<{ slot: number; height: number; generation: number }>;
   queue: LandedQueue;
-  awaiting: readonly AwaitingHeader[];
   obligations: readonly Obligation[];
   /**
    * The header hashes of the queue live at the latest final block (the
@@ -292,7 +289,6 @@ export const readCommitteeView = async (
   return {
     at: read.at,
     queue,
-    awaiting: headersAwaitingAttestation(queue, tipHeight, options.parameters),
     obligations: obligations({
       signed,
       presence: read.facts.presence,

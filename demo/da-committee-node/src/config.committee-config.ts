@@ -94,7 +94,6 @@ export type CommitteeConfig = {
   readonly l1SubmitterPreflight: L1SubmitterPreflightConfig;
   readonly l1SubmitterId?: string;
   readonly l1SubmitterIds: readonly string[];
-  readonly l1LeaderFailoverMs: number;
   readonly localState: LocalStateConfig;
   readonly daParams: DaParamsConfig;
   readonly daCommitteeMembers: readonly DaCommitteeMember[];

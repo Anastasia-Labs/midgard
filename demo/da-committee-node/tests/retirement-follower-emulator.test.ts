@@ -215,17 +215,6 @@ describe("store retirement proved on the follower's facts, with no chain index c
   );
 
   it(
-    "holds the header with a named reason when its submission failed phase 2",
-    { timeout: 180_000 },
-    async () => {
-      const f = await fixture("phase_two_failed");
-      await expect(f.compact()).resolves.toEqual([]);
-      await expectRetained(f);
-      expect(f.holds()).toEqual([held(f, "submission_without_valid_landing")]);
-    },
-  );
-
-  it(
     "holds the header with a named reason when its rows name a block the follower abandoned",
     { timeout: 180_000 },
     async () => {

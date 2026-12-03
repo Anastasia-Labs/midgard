@@ -1,6 +1,5 @@
 import type { PromiseCapacityEvidence } from "./availability/promise-capacity-evidence.js";
 import type {
-  DaAttestationCandidateRecord,
   DaPayloadRecord,
   DaPeerBroadcastRecord,
   DaPeerHealthRecord,
@@ -9,7 +8,6 @@ import type {
   DaSignatureRecordV1,
   DaStoredConflictEvidenceRecord,
   DaStoredPayloadRecord,
-  L1SubmissionRecord,
   StateQueueHeaderRecord,
 } from "./domain.js";
 import type { SignedHeader } from "./l1/follower/obligations.js";
@@ -61,11 +59,6 @@ export type StoreData = {
   readonly daPayloads: Record<string, DaStoredPayloadRecord>;
   readonly daSignatures: Record<string, DaSignatureRecordV1>;
   readonly daConflictEvidence: Record<string, DaStoredConflictEvidenceRecord>;
-  readonly daAttestationCandidates: Record<
-    string,
-    DaAttestationCandidateRecord
-  >;
-  readonly l1Submissions: Record<string, L1SubmissionRecord>;
   readonly peerBroadcasts: Record<string, DaPeerBroadcastRecord>;
   readonly peerHealth: Record<string, DaPeerHealthRecord>;
   readonly peerNonces: Record<string, DaPeerNonceRecord>;
@@ -199,25 +192,15 @@ export type CommitteeDeploymentRecord = {
 };
 
 /**
- * Readiness counts. Totals are trigger-maintained counters; the two
- * "missing" counts cover only headers that are still unattested or
- * attesting, read through a partial index.
+ * Readiness counts maintained by statement triggers on the committee tables.
  */
 export type CommitteeStoreReadinessCounts = {
   /** Stored state-queue header rows. */
   readonly discoveredHeaders: number;
-  /** Open headers whose payload is absent or not verified. */
-  readonly missingPayloads: number;
   /** Stored payload rows whose validation status is verified. */
   readonly verifiedPayloads: number;
-  /** Open headers with a verified payload and no submitted L1 attestation. */
-  readonly verifiedPayloadsMissingL1Attestation: number;
   /** Stored DA signature rows, local and peer. */
   readonly signatures: number;
-  /** Stored L1 attestation submission rows. */
-  readonly l1AttestationSubmissions: number;
-  /** Distinct headers with a submitted or confirmed L1 attestation. */
-  readonly submittedOrConfirmedL1Attestations: number;
 };
 
 export interface CommitteeStore {
@@ -380,14 +363,6 @@ export interface CommitteeStore {
   listDaConflictEvidence(
     headerHash?: string,
   ): Promise<readonly DaStoredConflictEvidenceRecord[]>;
-  saveDaAttestationCandidate(
-    record: DaAttestationCandidateRecord,
-  ): Promise<void>;
-  listDaAttestationCandidates(
-    headerHash?: string,
-  ): Promise<readonly DaAttestationCandidateRecord[]>;
-  saveL1Submission(record: L1SubmissionRecord): Promise<void>;
-  listL1Submissions(): Promise<readonly L1SubmissionRecord[]>;
   savePeerBroadcast(record: DaPeerBroadcastRecord): Promise<void>;
   getPeerBroadcast(args: {
     readonly peerId: string;

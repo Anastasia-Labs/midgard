@@ -24,7 +24,6 @@ import type {
 } from "./da/libp2p/DaGossip.js";
 import type { DaLibp2pNode } from "./da/libp2p/DaLibp2pNode.js";
 import type { DaPeerRegistry } from "./da/libp2p/DaPeerRegistry.js";
-import type { DaPayloadFetchFailure, DaPayloadSource } from "./da/source.js";
 import type {
   DaSignatureRecord,
   DaStoredConflictEvidenceRecord,
@@ -47,7 +46,6 @@ export type CommitteeServiceDeps = {
   readonly store: CommitteeStore;
   /** Every L1 read the committee's decisions make: its follower. */
   readonly l1: CommitteeL1Source;
-  readonly payloadSource: DaPayloadSource;
   readonly signer?: DaSigner;
   readonly signerValidation?: DaSignerValidation;
   readonly promiseAdmission?: CommitteePromiseAdmission;
@@ -65,24 +63,15 @@ export type CommitteeServiceDeps = {
 
 export type CommitteeTickResult = {
   readonly scannedHeaders: number;
-  readonly signedHeaders: number;
   /** Headers in good standing (attested, final or reconciled), not posts. */
   readonly reconciledHeaders: number;
   readonly skippedHeaders: number;
-  readonly payloadFetches: readonly CommitteePayloadFetchObservation[];
   readonly errors: readonly string[];
   /**
    * Present when the tick made no decision: why the L1 source held it. Not
    * an error; readiness reports the same reasons.
    */
   readonly held?: readonly string[];
-};
-
-export type CommitteePayloadFetchObservation = {
-  readonly headerHash: string;
-  readonly status: "missing_da" | "available" | "fetch_failed";
-  readonly sourcePeerIds: readonly string[];
-  readonly detail?: string;
 };
 
 export type CommitteeL1SubmitterPreflightSnapshot = {
@@ -211,7 +200,6 @@ export type CommitteeReadinessSnapshot = {
     readonly lastStartedAt?: string;
     readonly lastFinishedAt?: string;
     readonly scannedHeaders: number;
-    readonly signedHeaders: number;
     /** The last tick's headers in good standing, not posts. */
     readonly reconciledHeaders: number;
     readonly skippedHeaders: number;
@@ -220,10 +208,6 @@ export type CommitteeReadinessSnapshot = {
   readonly retention?: CommitteeRetentionReadinessSnapshot;
   readonly counts: CommitteeStoreReadinessCounts;
   readonly reasons: readonly string[];
-};
-
-export type SignedHeaderResult = {
-  readonly signature: DaSignatureRecord;
 };
 
 export type CoordinatorPublishResult = {
@@ -257,24 +241,6 @@ export const createDaConflictEvidenceGossipHandler = (args: {
       context,
       receivedAt: now(),
     });
-  };
-};
-
-export const payloadFetchObservation = (
-  headerHash: string,
-  attempts: DaPayloadFetchFailure["attempts"],
-): CommitteePayloadFetchObservation => {
-  const status = attempts.every((attempt) => attempt.status === "not_found")
-    ? "missing_da"
-    : "fetch_failed";
-  const detail = attempts
-    .map((attempt) => `${attempt.sourcePeerId}:${attempt.status}`)
-    .join(",");
-  return {
-    headerHash,
-    status,
-    sourcePeerIds: attempts.map((attempt) => attempt.sourcePeerId),
-    ...(detail.length === 0 ? {} : { detail }),
   };
 };
 

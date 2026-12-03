@@ -20,11 +20,7 @@ import { DaPeerRegistry } from "../../src/da/libp2p/DaPeerRegistry.js";
 import { type CommitteeL1Readiness } from "../../src/l1/follower/l1-follower.js";
 import { loadDaSigner } from "../../src/signer.js";
 import { createCommitteeTickRunner } from "../../src/tick-runner.js";
-import {
-  minimalConfig,
-  payloadSourceFromBytes,
-  tempDir,
-} from ".././helpers.js";
+import { minimalConfig, tempDir } from ".././helpers.js";
 import { fakeL1Source } from ".././helpers/fake-l1-source.js";
 import { openTestCommitteeStore } from "./fixtures.js";
 
@@ -46,12 +42,6 @@ export const registerReadinessTests = () => {
       config,
       store: await openTestCommitteeStore(),
       l1: fakeL1Source({ fetchStateQueueNodes: async () => [] }),
-      payloadSource: {
-        fetchPayloadCandidates: async () => ({
-          ok: false,
-          attempts: [],
-        }),
-      },
       daLibp2pNode: { setGossipHandler, publishGossip: vi.fn() },
       daPeerRegistry: registry,
     });
@@ -80,7 +70,6 @@ export const registerReadinessTests = () => {
         fetchStateQueueNodes: async () => [],
         readiness: () => following,
       }),
-      payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
     });
     await service.initialize();
     await service.tick();
@@ -144,53 +133,6 @@ export const registerReadinessTests = () => {
     });
   });
 
-  it("is not ready while the L1 submitter's plain ADA cannot fund the next attestation round", async () => {
-    const dir = await tempDir();
-    const seed = "00".repeat(31) + "01";
-    const signer = await loadDaSigner(`hex:${seed}`);
-    const config = minimalConfig({
-      manifestPath: `${dir}/manifest.json`,
-      deploymentInfoPath: `${dir}/deployment.json`,
-      signerSeed: seed,
-      signerPublicKey: signer.publicKeyHex,
-    });
-    const service = new CommitteeService({
-      config,
-      store: await openTestCommitteeStore(),
-      l1: fakeL1Source({
-        fetchStateQueueNodes: async () => [],
-      }),
-      payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
-    });
-    await service.initialize();
-    await service.tick();
-    const check = {
-      checkedAt: "2026-09-26T00:00:00.000Z",
-      plainAdaLovelace: 79_999_999n,
-      requiredLovelace: 80_000_000n,
-    };
-
-    await expect(
-      service.readinessSnapshot({
-        l1SubmitterFunding: { ...check, sufficient: false },
-      }),
-    ).resolves.toMatchObject({
-      ready: false,
-      reasons: [
-        "l1_submitter_fee_funding_short: plainAdaLovelace=79999999, requiredLovelace=80000000, checkedAt=2026-09-26T00:00:00.000Z",
-      ],
-    });
-    await expect(
-      service.readinessSnapshot({
-        l1SubmitterFunding: {
-          ...check,
-          plainAdaLovelace: 80_000_000n,
-          sufficient: true,
-        },
-      }),
-    ).resolves.toMatchObject({ ready: true, reasons: [] });
-  });
-
   it("shows a retirement hold as detail while ready, and is not ready on a pin failure or a failed compaction", async () => {
     const dir = await tempDir();
     const seed = "00".repeat(31) + "01";
@@ -204,7 +146,6 @@ export const registerReadinessTests = () => {
       }),
       store: await openTestCommitteeStore(),
       l1: fakeL1Source({ fetchStateQueueNodes: async () => [] }),
-      payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
     });
     await service.initialize();
     await service.tick();
@@ -216,7 +157,7 @@ export const registerReadinessTests = () => {
       prunable: 0,
       alerting: 0,
     } as const;
-    const hold = `committee_retirement_held: header ${"bb".repeat(28)}: submission_without_valid_landing: its submission has no valid landing`;
+    const hold = `committee_retirement_held: header ${"bb".repeat(28)}: signature_point_not_canonical: its landing is not canonical`;
 
     const pinPruned = `committee_retention_pin_pruned: retirement need 1 pruned item(s): block ${"cc".repeat(32)}`;
     const pinFailed = "committee_retention_pin_failed: connection refused";
@@ -272,7 +213,6 @@ export const registerReadinessTests = () => {
       l1: fakeL1Source({
         fetchStateQueueNodes: async () => [],
       }),
-      payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
     });
     await service.initialize();
     await service.tick();
@@ -343,7 +283,6 @@ export const registerReadinessTests = () => {
       l1: fakeL1Source({
         fetchStateQueueNodes: async () => [],
       }),
-      payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
     });
     await service.initialize();
     const parameters = availabilityParametersFromConfig(config);
@@ -457,7 +396,6 @@ export const registerReadinessTests = () => {
         ],
         cursorSlot: () => cursorSlot,
       }),
-      payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
       now: () => new Date(nowMs),
     });
     await service.initialize();

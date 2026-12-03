@@ -212,7 +212,6 @@ export const minimalConfig = ({
     retryDelayMs: 5_000,
   },
   l1SubmitterIds: [],
-  l1LeaderFailoverMs: 0,
   // Tests open their own store; this URL is never connected to.
   localState: {
     kind: "database",

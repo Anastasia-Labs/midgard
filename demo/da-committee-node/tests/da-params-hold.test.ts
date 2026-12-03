@@ -6,6 +6,7 @@ import {
   L1_DA_PARAMS_MISMATCH,
   L1_DA_PARAMS_UNAVAILABLE,
 } from "../src/committee-service.l1-tick.js";
+import { daPayloadSha256 } from "../src/da/payload.js";
 import type {
   DaAttestationChainReader,
   OnChainDaParams,
@@ -16,7 +17,6 @@ import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
@@ -80,14 +80,6 @@ describe("the on-chain DA params, checked every tick", () => {
                 }),
               ],
       }),
-      payloadSource:
-        signable === undefined
-          ? {
-              fetchPayloadCandidates: async () => {
-                throw new Error("no header awaits a payload");
-              },
-            }
-          : payloadSourceFromBytes(signable.payloadCbor),
       signer,
       signerValidation,
       daChainReader: {
@@ -142,7 +134,7 @@ describe("the on-chain DA params, checked every tick", () => {
     });
   });
 
-  it("holds a finalized header it could sign while the on-chain committee differs, and signs it once the committee agrees", async () => {
+  it("holds pre-commit signing while the on-chain committee differs, and signs once the committee agrees", async () => {
     const signable = await makePayloadFixture();
     const { service, store, chain, live } = await committee(signable);
     await service.initialize();
@@ -152,20 +144,32 @@ describe("the on-chain DA params, checked every tick", () => {
     });
     for (let i = 0; i < 2; i += 1) {
       await expect(service.tick()).resolves.toMatchObject({
-        signedHeaders: 0,
         held: [
           `${L1_DA_PARAMS_MISMATCH}: on-chain DA committee does not match committee node config`,
         ],
       });
     }
+    await expect(
+      service.signPreCommitPayload({
+        headerHash: signable.headerHash,
+        payloadBytes: signable.payloadCbor,
+        payloadSha256: daPayloadSha256(signable.payloadCbor),
+      }),
+    ).resolves.toMatchObject({ ok: false, reasonCode: "node_not_ready" });
     await expect(store.listDaSignatures(signable.headerHash)).resolves.toEqual(
       [],
     );
 
     chain.read = async () => live;
     const result = await service.tick();
-    expect(result).toMatchObject({ signedHeaders: 1 });
     expect(result.held).toBeUndefined();
+    await expect(
+      service.signPreCommitPayload({
+        headerHash: signable.headerHash,
+        payloadBytes: signable.payloadCbor,
+        payloadSha256: daPayloadSha256(signable.payloadCbor),
+      }),
+    ).resolves.toMatchObject({ ok: true });
     await expect(
       store.listDaSignatures(signable.headerHash),
     ).resolves.toHaveLength(1);

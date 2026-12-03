@@ -122,13 +122,6 @@ export const committeeOnQueueChain = async (
       config,
       store,
       l1: l1(),
-      payloadSource: {
-        fetchPayloadCandidates: async () => ({
-          ok: true,
-          candidates: [],
-          attempts: [],
-        }),
-      },
       writeEvent: () => undefined,
       ...overrides,
     });

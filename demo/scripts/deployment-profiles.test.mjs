@@ -322,7 +322,6 @@ test("the 900 s testing profiles load with the execution dispute excluded, which
   for (const name of ["preprod-testing", "local-devnet-testing"]) {
     const testing = structuredClone(profiles[name]);
     assert.equal(testing.timing.block_maturity_ms, 900_000);
-    assert.equal(testing.timing.da_attestation_timeout_ms, 600_000);
     assert.equal(testing.timing.operator_shift_ms, 1_800_000);
     assert.equal(testing.timing.registration_ms, 30_000);
     assert.equal(testing.timing.da_small_response_window_ms, 880_000);
@@ -681,30 +680,28 @@ test("every interactive profile lets the longest transition-trace thread finish 
   }
 });
 
-test("every profile orders attestation timeout < challenge window <= block maturity, and both bounds are exact", () => {
+test("every profile orders 0 < challenge window <= block maturity, and both bounds are exact", () => {
   const profiles = readProfiles();
   for (const [name, original] of Object.entries(profiles)) {
     const profile = structuredClone(original);
-    profile.timing.da_challenge_window_ms =
-      profile.timing.da_attestation_timeout_ms;
+    profile.timing.da_challenge_window_ms = 0;
     assert.throws(
       () => validateProfile(withDelayAtFloor(profile), name),
-      /DA challenge window must be longer than the attestation timeout and at most block maturity/u,
+      /DA challenge window must be positive and at most block maturity|timing\.da_challenge_window_ms must be a positive safe integer/u,
     );
     profile.timing.da_challenge_window_ms =
       profile.timing.block_maturity_ms + 1;
     assert.throws(
       () => validateProfile(withDelayAtFloor(profile), name),
-      /DA challenge window must be longer than the attestation timeout and at most block maturity/u,
+      /DA challenge window must be positive and at most block maturity/u,
     );
   }
-  // The public profiles also carry the dispute-schedule and late-Apply rules,
+  // The public profiles also carry the dispute-schedule and open-margin rules,
   // which forbid either extreme, so the exact bounds are shown on the testing
   // profiles.
   for (const name of testingProfiles) {
     const profile = structuredClone(profiles[name]);
-    profile.timing.da_challenge_window_ms =
-      profile.timing.da_attestation_timeout_ms + 1;
+    profile.timing.da_challenge_window_ms = 1;
     validateProfile(withDelayAtFloor(profile), name);
     profile.timing.da_challenge_window_ms = profile.timing.block_maturity_ms;
     validateProfile(withDelayAtFloor(profile), name);
@@ -843,7 +840,7 @@ test("every profile keeps 0 < DA slash penalty < DA bond and positive top-up, fl
   }
 });
 
-test("public profiles leave confirmation depth plus two validity ranges between the latest Apply and the challenge deadline; testing profiles are exempt", () => {
+test("public profiles leave confirmation depth plus two validity ranges for the challenge window; testing profiles are exempt", () => {
   const profiles = readProfiles();
   for (const name of publicProfiles) {
     const profile = structuredClone(profiles[name]);
@@ -851,36 +848,30 @@ test("public profiles leave confirmation depth plus two validity ranges between 
     // 2 x 480 s maximum validity range + 30 blocks x 20 s x 2, derived by hand.
     const floor = minimumPublicOpenAfterApplyMarginMs(profile);
     assert.equal(floor, 2_160_000);
-    assert.ok(
-      timing.da_challenge_window_ms - timing.da_attestation_timeout_ms >= floor,
-    );
-    timing.da_challenge_window_ms = timing.da_attestation_timeout_ms + floor;
+    assert.ok(timing.da_challenge_window_ms >= floor);
+    timing.da_challenge_window_ms = floor;
     validateProfile(profile, name);
     timing.da_challenge_window_ms -= 1;
     assert.throws(
       () => validateProfile(profile, name),
-      /DA challenge window must exceed the attestation timeout by two maximum validity ranges plus confirmation depth, at least 2160000 ms/u,
+      /DA challenge window must cover two maximum validity ranges plus confirmation depth, at least 2160000 ms/u,
     );
-    // Regression: the old two-validity-range stand-in (960 s) accepted a
-    // 4,560,000 ms window after a 3,600,000 ms attestation timeout, which
-    // leaves a challenger less than the confirmation-depth budget.
-    assert.equal(timing.da_attestation_timeout_ms, 3_600_000);
-    timing.da_challenge_window_ms = 4_560_000;
+    // Regression: the old two-validity-range stand-in (960 s) leaves a
+    // challenger less than the confirmation-depth budget.
+    timing.da_challenge_window_ms = 960_000;
     assert.throws(
       () => validateProfile(profile, name),
-      /DA challenge window must exceed the attestation timeout by two maximum validity ranges plus confirmation depth/u,
+      /DA challenge window must cover two maximum validity ranges plus confirmation depth/u,
     );
   }
   for (const name of testingProfiles) {
     const profile = structuredClone(profiles[name]);
     const { timing } = profile;
-    // 120 s of slack, under the public floor of two maximum validity ranges
-    // plus confirmation depth: accepted on testing.
-    assert.equal(
-      timing.da_challenge_window_ms - timing.da_attestation_timeout_ms,
-      120_000,
+    assert.equal(timing.da_challenge_window_ms, 720_000);
+    assert.ok(
+      timing.da_challenge_window_ms <
+        minimumPublicOpenAfterApplyMarginMs(profile),
     );
-    assert.ok(120_000 < minimumPublicOpenAfterApplyMarginMs(profile));
     validateProfile(profile, name);
   }
 });

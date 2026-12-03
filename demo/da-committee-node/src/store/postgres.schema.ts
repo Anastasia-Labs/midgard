@@ -10,19 +10,11 @@ import {
 } from "./postgres.open-checks.js";
 
 /**
- * Header statuses that are not yet final: the headers a readiness probe
- * inspects one by one. Every other status is history, read only by count.
- */
-const OPEN_HEADER_PREDICATE = `record->>'status' IN ('unattested', 'attesting')`;
-
-/**
  * A header whose L1 outcome is not settled: not recorded as merged or
  * removed. The committee writes a terminal record only once the exit is
  * final (deeper than k), so a terminal record never needs re-reading.
  */
 export const UNSETTLED_HEADER_PREDICATE = `record->>'status' NOT IN ('merged', 'removed')`;
-
-const SUBMITTED_PREDICATE = `record->>'resultStatus' IN ('submitted', 'confirmed')`;
 
 /**
  * The committee store's tables, each with its class and retention rule
@@ -114,27 +106,6 @@ CREATE TABLE IF NOT EXISTS committee_da_conflict_evidence (
   PRIMARY KEY (deployment_fingerprint, evidence_hash)
 );
 
--- class: A; retention: one row per observed attestation output, pruned with its header
-CREATE TABLE IF NOT EXISTS committee_da_attestation_candidates (
-  header_hash text NOT NULL,
-  out_ref text NOT NULL,
-  record jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_at timestamptz NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (header_hash, out_ref)
-);
-
--- class: B; retention: one row per signed L1 transaction, pruned with its header
-CREATE TABLE IF NOT EXISTS committee_l1_submissions (
-  header_hash text NOT NULL,
-  tx_kind text NOT NULL,
-  tx_hash text NOT NULL,
-  record jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT NOW(),
-  updated_at timestamptz NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (header_hash, tx_kind, tx_hash)
-);
-
 -- class: B; retention: one row per signature sent to a peer, pruned with its header
 CREATE TABLE IF NOT EXISTS committee_peer_broadcasts (
   peer_id text NOT NULL,
@@ -173,21 +144,15 @@ CREATE TABLE IF NOT EXISTS committee_store_counts (
 `;
 
 /**
- * Indexes and triggers. The open-header index serves the readiness probe's
- * per-header reads, which therefore cost O(headers not yet final), not
- * O(store); the unsettled-header index serves the tick's header read the
- * same way. The outbox and peer-broadcast header indexes serve
- * signed-decision pruning, which deletes by header hash. The triggers keep
- * `committee_store_counts`, so the probe reads its totals without listing
+ * Indexes and triggers. The unsettled-header index serves the tick's header
+ * read in O(unsettled headers). The outbox and peer-broadcast header indexes
+ * serve signed-decision pruning, which deletes by header hash. The triggers
+ * keep `committee_store_counts`, so the probe reads its totals without listing
  * rows.
  */
 const COMMITTEE_STORE_DERIVED_SQL = `
 ALTER TABLE committee_da_payloads
   ADD COLUMN IF NOT EXISTS payload_cbor bytea;
-
-CREATE INDEX IF NOT EXISTS committee_state_queue_headers_open
-  ON committee_state_queue_headers (header_hash)
-  WHERE ${OPEN_HEADER_PREDICATE};
 
 CREATE INDEX IF NOT EXISTS committee_state_queue_headers_unsettled
   ON committee_state_queue_headers (header_hash)
@@ -253,45 +218,6 @@ BEGIN
 END
 $$;
 
--- Distinct headers with a submitted or confirmed L1 submission. Only the
--- headers the statement changed are read, each through the primary key
--- prefix: a header is counted now if it has a submitted row, and was
--- counted before if it had one once the statement's changes are undone.
-CREATE OR REPLACE FUNCTION committee_store_count_submitted_headers() RETURNS trigger
-LANGUAGE plpgsql AS $$
-DECLARE
-  hashes text[] := '{}';
-  undos integer[] := '{}';
-  delta bigint;
-BEGIN
-  IF TG_OP <> 'INSERT' THEN
-    SELECT hashes || coalesce(array_agg(header_hash), '{}'),
-           undos || coalesce(array_agg((${SUBMITTED_PREDICATE})::integer), '{}')
-      INTO hashes, undos FROM old_rows;
-  END IF;
-  IF TG_OP <> 'DELETE' THEN
-    SELECT hashes || coalesce(array_agg(header_hash), '{}'),
-           undos || coalesce(array_agg(-(${SUBMITTED_PREDICATE})::integer), '{}')
-      INTO hashes, undos FROM new_rows;
-  END IF;
-  SELECT coalesce(sum((now_rows > 0)::integer - (now_rows + undo > 0)::integer), 0)
-    INTO delta
-    FROM (
-      SELECT c.header_hash, sum(c.undo) AS undo,
-             (SELECT count(*) FROM committee_l1_submissions s
-               WHERE s.header_hash = c.header_hash
-                 AND s.${SUBMITTED_PREDICATE}) AS now_rows
-        FROM unnest(hashes, undos) AS c(header_hash, undo)
-       GROUP BY c.header_hash
-    ) headers;
-  IF delta <> 0 THEN
-    UPDATE committee_store_counts SET value = value + delta
-     WHERE name = 'submitted_or_confirmed_headers';
-  END IF;
-  RETURN NULL;
-END
-$$;
-
 CREATE OR REPLACE TRIGGER committee_state_queue_headers_count_insert
   AFTER INSERT ON committee_state_queue_headers REFERENCING NEW TABLE AS new_rows
   FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_rows('headers');
@@ -304,12 +230,6 @@ CREATE OR REPLACE TRIGGER committee_da_signatures_count_insert
 CREATE OR REPLACE TRIGGER committee_da_signatures_count_delete
   AFTER DELETE ON committee_da_signatures REFERENCING OLD TABLE AS old_rows
   FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_rows('signatures');
-CREATE OR REPLACE TRIGGER committee_l1_submissions_count_insert
-  AFTER INSERT ON committee_l1_submissions REFERENCING NEW TABLE AS new_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_rows('l1_submissions');
-CREATE OR REPLACE TRIGGER committee_l1_submissions_count_delete
-  AFTER DELETE ON committee_l1_submissions REFERENCING OLD TABLE AS old_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_rows('l1_submissions');
 CREATE OR REPLACE TRIGGER committee_da_payloads_verified_count_insert
   AFTER INSERT ON committee_da_payloads REFERENCING NEW TABLE AS new_rows
   FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_verified_payloads();
@@ -319,15 +239,6 @@ CREATE OR REPLACE TRIGGER committee_da_payloads_verified_count_update
 CREATE OR REPLACE TRIGGER committee_da_payloads_verified_count_delete
   AFTER DELETE ON committee_da_payloads REFERENCING OLD TABLE AS old_rows
   FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_verified_payloads();
-CREATE OR REPLACE TRIGGER committee_l1_submissions_submitted_count_insert
-  AFTER INSERT ON committee_l1_submissions REFERENCING NEW TABLE AS new_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_submitted_headers();
-CREATE OR REPLACE TRIGGER committee_l1_submissions_submitted_count_update
-  AFTER UPDATE ON committee_l1_submissions REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_submitted_headers();
-CREATE OR REPLACE TRIGGER committee_l1_submissions_submitted_count_delete
-  AFTER DELETE ON committee_l1_submissions REFERENCING OLD TABLE AS old_rows
-  FOR EACH STATEMENT EXECUTE FUNCTION committee_store_count_submitted_headers();
 
 -- Seeded once from the rows already stored; the triggers keep it after.
 DO $$
@@ -339,12 +250,7 @@ BEGIN
     SELECT 'verified_payloads', count(*) FROM committee_da_payloads
      WHERE record->>'validationStatus' = 'verified'
     UNION ALL
-    SELECT 'signatures', count(*) FROM committee_da_signatures
-    UNION ALL
-    SELECT 'l1_submissions', count(*) FROM committee_l1_submissions
-    UNION ALL
-    SELECT 'submitted_or_confirmed_headers', count(DISTINCT header_hash)
-      FROM committee_l1_submissions WHERE ${SUBMITTED_PREDICATE};
+    SELECT 'signatures', count(*) FROM committee_da_signatures;
   END IF;
 END
 $$;
@@ -390,29 +296,7 @@ export const initializeCommitteeSchema = async (
   });
 };
 
-/**
- * The readiness probe's reads: counters, and the headers not yet final. Each
- * open header's payload and submissions are read by key, through correlated
- * subqueries the planner cannot turn into a scan of the payload table,
- * whatever it estimates the open headers to number.
- */
+/** The readiness probe's counter read, maintained by statement triggers. */
 export const COMMITTEE_READINESS_COUNTS_SQL = `
-SELECT
-  (SELECT jsonb_object_agg(name, value) FROM committee_store_counts) AS totals,
-  count(*) FILTER (
-    WHERE payload_status IS DISTINCT FROM 'verified'
-  ) AS missing_payloads,
-  count(*) FILTER (
-    WHERE payload_status = 'verified' AND NOT submitted
-  ) AS verified_missing_l1_attestation
-FROM (
-  SELECT
-    (SELECT p.record->>'validationStatus' FROM committee_da_payloads p
-      WHERE p.header_hash = h.header_hash) AS payload_status,
-    EXISTS (
-      SELECT 1 FROM committee_l1_submissions s
-       WHERE s.header_hash = h.header_hash AND s.${SUBMITTED_PREDICATE}
-    ) AS submitted
-  FROM committee_state_queue_headers h
-  WHERE h.${OPEN_HEADER_PREDICATE}
-) open_headers`;
+SELECT jsonb_object_agg(name, value) AS totals
+  FROM committee_store_counts`;

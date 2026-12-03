@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { loadDaLibp2pIdentity } from "@al-ft/midgard-core/da-libp2p-identity";
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import {
   fraudProofPolicyId,
   header,
@@ -34,9 +33,7 @@ import {
   type StackQueuePorts,
 } from "./stack-journey-da.js";
 
-const TIMEOUT_MS = BigInt(
-  SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms,
-);
+const TIMEOUT_MS = 600_000n;
 
 const removalScenario = (removal: { validFromSlot?: bigint }) => {
   const creating = transaction({

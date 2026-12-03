@@ -16,10 +16,8 @@ const signedPromiseOnControlledChain = async () => {
   const state = { activeStore: f.store, orphan: false };
   const service = f.service();
   await service.initialize();
-  expect(await service.tick()).toMatchObject({
-    signedHeaders: 1,
-    errors: [],
-  });
+  await service.tick();
+  expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
   const signed = (await f.store.listDaSignatures())[0]!;
   const old = (await f.store.getStateQueueHeader(signed.headerHash))!;
   const candidate =
@@ -101,10 +99,7 @@ describe("persisted capacity certificate at the actual committee signing boundar
       await signedPromiseOnControlledChain();
     // Confirmed but unretired: the observed cutoff no longer consumes
     // capacity, although it is not yet certified past the recovery depth.
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 1,
-      errors: [],
-    });
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: true });
     expect(f.sign).toHaveBeenCalledTimes(2);
     expect(await f.store.listDaSignatures()).toHaveLength(2);
     expect(await evidence()).toMatchObject({ retirementKind: "open_cutoff" });
@@ -114,10 +109,7 @@ describe("persisted capacity certificate at the actual committee signing boundar
       blockNo: 2259,
       blockHash: "34".repeat(32),
     });
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 0,
-      errors: [],
-    });
+    expect(await service.tick()).toMatchObject({ errors: [] });
     // With nothing left to sign, the admission check drives the source.
     expect((await check()).decision).toMatchObject({ status: "admitted" });
     expect((await evidence())?.certifiedAt).toBeUndefined();

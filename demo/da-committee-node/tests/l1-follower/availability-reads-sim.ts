@@ -20,8 +20,6 @@ export type AvailabilityReadStats = {
   canonical: number;
   /** Points of an abandoned branch, read off the chain on both stores. */
   offChain: number;
-  /** Valid transactions whose submission block both stores named. */
-  submitted: number;
   /** Spends both stores resolved, with the spending transaction read back. */
   spends: number;
   /** Views a rollback invalidated. */
@@ -34,7 +32,6 @@ export const zeroAvailabilityReadStats = (): AvailabilityReadStats => ({
   steps: 0,
   canonical: 0,
   offChain: 0,
-  submitted: 0,
   spends: 0,
   invalidatedViews: 0,
   prunedReads: 0,
@@ -287,35 +284,6 @@ export const availabilityReadsSimProjection = (
         if (actual.kind === "value" && expected.kind === "value")
           if (actual.json === "null") stats.offChain += 1;
           else stats.canonical += 1;
-      }
-      for (const tx of txs.values()) {
-        if (!due(`tx:${tx.txHash}`, tx.slot)) continue;
-        const actual = await outcomeOf(() =>
-          reads.submissionPoint(tx.txHash, at),
-        );
-        const expected = await outcomeOf(() =>
-          fresh.submissionPoint(tx.txHash, freshAt),
-        );
-        const failure = compare(
-          `submissionPoint ${tx.txHash}`,
-          tx.slot,
-          actual,
-          expected,
-        );
-        if (failure !== null) return failure;
-        if (actual.kind === "value" && actual.json !== "null") {
-          const named = (
-            JSON.parse(actual.json) as { point: { blockHash: string } }
-          ).point.blockHash;
-          if (onChain(named)?.valid.has(tx.txHash) !== true)
-            return `submissionPoint ${tx.txHash}: block ${named} is not the chain's block of the valid transaction`;
-        }
-        if (
-          expected.kind === "value" &&
-          expected.json !== "null" &&
-          actual.kind === "value"
-        )
-          stats.submitted += 1;
       }
       for (const ref of outRefs.values()) {
         const what = refKey(ref);

@@ -3,6 +3,7 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { CommitteeService } from "../src/committee-service.js";
+import { daPayloadSha256 } from "../src/da/payload.js";
 import type { DaSignatureRecord } from "../src/domain.js";
 import { deriveExpectedDaAvailabilityCommitment } from "../src/peer/signatures.js";
 import {
@@ -16,7 +17,6 @@ import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
@@ -68,22 +68,34 @@ describe("the service's checks on this signer's stored signatures", () => {
           makeObservedNode({ header, headerHash, depth: 10 }),
         ],
       }),
-      payloadSource: payloadSourceFromBytes(payloadCbor),
       signer,
       signerValidation,
     });
     await service.initialize();
-    // The first tick signs the header and retains its payload.
-    await expect(service.tick()).resolves.toMatchObject({ signedHeaders: 1 });
+    await expect(
+      service.signPreCommitPayload({
+        headerHash,
+        payloadBytes: payloadCbor,
+        payloadSha256: daPayloadSha256(payloadCbor),
+      }),
+    ).resolves.toMatchObject({ ok: true });
     const [signed] = await store.listDaSignatures(headerHash);
-    return { config, signer, store, service, headerHash, signed: signed! };
+    return {
+      config,
+      signer,
+      store,
+      service,
+      headerHash,
+      payloadCbor,
+      signed: signed!,
+    };
   };
 
   const local = async (store: PostgresCommitteeStore, headerHash: string) =>
     store.listDaSignatures(headerHash);
 
   it("refuses to sign a header this signer already signed under another availability commitment, keeping that signature", async () => {
-    const { config, signer, store, service, headerHash, signed } =
+    const { config, signer, store, service, headerHash, payloadCbor, signed } =
       await setup();
     // The same signer over the same header and payload under another
     // commitment authority: a valid signature with another digest.
@@ -117,10 +129,19 @@ describe("the service's checks on this signer's stored signatures", () => {
     expect(before).toHaveLength(1);
 
     await expect(service.tick()).resolves.toMatchObject({
-      signedHeaders: 0,
       errors: [
         `refusing to sign ${headerHash}: this signer already signed a different availability commitment`,
       ],
+    });
+    await expect(
+      service.signPreCommitPayload({
+        headerHash,
+        payloadBytes: payloadCbor,
+        payloadSha256: daPayloadSha256(payloadCbor),
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      reasonCode: "conflicting_signed_commitment",
     });
     await expect(local(store, headerHash)).resolves.toEqual(before);
   });

@@ -212,7 +212,6 @@ export const fixture = async (
       },
       viewValid: async (view) => view.generation === chain.generation,
       canonicalPoint: async () => null,
-      submissionPoint: async () => null,
       landingPoint: async () => null,
       failedLanding: async (txHash) =>
         chain.ownFailed && txHash === ours.txHash

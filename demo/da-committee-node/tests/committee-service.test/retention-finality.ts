@@ -3,6 +3,7 @@ import { blake2b } from "@noble/hashes/blake2.js";
 import { expect, it } from "vitest";
 
 import { CommitteeService } from "../../src/committee-service.js";
+import { daPayloadSha256 } from "../../src/da/payload.js";
 import { obligations } from "../../src/l1/follower/obligations.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
 import { retentionCycleOptions } from "../../src/store/retention.js";
@@ -12,7 +13,6 @@ import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from ".././helpers.js";
 import {
@@ -70,7 +70,6 @@ export const registerRetentionFinalityTests = () => {
       config,
       store,
       l1: fakeL1Source({ fetchStateQueueNodes: async () => nodes }),
-      payloadSource: payloadSourceFromBytes(payloadCbor),
       signer,
       signerValidation: validateDaSignerMembership({
         daParams: config.daParams,
@@ -80,8 +79,14 @@ export const registerRetentionFinalityTests = () => {
       coordinator: { publishSignature: async () => "posted" },
     });
     await service.initialize();
+    await expect(
+      service.signPreCommitPayload({
+        headerHash,
+        payloadBytes: payloadCbor,
+        payloadSha256: daPayloadSha256(payloadCbor),
+      }),
+    ).resolves.toMatchObject({ ok: true });
     await expect(service.tick()).resolves.toMatchObject({
-      signedHeaders: 1,
       errors: [],
     });
     expect(await store.getDaPayload(headerHash)).toBeDefined();

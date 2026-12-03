@@ -42,7 +42,6 @@ export const planHistoryCommitEventWindow = (input: {
       minimumFutureBufferMs: HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
       schedulerWindowStartTimeMs: input.schedulerWindowStartTimeMs,
       schedulerWindowEndTimeMs: input.schedulerWindowEndTimeMs,
-      appendFenceEndTimeMs: undefined,
       coverageHorizonMs: input.horizonMs,
     });
     if (clockFit.status !== "fits")

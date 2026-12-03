@@ -291,18 +291,14 @@ both refusals below and passes both controls).
 
 Rule: a commit appends only while the queue head, the oldest unmerged block,
 allows it. The head's header must be valid and carry no proven fraud, and its
-DA status decides the rest:
+`availability_challenge` field decides the rest:
 
-- `Unattested`: the commit's inclusive upper bound must be strictly before
-  `head.block_time + da_attestation_timeout_v1`. Append is refused once the
-  head is past its attestation timeout.
-- `Attested` or `Published`: append is allowed.
-- `Challenged`: append is refused.
+- `None` or `Some(Published { .. })`: append is allowed.
+- `Some(Challenged { .. })`: append is refused.
 
 A challenged head ends either published by Close or removed by a timeout that
 prunes every block after it, so a block appended behind it could be built on
-data nobody can check. An unattested head past its timeout is waiting to be
-removed, with the same result.
+data nobody can check.
 
 Enforced: `state_queue_head_allows_append_v1`
 (`validators/state-queue.ak`), called from the commit arm

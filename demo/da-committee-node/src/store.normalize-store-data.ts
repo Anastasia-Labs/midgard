@@ -66,8 +66,6 @@ export const normalizeStoreData = (value: unknown): StoreData => {
       conflictEvidenceKey,
       "DA conflict evidence records V1",
     ),
-    daAttestationCandidates: record.daAttestationCandidates ?? {},
-    l1Submissions: record.l1Submissions ?? {},
     peerBroadcasts: record.peerBroadcasts ?? {},
     peerHealth: record.peerHealth ?? {},
     peerNonces: record.peerNonces ?? {},

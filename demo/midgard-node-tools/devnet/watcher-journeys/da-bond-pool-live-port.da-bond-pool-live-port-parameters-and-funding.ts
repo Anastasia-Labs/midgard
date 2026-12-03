@@ -28,7 +28,6 @@ describe("DA bond pool live port: parameters and funding", () => {
     expect(
       daBondPoolJourneyParamsOf(parameters, {
         da_bond_withdraw_delay_ms: 2_340_000,
-        da_attestation_timeout_ms: "600000",
       }),
     ).toEqual({
       daBond: parameters.da_bond_lovelace,
@@ -38,12 +37,10 @@ describe("DA bond pool live port: parameters and funding", () => {
       maxTimeoutFee: 3n * ADA,
       challengeRecordLovelace: parameters.challenge_record_lovelace,
       withdrawDelayMs: 2_340_000,
-      attestationTimeoutMs: 600_000,
     });
     expect(() =>
       daBondPoolJourneyParamsOf(parameters, {
         da_bond_withdraw_delay_ms: 0,
-        da_attestation_timeout_ms: 600_000,
       }),
     ).toThrow("da_bond_withdraw_delay_ms must be a positive integer");
   });

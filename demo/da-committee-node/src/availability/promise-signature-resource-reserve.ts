@@ -24,14 +24,26 @@ export const promiseSignatureResourceReserve = async (args: {
       "Prospective signature verification metadata is unavailable",
     );
   const source = await store.getL1SourceState();
-  const observation = source?.observations.find(
+  const isPreCommit = candidate.record.stateQueueOutRef === "pre-commit#0";
+  const existingObservation = source?.observations.find(
     (item) => item.headerHash === candidate.record.headerHash,
   );
   if (
     source?.status !== "healthy" ||
-    observation?.stateQueueOutRef !== candidate.record.stateQueueOutRef
+    (!isPreCommit &&
+      existingObservation?.stateQueueOutRef !==
+        candidate.record.stateQueueOutRef)
   )
     throw new Error("Prospective source observation is unavailable");
+  const observation = existingObservation ?? {
+    headerHash: candidate.record.headerHash,
+    stateQueueOutRef: `${"00".repeat(32)}#0`,
+    stateQueueStatus: "attested" as const,
+    slot: Number.MAX_SAFE_INTEGER,
+    blockHash: "ff".repeat(32),
+    finalized: true,
+    hasPersistedDecision: true,
+  };
   // ISO extended years are longer than the current-year production timestamps.
   const timestamp = "+999999-12-31T23:59:59.999Z";
   const effectId = decisionEffectId({
@@ -82,9 +94,30 @@ export const promiseSignatureResourceReserve = async (args: {
     candidate.commitmentDigest,
     config.signerIndex,
   );
+  const existingPayload = await store.getDaPayload(candidate.record.headerHash);
+  const reservePayload =
+    existingPayload === undefined && verified.payloadCbor !== undefined;
+  const projectedPayload = reservePayload
+    ? {
+        [candidate.record.headerHash]: {
+          deploymentFingerprint: config.deploymentFingerprint,
+          headerHash: candidate.record.headerHash,
+          payloadSchemaVersion: 1,
+          payloadCbor: verified.payloadCbor,
+          payloadCborHex: "",
+          payloadSha256: verified.payloadHash,
+          sourcePeerId: "libp2p-submit",
+          fetchedAt: timestamp,
+          payloadFetchStatus: "available",
+          verifiedAt: timestamp,
+          validationStatus: "verified",
+        },
+      }
+    : undefined;
   // Pretty JSON and nested container keys exceed either backend's successful
   // row-text delta; reserve a complete source rewrite as additional headroom.
   const projected = {
+    ...(projectedPayload === undefined ? {} : { daPayloads: projectedPayload }),
     daSignatures: { [key]: signature },
     decisionOutbox: { [effectId]: effect },
     l1SourceState: {
@@ -105,5 +138,5 @@ export const promiseSignatureResourceReserve = async (args: {
   );
   if (!Number.isSafeInteger(storeEncodedBytes))
     throw new Error("Prospective serialization is out of range");
-  return { storeRecords: 2, storeEncodedBytes };
+  return { storeRecords: reservePayload ? 3 : 2, storeEncodedBytes };
 };

@@ -110,8 +110,6 @@ const fetchCanonicalDaAttestationObservations = Effect.gen(function* () {
 
 export const reconcileDaAttestedProgram = (options: {
   readonly headerHash: Buffer;
-  readonly committeeUrl?: string;
-  readonly deploymentFingerprint?: string;
   readonly repair: boolean;
 }): Effect.Effect<
   ReconciliationResult,

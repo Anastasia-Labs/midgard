@@ -3,7 +3,6 @@ import * as SDK from "@al-ft/midgard-sdk/core";
 import { fromHex } from "@lucid-evolution/lucid";
 import { Effect, Option } from "effect";
 
-import { resolveSequencerDaPublisher } from "../../da/da-backend.js";
 import {
   PendingBlockFinalizationsDB,
   ProcessedMempoolDB,
@@ -13,7 +12,6 @@ import { Columns as TxColumns } from "../../database/utils/tx.js";
 import { emptyRootHexProgram } from "../../mpf/store.empty-root-hex-program.js";
 import { Database } from "../../services/database.js";
 import { configuredCommitAnchorClock } from "../../services/history-commit-window.js";
-import { Lucid } from "../../services/lucid.js";
 import type {
   CommitSubmitRefusal,
   WorkerOutput,
@@ -38,10 +36,8 @@ import {
   revalidateStateQueueLease,
 } from "./pending-journal.js";
 import {
-  assertCommitInputsWithinBlockEndTime,
-  assertPreSubmitDaPayloadSize,
-  commitDaPayloadCbor,
   commitDaPayloadSections,
+  makePrepareDaCommitProof,
 } from "./submission.assert-pre-submit-da-payload-size.js";
 import { commitSubmitFailureOutput } from "./submission.classify-submit-failure.js";
 import {
@@ -259,7 +255,6 @@ export const submitTxBackedCommit = ({
         Effect.flatMap((commitBaseTail) =>
           Effect.gen(function* () {
             const sections = yield* commitDaPayloadSections(daContent);
-            const lucid = yield* Lucid;
             return yield* buildUnsignedCommitTx(
               contracts,
               commitBaseTail,
@@ -272,67 +267,27 @@ export const submitTxBackedCommit = ({
               endTime,
               blockEndTimeCapMs,
               blockTimeMs,
-              ({ headerHash, header, blockEndTimeMs }) =>
-                Effect.gen(function* () {
-                  yield* assertPreSubmitDaPayloadSize({
-                    headerHash,
-                    header,
-                    sections,
-                  }).pipe(
-                    Effect.catchTag("DatabaseError", (error) =>
-                      attributeDaFrameRefusal(error, {
-                        processedMempoolTxs,
-                        includedDepositEntries,
-                        includedForcedTransactionEntries,
-                        includedWithdrawalEntries,
-                      }),
-                    ),
-                  );
-                  yield* afterDaFrameAccepted ?? Effect.void;
-                  yield* assertCommitInputsWithinBlockEndTime({
-                    blockEndTimeMs,
+              makePrepareDaCommitProof({
+                contracts,
+                deploymentIdentity,
+                hubOraclePolicyId,
+                sections,
+                counts: expectedCounts,
+                processedMempoolTxs,
+                includedDepositEntries,
+                includedForcedTransactionEntries,
+                includedWithdrawalEntries,
+                ...(afterDaFrameAccepted === undefined
+                  ? {}
+                  : { afterDaFrameAccepted }),
+                onDaFrameRefusal: (error) =>
+                  attributeDaFrameRefusal(error, {
                     processedMempoolTxs,
                     includedDepositEntries,
                     includedForcedTransactionEntries,
                     includedWithdrawalEntries,
-                  });
-                  const daPayloadCbor = yield* commitDaPayloadCbor({
-                    headerHash,
-                    header,
-                    counts: expectedCounts,
-                    sections,
-                  });
-                  const daPublisher = yield* Effect.tryPromise({
-                    try: () =>
-                      resolveSequencerDaPublisher({
-                        contracts,
-                        deploymentIdentity,
-                        hubOraclePolicyId,
-                        lucid: lucid.api,
-                      }),
-                    catch: (cause) =>
-                      new DatabaseError({
-                        table: PendingBlockFinalizationsDB.tableName,
-                        message: "Failed to resolve DA publisher before commit",
-                        cause,
-                      }),
-                  });
-                  const daCommitProof = yield* Effect.tryPromise({
-                    try: () =>
-                      daPublisher.publish({
-                        headerHash,
-                        payloadEnvelopeCbor: daPayloadCbor,
-                      }),
-                    catch: (cause) =>
-                      new DatabaseError({
-                        table: PendingBlockFinalizationsDB.tableName,
-                        message:
-                          "Failed to publish DA payload before L1 commit",
-                        cause,
-                      }),
-                  });
-                  return { daCommitProof, daPayloadCbor };
-                }),
+                  }),
+              }),
             );
           }).pipe(
             Effect.flatMap((buildResult) => {
@@ -414,7 +369,7 @@ export const submitTxBackedCommit = ({
                       transitionTraceMembers,
                       eventToStepMembers,
                       validationTraceMembers,
-                      daPayloadCbor: daPayloadCbor!,
+                      ...(daPayloadCbor === undefined ? {} : { daPayloadCbor }),
                       ledgerDelta: {
                         spent: journalLedgerState.ledgerDelta.spent,
                         produced: journalUtxoEntries(

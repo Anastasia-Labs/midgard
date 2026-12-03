@@ -17,7 +17,7 @@ import {
   createCommitteeTickRunner,
   l1ViewStaleMs,
 } from "../src/tick-runner.js";
-import { minimalConfig, payloadSourceFromBytes, tempDir } from "./helpers.js";
+import { minimalConfig, tempDir } from "./helpers.js";
 import { openTestCommitteeStore } from "./helpers/committee-store.js";
 import { fakeL1Source } from "./helpers/fake-l1-source.js";
 
@@ -76,10 +76,8 @@ const harness = (
       now += options.tickMs ?? 0;
       return {
         scannedHeaders: 0,
-        signedHeaders: 0,
         reconciledHeaders: 0,
         skippedHeaders: 0,
-        payloadFetches: [],
         errors: [],
       };
     },
@@ -163,7 +161,6 @@ beforeAll(async () => {
     l1: fakeL1Source({
       fetchStateQueueNodes: async () => [],
     }),
-    payloadSource: payloadSourceFromBytes(Buffer.alloc(0)),
   });
   await service.initialize();
   await service.tick();

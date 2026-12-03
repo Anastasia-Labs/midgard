@@ -9,7 +9,6 @@ import {
   type DaPayloadSource,
 } from "../../src/da/source.js";
 import {
-  type DaAttestationCandidateRecord,
   type DaStoredPayloadCountSet,
   type DaStoredPayloadRootSet,
   type Header,
@@ -152,31 +151,4 @@ export const failPayloadSource = (message: string): DaPayloadSource => ({
   fetchPayloadCandidates: async () => {
     throw new Error(message);
   },
-});
-
-export const candidateRecord = ({
-  headerHash,
-  committeeSignersHash,
-  attestationCount,
-  threshold = 1,
-  status = "initialized",
-  bitmap = "00".repeat(32),
-}: {
-  readonly headerHash: string;
-  readonly committeeSignersHash: string;
-  readonly attestationCount: number;
-  readonly threshold?: number;
-  readonly status?: DaAttestationCandidateRecord["status"];
-  readonly bitmap?: string;
-}): DaAttestationCandidateRecord => ({
-  deploymentFingerprint: "dep",
-  headerHash,
-  outRef: "ab".repeat(32) + "#1",
-  datumCbor: "d87980",
-  attestationCount,
-  threshold,
-  committeeSignersHash,
-  bitmap,
-  observedChainPoint: {},
-  status,
 });

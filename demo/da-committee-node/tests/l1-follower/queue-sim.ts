@@ -165,22 +165,25 @@ export const committeeSimProjection = (
       )
         stats.tailRemovedHealthy += 1;
       previousLength = length;
-      for (const header of view.awaiting) {
-        if (!header.signable) continue;
-        const prior = signed.get(header.headerHash);
-        if (prior !== undefined && prior.blockTimeMs !== header.blockTimeMs)
-          return `header ${header.headerHash} re-signed with other content`;
-        if (prior !== undefined) continue;
-        const parent = oracle.prevOf.get(header.headerHash);
-        stats.siblingPairs += [...signed.keys()].filter(
-          (other) =>
-            other !== header.headerHash && oracle.prevOf.get(other) === parent,
-        ).length;
-        signed.set(header.headerHash, {
-          headerHash: header.headerHash,
-          blockTimeMs: header.blockTimeMs,
-        });
-        stats.signed += 1;
+      if (view.queue.healthy) {
+        for (const node of view.queue.nodes) {
+          if (!isSafe(view.at.height - node.createdHeight + 1, SIM_DEPTHS))
+            continue;
+          const prior = signed.get(node.headerHash);
+          if (prior !== undefined && prior.blockTimeMs !== node.blockTimeMs)
+            return `header ${node.headerHash} re-signed with other content`;
+          if (prior !== undefined) continue;
+          const parent = oracle.prevOf.get(node.headerHash);
+          stats.siblingPairs += [...signed.keys()].filter(
+            (other) =>
+              other !== node.headerHash && oracle.prevOf.get(other) === parent,
+          ).length;
+          signed.set(node.headerHash, {
+            headerHash: node.headerHash,
+            blockTimeMs: node.blockTimeMs,
+          });
+          stats.signed += 1;
+        }
       }
       for (const obligation of view.obligations)
         if (obligation.state !== "landed" && obligation.state !== "final")
@@ -236,15 +239,6 @@ const checkView = (
   if (expected.healthy && !sameList(projected, expected.outRefs))
     return `queue order ${projected.join(",")} vs oracle ${expected.outRefs.join(",")}`;
   const tip = view.at.height;
-  for (const header of view.awaiting) {
-    const created = expected.createdHeight.get(header.outRef);
-    if (created === undefined) return `awaiting ${header.outRef} not live`;
-    if (header.depth !== tip - created + 1)
-      return `awaiting ${header.outRef} depth ${header.depth.toString()} vs ${(tip - created + 1).toString()}`;
-    const safe = isSafe(header.depth, SIM_DEPTHS);
-    if (header.signable !== (expected.healthy && safe))
-      return `awaiting ${header.headerHash} signable ${String(header.signable)} at depth ${header.depth.toString()}`;
-  }
   const boundaryHeight = tip - SIM_K;
   const finalSlot = [...oracle.blocks]
     .reverse()

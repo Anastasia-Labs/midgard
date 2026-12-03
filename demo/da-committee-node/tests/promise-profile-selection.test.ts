@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { assertCommitteePromiseEnrollment } from "../src/availability/promise-profile-selection.js";
 import { CommitteeService } from "../src/committee-service.js";
-import { signVerifiedCommitteePayload } from "../src/committee-service.sign-verified-payload.js";
+import { signPreCommitCommitteePayload } from "../src/committee-service.sign-pre-commit-payload.js";
 import { committeePromiseAdoptionConfig } from "../src/config.promise-admission.js";
+import { daPayloadSha256 } from "../src/da/payload.js";
+import { makePayloadFixture } from "./helpers.js";
 import { retentionFixture } from "./helpers/committee-retirement.js";
 import { promiseAdmissionFixture } from "./helpers/promise-admission.js";
 
@@ -16,7 +18,6 @@ describe("explicit committee promise profile selection", () => {
       config: f.config,
       store,
       l1: f.provider,
-      payloadSource: f.payloadSource,
       signer: {
         publicKeyHex: f.signerValidation.signerPublicKeyHex,
         sign: f.sign,
@@ -25,10 +26,9 @@ describe("explicit committee promise profile selection", () => {
       writeEvent: () => {},
     });
     await service.initialize();
-    expect(await service.tick()).toMatchObject({
-      signedHeaders: 2,
-      errors: [],
-    });
+    expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
+    expect(await f.signPayload(service, f.second)).toMatchObject({ ok: true });
+    expect(await service.tick()).toMatchObject({ errors: [] });
     expect(f.sign).toHaveBeenCalledTimes(2);
     const readiness = await service.readinessSnapshot();
     expect(readiness.promiseAdmissionPolicy).toBeUndefined();
@@ -44,7 +44,7 @@ describe("explicit committee promise profile selection", () => {
     const retirement = await retentionFixture(f.store);
     try {
       await retirement.compact();
-      const seeded = await retirement.seed(1);
+      await retirement.seed(1);
       await f.store.close();
       const reopened = await f.open();
       expect(await reopened.getRetirementFloor()).toBeDefined();
@@ -58,25 +58,29 @@ describe("explicit committee promise profile selection", () => {
           error.message.includes("missing on restart"),
       );
       const observe = vi.fn();
-      const signature = await signVerifiedCommitteePayload(
+      const fresh = await makePayloadFixture(20);
+      const result = await signPreCommitCommitteePayload(
         {
           config: f.config,
           store: reopened,
           l1: f.provider,
-          payloadSource: f.payloadSource,
           signer: {
             publicKeyHex: f.signerValidation.signerPublicKeyHex,
             sign: f.sign,
           },
           signerValidation: f.signerValidation,
         },
-        seeded.header,
-        seeded.verified,
+        {
+          headerHash: fresh.headerHash,
+          payloadBytes: fresh.payloadCbor,
+          payloadSha256: daPayloadSha256(fresh.payloadCbor),
+        },
         observe,
       );
-      expect({ startupRejected, signature }).toEqual({
-        startupRejected: true,
-        signature: undefined,
+      expect(startupRejected).toBe(true);
+      expect(result).toMatchObject({
+        ok: false,
+        reasonCode: "finite_runtime_policy_unavailable",
       });
       expect(f.sign).not.toHaveBeenCalled();
       expect(observe).toHaveBeenCalledWith(
@@ -94,7 +98,8 @@ describe("explicit committee promise profile selection", () => {
     const f = await promiseAdmissionFixture();
     const retirement = await retentionFixture(f.store);
     try {
-      const seeded = await retirement.seed(1);
+      await retirement.seed(1);
+      const fresh = await makePayloadFixture(20);
       const original = f.store.getRetirementFloor.bind(f.store);
       vi.spyOn(f.store, "getRetirementFloor").mockImplementationOnce(
         async () => {
@@ -104,20 +109,22 @@ describe("explicit committee promise profile selection", () => {
         },
       );
       await expect(
-        signVerifiedCommitteePayload(
+        signPreCommitCommitteePayload(
           {
             config: f.config,
             store: f.store,
             l1: f.provider,
-            payloadSource: f.payloadSource,
             signer: {
               publicKeyHex: f.signerValidation.signerPublicKeyHex,
               sign: f.sign,
             },
             signerValidation: f.signerValidation,
           },
-          seeded.header,
-          seeded.verified,
+          {
+            headerHash: fresh.headerHash,
+            payloadBytes: fresh.payloadCbor,
+            payloadSha256: daPayloadSha256(fresh.payloadCbor),
+          },
           vi.fn(),
         ),
       ).rejects.toThrow("generation changed");

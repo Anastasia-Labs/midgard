@@ -63,12 +63,6 @@ export type CommitteeRetirementSourceDependencies = Readonly<{
     boundary: PromiseCapacityPoint,
     scope: SDKDa.DaAvailabilityReadScope,
   ) => Promise<RetirementPointProof | null>;
-  /** The block a valid stored transaction `txHash` landed in, on the follower's chain. */
-  readSubmissionPoint: (
-    txHash: string,
-    boundary: PromiseCapacityPoint,
-    scope: SDKDa.DaAvailabilityReadScope,
-  ) => Promise<RetirementPointProof | null>;
   /**
    * The block on the follower's chain carrying the transaction that put
    * `headerHash`'s node in the state queue: the point its signatures are
@@ -436,17 +430,6 @@ export const committeeRetirementSource = (
             verifiedProof(proof, q, c),
           );
       }
-      const transactions = new Map<string, PromiseCapacityPoint>();
-      const submissionsBeyondRetention = new Set<string>();
-      for (const s of Object.values(data.l1Submissions)) {
-        const proof = await retained(() =>
-          args.readSubmissionPoint(s.txHash, c, scope),
-        );
-        if (proof === "beyond_retention")
-          submissionsBeyondRetention.add(s.txHash);
-        else if (proof)
-          transactions.set(s.txHash, verifiedProof(proof, proof.point, c));
-      }
       const landings = new Map<string, PromiseCapacityPoint>();
       const landingsBeyondRetention = new Set<string>();
       for (const h of new Set(
@@ -465,11 +448,9 @@ export const committeeRetirementSource = (
         pinnedHeaderHashes: pins,
         financialHeaderHashes: financial,
         canonicalPoints,
-        submittedTransactionPoints: transactions,
         pointsBeyondRetention,
         headerLandingPoints: landings,
         landingsBeyondRetention,
-        submissionsBeyondRetention,
       };
       // The backend independently checks current callback pins under its write lock.
       const { plan, hold } = planRetirement(

@@ -1,15 +1,13 @@
 /**
- * Shared support for the three DA vector generators:
+ * Shared support for the DA vector generators:
  *
- *   * `generate-da-attestation-capacity-v1-fixture.mjs`, the signed commitment
- *     block of `onchain/aiken/validators/da_attestation_capacity.test.ak`;
  *   * `generate-da-commitment-v1-goldens.mjs`, the `CommitmentV1` /
  *     `ChallengeRecordV1` cross-language goldens; and
  *   * `generate-da-bond-pool-v1-goldens.mjs`, the pooled DA bond datum and
- *     redeemers, `StateQueueStatusV1` and `ParametersV1` goldens.
+ *     redeemers, `ChallengeStatus` and `ParametersV1` goldens.
  *
- * All three need the bytes Aiken's `builtin.serialise_data` produces for the DA
- * types, so all three use the one encoder below. It is deliberately small and
+ * Both need the bytes Aiken's `builtin.serialise_data` produces for the DA
+ * types, so both use the one encoder below. It is deliberately small and
  * refuses every shape it has not been proved on against the Aiken builtin
  * (integers outside the signed 64-bit range, byte strings longer than 64 bytes,
  * constructor indices above 6, maps). A vector that needs one of those has to

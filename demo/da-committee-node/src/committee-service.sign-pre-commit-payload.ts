@@ -58,19 +58,6 @@ export const signPreCommitCommitteePayload = async (
         signerValidation: deps.signerValidation,
       }) === undefined,
   );
-  const fastExisting = validLocalRows.find(
-    (candidate) => candidate.payloadHash === input.payloadSha256,
-  );
-  if (fastExisting !== undefined) {
-    return {
-      ok: true,
-      signatureWitness: Buffer.from(fastExisting.signatureWitness, "hex"),
-      availabilityCommitmentCbor: Buffer.from(
-        fastExisting.availabilityCommitmentCbor,
-        "hex",
-      ),
-    };
-  }
   let resolvedInnerBytes: Buffer;
   if (input.innerBytes !== undefined) {
     resolvedInnerBytes = input.innerBytes;
@@ -155,24 +142,15 @@ export const signPreCommitCommitteePayload = async (
       ),
     };
   }
-  const now = (deps.now?.() ?? new Date()).toISOString();
-  const saved = await deps.store.saveDaPayload({
-    deploymentFingerprint: deps.config.deploymentFingerprint,
-    headerHash: input.headerHash,
-    payloadSchemaVersion: 1,
-    payloadCbor: verified.storedPayloadCbor,
-    payloadCborHex: "",
-    payloadSha256: verified.payloadSha256,
-    sourcePeerId: "libp2p-submit",
-    fetchedAt: now,
-    payloadFetchStatus: "available",
-    verifiedAt: now,
-    rootSummary: verified.roots,
-    validationStatus: "verified",
-  });
-  if (saved.validationStatus === "conflicted") {
+  const existingPayload = await deps.store.getDaPayload(input.headerHash);
+  if (
+    existingPayload !== undefined &&
+    (existingPayload.validationStatus === "conflicted" ||
+      existingPayload.payloadSha256 !== verified.payloadSha256)
+  ) {
     return { ok: false, reasonCode: "conflicting_payload_bytes" };
   }
+  const now = (deps.now?.() ?? new Date()).toISOString();
   const syntheticRecord: StateQueueHeaderRecord = {
     deploymentFingerprint: deps.config.deploymentFingerprint,
     headerHash: input.headerHash,
@@ -202,6 +180,7 @@ export const signPreCommitCommitteePayload = async (
     verifiedPayload: {
       payloadHash: verified.payloadSha256,
       validation: verified.validation,
+      payloadCbor: verified.storedPayloadCbor,
     },
   });
   const missing: AvailabilityResponseAdmissionDecision = {
@@ -238,6 +217,25 @@ export const signPreCommitCommitteePayload = async (
     };
   }
   deps.store.assertRetirementGuard(retirementGuard, syntheticRecord);
+  if (existingPayload === undefined) {
+    const saved = await deps.store.saveDaPayload({
+      deploymentFingerprint: deps.config.deploymentFingerprint,
+      headerHash: input.headerHash,
+      payloadSchemaVersion: 1,
+      payloadCbor: verified.storedPayloadCbor,
+      payloadCborHex: "",
+      payloadSha256: verified.payloadSha256,
+      sourcePeerId: "libp2p-submit",
+      fetchedAt: now,
+      payloadFetchStatus: "available",
+      verifiedAt: now,
+      rootSummary: verified.roots,
+      validationStatus: "verified",
+    });
+    if (saved.validationStatus === "conflicted") {
+      return { ok: false, reasonCode: "conflicting_payload_bytes" };
+    }
+  }
   const signatureWitnessHex = signDaAttestation({
     signer: deps.signer,
     signerIndex: deps.config.signerIndex,

@@ -57,16 +57,11 @@ export const durableDisagreement = (
 
 /**
  * Classification of the header at `index` waits for a public retained-DA
- * payload that is not served, in exactly two cases:
- *
- * - the header's own payload, while it is Unattested: the node pushes it to
- *   the committee only after its commit confirms, so a freshly committed
- *   header can reach classification first, and an Unattested header cannot
- *   merge;
- * - its predecessor's payload, when the watcher's own L1 evidence shows that
- *   predecessor merged: the observation's confirmed head, or a queued header
- *   the release-final walk proved merged. Retention keeps such a payload until
- *   a later merge is final, so a miss here is a prune race, not a fault.
+ * payload that is not served only for its predecessor's payload, when the
+ * watcher's own L1 evidence shows that predecessor merged: the observation's
+ * confirmed head, or a queued header the release-final walk proved merged.
+ * Retention keeps such a payload until a later merge is final, so a miss here
+ * is a prune race, not a fault.
  *
  * Any other header, availability state or failure (conflicting or malformed
  * DA, an unmerged or removed predecessor's payload) keeps its fail-closed

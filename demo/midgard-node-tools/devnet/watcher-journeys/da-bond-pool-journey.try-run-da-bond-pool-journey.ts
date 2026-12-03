@@ -145,72 +145,54 @@ export const tryRunDaBondPoolJourney = async (
     await timer(`da-bond-pool: ${label}`, () => port.awaitTime(posixMs));
   };
 
-  const commit = async (
+  /** CommitBlockHeader (with inline DA verification) must land. */
+  const commitApplied = async (
     ctx: StageContext,
     intent: DaBondPoolJourneyCommitIntent,
   ): Promise<CommittedBlock> => {
-    const committed = await port.commitBlock(intent);
-    ctx.tx(`commit ${intent.label}`, committed.txId);
-    ctx.observe({
-      label: `${intent.label} header hash`,
-      kind: "value",
-      value: committed.headerHash,
-    });
+    const result = await port.commitBlock(intent);
+    if (result.kind === "committed") {
+      ctx.tx(`commit ${intent.label}`, result.txId);
+      ctx.observe({
+        label: `${intent.label} header hash`,
+        kind: "value",
+        value: result.headerHash,
+      });
+    }
+    ctx.require(
+      `Commit of ${intent.label} lands`,
+      result.kind === "committed",
+      result.kind === "committed"
+        ? `committed in ${result.txId}`
+        : `refused: ${result.reason}`,
+    );
+    if (result.kind !== "committed")
+      throw new Error(`Commit of ${intent.label} refused: ${result.reason}`);
     return {
       label: intent.label,
-      headerHash: committed.headerHash,
-      committedAt: committed.headerEndTime ?? (await port.now()),
+      headerHash: result.headerHash,
+      committedAt: await port.now(),
     };
   };
 
-  /** Apply must land, and within the attestation timeout of the commit. */
-  const attestApplied = async (
+  const commitRefused = async (
     ctx: StageContext,
-    block: CommittedBlock,
-  ): Promise<void> => {
-    const result = await port.attest(block.headerHash);
-    if (result.kind === "applied") ctx.tx(`apply ${block.label}`, result.txId);
-    ctx.require(
-      `Apply of ${block.label} lands`,
-      result.kind === "applied",
-      result.kind === "applied"
-        ? `applied in ${result.txId}`
-        : `refused: ${result.reason}`,
-    );
-    const appliedAt =
-      (result.kind === "applied" ? result.appliedAt : undefined) ??
-      (await port.now());
-    const elapsed = appliedAt - block.committedAt;
-    ctx.observe({
-      label: `${block.label} commit to Apply (ms)`,
-      kind: "value",
-      value: elapsed,
-    });
-    ctx.require(
-      `Apply of ${block.label} lands within the attestation timeout`,
-      elapsed <= params.attestationTimeoutMs,
-      `elapsed=${elapsed} ms, da_attestation_timeout=${params.attestationTimeoutMs} ms`,
-    );
-  };
-
-  const attestRefused = async (
-    ctx: StageContext,
-    block: CommittedBlock,
+    intent: DaBondPoolJourneyCommitIntent,
     expectedReason: string,
   ): Promise<void> => {
-    const result = await port.attest(block.headerHash);
-    if (result.kind === "applied")
-      ctx.tx(`unexpected apply ${block.label}`, result.txId);
+    const result = await port.commitBlock(intent);
+    if (result.kind === "committed")
+      ctx.tx(`unexpected commit ${intent.label}`, result.txId);
     ctx.require(
-      `Apply of ${block.label} is refused with ${expectedReason}`,
+      `Commit of ${intent.label} is refused with ${expectedReason}`,
       result.kind === "refused" && result.reason.includes(expectedReason),
       result.kind === "refused"
         ? `refused: ${result.reason}`
-        : `applied in ${result.txId}`,
+        : `committed in ${result.txId}`,
     );
   };
 
-  /** Apply references the pool and does not spend it. */
+  /** Commit references the pool and does not spend it. */
   const checkPoolUntouched = (
     ctx: StageContext,
     name: string,
@@ -552,11 +534,10 @@ export const tryRunDaBondPoolJourney = async (
         JSON.stringify(observed.watcher),
       );
       checkFreshStart(ctx, observed, "alerts before commit");
-      b1 = await commit(ctx, { label: "B1", responder: "withhold" });
-      await attestApplied(ctx, b1);
-      const after = await snapshot(ctx, "pool after Apply B1");
-      checkPoolUntouched(ctx, "pool unchanged by Apply", before, after);
-      const status = await blockStatus(ctx, b1, "B1 after Apply");
+      b1 = await commitApplied(ctx, { label: "B1", responder: "withhold" });
+      const after = await snapshot(ctx, "pool after commit B1");
+      checkPoolUntouched(ctx, "pool unchanged by commit", before, after);
+      const status = await blockStatus(ctx, b1, "B1 after commit");
       ctx.require("B1 is Attested", status === "Attested", status);
     },
 
@@ -696,8 +677,11 @@ export const tryRunDaBondPoolJourney = async (
         pool.backing < params.daBond,
         `backing=${pool.backing}, da_bond=${params.daBond}`,
       );
-      b2 = await commit(ctx, { label: "B2", responder: "serve" });
-      await attestRefused(ctx, b2, DA_BOND_POOL_JOURNEY_REFUSALS.underBacked);
+      await commitRefused(
+        ctx,
+        { label: "B2", responder: "serve" },
+        DA_BOND_POOL_JOURNEY_REFUSALS.underBacked,
+      );
       const observed = await alerts(ctx, "alerts while short");
       ctx.check(
         "watcher under-backed alert fires",
@@ -726,8 +710,6 @@ export const tryRunDaBondPoolJourney = async (
           `events=[${observed.committee.events.join(", ")}]`,
         );
       checkCommitteeProcess(ctx, observed, "alerts while short");
-      const status = await blockStatus(ctx, b2, "B2 after refused Apply");
-      ctx.require("B2 stays Unattested", status === "Unattested", status);
     },
 
     5: async (ctx) => {
@@ -765,17 +747,16 @@ export const tryRunDaBondPoolJourney = async (
       );
       checkEvent(ctx, observed, signals.backingRestoredEvent);
       checkCommitteeProcess(ctx, observed, "alerts after top-up");
-      await attestApplied(ctx, b2);
-      const applied = await snapshot(ctx, "pool after Apply B2");
-      checkPoolUntouched(ctx, "pool unchanged by Apply", after, applied);
-      const status = await blockStatus(ctx, b2, "B2 after Apply");
+      b2 = await commitApplied(ctx, { label: "B2", responder: "serve" });
+      const committed = await snapshot(ctx, "pool after commit B2");
+      checkPoolUntouched(ctx, "pool unchanged by commit", after, committed);
+      const status = await blockStatus(ctx, b2, "B2 after commit");
       ctx.require("B2 is Attested", status === "Attested", status);
     },
 
     2: async (ctx) => {
-      const b3 = await commit(ctx, { label: "B3", responder: "serve" });
-      await attestApplied(ctx, b3);
-      const attested = await blockStatus(ctx, b3, "B3 after Apply");
+      const b3 = await commitApplied(ctx, { label: "B3", responder: "serve" });
+      const attested = await blockStatus(ctx, b3, "B3 after commit");
       ctx.require("B3 is Attested", attested === "Attested", attested);
       const before = await snapshot(ctx, "pool before Open");
       const opened = await port.open(b3.headerHash);
@@ -819,10 +800,12 @@ export const tryRunDaBondPoolJourney = async (
       const restarted = await alerts(ctx, "alerts before the withdrawal cycle");
       checkFreshStart(ctx, restarted, "alerts before the withdrawal cycle");
       await withdrawBegins(ctx, "begin withdraw #1");
-      let b4: CommittedBlock | undefined;
       if (probeWithdrawing) {
-        b4 = await commit(ctx, { label: "B4", responder: "serve" });
-        await attestRefused(ctx, b4, DA_BOND_POOL_JOURNEY_REFUSALS.withdrawing);
+        await commitRefused(
+          ctx,
+          { label: "B4", responder: "serve" },
+          DA_BOND_POOL_JOURNEY_REFUSALS.withdrawing,
+        );
       }
       const cancel = await port.cancelWithdraw();
       ctx.tx("cancel withdraw", cancel.txId);
@@ -860,9 +843,12 @@ export const tryRunDaBondPoolJourney = async (
       );
       checkEvent(ctx, cleared, signals.bondedEvent);
       checkCommitteeProcess(ctx, cleared, "alerts after cancel");
-      if (b4 !== undefined) {
-        await attestApplied(ctx, b4);
-        const status = await blockStatus(ctx, b4, "B4 after Apply");
+      if (probeWithdrawing) {
+        const b4 = await commitApplied(ctx, {
+          label: "B4",
+          responder: "serve",
+        });
+        const status = await blockStatus(ctx, b4, "B4 after commit");
         ctx.require("B4 is Attested", status === "Attested", status);
       }
       const withdrawing = await withdrawBegins(ctx, "begin withdraw #2");

@@ -22,7 +22,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 3600000,
       da_small_response_window_ms: 3600000,
       da_full_response_window_ms: 172800000,
       da_challenge_window_ms: 86400000,
@@ -108,7 +107,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 3600000,
       da_small_response_window_ms: 3600000,
       da_full_response_window_ms: 172800000,
       da_challenge_window_ms: 86400000,
@@ -191,7 +189,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 3600000,
       da_small_response_window_ms: 3600000,
       da_full_response_window_ms: 172800000,
       da_challenge_window_ms: 86400000,
@@ -274,7 +271,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 600000,
       da_small_response_window_ms: 880000,
       da_full_response_window_ms: 880000,
       da_challenge_window_ms: 720000,
@@ -349,7 +345,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 600000,
       da_small_response_window_ms: 880000,
       da_full_response_window_ms: 880000,
       da_challenge_window_ms: 720000,
@@ -424,7 +419,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 600000,
       da_small_response_window_ms: 880000,
       da_full_response_window_ms: 880000,
       da_challenge_window_ms: 1960000,
@@ -499,7 +493,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 600000,
       da_small_response_window_ms: 720000,
       da_full_response_window_ms: 840000,
       da_challenge_window_ms: 1800000,
@@ -574,7 +567,6 @@ export const DEPLOYMENT_PROFILES = {
       new_shift_inactivity_grace_period_ms: 480000,
       max_validity_range_ms: 480000,
       max_event_validity_range_ms: 600000,
-      da_attestation_timeout_ms: 600000,
       da_small_response_window_ms: 720000,
       da_full_response_window_ms: 840000,
       da_challenge_window_ms: 1800000,
@@ -629,21 +621,21 @@ export const DEPLOYMENT_PROFILES = {
 } as const;
 
 export const DEPLOYMENT_PROFILE_DIGESTS = {
-  mainnet: "6955d129b27d76905a18436c33bfb8cfa862481ca7a435cea1041c2ffb9734f3",
+  mainnet: "a0a91562418a6a9443089c62439abbc24410bda833943b1efa10bb39c50849da",
   "preprod-public":
-    "eed1faa56b43666ae09f9c7e36b1d4a35946efd88affd895848990d67c79964a",
+    "57696c9d17436d01fc6445621472dc9838c2ee81672b32ec8bf6a3f0ef8c7d3f",
   "preprod-rehearsal":
-    "6ab5df9379d76b434bedde3fa303dd8407e8c6792e9873914bf1252e6b16127e",
+    "3799279f1e411015881571d572a50291dd59b5260611d6712ca63cfe1e36152f",
   "preprod-testing":
-    "1f99b51f7d5b57890eb5557892333471113aa62f8a1c78fe4885c66a476ad876",
+    "77424a4246d0ebe1ef7d33268a5bcabd01095a3ae595a9e5ded41293961a1616",
   "local-devnet-testing":
-    "6f172bfd90b58a76cb124aafeacfc289648e237dea346cdca6f3968162963aa6",
+    "520218d0d2b4c17614ab351db1291382bd43aa45eb82d864631d237b516389f7",
   "local-devnet-dispute-testing":
-    "488b4954d0bec6b75d91851b2d7171ebde9febf1b1879c902163c1a8751431b2",
+    "983475a001799f5aeaf190f59e03a8ee66f57e2ab560f882b946c017acc562d7",
   "preprod-emulator-testing":
-    "3d98e8ba6328a83e072de8e64e1ccaa0b7f75067f5fd141689aa1de44cd7bcc0",
+    "a53338f9d39bb3c6ce68e86969f44f828f405aee190b3c4988eb76a9a5ee10b0",
   "preprod-emulator-curated":
-    "ee6aaa151f40885ee2de1622724663c4877bf66d7b7a40fe8af25e95745112e3",
+    "a5ff74cf3e2c2273693db9d20bee31803c7b5c8fdef1c4fc5a01e22af4a29b06",
 } as const;
 
 export const DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE = {

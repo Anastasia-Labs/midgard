@@ -120,11 +120,10 @@ export const verifyForeignDaCommitmentBinding = (input: {
  * substituted body is skipped; only canonical-header-bound content leaves
  * this boundary, and the caller still must perform ordinary full replay.
  *
- * Once the block's queue node carries an availability commitment, a peer's
- * body must also rebuild it (`bound`), or the next peer is asked; while the
- * node is Unattested no commitment fixes the body's uncommitted sections
- * (`bound` false). Peers are asked from `startPeer` on, wrapping round; the
- * result names the one that served. */
+ * Every committed queue node carries a pre-commit `da_commitment`; a peer's
+ * body must rebuild that commitment (`bound`), or the next peer is asked.
+ * Peers are asked from `startPeer` on, wrapping round; the result names the
+ * one that served. */
 export const fetchForeignRetainedDa = (
   headerHash: string,
   header: SDK.Header,

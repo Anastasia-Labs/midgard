@@ -57,13 +57,6 @@ describe("da-committee-node pre-commit signing via handlePayloadSubmit", () => {
       config,
       store,
       l1: fakeL1Source({ fetchStateQueueNodes: async () => [] }),
-      payloadSource: {
-        fetchPayloadCandidates: async () => ({
-          ok: true,
-          candidates: [],
-          attempts: [],
-        }),
-      },
       signer,
       signerValidation,
     });

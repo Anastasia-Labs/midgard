@@ -295,20 +295,3 @@ export const parsePersistedHeader = (
     return null;
   }
 };
-
-/**
- * The retained HeaderV1 exists on L1 but none of its authenticated queue
- * outputs carries a public DA attachment yet. The committee attests a block
- * after the operator commits it, so a successor can reach classification
- * before its predecessor's attestation is included. This is a wait
- * condition for the classifier, not a divergence, and it clears on its own
- * once the attestation transaction is included.
- */
-export class WatcherRetainedHeaderAttestationPendingError extends Error {
-  constructor(readonly headerHash: string) {
-    super(
-      "retained HeaderV1 lookup requires an authenticated public DA attachment",
-    );
-    this.name = "WatcherRetainedHeaderAttestationPendingError";
-  }
-}

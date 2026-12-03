@@ -1,7 +1,8 @@
 # Committee availability responder
 
-When `DA_L1_SUBMISSION_ENABLED=true`, the committee process also runs the
-availability responder after each authenticated watcher scan. It discovers live
+When `DA_AVAILABILITY_SUBMITTER_KEY_SOURCE` (or `availabilityPromiseAdoption`)
+is configured, the committee process runs the availability responder after each
+authenticated watcher scan. It discovers live
 availability challenge records by their `DACH` tokens, authenticates each
 against its `Challenged` state-queue node, verifies retained envelope bytes
 against the frozen signed commitment, publishes the next ordered chunk, settles

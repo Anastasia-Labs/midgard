@@ -221,10 +221,8 @@ export const heldTickResult = (
   reasons: readonly string[],
 ): CommitteeTickResult => ({
   scannedHeaders: 0,
-  signedHeaders: 0,
   reconciledHeaders: 0,
   skippedHeaders: 0,
-  payloadFetches: [],
   errors: [],
   held: reasons,
 });

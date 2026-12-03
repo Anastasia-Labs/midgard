@@ -63,8 +63,6 @@ const byHeaderFamilies = [
   "daPayloads",
   "daSignatures",
   "daConflictEvidence",
-  "daAttestationCandidates",
-  "l1Submissions",
   "peerBroadcasts",
   "decisionOutbox",
   "promiseCapacityEvidence",
@@ -142,8 +140,6 @@ export type RetirementVerifiedFacts = Readonly<{
   pinnedHeaderHashes: ReadonlySet<string>;
   /** Every retained financial attempt/workflow remains a pin until SDK retirement removes it. */
   financialHeaderHashes: ReadonlySet<string>;
-  /** Actual native transaction body verification places these exact submissions at this C. */
-  submittedTransactionPoints: ReadonlyMap<string, PromiseCapacityPoint>;
   /** Exact native selected-chain point and raw height for every old checkpoint. */
   canonicalPoints: ReadonlyMap<string, PromiseCapacityPoint>;
   /** Stored points the follower no longer retains (keys as `retirementPointKey`). */
@@ -156,8 +152,6 @@ export type RetirementVerifiedFacts = Readonly<{
   headerLandingPoints: ReadonlyMap<string, PromiseCapacityPoint>;
   /** Headers whose landing read reached a block the follower no longer retains. */
   landingsBeyondRetention: ReadonlySet<string>;
-  /** Submissions whose landing read reached a block the follower no longer retains. */
-  submissionsBeyondRetention: ReadonlySet<string>;
 }>;
 
 /**
@@ -167,7 +161,6 @@ export type RetirementVerifiedFacts = Readonly<{
  * never a readiness failure, since no rule releases it.
  */
 export type RetirementHoldCause =
-  | "submission_without_valid_landing" // its submission never validly landed
   | "signature_point_not_canonical" // its signatures' landing left the chain
   | "point_beyond_retention" // a point it needs is below the retained window
   | "point_not_canonical"; // a stored point names a block the chain abandoned
@@ -368,22 +361,6 @@ export const planRetirement = (
         }
         point(effect, `its decision effect ${effect.effectId}`);
       }
-      for (const submission of Object.values(data.l1Submissions).filter(
-        (s) => s.headerHash === h,
-      )) {
-        const p = facts.submittedTransactionPoints.get(submission.txHash);
-        if (p) cohortPoints.push(p);
-        else if (facts.submissionsBeyondRetention.has(submission.txHash))
-          holdOn(
-            "point_beyond_retention",
-            `its submission ${submission.txHash} landed in a block no longer retained`,
-          );
-        else
-          holdOn(
-            "submission_without_valid_landing",
-            `its submission ${submission.txHash} has no valid landing on the follower's chain`,
-          );
-      }
       if (cohortPoints.some((q) => !final(q))) waiting = true;
       if (headerHold !== undefined && !waiting) hold ??= headerHold;
       if (waiting || headerHold !== undefined) {
@@ -452,8 +429,6 @@ export const applyRetirementPlan = (
     daPayloads: keep(data.daPayloads),
     daSignatures: keep(data.daSignatures),
     daConflictEvidence: keep(data.daConflictEvidence),
-    daAttestationCandidates: keep(data.daAttestationCandidates),
-    l1Submissions: keep(data.l1Submissions),
     peerBroadcasts: keep(data.peerBroadcasts),
     decisionOutbox: keep(data.decisionOutbox),
     promiseCapacityEvidence: keep(data.promiseCapacityEvidence),

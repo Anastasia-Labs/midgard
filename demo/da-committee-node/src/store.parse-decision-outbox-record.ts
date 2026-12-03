@@ -27,8 +27,6 @@ export const emptyStoreData = (): StoreData => ({
   daPayloads: {},
   daSignatures: {},
   daConflictEvidence: {},
-  daAttestationCandidates: {},
-  l1Submissions: {},
   peerBroadcasts: {},
   peerHealth: {},
   peerNonces: {},

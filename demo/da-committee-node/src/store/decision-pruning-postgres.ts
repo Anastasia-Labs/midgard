@@ -19,19 +19,14 @@ const DECISION_TABLES = [
   "committee_da_signatures",
   "committee_decision_outbox",
   "committee_peer_broadcasts",
-  "committee_l1_submissions",
 ] as const;
 
 /**
- * The header row and its attestation candidates: deleted only once no
- * payload is retained for the header. A retained payload keeps them, as its
- * release clock and its served proofs read the header row; they then go with
- * the payload (`releasePostgresHeaderRows`).
+ * The header row: deleted only once no payload is retained for the header.
+ * A retained payload keeps it, as its release clock and its served proofs
+ * read the header row; it then goes with the payload (`releasePostgresHeaderRows`).
  */
-const HEADER_TABLES = [
-  "committee_da_attestation_candidates",
-  "committee_state_queue_headers",
-] as const;
+const HEADER_TABLES = ["committee_state_queue_headers"] as const;
 
 /** Drops the L1 observations of `headerHashes` from the source state. */
 const dropObservations = async (

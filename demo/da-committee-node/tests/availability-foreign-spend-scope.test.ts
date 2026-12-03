@@ -44,7 +44,6 @@ const fixture = () => {
     },
     viewValid: async () => true,
     canonicalPoint: async () => null,
-    submissionPoint: async () => null,
     landingPoint: async () => null,
     failedLanding: async () => undefined,
     intentPins: { add: async () => {}, bind: () => {} },

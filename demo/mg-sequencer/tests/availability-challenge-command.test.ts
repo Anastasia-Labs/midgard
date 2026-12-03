@@ -429,7 +429,6 @@ describe("operational availability commands", () => {
         daChallengeWindowMs: f.timing.daChallengeWindowMs,
         daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
         fetchTransactionCbor,
-        unitHistory: async () => [],
       };
       const openingLovelace =
         parameters.challenger_bond_lovelace +

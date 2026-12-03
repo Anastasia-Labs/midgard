@@ -37,17 +37,10 @@ export const SIM_WATCHER_DEPLOYMENT: WatcherProjectionDeployment = {
   hubOracleMint: h28("64"),
   fraudProofSpend: h28("65"),
   fraudProofMint: h28("66"),
-  daVerifierWithdraw: h28("6a"),
   availabilityChallengeSpend: h28("68"),
   availabilityChallengeMint: h28("67"),
   daBondPoolSpend: h28("69"),
 };
-
-/** Where the simulated DA attestations sit (tracked by the DAAT policy only). */
-export const SIM_DA_ATTESTATION_ADDRESS = Buffer.concat([
-  Buffer.of(0x70),
-  Buffer.from(h28("6b"), "hex"),
-]);
 
 /** The one-shot outref the protocol-init tx spends (outside every branch). */
 export const SIM_HUB_ORACLE_ONE_SHOT: OutRef = {
@@ -307,107 +300,8 @@ export const commitTx = (
   };
 };
 
-const SIM_DAAT_POLICY = h28("6a");
-const SIM_DAAT_PREFIX = "44414154";
-
-const daatName = (headerHash: string): string =>
-  `${SIM_DAAT_PREFIX}${headerHash}`;
-
 export const nonceOf = (outRef: OutRef): number =>
   960_000 + outRef.txHash.readUInt16BE(0) * 8 + outRef.index;
-
-/** Mints a stand-in untracked token for legacy traffic helpers. */
-export const attestTx = (
-  state: QueueState,
-  _deployment: WatcherProjectionDeployment = SIM_WATCHER_DEPLOYMENT,
-): SimTx => {
-  const header = state.tailHeaderHash as string;
-  return {
-    inputs: [outsideInput(nonceOf(state.tail.outRef) % 64)],
-    referenceInputs: [state.tail.outRef],
-    outputs: [
-      {
-        address: SIM_DA_ATTESTATION_ADDRESS,
-        lovelace: 2_000_000n,
-        assets: asset([[SIM_DAAT_POLICY, daatName(header)]]),
-        datum: datum(Data.to(header)),
-      },
-    ],
-    mint: asset([[SIM_DAAT_POLICY, daatName(header)]]),
-    nonce: nonceOf(state.tail.outRef),
-  };
-};
-
-/** The header a stray attestation names: never queued by any branch. */
-export const strayHeader = (n: number): string =>
-  computeHash28(Buffer.from(`stray-${n.toString()}`)).toString("hex");
-
-/** Mints an untracked stray token. */
-export const strayAttestTx = (
-  n: number,
-  _deployment: WatcherProjectionDeployment = SIM_WATCHER_DEPLOYMENT,
-): SimTx => ({
-  inputs: [outsideInput(n % 64)],
-  outputs: [
-    {
-      address: SIM_DA_ATTESTATION_ADDRESS,
-      lovelace: 2_000_000n,
-      assets: asset([[SIM_DAAT_POLICY, daatName(strayHeader(n))]]),
-      datum: datum(Data.to(strayHeader(n))),
-    },
-  ],
-  mint: asset([[SIM_DAAT_POLICY, daatName(strayHeader(n))]]),
-  nonce: 970_000 + n,
-});
-
-/** The node output with a deterministic 32-byte `da_commitment`. */
-const attestedNode = (node: SimUtxo, headerHash: string): SimOutput => {
-  const assetName = `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHash}`;
-  const view = SDK.linkedListDatumToNodeView(
-    Data.from(
-      (node.output.datum as Buffer).toString("hex"),
-      SDK.LinkedListDatum,
-    ),
-    assetName,
-  );
-  const data = Data.castFrom(
-    view.data,
-    SDK.StateQueueNode,
-  ) as SDK.StateQueueNode;
-  const attested: SDK.StateQueueNode = {
-    ...data,
-    da_commitment: computeHash28(Buffer.from(headerHash, "hex"))
-      .toString("hex")
-      .padEnd(64, "0"),
-    availability_challenge: null,
-  };
-  return {
-    ...node.output,
-    datum: datum(
-      Data.to(
-        SDK.nodeViewToLinkedListDatum({
-          ...view,
-          data: Data.castTo(attested, SDK.StateQueueNode),
-        }),
-        SDK.LinkedListDatum,
-      ),
-    ),
-  };
-};
-
-/** Re-outputs a node with its commitment intact. */
-export const applyTx = (
-  node: SimUtxo,
-  attestation: SimUtxo,
-  headerHash: string,
-  _deployment: WatcherProjectionDeployment = SIM_WATCHER_DEPLOYMENT,
-  attestNode = false,
-): SimTx => ({
-  inputs: [node.outRef, attestation.outRef],
-  outputs: [attestNode ? attestedNode(node, headerHash) : node.output],
-  mint: new Map([[SIM_DAAT_POLICY, new Map([[daatName(headerHash), -1n]])]]),
-  nonce: nonceOf(attestation.outRef) + 1,
-});
 
 /** Merges the oldest header: the root takes its link, its node unit burns. */
 export const mergeTx = (

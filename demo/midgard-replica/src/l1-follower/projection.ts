@@ -72,8 +72,6 @@ export type WatcherProjectionDeployment = Readonly<{
   /** The permanent fraud-proof outputs a fraud correction references. */
   fraudProofSpend: string;
   fraudProofMint: string;
-  /** The withdraw-zero DA verifier script hash invoked during CommitBlockHeader. */
-  daVerifierWithdraw?: string;
   /** The availability-challenge records and the policy an availability timeout burns (committee-v1 only). */
   availabilityChallengeSpend?: string;
   availabilityChallengeMint?: string;

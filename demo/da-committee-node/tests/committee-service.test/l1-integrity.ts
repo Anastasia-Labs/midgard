@@ -11,11 +11,10 @@ import {
   makeObservedNode,
   makePayloadFixture,
   minimalConfig,
-  payloadSourceFromBytes,
   tempDir,
 } from ".././helpers.js";
 import { fakeL1Source } from ".././helpers/fake-l1-source.js";
-import { failPayloadSource, openTestCommitteeStore } from "./fixtures.js";
+import { openTestCommitteeStore } from "./fixtures.js";
 
 export const registerL1IntegrityTests = () => {
   it("fails readiness after a tick failure", async () => {
@@ -37,7 +36,6 @@ export const registerL1IntegrityTests = () => {
           throw new Error("follower facts unavailable");
         },
       }),
-      payloadSource: failPayloadSource("payload should not be fetched"),
     });
     await service.initialize();
 
@@ -60,7 +58,7 @@ export const registerL1IntegrityTests = () => {
      */
     const observedCommittee = async (seedByte: string) => {
       const dir = await tempDir();
-      const { header, headerHash, payloadCbor } = await makePayloadFixture();
+      const { header, headerHash } = await makePayloadFixture();
       const seed = "00".repeat(31) + seedByte;
       const signer = await loadDaSigner(`hex:${seed}`);
       const config = minimalConfig({
@@ -115,7 +113,6 @@ export const registerL1IntegrityTests = () => {
             ];
           },
         }),
-        payloadSource: payloadSourceFromBytes(payloadCbor),
         signer,
         signerValidation,
         coordinator: { publishSignature: async () => "posted" },
@@ -171,7 +168,6 @@ export const registerL1IntegrityTests = () => {
         source.availabilityChallenge = availabilityChallenge;
         const reason = `${STORE_INTEGRITY}: state-queue status at unchanged output ${node.outRef}: stored=${node.daCommitment}:None, observed=${observedLabel}`;
         await expect(service.tick()).resolves.toMatchObject({
-          signedHeaders: 0,
           held: [reason],
         });
         // Nothing the tick could persist moved, and the process is up.
@@ -204,13 +200,12 @@ export const registerL1IntegrityTests = () => {
       source.failure = undefined;
       await expect(service.tick()).resolves.toMatchObject({
         scannedHeaders: 1,
-        signedHeaders: 1,
         errors: [],
       });
       const view = service.latestL1View();
       expect(view).toBeDefined();
 
-      // With a persisted decision the failure still changes nothing durable.
+      // With a persisted observation the failure still changes nothing durable.
       source.failure = new Error(message);
       source.nowMs += 60_000;
       const beforeSecond = await durable();
@@ -225,7 +220,6 @@ export const registerL1IntegrityTests = () => {
       source.failure = undefined;
       await expect(service.tick()).resolves.toMatchObject({
         scannedHeaders: 1,
-        signedHeaders: 0,
         errors: [],
       });
       await expect(service.readinessSnapshot()).resolves.toMatchObject({

@@ -32,13 +32,10 @@ As implemented in this repository:
 - `committee` is the sorted unique packed byte string of 32-byte Ed25519 verification keys.
 - `committee_signers_hash` is `blake2b_256(committee)`.
 - `da_threshold` must be at least `ceil(2 * committee_length / 3)` and no larger than the committee length. Governance applies the same two-thirds floor to `update_threshold` over the nonempty owner set. A one-member set is permitted.
-- Per block, the DA attestation policy mints a `DAAT || header_hash` token into an attestation UTxO.
-- The attestation datum carries `header_hash`, `availability_commitment`, `da_threshold`, `committee_signers_hash`, `rescue_beneficiary`, a 256-bit MSB-first signer bitmap, and `attestation_count`.
-- `AddSignatures` accepts a packed byte string of `1-byte signer index || 64-byte Ed25519 signature` chunks. Indexes must be strictly ascending, and each signature is verified against the key at that index in the current DA params committee.
-- The DA committee as a whole is backed by one DA bond pool: a single UTxO holding the `MIDGARD_DA_BOND_POOL` NFT, with a `Bonded` or `Withdrawing { unlock_at }` datum. Its backing is its lovelace above the fixed `da_bond_pool_floor_lovelace`. Anyone may top it up; only the DA governance owner quorum can withdraw, in two steps. Starting and signing an attestation need no bond, and the attestation output locks only its own min-ADA.
-- `ApplyToStateQueue` requires the frozen committee hash and threshold to equal current governed parameters and a sufficient attestation count. It reads the DA bond pool as a reference input and applies only while the pool is `Bonded` and its backing is at least one DA bond (`da_bond_lovelace`). It burns the attestation token, binds the header to the hash of the commitment the committee signed, and returns the attestation's value to the rescue beneficiary.
-- State-queue DA state is `Unattested`, `Attested { commitment_hash }`, `Challenged { commitment_hash, challenge_asset_name }`, or `Published { terminal_commitment }`. Merge permits `Attested` and `Published`; this is not a bare policy-id marker. Append is refused while the queue head is `Challenged`, and while it is `Unattested` past its attestation timeout. A challenge that times out takes up to one DA bond from the pool (a DA slash). It can time out only once its block is the queue head; the Timeout removes that head and prunes every descendant without a further slash, so liability is one DA bond per withholding episode.
-- `RescueStrandedAttestation` refunds the fixed rescue beneficiary when committee or threshold changes strand an attestation.
+- Before `CommitBlockHeader` is submitted, the producer publishes the wrapped `DaPayloadEnvelope` to the committee over libp2p (`payload-submit`). Each committee node verifies the envelope, recomputes all committed roots and counts against the embedded `HeaderV1`, checks promise admission, persists the verified payload and local signature, and returns its 65-byte Ed25519 signature witness (`1-byte signer index || 64-byte Ed25519 signature`) plus the `CommitmentV1` CBOR directly.
+- `CommitBlockHeader` invokes the parameterized withdraw-zero `da_verifier` script (`committee_da_verifier` for `committee-v1`) inline: it verifies strictly ascending packed 65-byte Ed25519 witnesses against the current `MIDGARD_DA_PARAMS` committee, enforces `da_threshold`, and checks that the `MIDGARD_DA_BOND_POOL` reference input is `Bonded` with backing at least `da_bond_lovelace` above `da_bond_pool_floor_lovelace`.
+- The DA committee as a whole is backed by one DA bond pool: a single UTxO holding the `MIDGARD_DA_BOND_POOL` NFT, with a `Bonded` or `Withdrawing { unlock_at }` datum. Its backing is its lovelace above the fixed `da_bond_pool_floor_lovelace`. Anyone may top it up; only the DA governance owner quorum can withdraw, in two steps.
+- Every committed `StateQueueNode` carries an immutable pre-commit `da_commitment: ByteArray` and `availability_challenge: Option<ChallengeStatus>` (`None`, `Some(Challenged { challenge_asset_name })`, or `Some(Published { terminal_commitment })`). Merge permits `None` and `Some(Published)` (never `Challenged`). Append is refused while the queue head is `Challenged`. An availability challenge that times out takes up to one DA bond from the pool (a DA slash) and may remove the withheld block and prune its descendants at any queue position.
 - The contracts do not verify payload bytes, libp2p retrieval readiness, retention windows, deployment manifests, peer broadcasts, or the retention promise below (available until the block is past the challengeability horizon or its header is removed from the state queue). Those are requirements of the `threshold-mirror-v1` committee profile defined here.
 
 Protocol initialization resolves an explicitly configured packed committee or locally held signer keys. Without another configured key, it permits a one-key operator committee with threshold `1` and emits a warning. Two-key committees are the standing configuration; the initializer validates governed threshold floors.
@@ -56,10 +53,11 @@ with an exact inner length and SHA-256.
 
 - fails closed on deployment-manifest and contract-deployment identity drift;
 - reads the landed state queue from its own L1 chain follower over the
-  operator's cardano-node, and signs a header once its commit is at least
-  `confirmationDepth` deep;
-- fetches payload, metadata, chunks, proof artifacts, and attestations over
-  allowlisted libp2p V1 protocols;
+  operator's cardano-node for readiness, retention pinning, decision pruning,
+  and availability-challenge response;
+- verifies and signs pre-commit payloads directly on allowlisted libp2p
+  `payload-submit` requests, and serves payloads, metadata, chunks, proof
+  artifacts, and attestations over allowlisted libp2p V1 protocols;
 - unwraps V1 with a dual compressed/decoded size cap, canonical-decodes
   the inner `DaPayload`, recomputes the eight payload roots (all HeaderV1
   roots except `prev_utxos_root`) and the seven committed counts, and compares

@@ -30,19 +30,13 @@ import { committeeRetirementBinding } from "./promise-retirement-binding.js";
  * refuse.
  */
 export const committeeFollowerRetirementReads = (
-  reads: Pick<
-    CommitteeAvailabilityReads,
-    "canonicalPoint" | "submissionPoint" | "landingPoint"
-  >,
+  reads: Pick<CommitteeAvailabilityReads, "canonicalPoint" | "landingPoint">,
   readBoundary: (
     scope: SDK.DaAvailabilityReadScope,
   ) => Promise<FollowerReadBoundary>,
 ): Pick<
   CommitteeRetirementSourceDependencies,
-  | "readBoundary"
-  | "readCanonicalPoint"
-  | "readSubmissionPoint"
-  | "readLandingPoint"
+  "readBoundary" | "readCanonicalPoint" | "readLandingPoint"
 > => {
   const views = new WeakMap<
     SDK.DaAvailabilityReadScope,
@@ -70,8 +64,6 @@ export const committeeFollowerRetirementReads = (
     },
     readCanonicalPoint: (point, boundary, scope) =>
       scope.read(() => reads.canonicalPoint(point, at(boundary, scope))),
-    readSubmissionPoint: (txHash, boundary, scope) =>
-      scope.read(() => reads.submissionPoint(txHash, at(boundary, scope))),
     readLandingPoint: (headerHash, boundary, scope) =>
       scope.read(() => reads.landingPoint(headerHash, at(boundary, scope))),
   };
@@ -88,10 +80,7 @@ export const committeePromiseRetirementRuntime = (args: {
   journal: AvailabilityOperationJournal;
   actorId: string;
   lucid: Pick<LucidEvolution, "utxosAt">;
-  reads: Pick<
-    CommitteeAvailabilityReads,
-    "canonicalPoint" | "submissionPoint" | "landingPoint"
-  >;
+  reads: Pick<CommitteeAvailabilityReads, "canonicalPoint" | "landingPoint">;
   adoption: Awaited<ReturnType<typeof loadCommitteePromiseCausalAdoption>>;
   claims: ReturnType<typeof committeeClaimReconciliation>;
   scopes: ReturnType<typeof committeePromiseExecutionScopes>;

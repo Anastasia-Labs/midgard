@@ -394,7 +394,7 @@ node dist/index.js reconcile phas-registered --json [--repair]
 node dist/index.js reconcile reference-scripts-complete --scope node-runtime --json [--repair]
 node dist/index.js reconcile deposit-projected --cardano-tx-hash <hash> --json
 node dist/index.js reconcile tx-committed --tx-hash <l2-tx-id> --json
-node dist/index.js reconcile da-attested --header-hash <hash> --committee-url <url> --contract-deployment-info deploymentInfo/contract-deployment-info.json --json [--repair]
+node dist/index.js reconcile da-attested --header-hash <hash> --json [--repair]
 node dist/index.js reconcile block-committed --header-hash <hash> --json
 node dist/index.js reconcile merge-complete --header-hash <hash> --json
 node dist/index.js reconcile retention-check --json [--alert-threshold-ms <ms>]
@@ -1044,20 +1044,13 @@ strictly decoding the inner `DaPayload`. Fault-proof callers should use
 `fetchRetainedDaPayloadByHeaderHash` followed by `reconstructDaPayload`;
 unsupported or malformed envelope and payload versions fail closed.
 
-Publication returns once the manifest threshold accepts. Slow peers continue
-as detached, bounded stragglers. The `da_payload_publications` durable outbox
-records every current committee peer, is recovered from `da_payloads` after a
-process crash, and retries incomplete replication with exponential backoff.
-Terminal success is monotone; a late transport failure cannot downgrade it,
-while a payload conflict has evidence-preserving precedence and stops retry.
-Owner/token/expiry fencing also applies to completion: a detached foreground
-result may update only an unleased or expired row and cannot clear or overwrite
-an active reconciler claim. Fence loss is surfaced rather than treated as a
-successful durable write.
-Local block finalization remains durable when immediate DA publication is
-below threshold, but merge safety is unchanged: an on-chain DA attestation is
-still mandatory, and startup fails if transport threshold is lower than the
-on-chain threshold.
+Pre-commit DA publication runs through `@al-ft/midgard-da` (`DaPublisher.publish`)
+before `CommitBlockHeader` is submitted: the active backend (e.g. committee
+libp2p quorum signing or Celestia blob inclusion) verifies and commits the
+envelope and returns a `DaCommitProof` verified inline by the parameterized
+`da_verifier` withdraw-zero script on L1. Local `da_payloads` retention mirrors
+the already-published payload for merge and local replay; startup preflight
+verifies the configured DA backend before accepting commits.
 
 The controls are documented in `.env.example`. Protocol byte limits and the
 acceptance threshold deliberately have no environment override.

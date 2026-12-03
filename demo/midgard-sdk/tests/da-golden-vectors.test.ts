@@ -5,7 +5,7 @@
  *     `CommitmentV1` bytes, `commitment_hash_v1`, the attestation message, the
  *     `ChallengeRecordV1` bytes and the DACH name at 1, 16 and 64 tranches;
  *   * `da-bond-pool-v1` (`fixtures/da-bond-pool-v1.generated.json`): the pool
- *     datum and redeemers, every `StateQueueStatusV1` arm and `ParametersV1` at
+ *     datum and redeemers, every `ChallengeStatus` arm and `ParametersV1` at
  *     max_tranche_count 1, 16 and 64.
  *
  * Both fixtures are written by generators that encode with their own

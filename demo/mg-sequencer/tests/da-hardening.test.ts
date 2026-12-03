@@ -92,22 +92,14 @@ describe("DA hardening startup and configuration", () => {
     expect(calls).toEqual([]);
   });
 
-  it("parses strict rollout and retry controls from one canonical source", () => {
+  it("parses strict envelope controls from one canonical source", () => {
     const settings = {
       MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
       MIDGARD_DA_ZSTD_LEVEL: "7",
-      MIDGARD_DA_PUBLISH_CONCURRENCY: "4",
-      MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: "50",
-      MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS: "10",
-      MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS: "80",
     };
     expect(parseDaHardening(settings)).toEqual({
-      ...settings,
+      MIDGARD_DA_PAYLOAD_ENVELOPE: "identity",
       MIDGARD_DA_ZSTD_LEVEL: 7,
-      MIDGARD_DA_PUBLISH_CONCURRENCY: 4,
-      MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 50,
-      MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS: 10,
-      MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS: 80,
     });
     // A blank setting takes its default, as an unset one does.
     expect(
@@ -118,19 +110,12 @@ describe("DA hardening startup and configuration", () => {
     ).toEqual({
       MIDGARD_DA_PAYLOAD_ENVELOPE: "zstd",
       MIDGARD_DA_ZSTD_LEVEL: 3,
-      MIDGARD_DA_PUBLISH_CONCURRENCY: 8,
-      MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 30_000,
-      MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS: 30_000,
-      MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS: 300_000,
     });
     expect(() =>
       parseDaHardening({ MIDGARD_DA_PAYLOAD_ENVELOPE: "gzip" }),
     ).toThrow(/identity or zstd/);
-    expect(() =>
-      parseDaHardening({
-        MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS: "100",
-        MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS: "10",
-      }),
-    ).toThrow(/must be >=/);
+    expect(() => parseDaHardening({ MIDGARD_DA_ZSTD_LEVEL: "20" })).toThrow(
+      /\[1, 19\]/,
+    );
   });
 });

@@ -100,7 +100,6 @@ vi.mock("../src/fibers/operator-watchdog.js", async (importOriginal) => ({
 }));
 
 const nodeConfig = makeTestNodeConfig({
-  MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: 1_000,
   WAIT_BETWEEN_BLOCK_COMMITMENT: 1_000,
   WAIT_BETWEEN_RETENTION_SWEEPS: 1_000,
   WAIT_BETWEEN_MERGE_TXS: 1_000,

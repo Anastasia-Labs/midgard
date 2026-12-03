@@ -92,7 +92,6 @@ export const daBondPoolJourneyParamsOf = (
   parameters: SDK.DaAvailabilityParameters,
   timing: Readonly<{
     da_bond_withdraw_delay_ms: number | bigint | string;
-    da_attestation_timeout_ms: number | bigint | string;
   }>,
 ): DaBondPoolJourneyParams => {
   const ms = (value: number | bigint | string, name: string): number => {
@@ -111,10 +110,6 @@ export const daBondPoolJourneyParamsOf = (
     withdrawDelayMs: ms(
       timing.da_bond_withdraw_delay_ms,
       "da_bond_withdraw_delay_ms",
-    ),
-    attestationTimeoutMs: ms(
-      timing.da_attestation_timeout_ms,
-      "da_attestation_timeout_ms",
     ),
   };
 };

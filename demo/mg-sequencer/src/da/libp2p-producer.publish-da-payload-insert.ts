@@ -10,7 +10,6 @@ import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { Duration, Effect, Metric } from "effect";
 
 import { DaPayloadsDB } from "../database/index.js";
-import { DEFAULT_DA_PUBLISH_CONCURRENCY } from "./hardening-config.js";
 import {
   publishDaPayloadAnnouncement,
   verifyPayloadHash,
@@ -73,6 +72,8 @@ export const preparePayloadSubmitFrame = (
   });
   return { headerHash, payloadHash, protocolId, request, requestFrame };
 };
+
+const DEFAULT_DA_PUBLISH_CONCURRENCY = 8;
 
 export const publishDaPayloadInsert = async ({
   insert,

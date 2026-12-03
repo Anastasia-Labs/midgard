@@ -23,10 +23,7 @@ import {
 } from "mg-sequencer/tests/helpers/l1-events-sim";
 import { describe, expect, it } from "vitest";
 
-import {
-  SIM_DA_ATTESTATION_ADDRESS,
-  SIM_WATCHER_DEPLOYMENT,
-} from "../support/l1-follower-state-queue-traffic.js";
+import { SIM_WATCHER_DEPLOYMENT } from "../support/l1-follower-state-queue-traffic.js";
 import { stateQueueTraffic } from "../support/l1-follower-state-queue-traffic.scenario.js";
 import {
   type Coverage,
@@ -41,9 +38,7 @@ const protocolAddresses = [
   D.stateQueueSpend,
   D.correctionLockSpend,
   D.hubOracleMint,
-]
-  .map((hash) => Buffer.concat([Buffer.of(0x70), Buffer.from(hash, "hex")]))
-  .concat([SIM_DA_ATTESTATION_ADDRESS]);
+].map((hash) => Buffer.concat([Buffer.of(0x70), Buffer.from(hash, "hex")]));
 
 const isProtocolOutput = (output: SimOutput): boolean =>
   protocolAddresses.some((address) => address.equals(output.address)) &&

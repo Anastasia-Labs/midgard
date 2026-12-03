@@ -24,7 +24,6 @@ import {
 import { runDaBondWitnessCommand } from "mg-sequencer/commands/da-bond-files";
 import { TEST_AVAILABILITY_PARAMETERS } from "mg-sequencer/tests/helpers/availability-challenge";
 import {
-  AVAILABILITY_PROFILE,
   type AvailabilityFixture,
   buildAvailabilityClose,
   buildAvailabilityPublication,
@@ -172,7 +171,6 @@ export const createDaBondPoolEmulatorPort = async (
     maxTimeoutFee: parameters.max_timeout_fee_lovelace,
     challengeRecordLovelace: parameters.challenge_record_lovelace,
     withdrawDelayMs: Number(f.timing.daBondWithdrawDelayMs),
-    attestationTimeoutMs: AVAILABILITY_PROFILE.timing.da_attestation_timeout_ms,
   });
 
   const poolSnapshot = async (): Promise<DaBondPoolJourneySnapshot> => {
@@ -235,28 +233,6 @@ export const createDaBondPoolEmulatorPort = async (
   };
 
   const commitBlock: DaBondPoolJourneyPort["commitBlock"] = async (intent) => {
-    const fixture = await commitAvailabilityBlock(f, {
-      ...(options.payloadBytes === undefined
-        ? {}
-        : { payloadBytes: options.payloadBytes }),
-    });
-    asResponder();
-    blocks.set(fixture.target.headerHash, {
-      label: intent.label,
-      responder: intent.responder,
-      fixture,
-      signed: false,
-      removed: false,
-    });
-    return {
-      headerHash: fixture.target.headerHash,
-      txId: fixture.commitTxHash,
-      headerEndTime: Number(fixture.headerEndTime),
-    };
-  };
-
-  const attest: DaBondPoolJourneyPort["attest"] = async (headerHash) => {
-    const block = requireBlock(headerHash);
     const pool = await SDK.fetchDaBondPool(lucid, {
       policyId: contracts.daBondPool.policyId,
       address: contracts.daBondPool.spendingScriptAddress,
@@ -278,11 +254,23 @@ export const createDaBondPoolEmulatorPort = async (
         reason:
           "pool-under-backed: DA bond pool backing is below da_bond_lovelace",
       };
-    block.signed = true;
+    const fixture = await commitAvailabilityBlock(f, {
+      ...(options.payloadBytes === undefined
+        ? {}
+        : { payloadBytes: options.payloadBytes }),
+    });
+    asResponder();
+    blocks.set(fixture.target.headerHash, {
+      label: intent.label,
+      responder: intent.responder,
+      fixture,
+      signed: true,
+      removed: false,
+    });
     return {
-      kind: "applied",
-      txId: block.fixture.commitTxHash,
-      appliedAt: f.emulator.now(),
+      kind: "committed",
+      headerHash: fixture.target.headerHash,
+      txId: fixture.commitTxHash,
     };
   };
 
@@ -494,7 +482,6 @@ export const createDaBondPoolEmulatorPort = async (
     poolSnapshot,
     observeAlerts,
     commitBlock,
-    attest,
     open,
     respondAll,
     settle,

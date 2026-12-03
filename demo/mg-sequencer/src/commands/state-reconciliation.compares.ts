@@ -76,7 +76,7 @@ export const COMPARES: Record<CheckId, string> = {
   "ledger-cache":
     "SQL mempool_ledger vs the ledger recomputed at the committed tip (or active journal) plus unincluded projected deposit rows plus the effects of every mempool and processed_mempool transaction",
   "da-attestation":
-    "DA status of every unmerged L1 state-queue header (provider) vs its attestation deadline, node block_time + da_attestation_timeout_ms of the selected deployment profile, at the wall-clock time of the L1 read",
+    "on-chain DA commitment and availability challenge status of every unmerged L1 state-queue header (provider)",
 };
 
 // ---------------------------------------------------------------------------

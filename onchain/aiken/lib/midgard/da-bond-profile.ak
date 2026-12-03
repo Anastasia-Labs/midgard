@@ -6,15 +6,14 @@
 
 use aiken/math.{max}
 
-/// A block attested at the last moment can still be challenged, and an open
-/// and a merge of the same block are never both valid.
+/// A challenge window is positive, and an open and a merge of the same block
+/// are never both valid.
 pub fn challenge_window_is_ordered_v1(
-  attestation_timeout: Int,
   challenge_window: Int,
   block_maturity: Int,
 ) -> Bool {
   and {
-    attestation_timeout < challenge_window,
+    0 < challenge_window,
     challenge_window <= block_maturity,
   }
 }

@@ -84,7 +84,6 @@ export const compareWithFreshReplay = (
     return `view at ${view.at.slot.toString()}/${view.at.height.toString()}, fresh ${fresh.at.slot.toString()}/${fresh.at.height.toString()}`;
   const parts: Readonly<Record<string, [unknown, unknown]>> = {
     queue: [view.queue, fresh.queue],
-    awaiting: [view.awaiting, fresh.awaiting],
     exits: [view.exits, fresh.exits],
     nodeBlocks: [view.nodeBlocks, fresh.nodeBlocks],
     ...(pruned

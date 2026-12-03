@@ -11,7 +11,7 @@ import {
   type CommitteePromiseAdmissionSnapshot,
 } from "../../src/availability/promise-admission.js";
 import { CommitteeService } from "../../src/committee-service.js";
-import type { DaPayloadSource } from "../../src/da/source.js";
+import { daPayloadSha256 } from "../../src/da/payload.js";
 import { loadDaSigner, validateDaSignerMembership } from "../../src/signer.js";
 import type { PostgresCommitteeStore } from "../../src/store/postgres.js";
 import {
@@ -115,23 +115,6 @@ export const promiseAdmissionFixture = async (
     return await openTestCommitteeStore(database);
   };
   const store = options.sharedStore ?? (await open());
-  const bytes = new Map([
-    [first.headerHash, first.payloadCbor],
-    [second.headerHash, second.payloadCbor],
-  ]);
-  const payloadSource: DaPayloadSource = {
-    fetchPayloadCandidates: async (hash) => ({
-      ok: true,
-      attempts: [],
-      candidates: [
-        {
-          sourcePeerId: "fixture",
-          payloadSchemaVersion: 1,
-          payloadCbor: bytes.get(hash)!,
-        },
-      ],
-    }),
-  };
   let snapshot: CommitteePromiseAdmissionSnapshot = {
     boundary: {
       pointId: "fixture-canonical-point",
@@ -181,11 +164,19 @@ export const promiseAdmissionFixture = async (
       config,
       store: activeStore,
       l1: provider,
-      payloadSource,
       signer,
       signerValidation,
       ...(enabled ? { promiseAdmission: admission(activeStore) } : {}),
       writeEvent: () => {},
+    });
+  const signPayload = (
+    svc: CommitteeService,
+    item: Pick<typeof first, "headerHash" | "payloadCbor">,
+  ) =>
+    svc.signPreCommitPayload({
+      headerHash: item.headerHash,
+      payloadBytes: item.payloadCbor,
+      payloadSha256: daPayloadSha256(item.payloadCbor),
     });
   return {
     dir,
@@ -198,8 +189,8 @@ export const promiseAdmissionFixture = async (
     signerValidation,
     admission,
     service,
+    signPayload,
     provider,
-    payloadSource,
     source,
     assertCurrent,
     setSnapshot: (value: CommitteePromiseAdmissionSnapshot) => {

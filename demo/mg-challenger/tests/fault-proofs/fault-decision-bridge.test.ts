@@ -2,10 +2,7 @@ import "./fault-decision-bridge.observation.js";
 import "./fault-decision-bridge.harness.js";
 
 import { FraudProofL1CheckpointChangedError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
-import {
-  type WatcherAuthenticatedStateQueueObservation,
-  WatcherRetainedHeaderAttestationPendingError,
-} from "@al-ft/midgard-replica/state-queue";
+import type { WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import { FRAUD_PROOF_CATALOGUE_CATEGORY_IDS } from "@al-ft/midgard-sdk/core";
 import { describe, expect, it, vi } from "vitest";
 
@@ -805,65 +802,6 @@ describe("production fault decision bridge", () => {
     currentHarness.bridge.invalidateForRollback();
     expect(currentHarness.retainedDecisionAuthorities.at(-1)).toBeNull();
     expect(currentHarness.bridge.dispatchPrepared()).toBeNull();
-  });
-
-  it("defers headers whose predecessor attestation is not yet release-final", async () => {
-    const current = observation([
-      headerFixture("01"),
-      headerFixture("02"),
-      headerFixture("03"),
-    ]);
-    const [first, second, third] = current.finalizedHeaders;
-    const currentHarness = harness({
-      current,
-      categoryByHeader: {
-        [first!.headerHash]: "doubleSpend",
-        [second!.headerHash]: "invalidRange",
-        [third!.headerHash]: "invalidRange",
-      },
-      resolvePredecessorOverride: async (header) => {
-        if (header.headerHash === second!.headerHash) {
-          throw new WatcherRetainedHeaderAttestationPendingError(
-            first!.headerHash,
-          );
-        }
-        return undefined;
-      },
-    });
-    const prepared = await currentHarness.bridge.prepareForRecovery(current);
-    expect(prepared.decisionDigests).toHaveLength(1);
-    expect(prepared.target).toMatchObject({
-      category: "doubleSpend",
-      headerHash: first!.headerHash,
-    });
-    expect(currentHarness.appended.map(({ headerHash }) => headerHash)).toEqual(
-      [first!.headerHash],
-    );
-  });
-
-  it("produces no target while the first header's predecessor attestation is pending", async () => {
-    const current = observation([headerFixture("01"), headerFixture("02")]);
-    const [first, second] = current.finalizedHeaders;
-    const currentHarness = harness({
-      current,
-      categoryByHeader: {
-        [first!.headerHash]: "doubleSpend",
-        [second!.headerHash]: "invalidRange",
-      },
-      resolvePredecessorOverride: async (header) => {
-        if (header.headerHash === first!.headerHash) {
-          throw new WatcherRetainedHeaderAttestationPendingError(
-            "ab".repeat(32),
-          );
-        }
-        return undefined;
-      },
-    });
-    const prepared = await currentHarness.bridge.prepareForRecovery(current);
-    expect(prepared.decisionDigests).toHaveLength(0);
-    expect(prepared.target).toBeNull();
-    expect(currentHarness.appended).toHaveLength(0);
-    expect(currentHarness.enqueued).toHaveLength(0);
   });
 
   it("resumes only the exact category-bound FraudProof lock target and holds an unreproduced one", async () => {

@@ -11,14 +11,12 @@ import { pruneDecisions } from "./committee-service.decision-pruning.js";
 import {
   type CommitteeL1SubmitterPreflightSnapshot,
   type CommitteeL1View,
-  type CommitteePayloadFetchObservation,
   type CommitteeReadinessSnapshot,
   type CommitteeRetentionReadinessSnapshot,
   type CommitteeServiceDeps,
   type CommitteeTickResult,
   type CoordinatorPublishResult,
   createDaConflictEvidenceGossipHandler,
-  payloadFetchObservation,
 } from "./committee-service.ingest-da-conflict-evidence.js";
 import {
   daParamsMismatch,
@@ -39,15 +37,7 @@ import { l1SourceAuthorityDigest } from "./config.js";
 import {
   type DaBondPoolCheck,
   daBondPoolReadinessReasons,
-  type DaSubmitterFundingCheck,
 } from "./coordinator/pool-monitor.js";
-import {
-  daPayloadSha256,
-  DaPayloadValidationError,
-  type VerifiedDaPayload,
-  verifyDaPayloadAgainstHeader,
-} from "./da/payload.js";
-import type { DaPayloadCandidate } from "./da/source.js";
 import type {
   DaPayloadRecord,
   DaSignatureRecord,
@@ -64,10 +54,8 @@ import {
   decisionEffectId,
   DecisionEffectInFlightError,
   type DecisionOutboxRecord,
-  hasPayloadBytes,
   type L1ObservedDecision,
 } from "./store.js";
-import { hexToBytes } from "./utils/hex.js";
 
 type VerifiedCommitmentEntry = Readonly<{
   payloadSha256: string;
@@ -118,15 +106,6 @@ export class CommitteeService {
   /** When the follower's cursor last moved, seen by `latestL1ProgressAtMs`. */
   private l1ProgressAtMs: number | undefined;
   private l1ProgressCursorSlot: number | null = null;
-  /**
-   * Stored payloads (`headerHash:payloadSha256`) whose cached malformed or
-   * root-mismatch verdict this process has already re-checked. A cached
-   * rejection may come from an earlier verifier build; verification is a pure
-   * function of the hash-checked bytes and the header, so re-checking once per
-   * process lets a fixed verifier admit what an old one wrongly refused
-   * without re-verifying a genuinely bad payload on every tick.
-   */
-  private readonly reverifiedRejectedPayloads = new Set<string>();
   private readonly verifiedCommitments = new Map<
     string,
     VerifiedCommitmentEntry
@@ -239,7 +218,6 @@ export class CommitteeService {
     args: {
       readonly localPeerId?: string;
       readonly l1SubmitterPreflight?: CommitteeL1SubmitterPreflightSnapshot;
-      readonly l1SubmitterFunding?: DaSubmitterFundingCheck;
       /**
        * The last successful pooled DA bond read. A short or Withdrawing pool
        * cannot back an attestation, so this node is not ready.
@@ -272,7 +250,6 @@ export class CommitteeService {
         ? {}
         : { lastFinishedAt: tick.finishedAt }),
       scannedHeaders: tick?.result?.scannedHeaders ?? 0,
-      signedHeaders: tick?.result?.signedHeaders ?? 0,
       reconciledHeaders: tick?.result?.reconciledHeaders ?? 0,
       skippedHeaders: tick?.result?.skippedHeaders ?? 0,
       errors:
@@ -311,11 +288,6 @@ export class CommitteeService {
       l1SubmitterPreflight.status === "failed"
     ) {
       reasons.push("L1 submitter preflight failed");
-    }
-    if (args.l1SubmitterFunding?.sufficient === false) {
-      reasons.push(
-        `l1_submitter_fee_funding_short: plainAdaLovelace=${args.l1SubmitterFunding.plainAdaLovelace.toString()}, requiredLovelace=${args.l1SubmitterFunding.requiredLovelace.toString()}, checkedAt=${args.l1SubmitterFunding.checkedAt}`,
-      );
     }
     if (args.daBondPool !== undefined) {
       reasons.push(...daBondPoolReadinessReasons(args.daBondPool));
@@ -529,14 +501,10 @@ export class CommitteeService {
       };
     }
     const errors: string[] = [];
-    const payloadFetches: CommitteePayloadFetchObservation[] = [];
-    const signedHeaders = 0;
     let reconciledHeaders = 0;
     let skippedHeaders = 0;
-    const reconcileAndSkip = async (
-      record: StateQueueHeaderRecord,
-    ): Promise<void> => {
-      if (await this.reconcileHeader(record, errors)) reconciledHeaders += 1;
+    const reconcileAndSkip = (record: StateQueueHeaderRecord): void => {
+      if (this.reconcileHeader(record)) reconciledHeaders += 1;
       skippedHeaders += 1;
     };
     for (const record of records) {
@@ -549,8 +517,7 @@ export class CommitteeService {
         this.deps.signerValidation === undefined ||
         this.deps.config.signerIndex === undefined
       ) {
-        await this.ensurePayloadForSubmitter(record, errors, payloadFetches);
-        await reconcileAndSkip(record);
+        reconcileAndSkip(record);
         continue;
       }
       const allSignatures = await this.deps.store.listDaSignatures(
@@ -560,7 +527,7 @@ export class CommitteeService {
         (candidate) => candidate.signerIndex === this.deps.config.signerIndex,
       );
       if (localRows.length === 0) {
-        await reconcileAndSkip(record);
+        reconcileAndSkip(record);
         continue;
       }
       let expectedCommitment = this.verifiedCommitments.get(record.headerHash);
@@ -683,12 +650,12 @@ export class CommitteeService {
             );
           }
         }
-        await reconcileAndSkip(record);
+        reconcileAndSkip(record);
         continue;
       }
       // Under pre-commit DA, committee signing happens during handlePayloadSubmit
       // before CommitBlockHeader rather than on post-commit L1 queue scans.
-      await reconcileAndSkip(record);
+      reconcileAndSkip(record);
     }
     const settled = new Set(terminal.map(({ headerHash }) => headerHash));
     const unsettled = new Set(
@@ -721,10 +688,8 @@ export class CommitteeService {
     }
     return {
       scannedHeaders: records.length,
-      signedHeaders,
       reconciledHeaders,
       skippedHeaders,
-      payloadFetches,
       errors,
       ...(decisionsAllowed ? {} : { held: this.holdReasons }),
     };
@@ -847,255 +812,6 @@ export class CommitteeService {
     };
   }
 
-  private async fetchVerifyPayload(
-    record: StateQueueHeaderRecord,
-    payloadFetches: CommitteePayloadFetchObservation[],
-  ): Promise<VerifiedDaPayload | undefined> {
-    const existing = await this.deps.store.getDaPayload(record.headerHash);
-    if (existing !== undefined && hasPayloadBytes(existing)) {
-      return this.verifyStoredPayload(record, existing);
-    }
-    if (existing?.validationStatus === "conflicted") {
-      throw new Error(existing.validationError ?? "payload conflict");
-    }
-    const fetched = await this.deps.payloadSource.fetchPayloadCandidates(
-      record.headerHash,
-    );
-    if (!fetched.ok) {
-      const observation = payloadFetchObservation(
-        record.headerHash,
-        fetched.attempts,
-      );
-      const saved = await this.deps.store.saveDaPayload({
-        deploymentFingerprint: this.deps.config.deploymentFingerprint,
-        headerHash: record.headerHash,
-        payloadSchemaVersion: 1,
-        payloadCborHex: "",
-        payloadSha256: "",
-        sourcePeerId: "",
-        fetchedAt: new Date().toISOString(),
-        payloadFetchStatus: observation.status,
-        validationStatus: "missing_da",
-        validationError: observation.detail,
-      });
-      if (hasPayloadBytes(saved)) {
-        return this.verifyStoredPayload(record, saved);
-      }
-      payloadFetches.push(observation);
-      return undefined;
-    }
-    const selectedPayload = await this.selectUnambiguousPayload(
-      record.headerHash,
-      fetched.candidates,
-    );
-    payloadFetches.push({
-      headerHash: record.headerHash,
-      status: "available",
-      sourcePeerIds: [selectedPayload.sourcePeerId],
-      detail:
-        fetched.attempts.length === 0
-          ? undefined
-          : fetched.attempts
-              .map((attempt) => `${attempt.sourcePeerId}:${attempt.status}`)
-              .join(","),
-    });
-    const payloadRecord = await this.deps.store.saveDaPayload({
-      deploymentFingerprint: this.deps.config.deploymentFingerprint,
-      headerHash: record.headerHash,
-      payloadSchemaVersion: selectedPayload.payloadSchemaVersion,
-      payloadCbor: selectedPayload.payloadCbor,
-      payloadCborHex: "",
-      payloadSha256: daPayloadSha256(selectedPayload.payloadCbor),
-      sourcePeerId: selectedPayload.sourcePeerId,
-      fetchedAt: new Date().toISOString(),
-      payloadFetchStatus: "available",
-      validationStatus: "fetched",
-      conflictStatus: "none",
-    });
-    if (payloadRecord.validationStatus === "conflicted") {
-      throw new Error(payloadRecord.validationError ?? "payload conflict");
-    }
-    const verified = await this.verifyAndStorePayload(
-      selectedPayload.payloadCbor,
-      record,
-      payloadRecord,
-    );
-    return verified;
-  }
-
-  private async verifyStoredPayload(
-    record: StateQueueHeaderRecord,
-    payloadRecord: DaPayloadRecord,
-  ): Promise<VerifiedDaPayload> {
-    if (payloadRecord.validationStatus === "conflicted")
-      throw new Error(payloadRecord.validationError ?? "payload conflict");
-    if (
-      payloadRecord.validationStatus === "malformed_da" ||
-      payloadRecord.validationStatus === "root_mismatch"
-    ) {
-      const reverifyKey = `${payloadRecord.headerHash}:${payloadRecord.payloadSha256}`;
-      if (this.reverifiedRejectedPayloads.has(reverifyKey))
-        throw new Error(
-          payloadRecord.validationError ??
-            `stored DA payload is ${payloadRecord.validationStatus}`,
-        );
-      this.reverifiedRejectedPayloads.add(reverifyKey);
-    }
-    let payloadCbor: Buffer;
-    try {
-      payloadCbor =
-        payloadRecord.payloadCbor ??
-        hexToBytes(
-          payloadRecord.payloadCborHex,
-          `stored DA payload ${payloadRecord.headerHash}`,
-        );
-    } catch (error) {
-      await this.deps.store.saveDaPayload({
-        ...payloadRecord,
-        validationStatus: "malformed_da",
-        validationError: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-    const actualPayloadSha256 = daPayloadSha256(payloadCbor);
-    if (actualPayloadSha256 !== payloadRecord.payloadSha256) {
-      const error = new Error(
-        `stored DA payload hash mismatch: expected ${payloadRecord.payloadSha256}, computed ${actualPayloadSha256}`,
-      );
-      await this.deps.store.saveDaPayload({
-        ...payloadRecord,
-        validationStatus: "malformed_da",
-        validationError: error.message,
-      });
-      throw error;
-    }
-    return this.verifyAndStorePayload(payloadCbor, record, {
-      ...payloadRecord,
-      conflictStatus: payloadRecord.conflictStatus ?? "none",
-    });
-  }
-
-  private async selectUnambiguousPayload(
-    headerHash: string,
-    candidates: readonly DaPayloadCandidate[],
-  ): Promise<DaPayloadCandidate> {
-    const byHash = new Map<
-      string,
-      {
-        readonly payloadCbor: Buffer;
-        readonly sourcePeerIds: string[];
-      }
-    >();
-    for (const candidate of candidates) {
-      if (candidate.payloadSchemaVersion !== 1) {
-        throw new DaPayloadValidationError(
-          "wrong_version",
-          "DA payload candidate is not bound to canonical schema V1",
-        );
-      }
-      const hash = daPayloadSha256(candidate.payloadCbor);
-      const existing = byHash.get(hash);
-      if (existing === undefined) {
-        byHash.set(hash, {
-          payloadCbor: candidate.payloadCbor,
-          sourcePeerIds: [candidate.sourcePeerId],
-        });
-      } else {
-        existing.sourcePeerIds.push(candidate.sourcePeerId);
-      }
-    }
-    if (byHash.size === 1) {
-      const [, entry] = [...byHash.entries()][0]!;
-      return {
-        sourcePeerId: entry.sourcePeerIds[0]!,
-        payloadCbor: entry.payloadCbor,
-        payloadSchemaVersion: 1,
-      };
-    }
-    const conflictDetail = [...byHash.entries()]
-      .map(([hash, entry]) => `${hash}@${entry.sourcePeerIds.join("+")}`)
-      .join(",");
-    await this.deps.store.saveDaPayload({
-      deploymentFingerprint: this.deps.config.deploymentFingerprint,
-      headerHash,
-      payloadSchemaVersion: 1,
-      payloadCbor: candidates[0]?.payloadCbor,
-      payloadCborHex: "",
-      payloadSha256:
-        candidates[0] === undefined
-          ? ""
-          : daPayloadSha256(candidates[0].payloadCbor),
-      sourcePeerId: candidates
-        .map((candidate) => candidate.sourcePeerId)
-        .join(","),
-      fetchedAt: new Date().toISOString(),
-      payloadFetchStatus:
-        candidates.length === 0 ? "fetch_failed" : "available",
-      validationStatus: "conflicted",
-      conflictStatus: "conflicting_bytes",
-      validationError: `conflicting DA payload bytes from peers: ${conflictDetail}`,
-    });
-    throw new Error(`conflicting DA payload bytes for ${headerHash}`);
-  }
-
-  private async verifyAndStorePayload(
-    payloadCbor: Buffer,
-    record: StateQueueHeaderRecord,
-    payloadRecord: DaPayloadRecord,
-  ): Promise<VerifiedDaPayload> {
-    try {
-      const verificationOptions = {
-        payloadSchemaVersion: 1,
-        stateQueueOutRef: record.stateQueueOutRef,
-      } as const;
-      const verified = await verifyDaPayloadAgainstHeader(
-        payloadCbor,
-        record.headerHash,
-        record.header,
-        verificationOptions,
-      );
-      const verifiedPayloadRecord: DaPayloadRecord = {
-        ...payloadRecord,
-        payloadFetchStatus: "available",
-        verifiedAt: new Date().toISOString(),
-        rootSummary: verified.roots,
-        validationStatus: "verified",
-      };
-      await this.deps.store.saveDaPayload(verifiedPayloadRecord);
-      return verified;
-    } catch (error) {
-      const status =
-        error instanceof DaPayloadValidationError &&
-        error.code === "root_mismatch"
-          ? "root_mismatch"
-          : "malformed_da";
-      await this.deps.store.saveDaPayload({
-        ...payloadRecord,
-        payloadFetchStatus: "available",
-        validationStatus: status,
-        validationError: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-  }
-
-  private async ensurePayloadForSubmitter(
-    record: StateQueueHeaderRecord,
-    errors: string[],
-    payloadFetches: CommitteePayloadFetchObservation[],
-  ): Promise<void> {
-    if (!this.isSubmitterHeaderScope(record)) return;
-    const existing = await (this.deps.store.getDaPayloadStatus?.(
-      record.headerHash,
-    ) ?? this.deps.store.getDaPayload(record.headerHash));
-    if (existing?.validationStatus === "verified") return;
-    try {
-      await this.fetchVerifyPayload(record, payloadFetches);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-    }
-  }
-
   /**
    * Pre-commit DA payload verification and Ed25519 signing invoked directly
    * by the libp2p `payload-submit` handler before the operator submits
@@ -1123,16 +839,9 @@ export class CommitteeService {
     });
   }
 
-  private async reconcileHeader(
-    record: StateQueueHeaderRecord,
-    _errors: string[],
-  ): Promise<boolean> {
+  private reconcileHeader(record: StateQueueHeaderRecord): boolean {
     const standing = reconcileStandingOf(record, this.deps.l1.parameters);
     return standing === "attested" || standing === "final";
-  }
-
-  private isSubmitterHeaderScope(_record: StateQueueHeaderRecord): boolean {
-    return false;
   }
 
   private async publishSignature(

@@ -287,7 +287,7 @@ export const resolveLatestFeasibleCommitEndTime = ({
 };
 
 /** Prefer a normal clock within safe coverage when it clears the submission floors.
- * Otherwise use the current ledger/scheduler/fence clock for event-only catch-up. */
+ * Otherwise use the current ledger/scheduler clock for event-only catch-up. */
 export const resolveHistoryCommitBlockTime = ({
   lucid,
   currentSlot,
@@ -296,7 +296,6 @@ export const resolveHistoryCommitBlockTime = ({
   minimumFutureBufferMs,
   schedulerWindowStartTimeMs,
   schedulerWindowEndTimeMs,
-  appendFenceEndTimeMs,
   coverageHorizonMs,
 }: {
   readonly lucid: LucidEvolution;
@@ -306,13 +305,11 @@ export const resolveHistoryCommitBlockTime = ({
   readonly minimumFutureBufferMs: number;
   readonly schedulerWindowStartTimeMs?: number;
   readonly schedulerWindowEndTimeMs?: number;
-  readonly appendFenceEndTimeMs?: number;
   readonly coverageHorizonMs?: number;
 }): CommitEndTimeFit => {
   const capsMs = [
     commitValidityEndTimeCapMs(lucid, currentSlot),
     schedulerWindowEndTimeMs,
-    appendFenceEndTimeMs,
   ].filter((capMs): capMs is number => capMs !== undefined);
   const currentCapMs = Math.min(...capsMs);
   const fitAt = (maximumEndTimeMs: number) =>

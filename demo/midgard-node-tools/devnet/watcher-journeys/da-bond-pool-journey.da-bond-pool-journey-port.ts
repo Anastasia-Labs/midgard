@@ -11,19 +11,18 @@ export const DA_BOND_POOL_JOURNEY_CHRONOLOGY: readonly DaBondPoolJourneyStep[] =
 export const DA_BOND_POOL_JOURNEY_STEP_NAMES: Readonly<
   Record<DaBondPoolJourneyStep, string>
 > = Object.freeze({
-  1: "Honest attestation backed by the pool",
+  1: "Honest commit backed by the pool",
   2: "Challenge answered and closed",
   3: "Challenge timed out slashes the pool",
-  4: "Attestations pause while the pool is short",
+  4: "Commits pause while the pool is short",
   5: "Top-up and resume",
   6: "Withdrawal begin, cancel, complete",
 });
 
 /**
- * The Apply refusal reasons the journey expects. They are the SDK's
- * `DaAttestationBuildFailureReason` values that the node's pool precheck
- * raises (`mg-sequencer/src/transactions/da-attestation.ts`); an adapter
- * reports the refusal reason text, which must contain one of them.
+ * The commit refusal reasons the journey expects when the DA bond pool is
+ * short or withdrawing; an adapter reports the refusal reason text, which must
+ * contain one of them.
  */
 export const DA_BOND_POOL_JOURNEY_REFUSALS = Object.freeze({
   underBacked: "pool-under-backed",
@@ -56,8 +55,6 @@ export type DaBondPoolJourneyParams = Readonly<{
   challengeRecordLovelace: bigint;
   /** `da_bond_withdraw_delay_ms`. */
   withdrawDelayMs: number;
-  /** `da_attestation_timeout_ms`. */
-  attestationTimeoutMs: number;
 }>;
 
 /** One authenticated read of the pool. */
@@ -119,7 +116,6 @@ export type DaBondPoolJourneyAlerts = Readonly<{
  * the queue"; the adapter tells them apart (a `Challenged` block never merges).
  */
 export type DaBondPoolJourneyBlockStatus =
-  | "Unattested"
   | "Attested"
   | "Challenged"
   | "Published"
@@ -136,23 +132,11 @@ export type DaBondPoolJourneyCommitIntent = Readonly<{
   responder: "withhold" | "serve";
 }>;
 
-export type DaBondPoolJourneyCommitResult = Readonly<{
-  headerHash: string;
-  txId: string;
-  /**
-   * The header's `end_time` (POSIX ms), from which the attestation timeout
-   * runs. When absent, the driver uses `now()` after the commit landed, which
-   * is never later than `end_time`, so the elapsed check stays conservative.
-   */
-  headerEndTime?: number;
-}>;
-
-export type DaBondPoolJourneyAttestResult =
+export type DaBondPoolJourneyCommitResult =
   | Readonly<{
-      kind: "applied";
+      kind: "committed";
+      headerHash: string;
       txId: string;
-      /** When the Apply landed (POSIX ms); `now()` after the call otherwise. */
-      appliedAt?: number;
     }>
   | Readonly<{ kind: "refused"; reason: string }>;
 
@@ -220,7 +204,6 @@ export type DaBondPoolJourneyPort = {
   commitBlock(
     intent: DaBondPoolJourneyCommitIntent,
   ): Promise<DaBondPoolJourneyCommitResult>;
-  attest(headerHash: string): Promise<DaBondPoolJourneyAttestResult>;
   open(
     headerHash: string,
   ): Promise<Readonly<{ txId: string; responseDeadline: number }>>;

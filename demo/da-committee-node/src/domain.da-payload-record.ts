@@ -182,31 +182,6 @@ export type DaStoredConflictEvidenceRecord = {
   readonly receivedAt: string;
 };
 
-export type DaAttestationCandidateRecord = {
-  readonly deploymentFingerprint: string;
-  readonly headerHash: string;
-  readonly outRef: string;
-  readonly datumCbor: string;
-  readonly attestationCount: number;
-  readonly threshold: number;
-  readonly committeeSignersHash: string;
-  readonly bitmap: string;
-  readonly observedChainPoint: ChainPoint;
-  readonly status: "initialized" | "signed" | "threshold" | "burned" | "stale";
-};
-
-export type L1SubmissionRecord = {
-  readonly deploymentFingerprint: string;
-  readonly headerHash: string;
-  readonly txKind: "init" | "add_signatures" | "apply";
-  readonly txHash: string;
-  readonly inputsUsed: readonly string[];
-  readonly submittedAt: string;
-  readonly confirmedAt?: string;
-  readonly resultStatus: "submitted" | "confirmed" | "failed";
-  readonly failureCause?: string;
-};
-
 export type DaCommitteeMember = {
   readonly index: number;
   readonly vkey: string;

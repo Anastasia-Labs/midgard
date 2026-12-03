@@ -107,16 +107,11 @@ const awaitAnchorDepth = (
 
 /**
  * The state queue's append fence (`state_queue_head_allows_append_v1`,
- * `onchain/aiken/validators/state-queue.ak:137-158`), which a non-empty
- * append checks against the queue's head (`state-queue.ak:1207-1229`): no
- * completed fraud proof on the head, and its DA status Attested or
- * Published, or Unattested with the transaction's inclusive upper validity
- * bound strictly before `block_time + da_attestation_timeout`; Challenged
- * never. The inclusive upper bound is the POSIX time of the exclusive upper
- * slot bound minus one; an unattested head with no upper bound cannot pass
- * (the validator requires a closed range). An empty queue (the root is the
- * tail) has no head to check. The head's header validity is the walk's
- * decode (a node of another protocol version is not a queue node).
+ * `onchain/aiken/validators/state-queue.ak`), which a non-empty append checks
+ * against the queue's head: no completed fraud proof on the head, and no open
+ * availability challenge (`Challenged`). An empty queue (the root is the tail)
+ * has no head to check. The head's header validity is the walk's decode (a
+ * node of another protocol version is not a queue node).
  */
 const headAllowsAppend = (_read: Read, queue: LandedStateQueue): boolean => {
   const head = queue.nodes[0];

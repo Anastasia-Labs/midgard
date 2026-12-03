@@ -9,7 +9,6 @@ export {
   availabilityPreparationAmounts,
   availabilityTimeoutCollateralLovelace,
   availabilityTimeoutRentRefundAddress,
-  type AvailabilityUnitHistory,
   parseAvailabilityOutRef,
   planAvailabilityCommandAction,
   recoverAvailabilityOpenCommitment,

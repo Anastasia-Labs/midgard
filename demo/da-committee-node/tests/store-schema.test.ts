@@ -41,37 +41,17 @@ const scannedCounts = async (
 ): Promise<CommitteeStoreReadinessCounts> => {
   const row = (
     await client.query<Record<string, string>>(`
-      WITH open_headers AS (
-        SELECT h.header_hash, p.record AS payload
-        FROM committee_state_queue_headers h
-        LEFT JOIN committee_da_payloads p USING (header_hash)
-        WHERE h.record->>'status' IN ('unattested', 'attesting')
-      ), submitted AS (
-        SELECT DISTINCT header_hash FROM committee_l1_submissions
-        WHERE record->>'resultStatus' IN ('submitted', 'confirmed')
-      )
       SELECT
         (SELECT count(*) FROM committee_state_queue_headers) AS headers,
-        (SELECT count(*) FROM open_headers
-          WHERE payload IS NULL OR payload->>'validationStatus' <> 'verified') AS missing,
         (SELECT count(*) FROM committee_da_payloads
           WHERE record->>'validationStatus' = 'verified') AS verified,
-        (SELECT count(*) FROM open_headers o
-          WHERE o.payload->>'validationStatus' = 'verified'
-            AND o.header_hash NOT IN (SELECT header_hash FROM submitted)) AS verified_missing,
-        (SELECT count(*) FROM committee_da_signatures) AS signatures,
-        (SELECT count(*) FROM committee_l1_submissions) AS submissions,
-        (SELECT count(*) FROM submitted) AS submitted
+        (SELECT count(*) FROM committee_da_signatures) AS signatures
     `)
   ).rows[0]!;
   return {
     discoveredHeaders: Number(row.headers),
-    missingPayloads: Number(row.missing),
     verifiedPayloads: Number(row.verified),
-    verifiedPayloadsMissingL1Attestation: Number(row.verified_missing),
     signatures: Number(row.signatures),
-    l1AttestationSubmissions: Number(row.submissions),
-    submittedOrConfirmedL1Attestations: Number(row.submitted),
   };
 };
 
@@ -123,11 +103,11 @@ describe("committee store schema", () => {
     const store = await openTestCommitteeStore(database);
     await withClient(database.url, async (client) => {
       const statuses = [
-        "unattested",
-        "attesting",
-        "attesting",
-        "finalized",
-        "attesting",
+        "attested",
+        "attested",
+        "attested",
+        "merged",
+        "attested",
       ];
       for (const [index, status] of statuses.entries())
         await client.query(
@@ -169,66 +149,16 @@ describe("committee store schema", () => {
       await client.query(
         "DELETE FROM committee_da_signatures WHERE signer_index = 1",
       );
-      const submission = (
-        header: number,
-        txHash: number,
-        resultStatus: string,
-      ) =>
-        client.query(
-          "INSERT INTO committee_l1_submissions (header_hash, tx_kind, tx_hash, record) VALUES ($1, 'attest', $2, $3)",
-          [hash(header), digest(txHash), { resultStatus }],
-        );
-      await submission(1, 1, "submitted");
-      await submission(1, 2, "submitted");
-      await submission(1, 5, "submitted");
-      await submission(2, 3, "pending");
-      await submission(3, 4, "confirmed");
-      await client.query(
-        "UPDATE committee_l1_submissions SET record = $2 WHERE tx_hash = $1",
-        [digest(3), { resultStatus: "confirmed" }],
-      );
-      await client.query(
-        "UPDATE committee_l1_submissions SET record = $2 WHERE tx_hash = $1",
-        [digest(4), { resultStatus: "failed" }],
-      );
-      // Header 1 keeps two submitted rows: still counted once.
-      await client.query(
-        "DELETE FROM committee_l1_submissions WHERE tx_hash = $1",
-        [digest(1)],
-      );
       const scanned = await scannedCounts(client);
       expect(scanned).toEqual({
         discoveredHeaders: 5,
-        missingPayloads: 2,
         verifiedPayloads: 2,
-        verifiedPayloadsMissingL1Attestation: 1,
         signatures: 2,
-        l1AttestationSubmissions: 4,
-        submittedOrConfirmedL1Attestations: 2,
       });
       await expect(store.readinessCounts()).resolves.toEqual(scanned);
 
       // Statements that change many rows at once, as retirement and
       // upserts do: each counter moves by every row the statement changed.
-      await client.query(
-        `INSERT INTO committee_l1_submissions (header_hash, tx_kind, tx_hash, record)
-         VALUES ($1, 'attest', $2, $5), ($1, 'attest', $3, $5),
-                ($4, 'attest', $6, $7)`,
-        [
-          hash(5),
-          digest(6),
-          digest(7),
-          hash(4),
-          { resultStatus: "submitted" },
-          digest(8),
-          { resultStatus: "pending" },
-        ],
-      );
-      // Both of header 1's submitted rows fail in one statement.
-      await client.query(
-        "UPDATE committee_l1_submissions SET record = $2 WHERE header_hash = $1",
-        [hash(1), { resultStatus: "failed" }],
-      );
       // One insert and one update in a single upsert.
       await client.query(
         `INSERT INTO committee_da_payloads (header_hash, record)
@@ -249,12 +179,8 @@ describe("committee store schema", () => {
       const afterStatements = await scannedCounts(client);
       expect(afterStatements).toEqual({
         discoveredHeaders: 3,
-        missingPayloads: 0,
         verifiedPayloads: 4,
-        verifiedPayloadsMissingL1Attestation: 2,
         signatures: 3,
-        l1AttestationSubmissions: 7,
-        submittedOrConfirmedL1Attestations: 2,
       });
       await expect(store.readinessCounts()).resolves.toEqual(afterStatements);
       // A store created before the counters: they are seeded from the rows.

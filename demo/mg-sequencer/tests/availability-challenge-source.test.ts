@@ -3,10 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { availabilityCommandCanonicalSource } from "../src/commands/availability-challenge-source.js";
 import type { ToolL1Access } from "../src/commands/l1-command-access.js";
-import {
-  availabilityKupmiosSource,
-  kupoUnitHistory,
-} from "../src/l1-external/kupmios-availability-source.js";
+import { availabilityKupmiosSource } from "../src/l1-external/kupmios-availability-source.js";
 import type { FetchLike } from "../src/l1-external/kupmios-history.js";
 
 const hex = (byte: string) => byte.repeat(32);
@@ -92,35 +89,6 @@ describe("availability canonical source on Kupmios", () => {
     await expect(source.readBoundary()).rejects.toThrow(
       /Kupo and Ogmios aligned/,
     );
-  });
-
-  it("reads a unit's history from Kupo, inline datums only", async () => {
-    const seen: string[] = [];
-    const fetchImpl = (async (url: string) => {
-      seen.push(url);
-      return new Response(
-        JSON.stringify([
-          { datum_type: "inline", datum: "d87980" },
-          { datum_type: "hash", datum: "d87a80" },
-          {},
-        ]),
-      );
-    }) as unknown as FetchLike;
-    await expect(
-      kupoUnitHistory({ kupoUrl: "http://kupo", fetchImpl })({
-        policyId: "aa",
-        assetName: "bb",
-      }),
-    ).resolves.toEqual(["d87980", null, null]);
-    expect(seen).toEqual(["http://kupo/matches/aa.bb?resolve_hashes"]);
-    const broken = (async () =>
-      new Response(JSON.stringify({ hint: "no" }))) as unknown as FetchLike;
-    await expect(
-      kupoUnitHistory({ kupoUrl: "http://kupo", fetchImpl: broken })({
-        policyId: "aa",
-        assetName: "bb",
-      }),
-    ).rejects.toThrow(/no match array/);
   });
 
   it("resolveUnitMintTx tie-breaks same-slot matches by transaction_index and rejects non-array Kupo responses", async () => {

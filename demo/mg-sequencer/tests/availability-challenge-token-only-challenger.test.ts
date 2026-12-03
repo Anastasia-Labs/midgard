@@ -152,7 +152,6 @@ describe("token-only DA challenger", () => {
             daVerifierScriptHash: f.contracts.daVerifier.withdrawalScriptHash,
             fetchTransactionCbor: async (txHash) =>
               txHash === f.commitTxHash ? f.commitTxCbor : undefined,
-            unitHistory: async () => [],
           },
           snapshot,
           action,

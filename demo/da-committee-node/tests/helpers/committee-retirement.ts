@@ -154,8 +154,6 @@ export const retentionFixture = async (
       availabilityUtxos: [] as UTxO[],
       correctionLockUtxos: [lock],
     };
-  let submissionReader: CommitteeRetirementSourceDependencies["readSubmissionPoint"] =
-    async (_tx, c) => ({ point: oldPoint, tip: c });
   // Each header lands where its rows were observed, while that block is
   // on the chain.
   let landingReader: CommitteeRetirementSourceDependencies["readLandingPoint"] =
@@ -177,7 +175,6 @@ export const retentionFixture = async (
       const point = proofs.get(`${p.slot}:${p.blockHash}`);
       return point ? { point, tip: c } : null;
     },
-    readSubmissionPoint: (...args) => submissionReader(...args),
     readLandingPoint: (...args) => landingReader(...args),
     readOperationalPins: async () => [...pinned],
     assertCurrent: async () => {},
@@ -360,27 +357,6 @@ export const retentionFixture = async (
       point: seedChain.observed,
       certifiedAt: seedChain.certified,
     });
-    await store.saveDaAttestationCandidate({
-      deploymentFingerprint,
-      headerHash: h.headerHash,
-      outRef: `${"77".repeat(32)}#0`,
-      datumCbor: "80",
-      attestationCount: 1,
-      threshold: 1,
-      committeeSignersHash,
-      bitmap: "01",
-      observedChainPoint: h.observedChainPoint,
-      status: "burned",
-    });
-    await store.saveL1Submission({
-      deploymentFingerprint,
-      headerHash: h.headerHash,
-      txKind: "apply",
-      txHash: seedChain.submissionTxHash,
-      inputsUsed: [],
-      submittedAt: "2026-10-02T00:00:00.000Z",
-      resultStatus: "confirmed",
-    });
     await store.savePeerBroadcast({
       deploymentFingerprint,
       peerId: "peer1",
@@ -447,9 +423,6 @@ export const retentionFixture = async (
     source,
     deps,
     persistFinancial,
-    setSubmissionReader: (read: typeof submissionReader) => {
-      submissionReader = read;
-    },
     setLandingReader: (read: typeof landingReader) => {
       landingReader = read;
     },

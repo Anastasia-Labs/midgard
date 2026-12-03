@@ -77,11 +77,9 @@ describe("the plan's finality gates", () => {
     canonicalPoints: new Map(
       [oldPoint, certified].map((p) => [retirementPointKey(p), p]),
     ),
-    submittedTransactionPoints: new Map([["88".repeat(32), oldPoint]]),
     pointsBeyondRetention: new Set(),
     headerLandingPoints: new Map([[f.headerHash, oldPoint]]),
     landingsBeyondRetention: new Set(),
-    submissionsBeyondRetention: new Set(),
   });
   const plan = async (
     f: Awaited<ReturnType<typeof fixture>>,

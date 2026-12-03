@@ -3,9 +3,6 @@ import { Config } from "effect";
 
 import { positiveSafeInteger } from "../artifact-schema.js";
 
-/** The publication fan-out when `MIDGARD_DA_PUBLISH_CONCURRENCY` is unset. */
-export const DEFAULT_DA_PUBLISH_CONCURRENCY = 8;
-
 /** A blank or unset `name` takes `fallback`. */
 const positiveInteger = (name: string, fallback: number) =>
   Config.string(name).pipe(
@@ -18,9 +15,9 @@ const positiveInteger = (name: string, fallback: number) =>
   );
 
 /**
- * The DA payload envelope and publication settings. `makeConfig` parses them
- * once with the rest of the node configuration. The other DA settings (the
- * committee, owners, threshold and cosigner) are in `deploymentConfig`,
+ * The DA payload envelope settings. `makeConfig` parses them once with the
+ * rest of the node configuration. The other DA settings (the committee,
+ * owners, threshold and cosigner) are in `deploymentConfig`,
  * src/services/config.deployment.ts.
  */
 export const daHardeningConfig = Config.all({
@@ -42,28 +39,4 @@ export const daHardeningConfig = Config.all({
       validation: (level) => level <= 19,
     }),
   ),
-  MIDGARD_DA_PUBLISH_CONCURRENCY: positiveInteger(
-    "MIDGARD_DA_PUBLISH_CONCURRENCY",
-    DEFAULT_DA_PUBLISH_CONCURRENCY,
-  ),
-  MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS: positiveInteger(
-    "MIDGARD_DA_PUBLISH_RECONCILE_INTERVAL_MS",
-    30_000,
-  ),
-  MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS: positiveInteger(
-    "MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS",
-    30_000,
-  ),
-  MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS: positiveInteger(
-    "MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS",
-    300_000,
-  ),
-}).pipe(
-  Config.validate({
-    message:
-      "MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS must be >= MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS",
-    validation: (settings) =>
-      settings.MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MAX_MS >=
-      settings.MIDGARD_DA_PUBLISH_RETRY_BACKOFF_MS,
-  }),
-);
+});

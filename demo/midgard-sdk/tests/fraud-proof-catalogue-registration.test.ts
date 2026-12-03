@@ -242,14 +242,28 @@ describe("production fraud-proof catalogue registration", () => {
     });
 
     it("is registered in the catalogue or reserved with a reason", () => {
+      const byPathAndId = (
+        a: Readonly<{ path: string; categoryId: string }>,
+        b: Readonly<{ path: string; categoryId: string }>,
+      ): number =>
+        a.path < b.path
+          ? -1
+          : a.path > b.path
+            ? 1
+            : a.categoryId < b.categoryId
+              ? -1
+              : a.categoryId > b.categoryId
+                ? 1
+                : 0;
       const unregistered = uses
         .filter((use) => !registeredFamilyById.has(use.categoryId))
-        .map(({ path, categoryId }) => ({ path, categoryId }));
+        .map(({ path, categoryId }) => ({ path, categoryId }))
+        .sort(byPathAndId);
       expect(unregistered).toEqual(
         UNREGISTERED_CATEGORY_ID_USES.map(({ path, categoryId }) => ({
           path,
           categoryId,
-        })),
+        })).sort(byPathAndId),
       );
     });
 

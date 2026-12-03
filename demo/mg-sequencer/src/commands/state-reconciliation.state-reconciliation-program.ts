@@ -2,7 +2,7 @@ import { cp, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
-import { Clock, Effect, Either } from "effect";
+import { Effect, Either } from "effect";
 import { Level } from "level";
 
 import { parseStoredRootHex, ROOT_KEY } from "../mpf/store-primitives.js";
@@ -207,7 +207,6 @@ export const stateReconciliationProgram = (
           readonly l1: L1Observation;
           readonly native: NativeRootObservation;
           readonly sql: SqlStateSnapshot;
-          readonly nowMs: number;
         }
       | undefined;
     let attempts = 0;
@@ -220,9 +219,6 @@ export const stateReconciliationProgram = (
           Either.isRight(l1Before) ? l1Before.right : null,
         ),
       });
-      // Taken before the L1 read the report uses: a header that read still
-      // shows Unattested was Unattested at this instant too.
-      const nowMs = yield* Clock.currentTimeMillis;
       const l1After = yield* Effect.either(collectL1StateView);
       const nativeAfter = yield* readNativeRoot(options);
       const nativeStable = nativeKey(nativeBefore) === nativeKey(nativeAfter);
@@ -255,7 +251,7 @@ export const stateReconciliationProgram = (
         l1 = { kind: "observed", view: l1After.right };
         l1Stable = true;
       }
-      last = { l1, native, sql, nowMs };
+      last = { l1, native, sql };
       if (l1Stable && nativeStable) break;
     }
     if (last === undefined) {
@@ -271,7 +267,5 @@ export const stateReconciliationProgram = (
       native,
       allowInFlight: options.allowInFlight === true,
       attempts,
-      nowMs: final.nowMs,
-      daAttestationTimeoutMs: 600_000,
     });
   });

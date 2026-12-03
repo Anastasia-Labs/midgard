@@ -21,12 +21,11 @@
  * the view can know (`view time + event wait - 1`) is `missing`, like a DA
  * payload that is not available yet.
  *
- * While the block's node is Unattested its payload is unbound: no committee
- * commitment fixes the sections its header does not commit. A replay that
- * refuses an unbound payload is `missing`, never `invalid`: the copy is
- * dropped and the next fetch asks the next peer. One that replays imports
- * the block, but its copy is held apart (`replay-foreign.bind.ts`) and never
- * retained or served until the node's commitment is checked against it.
+ * Every committed queue node carries a pre-commit `da_commitment`. A copy
+ * fetched from a peer whose bytes do not verify against that commitment is
+ * rejected as `missing` (never retained or served) so the next peer can be
+ * asked; unbound copies (e.g. from test harnesses without an authority) are
+ * held apart (`replay-foreign.bind.ts`) until verified against a commitment.
  */
 import { outRefToCbor } from "@al-ft/lucid-midgard";
 import { deriveMidgardForcedTxFaultEvidenceMaterial } from "@al-ft/midgard-core/codec/forced";

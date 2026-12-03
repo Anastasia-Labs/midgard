@@ -113,9 +113,8 @@ export const largestProductionCommitEventDepth = (profile) =>
       BigInt(profile.timing.max_validity_range_ms),
   );
 
-// Minimum span a public profile keeps between the latest Apply (end time plus
-// the attestation timeout) and the Open deadline (end time plus the challenge
-// window). A challenger must first see a timeout-edge Apply at the profile's
+// Minimum challenge window a public profile keeps after commit (block end
+// time). A challenger must first see the committed block at the profile's
 // confirmation depth, then land an Open whose validity range may be a full
 // maximum range wide (the record's opened_at is its upper bound). The second
 // range covers clock skew and the poll-and-submit block.

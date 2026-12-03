@@ -117,15 +117,6 @@ const storeDecisionRows = async (
     attempts: 1,
     updatedAt: "2026-10-08T00:00:00.000Z",
   });
-  await store.saveL1Submission({
-    deploymentFingerprint: fingerprint,
-    headerHash: node.hash,
-    txKind: "apply",
-    txHash: "ab".repeat(32),
-    inputsUsed: [],
-    submittedAt: "2026-10-08T00:00:00.000Z",
-    resultStatus: "confirmed",
-  });
 };
 
 /** Which of `headerHash`'s decision rows the store still holds. */
@@ -139,9 +130,6 @@ const decisionRows = async (
   signatures: (await store.listDaSignatures(headerHash)).length,
   outbox: (await store.listDecisionOutbox(headerHash)).length,
   broadcasts: (await store.listPeerBroadcasts(headerHash)).length,
-  submissions: (await store.listL1Submissions()).filter(
-    (submission) => submission.headerHash === headerHash,
-  ).length,
   observed:
     (await store.getL1SourceState())?.observations.some(
       (observation) => observation.headerHash === headerHash,
@@ -153,7 +141,6 @@ const KEPT = {
   signatures: 2,
   outbox: 0,
   broadcasts: 1,
-  submissions: 1,
   observed: true,
 };
 const DELETED = {
@@ -161,7 +148,6 @@ const DELETED = {
   signatures: 0,
   outbox: 0,
   broadcasts: 0,
-  submissions: 0,
   observed: false,
 };
 

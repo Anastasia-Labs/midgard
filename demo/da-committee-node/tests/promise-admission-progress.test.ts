@@ -11,7 +11,8 @@ const progressFixture = async () => {
   const f = await promiseAdmissionFixture();
   const service = f.service();
   await service.initialize();
-  expect(await service.tick()).toMatchObject({ signedHeaders: 1, errors: [] });
+  await service.tick();
+  expect(await f.signPayload(service, f.first)).toMatchObject({ ok: true });
   const signed = (await f.store.listDaSignatures())[0]!;
   const payload = signed.headerHash === f.first.headerHash ? f.first : f.second;
   const candidate =
