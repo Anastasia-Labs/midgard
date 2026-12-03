@@ -1,5 +1,6 @@
 import "./index.registration-7.js";
 
+import { Option } from "commander";
 import {
   collectStringOption,
   failCli,
@@ -162,6 +163,11 @@ program
     },
   );
 
+const optInt = (value: unknown, flag: string): number | undefined =>
+  typeof value === "string"
+    ? parsePositiveIntegerOption(value, flag)
+    : undefined;
+
 const celestiaDevnet = program
   .command("celestia-devnet")
   .description(
@@ -175,10 +181,13 @@ celestiaDevnet
     "--home <dir>",
     "Directory holding Celestia state, logs, bridge-token (0600), and celestia.json",
   )
-  .option(
-    "--mode <mode>",
-    "Backend mode: mock (persistent midgard-celestia-mock) or local-node (celestia-appd + celestia bridge)",
-    "mock",
+  .addOption(
+    new Option(
+      "--mode <mode>",
+      "Backend mode: mock (persistent midgard-celestia-mock) or local-node (celestia-appd + celestia bridge)",
+    )
+      .choices(["mock", "local-node"])
+      .default("mock"),
   )
   .option(
     "--bridge-port <port>",
@@ -201,31 +210,14 @@ celestiaDevnet
     "Directory holding celestia-appd and celestia binaries (local-node only)",
   )
   .option("--max-blob-bytes <bytes>", "Maximum blob bytes (mock only)")
-  .option(
-    "--ready-timeout-ms <ms>",
-    "Readiness timeout in milliseconds",
-    "45000",
-  )
+  .option("--ready-timeout-ms <ms>", "Readiness timeout in milliseconds")
   .action(async (opts) => {
     try {
-      if (opts.mode !== "mock" && opts.mode !== "local-node") {
-        throw new Error(
-          `--mode must be "mock" or "local-node", got ${JSON.stringify(opts.mode)}`,
-        );
-      }
-      const {
-        DEFAULT_LOCAL_CELESTIA_CHAIN_ID,
-        DEFAULT_LOCAL_CELESTIA_PORTS,
-        ensureLocalCelestia,
-      } = await import("./devnet-stack/celestia.js");
-      const bridge =
-        opts.bridgePort !== undefined
-          ? parsePositiveIntegerOption(opts.bridgePort, "--bridge-port")
-          : DEFAULT_LOCAL_CELESTIA_PORTS.bridge;
-      const readyTimeoutMs = parsePositiveIntegerOption(
-        opts.readyTimeoutMs,
-        "--ready-timeout-ms",
+      const { ensureLocalCelestia } = await import(
+        "./devnet-stack/celestia.js"
       );
+      const bridge = optInt(opts.bridgePort, "--bridge-port");
+      const readyTimeoutMs = optInt(opts.readyTimeoutMs, "--ready-timeout-ms");
       if (opts.mode === "mock") {
         for (const [flag, value] of [
           ["--rpc-port", opts.rpcPort],
@@ -242,14 +234,7 @@ celestiaDevnet
             home: opts.home,
             mode: "mock",
             ports: { bridge },
-            ...(typeof opts.maxBlobBytes === "string"
-              ? {
-                  maxBlobBytes: parsePositiveIntegerOption(
-                    opts.maxBlobBytes,
-                    "--max-blob-bytes",
-                  ),
-                }
-              : {}),
+            maxBlobBytes: optInt(opts.maxBlobBytes, "--max-blob-bytes"),
             readyTimeoutMs,
           }),
         );
@@ -263,17 +248,11 @@ celestiaDevnet
             mode: "local-node",
             ports: {
               bridge,
-              rpc:
-                opts.rpcPort !== undefined
-                  ? parsePositiveIntegerOption(opts.rpcPort, "--rpc-port")
-                  : DEFAULT_LOCAL_CELESTIA_PORTS.rpc,
-              grpc:
-                opts.grpcPort !== undefined
-                  ? parsePositiveIntegerOption(opts.grpcPort, "--grpc-port")
-                  : DEFAULT_LOCAL_CELESTIA_PORTS.grpc,
+              rpc: optInt(opts.rpcPort, "--rpc-port"),
+              grpc: optInt(opts.grpcPort, "--grpc-port"),
             },
-            chainId: opts.chainId ?? DEFAULT_LOCAL_CELESTIA_CHAIN_ID,
-            ...(typeof opts.binDir === "string" ? { binDir: opts.binDir } : {}),
+            chainId: opts.chainId,
+            binDir: opts.binDir,
             readyTimeoutMs,
           }),
         );
@@ -311,8 +290,10 @@ celestiaDevnet
     try {
       const { stopLocalCelestia } = await import("./devnet-stack/celestia.js");
       const reset = opts.reset === true;
-      const stopped = await stopLocalCelestia(opts.home, { reset });
-      writeJson({ stopped, reset });
+      writeJson({
+        stopped: await stopLocalCelestia(opts.home, { reset }),
+        reset,
+      });
     } catch (error) {
       failCli("celestia-devnet down", error);
     }

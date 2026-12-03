@@ -52,14 +52,15 @@ This is the only live acceptance flow; the operating runbook is
 
 ## Commands
 
-| Command                                          | Purpose                                                                                            |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `e2e-stack`                                      | One-command persistent Preprod setup, resume and wallet journeys                                   |
-| `e2e-start-service`                              | Managed service start                                                                              |
-| `e2e-finalize-summary`                           | Re-derives an `e2e-stack` run into the release-readiness dashboard (`summary.json` + `summary.md`) |
-| `e2e-stress-l2-throughput`                       | Opt-in bounded L2 transfer stress with SQL-grounded stage metrics                                  |
-| `create-l2-wallet`, `stress-wallets:*`           | Persisted stress wallets: create, prepare, fan-out, consolidate, drain                             |
-| `stress-corpus-generate`, `stress-corpus-verify` | Signed NDJSON transaction corpus for repeatable benchmarks                                         |
+| Command                                          | Purpose                                                                                              |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `e2e-stack`                                      | One-command persistent Preprod setup, resume and wallet journeys                                     |
+| `e2e-start-service`                              | Managed service start                                                                                |
+| `e2e-finalize-summary`                           | Re-derives an `e2e-stack` run into the release-readiness dashboard (`summary.json` + `summary.md`)   |
+| `e2e-stress-l2-throughput`                       | Opt-in bounded L2 transfer stress with SQL-grounded stage metrics                                    |
+| `create-l2-wallet`, `stress-wallets:*`           | Persisted stress wallets: create, prepare, fan-out, consolidate, drain                               |
+| `stress-corpus-generate`, `stress-corpus-verify` | Signed NDJSON transaction corpus for repeatable benchmarks                                           |
+| `celestia-devnet`                                | Start, inspect, or stop a local Celestia DA instance (`mock` or `celestia-appd` + `celestia` bridge) |
 
 `e2e-stack` records every command it runs through the structured step runner
 in its run directory's `attempts/`. `e2e-start-service` supervises
