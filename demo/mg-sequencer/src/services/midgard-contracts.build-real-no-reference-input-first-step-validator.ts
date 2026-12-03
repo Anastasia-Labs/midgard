@@ -16,8 +16,7 @@ export const buildRealStateQueueValidator = (
   contracts: SDK.MidgardValidators,
   referenceScriptAuthPolicyId: string,
   l1SlotConfig: L1SlotConfig,
-  availabilityChallengePolicyId: string | null = contracts.availabilityChallenge
-    ?.policyId ?? null,
+  availabilityChallengePolicyId: string | null,
 ): Effect.Effect<SDK.StateQueueValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();

@@ -21,25 +21,26 @@ export type HubOracleOneShotOutRef = {
   readonly outputIndex: number;
 };
 
-export type RealContractDeploymentParameters = {
+type RealContractDeploymentBaseParameters = {
   readonly referenceScriptAuth: SDKCore.MintingValidator;
-  /** Required for `committee-v1`; omitted for `celestia-v1`. */
-  readonly availabilityChallengeParameters?: SDKDa.DaAvailabilityParameters;
-  /**
-   * Validation-trace dispute bond in lovelace. Required for `celestia-v1`
-   * (where `availabilityChallengeParameters` is absent); defaults to
-   * `availabilityChallengeParameters.challenger_bond_lovelace` when omitted.
-   */
-  readonly disputeBondLovelace?: bigint;
   readonly eventHistoryBounds: SDK.EventHistoryPayloadBounds;
   readonly eventHistoryProtectionDurationMs: bigint;
   /** The deployment's L1 slot mapping, a validation-trace validator parameter. */
   readonly l1SlotConfig: L1SlotConfig;
-  readonly daParamsGovernorInitOutRef?: HubOracleOneShotOutRef;
-  readonly daParamsMaxCommitteeSize?: number;
-  readonly daParamsMaxOwnerCount?: number;
-  readonly daScheme?: "committee-v1" | "celestia-v1";
 };
+
+export type RealContractDeploymentParameters =
+  | (RealContractDeploymentBaseParameters & {
+      readonly daScheme?: "committee-v1";
+      readonly availabilityChallengeParameters: SDKDa.DaAvailabilityParameters;
+      readonly daParamsGovernorInitOutRef?: HubOracleOneShotOutRef;
+      readonly daParamsMaxCommitteeSize?: number;
+      readonly daParamsMaxOwnerCount?: number;
+    })
+  | (RealContractDeploymentBaseParameters & {
+      readonly daScheme: "celestia-v1";
+      readonly disputeBondLovelace: bigint;
+    });
 
 /**
  * Normalizes the configured one-shot outref used to parameterize the real
@@ -176,42 +177,33 @@ export const buildRealDaParamsGovernorValidator = (
     });
   });
 
+export type RealDaVerifierBuildInput =
+  | { readonly daScheme: "celestia-v1" }
+  | {
+      readonly daScheme: "committee-v1";
+      readonly contracts: Pick<
+        SDKCore.CommitteeMidgardValidators,
+        "daParamsGovernor" | "hubOracle" | "daBondPool"
+      >;
+      readonly availabilityParameters: SDKDa.DaAvailabilityParameters;
+    };
+
 export const buildRealDaVerifierValidator = (
-  daScheme: "committee-v1" | "celestia-v1",
-  contracts: Pick<
-    SDKCore.MidgardValidators,
-    "daParamsGovernor" | "hubOracle" | "daBondPool"
-  >,
-  availabilityParameters?: SDKDa.DaAvailabilityParameters,
+  input: RealDaVerifierBuildInput,
 ): Effect.Effect<SDKCore.WithdrawalValidator, Error> =>
   Effect.gen(function* () {
     const blueprint = yield* loadRealBlueprint();
     return yield* Effect.try({
-      try: () => {
-        if (daScheme === "celestia-v1") {
-          return SDKDa.buildCelestiaDaVerifierValidator(blueprint);
-        }
-        if (
-          contracts.daParamsGovernor === undefined ||
-          contracts.daBondPool === undefined ||
-          availabilityParameters === undefined
-        ) {
-          throw new Error(
-            "committee-v1 DA verifier requires daParamsGovernor, daBondPool, and availabilityParameters",
-          );
-        }
-        return SDKDa.buildCommitteeDaVerifierValidator(
-          blueprint,
-          {
-            daParamsGovernor: contracts.daParamsGovernor,
-            hubOracle: contracts.hubOracle,
-            daBondPool: contracts.daBondPool,
-          },
-          availabilityParameters,
-        );
-      },
+      try: () =>
+        input.daScheme === "celestia-v1"
+          ? SDKDa.buildCelestiaDaVerifierValidator(blueprint)
+          : SDKDa.buildCommitteeDaVerifierValidator(
+              blueprint,
+              input.contracts,
+              input.availabilityParameters,
+            ),
       catch: (cause) =>
-        new Error(`Failed to build DaVerifierValidator (${daScheme})`, {
+        new Error(`Failed to build DaVerifierValidator (${input.daScheme})`, {
           cause,
         }),
     });

@@ -81,10 +81,11 @@ const buildLiveDeploymentManifestProgram = (
             }),
           )
         : existingManifest.l1Origin;
-    const identityContext =
-      yield* buildDeploymentManifestIdentityContext(existingManifest);
     const liveContracts = yield* MidgardContracts;
-    const daScheme = identityContext.da.scheme;
+    const daScheme =
+      existingManifest?.da.scheme ??
+      nodeConfig.MIDGARD_DA_SCHEME ??
+      "committee-v1";
     if (
       liveContracts.daScheme !== undefined &&
       liveContracts.daScheme !== daScheme
@@ -95,9 +96,15 @@ const buildLiveDeploymentManifestProgram = (
         ),
       );
     }
+    const identityContext =
+      yield* buildDeploymentManifestIdentityContext(existingManifest);
     const referenceScriptAuthPolicy = yield* Effect.tryPromise({
       try: () =>
-        readReferenceScriptAuthPolicyForLiveWrite(outputPath, daScheme),
+        readReferenceScriptAuthPolicyForLiveWrite(
+          existingManifest,
+          daScheme,
+          options.runStatePath,
+        ),
       catch: (cause) =>
         new Error(
           `Failed to read existing reference-script auth policy metadata: ${String(cause)}`,

@@ -1,7 +1,4 @@
-export {
-  expectedDeploymentContractNamesForDaScheme,
-  expectedReferenceScriptRolesForDaScheme,
-} from "./finalized.validate-finalized-contracts.js";
+export { expectedReferenceScriptRolesForDaScheme } from "./finalized.validate-finalized-contracts.js";
 export {
   computeDeploymentManifestDaCommitteeSignersHash,
   verifyReferenceScriptPublicationAuthority,

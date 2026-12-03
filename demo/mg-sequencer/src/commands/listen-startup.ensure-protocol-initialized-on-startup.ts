@@ -1,3 +1,4 @@
+import { requireCommitteeMidgardValidators } from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
 
@@ -124,7 +125,7 @@ export const ensureProtocolInitializedOnStartup = Effect.gen(function* () {
     yield* assertRewardAccountsRegisteredWithStartupRetry(
       assertAvailabilityChallengeRewardAccountsRegisteredProgram(
         lucid.api,
-        contracts,
+        requireCommitteeMidgardValidators(contracts),
       ),
       {
         maxAttempts: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_MAX_ATTEMPTS,

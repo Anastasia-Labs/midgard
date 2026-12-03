@@ -1,5 +1,6 @@
 import { runDaZstdStartupSelfTest } from "@al-ft/midgard-core/da-compression";
 import { resolveCelestiaEnvConfig } from "@al-ft/midgard-da";
+import { requireCommitteeMidgardValidators } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
 import { DatabaseInitializationError } from "../services/database.js";
@@ -190,7 +191,18 @@ export const assertDaHardeningProviderStartup = (
       return;
     }
     const { envelopeMode, manifest } = preflight;
-    const daParams = yield* fetchDaParamsUtxo(lucid.api, contracts).pipe(
+    const committeeContracts = yield* Effect.try({
+      try: () => requireCommitteeMidgardValidators(contracts),
+      catch: (cause) =>
+        new DatabaseInitializationError({
+          message: "committee-v1 DA startup requires committee validators",
+          cause,
+        }),
+    });
+    const daParams = yield* fetchDaParamsUtxo(
+      lucid.api,
+      committeeContracts,
+    ).pipe(
       Effect.mapError(
         (cause) =>
           new DatabaseInitializationError({

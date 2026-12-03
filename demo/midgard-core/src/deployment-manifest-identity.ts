@@ -25,7 +25,6 @@ export {
 } from "./deployment-manifest-identity/event-history.js";
 export {
   computeDeploymentManifestDaCommitteeSignersHash,
-  expectedDeploymentContractNamesForDaScheme,
   expectedReferenceScriptRolesForDaScheme,
   verifyFinalizedDeploymentManifest,
   verifyReferenceScriptPublicationAuthority,

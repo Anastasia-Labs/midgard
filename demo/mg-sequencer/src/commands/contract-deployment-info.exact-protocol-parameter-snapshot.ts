@@ -17,7 +17,7 @@ import { Effect } from "effect";
 
 import {
   deploymentEconomicsFromEnvironment,
-  disputeBondLovelaceFromEnvironment,
+  requiredPositiveIntegerEnvironmentValue,
 } from "../environment.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { type NodeConfigDep } from "../services/config.make-config.js";
@@ -145,9 +145,7 @@ export const buildDeploymentManifestIdentityContext = (
           ? existingManifest.da
           : undefined;
       const namespaceHex =
-        existingCelestia?.namespaceHex ||
-        nodeConfig.MIDGARD_CELESTIA_NAMESPACE ||
-        "";
+        existingCelestia?.namespaceHex || nodeConfig.MIDGARD_CELESTIA_NAMESPACE;
       if (namespaceHex.length === 0) {
         return yield* Effect.fail(
           new Error(
@@ -158,7 +156,10 @@ export const buildDeploymentManifestIdentityContext = (
       const disputeBondLovelace =
         existingManifest?.validationDispute.disputeBondLovelace ??
         (yield* Effect.try({
-          try: () => Number(disputeBondLovelaceFromEnvironment()),
+          try: () =>
+            requiredPositiveIntegerEnvironmentValue(
+              "MIDGARD_DISPUTE_BOND_LOVELACE",
+            ),
           catch: (cause) =>
             new Error(
               `Failed to resolve celestia-v1 validation-dispute bond: ${String(cause)}`,

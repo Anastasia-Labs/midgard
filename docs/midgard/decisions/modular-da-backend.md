@@ -80,8 +80,8 @@ pub type DaVerifierRedeemer {
 ### 5. Stateless `mg-sequencer` and conditional `mg-challenger`
 
 - `da-committee-node` verifies, persists, and returns its 65-byte Ed25519 signature witness directly in `handlePayloadSubmit`; its L1 `OnChainLifecycleCoordinator` is deleted.
-- `mg-sequencer` publishes to `DaPublisher` before building `CommitBlockHeader` (using the existing validity-budget stabilization loop); `da_payload_publications`, `da_payload_announcements`, `da-publication-reconciler`, `attestation-timeout-correction`, and `reconcile-da-attested` are deleted.
-- `DeploymentManifest` discriminates by `da.scheme` (`"committee-v1" | "celestia-v1"`) with top-level `availabilityChallenge` (`null` for `celestia-v1`), and `DeploymentReleaseBindings` discriminates by `da.mode`, allowing `celestia-v1` deployments to omit committee/bond/challenge contracts and allowing `mg-challenger` to mount its `Availability challenge` reconciler only when `da.availabilityChallenge !== undefined`.
+- `mg-sequencer` publishes to `DaPublisher` before building `CommitBlockHeader` (using the existing validity-budget stabilization loop); `da_payload_publications`, `da_payload_announcements`, `da-publication-reconciler`, and `attestation-timeout-correction` are deleted (while `reconcile da-attested` remains as a read-only on-chain commitment diagnostic).
+- `DeploymentManifest` discriminates by `da.scheme` (`"committee-v1" | "celestia-v1"`) with top-level `availabilityChallenge` (`null` for `celestia-v1`, where `validationDispute.disputeBondLovelace` carries the validation-dispute bond instead), and `DeploymentReleaseBindings` discriminates by `da.mode`, allowing `celestia-v1` deployments to omit committee/bond/challenge contracts and deploy without `MIDGARD_DA_AVAILABILITY_*` (configuring `MIDGARD_DA_SCHEME`, `MIDGARD_CELESTIA_NAMESPACE`, `MIDGARD_CELESTIA_MAX_BLOB_BYTES`, and `MIDGARD_DISPUTE_BOND_LOVELACE` instead), and allowing `mg-challenger` to mount its `Availability challenge` reconciler only when `da.availabilityChallenge !== undefined`.
 
 ## Consequences
 

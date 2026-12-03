@@ -409,7 +409,7 @@ const initializationAttempt = (
       if (contracts.daScheme !== "celestia-v1") {
         yield* ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
           lucid,
-          contracts,
+          SDK.requireCommitteeMidgardValidators(contracts),
         );
       }
       const phasRegistration =
@@ -474,7 +474,7 @@ const initializationAttempt = (
     if (contracts.daScheme !== "celestia-v1") {
       yield* ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
         lucid,
-        contracts,
+        SDK.requireCommitteeMidgardValidators(contracts),
       );
     }
     const phasRegistration =

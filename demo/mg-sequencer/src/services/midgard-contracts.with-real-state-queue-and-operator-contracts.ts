@@ -57,18 +57,11 @@ export const withRealStateQueueAndOperatorContracts = (
     );
 
     const committeeContracts =
-      daScheme === "celestia-v1"
+      deploymentParameters.daScheme === "celestia-v1"
         ? undefined
         : yield* Effect.gen(function* () {
             const availabilityParameters =
               deploymentParameters.availabilityChallengeParameters;
-            if (availabilityParameters === undefined) {
-              return yield* Effect.fail(
-                new Error(
-                  "committee-v1 contract derivation requires availabilityChallengeParameters",
-                ),
-              );
-            }
             const daParamsGovernorInitOutRef =
               yield* normalizeHubOracleOneShotOutRef(
                 deploymentParameters.daParamsGovernorInitOutRef ??
@@ -117,16 +110,10 @@ export const withRealStateQueueAndOperatorContracts = (
           });
 
     const disputeBondLovelace =
-      deploymentParameters.disputeBondLovelace ??
-      deploymentParameters.availabilityChallengeParameters
-        ?.challenger_bond_lovelace;
-    if (disputeBondLovelace === undefined) {
-      return yield* Effect.fail(
-        new Error(
-          `Real contract derivation (${daScheme}) requires disputeBondLovelace`,
-        ),
-      );
-    }
+      deploymentParameters.daScheme === "celestia-v1"
+        ? deploymentParameters.disputeBondLovelace
+        : deploymentParameters.availabilityChallengeParameters
+            .challenger_bond_lovelace;
 
     const realCorrectionLock = yield* buildRealCorrectionLockValidator(
       network,
@@ -285,13 +272,20 @@ export const withRealStateQueueAndOperatorContracts = (
     };
 
     const realDaVerifier = yield* buildRealDaVerifierValidator(
-      daScheme,
-      withRealSettlement,
-      committeeContracts?.availabilityParameters,
+      committeeContracts === undefined
+        ? { daScheme: "celestia-v1" }
+        : {
+            daScheme: "committee-v1",
+            contracts: {
+              daParamsGovernor: committeeContracts.daParamsGovernor,
+              hubOracle: realHubOracle,
+              daBondPool: committeeContracts.daBondPool,
+            },
+            availabilityParameters: committeeContracts.availabilityParameters,
+          },
     );
     const withRealDaVerifier: SDKCore.MidgardValidators = {
       ...withRealSettlement,
-      daScheme,
       daVerifier: realDaVerifier,
     };
 

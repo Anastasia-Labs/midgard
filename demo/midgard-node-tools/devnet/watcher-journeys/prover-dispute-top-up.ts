@@ -4,7 +4,6 @@ import {
   parseDeploymentManifestCardanoProtocolParameters,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { isPlainFundingOutput } from "@al-ft/midgard-fault-proofs/funding/plain-funding-output";
-import { parseContractDeploymentDisputeBondLovelace } from "@al-ft/midgard-fault-proofs/inspect-contracts";
 import { validationDisputeWalletMoveReserve } from "@al-ft/midgard-fault-proofs/test-support/validation-dispute-wallet-move-reserve";
 import { VALIDATION_CASE_FLOOR_LOVELACE } from "@al-ft/midgard-sdk/da";
 import { paymentCredentialOf, type UTxO } from "@lucid-evolution/lucid";
@@ -57,7 +56,11 @@ const validationDisputeTerms = (
   category === "validationTraceDispute"
     ? {
         validationDispute: {
-          bondLovelace: parseContractDeploymentDisputeBondLovelace(manifest),
+          bondLovelace: BigInt(
+            manifest.availabilityChallenge !== null
+              ? manifest.availabilityChallenge.challengerBondLovelace
+              : manifest.validationDispute.disputeBondLovelace!,
+          ),
         },
       }
     : {};

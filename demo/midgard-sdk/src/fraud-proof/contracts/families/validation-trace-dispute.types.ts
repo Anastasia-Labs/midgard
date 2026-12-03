@@ -243,7 +243,8 @@ export type BuildValidationTraceDisputeFaultProofContractsParams =
     readonly l1SlotConfig: L1SlotConfig;
     /**
      * The validation-dispute bond VerifySource locks at `dispute_bond_v1`, in
-     * lovelace: the deployment's `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE`.
+     * lovelace: `MIDGARD_DA_AVAILABILITY_CHALLENGER_BOND_LOVELACE` on
+     * `committee-v1`, or `MIDGARD_DISPUTE_BOND_LOVELACE` on `celestia-v1`.
      * A parameter of the source validator.
      */
     readonly disputeBondLovelace: bigint;

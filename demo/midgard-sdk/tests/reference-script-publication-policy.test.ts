@@ -1,9 +1,9 @@
-import { expectedReferenceScriptRolesForDaScheme } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
   Emulator,
   generateEmulatorAccount,
   getAddressDetails,
   Lucid,
+  mintingPolicyToId,
   scriptFromNative,
 } from "@lucid-evolution/lucid";
 import { Effect } from "effect";
@@ -98,26 +98,51 @@ describe("reference-script publisher authority", () => {
     );
   });
 
-  it("filters referenceScriptAuthPolicyDeploymentInfo tokenNames for celestia-v1", async () => {
-    const { policy } = await setup();
+  it("filters referenceScriptAuthPolicyDeploymentInfo tokenNames for celestia-v1", () => {
+    const mintingScript = scriptFromNative({
+      type: "all",
+      scripts: [
+        { type: "sig", keyHash: "22".repeat(28) },
+        { type: "before", slot: 1_000_000 },
+      ],
+    });
+    const policy = {
+      mintingScript,
+      mintingScriptCBOR: mintingScript.script,
+      policyId: mintingPolicyToId(mintingScript),
+      expiresAtSlot: 1_000_000,
+      expiresAtUnixTime: 1_900_000_000_000,
+      timelockDurationMs: 600_000,
+    };
     const committeeInfo = referenceScriptAuthPolicyDeploymentInfo(policy);
     const celestiaInfo = referenceScriptAuthPolicyDeploymentInfo(
       policy,
       "celestia-v1",
     );
-    expect(Object.keys(committeeInfo.tokenNames).sort()).toEqual(
-      [...expectedReferenceScriptRolesForDaScheme("committee-v1")].sort(),
+    const committeeNames = Object.keys(committeeInfo.tokenNames);
+    const celestiaNames = Object.keys(celestiaInfo.tokenNames);
+    expect(committeeNames.length - celestiaNames.length).toBe(10);
+    expect(celestiaInfo.tokenNames["da-verifier withdrawal"]).toBe(
+      committeeInfo.tokenNames["da-verifier withdrawal"],
     );
-    expect(Object.keys(celestiaInfo.tokenNames).sort()).toEqual(
-      [...expectedReferenceScriptRolesForDaScheme("celestia-v1")].sort(),
-    );
-    expect(celestiaInfo.tokenNames["da-verifier withdrawal"]).toBeDefined();
+    expect(celestiaInfo.tokenNames["hub-oracle minting"]).toBeDefined();
     expect(
-      celestiaInfo.tokenNames["da-params-governor minting"],
-    ).toBeUndefined();
-    expect(celestiaInfo.tokenNames["da-bond-pool minting"]).toBeUndefined();
-    expect(
-      celestiaInfo.tokenNames["availability-challenge open withdrawal"],
-    ).toBeUndefined();
+      celestiaInfo.tokenNames["state-queue commit withdrawal"],
+    ).toBeDefined();
+    for (const omitted of [
+      "da-params-governor spending",
+      "da-params-governor minting",
+      "da-bond-pool spending",
+      "da-bond-pool minting",
+      "availability-challenge spending",
+      "availability-challenge minting",
+      "availability-challenge open withdrawal",
+      "availability-challenge settle withdrawal",
+      "availability-challenge close withdrawal",
+      "availability-challenge timeout withdrawal",
+    ] as const) {
+      expect(committeeInfo.tokenNames[omitted]).toBeDefined();
+      expect(celestiaInfo.tokenNames[omitted]).toBeUndefined();
+    }
   });
 });

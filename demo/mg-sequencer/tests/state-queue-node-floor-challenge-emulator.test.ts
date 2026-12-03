@@ -238,7 +238,7 @@ describe(
         await runWithoutFollower(
           ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
             operatorLucid,
-            fixture.contracts,
+            SDK.requireCommitteeMidgardValidators(fixture.contracts),
           ),
         );
         const d = await challengeDeployment(fixture);

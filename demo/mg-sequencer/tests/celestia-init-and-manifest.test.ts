@@ -152,8 +152,9 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
     );
     expect(latestAfterInit.datum.key).toEqual("Empty");
 
-    // 2. Author finalized celestia-v1 manifest, verify config/bond checks, and restore contracts.
+    // 2. Author finalized celestia-v1 manifest (binding real published init ref UTxOs), verify config/bond checks, and restore contracts.
     const refDeployAddr = await refLucid.wallet().address();
+    const publishedRefUtxos = await refLucid.wallet().getUtxos();
     const manifest = await buildFinalizedCelestiaTestManifest({
       contracts,
       referenceScriptAuth,
@@ -161,8 +162,13 @@ describe("celestia-v1 emulator lifecycle: atomic init, manifest, operator activa
       refDeployAddr,
       nonceUtxo,
       initTxHash,
+      publishedUtxos: publishedRefUtxos,
     });
     expect(verifyFinalizedDeploymentManifest(manifest)).toBe(manifest);
+    expect(manifest.referenceScripts["hub-oracle minting"]).toMatchObject({
+      status: "confirmed",
+      outRef: `${referenceScripts.hubOracleMinting.txHash}#${referenceScripts.hubOracleMinting.outputIndex.toString()}`,
+    });
     expect(manifest.availabilityChallenge).toBeNull();
     for (const key of DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS) {
       expect(manifest.contracts[key]).toBeUndefined();

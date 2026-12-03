@@ -1,3 +1,4 @@
+import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
   createReferenceScriptAuthPolicy,
   type ReferenceScriptAuthPolicy,
@@ -38,6 +39,8 @@ export type ReferenceScriptAuthPolicyDeployment = {
   readonly hubOracleOneShotTxHash: string;
   readonly hubOracleOneShotOutputIndex: number;
   readonly manifestOutputPath?: string;
+  /** Pre-read manifest when the caller already loaded it (`null` if absent). */
+  readonly existingManifest?: DeploymentManifest | null;
 };
 
 /** The auth policy a deployment already recorded, and where. */
@@ -66,6 +69,7 @@ const deploymentContext = ({
   hubOracleOneShotTxHash,
   hubOracleOneShotOutputIndex,
   manifestOutputPath,
+  existingManifest: preloadedManifest,
 }: ReferenceScriptAuthPolicyDeployment) => {
   assertFreshRedeployReason(options);
   const outputPath = manifestPath(manifestOutputPath);
@@ -77,7 +81,9 @@ const deploymentContext = ({
   });
   const existingManifest = options.freshRedeploy
     ? null
-    : readExistingDeploymentManifest(outputPath);
+    : preloadedManifest !== undefined
+      ? preloadedManifest
+      : readExistingDeploymentManifest(outputPath);
   if (existingManifest !== null) {
     assertDeploymentIdentityMatches(
       manifestIdentityToRunIdentity(existingManifest, outputPath),

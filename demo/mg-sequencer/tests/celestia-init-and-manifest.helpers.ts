@@ -2,8 +2,6 @@ import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import {
   computeDeploymentManifestJsonDigest,
   DEPLOYMENT_MANIFEST_ECONOMICS_BY_PROFILE,
-  DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
-  expectedReferenceScriptRolesForDaScheme,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
@@ -25,9 +23,10 @@ import { Effect } from "effect";
 import { buildContractDeploymentInfoFromContracts } from "../src/commands/contract-deployment-info.build-contract-deployment-info-from-contracts.js";
 import { buildDeploymentManifest } from "../src/commands/contract-deployment-info.build-deployment-manifest.js";
 import {
-  manifestDeployableScripts,
-  referenceScriptRoleForContract,
-} from "../src/deployable-scripts.js";
+  buildReferenceScriptOutRefMap,
+  collectScriptDescriptors,
+} from "../src/commands/contract-deployment-info.build-reference-script-out-ref-map.js";
+import { publishedDeployableScripts } from "../src/deployable-scripts.js";
 import { loadRealBlueprintSha256 } from "../src/services/midgard-contracts.load-reference-script-auth-validator.js";
 import { TEST_CARDANO_PROTOCOL_PARAMETERS } from "./helpers/cardano-protocol-parameters.js";
 import { createMainnetEmulatorLucid } from "./helpers/mainnet-protocol-parameters.js";
@@ -39,7 +38,7 @@ export const TEST_NAMESPACE_HEX = TEST_NAMESPACE.toString("hex");
 export const PREPROD_SLOTS = NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod;
 export const OP_SEED =
   "you scissors negative normal letter vibrant baby museum limit lawn enhance surprise general leisure differ satoshi random scare cabin concert dentist ostrich satoshi ill";
-const REF_SEED =
+export const REF_SEED =
   "exercise segment hair weird float indoor drum pet symptom card aim weasel final mobile injury hollow cake garbage female column mountain bracket blind screen";
 
 export const initPreprodEmulator = async () => {
@@ -96,28 +95,27 @@ export const initPreprodEmulator = async () => {
   };
 };
 
-export const syntheticCelestiaRefOutRefs = (
+const testCelestiaRefOutRefs = (
   contracts: SDK.MidgardValidators,
+  referenceScriptAuth: SDKStateQueue.ReferenceScriptAuthPolicy,
+  publishedUtxos: readonly UTxO[] = [],
 ) => {
-  const allowed = new Set<string>(
-    expectedReferenceScriptRolesForDaScheme("celestia-v1").map(
-      (role) =>
-        DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE[
-          role as keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE
-        ],
-    ),
-  );
   const outRefs = new Map<
     string,
     { readonly txHash: string; readonly outputIndex: number }
-  >();
-  let idx = 0;
-  for (const { contract } of manifestDeployableScripts(contracts)) {
-    if (
-      referenceScriptRoleForContract(contract) !== undefined &&
-      allowed.has(contract)
-    ) {
-      outRefs.set(contract, { txHash: "aa".repeat(32), outputIndex: idx++ });
+  >(
+    publishedDeployableScripts(contracts).map(({ contract }, outputIndex) => [
+      contract,
+      { txHash: "aa".repeat(32), outputIndex },
+    ]),
+  );
+  if (publishedUtxos.length > 0) {
+    for (const [contract, outRef] of buildReferenceScriptOutRefMap(
+      publishedUtxos,
+      collectScriptDescriptors(contracts),
+      referenceScriptAuth,
+    )) {
+      outRefs.set(contract, outRef);
     }
   }
   return outRefs;
@@ -166,6 +164,7 @@ export const buildFinalizedCelestiaTestManifest = async (params: {
   readonly refDeployAddr: string;
   readonly nonceUtxo: Pick<UTxO, "txHash" | "outputIndex">;
   readonly initTxHash: string;
+  readonly publishedUtxos?: readonly UTxO[];
 }) => {
   const deploymentInfo = buildContractDeploymentInfoFromContracts(
     params.contracts,
@@ -173,7 +172,11 @@ export const buildFinalizedCelestiaTestManifest = async (params: {
       params.referenceScriptAuth,
       "celestia-v1",
     ),
-    syntheticCelestiaRefOutRefs(params.contracts),
+    testCelestiaRefOutRefs(
+      params.contracts,
+      params.referenceScriptAuth,
+      params.publishedUtxos,
+    ),
     params.catalogue,
   );
   return buildDeploymentManifest(deploymentInfo, {

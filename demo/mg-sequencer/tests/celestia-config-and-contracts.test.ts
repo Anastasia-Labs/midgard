@@ -3,10 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { type CborInput, CborTag, encodeCbor } from "@al-ft/l1-node-transport";
-import {
-  type DeploymentManifest,
-  expectedReferenceScriptRolesForDaScheme,
-} from "@al-ft/midgard-core/deployment-manifest-identity";
+import { type DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { NAMED_NETWORK_L1_SLOT_CONFIGS } from "@al-ft/midgard-core/l1-slot-config";
 import { userNamespaceV0 } from "@al-ft/midgard-da";
@@ -26,6 +23,7 @@ import { deploymentConfig } from "../src/services/config.deployment.js";
 import { NodeConfig } from "../src/services/config.js";
 import { protocolPaymentCredentials } from "../src/services/intent-journal.tracked-set.js";
 import { Lucid } from "../src/services/lucid.js";
+import { buildRealDaVerifierValidator } from "../src/services/midgard-contracts.build-real-hub-oracle-validator.js";
 import { buildRealCorrectionLockValidator } from "../src/services/midgard-contracts.build-real-no-reference-input-first-step-validator.js";
 import { MidgardContracts } from "../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
@@ -33,25 +31,22 @@ import {
   fraudProofsToIndexedValidators,
 } from "../src/transactions/initialization.atomic-protocol-init-reference-scripts-from-publications.js";
 import { nodeRuntimeReferenceScriptTargets } from "../src/transactions/reference-scripts.js";
-import { buildFinalizedCelestiaTestManifest } from "./celestia-init-and-manifest.helpers.js";
 import {
-  loadRealCelestiaMidgardContractsForTest,
-  loadRealMidgardContractsForTest,
-} from "./helpers/real-midgard-contracts.js";
-
-const TEST_NAMESPACE_HEX = userNamespaceV0(Buffer.from("midgard1")).toString(
-  "hex",
-);
+  buildFinalizedCelestiaTestManifest,
+  OP_SEED,
+  REF_SEED,
+  TEST_NAMESPACE_HEX,
+} from "./celestia-init-and-manifest.helpers.js";
+import { TEST_AVAILABILITY_PARAMETERS } from "./helpers/availability-challenge.js";
+import { loadRealCelestiaMidgardContractsForTest } from "./helpers/real-midgard-contracts.js";
 
 const BASE_DEPLOYMENT_ENV: Record<string, string> = {
   NETWORK: SELECTED_DEPLOYMENT_PROFILE.network,
   MIDGARD_DEPLOYMENT_PROFILE: SELECTED_DEPLOYMENT_PROFILE.name,
-  L1_OPERATOR_SEED_PHRASE:
-    "you scissors negative normal letter vibrant baby museum limit lawn enhance surprise general leisure differ satoshi random scare cabin concert dentist ostrich satoshi ill",
+  L1_OPERATOR_SEED_PHRASE: OP_SEED,
   L1_OPERATOR_SEED_PHRASE_FOR_MERGE_TX:
     "second salad helmet humble left noise inform person swamp surround twice animal fitness sing laundry saddle stove guess cabin rural kidney reject oil fee",
-  L1_REFERENCE_SCRIPT_SEED_PHRASE:
-    "exercise segment hair weird float indoor drum pet symptom card aim weasel final mobile injury hollow cake garbage female column mountain bracket blind screen",
+  L1_REFERENCE_SCRIPT_SEED_PHRASE: REF_SEED,
 };
 
 const loadDeploymentConfig = (overrides: Record<string, string>) =>
@@ -128,17 +123,38 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
       expiresAtUnixTime: 1_900_000_000_000,
       timelockDurationMs: 600_000,
     };
-    const [celestia, committee] = await Promise.all([
-      loadRealCelestiaMidgardContractsForTest(nonce, authPolicy),
-      loadRealMidgardContractsForTest(nonce, authPolicy),
-    ]);
-    const expectedNullLock = await Effect.runPromise(
-      buildRealCorrectionLockValidator(
-        "Preprod",
-        celestia.hubOracle.policyId,
-        null,
-      ),
+    const celestia = await loadRealCelestiaMidgardContractsForTest(
+      nonce,
+      authPolicy,
     );
+    const [expectedNullLock, committeeLock, committeeVerifier] =
+      await Promise.all([
+        Effect.runPromise(
+          buildRealCorrectionLockValidator(
+            "Preprod",
+            celestia.hubOracle.policyId,
+            null,
+          ),
+        ),
+        Effect.runPromise(
+          buildRealCorrectionLockValidator(
+            "Preprod",
+            celestia.hubOracle.policyId,
+            "33".repeat(28),
+          ),
+        ),
+        Effect.runPromise(
+          buildRealDaVerifierValidator({
+            daScheme: "committee-v1",
+            contracts: {
+              daParamsGovernor: { policyId: "33".repeat(28) } as never,
+              hubOracle: celestia.hubOracle,
+              daBondPool: { policyId: "44".repeat(28) } as never,
+            },
+            availabilityParameters: TEST_AVAILABILITY_PARAMETERS,
+          }),
+        ),
+      ]);
     expect(celestia.daScheme).toBe("celestia-v1");
     expect(celestia.daParamsGovernor).toBeUndefined();
     expect(celestia.daBondPool).toBeUndefined();
@@ -147,10 +163,10 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
       expectedNullLock.spendingScriptHash,
     );
     expect(celestia.correctionLock.spendingScriptHash).not.toBe(
-      committee.correctionLock.spendingScriptHash,
+      committeeLock.spendingScriptHash,
     );
     expect(celestia.daVerifier.withdrawalScriptHash).not.toBe(
-      committee.daVerifier.withdrawalScriptHash,
+      committeeVerifier.withdrawalScriptHash,
     );
     expect(protocolPaymentCredentials(celestia)).toContain(
       celestia.stateQueue.spendingScriptHash.toLowerCase(),
@@ -189,16 +205,6 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
       txHash: "aa".repeat(32),
       outputIndex: 0,
     });
-    expect(
-      Object.keys(
-        SDKStateQueue.referenceScriptAuthPolicyDeploymentInfo(
-          authPolicy,
-          "celestia-v1",
-        ).tokenNames,
-      ),
-    ).toHaveLength(
-      expectedReferenceScriptRolesForDaScheme("celestia-v1").length,
-    );
 
     // Live manifest rewrite preserves existingManifest.da.namespaceHex (never silently overwrites on drift)
     // and fails closed when liveContracts.daScheme disagrees with existingManifest.da.scheme.
@@ -279,14 +285,21 @@ describe("celestia-v1 config parsing and real contract derivation", () => {
         namespaceHex: TEST_NAMESPACE_HEX,
       });
 
-      // Live rewrite with mismatched liveContracts.daScheme fails closed cleanly.
+      // Live rewrite with mismatched liveContracts.daScheme fails closed before touching L1.
       await expect(
         Effect.runPromise(
           writeLiveContractDeploymentInfoProgram(manifestPath).pipe(
             Effect.provide(
               Layer.mergeAll(
-                baseLayer,
-                Layer.succeed(MidgardContracts, committee as never),
+                Layer.succeed(Lucid, {
+                  l1ProtocolParametersCbor: () => {
+                    throw new Error("unexpected L1 read");
+                  },
+                } as never),
+                Layer.succeed(NodeConfig, driftedConfig as never),
+                Layer.succeed(MidgardContracts, {
+                  daScheme: "committee-v1",
+                } as never),
               ),
             ),
           ),

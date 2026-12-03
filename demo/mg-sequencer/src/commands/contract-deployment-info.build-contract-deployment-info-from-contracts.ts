@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-
 import { writeJsonFileAtomic } from "@al-ft/midgard-core/atomic-write";
 import {
   type DeploymentManifest,
@@ -22,10 +20,7 @@ import {
   buildFraudProofCatalogueDeploymentInfo,
   fraudProofsToIndexedValidators,
 } from "../transactions/initialization.atomic-protocol-init-reference-scripts-from-publications.js";
-import {
-  normalizeOutputPath,
-  readDeploymentManifestFile,
-} from "./contract-deployment-info.build-deployment-manifest.js";
+import { normalizeOutputPath } from "./contract-deployment-info.build-deployment-manifest.js";
 import {
   buildReferenceScriptOutRefMap,
   collectScriptDescriptors,
@@ -178,15 +173,14 @@ export const buildContractDeploymentInfoProgram = (
   });
 
 export const readReferenceScriptAuthPolicyForLiveWrite = async (
-  outputPath: string,
+  existingManifest: DeploymentManifest | undefined,
   daScheme: DeploymentManifestDaScheme = "committee-v1",
+  runStatePathOverride?: string,
 ): Promise<ReferenceScriptAuthPolicyDeploymentInfo> => {
-  const resolvedOutputPath = normalizeOutputPath(outputPath);
-  if (existsSync(resolvedOutputPath)) {
-    return readDeploymentManifestFile(resolvedOutputPath)
-      .referenceScriptAuthPolicy;
+  if (existingManifest !== undefined) {
+    return existingManifest.referenceScriptAuthPolicy;
   }
-  const runStatePath = defaultDeploymentRunStatePath();
+  const runStatePath = runStatePathOverride ?? defaultDeploymentRunStatePath();
   const runState = await loadDeploymentRunState(runStatePath);
   const policy = runState?.identity.referenceScriptAuthPolicy;
   if (policy === undefined) {

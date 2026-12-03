@@ -9,7 +9,6 @@ import { deploymentDaRetentionDays } from "../src/da-transport.js";
 import {
   computeDeploymentManifestJsonDigest,
   DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
-  DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES,
   expectedReferenceScriptRolesForDaScheme,
   verifyDeploymentManifestIdentity,
@@ -259,77 +258,79 @@ describe("finalized deployment manifest", () => {
   });
 
   it("verifies finalized celestia-v1 manifests and binds validationDispute.disputeBondLovelace", () => {
-    const makeCelestiaManifest = () => {
-      const manifest = finalizedManifest() as Record<string, unknown>;
-      const committeeOnlyContracts = new Set<string>(
-        DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
-      );
-      const contracts = Object.fromEntries(
-        Object.entries(manifest.contracts as Record<string, unknown>).filter(
-          ([name]) => !committeeOnlyContracts.has(name),
-        ),
-      );
-      const allowedRoles = new Set(
-        expectedReferenceScriptRolesForDaScheme("celestia-v1"),
-      );
-      const referenceScripts = Object.fromEntries(
-        Object.entries(
-          manifest.referenceScripts as Record<string, unknown>,
-        ).filter(([role]) => allowedRoles.has(role)),
-      );
-      const authPolicy = manifest.referenceScriptAuthPolicy as Record<
-        string,
-        unknown
-      >;
-      const tokenNames = Object.fromEntries(
-        Object.entries(authPolicy.tokenNames as Record<string, unknown>).filter(
-          ([role]) => allowedRoles.has(role),
-        ),
-      );
-      const steps = manifest.steps as Record<string, unknown>;
-      return {
-        ...manifest,
-        availabilityChallenge: null,
-        da: {
-          scheme: "celestia-v1" as const,
-          namespaceHex: `${"00".repeat(19)}6d696467617264310000`,
-          maxBlobBytes: 1_800_000,
-          envelopeEncoding: "zstd" as const,
-          zstdLevel: 3,
-        },
-        contracts,
-        referenceScripts,
-        referenceScriptAuthPolicy: { ...authPolicy, tokenNames },
-        steps: { ...steps, availabilityRegistration: { status: "pending" } },
-        validationDispute: {
-          ...(manifest.validationDispute as Record<string, unknown>),
-          disputeBondLovelace: 10_000_000_000,
-        },
-      };
-    };
-
+    const committeeRoles =
+      expectedReferenceScriptRolesForDaScheme("committee-v1");
     const celestiaRoles =
       expectedReferenceScriptRolesForDaScheme("celestia-v1");
-    for (const [role, contract] of Object.entries(
-      DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
-    )) {
-      const isCommitteeOnly = (
-        DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS as readonly string[]
-      ).includes(contract);
-      expect(celestiaRoles.includes(role)).toBe(!isCommitteeOnly);
-    }
+    expect(committeeRoles.length - celestiaRoles.length).toBe(
+      DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS.length,
+    );
+    expect(celestiaRoles).toContain("da-verifier withdrawal");
+    expect(celestiaRoles).not.toContain("da-params-governor minting");
+    expect(celestiaRoles).not.toContain("da-bond-pool spending");
+    expect(celestiaRoles).not.toContain(
+      "availability-challenge open withdrawal",
+    );
 
-    const valid = makeCelestiaManifest();
-    expect(verifyFinalizedDeploymentManifest(valid)).toBe(valid);
+    const base = finalizedManifest() as Record<string, unknown>;
+    const committeeOnlyContracts = new Set<string>(
+      DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+    );
+    const allowedRoles = new Set(celestiaRoles);
+    const authPolicy = base.referenceScriptAuthPolicy as Record<
+      string,
+      unknown
+    >;
+    const celestiaManifest = {
+      ...base,
+      availabilityChallenge: null,
+      da: {
+        scheme: "celestia-v1" as const,
+        namespaceHex: `${"00".repeat(19)}6d696467617264310000`,
+        maxBlobBytes: 1_800_000,
+        envelopeEncoding: "zstd" as const,
+        zstdLevel: 3,
+      },
+      contracts: Object.fromEntries(
+        Object.entries(base.contracts as Record<string, unknown>).filter(
+          ([name]) => !committeeOnlyContracts.has(name),
+        ),
+      ),
+      referenceScripts: Object.fromEntries(
+        Object.entries(base.referenceScripts as Record<string, unknown>).filter(
+          ([role]) => allowedRoles.has(role),
+        ),
+      ),
+      referenceScriptAuthPolicy: {
+        ...authPolicy,
+        tokenNames: Object.fromEntries(
+          Object.entries(
+            authPolicy.tokenNames as Record<string, unknown>,
+          ).filter(([role]) => allowedRoles.has(role)),
+        ),
+      },
+      steps: {
+        ...(base.steps as Record<string, unknown>),
+        availabilityRegistration: { status: "pending" },
+      },
+      validationDispute: {
+        ...(base.validationDispute as Record<string, unknown>),
+        disputeBondLovelace: 10_000_000_000,
+      },
+    };
 
-    const missingBond = makeCelestiaManifest();
+    expect(verifyFinalizedDeploymentManifest(celestiaManifest)).toBe(
+      celestiaManifest,
+    );
+
+    const missingBond = structuredClone(celestiaManifest);
     delete (missingBond.validationDispute as Record<string, unknown>)
       .disputeBondLovelace;
     expect(() => verifyFinalizedDeploymentManifest(missingBond)).toThrow(
       /validationDispute\.disputeBondLovelace is required/u,
     );
 
-    const zeroBond = makeCelestiaManifest();
+    const zeroBond = structuredClone(celestiaManifest);
     (
       zeroBond.validationDispute as Record<string, unknown>
     ).disputeBondLovelace = 0;

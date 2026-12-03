@@ -12,7 +12,6 @@ import {
   resolveSequencerDaPublisher,
 } from "../src/da/da-backend.js";
 import { buildRealDaVerifierValidator } from "../src/services/midgard-contracts.build-real-hub-oracle-validator.js";
-import { TEST_AVAILABILITY_PARAMETERS } from "./helpers/availability-challenge.js";
 
 const makeRealDaPayloadEnvelope = async () => {
   const header: SDK.Header = {
@@ -82,15 +81,7 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
     await server.start();
     try {
       const celestiaVerifier = await Effect.runPromise(
-        buildRealDaVerifierValidator(
-          "celestia-v1",
-          {
-            daParamsGovernor: { policyId: "11".repeat(28) } as never,
-            hubOracle: { policyId: "22".repeat(28) } as never,
-            daBondPool: { policyId: "33".repeat(28) } as never,
-          },
-          TEST_AVAILABILITY_PARAMETERS,
-        ),
+        buildRealDaVerifierValidator({ daScheme: "celestia-v1" }),
       );
 
       const namespaceHex = userNamespaceV0(Buffer.from("midgard1")).toString(

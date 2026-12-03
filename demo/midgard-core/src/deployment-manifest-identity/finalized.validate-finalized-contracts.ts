@@ -34,31 +34,40 @@ const COMMITTEE_ONLY_CONTRACT_SET = new Set<string>(
   DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
 );
 
-export const expectedDeploymentContractNamesForDaScheme = (
-  daScheme: DeploymentManifestDaScheme,
-): readonly string[] =>
-  daScheme === "celestia-v1"
-    ? DEPLOYMENT_MANIFEST_CONTRACT_NAMES.filter(
-        (name) => !COMMITTEE_ONLY_CONTRACT_SET.has(name),
-      )
-    : DEPLOYMENT_MANIFEST_CONTRACT_NAMES;
+const CELESTIA_DEPLOYMENT_CONTRACT_NAMES: readonly string[] = Object.freeze(
+  DEPLOYMENT_MANIFEST_CONTRACT_NAMES.filter(
+    (name) => !COMMITTEE_ONLY_CONTRACT_SET.has(name),
+  ),
+);
 
-export const expectedReferenceScriptRolesForDaScheme = (
-  daScheme: DeploymentManifestDaScheme,
-): readonly string[] => {
-  const allRoles = Object.keys(
-    DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
-  );
-  if (daScheme !== "celestia-v1") return allRoles;
-  return allRoles.filter(
+const COMMITTEE_REFERENCE_SCRIPT_ROLES: readonly string[] = Object.freeze(
+  Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE),
+);
+
+const CELESTIA_REFERENCE_SCRIPT_ROLES: readonly string[] = Object.freeze(
+  COMMITTEE_REFERENCE_SCRIPT_ROLES.filter(
     (role) =>
       !COMMITTEE_ONLY_CONTRACT_SET.has(
         DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE[
           role as keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE
         ],
       ),
-  );
-};
+  ),
+);
+
+export const expectedDeploymentContractNamesForDaScheme = (
+  daScheme: DeploymentManifestDaScheme,
+): readonly string[] =>
+  daScheme === "celestia-v1"
+    ? CELESTIA_DEPLOYMENT_CONTRACT_NAMES
+    : DEPLOYMENT_MANIFEST_CONTRACT_NAMES;
+
+export const expectedReferenceScriptRolesForDaScheme = (
+  daScheme: DeploymentManifestDaScheme,
+): readonly string[] =>
+  daScheme === "celestia-v1"
+    ? CELESTIA_REFERENCE_SCRIPT_ROLES
+    : COMMITTEE_REFERENCE_SCRIPT_ROLES;
 
 // Script-hash derivation is a pure function of (type, cborHex), but each
 // derivation pays a full CBOR decode of the compiled script. A manifest

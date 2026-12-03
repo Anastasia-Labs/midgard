@@ -74,6 +74,11 @@ export const generateDaLibp2pRuntimeManifest = async (
   const deploymentIdentity = readFinalizedDeploymentIdentity(
     options.contractDeploymentInfoPath,
   );
+  if (deploymentIdentity.manifest.da.scheme !== "committee-v1") {
+    throw new Error(
+      `da-libp2p runtime manifest is only valid for committee-v1 deployments (found da.scheme=${deploymentIdentity.manifest.da.scheme})`,
+    );
+  }
   const deploymentFingerprint = normalizeDaDeploymentFingerprintHex(
     deploymentIdentity.hubOraclePolicyId,
   );
@@ -236,9 +241,7 @@ export const generateDaLibp2pRuntimeManifest = async (
         request_timeout_ms: DA_TRANSPORT_LIMITS.requestTimeoutMs,
       },
       retention_days:
-        deploymentIdentity.manifest.da.scheme === "committee-v1"
-          ? deploymentIdentity.manifest.da.transportProfile.retentionDays
-          : 15,
+        deploymentIdentity.manifest.da.transportProfile.retentionDays,
     },
     public_retained_da: {
       profile: "public-retained-da-v1",

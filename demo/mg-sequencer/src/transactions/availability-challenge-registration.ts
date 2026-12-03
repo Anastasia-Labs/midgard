@@ -20,7 +20,7 @@ export class AvailabilityRewardAccountUnregisteredError extends Data.TaggedError
 /** Check ledger readiness without changing deployment or wallet state. */
 export const assertAvailabilityChallengeRewardAccountsRegisteredProgram = (
   lucid: Pick<LucidEvolution, "config" | "rewardAccountAt">,
-  contracts: Pick<SDK.MidgardValidators, "availabilityChallenge">,
+  contracts: Pick<SDK.CommitteeMidgardValidators, "availabilityChallenge">,
   actions: readonly (keyof SDK.AvailabilityChallengeYieldValidators)[] = [
     "open",
     "settle",
@@ -42,18 +42,8 @@ export const assertAvailabilityChallengeRewardAccountsRegisteredProgram = (
         }),
       );
     }
-    const availabilityChallenge = contracts.availabilityChallenge;
-    if (availabilityChallenge === undefined) {
-      return yield* Effect.fail(
-        new SDKStateQueue.StateQueueError({
-          message:
-            "Availability challenge reward-account readiness requires a committee-v1 availabilityChallenge validator",
-          cause: "contracts.availabilityChallenge is undefined",
-        }),
-      );
-    }
     for (const action of actions) {
-      const validator = availabilityChallenge.yields[action];
+      const validator = contracts.availabilityChallenge.yields[action];
       const rewardAddress = validatorToRewardAddress(
         network,
         validator.withdrawalScript,
@@ -80,7 +70,7 @@ export const assertAvailabilityChallengeRewardAccountsRegisteredProgram = (
 /** Register each deployed availability yield before any challenge can invoke it. */
 export const ensureAvailabilityChallengeRewardAccountsRegisteredProgram = (
   lucid: LucidEvolution,
-  contracts: Pick<SDK.MidgardValidators, "availabilityChallenge">,
+  contracts: Pick<SDK.CommitteeMidgardValidators, "availabilityChallenge">,
 ) =>
   Effect.gen(function* () {
     const network = lucid.config().network;
@@ -93,16 +83,6 @@ export const ensureAvailabilityChallengeRewardAccountsRegisteredProgram = (
         }),
       );
     }
-    const availabilityChallenge = contracts.availabilityChallenge;
-    if (availabilityChallenge === undefined) {
-      return yield* Effect.fail(
-        new SDK.LucidError({
-          message:
-            "Cannot register availability challenge yields without a committee-v1 availabilityChallenge validator",
-          cause: "contracts.availabilityChallenge is undefined",
-        }),
-      );
-    }
     const registrations: {
       action: string;
       rewardAddress: string;
@@ -110,7 +90,7 @@ export const ensureAvailabilityChallengeRewardAccountsRegisteredProgram = (
       txHash: string | null;
     }[] = [];
     for (const [action, validator] of Object.entries(
-      availabilityChallenge.yields,
+      contracts.availabilityChallenge.yields,
     )) {
       const rewardAddress = validatorToRewardAddress(
         network,

@@ -63,20 +63,27 @@ export const derivedRealContractDeploymentParametersFromEnvironment = ({
   readonly daScheme: DeploymentManifestDaScheme;
   readonly referenceScriptAuth: SDK.MintingValidator;
   readonly l1SlotConfig: L1SlotConfig;
-}): RealContractDeploymentParameters => ({
-  daScheme,
-  referenceScriptAuth,
-  eventHistoryBounds: eventHistoryBoundsFromExplicitEnvironment(),
-  eventHistoryProtectionDurationMs:
-    eventHistoryProtectionDurationFromExplicitEnvironment(),
-  ...(daScheme === "celestia-v1"
-    ? { disputeBondLovelace: disputeBondLovelaceFromEnvironment() }
+}): RealContractDeploymentParameters => {
+  const base = {
+    referenceScriptAuth,
+    eventHistoryBounds: eventHistoryBoundsFromExplicitEnvironment(),
+    eventHistoryProtectionDurationMs:
+      eventHistoryProtectionDurationFromExplicitEnvironment(),
+    l1SlotConfig,
+  };
+  return daScheme === "celestia-v1"
+    ? {
+        ...base,
+        daScheme: "celestia-v1",
+        disputeBondLovelace: disputeBondLovelaceFromEnvironment(),
+      }
     : {
+        ...base,
+        daScheme: "committee-v1",
         availabilityChallengeParameters:
           availabilityParametersFromExplicitEnvironment(),
-      }),
-  l1SlotConfig,
-});
+      };
+};
 
 /**
  * A derived bundle's slot mapping, a keyed chain-parameter read: the

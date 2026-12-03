@@ -93,6 +93,17 @@ program
     const { contractDeploymentInfoOutput, runState } = options.opts();
     const mainEffect = provideTxServices(
       Effect.gen(function* () {
+        const nodeConfig = yield* Services.NodeConfig;
+        if (
+          (nodeConfig.MIDGARD_DA_SCHEME ?? "committee-v1") === "celestia-v1" &&
+          nodeConfig.MIDGARD_CELESTIA_NAMESPACE.length === 0
+        ) {
+          return yield* Effect.fail(
+            new Error(
+              "MIDGARD_CELESTIA_NAMESPACE must be set before initializing a celestia-v1 deployment",
+            ),
+          );
+        }
         const txHash = yield* Initialization.program(
           typeof runState === "string" ? runState : undefined,
         );
