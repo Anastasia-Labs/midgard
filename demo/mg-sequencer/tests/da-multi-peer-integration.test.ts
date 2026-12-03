@@ -23,6 +23,7 @@ import {
   DaLibp2pNode,
   DaPayloadSubmitAdmission,
 } from "da-committee-node/da/libp2p";
+import { daPayloadBytes } from "da-committee-node/store";
 import { PostgresCommitteeStore } from "da-committee-node/store/postgres";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -216,16 +217,15 @@ describe("real multi-peer DA publication", () => {
         transport,
       });
       expect(await initial.allPeerResults).toHaveLength(3);
-      await Promise.all(
-        stores.map((store) =>
-          expect(store.getDaPayload(fixture.headerHash)).resolves.toMatchObject(
-            {
-              payloadSchemaVersion: 1,
-              payloadCborHex: envelope.toString("hex"),
-            },
-          ),
-        ),
+      // Every peer retains the published envelope's bytes, whichever form
+      // the record carries them in.
+      const retained = await Promise.all(
+        stores.map((store) => store.getDaPayload(fixture.headerHash)),
       );
+      for (const record of retained) {
+        expect(record).toMatchObject({ payloadSchemaVersion: 1 });
+        expect(daPayloadBytes(record!)?.equals(envelope)).toBe(true);
+      }
 
       rejectEnvelopeOnThirdPeer = true;
       const mixed = await publishDaPayloadInsert({

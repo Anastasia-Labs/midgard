@@ -316,13 +316,12 @@ it("enforces reserve sibling/accounting and exact payout economics on a real set
         SDK.PayoutSpendRedeemer,
       ),
     );
+    // Only the payout spend reads its own reserve sibling index.
     reject(
       fundingReplay,
       "wrong-reserve-sibling-redeemer",
       sibling,
-      funding.layout.payoutInputIndex < funding.layout.reserveInputIndex
-        ? funding.layout.payoutInputIndex
-        : funding.layout.reserveInputIndex,
+      funding.layout.payoutInputIndex,
     );
     if (funding.layout.reserveChangeOutputIndex === null)
       throw new Error("Expected exact reserve change");

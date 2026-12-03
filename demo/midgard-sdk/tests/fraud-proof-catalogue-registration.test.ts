@@ -242,15 +242,17 @@ describe("production fraud-proof catalogue registration", () => {
     });
 
     it("is registered in the catalogue or reserved with a reason", () => {
-      const unregistered = uses
-        .filter((use) => !registeredFamilyById.has(use.categoryId))
-        .map(({ path, categoryId }) => ({ path, categoryId }));
-      expect(unregistered).toEqual(
-        UNREGISTERED_CATEGORY_ID_USES.map(({ path, categoryId }) => ({
-          path,
-          categoryId,
-        })),
-      );
+      // Compared as sets: the scan follows directory order, which a package
+      // rename changes without changing which ids are written.
+      const sorted = (
+        entries: readonly { path: string; categoryId: string }[],
+      ) =>
+        entries
+          .map(({ path, categoryId }) => `${path} ${categoryId}`)
+          .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      expect(
+        sorted(uses.filter((use) => !registeredFamilyById.has(use.categoryId))),
+      ).toEqual(sorted(UNREGISTERED_CATEGORY_ID_USES));
     });
 
     it("is the id of the family its name or defining directory names", () => {

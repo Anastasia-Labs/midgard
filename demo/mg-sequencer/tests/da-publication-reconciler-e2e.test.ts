@@ -18,6 +18,7 @@ import {
   DaLibp2pNode,
   DaPayloadSubmitAdmission,
 } from "da-committee-node/da/libp2p";
+import { daPayloadBytes } from "da-committee-node/store";
 import { PostgresCommitteeStore } from "da-committee-node/store/postgres";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -290,12 +291,11 @@ describe.skipIf(!enabled)("joined DA publication reconciler E2E", () => {
         conflicts: 0,
         backlog: 0,
       });
-      await expect(
-        stores[2]!.getDaPayload(fixture.headerHash),
-      ).resolves.toMatchObject({
-        payloadSchemaVersion: 1,
-        payloadCborHex: fixture.payloadCbor.toString("hex"),
-      });
+      // The restarted member retains the payload's bytes, whichever form
+      // the record carries them in.
+      const retained = await stores[2]!.getDaPayload(fixture.headerHash);
+      expect(retained).toMatchObject({ payloadSchemaVersion: 1 });
+      expect(daPayloadBytes(retained!)?.equals(fixture.payloadCbor)).toBe(true);
     } finally {
       await readinessTransport?.close?.().catch(() => undefined);
       await closeDaLibp2pPublicationTransport().catch(() => undefined);

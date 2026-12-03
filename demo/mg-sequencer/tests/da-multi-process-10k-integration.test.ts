@@ -18,6 +18,7 @@ import type {
   Libp2pDaPeerConfig,
   Libp2pDaTransportConfig,
 } from "da-committee-node/config";
+import { daPayloadBytes } from "da-committee-node/store";
 import { PostgresCommitteeStore } from "da-committee-node/store/postgres";
 import { build as bundleWithTsup } from "tsup";
 import { describe, expect, it } from "vitest";
@@ -391,14 +392,14 @@ describe("real separate-process canonical V1 DA publication", () => {
         databaseUrls.map(async (databaseUrl) => {
           const store = await PostgresCommitteeStore.open(databaseUrl);
           try {
-            await expect(
-              store.getDaPayload(fixture.headerHash),
-            ).resolves.toMatchObject({
+            const record = await store.getDaPayload(fixture.headerHash);
+            expect(record).toMatchObject({
               payloadSchemaVersion: 1,
-              payloadCborHex: envelope.toString("hex"),
               payloadSha256: computeDaSha256Hash(envelope).toString("hex"),
               validationStatus: "fetched",
             });
+            // The retained bytes, whichever form the record carries them in.
+            expect(daPayloadBytes(record!)?.equals(envelope)).toBe(true);
           } finally {
             await store.close();
           }
