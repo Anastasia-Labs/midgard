@@ -1,15 +1,13 @@
 import {
+  type DeploymentManifest,
   type DeploymentManifestCardanoProtocolParameters,
   parseDeploymentManifestCardanoProtocolParameters,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { isPlainFundingOutput } from "@al-ft/midgard-fault-proofs/funding/plain-funding-output";
+import { parseContractDeploymentDisputeBondLovelace } from "@al-ft/midgard-fault-proofs/inspect-contracts";
 import { validationDisputeWalletMoveReserve } from "@al-ft/midgard-fault-proofs/test-support/validation-dispute-wallet-move-reserve";
 import { VALIDATION_CASE_FLOOR_LOVELACE } from "@al-ft/midgard-sdk/da";
 import { paymentCredentialOf, type UTxO } from "@lucid-evolution/lucid";
-import {
-  type VerifiedWatcherDeploymentIdentity,
-  watcherDeploymentAvailabilityChallengeAuthority,
-} from "mg-challenger";
 
 import type {
   AttachedJourneySession,
@@ -53,16 +51,13 @@ export type ProverDisputeFundingPorts = Readonly<{
  * validator's applied bond). Any other category posts no bond.
  */
 const validationDisputeTerms = (
-  identity: VerifiedWatcherDeploymentIdentity,
+  manifest: DeploymentManifest,
   category: string,
 ): ReturnType<ProverDisputeFundingPorts["disputeTerms"]> =>
   category === "validationTraceDispute"
     ? {
         validationDispute: {
-          bondLovelace: BigInt(
-            watcherDeploymentAvailabilityChallengeAuthority(identity).parameters
-              .challengerBondLovelace,
-          ),
+          bondLovelace: parseContractDeploymentDisputeBondLovelace(manifest),
         },
       }
     : {};
@@ -131,10 +126,7 @@ export const proverDisputeTopUpBeforeFamily = async (
       : session.proverAddress();
   return ensureProverDisputeFunding({
     disputeTerms: () =>
-      validationDisputeTerms(
-        session.authority.deploymentAuthority.deploymentIdentity,
-        input.category,
-      ),
+      validationDisputeTerms(deployment.manifest, input.category),
     protocolParameters: () =>
       parseDeploymentManifestCardanoProtocolParameters(
         deployment.manifest.cardanoProtocolParameters.snapshot,

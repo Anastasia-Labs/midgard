@@ -87,7 +87,7 @@ export type AvailabilityQueueTarget = {
 
 /** The reference-script roles the availability, DA and pool flows read. */
 export const availabilityReferenceScriptTargets = (
-  contracts: SDK.MidgardValidators,
+  contracts: SDK.CommitteeMidgardValidators,
 ): readonly SDKStateQueue.ReferenceScriptTarget[] => [
   {
     name: "availability-challenge spending",
@@ -130,7 +130,9 @@ export const availabilityReferenceScriptTargets = (
 ];
 
 /** Script hashes by contract name, for `assertAvailabilityRefusal`. */
-export const availabilityScriptNames = (contracts: SDK.MidgardValidators) =>
+export const availabilityScriptNames = (
+  contracts: SDK.CommitteeMidgardValidators,
+) =>
   Object.freeze({
     "availability-challenge spending":
       contracts.availabilityChallenge.spendingScriptHash,

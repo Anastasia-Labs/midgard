@@ -249,7 +249,7 @@ const buildCanonicalDeploymentContext = async () => {
     l1SlotConfig: deployment.manifest.l1SlotConfig,
     daCommitProofFactory: makeCanonicalCommitteeDaCommitProofFactory({
       lucid: funderLucid,
-      contracts: deployment.contracts,
+      contracts: SDK.requireCommitteeMidgardValidators(deployment.contracts),
       responseGeometry:
         deployment.manifest.availabilityChallenge!.responseGeometry,
       operatorSeedPhrase: funder.seedPhrase,

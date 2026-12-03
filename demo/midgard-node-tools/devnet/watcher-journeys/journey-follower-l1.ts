@@ -29,20 +29,25 @@ export const journeyFollowerAuthority = (
       fraudProofSpend: contracts.fraudProofSpend.scriptHash,
       fraudProofMint: contracts.fraudProofMint.scriptHash,
       referenceScriptAuthMint: contracts.referenceScriptAuthMint.scriptHash,
-      availabilityChallengeSpend:
-        contracts.availabilityChallengeSpend.scriptHash,
-      availabilityChallengeMint: contracts.availabilityChallengeMint.scriptHash,
-      daBondPoolSpend: contracts.daBondPoolSpend.scriptHash,
-      daBondPoolMint: contracts.daBondPoolMint.scriptHash,
       daVerifierWithdraw: contracts.daVerifierWithdraw.scriptHash,
-      availabilityChallengeOpenWithdraw:
-        contracts.availabilityChallengeOpenWithdraw.scriptHash,
-      availabilityChallengeSettleWithdraw:
-        contracts.availabilityChallengeSettleWithdraw.scriptHash,
-      availabilityChallengeCloseWithdraw:
-        contracts.availabilityChallengeCloseWithdraw.scriptHash,
-      availabilityChallengeTimeoutWithdraw:
-        contracts.availabilityChallengeTimeoutWithdraw.scriptHash,
+      ...(contracts.availabilityChallengeSpend === undefined
+        ? {}
+        : {
+            availabilityChallengeSpend:
+              contracts.availabilityChallengeSpend.scriptHash,
+            availabilityChallengeMint:
+              contracts.availabilityChallengeMint.scriptHash,
+            daBondPoolSpend: contracts.daBondPoolSpend.scriptHash,
+            daBondPoolMint: contracts.daBondPoolMint.scriptHash,
+            availabilityChallengeOpenWithdraw:
+              contracts.availabilityChallengeOpenWithdraw.scriptHash,
+            availabilityChallengeSettleWithdraw:
+              contracts.availabilityChallengeSettleWithdraw.scriptHash,
+            availabilityChallengeCloseWithdraw:
+              contracts.availabilityChallengeCloseWithdraw.scriptHash,
+            availabilityChallengeTimeoutWithdraw:
+              contracts.availabilityChallengeTimeoutWithdraw.scriptHash,
+          }),
     },
   };
 };

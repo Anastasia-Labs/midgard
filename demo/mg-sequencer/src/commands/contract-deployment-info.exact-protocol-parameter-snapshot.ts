@@ -15,7 +15,10 @@ import { deriveDeploymentManifestCardanoProtocolParametersFromLedger } from "@al
 import { GENESIS_HEADER_HASH } from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 
-import { deploymentEconomicsFromEnvironment } from "../environment.js";
+import {
+  deploymentEconomicsFromEnvironment,
+  disputeBondLovelaceFromEnvironment,
+} from "../environment.js";
 import { canonicalSlotConfigForLucid } from "../lucid-time.js";
 import { type NodeConfigDep } from "../services/config.make-config.js";
 import { NodeConfig } from "../services/index.js";
@@ -89,85 +92,143 @@ export const deploymentDaTransportProfile = (
   retentionDays: deploymentDaRetentionDays(),
 });
 
-export const buildDeploymentManifestIdentityContextProgram: Effect.Effect<
+export const buildDeploymentManifestIdentityContext = (
+  existingManifest?: DeploymentManifest,
+): Effect.Effect<
   DeploymentManifestIdentityContext,
   Error,
   Lucid | NodeConfig
-> = Effect.gen(function* () {
-  const nodeConfig = yield* NodeConfig;
-  const lucidService = yield* Lucid;
-  const cardanoProtocolParameters = yield* Effect.tryPromise({
-    try: () =>
-      cardanoProtocolParametersIdentityFromLedger(
-        ledgerProtocolParametersReader(lucidService),
-      ),
-    catch: (cause) =>
-      new Error(
-        `Failed to obtain the trusted Cardano protocol-parameter snapshot: ${String(cause)}`,
-      ),
-  });
-  const daParams = yield* deriveOperatorDaParams(nodeConfig).pipe(
-    Effect.mapError(
-      (cause) =>
-        new Error(
-          `Failed to derive deployment-manifest DA identity: ${String(cause)}`,
+> =>
+  Effect.gen(function* () {
+    const nodeConfig = yield* NodeConfig;
+    const lucidService = yield* Lucid;
+    const cardanoProtocolParameters = yield* Effect.tryPromise({
+      try: () =>
+        cardanoProtocolParametersIdentityFromLedger(
+          ledgerProtocolParametersReader(lucidService),
         ),
-    ),
-  );
-  const committeeVkeys = daParams.committee.match(/[0-9a-f]{64}/gu) ?? [];
-  if (committeeVkeys.join("") !== daParams.committee) {
-    return yield* Effect.fail(
-      new Error(
-        "Failed to split the packed DA committee into exact 32-byte verification keys",
-      ),
-    );
-  }
-  const threshold = Number(daParams.da_threshold);
-  if (!Number.isSafeInteger(threshold) || threshold <= 0) {
-    return yield* Effect.fail(
-      new Error("DA threshold does not fit the V1 manifest integer envelope"),
-    );
-  }
-  // The manifest records the slot mapping the scripts were derived with:
-  // the one Lucid reads through the L1 access, a named network's only when
-  // it equals its static one.
-  const l1SlotConfig = yield* Effect.try({
-    try: () =>
-      derivedDeploymentL1SlotConfig(
-        nodeConfig.NETWORK,
-        canonicalSlotConfigForLucid(lucidService.api),
-      ),
-    catch: (cause) =>
-      new Error(
-        `Failed to bind the deployment-manifest L1 slot mapping: ${String(cause)}`,
-      ),
-  });
-  const blueprintHash = yield* loadRealBlueprintSha256();
-  return {
-    economics: deploymentEconomicsFromEnvironment(),
-    availabilityChallenge: configuredAvailabilityChallenge(),
-    l1SlotConfig,
-    cardanoProtocolParameters,
-    genesis: {
+      catch: (cause) =>
+        new Error(
+          `Failed to obtain the trusted Cardano protocol-parameter snapshot: ${String(cause)}`,
+        ),
+    });
+    // The manifest records the slot mapping the scripts were derived with:
+    // the one Lucid reads through the L1 access, a named network's only when
+    // it equals its static one.
+    const l1SlotConfig = yield* Effect.try({
+      try: () =>
+        derivedDeploymentL1SlotConfig(
+          nodeConfig.NETWORK,
+          canonicalSlotConfigForLucid(lucidService.api),
+        ),
+      catch: (cause) =>
+        new Error(
+          `Failed to bind the deployment-manifest L1 slot mapping: ${String(cause)}`,
+        ),
+    });
+    const blueprintHash = yield* loadRealBlueprintSha256();
+    const economics = deploymentEconomicsFromEnvironment();
+    const genesis = {
       headerHash: GENESIS_HEADER_HASH,
       // Genesis is the empty ledger on every network.
       utxoSetDigest: computeDeploymentManifestJsonDigest(
         normalizeDeploymentManifestJsonValue([], "genesisUtxos"),
       ),
-    },
-    da: {
-      scheme: "committee-v1",
-      committeeVkeys,
-      committeeSignersHash:
-        computeDeploymentManifestDaCommitteeSignersHash(committeeVkeys),
-      threshold,
-      transportProfile: deploymentDaTransportProfile(nodeConfig),
-    },
-    artifacts: {
-      blueprintHash,
-    },
-  };
-});
+    };
+    const daScheme =
+      existingManifest?.da.scheme ??
+      nodeConfig.MIDGARD_DA_SCHEME ??
+      "committee-v1";
+    if (daScheme === "celestia-v1") {
+      const existingCelestia =
+        existingManifest?.da.scheme === "celestia-v1"
+          ? existingManifest.da
+          : undefined;
+      const namespaceHex =
+        existingCelestia?.namespaceHex ||
+        nodeConfig.MIDGARD_CELESTIA_NAMESPACE ||
+        "";
+      if (namespaceHex.length === 0) {
+        return yield* Effect.fail(
+          new Error(
+            "MIDGARD_CELESTIA_NAMESPACE must be set when authoring a celestia-v1 deployment manifest",
+          ),
+        );
+      }
+      const disputeBondLovelace =
+        existingManifest?.validationDispute.disputeBondLovelace ??
+        (yield* Effect.try({
+          try: () => Number(disputeBondLovelaceFromEnvironment()),
+          catch: (cause) =>
+            new Error(
+              `Failed to resolve celestia-v1 validation-dispute bond: ${String(cause)}`,
+            ),
+        }));
+      return {
+        economics,
+        availabilityChallenge: null,
+        disputeBondLovelace,
+        l1SlotConfig,
+        cardanoProtocolParameters,
+        genesis,
+        da: {
+          scheme: "celestia-v1" as const,
+          namespaceHex,
+          maxBlobBytes:
+            existingCelestia?.maxBlobBytes ??
+            nodeConfig.MIDGARD_CELESTIA_MAX_BLOB_BYTES,
+          envelopeEncoding:
+            existingCelestia?.envelopeEncoding ??
+            nodeConfig.MIDGARD_DA_PAYLOAD_ENVELOPE,
+          zstdLevel:
+            existingCelestia?.zstdLevel ?? nodeConfig.MIDGARD_DA_ZSTD_LEVEL,
+        },
+        artifacts: {
+          blueprintHash,
+        },
+      };
+    }
+    const daParams = yield* deriveOperatorDaParams(nodeConfig).pipe(
+      Effect.mapError(
+        (cause) =>
+          new Error(
+            `Failed to derive deployment-manifest DA identity: ${String(cause)}`,
+          ),
+      ),
+    );
+    const committeeVkeys = daParams.committee.match(/[0-9a-f]{64}/gu) ?? [];
+    if (committeeVkeys.join("") !== daParams.committee) {
+      return yield* Effect.fail(
+        new Error(
+          "Failed to split the packed DA committee into exact 32-byte verification keys",
+        ),
+      );
+    }
+    const threshold = Number(daParams.da_threshold);
+    if (!Number.isSafeInteger(threshold) || threshold <= 0) {
+      return yield* Effect.fail(
+        new Error("DA threshold does not fit the V1 manifest integer envelope"),
+      );
+    }
+    return {
+      economics,
+      availabilityChallenge: configuredAvailabilityChallenge(),
+      l1SlotConfig,
+      cardanoProtocolParameters,
+      genesis,
+      da: {
+        scheme: "committee-v1",
+        committeeVkeys,
+        committeeSignersHash:
+          computeDeploymentManifestDaCommitteeSignersHash(committeeVkeys),
+        threshold,
+        transportProfile: deploymentDaTransportProfile(nodeConfig),
+      },
+      artifacts: {
+        blueprintHash,
+      },
+    };
+  });
 
 export const assertOutRefFields = (
   txHash: string,

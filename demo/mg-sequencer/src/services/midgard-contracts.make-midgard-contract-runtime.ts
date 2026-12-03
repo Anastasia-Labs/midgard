@@ -2,9 +2,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { deploymentManifestHubOraclePolicyId } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  type DeploymentManifestDaScheme,
+  deploymentManifestHubOraclePolicyId,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import { formatUnknownError } from "@al-ft/midgard-core/error-format";
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
+import type * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect, Layer } from "effect";
 
 import { resolveLucidSlotMapping } from "../custom-slot-mapping.js";
@@ -13,6 +17,7 @@ import {
   defaultDeploymentRunStatePath,
   loadDeploymentRunState,
 } from "../e2e/run-state.parse-deployment-run-state.js";
+import { disputeBondLovelaceFromEnvironment } from "../environment.js";
 import { AlwaysSucceedsContract } from "./always-succeeds.always-succeeds-contract.js";
 import { ConfigError, NodeConfig, type NodeConfigDep } from "./config.js";
 import {
@@ -21,7 +26,10 @@ import {
   L1ChainParameters,
 } from "./l1-adapter.js";
 import { assertDeploymentManifestMatchesConfig } from "./midgard-contracts.assert-deployment-manifest-matches-config.js";
-import { type HubOracleOneShotOutRef } from "./midgard-contracts.build-real-hub-oracle-validator.js";
+import {
+  type HubOracleOneShotOutRef,
+  type RealContractDeploymentParameters,
+} from "./midgard-contracts.build-real-hub-oracle-validator.js";
 import {
   availabilityParametersFromExplicitEnvironment,
   derivedDeploymentL1SlotConfig,
@@ -40,6 +48,35 @@ import {
 
 /** The startup step a derived bundle's slot mapping is read under. */
 const DERIVED_L1_SLOT_MAPPING_STEP = "derived_l1_slot_mapping";
+
+/**
+ * Resolves the explicit environment parameters required to derive a fresh
+ * deployment's real contracts for `daScheme`. `celestia-v1` omits the
+ * committee availability-challenge environment variables and reads only
+ * `disputeBondLovelaceFromEnvironment()`.
+ */
+export const derivedRealContractDeploymentParametersFromEnvironment = ({
+  daScheme,
+  referenceScriptAuth,
+  l1SlotConfig,
+}: {
+  readonly daScheme: DeploymentManifestDaScheme;
+  readonly referenceScriptAuth: SDK.MintingValidator;
+  readonly l1SlotConfig: L1SlotConfig;
+}): RealContractDeploymentParameters => ({
+  daScheme,
+  referenceScriptAuth,
+  eventHistoryBounds: eventHistoryBoundsFromExplicitEnvironment(),
+  eventHistoryProtectionDurationMs:
+    eventHistoryProtectionDurationFromExplicitEnvironment(),
+  ...(daScheme === "celestia-v1"
+    ? { disputeBondLovelace: disputeBondLovelaceFromEnvironment() }
+    : {
+        availabilityChallengeParameters:
+          availabilityParametersFromExplicitEnvironment(),
+      }),
+  l1SlotConfig,
+});
 
 /**
  * A derived bundle's slot mapping, a keyed chain-parameter read: the
@@ -208,22 +245,21 @@ const makeMidgardContractRuntime = Effect.gen(function* () {
   };
   const referenceScriptAuth = yield* loadReferenceScriptAuthValidator();
   const l1SlotConfig = yield* readDerivedL1SlotConfig(nodeConfig);
+  const daScheme = nodeConfig.MIDGARD_DA_SCHEME ?? "committee-v1";
   const resolvedContracts = yield* withRealStateQueueAndOperatorContracts(
     nodeConfig.NETWORK,
     baseContracts,
     oneShotOutRef,
-    {
+    derivedRealContractDeploymentParametersFromEnvironment({
+      daScheme,
       referenceScriptAuth,
-      eventHistoryBounds: eventHistoryBoundsFromExplicitEnvironment(),
-      eventHistoryProtectionDurationMs:
-        eventHistoryProtectionDurationFromExplicitEnvironment(),
-      availabilityChallengeParameters:
-        availabilityParametersFromExplicitEnvironment(),
       l1SlotConfig,
-    },
+    }),
   );
   yield* Effect.logInfo(
-    "🔐 Contract source selected: state_queue=real, da_verifier=real, da_params_governor=real, da_bond_pool=real, hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, settlement=real, reserve=real, payout=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real",
+    daScheme === "celestia-v1"
+      ? "🔐 Contract source selected: da_scheme=celestia-v1, state_queue=real, da_verifier=real(celestia), hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, settlement=real, reserve=real, payout=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real"
+      : "🔐 Contract source selected: da_scheme=committee-v1, state_queue=real, da_verifier=real(committee), da_params_governor=real, da_bond_pool=real, hub_oracle=real, deposit=real, tx_order=real, withdrawal=real, settlement=real, reserve=real, payout=real, registered_operators=real, active_operators=real, retired_operators=real, scheduler=real, fraud_proofs.all_registered_chains=real",
   );
   const runtime: MidgardContractRuntimeValue = {
     contracts: resolvedContracts,

@@ -11,7 +11,11 @@ import {
 import { Effect } from "effect";
 
 import * as Availability from "./availability-challenge.js";
-import { type MidgardValidators } from "./common.js";
+import {
+  type AuthenticatedValidator,
+  type AvailabilityChallengeValidator,
+  type MidgardValidators,
+} from "./common.js";
 import { DaBondPoolDatum } from "./da-bond-pool.js";
 import { type StateQueueUTxO, utxoToStateQueueUTxO } from "./state-queue.js";
 import {
@@ -38,8 +42,11 @@ export type DaAvailabilityTransactionAction =
 export type DaAvailabilityDeployment = {
   readonly contracts: Pick<
     MidgardValidators,
-    "availabilityChallenge" | "stateQueue" | "correctionLock" | "daBondPool"
-  >;
+    "stateQueue" | "correctionLock"
+  > & {
+    readonly availabilityChallenge: AvailabilityChallengeValidator;
+    readonly daBondPool: AuthenticatedValidator;
+  };
   readonly hubOraclePolicyId: string;
   readonly referenceScriptAuthPolicyId: string;
   readonly parameters: Availability.DaAvailabilityParameters;

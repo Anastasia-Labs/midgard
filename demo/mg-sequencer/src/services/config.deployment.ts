@@ -1,5 +1,14 @@
-import type { DeploymentManifestEconomicsProfile } from "@al-ft/midgard-core/deployment-manifest-identity";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
+import type {
+  DeploymentManifestDaScheme,
+  DeploymentManifestEconomicsProfile,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import { requireSelectedDeploymentProfile } from "@al-ft/midgard-core/deployment-profile";
+import {
+  DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
+  userNamespaceV0,
+  validateUserNamespace,
+} from "@al-ft/midgard-da";
 import { REFERENCE_SCRIPT_AUTH_TIMELOCK_MS } from "@al-ft/midgard-sdk/state-queue";
 import { Config, Option } from "effect";
 
@@ -127,6 +136,58 @@ export const deploymentConfig = Config.all({
   ),
   DA_COSIGNER_SEED_PHRASE: stringConfig("DA_COSIGNER_SEED_PHRASE", "").pipe(
     Config.map((value) => value.trim()),
+  ),
+  /**
+   * Optional DA scheme override (`"committee-v1"` | `"celestia-v1"`). When
+   * unset, fresh deployments default to `"committee-v1"` and manifest-attached
+   * nodes follow `manifest.da.scheme`.
+   */
+  MIDGARD_DA_SCHEME: stringConfig("MIDGARD_DA_SCHEME", "").pipe(
+    Config.mapAttempt((value): DeploymentManifestDaScheme | undefined => {
+      const trimmed = value.trim();
+      if (trimmed.length === 0) return undefined;
+      if (trimmed !== "committee-v1" && trimmed !== "celestia-v1") {
+        throw new Error(
+          `MIDGARD_DA_SCHEME must be committee-v1 or celestia-v1, received ${JSON.stringify(trimmed)}`,
+        );
+      }
+      return trimmed;
+    }),
+  ),
+  /**
+   * Celestia v0 namespace for `celestia-v1` manifest authoring: accepts either
+   * a 29-byte (58-hex) Celestia v0 namespace or a 1..10-byte namespace id
+   * (normalized to 58 lowercase hex). Empty when unset.
+   */
+  MIDGARD_CELESTIA_NAMESPACE: stringConfig(
+    "MIDGARD_CELESTIA_NAMESPACE",
+    "",
+  ).pipe(
+    Config.mapAttempt((value): string => {
+      const trimmed = value.trim();
+      if (trimmed.length === 0) return "";
+      if (/^[0-9a-fA-F]{58}$/u.test(trimmed)) {
+        const bytes = Buffer.from(trimmed, "hex");
+        validateUserNamespace(bytes);
+        return bytes.toString("hex");
+      }
+      const utf8Bytes = Buffer.from(trimmed, "utf8");
+      if (utf8Bytes.length >= 1 && utf8Bytes.length <= 10) {
+        return userNamespaceV0(utf8Bytes).toString("hex");
+      }
+      throw new Error(
+        "MIDGARD_CELESTIA_NAMESPACE must be a 29-byte (58-hex) Celestia v0 namespace or a 1..10-byte namespace id",
+      );
+    }),
+  ),
+  MIDGARD_CELESTIA_MAX_BLOB_BYTES: positiveSafeIntegerConfig(
+    "MIDGARD_CELESTIA_MAX_BLOB_BYTES",
+    DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
+  ).pipe(
+    Config.validate({
+      message: `MIDGARD_CELESTIA_MAX_BLOB_BYTES must not exceed ${DA_TRANSPORT_LIMITS.maxPayloadBytes.toString()}`,
+      validation: (bytes) => bytes <= DA_TRANSPORT_LIMITS.maxPayloadBytes,
+    }),
   ),
 }).pipe(
   Config.mapAttempt(

@@ -119,16 +119,19 @@ export const ensureProtocolInitializedOnStartup = Effect.gen(function* () {
       }),
     );
   }
-  yield* assertRewardAccountsRegisteredWithStartupRetry(
-    assertAvailabilityChallengeRewardAccountsRegisteredProgram(
-      lucid.api,
-      yield* MidgardContracts,
-    ),
-    {
-      maxAttempts: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_MAX_ATTEMPTS,
-      retryDelayMs: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_RETRY_DELAY_MS,
-    },
-  );
+  const contracts = yield* MidgardContracts;
+  if (contracts.daScheme !== "celestia-v1") {
+    yield* assertRewardAccountsRegisteredWithStartupRetry(
+      assertAvailabilityChallengeRewardAccountsRegisteredProgram(
+        lucid.api,
+        contracts,
+      ),
+      {
+        maxAttempts: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_MAX_ATTEMPTS,
+        retryDelayMs: nodeConfig.STARTUP_PROTOCOL_STATUS_QUERY_RETRY_DELAY_MS,
+      },
+    );
+  }
   yield* Effect.logInfo(
     `Startup contract deployment manifest verified: hub_oracle_policy_id=${manifestReport.hubOraclePolicyId ?? "unknown"},path=${manifestReport.path ?? "unknown"}`,
   );

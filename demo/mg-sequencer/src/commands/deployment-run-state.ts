@@ -6,6 +6,7 @@ export {
   guardHubOracleNonceCreation,
   HUB_ORACLE_NONCE_SIGNED_STEP,
   type PendingHubOracleNonceAttempt,
+  readExistingDeploymentManifest,
   recordHubOracleNonce,
   recordHubOracleNonceSigned,
   recordHubOracleNonceSubmitted,

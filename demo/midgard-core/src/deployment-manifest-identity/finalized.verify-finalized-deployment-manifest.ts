@@ -325,10 +325,19 @@ export const verifyFinalizedDeploymentManifest = (
   );
   requireExactKeys(
     dispute,
-    ["version", "maxBisectionRounds", "maturityMs"],
+    daScheme === "celestia-v1"
+      ? ["version", "maxBisectionRounds", "maturityMs", "disputeBondLovelace"]
+      : ["version", "maxBisectionRounds", "maturityMs"],
     [],
     "validationDispute",
   );
+  if (daScheme === "celestia-v1") {
+    requireInteger(
+      dispute.disputeBondLovelace,
+      "validationDispute.disputeBondLovelace",
+      1,
+    );
+  }
   // Equality with the compiled maturity is the whole per-manifest rule.
   // Whether that maturity fits the dispute schedule is a property of the
   // compiled profile, asserted for every profile at module load

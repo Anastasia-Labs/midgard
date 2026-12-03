@@ -332,11 +332,14 @@ export const buildAtomicProtocolInitTxProgram = (
         ),
     );
     const nonceUtxo = yield* fetchConfiguredNonceUtxo(lucid, nodeConfig);
-    const daParams = yield* deriveOperatorDaParams(nodeConfig);
+    const daParams =
+      contracts.daScheme === "celestia-v1"
+        ? undefined
+        : yield* deriveOperatorDaParams(nodeConfig);
     return yield* SDKDeployment.incompleteInitializationTxProgram(lucid, {
       midgardValidators: contracts,
       fraudProofCatalogueMerkleRoot,
-      daParams,
+      ...(daParams === undefined ? {} : { daParams }),
       oneShotNonceUTxO: nonceUtxo,
       validityRange,
       referenceScripts,
@@ -403,10 +406,12 @@ const initializationAttempt = (
     const keys = yield* configuredProtocolDeploymentKeys(runStatePath);
     const status = yield* fetchProtocolDeploymentStatus(reader, keys);
     if (status.hubOracleWitness !== null) {
-      yield* ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
-        lucid,
-        contracts,
-      );
+      if (contracts.daScheme !== "celestia-v1") {
+        yield* ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
+          lucid,
+          contracts,
+        );
+      }
       const phasRegistration =
         yield* ensurePhasMembershipRewardAccountRegisteredProgram(lucid);
       yield* ensureRuntimeRewardAccountsRegisteredProgram(lucid, contracts);
@@ -466,10 +471,12 @@ const initializationAttempt = (
       nonce: keys.nonce,
       initAttempts: [{ txHash }],
     });
-    yield* ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
-      lucid,
-      contracts,
-    );
+    if (contracts.daScheme !== "celestia-v1") {
+      yield* ensureAvailabilityChallengeRewardAccountsRegisteredProgram(
+        lucid,
+        contracts,
+      );
+    }
     const phasRegistration =
       yield* ensurePhasMembershipRewardAccountRegisteredProgram(lucid);
     yield* ensureRuntimeRewardAccountsRegisteredProgram(lucid, contracts);

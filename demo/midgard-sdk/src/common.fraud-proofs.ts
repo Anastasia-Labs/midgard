@@ -133,17 +133,19 @@ export type MidgardValidators = {
   daScheme?: "committee-v1" | "celestia-v1";
   referenceScriptAuth: MintingValidator;
   hubOracle: AuthenticatedValidator;
-  daParamsGovernor: AuthenticatedValidator;
+  /** Committee-only DA parameter governor; absent when `daScheme === "celestia-v1"`. */
+  daParamsGovernor?: AuthenticatedValidator;
   /** Deployment-parameterized withdraw-zero DA verifier (`committee` or `celestia`). */
   daVerifier: WithdrawalValidator;
   /**
    * The pooled DA committee bond (the return type of
    * `buildDaBondPoolValidator`): one mint + spend script holding the pool NFT.
    * Committee DA verifier reads it as a reference input; Timeout slashes it.
+   * Absent when `daScheme === "celestia-v1"`.
    */
-  daBondPool: AuthenticatedValidator;
-  /** Commitment-bound availability challenge, tranche and carrier authority. */
-  availabilityChallenge: AvailabilityChallengeValidator;
+  daBondPool?: AuthenticatedValidator;
+  /** Commitment-bound availability challenge, tranche and carrier authority. Absent when `daScheme === "celestia-v1"`. */
+  availabilityChallenge?: AvailabilityChallengeValidator;
   /** Deployment-bound singleton which serializes state correction. */
   correctionLock: SpendingValidator;
   stateQueue: StateQueueValidator;
@@ -195,6 +197,31 @@ export type MidgardValidators = {
   fraudProofContracts: FaultProofContractChains;
   /** First-step validators only, used to construct the catalogue MPF. */
   fraudProofs: FraudProofs;
+};
+
+/** Narrowed `MidgardValidators` guaranteed to carry committee-v1 validators. */
+export type CommitteeMidgardValidators = MidgardValidators & {
+  daScheme?: "committee-v1";
+  daParamsGovernor: AuthenticatedValidator;
+  daBondPool: AuthenticatedValidator;
+  availabilityChallenge: AvailabilityChallengeValidator;
+};
+
+/** Narrows a validator bundle to `CommitteeMidgardValidators`, failing clearly if absent. */
+export const requireCommitteeMidgardValidators = (
+  contracts: MidgardValidators,
+): CommitteeMidgardValidators => {
+  if (
+    contracts.daScheme === "celestia-v1" ||
+    contracts.daParamsGovernor === undefined ||
+    contracts.daBondPool === undefined ||
+    contracts.availabilityChallenge === undefined
+  ) {
+    throw new Error(
+      "Expected committee-v1 MidgardValidators with daParamsGovernor, daBondPool, and availabilityChallenge",
+    );
+  }
+  return contracts as CommitteeMidgardValidators;
 };
 
 export const OutputReferenceSchema = Data.Object({

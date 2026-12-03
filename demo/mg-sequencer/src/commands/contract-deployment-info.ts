@@ -44,7 +44,6 @@ export {
   type FinalizedDeploymentIdentity,
 } from "./contract-deployment-info.build-reference-script-out-ref-map.js";
 export {
-  buildDeploymentManifestIdentityContextProgram,
   cardanoProtocolParametersIdentity,
   cardanoProtocolParametersIdentityFromLedger,
   deploymentDaTransportProfile,

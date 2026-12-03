@@ -1,3 +1,4 @@
+import { expectedReferenceScriptRolesForDaScheme } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
   Emulator,
   generateEmulatorAccount,
@@ -95,5 +96,28 @@ describe("reference-script publisher authority", () => {
     await expect(signed.submit()).rejects.toThrow(
       /Native script|native script/i,
     );
+  });
+
+  it("filters referenceScriptAuthPolicyDeploymentInfo tokenNames for celestia-v1", async () => {
+    const { policy } = await setup();
+    const committeeInfo = referenceScriptAuthPolicyDeploymentInfo(policy);
+    const celestiaInfo = referenceScriptAuthPolicyDeploymentInfo(
+      policy,
+      "celestia-v1",
+    );
+    expect(Object.keys(committeeInfo.tokenNames).sort()).toEqual(
+      [...expectedReferenceScriptRolesForDaScheme("committee-v1")].sort(),
+    );
+    expect(Object.keys(celestiaInfo.tokenNames).sort()).toEqual(
+      [...expectedReferenceScriptRolesForDaScheme("celestia-v1")].sort(),
+    );
+    expect(celestiaInfo.tokenNames["da-verifier withdrawal"]).toBeDefined();
+    expect(
+      celestiaInfo.tokenNames["da-params-governor minting"],
+    ).toBeUndefined();
+    expect(celestiaInfo.tokenNames["da-bond-pool minting"]).toBeUndefined();
+    expect(
+      celestiaInfo.tokenNames["availability-challenge open withdrawal"],
+    ).toBeUndefined();
   });
 });

@@ -14,6 +14,7 @@ import {
   bindFraudProofWorkflowDeployment,
   requireManifestBoundReferenceScriptUtxo,
 } from "@al-ft/midgard-fault-proofs/workflow/deployment-manifest-binding";
+import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 import {
   FraudProofComputationThreadStepDatum,
@@ -96,9 +97,12 @@ it("publishes every role, initializes genesis and reopens the finalized deployme
   });
   // The published init alone leaves the pool Bonded with one bond of backing,
   // so the first attestation needs no separate top-up.
+  const committeeContracts = SDKCore.requireCommitteeMidgardValidators(
+    installed.contracts,
+  );
   const pool = await SDK.fetchDaBondPool(installed.operatorLucid, {
-    policyId: installed.contracts.daBondPool.policyId,
-    address: installed.contracts.daBondPool.spendingScriptAddress,
+    policyId: committeeContracts.daBondPool.policyId,
+    address: committeeContracts.daBondPool.spendingScriptAddress,
   });
   const { da_bond_lovelace, da_bond_pool_floor_lovelace } =
     SELECTED_DEPLOYMENT_PROFILE.da_bond;
@@ -106,7 +110,7 @@ it("publishes every role, initializes genesis and reopens the finalized deployme
   expect(pool.utxo.txHash).toBe(installed.initialization.txHash);
   expect(pool.utxo.assets).toEqual({
     lovelace: BigInt(da_bond_pool_floor_lovelace + da_bond_lovelace),
-    [SDK.daBondPoolUnit(installed.contracts.daBondPool.policyId)]: 1n,
+    [SDK.daBondPoolUnit(committeeContracts.daBondPool.policyId)]: 1n,
   });
   // Resolve current L1 outputs with a fresh observer after reading disk identity.
   const observer = await Lucid(installed.emulator, "Custom");

@@ -31,7 +31,10 @@ vi.mock("../src/runtime.js", async (load) => ({
   resolveFaultProofDeploymentContracts: dependencies.resolve,
 }));
 
-import { parseContractDeploymentReferenceScriptAuthPolicyId } from "../src/inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
+import {
+  parseContractDeploymentDisputeBondLovelace,
+  parseContractDeploymentReferenceScriptAuthPolicyId,
+} from "../src/inspect-contracts.inspect-fraud-proof-catalogue-category-readiness.js";
 import { parseContractDeploymentInfo } from "../src/inspect-contracts.parse-contract-deployment-info.js";
 import { fraudSlashEconomicsFromDeploymentManifest } from "../src/remove-fraudulent-block.assert-exact-fraud-slash-lovelace-conservation.js";
 import {
@@ -434,5 +437,40 @@ describe("release finality identity", () => {
         policyDigest: "00".repeat(32),
       }),
     ).toThrow("release finality policy digest mismatch");
+  });
+
+  it("parses validation-dispute bond from validationDispute for celestia-v1 manifests with availabilityChallenge=null", () => {
+    expect(
+      parseContractDeploymentDisputeBondLovelace({
+        availabilityChallenge: null,
+        validationDispute: {
+          version: 1,
+          maxBisectionRounds: 32,
+          maturityMs: 900_000,
+          disputeBondLovelace: 10_000_000_000,
+        },
+      }),
+    ).toBe(10_000_000_000n);
+    expect(() =>
+      parseContractDeploymentDisputeBondLovelace({
+        availabilityChallenge: null,
+        validationDispute: {
+          version: 1,
+          maxBisectionRounds: 32,
+          maturityMs: 900_000,
+          disputeBondLovelace: 0,
+        },
+      }),
+    ).toThrow(/disputeBondLovelace must be a positive integer/u);
+    expect(() =>
+      parseContractDeploymentDisputeBondLovelace({
+        availabilityChallenge: null,
+        validationDispute: {
+          version: 1,
+          maxBisectionRounds: 32,
+          maturityMs: 900_000,
+        },
+      }),
+    ).toThrow(/disputeBondLovelace/u);
   });
 });

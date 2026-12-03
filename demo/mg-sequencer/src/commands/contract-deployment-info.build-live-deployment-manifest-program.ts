@@ -32,7 +32,7 @@ import {
   readDeploymentManifestFile,
   verifyDeploymentManifestAgainstConfig,
 } from "./contract-deployment-info.build-deployment-manifest.js";
-import { buildDeploymentManifestIdentityContextProgram } from "./contract-deployment-info.exact-protocol-parameter-snapshot.js";
+import { buildDeploymentManifestIdentityContext } from "./contract-deployment-info.exact-protocol-parameter-snapshot.js";
 import {
   localNodeManifestL1OriginProver,
   runStateManifestL1Origin,
@@ -82,9 +82,22 @@ const buildLiveDeploymentManifestProgram = (
           )
         : existingManifest.l1Origin;
     const identityContext =
-      yield* buildDeploymentManifestIdentityContextProgram;
+      yield* buildDeploymentManifestIdentityContext(existingManifest);
+    const liveContracts = yield* MidgardContracts;
+    const daScheme = identityContext.da.scheme;
+    if (
+      liveContracts.daScheme !== undefined &&
+      liveContracts.daScheme !== daScheme
+    ) {
+      return yield* Effect.fail(
+        new Error(
+          `Refusing to write deployment manifest with DA scheme mismatch: live contracts daScheme=${liveContracts.daScheme}, manifest/config da.scheme=${daScheme}`,
+        ),
+      );
+    }
     const referenceScriptAuthPolicy = yield* Effect.tryPromise({
-      try: () => readReferenceScriptAuthPolicyForLiveWrite(outputPath),
+      try: () =>
+        readReferenceScriptAuthPolicyForLiveWrite(outputPath, daScheme),
       catch: (cause) =>
         new Error(
           `Failed to read existing reference-script auth policy metadata: ${String(cause)}`,
@@ -94,25 +107,41 @@ const buildLiveDeploymentManifestProgram = (
       referenceScriptAuthPolicy,
     );
     const lucidService = yield* Lucid;
-    const liveContracts = yield* MidgardContracts;
-    const availabilityAccounts = yield* Effect.forEach(
-      Object.values(liveContracts.availabilityChallenge.yields),
-      (validator) =>
-        queryScriptRewardRegistrationProgram(
-          lucidService.api,
-          validator.withdrawalScript,
-        ),
-    );
-    const availabilityRegistered = availabilityAccounts.every(
-      (account) => account.registered,
-    );
-    if (finalizationRequested && !availabilityRegistered) {
-      return yield* Effect.fail(
-        new Error(
-          "Cannot finalize deployment manifest before all availability yield reward accounts are registered",
-        ),
-      );
-    }
+    const availabilityRegistration =
+      daScheme === "celestia-v1"
+        ? { status: "pending" as const }
+        : yield* Effect.gen(function* () {
+            if (liveContracts.availabilityChallenge === undefined) {
+              return yield* Effect.fail(
+                new Error(
+                  "committee-v1 deployment manifest requires availabilityChallenge validator",
+                ),
+              );
+            }
+            const availabilityAccounts = yield* Effect.forEach(
+              Object.values(liveContracts.availabilityChallenge.yields),
+              (validator) =>
+                queryScriptRewardRegistrationProgram(
+                  lucidService.api,
+                  validator.withdrawalScript,
+                ),
+            );
+            const availabilityRegistered = availabilityAccounts.every(
+              (account) => account.registered,
+            );
+            if (finalizationRequested && !availabilityRegistered) {
+              return yield* Effect.fail(
+                new Error(
+                  "Cannot finalize deployment manifest before all availability yield reward accounts are registered",
+                ),
+              );
+            }
+            return {
+              status: availabilityRegistered
+                ? ("complete" as const)
+                : ("pending" as const),
+            };
+          });
     const requestedSteps = finalizationRequested
       ? {
           prepareHubOracleNonce: {
@@ -123,15 +152,11 @@ const buildLiveDeploymentManifestProgram = (
             status: "complete" as const,
           },
           ...options.steps,
-          availabilityRegistration: { status: "complete" as const },
+          availabilityRegistration,
         }
       : {
           ...options.steps,
-          availabilityRegistration: {
-            status: availabilityRegistered
-              ? ("complete" as const)
-              : ("pending" as const),
-          },
+          availabilityRegistration,
         };
     const deploymentManifest = buildDeploymentManifest(deploymentInfo, {
       network: nodeConfig.NETWORK,
@@ -155,6 +180,8 @@ const buildLiveDeploymentManifestProgram = (
         hubOracleOneShotOutputIndex:
           nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
         economicsProfile: nodeConfig.DEPLOYMENT_ECONOMICS_PROFILE,
+        daScheme: nodeConfig.MIDGARD_DA_SCHEME,
+        celestiaNamespaceHex: nodeConfig.MIDGARD_CELESTIA_NAMESPACE,
         path: outputPath,
       },
     );

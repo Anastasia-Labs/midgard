@@ -133,7 +133,7 @@ describe("contract deployment info", () => {
           contracts.daVerifier.withdrawalScriptHash,
         );
         expect(manifest.contracts.daParamsGovernorMint.scriptHash).toEqual(
-          contracts.daParamsGovernor.policyId,
+          contracts.daParamsGovernor!.policyId,
         );
         expect(manifest.contracts.depositMint.scriptHash).toEqual(
           contracts.deposit.policyId,

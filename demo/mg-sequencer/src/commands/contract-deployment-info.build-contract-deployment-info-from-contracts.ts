@@ -1,7 +1,10 @@
 import { existsSync } from "node:fs";
 
 import { writeJsonFileAtomic } from "@al-ft/midgard-core/atomic-write";
-import { type DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
+  type DeploymentManifest,
+  type DeploymentManifestDaScheme,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/state-queue";
 import { type ReferenceScriptAuthPolicyDeploymentInfo } from "@al-ft/midgard-sdk/state-queue";
@@ -176,6 +179,7 @@ export const buildContractDeploymentInfoProgram = (
 
 export const readReferenceScriptAuthPolicyForLiveWrite = async (
   outputPath: string,
+  daScheme: DeploymentManifestDaScheme = "committee-v1",
 ): Promise<ReferenceScriptAuthPolicyDeploymentInfo> => {
   const resolvedOutputPath = normalizeOutputPath(outputPath);
   if (existsSync(resolvedOutputPath)) {
@@ -192,6 +196,7 @@ export const readReferenceScriptAuthPolicyForLiveWrite = async (
   }
   return SDK.referenceScriptAuthPolicyDeploymentInfo(
     SDK.referenceScriptAuthPolicyFromDeploymentInfo(policy),
+    daScheme,
   );
 };
 

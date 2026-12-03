@@ -264,6 +264,13 @@ export type DeploymentManifest = {
     readonly version: number;
     readonly maxBisectionRounds: number;
     readonly maturityMs: number;
+    /**
+     * Explicit validation-trace dispute bond in lovelace. Required for
+     * `celestia-v1` (where `availabilityChallenge` is null); optional for
+     * `committee-v1` (where it defaults to and must equal
+     * `availabilityChallenge.challengerBondLovelace` when present).
+     */
+    readonly disputeBondLovelace?: number;
   };
   readonly l1Finality: DeploymentManifestL1Finality;
   readonly economics: DeploymentManifestEconomics;

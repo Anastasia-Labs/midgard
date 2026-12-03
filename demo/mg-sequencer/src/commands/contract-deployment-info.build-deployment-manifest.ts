@@ -9,6 +9,7 @@ import {
 import {
   DEPLOYMENT_MANIFEST_L1_FINALITY,
   type DeploymentManifest,
+  type DeploymentManifestDaScheme,
   type DeploymentManifestEconomicsProfile,
   deploymentManifestHubOraclePolicyId,
   verifyFinalizedDeploymentManifest,
@@ -21,6 +22,7 @@ import { Effect } from "effect";
 
 import { contractDeploymentInfoPathOverride } from "../environment.js";
 import { NodeConfig } from "../services/index.js";
+import { deploymentManifestDaConfigMismatches } from "../services/midgard-contracts.assert-deployment-manifest-matches-config.js";
 import {
   buildReferenceScriptRecords,
   type ContractDeploymentInfo,
@@ -99,6 +101,9 @@ export const buildDeploymentManifest = (
       maxBisectionRounds:
         MIDGARD_CONSENSUS_PROFILE.limits.maxValidationBisectionRounds,
       maturityMs: MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs,
+      ...(context.disputeBondLovelace === undefined
+        ? {}
+        : { disputeBondLovelace: context.disputeBondLovelace }),
     },
     l1Finality: DEPLOYMENT_MANIFEST_L1_FINALITY,
     economics: context.economics,
@@ -142,6 +147,8 @@ export const verifyDeploymentManifestAgainstConfig = (
     readonly hubOracleOneShotTxHash: string;
     readonly hubOracleOneShotOutputIndex: number;
     readonly economicsProfile: DeploymentManifestEconomicsProfile;
+    readonly daScheme?: DeploymentManifestDaScheme;
+    readonly celestiaNamespaceHex?: string;
     readonly path?: string;
   },
 ): DeploymentManifestVerificationReport => {
@@ -180,6 +187,12 @@ export const verifyDeploymentManifestAgainstConfig = (
       `economics.profile manifest=${manifest.economics.profile} config=${context.economicsProfile}`,
     );
   }
+  mismatches.push(
+    ...deploymentManifestDaConfigMismatches(manifest, {
+      daScheme: context.daScheme,
+      celestiaNamespaceHex: context.celestiaNamespaceHex,
+    }),
+  );
   return {
     ok: mismatches.length === 0,
     hubOraclePolicyId: deploymentManifestHubOraclePolicyId(manifest),
@@ -217,6 +230,8 @@ export const verifyConfiguredDeploymentManifestProgram: Effect.Effect<
     hubOracleOneShotTxHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
     hubOracleOneShotOutputIndex: nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
     economicsProfile: nodeConfig.DEPLOYMENT_ECONOMICS_PROFILE,
+    daScheme: nodeConfig.MIDGARD_DA_SCHEME,
+    celestiaNamespaceHex: nodeConfig.MIDGARD_CELESTIA_NAMESPACE,
     path,
   });
 });

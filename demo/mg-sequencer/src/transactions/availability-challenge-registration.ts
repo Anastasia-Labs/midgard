@@ -42,8 +42,18 @@ export const assertAvailabilityChallengeRewardAccountsRegisteredProgram = (
         }),
       );
     }
+    const availabilityChallenge = contracts.availabilityChallenge;
+    if (availabilityChallenge === undefined) {
+      return yield* Effect.fail(
+        new SDKStateQueue.StateQueueError({
+          message:
+            "Availability challenge reward-account readiness requires a committee-v1 availabilityChallenge validator",
+          cause: "contracts.availabilityChallenge is undefined",
+        }),
+      );
+    }
     for (const action of actions) {
-      const validator = contracts.availabilityChallenge.yields[action];
+      const validator = availabilityChallenge.yields[action];
       const rewardAddress = validatorToRewardAddress(
         network,
         validator.withdrawalScript,
@@ -83,6 +93,16 @@ export const ensureAvailabilityChallengeRewardAccountsRegisteredProgram = (
         }),
       );
     }
+    const availabilityChallenge = contracts.availabilityChallenge;
+    if (availabilityChallenge === undefined) {
+      return yield* Effect.fail(
+        new SDK.LucidError({
+          message:
+            "Cannot register availability challenge yields without a committee-v1 availabilityChallenge validator",
+          cause: "contracts.availabilityChallenge is undefined",
+        }),
+      );
+    }
     const registrations: {
       action: string;
       rewardAddress: string;
@@ -90,7 +110,7 @@ export const ensureAvailabilityChallengeRewardAccountsRegisteredProgram = (
       txHash: string | null;
     }[] = [];
     for (const [action, validator] of Object.entries(
-      contracts.availabilityChallenge.yields,
+      availabilityChallenge.yields,
     )) {
       const rewardAddress = validatorToRewardAddress(
         network,

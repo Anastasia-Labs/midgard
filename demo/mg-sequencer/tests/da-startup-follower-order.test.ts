@@ -67,7 +67,7 @@ afterAll(async () => {
   await databases.dropAll();
 });
 
-let contracts: SDKCore.MidgardValidators;
+let contracts: SDKCore.CommitteeMidgardValidators;
 let index: NodeIndexSpec;
 beforeAll(async () => {
   contracts = await loadRealMidgardContractsForTest({

@@ -15,11 +15,21 @@ export const fetchDaParamsUtxo = (
   SDKStateQueue.StateQueueError
 > =>
   Effect.gen(function* () {
-    const daParamsUnit = SDKDa.daParamsUnit(contracts.daParamsGovernor);
+    const daParamsGovernor = contracts.daParamsGovernor;
+    if (daParamsGovernor === undefined) {
+      return yield* Effect.fail(
+        new SDKStateQueue.StateQueueError({
+          message:
+            "DA params UTxO fetch requires a committee-v1 daParamsGovernor validator",
+          cause: "contracts.daParamsGovernor is undefined",
+        }),
+      );
+    }
+    const daParamsUnit = SDKDa.daParamsUnit(daParamsGovernor);
     const daParamsUtxos = yield* Effect.tryPromise({
       try: () =>
         lucid.utxosAtWithUnit(
-          contracts.daParamsGovernor.spendingScriptAddress,
+          daParamsGovernor.spendingScriptAddress,
           daParamsUnit,
         ),
       catch: (cause) =>

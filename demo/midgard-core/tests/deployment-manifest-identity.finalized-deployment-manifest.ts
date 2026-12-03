@@ -8,7 +8,10 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { deploymentDaRetentionDays } from "../src/da-transport.js";
 import {
   computeDeploymentManifestJsonDigest,
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+  DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES,
+  expectedReferenceScriptRolesForDaScheme,
   verifyDeploymentManifestIdentity,
   verifyFinalizedDeploymentManifest,
 } from "../src/deployment-manifest-identity.js";
@@ -252,6 +255,95 @@ describe("finalized deployment manifest", () => {
     manifest.steps.initProtocol.status = "pending";
     expect(() => verifyFinalizedDeploymentManifest(manifest)).toThrow(
       /steps\.initProtocol\.status must be complete/,
+    );
+  });
+
+  it("verifies finalized celestia-v1 manifests and binds validationDispute.disputeBondLovelace", () => {
+    const makeCelestiaManifest = () => {
+      const manifest = finalizedManifest() as Record<string, unknown>;
+      const committeeOnlyContracts = new Set<string>(
+        DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+      );
+      const contracts = Object.fromEntries(
+        Object.entries(manifest.contracts as Record<string, unknown>).filter(
+          ([name]) => !committeeOnlyContracts.has(name),
+        ),
+      );
+      const allowedRoles = new Set(
+        expectedReferenceScriptRolesForDaScheme("celestia-v1"),
+      );
+      const referenceScripts = Object.fromEntries(
+        Object.entries(
+          manifest.referenceScripts as Record<string, unknown>,
+        ).filter(([role]) => allowedRoles.has(role)),
+      );
+      const authPolicy = manifest.referenceScriptAuthPolicy as Record<
+        string,
+        unknown
+      >;
+      const tokenNames = Object.fromEntries(
+        Object.entries(authPolicy.tokenNames as Record<string, unknown>).filter(
+          ([role]) => allowedRoles.has(role),
+        ),
+      );
+      const steps = manifest.steps as Record<string, unknown>;
+      return {
+        ...manifest,
+        availabilityChallenge: null,
+        da: {
+          scheme: "celestia-v1" as const,
+          namespaceHex: `${"00".repeat(19)}6d696467617264310000`,
+          maxBlobBytes: 1_800_000,
+          envelopeEncoding: "zstd" as const,
+          zstdLevel: 3,
+        },
+        contracts,
+        referenceScripts,
+        referenceScriptAuthPolicy: { ...authPolicy, tokenNames },
+        steps: { ...steps, availabilityRegistration: { status: "pending" } },
+        validationDispute: {
+          ...(manifest.validationDispute as Record<string, unknown>),
+          disputeBondLovelace: 10_000_000_000,
+        },
+      };
+    };
+
+    const celestiaRoles =
+      expectedReferenceScriptRolesForDaScheme("celestia-v1");
+    for (const [role, contract] of Object.entries(
+      DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
+    )) {
+      const isCommitteeOnly = (
+        DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS as readonly string[]
+      ).includes(contract);
+      expect(celestiaRoles.includes(role)).toBe(!isCommitteeOnly);
+    }
+
+    const valid = makeCelestiaManifest();
+    expect(verifyFinalizedDeploymentManifest(valid)).toBe(valid);
+
+    const missingBond = makeCelestiaManifest();
+    delete (missingBond.validationDispute as Record<string, unknown>)
+      .disputeBondLovelace;
+    expect(() => verifyFinalizedDeploymentManifest(missingBond)).toThrow(
+      /validationDispute\.disputeBondLovelace is required/u,
+    );
+
+    const zeroBond = makeCelestiaManifest();
+    (
+      zeroBond.validationDispute as Record<string, unknown>
+    ).disputeBondLovelace = 0;
+    expect(() => verifyFinalizedDeploymentManifest(zeroBond)).toThrow(
+      /validationDispute\.disputeBondLovelace/u,
+    );
+
+    const extraOnCommittee = finalizedManifest();
+    Object.assign(extraOnCommittee.validationDispute, {
+      disputeBondLovelace:
+        extraOnCommittee.availabilityChallenge.challengerBondLovelace,
+    });
+    expect(() => verifyFinalizedDeploymentManifest(extraOnCommittee)).toThrow(
+      /validationDispute\.disputeBondLovelace is unexpected/u,
     );
   });
 });

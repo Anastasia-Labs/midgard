@@ -383,13 +383,14 @@ export const createPublishedWatcherBlockActor = async ({
       block.header.endTime +
         BigInt(MIDGARD_CONSENSUS_PROFILE.limits.blockMaturityMs),
     );
+    const committeeContracts = SDK.requireCommitteeMidgardValidators(contracts);
     const daParamsUtxo = await one(
-      contracts.daParamsGovernor.spendingScriptAddress,
-      SDK.daParamsUnit(contracts.daParamsGovernor),
+      committeeContracts.daParamsGovernor.spendingScriptAddress,
+      SDK.daParamsUnit(committeeContracts.daParamsGovernor),
     );
     const daBondPoolUtxo = await one(
-      contracts.daBondPool.spendingScriptAddress,
-      SDK.daBondPoolUnit(contracts.daBondPool.policyId),
+      committeeContracts.daBondPool.spendingScriptAddress,
+      SDK.daBondPoolUnit(committeeContracts.daBondPool.policyId),
     );
     const daParamsDatum = Data.from(daParamsUtxo.datum!, SDK.DaParamsDatum);
     const availabilityParameters = availabilityParametersFromManifest(

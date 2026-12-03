@@ -269,7 +269,9 @@ export type DeploymentManifestBuildContext = {
   readonly da: DeploymentManifest["da"];
   readonly artifacts: DeploymentManifest["artifacts"];
   readonly economics: DeploymentManifestEconomics;
-  readonly availabilityChallenge: DeploymentManifestAvailabilityChallenge;
+  readonly availabilityChallenge: DeploymentManifestAvailabilityChallenge | null;
+  /** Required for `celestia-v1` (where `availabilityChallenge` is null). */
+  readonly disputeBondLovelace?: number;
   readonly l1SlotConfig: DeploymentManifest["l1SlotConfig"];
   readonly referenceScriptDeployAddress: string;
   readonly hubOracleOneShotTxHash: string;
@@ -293,6 +295,7 @@ export type DeploymentManifestIdentityContext = Pick<
   | "artifacts"
   | "economics"
   | "availabilityChallenge"
+  | "disputeBondLovelace"
   | "l1SlotConfig"
 >;
 

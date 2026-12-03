@@ -89,12 +89,9 @@ export const nodeSeededAddresses = (
       .map(addressBytes),
   ]);
 
-/** The protocol validators whose outputs node families spend or reference. */
-const PROTOCOL_SPENDING_VALIDATORS = [
+/** The protocol validators always present on every deployment. */
+const REQUIRED_PROTOCOL_SPENDING_VALIDATORS = [
   "hubOracle",
-  "daParamsGovernor",
-  "daBondPool",
-  "availabilityChallenge",
   "correctionLock",
   "stateQueue",
   "scheduler",
@@ -109,6 +106,13 @@ const PROTOCOL_SPENDING_VALIDATORS = [
   "settlement",
   "reserve",
   "payout",
+] as const satisfies readonly (keyof SDK.MidgardValidators)[];
+
+/** Committee-only protocol validators omitted on `celestia-v1` deployments. */
+const OPTIONAL_COMMITTEE_SPENDING_VALIDATORS = [
+  "daParamsGovernor",
+  "daBondPool",
+  "availabilityChallenge",
 ] as const satisfies readonly (keyof SDK.MidgardValidators)[];
 
 /** The validation-trace dispute's holders a defending operator follows:
@@ -131,25 +135,37 @@ const VALIDATION_TRACE_DISPUTE_HOLDERS = [
 export const protocolPaymentCredentials = (
   contracts: Readonly<
     Record<
-      (typeof PROTOCOL_SPENDING_VALIDATORS)[number],
+      (typeof REQUIRED_PROTOCOL_SPENDING_VALIDATORS)[number],
       Readonly<{ spendingScriptHash: string }>
     >
-  > & {
-    readonly fraudProofContracts: {
-      readonly validationTraceDispute: Readonly<
+  > &
+    Readonly<
+      Partial<
         Record<
-          (typeof VALIDATION_TRACE_DISPUTE_HOLDERS)[number],
+          (typeof OPTIONAL_COMMITTEE_SPENDING_VALIDATORS)[number],
           Readonly<{ spendingScriptHash: string }>
         >
-      > & { readonly caseConfig: Readonly<{ policyId: string }> };
-    };
-  },
+      >
+    > & {
+      readonly fraudProofContracts: {
+        readonly validationTraceDispute: Readonly<
+          Record<
+            (typeof VALIDATION_TRACE_DISPUTE_HOLDERS)[number],
+            Readonly<{ spendingScriptHash: string }>
+          >
+        > & { readonly caseConfig: Readonly<{ policyId: string }> };
+      };
+    },
 ): string[] => {
   const dispute = contracts.fraudProofContracts.validationTraceDispute;
   return [
     ...new Set(
       [
-        ...PROTOCOL_SPENDING_VALIDATORS.map((name) => contracts[name]),
+        ...REQUIRED_PROTOCOL_SPENDING_VALIDATORS.map((name) => contracts[name]),
+        ...OPTIONAL_COMMITTEE_SPENDING_VALIDATORS.flatMap((name) => {
+          const validator = contracts[name];
+          return validator === undefined ? [] : [validator];
+        }),
         ...VALIDATION_TRACE_DISPUTE_HOLDERS.map((name) => dispute[name]),
       ]
         .map(({ spendingScriptHash }) => spendingScriptHash)

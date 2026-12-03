@@ -15,7 +15,7 @@ import type {
 export const makeCanonicalCommitteeDaCommitProofFactory = (input: {
   readonly lucid: SetupLucid;
   readonly contracts: Pick<
-    SDK.MidgardValidators,
+    SDK.CommitteeMidgardValidators,
     "hubOracle" | "daParamsGovernor" | "daBondPool" | "daVerifier"
   >;
   readonly responseGeometry: Readonly<{

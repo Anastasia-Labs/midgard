@@ -168,7 +168,8 @@ export const reconcileDaAttestedProgram = (options: {
         evidence("canonical_l1_da_attestation_query_error", {
           stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
           stateQueuePolicyId: contracts.stateQueue.policyId,
-          availabilityPolicyId: contracts.availabilityChallenge.policyId,
+          availabilityPolicyId:
+            contracts.availabilityChallenge?.policyId ?? null,
           error: formatUnknownError(canonicalAttempt.left, {
             includeCause: true,
           }),
@@ -195,7 +196,7 @@ export const reconcileDaAttestedProgram = (options: {
         source: "configured_cardano_l1_query",
         stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
         stateQueuePolicyId: contracts.stateQueue.policyId,
-        availabilityPolicyId: contracts.availabilityChallenge.policyId,
+        availabilityPolicyId: contracts.availabilityChallenge?.policyId ?? null,
         targetHeaderHash: headerHashHex,
         decisionReason: decision.reason,
         observations: canonicalAttempt.right,

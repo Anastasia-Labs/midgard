@@ -221,7 +221,10 @@ const makeCommitteeLibp2pPort = (
 
 const makeCommitteeL1ReadPort = (
   lucid: LucidEvolution,
-  contracts: Pick<SDK.MidgardValidators, "daParamsGovernor" | "daBondPool">,
+  contracts: {
+    readonly daParamsGovernor: SDK.AuthenticatedValidator;
+    readonly daBondPool: SDK.AuthenticatedValidator;
+  },
   availabilityParameters: SDKDa.DaAvailabilityParameters,
 ): CommitteeL1ReadPort => ({
   readCommitContext: async () => {
@@ -301,6 +304,12 @@ const createSequencerDaPublisherUncached = async (input: {
       "committee-v1 deployment manifest is missing availabilityChallenge parameters",
     );
   }
+  const { daParamsGovernor, daBondPool } = input.contracts;
+  if (daParamsGovernor === undefined || daBondPool === undefined) {
+    throw new Error(
+      "committee-v1 DA publisher requires daParamsGovernor and daBondPool validators",
+    );
+  }
   const availabilityParameters = SDKDa.daAvailabilityParameters({
     responseGeometry: SDKDa.availabilityResponseGeometry(
       avail.responseGeometry,
@@ -329,7 +338,7 @@ const createSequencerDaPublisherUncached = async (input: {
     ),
     l1Read: makeCommitteeL1ReadPort(
       input.lucid,
-      input.contracts,
+      { daParamsGovernor, daBondPool },
       availabilityParameters,
     ),
   });

@@ -1,3 +1,4 @@
+import type { DeploymentManifestDaScheme } from "@al-ft/midgard-core/deployment-manifest-identity";
 import { deploymentFraudProofCatalogueCategories } from "@al-ft/midgard-core/deployment-profile";
 import { asLucidSchema } from "@al-ft/midgard-core/lucid-data";
 import * as SDK from "@al-ft/midgard-sdk/core";
@@ -163,6 +164,7 @@ const requireReferenceScriptPublication = (
 
 export const atomicProtocolInitReferenceScriptsFromPublications = (
   publications: readonly ReferenceScriptPublicationLike[],
+  daScheme: DeploymentManifestDaScheme = "committee-v1",
 ): AtomicProtocolInitReferenceScripts => ({
   depositHistory: requireReferenceScriptPublication(
     publications,
@@ -172,10 +174,18 @@ export const atomicProtocolInitReferenceScriptsFromPublications = (
     publications,
     "withdrawal minting",
   ),
-  daParamsGovernorMinting: requireReferenceScriptPublication(
-    publications,
-    "da-params-governor minting",
-  ),
+  ...(daScheme === "celestia-v1"
+    ? {}
+    : {
+        daParamsGovernorMinting: requireReferenceScriptPublication(
+          publications,
+          "da-params-governor minting",
+        ),
+        daBondPoolMinting: requireReferenceScriptPublication(
+          publications,
+          "da-bond-pool minting",
+        ),
+      }),
   hubOracleMinting: requireReferenceScriptPublication(
     publications,
     "hub-oracle minting",
@@ -203,10 +213,6 @@ export const atomicProtocolInitReferenceScriptsFromPublications = (
   fraudProofCatalogueMinting: requireReferenceScriptPublication(
     publications,
     "fraud-proof-catalogue minting",
-  ),
-  daBondPoolMinting: requireReferenceScriptPublication(
-    publications,
-    "da-bond-pool minting",
   ),
   validationCaseConfigMinting: requireReferenceScriptPublication(
     publications,

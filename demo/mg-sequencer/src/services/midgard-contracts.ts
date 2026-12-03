@@ -22,6 +22,7 @@ export {
 } from "./midgard-contracts.load-reference-script-auth-validator.js";
 export {
   ContractDeploymentIdentity,
+  derivedRealContractDeploymentParametersFromEnvironment,
   FollowerMidgardContractServices,
   MidgardContracts,
   MidgardContractServices,

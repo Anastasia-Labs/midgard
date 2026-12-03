@@ -85,7 +85,7 @@ const challengeDeployment = async (
     );
   }
   return {
-    contracts: fixture.contracts,
+    contracts: SDK.requireCommitteeMidgardValidators(fixture.contracts),
     hubOraclePolicyId: fixture.contracts.hubOracle.policyId,
     referenceScriptAuthPolicyId: authPolicyId,
     parameters: availabilityParametersFromExplicitEnvironment(),

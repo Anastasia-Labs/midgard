@@ -74,21 +74,24 @@ export type AtomicProtocolInitReferenceScripts = {
   readonly depositHistory: UTxO;
   readonly withdrawalHistory: UTxO;
   readonly hubOracleMinting: UTxO;
-  readonly daParamsGovernorMinting: UTxO;
+  /** Committee-only; omitted when `midgardValidators.daScheme === "celestia-v1"`. */
+  readonly daParamsGovernorMinting?: UTxO;
   readonly schedulerMinting: UTxO;
   readonly stateQueueMinting: UTxO;
   readonly registeredOperatorsMinting: UTxO;
   readonly activeOperatorsMinting: UTxO;
   readonly retiredOperatorsMinting: UTxO;
   readonly fraudProofCatalogueMinting: UTxO;
-  readonly daBondPoolMinting: UTxO;
+  /** Committee-only; omitted when `midgardValidators.daScheme === "celestia-v1"`. */
+  readonly daBondPoolMinting?: UTxO;
   readonly validationCaseConfigMinting: UTxO;
 };
 
 export type InitializationParams = {
   midgardValidators: MidgardValidators;
   fraudProofCatalogueMerkleRoot: string;
-  daParams: DaParamsDatumType;
+  /** Committee-only; omitted when `midgardValidators.daScheme === "celestia-v1"`. */
+  daParams?: DaParamsDatumType;
   oneShotNonceUTxO: UTxO;
   validityRange: {
     readonly validFrom: bigint;
@@ -118,12 +121,27 @@ const encodeLinkedListRootDatum = (
     data: rootData,
   });
 
-// Atomic initialization appends protocol root outputs in a fixed order before
-// wallet change, and each Init validator independently verifies its output.
-// The DA bond pool output comes last, after the event-history roots, so no
-// fixed index above moves; its InitPool redeemer reads its own final position.
-const encodeInitOutputRedeemer = <T>(outputIndex: bigint, schema: T): string =>
-  Data.to({ Init: { output_index: outputIndex } } as never, schema as never);
+const initRootOutputRedeemer =
+  <T>(
+    address: string,
+    unit: string,
+    label: string,
+    schema: T,
+  ): BuildTxWithRedeemer =>
+  (ctx) =>
+    Data.to(
+      {
+        Init: {
+          output_index: requireUniqueOutputIndex(
+            ctx.outputs,
+            (output) =>
+              output.address === address && (output.assets[unit] ?? 0n) === 1n,
+            label,
+          ),
+        },
+      } as never,
+      schema as never,
+    );
 
 /**
  * Builds the unsigned transaction builder for initializing all Midgard contracts.
@@ -199,9 +217,38 @@ export const incompleteInitializationTxProgram = (
       midgardValidators.fraudProofCatalogue.policyId,
       FRAUD_PROOF_CATALOGUE_ASSET_NAME,
     );
-    const daParamsGovernorUnit = daParamsUnit(
-      midgardValidators.daParamsGovernor,
-    );
+    const isCelestia = midgardValidators.daScheme === "celestia-v1";
+    const committeeInit = isCelestia
+      ? undefined
+      : (() => {
+          const { daParamsGovernor, daBondPool, availabilityChallenge } =
+            midgardValidators;
+          const { daParamsGovernorMinting, daBondPoolMinting } =
+            params.referenceScripts;
+          if (
+            daParamsGovernor === undefined ||
+            daBondPool === undefined ||
+            availabilityChallenge === undefined ||
+            params.daParams === undefined ||
+            daParamsGovernorMinting === undefined ||
+            daBondPoolMinting === undefined
+          ) {
+            throw new Error(
+              "Committee-v1 protocol initialization requires daParamsGovernor, daBondPool, availabilityChallenge, daParams, and their minting reference scripts",
+            );
+          }
+          return {
+            daParamsGovernor,
+            daBondPool,
+            availabilityChallenge,
+            daParams: params.daParams,
+            daParamsGovernorMinting,
+            daBondPoolMinting,
+            daParamsGovernorAssets: {
+              [daParamsUnit(daParamsGovernor)]: 1n,
+            },
+          };
+        })();
 
     const hubOracleAssets = { [hubOracleUnit]: 1n };
     const coinsPerUtxoByte =
@@ -247,23 +294,28 @@ export const incompleteInitializationTxProgram = (
     const activeOperatorsAssets = { [activeOperatorsUnit]: 1n };
     const retiredOperatorsAssets = { [retiredOperatorsUnit]: 1n };
     const fraudProofCatalogueAssets = { [fraudProofCatalogueUnit]: 1n };
-    const daParamsGovernorAssets = { [daParamsGovernorUnit]: 1n };
 
     const tx = lucid
       .newTx()
       .validFrom(Number(params.validityRange.validFrom))
       .validTo(Number(params.validityRange.validTo))
-      .collectFrom([params.oneShotNonceUTxO])
-      .mintAssets(daParamsGovernorAssets, Data.void())
-      .pay.ToContract(
-        midgardValidators.daParamsGovernor.spendingScriptAddress,
+      .collectFrom([params.oneShotNonceUTxO]);
+
+    if (committeeInit !== undefined) {
+      tx.mintAssets(
+        committeeInit.daParamsGovernorAssets,
+        Data.void(),
+      ).pay.ToContract(
+        committeeInit.daParamsGovernor.spendingScriptAddress,
         {
           kind: "inline",
-          value: Data.to(params.daParams, DaParamsDatum),
+          value: Data.to(committeeInit.daParams, DaParamsDatum),
         },
-        daParamsGovernorAssets,
-      )
-      .mintAssets(hubPolicyMintAssets, Data.void())
+        committeeInit.daParamsGovernorAssets,
+      );
+    }
+
+    tx.mintAssets(hubPolicyMintAssets, Data.void())
       .pay.ToAddressWithData(
         credentialToAddress(
           network,
@@ -316,7 +368,12 @@ export const incompleteInitializationTxProgram = (
       )
       .mintAssets(
         registeredOperatorsAssets,
-        encodeInitOutputRedeemer(4n, RegisteredOperatorMintRedeemer),
+        initRootOutputRedeemer(
+          midgardValidators.registeredOperators.spendingScriptAddress,
+          registeredOperatorsUnit,
+          "registered-operators root",
+          RegisteredOperatorMintRedeemer,
+        ),
       )
       .pay.ToContract(
         midgardValidators.registeredOperators.spendingScriptAddress,
@@ -325,7 +382,12 @@ export const incompleteInitializationTxProgram = (
       )
       .mintAssets(
         activeOperatorsAssets,
-        encodeInitOutputRedeemer(5n, ActiveOperatorMintRedeemer),
+        initRootOutputRedeemer(
+          midgardValidators.activeOperators.spendingScriptAddress,
+          activeOperatorsUnit,
+          "active-operators root",
+          ActiveOperatorMintRedeemer,
+        ),
       )
       .pay.ToContract(
         midgardValidators.activeOperators.spendingScriptAddress,
@@ -334,7 +396,12 @@ export const incompleteInitializationTxProgram = (
       )
       .mintAssets(
         retiredOperatorsAssets,
-        encodeInitOutputRedeemer(6n, RetiredOperatorMintRedeemer),
+        initRootOutputRedeemer(
+          midgardValidators.retiredOperators.spendingScriptAddress,
+          retiredOperatorsUnit,
+          "retired-operators root",
+          RetiredOperatorMintRedeemer,
+        ),
       )
       .pay.ToContract(
         midgardValidators.retiredOperators.spendingScriptAddress,
@@ -363,56 +430,21 @@ export const incompleteInitializationTxProgram = (
           value: Data.to("Idle", CorrectionLockDatum),
         },
         { ...correctionLockAssets, lovelace: correctionLockLovelace },
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.daVerifier.withdrawalScript,
-        ),
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.stateQueue.yields.commit.withdrawalScript,
-        ),
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.stateQueue.yields.unavailableTimeout
-            .withdrawalScript,
-        ),
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.stateQueue.yields.fraudRemoval.withdrawalScript,
-        ),
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.stateQueue.yields.merge.withdrawalScript,
-        ),
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.fraudProofContracts.validationTraceDispute.yields
-            .valueAndMintAssetFold.withdrawalScript,
-        ),
-      )
-      .register.Stake(
-        scriptRewardAddress(
-          network,
-          midgardValidators.fraudProofContracts.minAda.yields.tx
-            .withdrawalScript,
-        ),
       );
 
-    for (const validator of Object.values(
-      midgardValidators.availabilityChallenge.yields,
-    )) {
+    for (const validator of [
+      midgardValidators.daVerifier,
+      midgardValidators.stateQueue.yields.commit,
+      midgardValidators.stateQueue.yields.unavailableTimeout,
+      midgardValidators.stateQueue.yields.fraudRemoval,
+      midgardValidators.stateQueue.yields.merge,
+      midgardValidators.fraudProofContracts.validationTraceDispute.yields
+        .valueAndMintAssetFold,
+      midgardValidators.fraudProofContracts.minAda.yields.tx,
+      ...(committeeInit === undefined
+        ? []
+        : Object.values(committeeInit.availabilityChallenge.yields)),
+    ]) {
       tx.register.Stake(
         scriptRewardAddress(network, validator.withdrawalScript),
       );
@@ -429,18 +461,20 @@ export const incompleteInitializationTxProgram = (
       },
     });
 
-    // The pool's init_ref is the hub one-shot this transaction already spends.
-    // Its first funding is one bond above the floor, so the pool backs the
-    // first attestation without a separate top-up.
-    const { daBondPoolFloorLovelace, daBondLovelace } =
-      DA_AVAILABILITY_PROFILE_BOND_AMOUNTS;
-    appendDaBondPoolInitialization(tx, {
-      poolValidator: midgardValidators.daBondPool,
-      floorLovelace: daBondPoolFloorLovelace,
-      lovelace:
-        params.daBondPoolLovelace ?? daBondPoolFloorLovelace + daBondLovelace,
-      referenceScript: params.referenceScripts.daBondPoolMinting,
-    });
+    if (committeeInit !== undefined) {
+      // The pool's init_ref is the hub one-shot this transaction already spends.
+      // Its first funding is one bond above the floor, so the pool backs the
+      // first attestation without a separate top-up.
+      const { daBondPoolFloorLovelace, daBondLovelace } =
+        DA_AVAILABILITY_PROFILE_BOND_AMOUNTS;
+      appendDaBondPoolInitialization(tx, {
+        poolValidator: committeeInit.daBondPool,
+        floorLovelace: daBondPoolFloorLovelace,
+        lovelace:
+          params.daBondPoolLovelace ?? daBondPoolFloorLovelace + daBondLovelace,
+        referenceScript: committeeInit.daBondPoolMinting,
+      });
+    }
 
     // The case configuration's one-shot nonce is the same hub one-shot.
     appendValidationCaseConfigInitialization(tx, {
@@ -450,7 +484,9 @@ export const incompleteInitializationTxProgram = (
     });
 
     return tx.readFrom([
-      params.referenceScripts.daParamsGovernorMinting,
+      ...(committeeInit === undefined
+        ? []
+        : [committeeInit.daParamsGovernorMinting]),
       params.referenceScripts.hubOracleMinting,
       params.referenceScripts.schedulerMinting,
       params.referenceScripts.stateQueueMinting,

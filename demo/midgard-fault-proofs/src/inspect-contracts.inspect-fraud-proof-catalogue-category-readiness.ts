@@ -49,16 +49,36 @@ export const parseContractDeploymentL1SlotConfig = (
 
 /**
  * The validation-dispute bond the validation-trace source validator was
- * applied with: the manifest's `availabilityChallenge.challengerBondLovelace`.
+ * applied with: the manifest's `availabilityChallenge.challengerBondLovelace`
+ * when present (`committee-v1`), or `validationDispute.disputeBondLovelace`
+ * when `availabilityChallenge` is null (`celestia-v1`).
  */
 export const parseContractDeploymentDisputeBondLovelace = (
   value: unknown,
-): bigint =>
-  BigInt(
-    parseDeploymentManifestAvailabilityChallenge(
-      requireRecord(value, "Contract deployment info").availabilityChallenge,
-    ).challengerBondLovelace,
+): bigint => {
+  const manifest = requireRecord(value, "Contract deployment info");
+  if (manifest.availabilityChallenge !== null) {
+    return BigInt(
+      parseDeploymentManifestAvailabilityChallenge(
+        manifest.availabilityChallenge,
+      ).challengerBondLovelace,
+    );
+  }
+  const dispute = requireRecord(
+    manifest.validationDispute,
+    "Contract deployment info.validationDispute",
   );
+  const bond = parseInteger(
+    dispute.disputeBondLovelace,
+    "Contract deployment info.validationDispute.disputeBondLovelace",
+  );
+  if (bond <= 0n) {
+    throw new Error(
+      "Contract deployment info.validationDispute.disputeBondLovelace must be a positive integer.",
+    );
+  }
+  return bond;
+};
 
 /**
  * The out-ref the validation-case configuration policy was applied with: the

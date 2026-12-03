@@ -465,7 +465,7 @@ export const publishWorkflowDeploymentOnChain = async ({
     chain,
     operatorLucid,
     publisherLucid,
-    contracts,
+    contracts: contracts as SDK.MidgardValidators,
     references,
     receipts,
     publicationMetrics: publicationResult.metrics,

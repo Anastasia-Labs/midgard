@@ -89,6 +89,15 @@ export const deploymentEconomicsFromEnvironment = () =>
   ).economics;
 
 /**
+ * The validation-trace dispute bond in lovelace for `celestia-v1` deployments
+ * (which omit `MIDGARD_DA_AVAILABILITY_*`).
+ */
+export const disputeBondLovelaceFromEnvironment = (): bigint =>
+  BigInt(
+    requiredPositiveIntegerEnvironmentValue("MIDGARD_DISPUTE_BOND_LOVELACE"),
+  );
+
+/**
  * Override for the deployment manifest written by `contract-deployment-info`.
  * Three readers, three different fallbacks — the default output path, a hard
  * failure, and "no manifest configured" — so this returns the override only.

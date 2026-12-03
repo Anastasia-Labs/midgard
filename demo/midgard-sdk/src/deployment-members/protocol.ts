@@ -1,13 +1,33 @@
 import { requireEventHistoryContracts } from "../user-events/history-deployment.js";
 import { mint, phasMembership, spend, withdraw } from "./recipes.types.js";
 
+const requireCommitteeValidator = <T>(
+  validator: T | undefined,
+  name: string,
+): T => {
+  if (validator === undefined) {
+    throw new Error(
+      `Committee-only deployment member "${name}" is absent from this validator bundle`,
+    );
+  }
+  return validator;
+};
+
 export const protocolRecipes = {
   referenceScriptAuthMint: mint((c) => c.referenceScriptAuth),
   hubOracleMint: mint((c) => c.hubOracle),
-  daParamsGovernorSpend: spend((c) => c.daParamsGovernor),
-  daParamsGovernorMint: mint((c) => c.daParamsGovernor),
-  daBondPoolSpend: spend((c) => c.daBondPool),
-  daBondPoolMint: mint((c) => c.daBondPool),
+  daParamsGovernorSpend: spend((c) =>
+    requireCommitteeValidator(c.daParamsGovernor, "daParamsGovernor"),
+  ),
+  daParamsGovernorMint: mint((c) =>
+    requireCommitteeValidator(c.daParamsGovernor, "daParamsGovernor"),
+  ),
+  daBondPoolSpend: spend((c) =>
+    requireCommitteeValidator(c.daBondPool, "daBondPool"),
+  ),
+  daBondPoolMint: mint((c) =>
+    requireCommitteeValidator(c.daBondPool, "daBondPool"),
+  ),
   daVerifierWithdraw: withdraw((c) => c.daVerifier),
   stateQueueSpend: spend((c) => c.stateQueue),
   stateQueueMint: mint((c) => c.stateQueue),
@@ -74,18 +94,38 @@ export const protocolRecipes = {
   chunkedVerifyWithdraw: withdraw((c) => c.chunkedVerify),
   pexcludesWithdraw: withdraw((c) => c.pexcludes),
   correctionLockSpend: spend((c) => c.correctionLock),
-  availabilityChallengeSpend: spend((c) => c.availabilityChallenge),
-  availabilityChallengeMint: mint((c) => c.availabilityChallenge),
+  availabilityChallengeSpend: spend((c) =>
+    requireCommitteeValidator(c.availabilityChallenge, "availabilityChallenge"),
+  ),
+  availabilityChallengeMint: mint((c) =>
+    requireCommitteeValidator(c.availabilityChallenge, "availabilityChallenge"),
+  ),
   availabilityChallengeOpenWithdraw: withdraw(
-    (c) => c.availabilityChallenge.yields.open,
+    (c) =>
+      requireCommitteeValidator(
+        c.availabilityChallenge,
+        "availabilityChallenge",
+      ).yields.open,
   ),
   availabilityChallengeSettleWithdraw: withdraw(
-    (c) => c.availabilityChallenge.yields.settle,
+    (c) =>
+      requireCommitteeValidator(
+        c.availabilityChallenge,
+        "availabilityChallenge",
+      ).yields.settle,
   ),
   availabilityChallengeCloseWithdraw: withdraw(
-    (c) => c.availabilityChallenge.yields.close,
+    (c) =>
+      requireCommitteeValidator(
+        c.availabilityChallenge,
+        "availabilityChallenge",
+      ).yields.close,
   ),
   availabilityChallengeTimeoutWithdraw: withdraw(
-    (c) => c.availabilityChallenge.yields.timeout,
+    (c) =>
+      requireCommitteeValidator(
+        c.availabilityChallenge,
+        "availabilityChallenge",
+      ).yields.timeout,
   ),
 } as const;

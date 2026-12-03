@@ -309,6 +309,7 @@ export const createLiveDaBondPoolJourneyPort = async (
     ...mintingValidatorOf(poolMinting.scriptRef),
   };
   if (
+    contracts.daBondPool === undefined ||
     poolValidator.policyId !== contracts.daBondPool.policyId ||
     poolValidator.spendingScriptAddress !==
       contracts.daBondPool.spendingScriptAddress

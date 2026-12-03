@@ -119,6 +119,31 @@ for (const commandName of RegisterActiveOperator.REFERENCE_SCRIPT_COMMAND_NAMES)
             catch: (cause) =>
               cause instanceof Error ? cause : new Error(String(cause)),
           });
+          const existingManifest = runOptions.freshRedeploy
+            ? null
+            : yield* Effect.try({
+                try: () =>
+                  DeploymentRunStateCommand.readExistingDeploymentManifest(
+                    manifestOutputPath,
+                  ),
+                catch: (cause) =>
+                  cause instanceof Error ? cause : new Error(String(cause)),
+              });
+          if (
+            existingManifest !== null &&
+            nodeConfig.MIDGARD_DA_SCHEME !== undefined &&
+            nodeConfig.MIDGARD_DA_SCHEME !== existingManifest.da.scheme
+          ) {
+            return yield* Effect.fail(
+              new Error(
+                `Refusing deploy-reference-script-${commandName}: MIDGARD_DA_SCHEME=${nodeConfig.MIDGARD_DA_SCHEME} conflicts with existing manifest da.scheme=${existingManifest.da.scheme}`,
+              ),
+            );
+          }
+          const daScheme =
+            existingManifest?.da.scheme ??
+            nodeConfig.MIDGARD_DA_SCHEME ??
+            "committee-v1";
           const contractsFor = (authPolicy: ReferenceScriptAuthPolicy) =>
             Services.withRealStateQueueAndOperatorContracts(
               nodeConfig.NETWORK,
@@ -127,16 +152,11 @@ for (const commandName of RegisterActiveOperator.REFERENCE_SCRIPT_COMMAND_NAMES)
                 txHash: nodeConfig.HUB_ORACLE_ONE_SHOT_TX_HASH,
                 outputIndex: nodeConfig.HUB_ORACLE_ONE_SHOT_OUTPUT_INDEX,
               },
-              {
+              Services.derivedRealContractDeploymentParametersFromEnvironment({
+                daScheme,
                 referenceScriptAuth: authPolicy,
-                availabilityChallengeParameters:
-                  Services.availabilityParametersFromExplicitEnvironment(),
-                eventHistoryProtectionDurationMs:
-                  Services.eventHistoryProtectionDurationFromExplicitEnvironment(),
-                eventHistoryBounds:
-                  Services.eventHistoryBoundsFromExplicitEnvironment(),
                 l1SlotConfig,
-              },
+              }),
             );
           const { contracts } =
             planOnly === true

@@ -1,8 +1,38 @@
-import type { DeploymentManifest } from "@al-ft/midgard-core/deployment-manifest-identity";
+import type {
+  DeploymentManifest,
+  DeploymentManifestDaScheme,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
 import { requireManifestString } from "@al-ft/midgard-sdk/core";
 
 import { resolveHousekeepingRetentionDays } from "../database/retention-policy.js";
 import { type NodeConfigDep } from "./config.js";
+
+/** Collects DA scheme and Celestia namespace mismatches against `manifest`. */
+export const deploymentManifestDaConfigMismatches = (
+  manifest: DeploymentManifest,
+  config: Readonly<{
+    daScheme?: DeploymentManifestDaScheme;
+    celestiaNamespaceHex?: string;
+  }>,
+): string[] => {
+  const mismatches: string[] = [];
+  if (config.daScheme !== undefined && manifest.da.scheme !== config.daScheme) {
+    mismatches.push(
+      `da.scheme manifest=${manifest.da.scheme} config=${config.daScheme}`,
+    );
+  }
+  if (
+    manifest.da.scheme === "celestia-v1" &&
+    config.celestiaNamespaceHex !== undefined &&
+    config.celestiaNamespaceHex.length > 0 &&
+    manifest.da.namespaceHex !== config.celestiaNamespaceHex
+  ) {
+    mismatches.push(
+      `da.namespaceHex manifest=${manifest.da.namespaceHex} config=${config.celestiaNamespaceHex}`,
+    );
+  }
+  return mismatches;
+};
 
 const requireManifestInteger = (
   value: unknown,
@@ -30,7 +60,12 @@ export const assertDeploymentManifestMatchesConfig = (
     | "OPERATOR_REQUIRED_BOND_LOVELACE"
     | "OPERATOR_SLASHING_PENALTY_LOVELACE"
   > &
-    Partial<Pick<NodeConfigDep, "RETENTION_DAYS">>,
+    Partial<
+      Pick<
+        NodeConfigDep,
+        "RETENTION_DAYS" | "MIDGARD_DA_SCHEME" | "MIDGARD_CELESTIA_NAMESPACE"
+      >
+    >,
 ): void => {
   const mismatches: string[] = [];
   const manifestNetwork = requireManifestString(
@@ -100,6 +135,12 @@ export const assertDeploymentManifestMatchesConfig = (
       `economics.slashingPenaltyLovelace manifest=${manifest.economics.slashingPenaltyLovelace.toString()} config=${nodeConfig.OPERATOR_SLASHING_PENALTY_LOVELACE.toString()}`,
     );
   }
+  mismatches.push(
+    ...deploymentManifestDaConfigMismatches(manifest, {
+      daScheme: nodeConfig.MIDGARD_DA_SCHEME,
+      celestiaNamespaceHex: nodeConfig.MIDGARD_CELESTIA_NAMESPACE,
+    }),
+  );
   // A housekeeping window shorter than the manifest's declared retention
   // is a config fault, refused here at startup rather than pruned against.
   if (manifest.da.scheme === "committee-v1") {

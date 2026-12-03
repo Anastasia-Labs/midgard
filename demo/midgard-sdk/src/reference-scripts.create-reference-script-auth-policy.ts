@@ -1,4 +1,8 @@
 import {
+  type DeploymentManifestDaScheme,
+  expectedReferenceScriptRolesForDaScheme,
+} from "@al-ft/midgard-core/deployment-manifest-identity";
+import {
   CML,
   fromText,
   getAddressDetails,
@@ -276,8 +280,20 @@ export const assertReferenceScriptAuthUnexpired = ({
   }
 };
 
+const CELESTIA_REFERENCE_SCRIPT_AUTH_TOKEN_NAMES: Readonly<
+  Partial<Record<ReferenceScriptAuthTokenTarget, string>>
+> = Object.freeze(
+  Object.fromEntries(
+    expectedReferenceScriptRolesForDaScheme("celestia-v1").map((role) => [
+      role,
+      REFERENCE_SCRIPT_AUTH_TOKEN_NAMES[role as ReferenceScriptAuthTokenTarget],
+    ]),
+  ),
+);
+
 export const referenceScriptAuthPolicyDeploymentInfo = (
   policy: ReferenceScriptAuthPolicy,
+  daScheme: DeploymentManifestDaScheme = "committee-v1",
 ): ReferenceScriptAuthPolicyDeploymentInfo => {
   if (policy.mintingScript.type !== "Native") {
     throw new Error("Reference-script auth policy must be a native script");
@@ -300,7 +316,10 @@ export const referenceScriptAuthPolicyDeploymentInfo = (
       expiresAtUnixTime: policy.expiresAtUnixTime,
       timelockDurationMs: policy.timelockDurationMs,
     },
-    tokenNames: REFERENCE_SCRIPT_AUTH_TOKEN_NAMES,
+    tokenNames:
+      daScheme === "celestia-v1"
+        ? CELESTIA_REFERENCE_SCRIPT_AUTH_TOKEN_NAMES
+        : REFERENCE_SCRIPT_AUTH_TOKEN_NAMES,
     postTimelockAudit: {
       required: !publisherAuthorized,
       rule: publisherAuthorized

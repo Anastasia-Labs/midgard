@@ -187,4 +187,11 @@ export const ensureAtomicProtocolInitReferenceScriptsProgram = (
     contracts.referenceScriptAuth,
     fundingLucid,
     referenceScriptsAddress,
-  ).pipe(Effect.map(atomicProtocolInitReferenceScriptsFromPublications));
+  ).pipe(
+    Effect.map((publications) =>
+      atomicProtocolInitReferenceScriptsFromPublications(
+        publications,
+        contracts.daScheme,
+      ),
+    ),
+  );
