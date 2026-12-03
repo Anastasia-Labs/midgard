@@ -53,6 +53,7 @@ import {
 
 export const parseE2EL2StressConfig = ({
   endpoint,
+  readEndpoint,
   route: rawRoute,
   nodeSocket,
   loadModel: rawLoadModel,
@@ -197,6 +198,9 @@ export const parseE2EL2StressConfig = ({
   const normalizedEndpoint = parseNodeEndpoint(
     endpoint ?? defaultMidgardNodeEndpoint(env),
   );
+  const normalizedReadEndpoint = parseNodeEndpoint(
+    readEndpoint?.trim() || env.MIDGARD_READ_URL?.trim() || normalizedEndpoint,
+  );
   const route = parseE2EL2StressRoute({
     route: rawRoute,
     nodeSocket,
@@ -289,6 +293,7 @@ export const parseE2EL2StressConfig = ({
     lovelace,
     feeHeadroomLovelace,
     nodeEndpoint: normalizedEndpoint,
+    readEndpoint: normalizedReadEndpoint,
     ...(route === undefined ? {} : { route }),
     ...(corpusPath === undefined || corpusPath.trim().length === 0
       ? {}

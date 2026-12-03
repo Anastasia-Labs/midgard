@@ -63,6 +63,7 @@ export {
   readinessOf,
   STREAM_INTERRUPTED_AFTER,
 } from "./follow/loop.js";
+export { slotTimeOnceRead } from "./follow/node-behind.js";
 export { startWhenFree } from "./follow/start.js";
 export {
   createWalletSeeder,

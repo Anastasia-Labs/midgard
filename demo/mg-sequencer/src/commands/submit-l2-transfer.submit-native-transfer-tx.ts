@@ -218,7 +218,7 @@ export const buildL2TransferForSenderProgram = ({
     const { senderAddress } = sender;
     const requestedAssets = buildRequestedAssets(config);
     const nodeUtxos = yield* fetchNodeUtxos(
-      config.nodeEndpoint,
+      config.readEndpoint ?? config.nodeEndpoint,
       senderAddress,
       config.utxoRequestTimeoutMs,
     );

@@ -102,8 +102,6 @@ export type LandedSimStats = TrafficStats & {
   ownPrunedFolds: number;
   /** Members of an applied own block whose rejection the application deleted. */
   revivalUnrejected: number;
-  /** ...that a later disposal of their block restored to the mempool. */
-  unrejectedRestored: number;
   /** Checks the node missed (down), and runs that met a merged header it never processed. */
   offlineChecks: number;
   coalescedMerges: number;
@@ -164,7 +162,6 @@ export const zeroLandedSimStats = (): LandedSimStats => ({
   ownStatusChecks: 0,
   ownPrunedFolds: 0,
   revivalUnrejected: 0,
-  unrejectedRestored: 0,
   offlineChecks: 0,
   coalescedMerges: 0,
   firstRunsPastGenesis: 0,

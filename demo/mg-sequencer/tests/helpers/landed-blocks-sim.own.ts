@@ -174,8 +174,6 @@ export type SimOwnBlock = Readonly<{
   parentHash: string;
   header: SDKCore.Header;
   txIds: readonly Buffer[];
-  /** The journal's time: a member it restores to the mempool carries it. */
-  at: Date;
 }>;
 
 /** The node's own blocks: every one it committed. */
@@ -239,7 +237,6 @@ export const ownBlockOn = (
     parentHash: tip,
     header,
     txIds,
-    at,
   };
   return {
     block,

@@ -1,5 +1,5 @@
 import type { FailureClass } from "./failure.js";
-import type { FollowStatus, FollowWaitCause } from "./status.js";
+import type { FollowStatusChange, FollowWaitCause } from "./status.js";
 
 /** What the follow loop hands its failure recorder. */
 export type StuckRecorderInput = {
@@ -10,9 +10,7 @@ export type StuckRecorderInput = {
   /** Wall-clock ms. */
   readonly now: () => number;
   readonly log: (line: string) => void;
-  readonly publish: (
-    change: Partial<Omit<FollowStatus, "readiness">>,
-  ) => Promise<void>;
+  readonly publish: (change: FollowStatusChange) => Promise<void>;
 };
 
 /**

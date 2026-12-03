@@ -80,7 +80,7 @@ export const runE2EL2StressThroughput = async (
     const requiredLovelace = config.lovelace + config.feeHeadroomLovelace;
     await Promise.all(
       config.stressWallets.slice(0, config.concurrency).map(async (wallet) => {
-        const utxos = await fetchUtxos(config.nodeEndpoint, wallet.address);
+        const utxos = await fetchUtxos(config.readEndpoint, wallet.address);
         await appendEvent(eventsNdjsonPath, {
           event: "stress_wallet_preflight",
           at: now().toISOString(),
@@ -141,6 +141,7 @@ export const runE2EL2StressThroughput = async (
         lovelace: config.lovelace.toString(10),
         assetSpecs: [],
         nodeEndpoint: config.nodeEndpoint,
+        readEndpoint: config.readEndpoint,
         submitRequestTimeoutMs: config.submitRequestTimeoutMs,
       });
       submitResult = await runtime.submitTransfer({
@@ -247,11 +248,9 @@ export const runE2EL2StressThroughput = async (
       });
     } catch (error) {
       if (isAbortLikeError(error) || signalWasAborted(signal)) {
-        interruptedReason =
-          interruptedReason ??
-          (signalWasAborted(signal)
-            ? abortReason(signal)
-            : errorMessage(error));
+        interruptedReason ??= signalWasAborted(signal)
+          ? abortReason(signal)
+          : errorMessage(error);
         if (
           submitResult !== undefined &&
           submittedAtDate !== undefined &&

@@ -120,6 +120,7 @@ export function parseE2EL2StressConfigArtifact(
       "lovelace",
       "feeHeadroomLovelace",
       "nodeEndpoint",
+      "readEndpoint",
       "corpusPath",
       "corpusSliceId",
       "targetRateTps",
@@ -171,6 +172,7 @@ export function parseE2EL2StressConfigArtifact(
   parseDecimalString(input.lovelace, `${label}.lovelace`);
   parseDecimalString(input.feeHeadroomLovelace, `${label}.feeHeadroomLovelace`);
   nonEmptyString(input.nodeEndpoint, `${label}.nodeEndpoint`);
+  nonEmptyString(input.readEndpoint, `${label}.readEndpoint`);
   nullableNonEmptyString(input.corpusPath, `${label}.corpusPath`);
   nonEmptyString(input.corpusSliceId, `${label}.corpusSliceId`);
   nonNegativeNumber(input.targetRateTps, `${label}.targetRateTps`);

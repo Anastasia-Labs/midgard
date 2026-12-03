@@ -44,8 +44,8 @@ export const FOLLOWER_NODE_UNAVAILABLE = "l1_node_unavailable";
  * reachable but not producing or receiving blocks (it is syncing, or cut off
  * from its peers), so every decision taken now would rest on a stale chain:
  * a role does not submit while it holds. Transient: cleared by the first
- * check (each event, and a timer while none arrive) that finds the tip
- * within the bound. Never an exit.
+ * published status (each event, and a timer while none arrive) that finds
+ * the tip within the bound. Never an exit.
  */
 export const FOLLOWER_NODE_BEHIND = "l1_node_behind";
 /**
@@ -152,9 +152,10 @@ export type FollowStatus = Readonly<{
   /**
    * Set while that tip's slot time is more than `boundMs` behind wall-clock
    * time (`FOLLOWER_NODE_BEHIND`), or while the lag is unknown because the
-   * slot time is still being read (`lagMs: null`, also not ready); null
-   * otherwise, before the first tip, and when the role passed no
-   * `nodeBehind` option.
+   * role is still reading the slot configuration (`lagMs: null`, also not
+   * ready); null otherwise, before the first tip, and when the role passed
+   * no `nodeBehind` option. Derived each time a status is published
+   * (`nodeBehindOf`).
    */
   nodeBehind: Readonly<{
     tipSlot: number;
@@ -217,20 +218,31 @@ export type FollowChainOptions = Readonly<{
 }>;
 
 /**
+ * What a step of the loop changes of its status. The rest is derived from
+ * the result each time it is published: `nodeBehind` from the tip and the
+ * wall clock, `readiness` from all of it.
+ */
+export type FollowStatusChange = Partial<
+  Omit<FollowStatus, "readiness" | "nodeBehind">
+>;
+
+/**
  * How the loop tells that the node's tip is behind wall-clock time (the
- * wall clock may hold, never decide). Checked after every applied
- * event and every `checkEveryMs` while none arrive.
+ * wall clock may hold, never decide). Judged each time a status is
+ * published, and every `checkEveryMs` while none is.
  */
 export type NodeBehindOptions = Readonly<{
   /**
-   * POSIX ms at the start of `slot`, from the network's slot configuration.
-   * Answer with a number once the configuration is known: a promise means it
-   * is still being read from the node, and the check is never awaited on it;
-   * the lag is unknown (not ready) until the promise lands. A throw or a
-   * rejection skips that check (the last judged result stands) and is
-   * logged; the next check reads again.
+   * POSIX ms at the start of `slot`, from the network's slot configuration;
+   * undefined while the role is still reading the configuration, which
+   * makes the lag unknown (not ready). A role that answered undefined calls
+   * `settled` when its read ends, and the loop judges again. A throw skips
+   * that check (the last judged result stands) and is logged. It is called
+   * on every published status and never awaited: arithmetic on a
+   * configuration the role holds (`slotTimeOnceRead` for one read from the
+   * node).
    */
-  slotTime: (slot: number) => number | Promise<number>;
+  slotTime: (slot: number, settled: () => void) => number | undefined;
   /** The largest lag that is not behind (default `DEFAULT_NODE_BEHIND_MS`). */
   boundMs?: number;
   /** The timer's period while no event arrives (default 10 s). */

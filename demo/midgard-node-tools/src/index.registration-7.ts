@@ -32,8 +32,12 @@ program
   )
   .option(
     "--endpoint <url>",
-    "Midgard node HTTP endpoint used for /utxos, /submit, and /tx-status",
+    "Sequencer HTTP endpoint the drill submits to",
     defaultMidgardNodeEndpoint(),
+  )
+  .option(
+    "--read-endpoint <url>",
+    "mg-node HTTP endpoint /utxos and /tx-status are read from (default: MIDGARD_READ_URL, then --endpoint)",
   )
   .option(
     "--route <route>",
@@ -207,6 +211,7 @@ program
     try {
       const stressConfig = E2EStressL2ThroughputCommand.parseE2EL2StressConfig({
         endpoint: options.endpoint,
+        readEndpoint: options.readEndpoint,
         route: options.route,
         nodeSocket: options.nodeSocket,
         loadModel: options.loadModel,

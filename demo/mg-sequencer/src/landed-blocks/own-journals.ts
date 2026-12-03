@@ -17,30 +17,27 @@
  * - (c) the state-queue mutation lease it was prepared under is released
  *   while active.
  *
- * With them, its transactions that are in no pending table, applied/folded own
- * block journal, or `tx_rejections` are restored to the table they were
- * journaled from. That is not an effect of its own: a rejection is pruned in
- * time, and a transaction rejected for good is never restored once the
- * journal's other effects are done.
+ * Clearing the marks is all that makes a member pending again: its row was
+ * kept under the mark. A member with no row is not put back. That is one a
+ * rebuild rejected while the block was off the chain, whose rejection a
+ * later landing of the block then deleted (`own-blocks.ts`): if that
+ * landing is rolled back and the block dies, the transaction is in neither
+ * pending table nor `tx_rejections`, and its submitter sends it again.
  *
  * The rebase that runs it recomputes the event statuses, the working ledger
  * and the native MPF on the landed blocks; the commit path then builds a
  * replacement on the landed tip from what is selectable.
  */
 import { SqlClient } from "@effect/sql";
-import type { PgClient } from "@effect/sql-pg/PgClient";
 import { Effect, Option } from "effect";
 
 import {
-  MempoolDB,
   MempoolInclusionsDB,
   PendingBlockFinalizationsDB,
-  ProcessedMempoolDB,
   StateQueueMutationLeasesDB,
 } from "../database/index.js";
 
 const Journals = PendingBlockFinalizationsDB;
-const Member = Journals.MemberColumns;
 
 /** A dead journal the rebase disposes of, and why it is dead. */
 export type JournalDisposal = Readonly<{
@@ -113,7 +110,6 @@ export const disposeJournals = (
         const header = Buffer.from(disposal.headerHash, "hex");
         const record = yield* Journals.retrieveByHeaderHash(header, true);
         if (Option.isNone(record)) return;
-        const journal = record.value;
         yield* sql`UPDATE withdrawal_utxos d SET status = 'awaiting',
           reopened_from_header_hash = ${header}, validity = NULL,
           validity_detail = '{}'::jsonb, settlement_event_info = NULL,
@@ -130,48 +126,8 @@ export const disposeJournals = (
                 AND other.header_hash <> member.header_hash
                 AND NOT ${Journals.deadHeader(sql, "other.header_hash", dead)})`;
         yield* MempoolInclusionsDB.clearMarks([header]);
-        const memberIds = journal.txMembers.map((member) =>
-          Buffer.from(member[Member.MEMBER_ID]),
-        );
-        // A member a rebuild rejected while its block was off the chain
-        // stays rejected: a rejection is final.
-        const absent = new Set(
-          memberIds.length === 0
-            ? []
-            : (yield* sql<{ tx_id: Buffer }>`SELECT member.tx_id
-                FROM unnest(${(sql as PgClient).array(
-                  memberIds.map((id) => `\\x${id.toString("hex")}`),
-                )}::bytea[]) AS member(tx_id)
-                WHERE NOT EXISTS (SELECT 1 FROM tx_rejections r
-                    WHERE r.tx_id = member.tx_id)
-                  AND NOT EXISTS (SELECT 1 FROM mempool m
-                    WHERE m.tx_id = member.tx_id)
-                  AND NOT EXISTS (SELECT 1 FROM processed_mempool m
-                    WHERE m.tx_id = member.tx_id)
-                  AND NOT EXISTS (SELECT 1
-                    FROM pending_block_finalization_txs t
-                    JOIN pending_block_finalizations f USING (header_hash)
-                    WHERE t.member_id = member.tx_id
-                      AND ${Journals.appliedOrFolded(sql, "f")})`).map((row) =>
-                row.tx_id.toString("hex"),
-              ),
-        );
-        const fromTable = (table: string) =>
-          journal.txMembers
-            .filter(
-              (member) =>
-                member[Member.SOURCE_TABLE] === table &&
-                absent.has(
-                  Buffer.from(member[Member.MEMBER_ID]).toString("hex"),
-                ),
-            )
-            .map(Journals.txMemberToEntry);
-        yield* MempoolDB.restoreJournalEntries(fromTable(MempoolDB.tableName));
-        yield* ProcessedMempoolDB.insertTxs(
-          fromTable(ProcessedMempoolDB.tableName),
-        );
         yield* StateQueueMutationLeasesDB.release(
-          journal[Journals.Columns.STATE_QUEUE_LEASE_TOKEN],
+          record.value[Journals.Columns.STATE_QUEUE_LEASE_TOKEN],
         );
         yield* Effect.logWarning(
           `Disposed of own block ${disposal.headerHash}: ${disposal.cause}. Its members are pending again; if its block lands after all, the rebase takes it in.`,

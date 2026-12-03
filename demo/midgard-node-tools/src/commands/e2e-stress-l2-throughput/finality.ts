@@ -125,7 +125,7 @@ export const observeFinalityBounded = async ({
           pollRequestCount += 1;
           const probe = await readTxStatus({
             fetchImpl,
-            nodeEndpoint: config.nodeEndpoint,
+            readEndpoint: config.readEndpoint,
             signal,
             txHash: entry.tx.txHash,
           });

@@ -9,6 +9,7 @@ import {
   type OriginConfig,
   projectionStoreOptions,
   type PruneFloor,
+  slotTimeOnceRead,
   WALLET_SEED_PENDING,
 } from "@al-ft/midgard-l1-follower";
 import {
@@ -258,20 +259,10 @@ export const openWatcherFollowerRuntime = (
     ledgerOutputsAt: ledgerOutputsFromTransport(transport),
   });
   const provider = new L1FollowerProvider({ store, transport });
-  // The node's slot configuration, read once it answers (`l1_node_behind`).
-  // Once read, the slot time is answered at once; until then it is a
-  // promise, and the check reports the lag unknown without waiting on it
-  // (the read queues behind any ledger read, a wallet seed's included).
-  type SlotConfig = Awaited<ReturnType<L1FollowerProvider["slotConfig"]>>;
-  let slotConfig: SlotConfig | undefined;
-  const slotTime = (slot: number): number | Promise<number> => {
-    const at = ({ zeroTime, zeroSlot, slotLength }: SlotConfig): number =>
-      zeroTime + (slot - zeroSlot) * slotLength;
-    if (slotConfig !== undefined) return at(slotConfig);
-    return provider
-      .cachedSlotConfig()
-      .then((config) => at((slotConfig = config)));
-  };
+  // `l1_node_behind` needs the node's slot configuration. Its read queues
+  // behind any ledger read, a wallet seed's included, so the slot time is
+  // unknown (not ready) until it answers and the loop never waits on it.
+  const slotTime = slotTimeOnceRead(() => provider.cachedSlotConfig());
   const proofRetention = createWatcherProofRetention(store, {
     unitHistoryPolicies,
     stateQueuePolicyId: input.deployment.stateQueueMint,

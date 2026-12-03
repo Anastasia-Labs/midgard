@@ -24,7 +24,7 @@ import {
 } from "./chain-sync.js";
 import { classifyFailure, classifyStreamFailure } from "./failure.js";
 import { initialFollowStatus, nodeOf } from "./initial-status.js";
-import { watchNodeBehind } from "./node-behind.js";
+import { nodeBehindOf, recheckNodeBehind } from "./node-behind.js";
 import { sleep, startWhenFree } from "./start.js";
 import {
   DEFAULT_STUCK_AFTER,
@@ -32,6 +32,7 @@ import {
   type FollowChainOptions,
   FOLLOWER_TRANSIENT_BUDGET_MS,
   type FollowStatus,
+  type FollowStatusChange,
   LOOP_PRUNE_BUDGET,
   LOOP_PRUNE_EVERY,
   readinessOf,
@@ -90,10 +91,14 @@ export const followChain = async (
     options.origin,
   );
   let status = initialFollowStatus(options.transport.readiness, recordedHold);
-  const publish = async (
-    change: Partial<Omit<FollowStatus, "readiness">>,
-  ): Promise<void> => {
-    const next = { ...status, ...change };
+  const republish = (): void => void publish({});
+  const judgeNodeBehind = nodeBehindOf(options.nodeBehind, log, republish);
+  const publish = async (change: FollowStatusChange): Promise<void> => {
+    const changed = { ...status, ...change };
+    const next = {
+      ...changed,
+      nodeBehind: judgeNodeBehind(changed.tip, status.nodeBehind),
+    };
     status = { ...next, readiness: readinessOf(next) };
     try {
       await options.onStatus?.(status);
@@ -107,14 +112,14 @@ export const followChain = async (
     void publish(node === null ? { node } : { node, atTip: false });
   });
 
-  const behind = watchNodeBehind(
+  const stopNodeBehindRecheck = recheckNodeBehind(
     options.nodeBehind,
-    log,
+    judgeNodeBehind,
     () => status,
-    publish,
+    republish,
   );
   const finish = (): FollowStatus => {
-    behind.stop();
+    stopNodeBehindRecheck();
     unsubscribe();
     return status;
   };
@@ -178,7 +183,7 @@ export const followChain = async (
   const resolveProtocolInitDelta = async (
     event: ChainSyncEvent,
     atTip: boolean,
-  ): Promise<Partial<Omit<FollowStatus, "readiness">> | undefined> => {
+  ): Promise<FollowStatusChange | undefined> => {
     if (event.kind === "roll_backward") protocolInitConfirmed = false;
     if (
       recordedHold !== null ||
@@ -294,7 +299,6 @@ export const followChain = async (
       tip.kind === "point"
         ? { slot: Number(tip.slot), height: Number(event.tip.blockNo) }
         : null;
-    const nodeBehind = behind.at(nodeTip);
     const protocolInitDelta = await resolveProtocolInitDelta(event, atTip);
     await publish({
       state: "following",
@@ -305,7 +309,6 @@ export const followChain = async (
       atTip: atNodeTip,
       replaying,
       tip: nodeTip,
-      ...(nodeBehind === undefined ? {} : { nodeBehind }),
       cursor: {
         slot: cursor.point.slot,
         height: cursor.height,

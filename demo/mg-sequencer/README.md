@@ -631,7 +631,10 @@ Notes:
   operator, merge, or reference-script wallets. Use a distinct user wallet for
   deposit and L2 transfer flows.
 - The command queries `/utxos`, builds a balanced Midgard-native transaction
-  with explicit change, and submits it to `/submit`.
+  with explicit change, and submits it to `/submit`. Pass an `mg-node` as
+  `--endpoint`: it serves `/utxos` and `/tx-status` and forwards `/submit` to
+  its sequencers. The default is the local sequencer, which serves only
+  `/submit`.
 - With `--submission-id`, the signed transaction is written to a local journal
   before it is submitted. If the command fails or is killed, rerun it with the
   same ID and the same arguments: it never selects inputs or signs again. When
@@ -948,6 +951,8 @@ Notes:
   canonical proof-submission envelope to `/submit` with `Content-Type: application/vnd.midgard.v1+cbor`.
 - The no-corpus mode reads test wallets and `/utxos`; do not use
   that mode for repeatable acceptance or regression evidence.
+- `/utxos` and `/tx-status` are read from `MIDGARD_READ_URL`, an `mg-node`;
+  the sequencer at `STRESS_SUBMIT_ENDPOINT` does not serve them.
 - It uses pooled Undici HTTP clients and supports `STRESS_MODE=closed`,
   `STRESS_MODE=open`, `STRESS_MODE=ramp`, and `STRESS_MODE=find-max`.
 - `STRESS_MODE=find-max` is a candidate search, not a ramp average. It records

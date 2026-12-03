@@ -47,8 +47,8 @@ describe("native MPF owner protocol", () => {
     expect(frame).toMatchObject({
       kind: NativeMpfRpcKind.ApplyEvents,
       requestId: 42n,
-      payload: Uint8Array.from([1, 2, 3, 4]),
     });
+    expect([...frame.payload]).toEqual([1, 2, 3, 4]);
     decoder.finish();
 
     const tampered = Buffer.from(encoded);

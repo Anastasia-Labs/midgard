@@ -23,6 +23,13 @@ export type SubmitL2TransferConfig = {
   readonly lovelace: bigint;
   readonly additionalAssets: Readonly<Assets>;
   readonly nodeEndpoint: string;
+  /**
+   * Where `/utxos` and `/tx-status` are read when the transfer is submitted
+   * straight to a sequencer, which serves neither: an `mg-node`. Absent, they
+   * are read at `nodeEndpoint`, which is then an `mg-node` (it forwards
+   * `/submit`).
+   */
+  readonly readEndpoint?: string;
   readonly submitRequestTimeoutMs?: number;
   readonly utxoRequestTimeoutMs?: number;
   readonly networkId: bigint;
@@ -130,6 +137,7 @@ export const parseSubmitL2TransferConfig = ({
   lovelace,
   assetSpecs,
   nodeEndpoint,
+  readEndpoint,
   submitRequestTimeoutMs,
   utxoRequestTimeoutMs,
   excludeOutRefs = [],
@@ -138,6 +146,7 @@ export const parseSubmitL2TransferConfig = ({
   readonly lovelace: string;
   readonly assetSpecs: readonly string[];
   readonly nodeEndpoint?: string;
+  readonly readEndpoint?: string;
   readonly submitRequestTimeoutMs?: number;
   readonly utxoRequestTimeoutMs?: number;
   readonly excludeOutRefs?: readonly string[];
@@ -162,6 +171,9 @@ export const parseSubmitL2TransferConfig = ({
     nodeEndpoint: parseNodeEndpoint(
       nodeEndpoint ?? defaultMidgardNodeEndpoint(),
     ),
+    ...(readEndpoint === undefined
+      ? {}
+      : { readEndpoint: parseNodeEndpoint(readEndpoint) }),
     ...(submitRequestTimeoutMs === undefined ? {} : { submitRequestTimeoutMs }),
     ...(utxoRequestTimeoutMs === undefined ? {} : { utxoRequestTimeoutMs }),
     networkId: BigInt(addressDetails.networkId),
@@ -196,7 +208,7 @@ export const buildRequestedAssets = (
 });
 
 /**
- * Queries the node's public `/utxos` endpoint and decodes the returned wallet
+ * Queries an `mg-node`'s `/utxos` endpoint and decodes the returned wallet
  * UTxOs.
  */
 export const fetchNodeUtxos = (

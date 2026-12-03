@@ -396,7 +396,7 @@ export const submitJournaledL2TransferProgram = ({
       const knownStatus = yield* Effect.tryPromise({
         try: () =>
           fetchNodeTxStatus(
-            config.nodeEndpoint,
+            config.readEndpoint ?? config.nodeEndpoint,
             txId,
             config.submitRequestTimeoutMs,
           ),
