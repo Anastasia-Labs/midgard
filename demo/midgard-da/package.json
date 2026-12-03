@@ -6,6 +6,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "midgard-celestia-mock": "./dist/testing/mock-celestia-cli.js"
+  },
   "files": [
     "dist"
   ],
@@ -57,6 +60,7 @@
             "tsup",
             "src/index.ts",
             "src/testing/mock-celestia-server.ts",
+            "src/testing/mock-celestia-cli.ts",
             "--format",
             "esm",
             "--dts"
