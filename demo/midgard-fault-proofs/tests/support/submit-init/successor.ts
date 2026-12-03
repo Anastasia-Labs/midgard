@@ -4,6 +4,7 @@ import {
   ActiveOperatorDatum,
   ActiveOperatorSpendRedeemer,
   CORRECTION_LOCK_ASSET_NAME,
+  DaVerifierRedeemer,
   encodeLinkedListNodeView,
   getHeaderFromStateQueueDatum,
   hashBlockHeader,
@@ -37,6 +38,7 @@ import {
   findStateQueueYieldReferenceScript,
   type OperatorLifecycleReferenceScripts,
 } from "../emulator/reference-scripts.js";
+import { type SetupContracts } from "../emulator/setup-tx.setup-units.js";
 
 /**
  * Successor fixtures are often assembled after publishing reference scripts,
@@ -81,6 +83,7 @@ export const submitSuccessorBlockTx = async ({
     /** The slot mapping the deployment's commit yield was built with. */
     readonly l1SlotConfig: L1SlotConfig;
     readonly operatorLifecycleReferenceScripts?: OperatorLifecycleReferenceScripts;
+    readonly daCommitProofFactory?: SetupContracts["daCommitProofFactory"];
   };
   readonly anchorBlockUnit: string;
   /**
@@ -281,13 +284,39 @@ export const submitSuccessorBlockTx = async ({
           referenceInput: commitYieldRef,
           script: contracts.stateQueue.yields.commit.withdrawalScript,
         },
-        daCommitProof: {
-          scheme: "celestia-v1",
-          daCommitment: Buffer.alloc(40, 0x01),
-          verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-          extraRefInputs: [],
-          encodeVerifierRedeemer: () => Data.void(),
-        },
+        ...(await (async () => {
+          if (contracts.daCommitProofFactory !== undefined) {
+            const proof =
+              await contracts.daCommitProofFactory(successorHeaderHash);
+            return {
+              daCommitProof: proof.daCommitProof,
+              ...(proof.daVerifierScriptRef === undefined
+                ? {}
+                : { daVerifierScriptRef: proof.daVerifierScriptRef }),
+              ...(proof.daVerifierExtraRefInputs === undefined
+                ? {}
+                : { daVerifierExtraRefInputs: proof.daVerifierExtraRefInputs }),
+            };
+          }
+          const daCommitment = Buffer.alloc(40, 0x01);
+          return {
+            daCommitProof: {
+              scheme: "celestia-v1" as const,
+              daCommitment,
+              verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+              extraRefInputs: [],
+              encodeVerifierRedeemer: () =>
+                Data.to(
+                  {
+                    header_hash: successorHeaderHash,
+                    da_commitment: daCommitment.toString("hex"),
+                    proof: 0n,
+                  },
+                  DaVerifierRedeemer,
+                ),
+            },
+          };
+        })()),
         daVerifierScript: contracts.daVerifier.withdrawalScript,
       },
     ),

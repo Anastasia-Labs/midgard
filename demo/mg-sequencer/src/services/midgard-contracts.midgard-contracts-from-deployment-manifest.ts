@@ -428,6 +428,7 @@ export const midgardContractsFromDeploymentManifest = (
       "daBondPoolSpend",
       "daBondPoolMint",
     ),
+    daScheme: manifest.da.scheme,
     daVerifier: withdrawalValidatorFromManifest(
       manifest,
       sourcePath,

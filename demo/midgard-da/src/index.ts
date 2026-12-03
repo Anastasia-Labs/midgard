@@ -2,10 +2,12 @@ export {
   CelestiaDaBackend,
   type CelestiaDaBackendConfig,
   DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
+} from "./adapters/celestia.js";
+export {
   DEFAULT_CELESTIA_RPC_TIMEOUT_MS,
   HttpCelestiaRpcAdapter,
   type HttpCelestiaRpcConfig,
-} from "./adapters/celestia.js";
+} from "./adapters/celestia-http-rpc.js";
 export {
   CommitteeDaBackend,
   type CommitteeDaBackendConfig,

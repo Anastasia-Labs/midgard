@@ -70,7 +70,10 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
   auth(correctionLock, d.contracts.correctionLock.spendingScriptAddress, [
     correctionLockUnit(d.hubOraclePolicyId),
   ]);
-  Data.from(datum(correctionLock), CorrectionLockDatum);
+  const correctionLockDatum = Data.from(
+    datum(correctionLock),
+    CorrectionLockDatum,
+  );
   const pool =
     utxos.poolUtxos === undefined
       ? undefined
@@ -149,7 +152,7 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
       record = byUnit(utxos.availabilityUtxos, policy + name);
       // A locked removal legitimately outlives the burned record.
       if (!record) {
-        const lock = Data.from(datum(correctionLock), CorrectionLockDatum);
+        const lock = correctionLockDatum;
         if (
           typeof lock !== "object" ||
           lock.Locked.target_header_hash !== headerHash ||

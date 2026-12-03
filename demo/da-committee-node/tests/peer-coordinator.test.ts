@@ -268,9 +268,6 @@ describe("PeerSignatureCoordinator", () => {
       retryInitialDelayMs: 10,
       retryMaxDelayMs: 100,
       retryMaxAttempts: 3,
-      onChainCoordinator: {
-        publishSignature: async () => "posted",
-      },
     });
     const commitment = commitmentFor(headerHash);
     const record = signatureRecord({
@@ -286,7 +283,9 @@ describe("PeerSignatureCoordinator", () => {
       }),
     });
 
-    await expect(coordinator.publishSignature(record)).resolves.toBe("posted");
+    await expect(coordinator.publishSignature(record)).resolves.toBe(
+      "post_failed",
+    );
     await expect(
       senderStore.listPeerBroadcasts(headerHash),
     ).resolves.toMatchObject([

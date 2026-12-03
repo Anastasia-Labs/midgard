@@ -22,8 +22,7 @@ fn bytearray_slice(bytes: ByteArray, offset: Int, byte_count: Int) -> ByteArray 
 }
 
 /// Verify strictly-ascending indexed 65-byte Ed25519 witnesses over `message`
-/// against the packed 32-byte committee verification keys, returning the
-/// verified distinct signer count.
+/// against the packed 32-byte committee verification keys.
 fn verify_strictly_ascending_signatures(
   signatures: ByteArray,
   message: ByteArray,
@@ -32,10 +31,9 @@ fn verify_strictly_ascending_signatures(
   min_signer_index: Int,
   signature_cursor: Int,
   signatures_len: Int,
-  verified_count: Int,
-) -> Int {
+) -> Bool {
   if signature_cursor == signatures_len {
-    verified_count
+    True
   } else {
     let signer_index = bytearray.at(signatures, signature_cursor)
     expect signer_index >= min_signer_index
@@ -59,7 +57,6 @@ fn verify_strictly_ascending_signatures(
       signer_index + 1,
       signature_cursor + signature_witness_byte_count,
       signatures_len,
-      verified_count + 1,
     )
   }
 }
@@ -128,21 +125,19 @@ validator committee(
     let signatures_len = bytearray.length(signatures)
     expect signatures_len > 0
     expect signatures_len % signature_witness_byte_count == 0
-    let committee_len = bytearray.length(params.committee)
-    expect committee_len % verification_key_byte_count == 0
-    let committee_count = committee_len / verification_key_byte_count
+    expect signatures_len >= params.da_threshold * signature_witness_byte_count
+    let committee_count = bytearray.length(params.committee) / verification_key_byte_count
     let message = availability.attestation_message_v1(availability_commitment)
-    let verified_count = verify_strictly_ascending_signatures(
-      signatures,
-      message,
-      params.committee,
-      committee_count,
-      0,
-      0,
-      signatures_len,
-      0,
-    )
-    expect verified_count >= params.da_threshold
+    expect
+      verify_strictly_ascending_signatures(
+        signatures,
+        message,
+        params.committee,
+        committee_count,
+        0,
+        0,
+        signatures_len,
+      )
     validate_bonded_da_pool_reference(
       tx.reference_inputs,
       da_bond_pool_policy_id,
@@ -178,7 +173,8 @@ validator celestia {
   }
 }
 
-const test_cred = Script(#"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+const test_cred =
+  Script(#"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 test celestia_verifier_accepts_valid_40b_commitment() {
   let empty_proof: Data = 0
@@ -232,10 +228,11 @@ test celestia_verifier_rejects_short_header_hash() {
   )
 }
 
-const sample_ref: OutputReference = OutputReference {
-  transaction_id: #"1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
-  output_index: 0,
-}
+const sample_ref: OutputReference =
+  OutputReference {
+    transaction_id: #"1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+    output_index: 0,
+  }
 
 const sample_pool_policy: PolicyId =
   #"99999999999999999999999999999999999999999999999999999999"
@@ -259,63 +256,6 @@ fn sample_availability_params() -> availability.ParametersV1 {
     da_bond_pool_floor_lovelace: 5_000_000,
     challenge_record_lovelace: 27_000_000,
   }
-}
-
-test bonded_pool_reference_accepts_sufficient_backing() {
-  let params = sample_availability_params()
-  let pool_input = Input {
-    output_reference: sample_ref,
-    output: Output {
-      address: address.from_script(sample_pool_policy),
-      value: assets.from_lovelace(105_000_000)
-        |> assets.add(
-            sample_pool_policy,
-            da_bond_pool.da_bond_pool_asset_name,
-            1,
-          ),
-      datum: InlineDatum(da_bond_pool.Bonded),
-      reference_script: None,
-    },
-  }
-  validate_bonded_da_pool_reference([pool_input], sample_pool_policy, 0, params)
-}
-
-test bonded_pool_reference_rejects_withdrawing_pool() fail {
-  let params = sample_availability_params()
-  let pool_input = Input {
-    output_reference: sample_ref,
-    output: Output {
-      address: address.from_script(sample_pool_policy),
-      value: assets.from_lovelace(105_000_000)
-        |> assets.add(
-            sample_pool_policy,
-            da_bond_pool.da_bond_pool_asset_name,
-            1,
-          ),
-      datum: InlineDatum(da_bond_pool.Withdrawing { unlock_at: 999_999 }),
-      reference_script: None,
-    },
-  }
-  validate_bonded_da_pool_reference([pool_input], sample_pool_policy, 0, params)
-}
-
-test bonded_pool_reference_rejects_underfunded_pool() {
-  let params = sample_availability_params()
-  let pool_input = Input {
-    output_reference: sample_ref,
-    output: Output {
-      address: address.from_script(sample_pool_policy),
-      value: assets.from_lovelace(104_999_999)
-        |> assets.add(
-            sample_pool_policy,
-            da_bond_pool.da_bond_pool_asset_name,
-            1,
-          ),
-      datum: InlineDatum(da_bond_pool.Bonded),
-      reference_script: None,
-    },
-  }
-  !validate_bonded_da_pool_reference([pool_input], sample_pool_policy, 0, params)
 }
 
 // ---------------------------------------------------------------------------
@@ -566,5 +506,85 @@ test committee_verifier_rejects_underfunded_bond_pool() {
     2,
     da_bond_pool.Bonded,
     104_999_999,
+  )
+}
+
+test committee_verifier_rejects_forged_ed25519_signature() fail {
+  let commitment = sample_committee_commitment()
+  let forged_sig_1 = bytearray.concat(bytearray.take(sample_sig_1, 64), #"00")
+  run_committee_withdraw(
+    commitment,
+    availability.commitment_hash_v1(commitment),
+    bytearray.concat(sample_sig_0, forged_sig_1),
+    2,
+    da_bond_pool.Bonded,
+    105_000_000,
+  )
+}
+
+test committee_verifier_rejects_mismatched_header_hash() fail {
+  let wrong_header_commitment = availability.CommitmentV1 {
+    ..sample_committee_commitment(),
+    header_hash: #"2222222222222222222222222222222222222222222222222222222222222222",
+  }
+  run_committee_withdraw(
+    wrong_header_commitment,
+    availability.commitment_hash_v1(wrong_header_commitment),
+    bytearray.concat(sample_sig_0, sample_sig_1),
+    2,
+    da_bond_pool.Bonded,
+    105_000_000,
+  )
+}
+
+test committee_verifier_rejects_empty_signatures() fail {
+  let commitment = sample_committee_commitment()
+  run_committee_withdraw(
+    commitment,
+    availability.commitment_hash_v1(commitment),
+    #"",
+    1,
+    da_bond_pool.Bonded,
+    105_000_000,
+  )
+}
+
+test committee_verifier_rejects_truncated_signatures() fail {
+  let commitment = sample_committee_commitment()
+  run_committee_withdraw(
+    commitment,
+    availability.commitment_hash_v1(commitment),
+    bytearray.take(sample_sig_0, 64),
+    1,
+    da_bond_pool.Bonded,
+    105_000_000,
+  )
+}
+
+test committee_verifier_rejects_out_of_range_signer_index() fail {
+  let commitment = sample_committee_commitment()
+  let oob_sig = bytearray.concat(#"03", bytearray.drop(sample_sig_0, 1))
+  run_committee_withdraw(
+    commitment,
+    availability.commitment_hash_v1(commitment),
+    bytearray.concat(sample_sig_0, oob_sig),
+    2,
+    da_bond_pool.Bonded,
+    105_000_000,
+  )
+}
+
+test committee_verifier_rejects_non_canonical_commitment() fail {
+  let non_canonical = availability.CommitmentV1 {
+    ..sample_committee_commitment(),
+    payload_byte_length: 0,
+  }
+  run_committee_withdraw(
+    non_canonical,
+    availability.commitment_hash_v1(non_canonical),
+    bytearray.concat(sample_sig_0, sample_sig_1),
+    2,
+    da_bond_pool.Bonded,
+    105_000_000,
   )
 }

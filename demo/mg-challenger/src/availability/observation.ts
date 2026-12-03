@@ -7,12 +7,7 @@ import { assertWatcherStateQueueObservation } from "@al-ft/midgard-replica/state
 import { type WatcherAuthenticatedStateQueueObservation } from "@al-ft/midgard-replica/state-queue";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import {
-  CML,
-  coreToTxOutput,
-  type LucidEvolution,
-  type UTxO,
-} from "@lucid-evolution/lucid";
+import { CML, coreToTxOutput, type UTxO } from "@lucid-evolution/lucid";
 
 import { required } from "../l1-follower/fault-proof-l1-source.chain.js";
 import { watcherDeploymentProtocolScriptAuthority } from "../runtime/deployment-identity.js";
@@ -51,8 +46,6 @@ export const createWatcherAvailabilityObservation = (input: {
   confirmationDepth: number;
   deployment: SDKDa.DaAvailabilityDeployment;
   scope?: SDKDa.DaAvailabilityReadScope;
-  /** Resolves hashed DAAT datums during commitment recovery. */
-  lucid?: Pick<LucidEvolution, "config">;
 }) => {
   const { confirmationDepth } = input;
   if (!Number.isSafeInteger(confirmationDepth) || confirmationDepth < 1)

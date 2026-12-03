@@ -246,14 +246,6 @@ it("retains actual typed readiness refusals and commit coordination phases", () 
       heldMs: 600_001,
       maxHoldMs: 600_000,
     },
-    attestationTimeoutCorrection: {
-      consecutiveFailures: 3,
-      oldestUnattestedHeader: { headerHash: "ab".repeat(28), deadlineMs: 0 },
-      lastProgressAtMs: 0,
-      lastQueueReadAtMs: 0,
-      stallBoundMs: 1_000,
-      queueUnknownBoundMs: 1_000,
-    },
   });
   expect(facts.ready).toBe(false);
   expect(facts.reasons).toContain("operator_not_yet_active");

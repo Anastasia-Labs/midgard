@@ -147,8 +147,8 @@ export const faultProofRestrictedSyntaxConfigs = [
     // A fault-proof builder's wallet inputs come from one rule. Lucid takes
     // collateral only from among preset wallet inputs, so a builder that
     // presets the wallet without narrowing it drops the collateral the
-    // watcher's restricted wallet offers. The validation-trace dispute and the unattested-block
-    // removal own deliberate presets of their own.
+    // watcher's restricted wallet offers. The validation-trace dispute owns
+    // deliberate presets of its own.
     files: ["midgard-fault-proofs/src/**/*.ts"],
     ignores: presetWalletInputsOwners,
     rules: {

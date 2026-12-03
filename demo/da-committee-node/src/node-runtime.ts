@@ -241,7 +241,8 @@ export const openCommitteeNodeRuntime = async (
       },
     });
     const availabilityResponderEnabled =
-      config.availabilitySubmitterKeySource !== undefined;
+      config.availabilitySubmitterKeySource !== undefined ||
+      config.availabilityPromiseAdoption !== undefined;
     if (config.l1SubmissionEnabled || availabilityResponderEnabled)
       await untilCommitteeL1SourceSeeded(follower.source, {
         ...(onL1Held === undefined ? {} : { onHeld: onL1Held }),

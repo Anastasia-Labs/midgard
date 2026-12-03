@@ -239,17 +239,24 @@ export const availabilityKupmiosSource = (
         url,
         DEFAULT_L1_READ_TIMEOUT_MS,
       );
-      if (!Array.isArray(body) || body.length === 0) return undefined;
+      if (!Array.isArray(body)) {
+        throw new Error(
+          `Kupo returned a non-array response for ${unit.policyId}.${unit.assetName}`,
+        );
+      }
+      if (body.length === 0) return undefined;
       let earliest:
         | {
             readonly txHash: string;
             readonly slot: number;
+            readonly txIndex: number;
             readonly headerHash: string;
           }
         | undefined;
       for (const raw of body) {
         const match = raw as {
           transaction_id?: unknown;
+          transaction_index?: unknown;
           created_at?: { slot_no?: unknown; header_hash?: unknown };
         };
         if (
@@ -259,13 +266,20 @@ export const availabilityKupmiosSource = (
         ) {
           continue;
         }
+        const txIndex =
+          typeof match.transaction_index === "number"
+            ? match.transaction_index
+            : Number.MAX_SAFE_INTEGER;
         if (
           earliest === undefined ||
-          match.created_at.slot_no < earliest.slot
+          match.created_at.slot_no < earliest.slot ||
+          (match.created_at.slot_no === earliest.slot &&
+            txIndex < earliest.txIndex)
         ) {
           earliest = {
             txHash: match.transaction_id.toLowerCase(),
             slot: match.created_at.slot_no,
+            txIndex,
             headerHash: match.created_at.header_hash.toLowerCase(),
           };
         }

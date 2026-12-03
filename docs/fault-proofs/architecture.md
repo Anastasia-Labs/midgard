@@ -148,15 +148,14 @@ files and diagnostic node surfaces are not production authority.
 ## Correction and economics
 
 The state-queue minting policy retains only `InitV1` and `Deinit` locally. Its
-five operational redeemer arms—commit, unattested-timeout removal,
-unavailable-timeout removal, fraud removal, and merge—dispatch to separate
-rewarding scripts. Each dispatch selects an indexed reference input carrying
-the exact role NFT and script reference, requires a unique zero withdrawal from
-that reward account, and requires the arm-specific `YieldStateQueueV1`
-withdrawal redeemer. The rewarding script retrieves the original mint
-redeemer and performs that arm's complete validation. This keeps each applied
-script and publication transaction below the L1 size limit without weakening
-the original state transition checks.
+four operational redeemer arms—commit, unavailable-timeout removal, fraud
+removal, and merge—dispatch to separate rewarding scripts. Each dispatch selects
+an indexed reference input carrying the exact role NFT and script reference,
+requires a unique zero withdrawal from that reward account, and requires the
+arm-specific `YieldStateQueueV1` withdrawal redeemer. The rewarding script
+retrieves the original mint redeemer and performs that arm's complete
+validation. This keeps each applied script and publication transaction below the
+L1 size limit without weakening the original state transition checks.
 
 `RemoveFraudulentBlockHeader` consumes authenticated state-queue ancestry and
 the permanent proof token, prunes descendants structurally across operator

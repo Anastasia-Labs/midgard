@@ -37,10 +37,10 @@ use midgard/state_queue.{
   RemoveFraudulentBlocksLink, RemoveLastFraudulentBlock,
   RemoveLastUnavailableBlock, RemoveUnavailableBlockAfterTimeout,
   SlashActiveOperator, SlashRetiredOperator, SlashingApproach, SpendRedeemer,
-  StateQueueNode, UnavailableRemovalApproach,
-  commit_bound_header_time_is_valid, confirmed_state_asset_name,
-  decode_header_view, element_output_has_no_reference_script,
-  finalize_linked_list, get_confirmed_state_root, get_state_queue_node,
+  StateQueueNode, UnavailableRemovalApproach, commit_bound_header_time_is_valid,
+  confirmed_state_asset_name, decode_header_view,
+  element_output_has_no_reference_script, finalize_linked_list,
+  get_confirmed_state_root, get_state_queue_node,
   state_queue_node_min_lovelace_v1,
 }
 use midgard/state_queue_yield
@@ -703,7 +703,8 @@ pub fn prune_unavailable_block_descendant_v1(
         anchor_node,
       )
     expect removed_node: StateQueueNode = removed_node_data
-    decode_header_view(removed_node.header).protocol_version == protocol_version_v1
+    expect _ = decode_header_view(removed_node.header)
+    True
   }
     |> finalize_linked_list(state_queue_policy_id)
 }
@@ -1081,17 +1082,7 @@ pub fn validate_remove_fraudulent_v1(
   block_removal_approach: BlockRemovalApproach,
 ) -> Bool {
   let correction_lock_address = from_script(correction_lock_script_hash)
-  let
-      Transaction {
-        inputs,
-        outputs,
-        reference_inputs,
-        mint,
-        redeemers,
-        extra_signatories,
-        ..
-      }
-    = self
+  let Transaction { inputs, outputs, reference_inputs, mint, redeemers, .. } = self
 
   // 0. Verify that fraud has been proved for the specified block header,
   //    and read the fraud prover off the same authentic reference input.

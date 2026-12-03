@@ -11,8 +11,9 @@ that every permitted transition is publicly challengeable.
 
 ## Commitment boundaries
 
-A queued `StateQueueNode` contains a header and typed DA-availability state
-(`Unattested`, `Attested`, `Challenged`, or `Published`). Its
+A queued `StateQueueNode` contains a header, an immutable pre-committed
+`da_commitment`, and an optional `availability_challenge` (`None`, `Challenged`,
+or `Published`). Its
 header binds previous and resulting ledger roots, source roots, the transition
 trace, event-to-step placement, validation traces, counts, and validation
 context. These are on-chain commitments, not merely local database metadata.

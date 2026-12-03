@@ -1,3 +1,8 @@
+import { type DaReader } from "@al-ft/midgard-da";
+import {
+  type RetainedPayloadAvailability,
+  retainedPayloadReplaySource,
+} from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import type { WorkflowAdapterReadinessInput } from "@al-ft/midgard-fault-proofs/workflow/adapters";
 import type {
   FamilyCommonInfrastructure,
@@ -203,11 +208,15 @@ export const createWatcherWorkflowRuntimeLoader = (
   options: WatcherRetainedDaRuntimeOptions & {
     readonly buildInfrastructure: WatcherWorkflowInfrastructureBuilder;
     readonly runtimeOwner?: WatcherRetainedDaRuntimeOwner;
+    readonly daReader?: DaReader;
+    readonly daBinding?: RetainedPayloadAvailability["binding"];
   },
 ): WorkflowRuntimeLoader => {
   const {
     buildInfrastructure,
     runtimeOwner,
+    daReader,
+    daBinding,
     deploymentIdentity,
     unsafeTransportFactoryForTest,
     unsafeTransportOptionsForTest,
@@ -241,6 +250,22 @@ export const createWatcherWorkflowRuntimeLoader = (
       throw new Error(
         "production workflow invocation deployment differs from verified watcher authority",
       );
+    }
+    if (daReader !== undefined && daBinding !== undefined) {
+      const replaySource = retainedPayloadReplaySource({
+        daReader,
+        availability: { binding: daBinding },
+        sources: [],
+      });
+      const { infrastructure, resolveReferenceScript } =
+        await buildInfrastructure({ watcherConfig, invocation });
+      return {
+        schemaVersion: WORKFLOW_RUNTIME_CONFIG,
+        infrastructure,
+        resolveReferenceScript,
+        retainedDaSources: replaySource.sources,
+        close: async () => undefined,
+      };
     }
     const retainedDa =
       runtimeOwner === undefined

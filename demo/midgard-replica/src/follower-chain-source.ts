@@ -71,11 +71,12 @@ export const createFollowerReplicaChainSource = (
         daCommitment: Buffer.from(daCommitment, "hex"),
         challengeStatus: toChallengeStatus(availabilityChallenge),
       });
+      const payload = SDKDa.decodeDaPayload(verified.payloadInnerCbor);
       lastEnvelope = {
         headerHash,
         payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
       };
-      return SDKDa.decodeDaPayload(verified.payloadInnerCbor);
+      return payload;
     }
     const retained = retainedPayloadReplaySource({
       sources: input.daSources?.() ?? [],

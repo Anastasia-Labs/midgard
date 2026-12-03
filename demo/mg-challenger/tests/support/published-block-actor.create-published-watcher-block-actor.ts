@@ -499,8 +499,6 @@ export const createPublishedWatcherBlockActor = async ({
               }),
           additionalRefInputs: [
             hub,
-            daParamsUtxo,
-            daBondPoolUtxo,
             reference("stateQueueSpend"),
             reference("stateQueueMint"),
             reference("activeOperatorsSpend"),

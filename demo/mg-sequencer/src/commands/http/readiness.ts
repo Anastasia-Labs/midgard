@@ -103,9 +103,6 @@ export const getReadinessHandler = Effect.gen(function* () {
   const txQueueProcessorHeartbeat = yield* Ref.get(
     globals.HEARTBEAT_TX_QUEUE_PROCESSOR,
   );
-  const attestationTimeoutCorrection = yield* Ref.get(
-    globals.ATTESTATION_TIMEOUT_CORRECTION_HEALTH,
-  );
   const unconfirmedSubmittedBlockTxHash = yield* Ref.get(
     globals.UNCONFIRMED_SUBMITTED_BLOCK_TX_HASH,
   );
@@ -396,7 +393,6 @@ export const getReadinessHandler = Effect.gen(function* () {
             error: providerProbe.error,
           },
     stateQueueMutationLease: encodedLeaseInspection,
-    attestationTimeoutCorrection,
     blockCommitmentCoordination: {
       commitWorkerActive,
       commitPipelinePhase,

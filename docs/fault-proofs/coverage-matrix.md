@@ -64,8 +64,7 @@ These are intentionally not additional catalogue entries:
 | Valid normal transaction made a no-op                         | Covered by accepted validation claim plus transition-trace binding                                                  |
 | Valid forced transaction made a no-op or wrong forced verdict | Typed deterministic fault family or interactive execution dispute, plus transition-trace effect binding             |
 | Shared large-field verification                               | `mpf-chunked-proof` support machinery, not a category                                                               |
-| Unattested commitment timeout                                 | Separate no-slash suffix correction at any pending queue position                                                   |
-| Post-attestation data withholding                             | Availability challenge: timeout removal with a DA bond-pool slash, not a transaction fault category                 |
+| Post-commit data withholding (`committee-v1`)                 | Availability challenge: timeout removal with a DA bond-pool slash, not a transaction fault category                 |
 
 ## Open release gaps
 

@@ -3,8 +3,10 @@ import {
   ActiveOperatorDatum,
   ActiveOperatorSpendRedeemer,
   CORRECTION_LOCK_ASSET_NAME,
+  DaVerifierRedeemer,
   encodeLinkedListNodeView,
   getHeaderFromStateQueueDatum,
+  hashBlockHeader,
   Header,
   type MidgardValidators,
   requireInputIndex,
@@ -249,6 +251,32 @@ export const submitHeaderCommitTx = async ({
       } satisfies ActiveOperatorSpendRedeemer,
       ActiveOperatorSpendRedeemer,
     )) satisfies BuildTxWithRedeemer;
+  const computedHeaderHash = Effect.runSync(hashBlockHeader(header));
+  const resolvedDaProof: Awaited<
+    ReturnType<NonNullable<SetupContracts["daCommitProofFactory"]>>
+  > =
+    contracts.daCommitProofFactory !== undefined
+      ? await contracts.daCommitProofFactory(computedHeaderHash)
+      : (() => {
+          const daCommitment = Buffer.alloc(40, 0x01);
+          return {
+            daCommitProof: {
+              scheme: "celestia-v1" as const,
+              daCommitment,
+              verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
+              extraRefInputs: [],
+              encodeVerifierRedeemer: () =>
+                Data.to(
+                  {
+                    header_hash: computedHeaderHash,
+                    da_commitment: daCommitment.toString("hex"),
+                    proof: 0n,
+                  },
+                  DaVerifierRedeemer,
+                ),
+            },
+          };
+        })();
   const commitTx = await Effect.runPromise(
     incompleteEmulatorCommitBlockHeaderTxProgram(
       lucid,
@@ -298,14 +326,17 @@ export const submitHeaderCommitTx = async ({
           referenceInput: commitYieldReference,
           script: contracts.stateQueue.yields.commit.withdrawalScript,
         },
-        daCommitProof: {
-          scheme: "celestia-v1",
-          daCommitment: Buffer.alloc(40, 0x01),
-          verifierScriptHash: contracts.daVerifier.withdrawalScriptHash,
-          extraRefInputs: [],
-          encodeVerifierRedeemer: () => Data.void(),
-        },
+        daCommitProof: resolvedDaProof.daCommitProof,
         daVerifierScript: contracts.daVerifier.withdrawalScript,
+        ...(resolvedDaProof.daVerifierScriptRef === undefined
+          ? {}
+          : { daVerifierScriptRef: resolvedDaProof.daVerifierScriptRef }),
+        ...(resolvedDaProof.daVerifierExtraRefInputs === undefined
+          ? {}
+          : {
+              daVerifierExtraRefInputs:
+                resolvedDaProof.daVerifierExtraRefInputs,
+            }),
       },
     ),
   );

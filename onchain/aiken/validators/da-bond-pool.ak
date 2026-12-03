@@ -171,7 +171,7 @@ validator da_bond_pool(
       // Slash binds to the first step of an unavailable-block removal, the
       // only step that runs the availability `TimeoutChallenge`:
       // - the tx's state-queue mint redeemer (policy read from the hub, field
-      //   4) is `RemoveUnavailableBlockAfterTimeout` (constructor 5);
+      //   4) is `RemoveUnavailableBlockAfterTimeout` (constructor 4);
       // - the correction-lock singleton the removal spends is `Idle`. On an
       //   Idle lock that redeemer forces a DACH burn of -1 under the
       //   availability policy, and only `TimeoutChallenge` can make that burn

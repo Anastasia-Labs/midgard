@@ -10,7 +10,9 @@ import {
   createMemoryLedgerStorage,
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { memoryVerifiedHead } from "@al-ft/midgard-fault-proofs/replayed-ledger";
+import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import { replayedLedgerChain } from "@al-ft/midgard-fault-proofs/test-support/replayed-ledger-chain";
+import { fetchRetainedDaPayloadByHeaderHash } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { createWatcherDaReaderFromManifest } from "@al-ft/midgard-replica/da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
@@ -121,12 +123,25 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
           store: ledgerStore,
         });
 
-      // 1. Happy path: advances and persists with zero committee sources.
+      // 1. Happy path: advances and persists with zero committee sources, and
+      //    passes `fetchRetainedDaPayloadByHeaderHash` provenance verification.
       const keeper = makeKeeper(celestia, store);
       const readiness = await keeper.advance(observation([]), []);
       expect(readiness).toEqual([]);
       const persisted = await store.at(block.header.utxosRoot);
       expect(persisted.root).toBe(block.header.utxosRoot);
+      const replaySource = retainedPayloadReplaySource({
+        daReader: celestia,
+        availability: { binding: keeper.daBinding },
+        sources: [],
+      });
+      const fetchedViaProvenance = await fetchRetainedDaPayloadByHeaderHash({
+        headerHash: block.headerHash,
+        sources: replaySource.sources,
+      });
+      expect(fetchedViaProvenance.provenance.sourceId).toMatch(
+        /^da-reader:celestia-v1\/celestia:height=\d+$/u,
+      );
 
       // 2. Wrong share commitment on-chain does not persist ledger (fails closed as pending/not_found).
       const store2 = createLedgerStore(createMemoryLedgerStorage());
@@ -136,7 +151,12 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
       returnedCommitment = tamperedCommitment.toString("hex");
       const keeper2 = makeKeeper(celestia, store2);
       const readiness2 = await keeper2.advance(observation([]), []);
-      expect(readiness2.length).toBeGreaterThan(0);
+      expect(readiness2).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ reason: "replayed_ledger_source_pending" }),
+        ]),
+      );
+      await expect(store2.at(block.header.utxosRoot)).rejects.toThrow();
 
       // 3. Transient Celestia RPC failure surfaces as pending readiness, never crashes.
       returnedCommitment = proof.daCommitment.toString("hex");
@@ -151,7 +171,12 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
       });
       const keeper3 = makeKeeper(failingCelestia, store2);
       const readiness3 = await keeper3.advance(observation([]), []);
-      expect(readiness3.length).toBeGreaterThan(0);
+      expect(readiness3).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ reason: "replayed_ledger_source_pending" }),
+        ]),
+      );
+      await expect(store2.at(block.header.utxosRoot)).rejects.toThrow();
     } finally {
       await server.close();
     }

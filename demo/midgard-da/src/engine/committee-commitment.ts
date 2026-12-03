@@ -224,9 +224,7 @@ export const buildCommitteeCommitment = (input: {
   };
 };
 
-export const commitmentToPlutusData = (
-  commitment: DaAvailabilityCommitmentData,
-) =>
+const commitmentToPlutusData = (commitment: DaAvailabilityCommitmentData) =>
   plutusConstr(0, [
     commitment.version,
     hexBytes(commitment.deployment_identity),
@@ -265,9 +263,8 @@ export const committeeCommitmentHash = (
   committeeCommitmentHashFromCbor(encodeCommitteeCommitmentCbor(commitment));
 
 /** Domain-tagged blake2b-256 message signed by Ed25519 committee members from canonical CBOR. */
-export const committeeAttestationMessageFromCbor = (
-  commitmentCbor: Buffer,
-): Buffer => hashDomain(ATTESTATION_DOMAIN, commitmentCbor);
+const committeeAttestationMessageFromCbor = (commitmentCbor: Buffer): Buffer =>
+  hashDomain(ATTESTATION_DOMAIN, commitmentCbor);
 
 /** Domain-tagged blake2b-256 message signed by Ed25519 committee members (`attestation_message_v1`). */
 export const committeeAttestationMessage = (
@@ -324,7 +321,7 @@ export const verifyCommitteePayloadBinding = (input: {
   return true;
 };
 
-export type RejectedCommitteeWitness = {
+type RejectedCommitteeWitness = {
   readonly index: number;
   readonly reason: string;
 };
@@ -428,18 +425,5 @@ export const encodeCommitteeDaVerifierRedeemerHex = (input: {
         BigInt(input.poolRefInputIndex),
         Buffer.from(input.packedSignatures),
       ]),
-    ]),
-  ).toString("hex");
-
-/** Encode Phase-1 `DaVerifierRedeemer { header_hash, da_commitment, proof: 0 }` as CBOR hex. */
-export const encodeCelestiaDaVerifierRedeemerHex = (input: {
-  readonly headerHash: string;
-  readonly daCommitment: Uint8Array;
-}): string =>
-  serialisePlutusData(
-    plutusConstr(0, [
-      hexBytes(input.headerHash.toLowerCase()),
-      Buffer.from(input.daCommitment),
-      0n,
     ]),
   ).toString("hex");

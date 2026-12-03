@@ -149,6 +149,7 @@ export const fetchForeignRetainedDa = (
       maxBytes: number,
       authority: ForeignDaCommitmentAuthority | undefined,
       peerIndex: number,
+      commitmentVerified: boolean,
     ) =>
       Effect.gen(function* () {
         if (payloadBytes.length > maxBytes)
@@ -191,11 +192,13 @@ export const fetchForeignRetainedDa = (
           transitionStepCount: BigInt(body.transition_trace.length),
           validationTraceCount: BigInt(body.validation_traces.length),
         };
+        const committedCounts = headerCommittedCounts(counts);
+        const expectedHeaderCounts = headerCounts(header);
         for (const key of Object.keys(
           counts,
         ) as (keyof SDKDa.DaPayloadCounts)[]) {
           if (
-            headerCommittedCounts(counts)[key] !== headerCounts(header)[key] ||
+            committedCounts[key] !== expectedHeaderCounts[key] ||
             body.counts[key] !== counts[key]
           )
             return yield* Effect.fail(
@@ -224,9 +227,7 @@ export const fetchForeignRetainedDa = (
           payload,
           roots,
           counts,
-          bound:
-            authority !== undefined ||
-            identity.manifest?.da.scheme === "celestia-v1",
+          bound: commitmentVerified || authority !== undefined,
           peer: peerIndex,
         };
       });
@@ -261,6 +262,7 @@ export const fetchForeignRetainedDa = (
         celestiaReader.maxEnvelopeBytes,
         undefined,
         0,
+        true,
       ).pipe(
         Effect.mapError((cause) =>
           cause instanceof ForeignBlockVerificationError
@@ -348,6 +350,7 @@ export const fetchForeignRetainedDa = (
               manifest.maxPayloadBytes,
               authority,
               peerIndex,
+              false,
             ),
           ),
         ),

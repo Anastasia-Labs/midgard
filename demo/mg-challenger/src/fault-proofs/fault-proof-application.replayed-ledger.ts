@@ -36,6 +36,9 @@ export const watcherReplayCheckpointAdvance = ({
       throw new Error("the watcher has no replay ledger");
     if (!isAdmitted()) throw new Error("watcher replay application is closed");
     try {
+      if (replayedLedger.daReader !== undefined) {
+        return await replayedLedger.advance(observation, []);
+      }
       const retainedDa = await retainedDaOwner.createRuntime(watcherConfig);
       try {
         return await replayedLedger.advance(
@@ -71,7 +74,10 @@ export const classifyWatcherReplayedHeader = async ({
       headerHash: string,
     ): ReturnType<typeof createHeaderClassifier>;
   }>) => {
-  const retainedDa = await retainedDaOwner.createRuntime(watcherConfig);
+  const retainedDa =
+    replayedLedger?.daReader !== undefined
+      ? undefined
+      : await retainedDaOwner.createRuntime(watcherConfig);
   try {
     const replaySource = retainedPayloadReplaySource({
       ...(replayedLedger?.daReader === undefined
@@ -80,7 +86,7 @@ export const classifyWatcherReplayedHeader = async ({
             daReader: replayedLedger.daReader,
             availability: { binding: replayedLedger.daBinding },
           }),
-      sources: retainedDa.sources,
+      sources: retainedDa?.sources ?? [],
       retries: input.retries,
     });
     const classificationLedger = replayedLedger?.ledgerAt(
@@ -130,6 +136,6 @@ export const classifyWatcherReplayedHeader = async ({
     }
     return decision;
   } finally {
-    await retainedDa.close();
+    await retainedDa?.close();
   }
 };

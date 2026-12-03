@@ -27,6 +27,8 @@ import {
   NodeConfig,
   type NodeConfigDep,
 } from "../../src/services/config.make-config.js";
+import { Lucid } from "../../src/services/lucid.js";
+import { ContractDeploymentIdentity } from "../../src/services/midgard-contracts.make-midgard-contract-runtime.js";
 import {
   assertPreSubmitDaPayloadSize,
   commitDaPayloadSections,
@@ -269,6 +271,8 @@ export const runQuietSubmission = (
           ...settings,
         }),
       ),
+      Effect.provideService(Lucid, { api: {} } as never),
+      Effect.provideService(ContractDeploymentIdentity, {} as never),
     ) as Effect.Effect<Either.Either<unknown, unknown>>,
   );
 

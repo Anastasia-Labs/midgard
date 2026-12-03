@@ -25,7 +25,6 @@ export type PeerSignatureCoordinatorDeps = {
   readonly retryInitialDelayMs: number;
   readonly retryMaxDelayMs: number;
   readonly retryMaxAttempts: number;
-  readonly onChainCoordinator?: AttestationCoordinator;
 };
 
 export class PeerSignatureCoordinator implements AttestationCoordinator {
@@ -66,34 +65,15 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
         ),
       ),
     );
-    const shouldRunOnChain = await this.shouldRunOnChainLifecycle(record);
-    const l1Result =
-      this.deps.onChainCoordinator === undefined || !shouldRunOnChain
-        ? "posted"
-        : await this.deps.onChainCoordinator.publishSignature(record);
-    if (l1Result === "posted" && this.deps.onChainCoordinator !== undefined) {
+    if (peerResults.every(Boolean)) {
       this.lastErrors.delete(record.headerHash);
       return "posted";
     }
-    if (peerResults.every(Boolean) && l1Result === "posted") {
-      this.lastErrors.delete(record.headerHash);
-      return "posted";
-    }
-    const l1Error = this.deps.onChainCoordinator?.lastPublishError?.(record);
     this.lastErrors.set(
       record.headerHash,
-      l1Error ?? "one or more peer broadcasts failed",
+      "one or more peer broadcasts failed",
     );
     return "post_failed";
-  }
-
-  private async shouldRunOnChainLifecycle(
-    record: DaSignatureRecord,
-  ): Promise<boolean> {
-    const stateQueueHeader = await this.deps.store.getStateQueueHeader(
-      record.headerHash,
-    );
-    return stateQueueHeader === undefined;
   }
 
   lastPublishError(

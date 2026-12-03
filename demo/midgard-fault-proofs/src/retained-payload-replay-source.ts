@@ -13,11 +13,7 @@
  */
 import { unwrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
-import {
-  createDaReadSnapshot,
-  type DaChallengeStatus,
-  type DaReader,
-} from "@al-ft/midgard-da";
+import { type DaChallengeStatus, type DaReader } from "@al-ft/midgard-da";
 import type * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDK from "@al-ft/midgard-sdk/da";
 
@@ -41,6 +37,13 @@ export type RetainedPayloadAvailability = Readonly<{
 }>;
 
 const refuse = (reason: string) => ({ ok: false as const, reason });
+
+const admittedDaReaderSources = new WeakSet<RetainedDaPayloadSource>();
+
+/** True only for sources produced by `retainedPayloadReplaySource` over a modular `DaReader`. */
+export const isAdmittedDaReaderSource = (
+  source: RetainedDaPayloadSource,
+): boolean => admittedDaReaderSources.has(source);
 
 const toDaChallengeStatus = (
   status: SDKCore.DaAvailabilityChallengeStatus | null,
@@ -104,82 +107,90 @@ export const retainedPayloadReplaySource = ({
       readonly payloadInnerCbor?: Buffer;
     }
   >();
-  const daSnapshot =
-    daReader === undefined ? undefined : createDaReadSnapshot(daReader);
+
+  const readerSourceId =
+    daReader === undefined
+      ? "retained-replay-snapshot"
+      : `da-reader:${daReader.scheme}`;
+
+  const ensureCaptured = async (
+    headerHash: string,
+    options?: Readonly<{ verifyPayload?: RetainedDaPayloadVerifier }>,
+  ) => {
+    let payload = captured.get(headerHash);
+    if (
+      payload !== undefined &&
+      options?.verifyPayload !== undefined &&
+      !(await options.verifyPayload(payload.payloadEnvelopeCbor)).ok
+    ) {
+      payload = undefined;
+    }
+    if (payload === undefined) {
+      if (daReader !== undefined) {
+        if (availability === undefined) {
+          throw new Error(
+            `DaReader(${daReader.scheme}) requires availability.binding(headerHash) to supply da_commitment`,
+          );
+        }
+        const { daCommitment, availabilityChallenge } =
+          await availability.binding(headerHash);
+        const verified = await daReader.fetch({
+          headerHash,
+          daCommitment: Buffer.from(daCommitment, "hex"),
+          challengeStatus: toDaChallengeStatus(availabilityChallenge),
+        });
+        if (options?.verifyPayload !== undefined) {
+          const verdict = await options.verifyPayload(
+            verified.payloadEnvelopeCbor,
+          );
+          if (!verdict.ok) {
+            throw new Error(
+              `DA reader payload failed caller verification: ${verdict.reason}`,
+            );
+          }
+        }
+        payload = {
+          provenance: {
+            trustClass: "public_or_permissionless_da",
+            sourceId: `${readerSourceId}/${verified.source}`,
+            grade: "security",
+          },
+          sourceId: readerSourceId,
+          sourcePeerId: verified.source,
+          payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+          payloadInnerCbor: verified.payloadInnerCbor,
+          attempts: [],
+        };
+      } else {
+        const own = await verifierOf(availability, headerHash);
+        const further = options?.verifyPayload;
+        const verifyPayload: RetainedDaPayloadVerifier | undefined =
+          own === undefined || further === undefined
+            ? (own ?? further)
+            : async (bytes) => {
+                const verdict = await own(bytes);
+                return verdict.ok ? further(bytes) : verdict;
+              };
+        const fetched = await fetchRetainedDaPayloadByHeaderHash({
+          headerHash,
+          sources,
+          ...(retries === undefined ? {} : { retries }),
+          ...(verifyPayload === undefined ? {} : { verifyPayload }),
+        });
+        payload = {
+          ...fetched,
+          payloadEnvelopeCbor: Buffer.from(fetched.payloadEnvelopeCbor),
+        };
+      }
+      captured.set(headerHash, payload);
+    }
+    return payload;
+  };
 
   const source: RetainedDaPayloadSource = {
-    sourceId:
-      daReader === undefined
-        ? "retained-replay-snapshot"
-        : `da-reader:${daReader.scheme}`,
+    sourceId: readerSourceId,
     fetchPayloadByHeaderHash: async (headerHash, options) => {
-      let payload = captured.get(headerHash);
-      if (
-        payload !== undefined &&
-        options?.verifyPayload !== undefined &&
-        !(await options.verifyPayload(payload.payloadEnvelopeCbor)).ok
-      ) {
-        payload = undefined;
-      }
-      if (payload === undefined) {
-        if (daSnapshot !== undefined) {
-          if (availability === undefined) {
-            throw new Error(
-              `DaReader(${daReader!.scheme}) requires availability.binding(headerHash) to supply da_commitment`,
-            );
-          }
-          const { daCommitment, availabilityChallenge } =
-            await availability.binding(headerHash);
-          const verified = await daSnapshot.fetch({
-            headerHash,
-            daCommitment: Buffer.from(daCommitment, "hex"),
-            challengeStatus: toDaChallengeStatus(availabilityChallenge),
-          });
-          if (options?.verifyPayload !== undefined) {
-            const verdict = await options.verifyPayload(
-              verified.payloadEnvelopeCbor,
-            );
-            if (!verdict.ok) {
-              throw new Error(
-                `DA reader payload failed caller verification: ${verdict.reason}`,
-              );
-            }
-          }
-          payload = {
-            provenance: {
-              trustClass: "public_or_permissionless_da",
-              sourceId: verified.source,
-              grade: "security",
-            },
-            sourceId: verified.source,
-            sourcePeerId: verified.source,
-            payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
-            payloadInnerCbor: verified.payloadInnerCbor,
-            attempts: [],
-          };
-        } else {
-          const own = await verifierOf(availability, headerHash);
-          const further = options?.verifyPayload;
-          const verifyPayload: RetainedDaPayloadVerifier | undefined =
-            own === undefined || further === undefined
-              ? (own ?? further)
-              : async (bytes) => {
-                  const verdict = await own(bytes);
-                  return verdict.ok ? further(bytes) : verdict;
-                };
-          const fetched = await fetchRetainedDaPayloadByHeaderHash({
-            headerHash,
-            sources,
-            ...(retries === undefined ? {} : { retries }),
-            ...(verifyPayload === undefined ? {} : { verifyPayload }),
-          });
-          payload = {
-            ...fetched,
-            payloadEnvelopeCbor: Buffer.from(fetched.payloadEnvelopeCbor),
-          };
-        }
-        captured.set(headerHash, payload);
-      }
+      const payload = await ensureCaptured(headerHash, options);
       return {
         ...payload,
         ok: true,
@@ -187,20 +198,18 @@ export const retainedPayloadReplaySource = ({
       };
     },
   };
+  if (daReader !== undefined) {
+    admittedDaReaderSources.add(source);
+  }
   return {
     sources: [source],
     payloadAt: async (headerHash) => {
-      const fetched = await source.fetchPayloadByHeaderHash(headerHash);
-      if (!fetched.ok)
-        throw new Error("verified retained snapshot refused its own payload");
-      const entry = captured.get(headerHash);
-      if (entry?.payloadInnerCbor !== undefined) {
+      const entry = await ensureCaptured(headerHash);
+      if (entry.payloadInnerCbor !== undefined) {
         return SDK.decodeDaPayload(entry.payloadInnerCbor);
       }
-      const maxPayloadBytes =
-        daReader?.maxEnvelopeBytes ?? DA_TRANSPORT_LIMITS.maxPayloadBytes;
-      const payload = await unwrapDaPayload(fetched.payloadEnvelopeCbor, {
-        maxPayloadBytes,
+      const payload = await unwrapDaPayload(entry.payloadEnvelopeCbor, {
+        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
       });
       return SDK.decodeDaPayload(payload.innerBytes);
     },

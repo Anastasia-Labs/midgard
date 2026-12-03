@@ -52,7 +52,9 @@ export type ReferenceScriptAuthPolicyDeploymentInfo = {
     readonly expiresAtUnixTime: number;
     readonly timelockDurationMs: number;
   };
-  readonly tokenNames: Readonly<Record<ReferenceScriptAuthTokenTarget, string>>;
+  readonly tokenNames: Readonly<
+    Partial<Record<ReferenceScriptAuthTokenTarget, string>>
+  >;
   readonly postTimelockAudit: {
     readonly required: boolean;
     readonly rule: string;

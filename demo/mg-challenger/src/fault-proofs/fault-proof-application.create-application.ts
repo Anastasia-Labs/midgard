@@ -132,7 +132,16 @@ export function createApplication({
   };
   const retainedDaOwner =
     createWatcherRetainedDaRuntimeOwner(retainedDaOptions);
-  const loaderOptions = { ...retainedDaOptions, runtimeOwner: retainedDaOwner };
+  const loaderOptions = {
+    ...retainedDaOptions,
+    runtimeOwner: retainedDaOwner,
+    ...(replayedLedger?.daReader === undefined
+      ? {}
+      : {
+          daReader: replayedLedger.daReader,
+          daBinding: replayedLedger.daBinding,
+        }),
+  };
   const pinnedReplayContexts = replayContextsPinnedAtLoadStart(replayContexts);
   const proofMaterials = createWatcherProofMaterialsViews(l1.provider);
   /** One loader for all installed families; the record does the rest. */

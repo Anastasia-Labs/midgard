@@ -7,12 +7,12 @@ import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { encodeCelestiaDaVerifierRedeemerHex } from "../src/engine/celestia-commitment.js";
 import {
   buildCommitteeCommitment,
   committeeAttestationMessage,
   committeeCommitmentHash,
   committeePublishedTerminalCommitment,
-  encodeCelestiaDaVerifierRedeemerHex,
   encodeCommitteeCommitmentCbor,
   encodeCommitteeDaVerifierRedeemerHex,
 } from "../src/engine/committee-commitment.js";

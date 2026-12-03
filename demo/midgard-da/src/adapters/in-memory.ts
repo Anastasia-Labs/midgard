@@ -4,13 +4,13 @@ import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import {
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
+  encodeCelestiaDaVerifierRedeemerHex,
   shareCommitmentV0,
   userNamespaceV0,
 } from "../engine/celestia-commitment.js";
 import {
   buildCommitteeCommitment,
   committeeCommitmentHash,
-  encodeCelestiaDaVerifierRedeemerHex,
   encodeCommitteeDaVerifierRedeemerHex,
   verifyCommitteePayloadBinding,
 } from "../engine/committee-commitment.js";
@@ -35,6 +35,7 @@ import type {
   DaScheme,
   VerifiedDaBlock,
 } from "../types.js";
+import { DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES } from "./celestia.js";
 
 const DEFAULT_GEOMETRY: DaResponseGeometry = {
   chunkByteLength: 14_020,
@@ -99,7 +100,7 @@ export class InMemoryDaBackend implements DaPublisher {
     this.maxEnvelopeBytes =
       config.maxEnvelopeBytes ??
       (this.scheme === "celestia-v1"
-        ? 1_800_000
+        ? DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES
         : DA_TRANSPORT_LIMITS.maxPayloadBytes);
     this.celestiaNamespace = userNamespaceV0(
       config.celestiaNamespaceId ?? Buffer.from("midgard"),
@@ -183,7 +184,7 @@ export class InMemoryDaBackend implements DaPublisher {
       const height = this.nextCelestiaHeight++;
       const daCommitment = encodeCelestiaDaCommitment(height, shareComm);
       this.stored.set(headerHash, {
-        payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+        payloadEnvelopeCbor: Buffer.from(verified.payloadEnvelopeCbor),
         daCommitment,
       });
       return {
@@ -204,7 +205,7 @@ export class InMemoryDaBackend implements DaPublisher {
     });
     const daCommitment = committeeCommitmentHash(commitment);
     this.stored.set(headerHash, {
-      payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+      payloadEnvelopeCbor: Buffer.from(verified.payloadEnvelopeCbor),
       daCommitment,
       committeeCommitment: commitment,
     });
@@ -294,6 +295,22 @@ export class InMemoryDaBackend implements DaPublisher {
           },
         );
       }
+      if (candidateBytes.length === 0) {
+        throw new DaError(
+          "envelope_invalid",
+          `InMemoryDaBackend Celestia blob for ${headerHash} is empty`,
+          {
+            retryable: false,
+            attempts: [
+              {
+                source: "in-memory",
+                outcome: "rejected",
+                detail: "empty blob",
+              },
+            ],
+          },
+        );
+      }
       const recomputed = shareCommitmentV0(
         this.celestiaNamespace,
         candidateBytes,
@@ -349,7 +366,7 @@ export class InMemoryDaBackend implements DaPublisher {
 
     return {
       headerHash,
-      payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+      payloadEnvelopeCbor: Buffer.from(verified.payloadEnvelopeCbor),
       payloadInnerCbor: verified.payloadInnerCbor,
       daCommitment: Buffer.from(ref.daCommitment),
       source: "in-memory",

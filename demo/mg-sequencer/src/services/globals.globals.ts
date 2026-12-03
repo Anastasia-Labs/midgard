@@ -31,7 +31,6 @@ import {
   type L1ControlPlaneActivity,
 } from "./globals.l1-control-plane.js";
 import {
-  type AttestationTimeoutCorrectionHealth,
   type CommitPipelinePhase,
   type L1ProviderHealthEvidence,
   type MempoolLedgerStale,
@@ -278,15 +277,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
     const LOGGED_STATES = yield* Ref.make<ReadonlyMap<string, string>>(
       new Map(),
     );
-    const ATTESTATION_TIMEOUT_CORRECTION_HEALTH =
-      yield* Ref.make<AttestationTimeoutCorrectionHealth>({
-        lastProgressAtMs: now,
-        lastQueueReadAtMs: now,
-        lastFailureAtMs: 0,
-        lastError: null,
-        consecutiveFailures: 0,
-        oldestUnattestedHeader: null,
-      });
     const VALIDATION_TRACE_DEFENSE_HEALTH =
       yield* Ref.make<ValidationTraceDefenseHealth>(
         initialValidationTraceDefenseHealth(now),
@@ -331,7 +321,6 @@ export class Globals extends Effect.Service<Globals>()("Globals", {
       HEARTBEAT_BLOCK_COMMITMENT,
       HEARTBEAT_MERGE,
       HEARTBEAT_TX_QUEUE_PROCESSOR,
-      ATTESTATION_TIMEOUT_CORRECTION_HEALTH,
       VALIDATION_TRACE_DEFENSE_HEALTH,
       L1_CONTROL_PLANE_ACTIVITY,
       LIVENESS_REASONS,

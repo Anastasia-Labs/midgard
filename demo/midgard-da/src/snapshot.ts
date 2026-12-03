@@ -7,28 +7,53 @@ import type {
   VerifiedDaBlock,
 } from "./types.js";
 
-const cacheKey = (ref: DaBlockRef): string =>
-  `${ref.headerHash.toLowerCase()}:${ref.daCommitment.toString("hex")}`;
+const cacheKey = (ref: DaBlockRef): string => {
+  const published =
+    ref.challengeStatus?.kind === "Published"
+      ? ref.challengeStatus.terminalCommitment.toLowerCase()
+      : "";
+  return `${ref.headerHash.toLowerCase()}:${ref.daCommitment.toString("hex")}:${published}`;
+};
 
-const raceWithSignal = <T>(
-  promise: Promise<T>,
+type InflightEntry = {
+  readonly promise: Promise<VerifiedDaBlock>;
+  readonly controller: AbortController;
+  waiters: number;
+};
+
+const raceWithSignal = (
+  entry: InflightEntry,
   signal: AbortSignal | undefined,
-): Promise<T> => {
-  if (signal === undefined) return promise;
+  onCallerDone: () => void,
+): Promise<VerifiedDaBlock> => {
+  if (signal === undefined) {
+    return entry.promise.finally(onCallerDone);
+  }
   const aborted = asAbortError(signal);
-  if (aborted !== null) return Promise.reject(aborted);
-  return new Promise<T>((resolve, reject) => {
+  if (aborted !== null) {
+    onCallerDone();
+    return Promise.reject(aborted);
+  }
+  return new Promise<VerifiedDaBlock>((resolve, reject) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      onCallerDone();
+    };
     const onAbort = () => {
+      finish();
       reject(asAbortError(signal) ?? new Error("DA operation was aborted"));
     };
     signal.addEventListener("abort", onAbort, { once: true });
-    promise.then(
+    entry.promise.then(
       (value) => {
-        signal.removeEventListener("abort", onAbort);
+        finish();
         resolve(value);
       },
       (error: unknown) => {
-        signal.removeEventListener("abort", onAbort);
+        finish();
         reject(error instanceof Error ? error : new Error(String(error)));
       },
     );
@@ -38,14 +63,14 @@ const raceWithSignal = <T>(
 /**
  * Per-replay verified-block cache + in-flight singleflight deduplication over a
  * keyless `DaReader`. Guarantees that repeated lookups of the same
- * `(headerHash, daCommitment)` during a replay or proving pass hit the
- * underlying DA backend at most once, while isolating each caller's abort
- * signal / timeout and `allowL1Fallback` preference.
+ * `(headerHash, daCommitment, challengeStatus)` during a replay or proving pass
+ * hit the underlying DA backend at most once, while isolating each caller's
+ * abort signal / timeout and `allowL1Fallback` preference.
  */
 export const createDaReadSnapshot = (reader: DaReader): DaReadSnapshot => {
   const byKey = new Map<string, VerifiedDaBlock>();
   const byHeader = new Map<string, VerifiedDaBlock>();
-  const inflight = new Map<string, Promise<VerifiedDaBlock>>();
+  const inflight = new Map<string, InflightEntry>();
 
   return {
     get size(): number {
@@ -54,35 +79,62 @@ export const createDaReadSnapshot = (reader: DaReader): DaReadSnapshot => {
     peek(headerHash: string): VerifiedDaBlock | undefined {
       return byHeader.get(headerHash.toLowerCase());
     },
-    fetch(ref: DaBlockRef, opts?: DaFetchOptions): Promise<VerifiedDaBlock> {
+    async fetch(
+      ref: DaBlockRef,
+      opts?: DaFetchOptions,
+    ): Promise<VerifiedDaBlock> {
       const callerSignal = resolveOperationSignal(opts);
       const aborted = asAbortError(callerSignal);
-      if (aborted !== null) return Promise.reject(aborted);
+      if (aborted !== null) throw aborted;
 
       const key = cacheKey(ref);
       const cached = byKey.get(key);
       if (cached !== undefined) {
-        return Promise.resolve(cached);
+        return cached;
       }
       const allowL1Fallback = opts?.allowL1Fallback !== false;
       const inflightKey = `${key}:${allowL1Fallback ? "l1" : "no-l1"}`;
-      let pending = inflight.get(inflightKey);
-      if (pending === undefined) {
-        pending = reader
-          .fetch(ref, { allowL1Fallback })
-          .then((block) => {
-            byKey.set(key, block);
-            byHeader.set(ref.headerHash.toLowerCase(), block);
-            inflight.delete(inflightKey);
-            return block;
-          })
-          .catch((error: unknown) => {
-            inflight.delete(inflightKey);
-            throw error;
-          });
-        inflight.set(inflightKey, pending);
+      let entry = inflight.get(inflightKey);
+      if (entry === undefined) {
+        const controller = new AbortController();
+        const created: InflightEntry = {
+          controller,
+          waiters: 0,
+          promise: reader
+            .fetch(ref, { allowL1Fallback, signal: controller.signal })
+            .then((block) => {
+              byKey.set(key, block);
+              byHeader.set(ref.headerHash.toLowerCase(), block);
+              if (inflight.get(inflightKey) === created) {
+                inflight.delete(inflightKey);
+              }
+              return block;
+            })
+            .catch((error: unknown) => {
+              if (inflight.get(inflightKey) === created) {
+                inflight.delete(inflightKey);
+              }
+              throw error;
+            }),
+        };
+        // Avoid unhandled rejection if all waiters abort before rejection settles.
+        created.promise.catch(() => {});
+        inflight.set(inflightKey, created);
+        entry = created;
       }
-      return raceWithSignal(pending, callerSignal);
+      entry.waiters += 1;
+      const activeEntry = entry;
+      return raceWithSignal(activeEntry, callerSignal, () => {
+        activeEntry.waiters -= 1;
+        if (activeEntry.waiters === 0) {
+          if (inflight.get(inflightKey) === activeEntry) {
+            inflight.delete(inflightKey);
+          }
+          if (!activeEntry.controller.signal.aborted) {
+            activeEntry.controller.abort();
+          }
+        }
+      });
     },
   };
 };

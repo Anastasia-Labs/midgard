@@ -179,12 +179,17 @@ export class DaLibp2pPayloadProtocolHandlers<
         payloadBytes,
         payloadHashHex,
       );
-    if (
-      this.preCommitSigner === undefined &&
-      existing?.validationStatus === "verified" &&
-      sameExisting
-    )
-      return encodeSubmitDuplicate(headerHash, payloadHash);
+    if (existing?.validationStatus === "verified" && sameExisting) {
+      if (this.preCommitSigner === undefined)
+        return encodeSubmitDuplicate(headerHash, payloadHash);
+      const signed = await this.preCommitSigner({
+        headerHash: headerHashHex,
+        payloadBytes,
+        payloadSha256: payloadHashHex,
+      });
+      if (signed.ok) this.chunkCache.evictHeader(headerHashHex);
+      return encodeSubmitPreCommitResult(headerHash, payloadHash, true, signed);
+    }
     let unwrappedInnerBytes: Buffer;
     try {
       const unwrapped = await unwrapDaPayload(payloadBytes, {

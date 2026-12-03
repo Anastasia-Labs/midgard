@@ -35,18 +35,37 @@ export const recoverDaAvailabilityCommitmentFromCommitTx = async (
     }
     const keys = withdrawals.keys();
     const sortedWithdrawals: {
-      readonly raw: Buffer;
+      readonly networkId: number;
+      readonly credentialRank: number;
+      readonly credentialHashHex: string;
       readonly scriptHash: string | undefined;
       readonly coin: bigint;
     }[] = [];
     for (let i = 0; i < keys.len(); i++) {
       const rewardAddress = keys.get(i);
-      const raw = Buffer.from(rewardAddress.to_address().to_raw_bytes());
-      const scriptHash = rewardAddress.payment().as_script()?.to_hex();
+      const payment = rewardAddress.payment();
+      const scriptHash = payment.as_script()?.to_hex().toLowerCase();
+      const pubKeyHash = payment.as_pub_key()?.to_hex().toLowerCase();
       const coin = withdrawals.get(rewardAddress) ?? -1n;
-      sortedWithdrawals.push({ raw, scriptHash, coin });
+      sortedWithdrawals.push({
+        networkId: rewardAddress.to_address().network_id(),
+        // Cardano Ledger Ord Credential places ScriptHash before KeyHash.
+        credentialRank: scriptHash !== undefined ? 0 : 1,
+        credentialHashHex: scriptHash ?? pubKeyHash ?? "",
+        scriptHash,
+        coin,
+      });
     }
-    sortedWithdrawals.sort((a, b) => Buffer.compare(a.raw, b.raw));
+    sortedWithdrawals.sort(
+      (a, b) =>
+        a.networkId - b.networkId ||
+        a.credentialRank - b.credentialRank ||
+        (a.credentialHashHex < b.credentialHashHex
+          ? -1
+          : a.credentialHashHex > b.credentialHashHex
+            ? 1
+            : 0),
+    );
 
     const targetScriptHash = params.daVerifierScriptHash.toLowerCase();
     const matchingIndexes = sortedWithdrawals

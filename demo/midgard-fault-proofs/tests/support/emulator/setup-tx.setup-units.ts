@@ -3,6 +3,7 @@ import {
   ACTIVE_OPERATOR_NODE_ASSET_NAME_PREFIX,
   ACTIVE_OPERATORS_ROOT_ASSET_NAME,
   CORRECTION_LOCK_ASSET_NAME,
+  type DaCommitProof,
   FRAUD_PROOF_CATALOGUE_ASSET_NAME,
   Header,
   HUB_ORACLE_ASSET_NAME,
@@ -42,6 +43,11 @@ export type SetupContracts = MidgardValidators & {
     readonly contracts: ValidationCaseConfigSource;
     readonly referenceScript: UTxO;
   };
+  readonly daCommitProofFactory?: (headerHash: string) => Promise<{
+    readonly daCommitProof: DaCommitProof;
+    readonly daVerifierExtraRefInputs?: readonly UTxO[];
+    readonly daVerifierScriptRef?: UTxO;
+  }>;
 };
 
 /** Every asset unit the four setup transactions mint or track. */

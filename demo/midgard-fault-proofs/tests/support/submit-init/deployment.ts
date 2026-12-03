@@ -47,6 +47,7 @@ import { EMULATOR_PROTOCOL_PARAMETERS } from "../emulator/protocol-parameters.js
 import { createReferenceScriptPublisher } from "../emulator/reference-script-publisher.js";
 import { publishOperatorLifecycleReferenceScripts } from "../emulator/reference-scripts.publish-operator-lifecycle-reference-scripts.js";
 import { onboardEmulatorOperator } from "../emulator/setup-tx.onboard-emulator-operator.js";
+import { makeCanonicalCommitteeDaCommitProofFactory } from "./committee-da-proof.js";
 import {
   outputReferenceCbor,
   tx1InputsPreimage,
@@ -246,6 +247,15 @@ const buildCanonicalDeploymentContext = async () => {
   const contracts = {
     ...deployment.contracts,
     l1SlotConfig: deployment.manifest.l1SlotConfig,
+    daCommitProofFactory: makeCanonicalCommitteeDaCommitProofFactory({
+      lucid: funderLucid,
+      contracts: deployment.contracts,
+      responseGeometry:
+        deployment.manifest.availabilityChallenge!.responseGeometry,
+      operatorSeedPhrase: funder.seedPhrase,
+      cosignerSeedPhrase: cosigner.seedPhrase,
+      daVerifierScriptRef: reference("daVerifierWithdraw"),
+    }),
     operatorLifecycleReferenceScripts: {
       registered: [
         role("registered-operators spending"),

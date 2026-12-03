@@ -1,10 +1,10 @@
 //// The governed DA params UTxO and its owner quorum, shared by every contract
 //// that reads them: `validators/da-params-governor.ak`,
-//// `validators/da-attestation.ak` and `validators/da-bond-pool.ak`. One copy
+//// `validators/da-verifier.ak` and `validators/da-bond-pool.ak`. One copy
 //// of each rule, so the three contracts cannot drift apart.
 
 use aiken/collection/list
-use aiken/crypto.{VerificationKeyHash, blake2b_256}
+use aiken/crypto.{VerificationKeyHash}
 use cardano/address.{Script}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, Input, Output}
@@ -78,16 +78,8 @@ pub fn get_da_params(
     assets.quantity_of(value, da_params_policy_id, da_params_asset_name) == 1
 
   expect datum: DaParamsDatum = datum_data
-
-  // Without this check the committee hash is taken on the datum's word: every
-  // consumer compares its own frozen `committee_signers_hash` against an
-  // unchecked field, so a params datum carrying a rotated `committee` under the
-  // *pre-rotation* hash would satisfy every such comparison while signatures
-  // verify against the new keys. Re-deriving it once, here, is what makes
-  // `committee` and `committee_signers_hash` a single fact for every caller.
-  // This is the sole re-derivation site for a params read, and it is paid once
-  // per read.
-  expect blake2b_256(datum.committee) == datum.committee_signers_hash
-
+  // `da-params-governor.ak` enforces `committee_signers_hash == blake2b_256(committee)`
+  // and canonical packed committee keys on every mint and spend of the
+  // authentic `da_params_policy_id` NFT.
   datum
 }

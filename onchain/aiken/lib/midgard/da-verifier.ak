@@ -1,5 +1,5 @@
 use aiken/builtin
-use aiken/collection/list
+use aiken/collection/pairs
 use aiken/crypto.{ScriptHash}
 use aiken/primitive/bytearray
 use cardano/address.{Credential, Script}
@@ -65,16 +65,8 @@ pub fn require_da_verifier_withdraw(
   expected_header_hash: HeaderHash,
   expected_da_commitment: ByteArray,
 ) -> Bool {
-  expect [Pair(_, amount)] = withdrawals
-    |> list.filter(
-        fn(entry) {
-          when entry.1st is {
-            Script(candidate_hash) -> candidate_hash == da_verifier_script_hash
-            _ -> False
-          }
-        },
-      )
-  expect amount == 0
+  expect
+    pairs.get_first(withdrawals, Script(da_verifier_script_hash)) == Some(0)
   let redeemer_data = utils.get_unique_withdraw_redeemer(
     redeemers,
     da_verifier_script_hash,

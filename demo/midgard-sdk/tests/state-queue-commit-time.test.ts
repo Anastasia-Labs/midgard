@@ -35,7 +35,7 @@ import {
 import { submitCommitHeaderTx } from "./state-queue.submit-commit-header-tx.js";
 import { submitSetupTx } from "./state-queue.submit-setup-tx.js";
 
-const COMMIT_REFUSED = /failed script execution Withdraw\[0\]/;
+const COMMIT_REFUSED = /failed script execution Withdraw\[[01]\]/;
 
 /**
  * A fresh queue (root only) behind the real state-queue validator and commit

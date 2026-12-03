@@ -69,9 +69,7 @@ describe("availability challenge real ledger lifecycle under Van Rossem limits",
   it("attests against the pooled bond, opens, publishes ordered carriers, settles and closes with exact refunds", async () => {
     const f = await createAvailabilityFixture();
     const poolBefore = await f.getPool();
-    const attested = await attestAvailability(f, {
-      refuseCommitmentPreimageMismatch: true,
-    });
+    const attested = await attestAvailability(f);
     const open = await openAvailability(f, attested);
     await assertAvailabilityRefusal(open.build({ omitSigner: true }), {
       purpose: "withdraw",

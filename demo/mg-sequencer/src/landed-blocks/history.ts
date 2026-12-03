@@ -142,14 +142,17 @@ export const decodeHistory = (
     headers.set(element.headerHash, node.right.header);
     blockTimes.set(element.headerHash, node.right.block_time);
     const existing = statuses.get(element.headerHash);
+    const nextChallenge = node.right.availability_challenge;
     if (
       existing === undefined ||
-      (node.right.availability_challenge !== null &&
-        existing.availabilityChallenge === null)
+      (nextChallenge !== null &&
+        (existing.availabilityChallenge === null ||
+          ("Published" in nextChallenge &&
+            !("Published" in existing.availabilityChallenge))))
     ) {
       statuses.set(element.headerHash, {
         daCommitment: node.right.da_commitment,
-        availabilityChallenge: node.right.availability_challenge,
+        availabilityChallenge: nextChallenge,
       });
     }
     endTimes.set(element.headerHash, node.right.header.endTime);

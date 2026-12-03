@@ -70,13 +70,13 @@ const encodeBytes = (bytes: Uint8Array): Buffer => {
   if (bytes.length <= PLUTUS_BYTES_CHUNK) {
     return Buffer.concat([encodeHead(2, BigInt(bytes.length)), bytes]);
   }
-  const chunks: Buffer[] = [Buffer.from([0x5f])];
+  const chunks: Uint8Array[] = [Buffer.from([0x5f])];
   for (let offset = 0; offset < bytes.length; offset += PLUTUS_BYTES_CHUNK) {
     const slice = bytes.subarray(
       offset,
       Math.min(offset + PLUTUS_BYTES_CHUNK, bytes.length),
     );
-    chunks.push(encodeHead(2, BigInt(slice.length)), Buffer.from(slice));
+    chunks.push(encodeHead(2, BigInt(slice.length)), slice);
   }
   chunks.push(Buffer.from([0xff]));
   return Buffer.concat(chunks);
@@ -123,13 +123,20 @@ export const serialisePlutusData = (value: PlutusData): Buffer => {
 
 export const hexBytes = (hex: string): Buffer => Buffer.from(hex, "hex");
 
+const safeLength = (value: bigint): number => {
+  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError("CBOR length exceeds safe integer");
+  }
+  return Number(value);
+};
+
 const readCborHead = (
   bytes: Uint8Array,
   offset: number,
 ): {
   readonly major: number;
   readonly ai: number;
-  readonly value: number;
+  readonly value: bigint;
   readonly next: number;
 } => {
   if (offset >= bytes.length) {
@@ -138,10 +145,10 @@ const readCborHead = (
   const head = bytes[offset]!;
   const major = head >> 5;
   const ai = head & 0x1f;
-  if (ai < 24) return { major, ai, value: ai, next: offset + 1 };
+  if (ai < 24) return { major, ai, value: BigInt(ai), next: offset + 1 };
   if (ai === 24) {
     if (offset + 2 > bytes.length) throw new RangeError("Truncated CBOR uint8");
-    return { major, ai, value: bytes[offset + 1]!, next: offset + 2 };
+    return { major, ai, value: BigInt(bytes[offset + 1]!), next: offset + 2 };
   }
   if (ai === 25) {
     if (offset + 3 > bytes.length) {
@@ -150,7 +157,7 @@ const readCborHead = (
     return {
       major,
       ai,
-      value: (bytes[offset + 1]! << 8) | bytes[offset + 2]!,
+      value: BigInt((bytes[offset + 1]! << 8) | bytes[offset + 2]!),
       next: offset + 3,
     };
   }
@@ -164,31 +171,29 @@ const readCborHead = (
           (bytes[offset + 3]! << 8) |
           bytes[offset + 4]!)) >>>
       0;
-    return { major, ai, value: v, next: offset + 5 };
+    return { major, ai, value: BigInt(v), next: offset + 5 };
   }
   if (ai === 27) {
     if (offset + 9 > bytes.length) {
       throw new RangeError("Truncated CBOR uint64");
     }
-    const hi =
+    const hi = BigInt(
       (bytes[offset + 1]! * 0x100_0000 +
         ((bytes[offset + 2]! << 16) |
           (bytes[offset + 3]! << 8) |
           bytes[offset + 4]!)) >>>
-      0;
-    const lo =
+        0,
+    );
+    const lo = BigInt(
       (bytes[offset + 5]! * 0x100_0000 +
         ((bytes[offset + 6]! << 16) |
           (bytes[offset + 7]! << 8) |
           bytes[offset + 8]!)) >>>
-      0;
-    const v = hi * 0x1_0000_0000 + lo;
-    if (!Number.isSafeInteger(v)) {
-      throw new RangeError("CBOR uint64 exceeds safe integer");
-    }
-    return { major, ai, value: v, next: offset + 9 };
+        0,
+    );
+    return { major, ai, value: (hi << 32n) | lo, next: offset + 9 };
   }
-  if (ai === 31) return { major, ai, value: -1, next: offset + 1 };
+  if (ai === 31) return { major, ai, value: -1n, next: offset + 1 };
   throw new RangeError(`Unsupported CBOR additional info ${ai.toString()}`);
 };
 
@@ -207,7 +212,7 @@ export const skipCborItem = (bytes: Uint8Array, offset: number): number => {
         if (chunk.major !== major || chunk.ai === 31) {
           throw new RangeError("Invalid indefinite byte/text string chunk");
         }
-        cur = chunk.next + chunk.value;
+        cur = chunk.next + safeLength(chunk.value);
         if (cur > bytes.length) throw new RangeError("Truncated CBOR chunk");
       }
       if (cur >= bytes.length) {
@@ -215,7 +220,7 @@ export const skipCborItem = (bytes: Uint8Array, offset: number): number => {
       }
       return cur + 1;
     }
-    const end = next + value;
+    const end = next + safeLength(value);
     if (end > bytes.length) throw new RangeError("Truncated CBOR byte/text");
     return end;
   }
@@ -230,7 +235,8 @@ export const skipCborItem = (bytes: Uint8Array, offset: number): number => {
       }
       return cur + 1;
     }
-    for (let i = 0; i < value; i++) cur = skipCborItem(bytes, cur);
+    const len = safeLength(value);
+    for (let i = 0; i < len; i++) cur = skipCborItem(bytes, cur);
     return cur;
   }
   if (major === 5) {
@@ -245,7 +251,8 @@ export const skipCborItem = (bytes: Uint8Array, offset: number): number => {
       }
       return cur + 1;
     }
-    for (let i = 0; i < value; i++) {
+    const len = safeLength(value);
+    for (let i = 0; i < len; i++) {
       cur = skipCborItem(bytes, cur);
       cur = skipCborItem(bytes, cur);
     }
@@ -275,15 +282,15 @@ export const enterPlutusConstr0 = (
     throw new RangeError("Expected Plutus Constr CBOR tag");
   }
   let listOffset: number;
-  if (tag.value === 121) {
+  if (tag.value === 121n) {
     listOffset = tag.next;
-  } else if (tag.value === 102) {
+  } else if (tag.value === 102n) {
     const pair = readCborHead(bytes, tag.next);
-    if (pair.major !== 4 || pair.value !== 2) {
+    if (pair.major !== 4 || pair.value !== 2n) {
       throw new RangeError("Invalid general Plutus Constr tag 102 wrapper");
     }
     const index = readCborHead(bytes, pair.next);
-    if (index.major !== 0 || index.value !== 0) {
+    if (index.major !== 0 || index.value !== 0n) {
       throw new RangeError("Expected Plutus Constr index 0");
     }
     listOffset = index.next;
@@ -298,6 +305,6 @@ export const enterPlutusConstr0 = (
   }
   return {
     fieldsOffset: arr.next,
-    length: arr.ai === 31 ? null : arr.value,
+    length: arr.ai === 31 ? null : safeLength(arr.value),
   };
 };

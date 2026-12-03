@@ -4,7 +4,6 @@ import { Data } from "@lucid-evolution/lucid";
 import { HeaderHashSchema } from "./ledger-state.js";
 
 export const CELESTIA_DA_COMMITMENT_BYTE_LENGTH = 40;
-export const COMMITTEE_DA_COMMITMENT_BYTE_LENGTH = 32;
 
 /**
  * Shared withdraw-zero redeemer envelope checked by `state_queue_yields.commit`.

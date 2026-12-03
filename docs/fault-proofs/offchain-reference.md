@@ -17,12 +17,12 @@ for the checked source inventory; array position is not category identity.
 types. Node/core deployment manifests and reference-script maps use the same
 keys.
 
-State-queue operations use five authenticated rewarding-script references:
-commit, unattested-timeout removal, unavailable-timeout removal, fraud removal,
-and merge. SDK and node transaction builders supply the arm's indexed
-reference-script UTxO and exact zero withdrawal; initialization publishes each
-script under its dedicated reference-script-auth role token and registers all
-five reward accounts.
+State-queue operations use four authenticated rewarding-script references:
+commit, unavailable-timeout removal, fraud removal, and merge (plus the
+deployment's withdraw-zero `da_verifier` script during commit). SDK and node
+transaction builders supply the arm's indexed reference-script UTxO and exact
+zero withdrawal; initialization publishes each script under its dedicated
+reference-script-auth role token and registers all reward accounts.
 
 ## Fault-proof package
 
@@ -64,7 +64,7 @@ public `build*FaultProofContracts` SDK builders. Keep low-level chain assembly
 internal to the SDK; parameter-sensitivity tests that require it belong there.
 Node deployment and the main and seeded-timeout emulator scenarios share
 `buildCorrectionLockValidator` and `buildStateQueueValidator`, including all
-five queue yields.
+four queue yields.
 
 The harness reads raw compiler JSON and normalizes it through
 `parseFaultProofBlueprint` at the SDK boundary. Its application and identity

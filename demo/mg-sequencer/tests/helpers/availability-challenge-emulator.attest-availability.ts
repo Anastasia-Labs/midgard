@@ -83,10 +83,7 @@ export const availabilityDeployment = (
  * availability commitment (in pre-commit DA, `da_commitment` is already written
  * atomically on the node at `CommitBlockHeader`).
  */
-export const attestAvailability = async (
-  f: AvailabilityFixture,
-  _options: { refuseCommitmentPreimageMismatch?: boolean } = {},
-) => {
+export const attestAvailability = async (f: AvailabilityFixture) => {
   const { lucid, contracts } = f;
   const [queue] = await lucid.utxosAtWithUnit(
     contracts.stateQueue.spendingScriptAddress,

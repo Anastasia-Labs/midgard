@@ -33,10 +33,13 @@ const combineSignal = (
     : AbortSignal.any([signal, timeoutSignal]);
 };
 
-const isNotFoundRpcMessage = (message: string): boolean =>
-  /not\s*found|blob:\s*not\s*found|datastore:\s*key\s*not\s*found/iu.test(
-    message,
-  );
+const isNotFoundRpcError = (
+  method: string,
+  error: NonNullable<JsonRpcResponse["error"]>,
+): boolean =>
+  method === "blob.Get" &&
+  error.code !== -32601 &&
+  /\bnot\s*found\b/iu.test(error.message ?? "");
 
 /**
  * Native Node `fetch` JSON-RPC 2.0 client for `celestia-node` OpenRPC v0.34.4
@@ -117,9 +120,9 @@ export class HttpCelestiaRpcAdapter implements CelestiaRpcPort {
         { retryable: response.status >= 500 || response.status === 429 },
       );
     }
-    let parsed: JsonRpcResponse;
+    let parsedRaw: unknown;
     try {
-      parsed = (await response.json()) as JsonRpcResponse;
+      parsedRaw = await response.json();
     } catch (cause) {
       const abortErr = asAbortError(signal) ?? asAbortError(effectiveSignal);
       if (abortErr !== null) throw abortErr;
@@ -132,12 +135,25 @@ export class HttpCelestiaRpcAdapter implements CelestiaRpcPort {
         { retryable: true, cause },
       );
     }
+    if (
+      parsedRaw === null ||
+      typeof parsedRaw !== "object" ||
+      Array.isArray(parsedRaw)
+    ) {
+      throw new DaError(
+        "transport",
+        `Celestia JSON-RPC ${method} returned non-object JSON response`,
+        { retryable: true },
+      );
+    }
+    const parsed = parsedRaw as JsonRpcResponse;
     if (parsed.error !== undefined && parsed.error !== null) {
       const msg = parsed.error.message ?? "unknown JSON-RPC error";
+      const notFound = isNotFoundRpcError(method, parsed.error);
       throw new DaError(
-        isNotFoundRpcMessage(msg) ? "not_found" : "transport",
+        notFound ? "not_found" : "transport",
         `Celestia JSON-RPC ${method} error (${String(parsed.error.code ?? "none")}): ${msg}`,
-        { retryable: !isNotFoundRpcMessage(msg) },
+        { retryable: !notFound && parsed.error.code !== -32601 },
       );
     }
     return parsed.result;

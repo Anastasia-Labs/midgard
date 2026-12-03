@@ -3,11 +3,11 @@ import type { DaPayloadEmissionMode } from "@al-ft/midgard-core/da-payload-sizin
 import {
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
+  encodeCelestiaDaVerifierRedeemerHex,
   shareCommitmentV0,
   userNamespaceV0,
   validateUserNamespace,
 } from "../engine/celestia-commitment.js";
-import { encodeCelestiaDaVerifierRedeemerHex } from "../engine/committee-commitment.js";
 import {
   maxPayloadInnerBytesForEnvelopeLimit,
   normalizeHeaderHash,
@@ -30,12 +30,6 @@ import type {
   DaPublishOptions,
   VerifiedDaBlock,
 } from "../types.js";
-
-export {
-  DEFAULT_CELESTIA_RPC_TIMEOUT_MS,
-  HttpCelestiaRpcAdapter,
-  type HttpCelestiaRpcConfig,
-} from "./celestia-http-rpc.js";
 
 /** Default Celestia single-blob max envelope bytes (1.8 MiB conservative Celestia square limit). */
 export const DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES = 1_800_000;

@@ -61,20 +61,53 @@ vi.mock("../src/workers/commit-block-header/pending-journal.js", async () => {
       Effect.fail("later journal preparation failure"),
   };
 });
+vi.mock("../src/da/da-backend.js", async () => {
+  const actual = await vi.importActual<
+    typeof import("../src/da/da-backend.js")
+  >("../src/da/da-backend.js");
+  return {
+    ...actual,
+    resolveSequencerDaPublisher: async () => ({
+      scheme: "celestia-v1" as const,
+      publish: async () => ({
+        scheme: "celestia-v1" as const,
+        daCommitment: Buffer.alloc(40, 1),
+        verifierScriptHash: "aa".repeat(28),
+        extraRefInputs: [],
+        encodeVerifierRedeemer: () => "d87980",
+      }),
+    }),
+  };
+});
 vi.mock("../src/workers/commit-block-header/build-unsigned-tx.js", async () => {
   const actual = await vi.importActual<
     typeof import("../src/workers/commit-block-header/build-unsigned-tx.js")
   >("../src/workers/commit-block-header/build-unsigned-tx.js");
   return {
     ...actual,
-    buildUnsignedCommitTx: () =>
-      Effect.succeed({
-        newHeaderHash: "33".repeat(28),
-        newHeader: header,
-        newHeaderCbor: Buffer.alloc(0),
-        blockEndTimeMs: Number(header.endTime),
-        signAndSubmitProgram: Effect.die("must not sign"),
-        txSize: 1,
+    buildUnsignedCommitTx: (
+      ...args: Parameters<typeof actual.buildUnsignedCommitTx>
+    ) =>
+      Effect.gen(function* () {
+        const prepareDaCommitProof = args[11];
+        const prepared =
+          prepareDaCommitProof === undefined
+            ? undefined
+            : yield* prepareDaCommitProof({
+                headerHash: "33".repeat(28),
+                header,
+                blockEndTimeMs: Number(header.endTime),
+                blockTimeMs: Number(header.endTime),
+              });
+        return {
+          newHeaderHash: "33".repeat(28),
+          newHeader: header,
+          newHeaderCbor: Buffer.alloc(0),
+          blockEndTimeMs: Number(header.endTime),
+          signAndSubmitProgram: Effect.die("must not sign"),
+          txSize: 1,
+          daPayloadCbor: prepared?.daPayloadCbor,
+        };
       }),
   };
 });

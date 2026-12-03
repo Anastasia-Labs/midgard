@@ -197,7 +197,6 @@ describe("the committee's tracked set", () => {
   const mints: readonly (readonly [string, string, boolean])[] = [
     ["hub oracle policy", hash28("a1"), true],
     ["DA params governor policy", hash28("a2"), true],
-    ["DA attestation policy", hash28("a3"), true],
     ["reference-script auth policy", hash28("a4"), true],
     ["DA bond pool policy", hash28("a5"), true],
     ["availability challenge policy", hash28("a6"), true],

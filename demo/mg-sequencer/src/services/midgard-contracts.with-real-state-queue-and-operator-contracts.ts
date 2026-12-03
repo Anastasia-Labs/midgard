@@ -246,6 +246,7 @@ export const withRealStateQueueAndOperatorContracts = (
     );
     const withRealDaVerifier: SDKCore.MidgardValidators = {
       ...withRealSettlement,
+      daScheme,
       daVerifier: realDaVerifier,
     };
 

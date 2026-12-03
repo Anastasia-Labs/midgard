@@ -188,28 +188,27 @@ the six steps below on the process devnet. The step logic lives in
 emulator, but that run is a dry run: its report says `emulator` and never counts
 as devnet evidence.
 
-| Step | What it shows                                                                                                                                             |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | B1 (withheld) is attested against a Bonded pool that backs one bond but not two; the Apply leaves the pool untouched.                                     |
-| 3    | B1 is opened, left unanswered past its response deadline, settled and timed out; the Timeout slashes the pool and removes B1.                             |
-| 4    | B2 is committed, and its Apply is refused `pool-under-backed`; the watcher and committee both flag the short pool.                                        |
-| 5    | A top-up restores the backing, the alerts clear, and B2's Apply lands within `da_attestation_timeout_ms` of its end time.                                 |
-| 2    | B3 (served) is attested, opened, answered from its payload, settled and closed; the pool is unchanged.                                                    |
-| 6    | A withdrawal begins, B4's Apply is refused `pool-withdrawing`, the withdrawal is cancelled and B4 attests; a second withdrawal completes after the delay. |
+| Step | What it shows                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | B1 (withheld) is committed with inline `da_verifier.committee.withdraw` against a Bonded pool that backs one bond but not two; the commit leaves the pool untouched.           |
+| 3    | B1 is opened, left unanswered past its response deadline, settled and timed out; the Timeout slashes the pool and removes B1 (and any descendants).                             |
+| 4    | B2's commit is refused `pool-under-backed` by `da_verifier.committee.withdraw`; the watcher and committee both flag the short pool.                                            |
+| 5    | A top-up restores the backing, the alerts clear, and B2's pre-commit DA proof and `CommitBlockHeader` succeed.                                                                  |
+| 2    | B3 (served) is committed, opened, answered from its payload, settled and closed; the pool is unchanged.                                                                         |
+| 6    | A withdrawal begins, B4's commit is refused `pool-withdrawing`, the withdrawal is cancelled and B4 commits; a second withdrawal completes after the delay.                      |
 
 The steps run in the order 1, 3, 4, 5, 2, 6 because each one sets up the pool
 for the next. Step 1 needs a pool that backs fewer than two bonds, so step 3's
 Timeout leaves it short for step 4. Step 5's top-up both answers step 4 and
-restores the backing that B3's attestation in step 2 needs. The report still has one section
+restores the backing that B3's commit in step 2 needs. The report still has one section
 per spec step, in spec order.
 
-B1 is removed before B2 is committed because the state queue refuses an Append
-while its head is Challenged. B1 is the head from its Open until its Timeout
-removes it. The Timeout burns the head's node itself when the head has no
-descendant; otherwise the adapter follows it with the removal the challenge
-command plans. The journey therefore needs a state queue that holds only its
-root when it starts, so that B1 becomes the head; the adapter refuses anything
-else.
+B1 is timed out before B2 is committed so the pool starts Step 4 under-backed.
+`RemoveUnavailableBlockAfterTimeout` can time out a challenged block at any
+pending queue position: the Timeout burns the target node itself when it has no
+descendant, or locks `CorrectionLock` and prunes descendants first. The journey
+starts from a root-only state queue so B1's removal leaves the queue clean for
+the subsequent steps.
 
 For the Timeout, the adapter reads the fee and outputs from the landed
 transaction and checks that `fee = fee_part + c` with `c` at most

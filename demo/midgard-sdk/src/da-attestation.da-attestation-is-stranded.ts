@@ -7,8 +7,6 @@ export const DA_PARAMS_ASSET_NAME = fromText("MIDGARD_DA_PARAMS");
 
 export const SIGNATURE_HEX_LENGTH = 64 * 2;
 
-export const VERIFICATION_KEY_HEX_LENGTH = 32 * 2;
-
 export const DaParamsDatumSchema = Data.Object({
   committee: Data.Bytes(),
   committee_signers_hash: Data.Bytes({ minLength: 32, maxLength: 32 }),

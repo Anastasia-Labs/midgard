@@ -27,20 +27,13 @@ vi.mock("../src/l1/follower/l1-follower.js", async (original) => ({
   ...(await original<typeof import("../src/l1/follower/l1-follower.js")>()),
   startCommitteeL1Follower: seam.follower,
 }));
-vi.mock("../src/availability/factory.js", () => ({
+vi.mock("../src/availability/factory.js", async (original) => ({
+  ...(await original<typeof import("../src/availability/factory.js")>()),
   availabilityResponderFromConfig: seam.factory,
-}));
-vi.mock("../src/coordinator/factory.js", () => ({
-  onChainCoordinatorFromConfig: async () => ({}),
 }));
 vi.mock("../src/peer/coordinator.js", () => ({
   PeerSignatureCoordinator: class {
     publishSignature = seam.published;
-  },
-}));
-vi.mock("../src/coordinator/submitter-reconciler.js", () => ({
-  SubmitterReconciler: class {
-    reconcileHeader = seam.reconciled;
   },
 }));
 vi.mock("../src/da/libp2p/index.js", async (original) => {
@@ -168,11 +161,19 @@ describe("actual node unsigned promise enrollment", () => {
         runtime.service.readRetirementOperationalPins(),
       );
       expect(await runtime.service.tick()).toMatchObject({
-        signedHeaders: 1,
+        signedHeaders: 0,
         errors: [],
       });
-      expect(await f.store.listDaSignatures()).toHaveLength(1);
-      expect(seam.published).toHaveBeenCalledOnce();
+      // Actuation is now enabled: pre-commit signing reaches payload decoding
+      // instead of refusing with signer_not_configured.
+      expect(
+        await runtime.service.signPreCommitPayload({
+          headerHash: "aa".repeat(28),
+          payloadBytes: Buffer.from([1, 2, 3]),
+          payloadSha256: "bb".repeat(32),
+          innerBytes: Buffer.from([1, 2, 3]),
+        }),
+      ).toEqual({ ok: false, reasonCode: "malformed_da" });
     } finally {
       await runtime.close();
     }

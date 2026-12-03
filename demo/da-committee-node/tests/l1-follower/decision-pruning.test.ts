@@ -151,7 +151,7 @@ const decisionRows = async (
 const KEPT = {
   signed: true,
   signatures: 2,
-  outbox: 1,
+  outbox: 0,
   broadcasts: 1,
   submissions: 1,
   observed: true,
@@ -351,6 +351,8 @@ describe("pruneSignedDecisions", () => {
           payloadRecord(a.hash, config.deploymentFingerprint),
         );
         await apply(queue.empty());
+        const service = await harness.service();
+        await service.tick();
         await storeDecisionRows(store, a, config.deploymentFingerprint);
         expect(await store.pruneSignedDecisions([a.hash])).toEqual([a.hash]);
         expect(await decisionRows(store, a.hash)).toMatchObject({

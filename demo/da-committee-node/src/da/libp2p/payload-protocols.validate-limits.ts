@@ -70,7 +70,7 @@ export type PreCommitPayloadSigner = (input: {
   readonly headerHash: string;
   readonly payloadBytes: Buffer;
   readonly payloadSha256: string;
-  readonly innerBytes: Buffer;
+  readonly innerBytes?: Buffer;
 }) => Promise<PreCommitPayloadSignResult>;
 
 export type DaLibp2pPayloadProtocolHandlersOptions<

@@ -373,11 +373,11 @@ const printHelp = (): void => {
   process.stdout.write(`da-committee-node
 
 Usage:
-  da-committee-node --once                       once the L1 follower caught up, tick once: verify signable unattested headers, sign
-  da-committee-node                              run API and polling loop
+  da-committee-node --once                       once the L1 follower caught up, tick once: reconcile queue state and retention
+  da-committee-node                              run API, pre-commit libp2p signing, and polling loop
 
 Required configuration follows demo/da-committee-node/docs/da-committee-node-architecture.md in the repository.
-L1 submission requires L1_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
+Availability challenge response requires AVAILABILITY_SUBMITTER_KEY_SOURCE for a funded Cardano wallet.
 The committee reads L1 through its own chain follower on the local node:
 L1_ORIGIN, the native ledger (CARDANO_LOCAL_NODE_SOCKET_PATH,
 CARDANO_LOCAL_NODE_CONFIG_PATH and CARDANO_L1_NODE_TRANSPORT_BINARY_PATH) and

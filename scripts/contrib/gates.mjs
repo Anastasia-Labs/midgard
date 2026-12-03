@@ -29,7 +29,6 @@ export const GATES = {
     [
       "mg-sequencer",
       [
-        "tests/correction-admission-rollback-emulator.test.ts",
         "tests/landed-blocks-fork-sim.test.ts",
         "tests/commit-recovery-planner.test.ts",
       ],

@@ -118,32 +118,6 @@ export const nextL1ProviderHealthEvidence = ({
       })();
 };
 
-/**
- * Health of the operator's attestation-timeout correction step, read by
- * readiness. The step logs and retries a transient failure, so without this a
- * correction that fails every tick leaves the node reporting Ready.
- */
-export type AttestationTimeoutCorrectionHealth = {
-  /** When a step last succeeded. Each step reads the queue and the lock and
-   * submits at most one removal, so a landed removal shows as its header gone
-   * from the next step's read. Starts at node startup, like the worker
-   * heartbeats. */
-  readonly lastProgressAtMs: number;
-  /** When the step last read and classified the state queue. Starts at node
-   * startup. */
-  readonly lastQueueReadAtMs: number;
-  readonly lastFailureAtMs: number;
-  readonly lastError: string | null;
-  /** Failed steps since the last successful one. */
-  readonly consecutiveFailures: number;
-  /** The oldest unattested state-queue header and its DA-attestation deadline
-   * at the step's last queue read; null when the queue held none. */
-  readonly oldestUnattestedHeader: {
-    readonly headerHash: string;
-    readonly deadlineMs: number;
-  } | null;
-};
-
 export const DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS = 180_000;
 
 export class L1ControlPlaneTimeoutError extends Error {

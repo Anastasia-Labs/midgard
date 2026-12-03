@@ -1105,11 +1105,12 @@ export class CommitteeService {
     readonly headerHash: string;
     readonly payloadBytes: Buffer;
     readonly payloadSha256: string;
-    readonly innerBytes: Buffer;
+    readonly innerBytes?: Buffer;
   }) {
     if (
       this.storeIntegrity !== undefined ||
-      this.l1SourceMismatch !== undefined
+      this.l1SourceMismatch !== undefined ||
+      this.holdReasons.length > 0
     ) {
       return {
         ok: false as const,

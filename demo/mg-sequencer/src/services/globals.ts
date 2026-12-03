@@ -1,6 +1,5 @@
 export { Globals, withL1ControlPlane } from "./globals.globals.js";
 export {
-  type AttestationTimeoutCorrectionHealth,
   type CommitPipelinePhase,
   DEFAULT_L1_CONTROL_PLANE_MAX_HOLD_MS,
   L1ControlPlaneTimeoutError,

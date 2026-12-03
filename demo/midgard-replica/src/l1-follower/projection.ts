@@ -361,21 +361,18 @@ const derivation = (
  * The watcher projection for one deployment. Its tracked set holds the
  * state-queue and CorrectionLock credentials, the hub-oracle output's
  * credential (so the protocol-init tx stays stored while that output is
- * live, which R3's check relies on), the fraud-proof, availability-challenge
- * and DA-bond-pool credentials (the outputs a correction references and the
- * availability snapshot reads), the DA-attestation credential (the DAAT
- * output every AddSignatures re-creates, whose creating tx Apply's
- * commitment recovery reads), the state-queue, hub-oracle, DAAT and
- * availability-challenge policies (the init tx qualifies through its
- * hub-oracle mint; a DAAT's creating tx holds the attested commitment; a
- * challenge's units carry the published payload), and every followed
- * script as both a credential and a policy (the fault-proof families'
- * snapshot scopes and unit histories).
+ * live, which R3's check relies on), the fraud-proof and (under `committee-v1`)
+ * availability-challenge and DA-bond-pool credentials, the state-queue,
+ * hub-oracle, and availability-challenge policies (a node's minting
+ * `CommitBlockHeader` tx holds the `da_verifier` withdrawal redeemer used for
+ * commitment recovery; a challenge's units carry the published payload), and
+ * every followed script as both a credential and a policy (the fault-proof
+ * families' snapshot scopes and unit histories).
  *
  * Retention: a tx stays stored while a live queue output is anchored at it,
  * while it is in the unit history of a header still queued (or removed less
- * than k blocks ago), while it created a DAAT of such a header, and while it
- * is in the history of a followed unit still on chain.
+ * than k blocks ago), and while it is in the history of a followed unit still
+ * on chain.
  */
 export const watcherProjection = (
   deployment: WatcherProjectionDeployment,

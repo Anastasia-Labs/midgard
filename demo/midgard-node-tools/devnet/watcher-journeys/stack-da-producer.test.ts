@@ -39,7 +39,15 @@ const TIMEOUT_MS = BigInt(
 );
 
 const removalScenario = (removal: { validFromSlot?: bigint }) => {
-  const creating = transaction({ outputs: [nodeOutput()] });
+  const creating = transaction({
+    outputs: [
+      nodeOutput("44".repeat(32), {
+        Challenged: {
+          challenge_asset_name: `44414348${headerHash.slice(0, 56)}`,
+        },
+      }),
+    ],
+  });
   const removing = transaction({
     inputs: [{ txHash: creating.txHash, outputIndex: 0 }],
     burn: -1n,

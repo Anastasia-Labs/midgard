@@ -233,13 +233,13 @@ const makeCommitteeL1ReadPort = (
   availabilityParameters: SDKDa.DaAvailabilityParameters,
 ): CommitteeL1ReadPort => ({
   readCommitContext: async () => {
-    const daParams = await Effect.runPromise(
-      fetchDaParamsUtxo(lucid, contracts),
-    );
-    const pool = await SDKDa.fetchDaBondPool(lucid, {
-      policyId: contracts.daBondPool.policyId,
-      address: contracts.daBondPool.spendingScriptAddress,
-    });
+    const [daParams, pool] = await Promise.all([
+      Effect.runPromise(fetchDaParamsUtxo(lucid, contracts)),
+      SDKDa.fetchDaBondPool(lucid, {
+        policyId: contracts.daBondPool.policyId,
+        address: contracts.daBondPool.spendingScriptAddress,
+      }),
+    ]);
     const status = SDKDa.daBondPoolStatus({
       lovelace: pool.utxo.assets.lovelace ?? 0n,
       datum: pool.datum,
@@ -416,6 +416,8 @@ export const resolveSequencerDaPublisher = async (input: {
   return created;
 };
 
+const celestiaReaderCache = new Map<string, DaReader>();
+
 /**
  * Resolves a keyless `DaReader` when an override is installed or the deployment
  * uses `celestia-v1` (which needs no Cardano L1 provider to read blobs).
@@ -427,13 +429,20 @@ export const resolveCelestiaDaReader = (
   if (publisherOverride !== undefined) return publisherOverride;
   const manifest = identity.manifest;
   if (manifest?.da.scheme !== "celestia-v1") return undefined;
-  return makeCelestiaBackendFromEnv({
-    deploymentIdentity: identity.hubOraclePolicyId ?? "00".repeat(28),
-    verifierScriptHash: manifest.contracts.daVerifierWithdraw.scriptHash,
+  const deploymentIdentity = identity.hubOraclePolicyId ?? "00".repeat(28);
+  const verifierScriptHash = manifest.contracts.daVerifierWithdraw.scriptHash;
+  const cacheKey = `${deploymentIdentity}:${verifierScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}:${env.CELESTIA_RPC_URL ?? ""}:${env.CELESTIA_RPC_AUTH_TOKEN ?? ""}:${env.CELESTIA_RPC_TIMEOUT_MS ?? ""}`;
+  const cached = celestiaReaderCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const created = makeCelestiaBackendFromEnv({
+    deploymentIdentity,
+    verifierScriptHash,
     namespaceHex: manifest.da.namespaceHex,
     maxBlobBytes: manifest.da.maxBlobBytes,
     env,
   });
+  celestiaReaderCache.set(cacheKey, created);
+  return created;
 };
 
 /** Build a fallback structural `DaCommitProof` for explicit/emulator callers without a payload envelope. */

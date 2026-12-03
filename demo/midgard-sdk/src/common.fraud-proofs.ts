@@ -129,6 +129,8 @@ export type FraudProofs = {
 };
 
 export type MidgardValidators = {
+  /** Active DA scheme for this validator set (defaults to `"committee-v1"` when omitted). */
+  daScheme?: "committee-v1" | "celestia-v1";
   referenceScriptAuth: MintingValidator;
   hubOracle: AuthenticatedValidator;
   daParamsGovernor: AuthenticatedValidator;

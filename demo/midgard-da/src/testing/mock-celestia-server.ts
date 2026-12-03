@@ -32,7 +32,7 @@ const blobKey = (
 
 /**
  * Local in-process Celestia JSON-RPC mock server speaking `celestia-node`
- * OpenRPC v0.34.4 (`blob.Submit`, `blob.Get`, `blob.GetAll`, `header.NetworkHead`).
+ * OpenRPC v0.34.4 (`blob.Submit`, `blob.Get`, `header.NetworkHead`).
  * Independently recomputes NMT/RFC-6962 share commitments on `blob.Submit` and
  * rejects mismatches, matching `mdl2-da`'s mock Celestia node.
  */
@@ -41,10 +41,8 @@ export class MockCelestiaServer {
   private readonly authToken?: string;
   private headHeight: bigint;
   private readonly blobs = new Map<string, StoredBlob>();
-  private readonly blobsByHeight = new Map<bigint, StoredBlob[]>();
   private readonly withheld = new Set<string>();
   private readonly corrupted = new Map<string, string>();
-  private failNextSubmitMessage: string | null = null;
   private listenUrl: string | null = null;
 
   constructor(options: MockCelestiaServerOptions = {}) {
@@ -84,10 +82,6 @@ export class MockCelestiaServer {
     return this.listenUrl;
   }
 
-  get currentHeight(): bigint {
-    return this.headHeight;
-  }
-
   withholdBlob(
     height: bigint,
     namespaceBase64: string,
@@ -106,10 +100,6 @@ export class MockCelestiaServer {
       blobKey(height, namespaceBase64, commitmentBase64),
       Buffer.from(corruptedBytes).toString("base64"),
     );
-  }
-
-  failNextSubmit(message: string): void {
-    this.failNextSubmitMessage = message;
   }
 
   private async handleRequest(
@@ -170,35 +160,30 @@ export class MockCelestiaServer {
           return;
         }
         case "blob.Submit": {
-          if (this.failNextSubmitMessage !== null) {
-            const msg = this.failNextSubmitMessage;
-            this.failNextSubmitMessage = null;
-            sendError(-32000, msg);
-            return;
-          }
           const blobList = body.params?.[0];
           if (!Array.isArray(blobList) || blobList.length === 0) {
             sendError(-32602, "blob.Submit requires a non-empty blob array");
             return;
           }
-          this.headHeight += 1n;
-          const height = this.headHeight;
-          const storedAtHeight: StoredBlob[] = [];
+          const prepared: StoredBlob[] = [];
           for (const [idx, raw] of blobList.entries()) {
             const entry = raw as Record<string, unknown>;
             const nsBase64 = asString(entry.namespace);
             const dataBase64 = asString(entry.data);
             const commitmentBase64 = asString(entry.commitment);
             const shareVersion = Number(entry.share_version ?? 0);
+            if (shareVersion !== 0) {
+              sendError(
+                -32602,
+                `unsupported share_version: ${String(entry.share_version)}`,
+              );
+              return;
+            }
             const nsBytes = validateUserNamespace(
               Buffer.from(nsBase64, "base64"),
             );
             const dataBytes = Buffer.from(dataBase64, "base64");
-            const recomputed = shareCommitment(
-              nsBytes,
-              dataBytes,
-              shareVersion === 1 ? 1 : 0,
-            );
+            const recomputed = shareCommitment(nsBytes, dataBytes, 0);
             if (recomputed.toString("base64") !== commitmentBase64) {
               sendError(
                 -32602,
@@ -206,17 +191,22 @@ export class MockCelestiaServer {
               );
               return;
             }
-            const stored: StoredBlob = {
+            prepared.push({
               namespaceBase64: nsBase64,
               dataBase64,
               shareVersion,
               commitmentBase64,
               index: idx,
-            };
-            this.blobs.set(blobKey(height, nsBase64, commitmentBase64), stored);
-            storedAtHeight.push(stored);
+            });
           }
-          this.blobsByHeight.set(height, storedAtHeight);
+          this.headHeight += 1n;
+          const height = this.headHeight;
+          for (const stored of prepared) {
+            this.blobs.set(
+              blobKey(height, stored.namespaceBase64, stored.commitmentBase64),
+              stored,
+            );
+          }
           sendResult(Number(height));
           return;
         }
@@ -237,27 +227,6 @@ export class MockCelestiaServer {
             commitment: stored.commitmentBase64,
             index: stored.index,
           });
-          return;
-        }
-        case "blob.GetAll": {
-          const height = BigInt(Number(body.params?.[0] ?? 0));
-          const nsList = Array.isArray(body.params?.[1])
-            ? (body.params![1] as string[])
-            : [];
-          const nsSet = new Set(nsList);
-          const all = (this.blobsByHeight.get(height) ?? [])
-            .filter((b) => nsSet.has(b.namespaceBase64))
-            .map((b) => ({
-              namespace: b.namespaceBase64,
-              data:
-                this.corrupted.get(
-                  blobKey(height, b.namespaceBase64, b.commitmentBase64),
-                ) ?? b.dataBase64,
-              share_version: b.shareVersion,
-              commitment: b.commitmentBase64,
-              index: b.index,
-            }));
-          sendResult(all);
           return;
         }
         default: {

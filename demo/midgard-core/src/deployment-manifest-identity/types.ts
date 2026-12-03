@@ -230,9 +230,11 @@ export type DeploymentManifest = {
       readonly timelockDurationMs: number;
     };
     readonly tokenNames: Readonly<
-      Record<
-        keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES,
-        string
+      Partial<
+        Record<
+          keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_TOKEN_NAMES,
+          string
+        >
       >
     >;
     readonly postTimelockAudit: {

@@ -67,13 +67,22 @@ const resolveDeploymentMember = (
   };
 };
 
+const COMMITTEE_ONLY_CONTRACTS = new Set<string>(
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+);
+
 export const manifestDeploymentScripts = (
   contracts: MidgardValidators,
   context: DeploymentRecipeContext,
-): readonly DeploymentScript[] =>
-  DEPLOYMENT_MANIFEST_MEMBERS.map((contract) =>
-    resolveDeploymentMember(contract, contracts, context),
-  );
+  options?: Readonly<{ daScheme?: DeploymentManifestDaScheme }>,
+): readonly DeploymentScript[] => {
+  const effectiveScheme = options?.daScheme ?? contracts.daScheme;
+  return DEPLOYMENT_MANIFEST_MEMBERS.filter(
+    (contract) =>
+      effectiveScheme !== "celestia-v1" ||
+      !COMMITTEE_ONLY_CONTRACTS.has(contract),
+  ).map((contract) => resolveDeploymentMember(contract, contracts, context));
+};
 
 export type PublishedDeploymentScript = DeploymentScript &
   Readonly<{ role: NonNullable<DeploymentScript["role"]> }>;
@@ -81,15 +90,21 @@ export type PublishedDeploymentScript = DeploymentScript &
 export const publishedDeploymentScripts = (
   contracts: MidgardValidators,
   context: DeploymentRecipeContext,
-): readonly PublishedDeploymentScript[] =>
-  DEPLOYMENT_PUBLICATION_MEMBERS.filter(
-    (contract) => DEPLOYMENT_RECIPES[contract].publishable?.(contracts) ?? true,
+  options?: Readonly<{ daScheme?: DeploymentManifestDaScheme }>,
+): readonly PublishedDeploymentScript[] => {
+  const effectiveScheme = options?.daScheme ?? contracts.daScheme;
+  return DEPLOYMENT_PUBLICATION_MEMBERS.filter(
+    (contract) =>
+      (effectiveScheme !== "celestia-v1" ||
+        !COMMITTEE_ONLY_CONTRACTS.has(contract)) &&
+      (DEPLOYMENT_RECIPES[contract].publishable?.(contracts) ?? true),
   ).map((contract) => {
     const resolved = resolveDeploymentMember(contract, contracts, context);
     if (resolved.role === undefined)
       throw new Error(`Published deployment member lacks a role: ${contract}`);
     return { ...resolved, role: resolved.role };
   });
+};
 
 /** Binds the complete protocol member universe to actual compiler/application evidence. */
 export const verifyDeploymentScriptBindings = (
@@ -102,9 +117,6 @@ export const verifyDeploymentScriptBindings = (
   }>[],
   options?: Readonly<{ daScheme?: DeploymentManifestDaScheme }>,
 ): void => {
-  const committeeOnly = new Set<string>(
-    DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
-  );
   const titles = new Set(
     blueprint.validators.map((validator) => validator.title),
   );
@@ -123,14 +135,29 @@ export const verifyDeploymentScriptBindings = (
           record.appliedScriptCborHex ===
             applyDoubleCborEncoding(daVerifierEntry.script.script),
       ));
+  const allowedTitlesForMember = (
+    contract: DeploymentContract,
+    member: DeploymentMember,
+  ): readonly string[] => {
+    if (contract === "daVerifierWithdraw") {
+      if (inferredCelestia) return ["da_verifier.celestia.withdraw"];
+      if (options?.daScheme === "committee-v1") {
+        return ["da_verifier.committee.withdraw"];
+      }
+    }
+    return deploymentMemberValidatorTitles(member);
+  };
   const expected = new Set<string>(
     inferredCelestia
-      ? DEPLOYMENT_MANIFEST_MEMBERS.filter((name) => !committeeOnly.has(name))
+      ? DEPLOYMENT_MANIFEST_MEMBERS.filter(
+          (name) => !COMMITTEE_ONLY_CONTRACTS.has(name),
+        )
       : DEPLOYMENT_MANIFEST_MEMBERS,
   );
   for (const contract of expected) {
-    const member = DEPLOYMENT_MEMBERS[contract as DeploymentContract];
-    const allowedTitles = deploymentMemberValidatorTitles(member);
+    const typedContract = contract as DeploymentContract;
+    const member = DEPLOYMENT_MEMBERS[typedContract];
+    const allowedTitles = allowedTitlesForMember(typedContract, member);
     if (
       allowedTitles.length > 0 &&
       !allowedTitles.some((title) => titles.has(title))
@@ -144,7 +171,8 @@ export const verifyDeploymentScriptBindings = (
       throw new Error(
         `Unexpected or duplicated deployment binding: ${entry.contract}`,
       );
-    const member = DEPLOYMENT_MEMBERS[entry.contract as DeploymentContract];
+    const typedContract = entry.contract as DeploymentContract;
+    const member = DEPLOYMENT_MEMBERS[typedContract];
     if (
       entry.purpose !== member.purpose ||
       validatorToScriptHash(entry.script) !== entry.scriptHash
@@ -159,7 +187,7 @@ export const verifyDeploymentScriptBindings = (
         );
       continue;
     }
-    const allowedTitles = deploymentMemberValidatorTitles(member);
+    const allowedTitles = allowedTitlesForMember(typedContract, member);
     const bytes = applyDoubleCborEncoding(entry.script.script);
     if (
       !applications.some(

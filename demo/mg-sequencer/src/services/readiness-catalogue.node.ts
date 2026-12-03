@@ -22,7 +22,6 @@ import {
 import {
   COUNT,
   detail,
-  hex,
   members,
   oneOf,
   type ReadinessRow,
@@ -45,9 +44,6 @@ export const NODE_READINESS_ROWS: readonly ReadinessRow[] = [
   reason("validation_worker_pool_degraded", COUNT, COUNT, COUNT),
   reason("validation_worker_job_timeout", COUNT, COUNT),
   reason("unresolved_block_submission", COUNT, COUNT),
-  reason("attestation_timeout_correction_failing", hex(56), COUNT, COUNT),
-  reason("attestation_timeout_correction_stalled", hex(56), COUNT, COUNT),
-  reason("attestation_timeout_queue_unknown", COUNT, COUNT),
   // Why a validation worker last left the pool (`validation-pool`).
   reason("validation_worker_unresponsive"),
   reason("validation_worker_crashed"),

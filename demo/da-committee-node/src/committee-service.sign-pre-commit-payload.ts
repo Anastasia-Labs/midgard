@@ -1,4 +1,9 @@
 import type { AvailabilityResponseAdmissionDecision } from "@al-ft/midgard-core";
+import {
+  DaPayloadEnvelopeError,
+  unwrapDaPayload,
+} from "@al-ft/midgard-core/da-payload-envelope";
+import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 import * as SDK from "@al-ft/midgard-sdk/core";
 
 import { committeePromiseProfileRequired } from "./availability/promise-profile-selection.js";
@@ -29,7 +34,7 @@ export const signPreCommitCommitteePayload = async (
     readonly headerHash: string;
     readonly payloadBytes: Buffer;
     readonly payloadSha256: string;
-    readonly innerBytes: Buffer;
+    readonly innerBytes?: Buffer;
   },
   observe: (decision: AvailabilityResponseAdmissionDecision) => void,
 ): Promise<PreCommitPayloadSignResult> => {
@@ -40,9 +45,54 @@ export const signPreCommitCommitteePayload = async (
   ) {
     return { ok: false, reasonCode: "signer_not_configured" };
   }
+  const allSignatures = await deps.store.listDaSignatures(input.headerHash);
+  const localRows = allSignatures.filter(
+    (candidate) => candidate.signerIndex === deps.config.signerIndex,
+  );
+  const validLocalRows = localRows.filter(
+    (candidate) =>
+      validateDaSignatureRecord({
+        body: candidate,
+        headerHash: input.headerHash,
+        deploymentFingerprint: deps.config.deploymentFingerprint,
+        signerValidation: deps.signerValidation,
+      }) === undefined,
+  );
+  const fastExisting = validLocalRows.find(
+    (candidate) => candidate.payloadHash === input.payloadSha256,
+  );
+  if (fastExisting !== undefined) {
+    return {
+      ok: true,
+      signatureWitness: Buffer.from(fastExisting.signatureWitness, "hex"),
+      availabilityCommitmentCbor: Buffer.from(
+        fastExisting.availabilityCommitmentCbor,
+        "hex",
+      ),
+    };
+  }
+  let resolvedInnerBytes: Buffer;
+  if (input.innerBytes !== undefined) {
+    resolvedInnerBytes = input.innerBytes;
+  } else {
+    try {
+      const unwrapped = await unwrapDaPayload(input.payloadBytes, {
+        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+      });
+      resolvedInnerBytes = unwrapped.innerBytes;
+    } catch (cause) {
+      return {
+        ok: false,
+        reasonCode:
+          cause instanceof DaPayloadEnvelopeError
+            ? cause.reasonCode
+            : "payload_envelope_check_failed",
+      };
+    }
+  }
   let decodedPayload: ReturnType<typeof decodeDaPayloadStrict>;
   try {
-    decodedPayload = decodeDaPayloadStrict(input.innerBytes);
+    decodedPayload = decodeDaPayloadStrict(resolvedInnerBytes);
   } catch {
     return { ok: false, reasonCode: "malformed_da" };
   }
@@ -58,7 +108,7 @@ export const signPreCommitCommitteePayload = async (
         stateQueueOutRef: "pre-commit#0",
         preDecoded: {
           payloadSha256: input.payloadSha256,
-          innerBytes: input.innerBytes,
+          innerBytes: resolvedInnerBytes,
           payload: decodedPayload,
           skipHeaderComparison: true,
         },
@@ -82,19 +132,6 @@ export const signPreCommitCommitteePayload = async (
     payloadCbor: verified.storedPayloadCbor,
     payloadSha256: verified.payloadSha256,
   });
-  const allSignatures = await deps.store.listDaSignatures(input.headerHash);
-  const localRows = allSignatures.filter(
-    (candidate) => candidate.signerIndex === deps.config.signerIndex,
-  );
-  const validLocalRows = localRows.filter(
-    (candidate) =>
-      validateDaSignatureRecord({
-        body: candidate,
-        headerHash: input.headerHash,
-        deploymentFingerprint: deps.config.deploymentFingerprint,
-        signerValidation: deps.signerValidation,
-      }) === undefined,
-  );
   const classification = classifyDaLocalSigningCommitment({
     records: validLocalRows,
     signerIndex: deps.config.signerIndex,

@@ -94,6 +94,7 @@ const buildWatcherDeploymentAuthorityFixture = (
     options.eventHistoryRecipe,
   );
   const daIdentity = {
+    scheme: "committee-v1" as const,
     committeeVkeys: [h32("44")],
     committeeSignersHash: DA_SIGNERS_HASH,
     threshold: 1,

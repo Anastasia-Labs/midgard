@@ -37,16 +37,13 @@ single UTxO at the pool address holding the pool NFT, with the datum `Bonded` or
   a delay that outlasts every challenge the pool could still owe.
 
 A pool with exactly one bond of backing is short again after one slash, and
-attestations pause until someone tops it up. Keeping more than one bond of
-backing lets attestations continue after a slash.
+new `committee-v1` block commits pause until someone tops it up (`da_verifier.committee.withdraw`
+requires `Bonded` status and `backing >= da_bond_lovelace` inline during `CommitBlockHeader`).
+Keeping more than one bond of backing lets commits continue after a slash.
 
-A paused attestation must still land before its header's attestation timeout
-(`end_time + da_attestation_timeout_ms`, 10 minutes on the testing profiles and
-1 hour on the public ones). After that it lapses, and its block can be removed
-as unattested, with no DA slash. The state queue refuses every Append while its
-head is `Unattested` past the attestation timeout, and while its head is
-`Challenged`. Block production therefore stalls until the lapsed head is
-removed, or until a challenge on the head is closed or times out.
+If a committed block is challenged and times out, `RemoveUnavailableBlockAfterTimeout`
+can remove it (and any descendants) from any pending queue position while
+slashing at most one DA bond from the pool.
 
 The amounts come from the deployment profile
 (`config/deployments/<profile>.yaml`, `da_bond` and `timing`):

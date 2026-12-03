@@ -88,7 +88,7 @@ export const extractEmbeddedHeaderHash = (innerBytes: Uint8Array): string => {
   return computedHash.toString("hex");
 };
 
-export type VerifiedEnvelope = {
+type VerifiedEnvelope = {
   readonly headerHash: string;
   readonly payloadEnvelopeCbor: Buffer;
   readonly payloadInnerCbor: Buffer;
@@ -109,7 +109,11 @@ export const verifyCandidateEnvelope = async (input: {
   const expectedHeaderHash = normalizeHeaderHash(input.headerHash);
   const envelopeBuf = Buffer.isBuffer(input.payloadEnvelopeCbor)
     ? input.payloadEnvelopeCbor
-    : Buffer.from(input.payloadEnvelopeCbor);
+    : Buffer.from(
+        input.payloadEnvelopeCbor.buffer,
+        input.payloadEnvelopeCbor.byteOffset,
+        input.payloadEnvelopeCbor.byteLength,
+      );
   if (envelopeBuf.length === 0) {
     throw new DaError("envelope_invalid", "DA payload envelope is empty");
   }
@@ -162,7 +166,7 @@ export const verifyCandidateEnvelope = async (input: {
   }
   return {
     headerHash: expectedHeaderHash,
-    payloadEnvelopeCbor: Buffer.from(envelopeBuf),
+    payloadEnvelopeCbor: envelopeBuf,
     payloadInnerCbor: unwrapped.innerBytes,
   };
 };
@@ -195,7 +199,7 @@ export const maxPayloadInnerBytesForEnvelopeLimit = (
       innerBytes: candidate,
       bodyBytes,
     });
-    if (candidate <= maxEnvelopeBytes && envelopeSize <= maxEnvelopeBytes) {
+    if (envelopeSize <= maxEnvelopeBytes) {
       low = candidate;
     } else {
       high = candidate - 1;

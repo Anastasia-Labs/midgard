@@ -1,19 +1,20 @@
 import { createHash } from "node:crypto";
 
 import { DaError } from "../errors.js";
+import { hexBytes, plutusConstr, serialisePlutusData } from "./plutus-data.js";
 
 /** Size of one Celestia sparse share in bytes. */
-export const CELESTIA_SHARE_SIZE = 512;
+const CELESTIA_SHARE_SIZE = 512;
 /** Size of a Celestia namespace: 1 version byte + 28-byte id. */
 export const CELESTIA_NAMESPACE_SIZE = 29;
 /** Leading zero bytes required in a v0 namespace id. */
-export const CELESTIA_NAMESPACE_V0_PREFIX_ZEROS = 18;
+const CELESTIA_NAMESPACE_V0_PREFIX_ZEROS = 18;
 /** User-controlled trailing bytes in a v0 namespace id. */
-export const CELESTIA_NAMESPACE_V0_USER_BYTES = 10;
+const CELESTIA_NAMESPACE_V0_USER_BYTES = 10;
 /** ADR-013 subtree root threshold. */
-export const CELESTIA_SUBTREE_ROOT_THRESHOLD = 64;
+const CELESTIA_SUBTREE_ROOT_THRESHOLD = 64;
 /** Size of a share-version-1 blob signer. */
-export const CELESTIA_SIGNER_SIZE = 20;
+const CELESTIA_SIGNER_SIZE = 20;
 /** On-chain Celestia DA commitment width: 8B big-endian height || 32B share commitment. */
 export const CELESTIA_DA_COMMITMENT_BYTES = 40;
 
@@ -146,7 +147,7 @@ const nmtDigest = (
   const mid = start + (len >> 1);
   const left = nmtDigest(nsBuf, leaves, start, mid);
   const right = nmtDigest(nsBuf, leaves, mid, end);
-  return sha256(INNER_PREFIX, nmtNode(nsBuf, left), nmtNode(nsBuf, right));
+  return sha256(INNER_PREFIX, nsBuf, nsBuf, left, nsBuf, nsBuf, right);
 };
 
 const rfc6962Root = (
@@ -310,3 +311,16 @@ export const decodeCelestiaDaCommitment = (
     shareCommitment: Buffer.from(buf.subarray(8, 40)),
   };
 };
+
+/** Encode Phase-1 `DaVerifierRedeemer { header_hash, da_commitment, proof: 0 }` as CBOR hex. */
+export const encodeCelestiaDaVerifierRedeemerHex = (input: {
+  readonly headerHash: string;
+  readonly daCommitment: Uint8Array;
+}): string =>
+  serialisePlutusData(
+    plutusConstr(0, [
+      hexBytes(input.headerHash.toLowerCase()),
+      Buffer.from(input.daCommitment),
+      0n,
+    ]),
+  ).toString("hex");
