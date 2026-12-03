@@ -49,8 +49,6 @@ export type SimRejection = "direct" | "dependent";
 export type SimMempool = {
   /** Every row, in admission order: pending, or included by a block that has not folded. */
   survivors: SimPendingTx[];
-  /** Every transaction admitted, by hex id. */
-  txs: Map<string, SimPendingTx>;
   rejected: Map<string, SimRejection>;
   /** The rejected transactions a dependent rejection follows from. */
   causes: Map<string, readonly string[]>;
@@ -60,7 +58,6 @@ export type SimMempool = {
 
 export const newSimMempool = (): SimMempool => ({
   survivors: [],
-  txs: new Map(),
   rejected: new Map(),
   causes: new Map(),
   admitted: 0,
@@ -188,28 +185,6 @@ export const clearRevivedRejections = (
     mempool.causes.delete(id);
   }
   return unrejected;
-};
-
-/**
- * A disposed own block's members (hex ids) are pending again. One with no
- * row (it was rejected, then a revival deleted its rejection) is restored
- * from the journal at the journal's time, accepted anew in member order
- * (`settleMempool` replays them in the node's replay order).
- */
-export const restoreDisposedMembers = (
-  mempool: SimMempool,
-  members: readonly string[],
-  at: Date,
-) => {
-  const rows = new Set(mempool.survivors.map((tx) => hex(tx.id)));
-  const restored = members.filter(
-    (id) => !rows.has(id) && !mempool.rejected.has(id) && mempool.txs.has(id),
-  );
-  if (restored.length === 0) return 0;
-  mempool.survivors.push(
-    ...restored.map((id) => ({ ...mempool.txs.get(id)!, at })),
-  );
-  return restored.length;
 };
 
 /** Admits `txs` the way the node's admission leaves them: mempool, delta, working ledger. */

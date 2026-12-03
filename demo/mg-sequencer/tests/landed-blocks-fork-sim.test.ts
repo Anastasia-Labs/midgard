@@ -348,7 +348,6 @@ const expectEveryCase = (stats: LandedSimStats, prunes: number): void => {
     "ownStatusChecks",
     "ownPrunedFolds",
     "revivalUnrejected",
-    "unrejectedRestored",
     "offlineChecks",
     "coalescedMerges",
     "firstRunsPastGenesis",

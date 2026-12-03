@@ -9,10 +9,7 @@
 import { SqlClient } from "@effect/sql";
 import { Effect } from "effect";
 
-import {
-  MempoolTxDeltasDB,
-  PendingBlockFinalizationsDB,
-} from "../../src/database/index.js";
+import { PendingBlockFinalizationsDB } from "../../src/database/index.js";
 import {
   type OwnJournalDisposition,
   ownJournalDisposition,
@@ -27,7 +24,6 @@ import { makeOutRefCbor } from "../midgard-output-helpers.js";
 import {
   admitPending,
   clearRevivedRejections,
-  restoreDisposedMembers,
   type SimPendingTx,
 } from "./landed-blocks-sim.mempool.js";
 import { insertOwnJournal, ownBlockOn } from "./landed-blocks-sim.own.js";
@@ -78,27 +74,15 @@ export const simNode = (env: LandedSimEnv, run: Run) => {
     );
 
   /**
-   * Applying an own block deletes its members' rejections. A disposal
-   * restores such a member's row from its journal bytes, which the node
-   * decodes once the rejection deleted its delta; the simulator's filler
-   * bytes do not decode, so it puts the delta back for them.
+   * Applying an own block deletes its members' rejections. Such a member has
+   * no row left, so it is not pending again if the block is rolled back.
    */
-  const unrejectMembers = async (headers: readonly string[]) => {
-    const unrejected = headers.flatMap((header) =>
-      clearRevivedRejections(mempool, book.blocks.get(header)!.txIds.map(hex)),
-    );
-    stats.revivalUnrejected += unrejected.length;
-    if (unrejected.length > 0)
-      await run(
-        withFollowerWrite(
-          MempoolTxDeltasDB.upsertMany(
-            unrejected.map((id) => {
-              const tx = mempool.txs.get(id)!;
-              return { txId: tx.id, spent: tx.spent, produced: tx.produced };
-            }),
-          ),
-        ),
-      );
+  const unrejectMembers = (headers: readonly string[]) => {
+    for (const header of headers)
+      stats.revivalUnrejected += clearRevivedRejections(
+        mempool,
+        book.blocks.get(header)!.txIds.map(hex),
+      ).length;
   };
 
   /**
@@ -128,26 +112,18 @@ export const simNode = (env: LandedSimEnv, run: Run) => {
       if (dead.delete(header)) stats.ownRevivals += 1;
       if (rolledBack.delete(header)) stats.ownRelanded += 1;
     }
-    await unrejectMembers(newly);
+    unrejectMembers(newly);
   };
 
   /**
-   * The book after a rebase over `journals`: a disposed journal's members
-   * are pending again, and a journal newly dead is resolved. One dead before
-   * and not now landed after all, or its block can land again.
+   * The book after a rebase over `journals`: a journal newly dead is
+   * resolved. One dead before and not now landed after all, or its block can
+   * land again.
    */
   const followRebase = async (
     journals: OwnJournalDisposition,
     canonical: ReadonlySet<string>,
   ) => {
-    for (const disposal of journals.dispose) {
-      const block = book.blocks.get(disposal.headerHash)!;
-      stats.unrejectedRestored += restoreDisposedMembers(
-        mempool,
-        block.txIds.map(hex),
-        block.at,
-      );
-    }
     await followApplied();
     const now = new Set(journals.dead.map(hex));
     for (const header of dead) if (!now.has(header)) dead.delete(header);
@@ -281,7 +257,6 @@ export const simNode = (env: LandedSimEnv, run: Run) => {
     if (txs.length === 0) return;
     await run(admitPending(txs));
     mempool.survivors.push(...txs);
-    for (const tx of txs) mempool.txs.set(hex(tx.id), tx);
     stats.admitted += txs.length;
   };
 
