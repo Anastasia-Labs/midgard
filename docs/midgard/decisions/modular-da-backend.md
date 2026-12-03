@@ -74,14 +74,14 @@ pub type DaVerifierRedeemer {
 - **Pure in-process protocol engine + 3 tiny internal I/O ports**: `CommitteeLibp2pPort`, `CelestiaRpcPort`, and `CommitteeL1ReadPort`. All verification (`DaPayloadEnvelopeV1` unwrap, `DaPayload` decode, `HeaderV1` hash binding, Committee `CommitmentV1` + Ed25519 verification, Celestia 512B share/NMT/RFC-6962 share commitment verification, and `EvidenceProvenance` admission) executes inside one fail-closed funnel.
 - **Concrete adapters**:
   1. `CommitteeDaBackend`: libp2p pre-commit submit (returning inline 65-byte Ed25519 witnesses from `da-committee-node`), peer failover + L1 `Published` carrier fallback, and `AvailabilityChallengeCapability`.
-  2. `CelestiaDaBackend`: native `celestia-node` JSON-RPC client (`blob.Submit`, `blob.Get`, `header.NetworkHead`, Bearer auth, validated 29B v0 namespace) with pure-TS share commitment verification and a `MockCelestiaServer` test harness.
+  2. `CelestiaDaBackend`: native `celestia-node` JSON-RPC client (`blob.Submit`, `blob.Get`, `header.NetworkHead`, optional multi-endpoint sticky `readRpcs` failover, `0600` token-file auth via `resolveCelestiaEnvConfig` / `createCelestiaDaBackendFromEnv`, validated 29B v0 namespace) with pure-TS share commitment verification, plus an OpenRPC v0.34.4 `MockCelestiaServer` test harness (with optional disk persistence, fault injection, and standalone `midgard-celestia-mock` CLI).
   3. `InMemoryDaBackend`: deterministic in-process adapter exercising the real verification pipeline for fast tests.
 
 ### 5. Stateless `mg-sequencer` and conditional `mg-challenger`
 
 - `da-committee-node` verifies, persists, and returns its 65-byte Ed25519 signature witness directly in `handlePayloadSubmit`; its L1 `OnChainLifecycleCoordinator` is deleted.
 - `mg-sequencer` publishes to `DaPublisher` before building `CommitBlockHeader` (using the existing validity-budget stabilization loop); `da_payload_publications`, `da_payload_announcements`, `da-publication-reconciler`, `attestation-timeout-correction`, and `reconcile-da-attested` are deleted.
-- `DeploymentManifest` / `DeploymentReleaseBindings` discriminate by `da.mode` (`"committee-v1" | "celestia-v1"`), allowing `celestia-v1` deployments to omit committee/bond/challenge contracts and allowing `mg-challenger` to mount its `Availability challenge` reconciler only when `da.availabilityChallenge !== undefined`.
+- `DeploymentManifest` discriminates by `da.scheme` (`"committee-v1" | "celestia-v1"`) with top-level `availabilityChallenge` (`null` for `celestia-v1`), and `DeploymentReleaseBindings` discriminates by `da.mode`, allowing `celestia-v1` deployments to omit committee/bond/challenge contracts and allowing `mg-challenger` to mount its `Availability challenge` reconciler only when `da.availabilityChallenge !== undefined`.
 
 ## Consequences
 

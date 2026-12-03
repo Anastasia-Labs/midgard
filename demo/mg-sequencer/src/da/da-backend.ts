@@ -20,7 +20,6 @@ import {
   type DaPublisher,
   type DaReader,
   InMemoryDaBackend,
-  resolveCelestiaEnvConfig,
 } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -35,8 +34,20 @@ import { getPublicationTransport } from "./libp2p-producer.publication-transport
 let publisherOverride: DaPublisher | undefined;
 const cachedPublishersByLucid = new WeakMap<
   LucidEvolution,
-  Map<string, Promise<DaPublisher>>
+  Map<string, { readonly envKey: string; readonly value: Promise<DaPublisher> }>
 >();
+
+const celestiaEnvKey = (env: NodeJS.ProcessEnv): string =>
+  [
+    env.CELESTIA_RPC_URL ?? "",
+    env.CELESTIA_READ_URLS ?? "",
+    env.CELESTIA_AUTH_TOKEN ?? "",
+    env.CELESTIA_AUTH_TOKEN_FILE ?? "",
+    env.CELESTIA_READ_AUTH_TOKEN ?? "",
+    env.CELESTIA_READ_AUTH_TOKEN_FILE ?? "",
+    env.CELESTIA_RPC_TIMEOUT_MS ?? "",
+    env.CELESTIA_GAS_PRICE ?? "",
+  ].join("\0");
 
 /** Test / runtime override hook for injecting a concrete `DaPublisher` (e.g. MockCelestiaServer). */
 export const setSequencerDaPublisherOverride = (
@@ -345,30 +356,41 @@ export const resolveSequencerDaPublisher = async (input: {
   if (input.env !== undefined) {
     return createSequencerDaPublisherUncached({ ...input, env });
   }
-  const scheme = input.deploymentIdentity?.manifest?.da.scheme ?? "in-memory";
+  const manifest = input.deploymentIdentity?.manifest;
+  const scheme = manifest?.da.scheme ?? "in-memory";
   const deploymentId =
     input.deploymentIdentity?.hubOraclePolicyId ??
     input.hubOraclePolicyId ??
     "00".repeat(28);
-  const cacheKey = `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}`;
+  const slotKey =
+    manifest?.da.scheme === "celestia-v1"
+      ? `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}`
+      : `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}`;
+  const envKey =
+    manifest?.da.scheme === "celestia-v1" ? celestiaEnvKey(env) : "";
   let byKey = cachedPublishersByLucid.get(input.lucid);
   if (byKey === undefined) {
     byKey = new Map();
     cachedPublishersByLucid.set(input.lucid, byKey);
   }
-  const existing = byKey.get(cacheKey);
-  if (existing !== undefined) return existing;
+  const existing = byKey.get(slotKey);
+  if (existing !== undefined && existing.envKey === envKey) {
+    return existing.value;
+  }
   const created = createSequencerDaPublisherUncached({ ...input, env }).catch(
     (error: unknown) => {
-      byKey.delete(cacheKey);
+      if (byKey.get(slotKey)?.value === created) byKey.delete(slotKey);
       throw error;
     },
   );
-  byKey.set(cacheKey, created);
+  byKey.set(slotKey, { envKey, value: created });
   return created;
 };
 
-const celestiaReaderCache = new Map<string, DaReader>();
+const celestiaReaderCache = new Map<
+  string,
+  { readonly envKey: string; readonly reader: DaReader }
+>();
 
 /**
  * Resolves a keyless `DaReader` when an override is installed or the deployment
@@ -376,26 +398,33 @@ const celestiaReaderCache = new Map<string, DaReader>();
  */
 export const resolveCelestiaDaReader = (
   identity: ContractDeploymentIdentityValue,
-  env: NodeJS.ProcessEnv = process.env,
+  env?: NodeJS.ProcessEnv,
 ): DaReader | undefined => {
   if (publisherOverride !== undefined) return publisherOverride;
   const manifest = identity.manifest;
   if (manifest?.da.scheme !== "celestia-v1") return undefined;
+  const da = manifest.da;
   const deploymentIdentity = identity.hubOraclePolicyId ?? "00".repeat(28);
   const verifierScriptHash = manifest.contracts.daVerifierWithdraw.scriptHash;
-  const resolvedConfig = resolveCelestiaEnvConfig(env, { role: "read" });
-  const cacheKey = `${deploymentIdentity}:${verifierScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}:${resolvedConfig.cacheKey}`;
-  const cached = celestiaReaderCache.get(cacheKey);
-  if (cached !== undefined) return cached;
-  const backend = createCelestiaDaBackendFromEnv({
-    deploymentIdentity,
-    verifierScriptHash,
-    namespace: Buffer.from(manifest.da.namespaceHex, "hex"),
-    maxEnvelopeBytes: manifest.da.maxBlobBytes,
-    resolvedConfig,
-  });
-  celestiaReaderCache.set(cacheKey, backend);
-  return backend;
+  const effectiveEnv = env ?? process.env;
+  const build = () =>
+    createCelestiaDaBackendFromEnv({
+      deploymentIdentity,
+      verifierScriptHash,
+      namespace: Buffer.from(da.namespaceHex, "hex"),
+      maxEnvelopeBytes: da.maxBlobBytes,
+      env: effectiveEnv,
+      role: "read",
+    });
+  // Bypass cache when an explicit custom env object is passed (e.g. tests).
+  if (env !== undefined) return build();
+  const slotKey = `${deploymentIdentity}:${verifierScriptHash}:${da.namespaceHex}:${da.maxBlobBytes.toString()}`;
+  const envKey = celestiaEnvKey(effectiveEnv);
+  const cached = celestiaReaderCache.get(slotKey);
+  if (cached !== undefined && cached.envKey === envKey) return cached.reader;
+  const reader = build();
+  celestiaReaderCache.set(slotKey, { envKey, reader });
+  return reader;
 };
 
 /** Build a fallback structural `DaCommitProof` for explicit/emulator callers without a payload envelope. */

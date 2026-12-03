@@ -191,6 +191,10 @@
         },
         {
           "kind": "build",
+          "package": "@al-ft/midgard-da"
+        },
+        {
+          "kind": "build",
           "package": "@al-ft/lucid-midgard"
         },
         {

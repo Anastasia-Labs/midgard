@@ -41,6 +41,25 @@ const isNotFoundRpcError = (
   error.code !== -32601 &&
   /\bnot\s*found\b/iu.test(error.message ?? "");
 
+export const validateHttpUrl = (raw: string, label: string): string => {
+  const trimmed = raw.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch (cause) {
+    throw new DaError("config", `${label} is not a valid URL: "${trimmed}"`, {
+      cause,
+    });
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new DaError(
+      "config",
+      `${label} must use http:// or https://, got "${trimmed}"`,
+    );
+  }
+  return trimmed;
+};
+
 /**
  * Native Node `fetch` JSON-RPC 2.0 client for `celestia-node` OpenRPC v0.34.4
  * (`blob.Submit`, `blob.Get`, `header.NetworkHead`).
@@ -53,23 +72,10 @@ export class HttpCelestiaRpcAdapter implements CelestiaRpcPort {
   private nextId = 1;
 
   constructor(config: HttpCelestiaRpcConfig) {
-    if (
-      !config.url.startsWith("http://") &&
-      !config.url.startsWith("https://")
-    ) {
-      throw new DaError(
-        "config",
-        `Celestia RPC url must start with http:// or https://, got "${config.url}"`,
-      );
-    }
-    this.url = config.url;
+    this.url = validateHttpUrl(config.url, "Celestia RPC url");
     this.authToken = config.authToken;
     const timeoutMs = config.timeoutMs ?? DEFAULT_CELESTIA_RPC_TIMEOUT_MS;
-    if (
-      !Number.isFinite(timeoutMs) ||
-      !Number.isSafeInteger(timeoutMs) ||
-      timeoutMs <= 0
-    ) {
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
       throw new DaError(
         "config",
         `Celestia RPC timeoutMs must be a positive safe integer, got ${String(config.timeoutMs)}`,
@@ -116,7 +122,7 @@ export class HttpCelestiaRpcAdapter implements CelestiaRpcPort {
       const bodyText = await response.text().catch(() => "");
       throw new DaError(
         "transport",
-        `Celestia JSON-RPC ${method} returned HTTP ${response.status.toString()}: ${bodyText}`,
+        `Celestia JSON-RPC ${method} returned HTTP status ${response.status.toString()}: ${bodyText}`,
         { retryable: response.status >= 500 || response.status === 429 },
       );
     }
@@ -126,12 +132,9 @@ export class HttpCelestiaRpcAdapter implements CelestiaRpcPort {
     } catch (cause) {
       const abortErr = asAbortError(signal) ?? asAbortError(effectiveSignal);
       if (abortErr !== null) throw abortErr;
-      const isTimeout = cause instanceof Error && cause.name === "TimeoutError";
       throw new DaError(
-        isTimeout ? "timeout" : "transport",
-        isTimeout
-          ? `Celestia JSON-RPC ${method} timed out reading response body`
-          : `Celestia JSON-RPC ${method} returned invalid JSON`,
+        "transport",
+        `Celestia JSON-RPC ${method} returned invalid JSON`,
         { retryable: true, cause },
       );
     }

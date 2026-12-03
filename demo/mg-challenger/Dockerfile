@@ -51,6 +51,7 @@ COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
 COPY mg-node/package.json ./mg-node/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
+COPY midgard-da/package.json ./midgard-da/package.json
 COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json
 COPY midgard-replica/package.json ./midgard-replica/package.json
 COPY midgard-fault-proofs/package.json ./midgard-fault-proofs/package.json
@@ -73,6 +74,7 @@ COPY scripts/package-tasks.mjs ./scripts/package-tasks.mjs
 COPY scripts/lib/vendored-imports.mjs ./scripts/lib/vendored-imports.mjs
 COPY l1-node-transport ./l1-node-transport
 COPY midgard-core ./midgard-core
+COPY midgard-da ./midgard-da
 COPY midgard-mpf-native ./midgard-mpf-native
 COPY midgard-sdk ./midgard-sdk
 COPY midgard-l1-follower ./midgard-l1-follower
@@ -82,6 +84,7 @@ COPY midgard-replica ./midgard-replica
 COPY mg-challenger ./mg-challenger
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw
@@ -112,6 +115,7 @@ RUN node scripts/deployment-profiles.mjs generate "$MIDGARD_DEPLOYMENT_PROFILE" 
   && node ../scripts/release/check-image-inputs.mjs "$MIDGARD_DEPLOYMENT_PROFILE" "$MIDGARD_RELEASE_REVISION" /workspace/public-build-inputs.json
 RUN pnpm --filter @al-ft/l1-node-transport run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-core run build:contrib-raw
+RUN pnpm --filter @al-ft/midgard-da run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-mpf-native run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-sdk run build:contrib-raw
 RUN pnpm --filter @al-ft/midgard-l1-follower run build:contrib-raw

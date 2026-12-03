@@ -103,6 +103,7 @@ export const runtimeDistTargets = (layout: Layout): DistTarget[] => {
     pkg("midgard-fault-proofs", "dist/index.js"),
     pkg("midgard-sdk", "dist/index.js"),
     pkg("midgard-core", "dist/index.js"),
+    pkg("midgard-da", "dist/index.js"),
     pkg("l1-node-transport", "dist/index.js"),
     pkg("midgard-l1-follower", "dist/index.js"),
     pkg("midgard-validation", "dist/index.js"),

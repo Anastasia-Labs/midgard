@@ -73,6 +73,16 @@ export const createWatcherRuntimeReplayHost = (
   return {
     retention,
     bind: (follower: WatcherFollowerRuntime) => {
+      const protocolAuthority =
+        watcherDeploymentProtocolScriptAuthority(deploymentIdentity);
+      // Validate and construct the Celestia DA reader before allocating SQLite
+      // or native MPF resources so misconfiguration fails cleanly without leaks.
+      const daReader = createWatcherDaReaderFromManifest({
+        da: watcherDeploymentDaConfig(deploymentIdentity),
+        deploymentIdentity: deploymentIdentity.hubOraclePolicyId,
+        verifierScriptHash:
+          protocolAuthority.protocolScriptHashes.daVerifierWithdraw,
+      });
       const userEvents = createWatcherFollowerUserEvents({
         store: follower.store,
         rawReads: follower.rawReads,
@@ -89,8 +99,7 @@ export const createWatcherRuntimeReplayHost = (
         minimumCheckpointDepth:
           watcherDeploymentReleaseFinalityPolicy(deploymentIdentity).policy
             .automaticRecoveryMaxDepth + 2,
-        observationAuthority:
-          watcherDeploymentProtocolScriptAuthority(deploymentIdentity),
+        observationAuthority: protocolAuthority,
       });
       const refusals = createWatcherReplayRefusals({ sink: operationsSink });
       mkdirSync(journalDirectory, { recursive: true, mode: 0o700 });
@@ -99,14 +108,6 @@ export const createWatcherRuntimeReplayHost = (
           journalDirectory,
           `replayed-ledger-${deploymentIdentity.hubOraclePolicyId}.sqlite`,
         ),
-      });
-      const protocolAuthority =
-        watcherDeploymentProtocolScriptAuthority(deploymentIdentity);
-      const daReader = createWatcherDaReaderFromManifest({
-        da: watcherDeploymentDaConfig(deploymentIdentity),
-        deploymentIdentity: deploymentIdentity.hubOraclePolicyId,
-        verifierScriptHash:
-          protocolAuthority.protocolScriptHashes.daVerifierWithdraw,
       });
       const availabilityAuthority =
         watcherReplayAvailabilityAuthority(deploymentIdentity);

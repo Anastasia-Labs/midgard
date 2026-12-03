@@ -15,6 +15,9 @@ implementations, and the LaTeX technical specification in a single repository.
   shared proof utilities.
 - `demo/midgard-sdk`: off-chain TypeScript SDK for building Midgard
   transactions and decoding protocol data.
+- `demo/midgard-da`: modular block Data Availability (`DaReader` / `DaPublisher`)
+  interface, verification engine, adapters (`committee-v1`, `celestia-v1`,
+  in-memory), and `midgard-celestia-mock` test harness.
 - `demo/mg-sequencer`: demo node runtime, HTTP server, worker loops, and
   integration tests.
 - `demo/midgard-node-tools`: end-to-end, stress, and acceptance tooling that

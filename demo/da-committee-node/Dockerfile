@@ -36,6 +36,7 @@ COPY l1-node-transport/package.json ./l1-node-transport/package.json
 COPY lucid-midgard/package.json ./lucid-midgard/package.json
 COPY mg-node/package.json ./mg-node/package.json
 COPY midgard-core/package.json ./midgard-core/package.json
+COPY midgard-da/package.json ./midgard-da/package.json
 COPY midgard-mpf-native/package.json ./midgard-mpf-native/package.json
 COPY midgard-replica/package.json ./midgard-replica/package.json
 COPY midgard-fault-proofs/package.json ./midgard-fault-proofs/package.json

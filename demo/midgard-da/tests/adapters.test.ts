@@ -1,9 +1,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
 import * as SDKCore from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -28,6 +26,7 @@ import {
   InMemoryDaBackend,
 } from "../src/index.js";
 import { MockCelestiaServer } from "../src/testing/mock-celestia-server.js";
+import { makeSampleEnvelope as makeBaseEnvelope } from "./helpers/sample-envelope.js";
 
 const DEPLOYMENT_ID = "11".repeat(28);
 const VERIFIER_HASH = "22".repeat(28);
@@ -37,65 +36,8 @@ const GEOMETRY = {
   maxTrancheCount: 16,
 } as const;
 
-const makeSampleEnvelope = async (
-  nonce: number,
-): Promise<{
-  readonly headerHash: string;
-  readonly envelopeCbor: Buffer;
-  readonly innerCbor: Buffer;
-}> => {
-  const header: SDKCore.Header = {
-    prevUtxosRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    utxosRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    withdrawalsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    ...SDKCore.EMPTY_HEADER_TRANSITION_COMMITMENTS,
-    transactionsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    depositsRoot: "aa".repeat(32),
-    transitionTraceRoot: "bb".repeat(32),
-    eventToStepRoot: "cc".repeat(32),
-    depositCount: 1n,
-    totalEventCount: 1n,
-    transitionStepCount: 1n,
-    startTime: BigInt(nonce * 1_000),
-    endTime: BigInt(nonce * 1_000 + 500),
-    blockSlot: BigInt(nonce),
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    prevHeaderHash: SDKCore.GENESIS_HEADER_HASH,
-    operatorVkey: "33".repeat(28),
-    protocolVersion: 1n,
-  };
-  const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const innerCbor = SDKDa.encodeDaPayload({
-    version: 1n,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      deposits: [["01", "02"]],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        withdrawalCount: 0n,
-        forcedTransactionCount: 0n,
-        l2TransactionCount: 0n,
-        depositCount: 1n,
-        totalEventCount: 1n,
-        transitionStepCount: 1n,
-        validationTraceCount: 0n,
-      },
-    },
-  });
-  const envelopeCbor = await wrapDaPayload(innerCbor, { mode: "zstd" });
-  return { headerHash, envelopeCbor, innerCbor };
-};
+const makeSampleEnvelope = (nonce: number) =>
+  makeBaseEnvelope(nonce, { withDeposit: true });
 
 const makeEd25519Signer = () => {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");

@@ -69,6 +69,7 @@ const LANES = [
     filters: [
       "@al-ft/midgard-validation",
       "@al-ft/midgard-core",
+      "@al-ft/midgard-da",
       "@al-ft/midgard-mpf-native",
       "@al-ft/midgard-sdk",
       "@al-ft/lucid-midgard",

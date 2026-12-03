@@ -112,7 +112,7 @@ export class CelestiaDaBackend implements DaPublisher {
     ) {
       throw new DaError(
         "config",
-        `Celestia maxEnvelopeBytes must be a positive safe integer`,
+        "Celestia maxEnvelopeBytes must be a positive safe integer",
       );
     }
     if (
@@ -121,7 +121,7 @@ export class CelestiaDaBackend implements DaPublisher {
     ) {
       throw new DaError(
         "config",
-        `Celestia gasPrice must be finite and non-negative`,
+        "Celestia gasPrice must be finite and non-negative",
       );
     }
     this.gasPrice = config.gasPrice;
@@ -171,7 +171,7 @@ export class CelestiaDaBackend implements DaPublisher {
         dataBase64: verified.payloadEnvelopeCbor.toString("base64"),
         shareVersion: 0,
         commitmentBase64: shareCommitment.toString("base64"),
-        ...(this.gasPrice !== undefined ? { gasPrice: this.gasPrice } : {}),
+        gasPrice: this.gasPrice,
       },
       signal,
     );
@@ -188,146 +188,6 @@ export class CelestiaDaBackend implements DaPublisher {
     };
   }
 
-  private async fetchFromEndpoint(input: {
-    readonly rpc: CelestiaRpcPort;
-    readonly source: string;
-    readonly headerHash: string;
-    readonly height: bigint;
-    readonly shareCommitment: Buffer;
-    readonly daCommitment: Uint8Array;
-    readonly signal?: AbortSignal;
-  }): Promise<
-    | { readonly ok: true; readonly block: VerifiedDaBlock }
-    | {
-        readonly ok: false;
-        readonly attempt: DaAttemptRecord;
-        readonly error: DaError;
-      }
-  > {
-    const {
-      rpc,
-      source,
-      headerHash,
-      height,
-      shareCommitment,
-      daCommitment,
-      signal,
-    } = input;
-    let blob: Awaited<ReturnType<CelestiaRpcPort["getBlob"]>>;
-    try {
-      blob = await rpc.getBlob(
-        {
-          height,
-          namespaceBase64: this.namespaceBase64,
-          commitmentBase64: shareCommitment.toString("base64"),
-        },
-        signal,
-      );
-    } catch (cause) {
-      rethrowIfAborted(signal, cause);
-      const daErr =
-        cause instanceof DaError
-          ? cause
-          : new DaError(
-              "transport",
-              `Celestia getBlob failed: ${cause instanceof Error ? cause.message : String(cause)}`,
-              { retryable: true, cause },
-            );
-      return {
-        ok: false,
-        attempt: { source, outcome: "error", detail: daErr.message },
-        error: daErr,
-      };
-    }
-
-    if (blob === null) {
-      const detail = `Celestia blob not found at height ${height.toString()}`;
-      return {
-        ok: false,
-        attempt: { source, outcome: "not_found", detail },
-        error: new DaError(
-          "not_found",
-          `Celestia blob not found for header ${headerHash} at height ${height.toString()}`,
-          { retryable: true },
-        ),
-      };
-    }
-
-    const rawBytes = Buffer.from(blob.dataBase64, "base64");
-    if (rawBytes.length === 0) {
-      const detail = "Celestia RPC returned an empty blob payload";
-      return {
-        ok: false,
-        attempt: { source, outcome: "rejected", detail },
-        error: new DaError(
-          "envelope_invalid",
-          `Celestia blob for header ${headerHash} is empty`,
-          { retryable: false },
-        ),
-      };
-    }
-    if (rawBytes.length > this.maxEnvelopeBytes) {
-      const detail = `Celestia blob (${rawBytes.length.toString()} bytes) exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`;
-      return {
-        ok: false,
-        attempt: { source, outcome: "rejected", detail },
-        error: new DaError(
-          "payload_too_large",
-          `Celestia blob for header ${headerHash} exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`,
-          { retryable: false },
-        ),
-      };
-    }
-    const recomputed = shareCommitmentV0(this.namespace, rawBytes);
-    if (!recomputed.equals(shareCommitment)) {
-      const detail = `Recomputed share commitment ${recomputed.toString("hex")} does not match expected ${shareCommitment.toString("hex")}`;
-      return {
-        ok: false,
-        attempt: { source, outcome: "rejected", detail },
-        error: new DaError(
-          "commitment_mismatch",
-          `Celestia blob for header ${headerHash} failed local NMT/RFC-6962 share commitment verification`,
-          { retryable: false },
-        ),
-      };
-    }
-
-    let verified: Awaited<ReturnType<typeof verifyCandidateEnvelope>>;
-    try {
-      verified = await verifyCandidateEnvelope({
-        headerHash,
-        payloadEnvelopeCbor: rawBytes,
-        maxEnvelopeBytes: this.maxEnvelopeBytes,
-        verifyEmbeddedHeader: this.verifyEmbeddedHeader,
-      });
-    } catch (cause) {
-      const daErr =
-        cause instanceof DaError
-          ? cause
-          : new DaError(
-              "envelope_invalid",
-              `Celestia envelope verification failed: ${cause instanceof Error ? cause.message : String(cause)}`,
-              { retryable: false, cause },
-            );
-      return {
-        ok: false,
-        attempt: { source, outcome: "rejected", detail: daErr.message },
-        error: daErr,
-      };
-    }
-
-    return {
-      ok: true,
-      block: {
-        headerHash,
-        payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
-        payloadInnerCbor: verified.payloadInnerCbor,
-        daCommitment: Buffer.from(daCommitment),
-        source,
-      },
-    };
-  }
-
   async fetch(
     ref: DaBlockRef,
     opts?: DaFetchOptions,
@@ -340,11 +200,23 @@ export class CelestiaDaBackend implements DaPublisher {
     const { height, shareCommitment } = decodeCelestiaDaCommitment(
       ref.daCommitment,
     );
+    const commitmentBase64 = shareCommitment.toString("base64");
     const attempts: DaAttemptRecord[] = [];
     const total = this.readRpcs.length;
     const startIdx = this.preferredReadIndex;
     let lastError: DaError | undefined;
     let lastRetryableError: DaError | undefined;
+
+    const recordFail = (
+      source: string,
+      outcome: DaAttemptRecord["outcome"],
+      detail: string,
+      error: DaError,
+    ) => {
+      attempts.push({ source, outcome, detail });
+      lastError = error;
+      if (error.retryable) lastRetryableError = error;
+    };
 
     for (let step = 0; step < total; step += 1) {
       const idx = (startIdx + step) % total;
@@ -352,24 +224,99 @@ export class CelestiaDaBackend implements DaPublisher {
         total === 1
           ? `celestia:height=${height.toString()}`
           : `celestia[${idx.toString()}]:height=${height.toString()}`;
-      const outcome = await this.fetchFromEndpoint({
-        rpc: this.readRpcs[idx]!,
-        source,
+
+      let blob: Awaited<ReturnType<CelestiaRpcPort["getBlob"]>>;
+      try {
+        blob = await this.readRpcs[idx]!.getBlob(
+          { height, namespaceBase64: this.namespaceBase64, commitmentBase64 },
+          signal,
+        );
+      } catch (cause) {
+        rethrowIfAborted(signal, cause);
+        const daErr =
+          cause instanceof DaError
+            ? cause
+            : new DaError(
+                "transport",
+                `Celestia getBlob failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+                { retryable: true, cause },
+              );
+        recordFail(source, "error", daErr.message, daErr);
+        continue;
+      }
+
+      if (blob === null) {
+        recordFail(
+          source,
+          "not_found",
+          `Celestia blob not found at height ${height.toString()}`,
+          new DaError(
+            "not_found",
+            `Celestia blob not found for header ${headerHash} at height ${height.toString()}`,
+            { retryable: true },
+          ),
+        );
+        continue;
+      }
+
+      const rawBytes = Buffer.from(blob.dataBase64, "base64");
+      if (rawBytes.length === 0) {
+        recordFail(
+          source,
+          "rejected",
+          "Celestia RPC returned an empty blob payload",
+          new DaError(
+            "envelope_invalid",
+            `Celestia blob for header ${headerHash} is empty`,
+            { retryable: false },
+          ),
+        );
+        continue;
+      }
+      if (rawBytes.length > this.maxEnvelopeBytes) {
+        recordFail(
+          source,
+          "rejected",
+          `Celestia blob (${rawBytes.length.toString()} bytes) exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`,
+          new DaError(
+            "payload_too_large",
+            `Celestia blob for header ${headerHash} exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`,
+            { retryable: false },
+          ),
+        );
+        continue;
+      }
+      const recomputed = shareCommitmentV0(this.namespace, rawBytes);
+      if (!recomputed.equals(shareCommitment)) {
+        recordFail(
+          source,
+          "rejected",
+          `Recomputed share commitment ${recomputed.toString("hex")} does not match expected ${shareCommitment.toString("hex")}`,
+          new DaError(
+            "commitment_mismatch",
+            `Celestia blob for header ${headerHash} failed local NMT/RFC-6962 share commitment verification`,
+            { retryable: false },
+          ),
+        );
+        continue;
+      }
+
+      // Commitment matched: rawBytes is cryptographically bound to the on-chain
+      // commitment, so any envelope error is deterministic across all endpoints.
+      this.preferredReadIndex = idx;
+      const verified = await verifyCandidateEnvelope({
         headerHash,
-        height,
-        shareCommitment,
-        daCommitment: ref.daCommitment,
-        ...(signal === undefined ? {} : { signal }),
+        payloadEnvelopeCbor: rawBytes,
+        maxEnvelopeBytes: this.maxEnvelopeBytes,
+        verifyEmbeddedHeader: this.verifyEmbeddedHeader,
       });
-      if (outcome.ok) {
-        this.preferredReadIndex = idx;
-        return outcome.block;
-      }
-      attempts.push(outcome.attempt);
-      lastError = outcome.error;
-      if (outcome.error.retryable) {
-        lastRetryableError = outcome.error;
-      }
+      return {
+        headerHash,
+        payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+        payloadInnerCbor: verified.payloadInnerCbor,
+        daCommitment: Buffer.from(ref.daCommitment),
+        source,
+      };
     }
 
     const chosen = lastRetryableError ?? lastError!;

@@ -1,7 +1,3 @@
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -16,6 +12,7 @@ import {
   HttpCelestiaRpcAdapter,
   InMemoryDaBackend,
 } from "../src/index.js";
+import { makeSampleEnvelope as makeBaseEnvelope } from "./helpers/sample-envelope.js";
 
 const DEPLOYMENT_ID = "11".repeat(28);
 const VERIFIER_HASH = "22".repeat(28);
@@ -25,68 +22,8 @@ const GEOMETRY = {
   maxTrancheCount: 16,
 } as const;
 
-const makeSampleEnvelope = async (seed: number, startTimeOverride?: bigint) => {
-  const header: SDKCore.Header = {
-    prevUtxosRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    utxosRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    withdrawalsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    forcedTransactionsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    transactionsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    depositsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    transitionTraceRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    eventToStepRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    validationTracesRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    withdrawalCount: 0n,
-    forcedTransactionCount: 0n,
-    l2TransactionCount: 0n,
-    depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    validationTraceCount: 0n,
-    startTime: startTimeOverride ?? BigInt(1_700_000_000_000 + seed * 10_000),
-    endTime:
-      (startTimeOverride ?? BigInt(1_700_000_000_000 + seed * 10_000)) + 5_000n,
-    blockSlot: BigInt(100 + seed),
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    prevHeaderHash: SDKCore.GENESIS_HEADER_HASH,
-    operatorVkey: "ab".repeat(28),
-    protocolVersion: 1n,
-  };
-  const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const innerCbor = SDKDa.encodeDaPayload({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      deposits: [],
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        depositCount: 0n,
-        withdrawalCount: 0n,
-        forcedTransactionCount: 0n,
-        l2TransactionCount: 0n,
-        totalEventCount: 0n,
-        transitionStepCount: 0n,
-        validationTraceCount: 0n,
-      },
-    },
-  });
-  const envelopeCbor = await wrapDaPayload(innerCbor, {
-    mode: "zstd",
-    zstdLevel: 3,
-  });
-  return { headerHash, envelopeCbor };
-};
+const makeSampleEnvelope = (seed: number, startTime?: bigint) =>
+  makeBaseEnvelope(seed, { startTime });
 
 const makeRpc = (handler: () => Promise<Response>) =>
   new HttpCelestiaRpcAdapter({

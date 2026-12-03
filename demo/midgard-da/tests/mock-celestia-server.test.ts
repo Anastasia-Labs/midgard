@@ -11,7 +11,6 @@ import {
   userNamespaceV0,
 } from "../src/engine/celestia-commitment.js";
 import {
-  MOCK_CELESTIA_CLI_HELP,
   parseMockCelestiaCliArgs,
   runMockCelestiaCli,
 } from "../src/testing/mock-celestia-cli.js";
@@ -337,24 +336,21 @@ describe("MockCelestiaServer", () => {
     expect(failed.error?.code).toBe(1);
     expect(server.submitCount).toBe(0);
 
-    const t0 = performance.now();
-    const submitPromise = rpc(url, "blob.Submit", [[blob], {}]);
-    // Concurrent read completes immediately without waiting for submit's latencyMs
+    // Concurrent read completes at height 1 while blob.Submit is sleeping on latencyMs
+    let submitSettled = false;
+    const submitPromise = rpc(url, "blob.Submit", [[blob], {}]).finally(() => {
+      submitSettled = true;
+    });
     const headResult = await rpc(url, "header.NetworkHead");
-    const headElapsed = performance.now() - t0;
-    const submitResult = await submitPromise;
-    const submitElapsed = performance.now() - t0;
-
+    expect(submitSettled).toBe(false);
     expect(headResult.result).toMatchObject({ header: { height: "1" } });
-    expect(submitResult.result).toBe(2);
-    expect(submitElapsed).toBeGreaterThanOrEqual(65);
-    expect(headElapsed).toBeLessThan(submitElapsed);
+    expect((await submitPromise).result).toBe(2);
 
     server.setFailNextSubmits(1);
     expect((await rpc(url, "blob.Submit", [[blob], {}])).error?.code).toBe(1);
   });
 
-  it("persists blobs and heights to dataDir across restarts and ignores truncated journal tails", async () => {
+  it("persists blobs and heights to dataDir across restarts and truncates partial journal tails safely", async () => {
     const dataDir = makeTempDir();
     const blob1 = makeBlob(NS_A, Buffer.from("persisted-height-2"));
     const blob2 = makeBlob(NS_B, Buffer.from("persisted-height-3"), {
@@ -371,14 +367,14 @@ describe("MockCelestiaServer", () => {
     expect(existsSync(join(dataDir, "blobs.bin"))).toBe(true);
     expect(existsSync(join(dataDir, "index.jsonl"))).toBe(true);
 
-    // Simulate an abrupt kill leaving a half-written journal line
+    // Simulate an abrupt kill leaving a half-written journal line (no trailing newline)
     appendFileSync(
       join(dataDir, "index.jsonl"),
       '{"height":"4","blobs":[',
       "utf8",
     );
 
-    const restarted = trackServer(new MockCelestiaServer({ dataDir }));
+    const restarted = new MockCelestiaServer({ dataDir });
     const url2 = await restarted.start();
     expect(restarted.headHeight).toBe(3n);
     expect(restarted.blobCount).toBe(2);
@@ -402,11 +398,23 @@ describe("MockCelestiaServer", () => {
 
     const blob3 = makeBlob(NS_A, Buffer.from("post-restart"));
     expect((await rpc(url2, "blob.Submit", [[blob3], {}])).result).toBe(4);
+    await restarted.close();
+
+    // A second restart proves the partial tail was truncated before blob3 was appended
+    const secondRestart = trackServer(new MockCelestiaServer({ dataDir }));
+    const url3 = await secondRestart.start();
+    expect(secondRestart.headHeight).toBe(4n);
+    expect(secondRestart.blobCount).toBe(3);
+    const got3 = await rpc(url3, "blob.Get", [
+      4,
+      blob3.namespace,
+      blob3.commitment,
+    ]);
+    expect(got3.result).toMatchObject({ data: blob3.data, index: 0 });
   });
 
   it("parses CLI flags safely and runs with --auth-token-env and --stdin-watchdog", async () => {
     expect(parseMockCelestiaCliArgs(["--help"])).toEqual({ kind: "help" });
-    expect(MOCK_CELESTIA_CLI_HELP).toContain("--auth-token-env");
 
     expect(() =>
       parseMockCelestiaCliArgs(["--auth-token-env", "MISSING_VAR"], {}),
@@ -422,47 +430,40 @@ describe("MockCelestiaServer", () => {
     expect(() => parseMockCelestiaCliArgs(["--max-blob-bytes", "0"])).toThrow(
       /positive/,
     );
-    expect(() => parseMockCelestiaCliArgs(["--bogus"])).toThrow(/Unknown/);
+    expect(() => parseMockCelestiaCliArgs(["--bogus"])).toThrow(/Unknown/i);
 
     const dataDir = makeTempDir();
     const outChunks: string[] = [];
     const stdin = new PassThrough();
-    let exitCode: number | undefined;
+    let resolveExit!: (code: number) => void;
     const exited = new Promise<number>((resolve) => {
-      exitCode = undefined;
-      void runMockCelestiaCli(
-        [
-          "--listen",
-          "127.0.0.1:0",
-          "--auth-token-env",
-          "TEST_CELESTIA_TOKEN",
-          "--data-dir",
-          dataDir,
-          "--stdin-watchdog",
-        ],
-        { TEST_CELESTIA_TOKEN: "super-secret-do-not-log" },
-        {
-          stdout: {
-            write: (chunk: string | Uint8Array) => {
-              outChunks.push(chunk.toString());
-              return true;
-            },
-          },
-          stdin,
-          registerSignals: false,
-          onExit: (code) => {
-            exitCode = code;
-            resolve(code);
-          },
-        },
-      );
+      resolveExit = resolve;
     });
 
-    // Wait briefly for listening event line to be emitted
-    const deadline = Date.now() + 2_000;
-    while (outChunks.length === 0 && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    await runMockCelestiaCli(
+      [
+        "--listen",
+        "127.0.0.1:0",
+        "--auth-token-env",
+        "TEST_CELESTIA_TOKEN",
+        "--data-dir",
+        dataDir,
+        "--stdin-watchdog",
+      ],
+      { TEST_CELESTIA_TOKEN: "super-secret-do-not-log" },
+      {
+        stdout: {
+          write: (chunk: string | Uint8Array) => {
+            outChunks.push(chunk.toString());
+            return true;
+          },
+        },
+        stdin,
+        registerSignals: false,
+        onExit: resolveExit,
+      },
+    );
+
     const line = outChunks.join("");
     expect(line).not.toContain("super-secret-do-not-log");
     const listening = JSON.parse(line) as {
@@ -487,6 +488,5 @@ describe("MockCelestiaServer", () => {
 
     stdin.end();
     expect(await exited).toBe(0);
-    expect(exitCode).toBe(0);
   });
 });

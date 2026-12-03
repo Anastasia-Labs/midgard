@@ -3,13 +3,12 @@ import {
   validateUserNamespace,
 } from "../engine/celestia-commitment.js";
 
-export const PARSE_ERROR = -32700;
-export const INVALID_REQUEST = -32600;
+const PARSE_ERROR = -32700;
+const INVALID_REQUEST = -32600;
 export const METHOD_NOT_FOUND = -32601;
-export const INVALID_PARAMS = -32602;
-export const APP_ERROR = 1;
+const INVALID_PARAMS = -32602;
+const APP_ERROR = 1;
 
-const CELESTIA_SIGNER_BYTES = 20;
 const CELESTIA_COMMITMENT_BYTES = 32;
 const STRICT_BASE64_RE =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
@@ -58,7 +57,7 @@ export const expectParams = (
   }
 };
 
-export type ParsedJsonRpcEnvelope =
+type ParsedJsonRpcEnvelope =
   | {
       readonly ok: true;
       readonly id: unknown;
@@ -118,7 +117,7 @@ export const parseJsonRpcEnvelope = (
   return { ok: true, id, method: envelope.method, params: envelope.params };
 };
 
-export const decodeStrictBase64 = (value: unknown, what: string): Buffer => {
+const decodeStrictBase64 = (value: unknown, what: string): Buffer => {
   if (typeof value !== "string") {
     throw RpcError.params(`${what} must be a base64 string`);
   }
@@ -172,93 +171,62 @@ export const decodeBlob = (
   position: number,
   maxBlobBytes: number,
 ): DecodedSubmitBlob => {
-  const fail = (message: string): never => {
-    throw RpcError.params(`blob ${position.toString()}: ${message}`);
-  };
-  if (!isPlainObject(value)) {
-    return fail("must be an object");
-  }
-
-  let namespace: Buffer;
-  let data: Buffer;
-  let suppliedCommitment: Buffer;
   try {
-    namespace = decodeNamespace(value.namespace);
-    data = decodeStrictBase64(value.data, "data");
+    if (!isPlainObject(value)) {
+      throw new Error("must be an object");
+    }
+    const namespace = decodeNamespace(value.namespace);
+    const data = decodeStrictBase64(value.data, "data");
+    if (data.length > maxBlobBytes) {
+      throw new Error(
+        `blob size ${data.length.toString()} exceeds the maximum of ${maxBlobBytes.toString()} bytes`,
+      );
+    }
+
+    const rawShareVersion = value.share_version;
+    if (rawShareVersion !== 0 && rawShareVersion !== 1) {
+      throw new Error(`unsupported share_version: ${String(rawShareVersion)}`);
+    }
+
+    let signer: Buffer | undefined;
+    if (value.signer !== undefined && value.signer !== null) {
+      const rawSigner = decodeStrictBase64(value.signer, "signer");
+      if (rawSigner.length > 0) signer = rawSigner;
+    }
+
+    if (
+      value.index !== undefined &&
+      value.index !== null &&
+      (typeof value.index !== "number" || !Number.isSafeInteger(value.index))
+    ) {
+      throw new Error("index must be an integer");
+    }
+
+    const suppliedCommitment = decodeCommitment(value.commitment);
+    const recomputed = shareCommitment(
+      namespace,
+      data,
+      rawShareVersion,
+      signer,
+    );
+    if (!suppliedCommitment.equals(recomputed)) {
+      throw new Error(
+        `commitment mismatch: supplied ${suppliedCommitment.toString("base64")}, computed ${recomputed.toString("base64")} from namespace and data`,
+      );
+    }
+
+    return {
+      namespaceBase64: namespace.toString("base64"),
+      data,
+      shareVersion: rawShareVersion,
+      commitmentBase64: recomputed.toString("base64"),
+      signerBase64: signer?.toString("base64"),
+    };
   } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
-  }
-  if (data.length === 0) {
-    return fail("blob data is empty");
-  }
-  if (data.length > maxBlobBytes) {
-    return fail(
-      `blob size ${data.length.toString()} exceeds the maximum of ${maxBlobBytes.toString()} bytes`,
+    throw RpcError.params(
+      `blob ${position.toString()}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-
-  const rawShareVersion = value.share_version;
-  if (!isUnsignedSafeInt(rawShareVersion) || rawShareVersion > 255) {
-    return fail("share_version must be an unsigned byte");
-  }
-  if (rawShareVersion !== 0 && rawShareVersion !== 1) {
-    return fail(`unsupported share_version: ${rawShareVersion.toString()}`);
-  }
-  const shareVersion: 0 | 1 = rawShareVersion;
-
-  let signer: Buffer | undefined;
-  if (value.signer !== undefined && value.signer !== null) {
-    let rawSigner: Buffer;
-    try {
-      rawSigner = decodeStrictBase64(value.signer, "signer");
-    } catch (error) {
-      return fail(error instanceof Error ? error.message : String(error));
-    }
-    if (rawSigner.length > 0) {
-      if (rawSigner.length !== CELESTIA_SIGNER_BYTES) {
-        return fail(
-          `signer must be ${CELESTIA_SIGNER_BYTES.toString()} bytes, got ${rawSigner.length.toString()}`,
-        );
-      }
-      signer = rawSigner;
-    }
-  }
-
-  if (
-    value.index !== undefined &&
-    value.index !== null &&
-    (typeof value.index !== "number" || !Number.isSafeInteger(value.index))
-  ) {
-    return fail("index must be an integer");
-  }
-
-  try {
-    suppliedCommitment = decodeCommitment(value.commitment);
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
-  }
-
-  let recomputed: Buffer;
-  try {
-    recomputed = shareCommitment(namespace, data, shareVersion, signer);
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
-  }
-  if (!suppliedCommitment.equals(recomputed)) {
-    return fail(
-      `commitment mismatch: supplied ${suppliedCommitment.toString("base64")}, computed ${recomputed.toString("base64")} from namespace and data`,
-    );
-  }
-
-  return {
-    namespaceBase64: namespace.toString("base64"),
-    data,
-    shareVersion,
-    commitmentBase64: recomputed.toString("base64"),
-    ...(signer !== undefined
-      ? { signerBase64: signer.toString("base64") }
-      : {}),
-  };
 };
 
 export const checkSubmitOptions = (value: unknown): void => {

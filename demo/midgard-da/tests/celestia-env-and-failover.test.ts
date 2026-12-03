@@ -2,10 +2,6 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { wrapDaPayload } from "@al-ft/midgard-core/da-payload-envelope";
-import * as SDKCore from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
-import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -17,64 +13,11 @@ import {
   userNamespaceV0,
 } from "../src/index.js";
 import { MockCelestiaServer } from "../src/testing/mock-celestia-server.js";
+import { makeSampleEnvelope } from "./helpers/sample-envelope.js";
 
 const DEPLOYMENT_ID = "11".repeat(28);
 const VERIFIER_HASH = "22".repeat(28);
 const NAMESPACE = userNamespaceV0(Buffer.from("midgard-ro"));
-
-const makeRealEnvelope = async () => {
-  const header: SDKCore.Header = {
-    prevUtxosRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    utxosRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    withdrawalsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    ...SDKCore.EMPTY_HEADER_TRANSITION_COMMITMENTS,
-    transactionsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    depositsRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    transitionTraceRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    eventToStepRoot: SDKCore.EMPTY_MERKLE_TREE_ROOT,
-    depositCount: 0n,
-    totalEventCount: 0n,
-    transitionStepCount: 0n,
-    startTime: 1_700_000_000_000n,
-    endTime: 1_700_000_005_000n,
-    blockSlot: 100n,
-    expectedNetworkId: 0n,
-    minFeeA: 0n,
-    minFeeB: 0n,
-    prevHeaderHash: SDKCore.GENESIS_HEADER_HASH,
-    operatorVkey: "ab".repeat(28),
-    protocolVersion: 1n,
-  };
-  const headerHash = SDKQueue.stateQueueHeaderHash(header);
-  const inner = SDKDa.encodeDaPayload({
-    version: SDKDa.DA_PAYLOAD_VERSION,
-    block_body: {
-      header_hash: headerHash,
-      header,
-      deposits: [],
-      withdrawals: [],
-      forced_transactions: [],
-      transactions: [],
-      transaction_preimages: [],
-      forced_transaction_preimages: [],
-      transition_trace: [],
-      event_to_step: [],
-      validation_traces: [],
-      validation_trace_witnesses: [],
-      counts: {
-        depositCount: 0n,
-        withdrawalCount: 0n,
-        forcedTransactionCount: 0n,
-        l2TransactionCount: 0n,
-        totalEventCount: 0n,
-        transitionStepCount: 0n,
-        validationTraceCount: 0n,
-      },
-    },
-  });
-  const envelope = await wrapDaPayload(inner, { mode: "identity" });
-  return { headerHash, envelope };
-};
 
 const BASE_BACKEND = {
   deploymentIdentity: DEPLOYMENT_ID,
@@ -124,7 +67,9 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
     const url1 = await primary.start();
     const url2 = await secondary.start();
 
-    const { headerHash, envelope } = await makeRealEnvelope();
+    const { headerHash, envelopeCbor: envelope } = await makeSampleEnvelope(1, {
+      mode: "identity",
+    });
     const pub1 = new CelestiaDaBackend({
       ...BASE_BACKEND,
       rpc: new HttpCelestiaRpcAdapter({ url: url1 }),
@@ -215,10 +160,9 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
 
     // 3. Outage on secondary + publisher preflight when write rpc is down
     await secondary.close();
-    const readOnlyPreflight = await reader.preflight();
-    expect(readOnlyPreflight.ok).toBe(true);
+    expect((await reader.preflight()).ok).toBe(true);
 
-    // A publisher whose write rpc is down MUST fail preflight even if readRpcs has a healthy backup
+    // Publisher whose write rpc is down MUST fail preflight even if readRpcs has a healthy backup
     const publisherWithDeadWrite = new CelestiaDaBackend({
       ...BASE_BACKEND,
       rpc: rpc2,
@@ -281,11 +225,10 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
     expect(secondaryCalledOnAbort).toBe(0);
   });
 
-  it("validates CELESTIA_* env vars, enforces 0600 on token files, honors read precedence, and rotates cacheKey", () => {
+  it("validates CELESTIA_* env vars, enforces 0600 on token files, and honors read precedence", () => {
     const dir = makeTempDir();
     const tokenPath = join(dir, "bridge-token");
     writeFileSync(tokenPath, "  secret-v1\n", { mode: 0o600 });
-    chmodSync(tokenPath, 0o600);
 
     const cfg1 = resolveCelestiaEnvConfig({
       CELESTIA_RPC_URL: "http://127.0.0.1:26658",
@@ -293,25 +236,25 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
       CELESTIA_RPC_TIMEOUT_MS: "15000",
       CELESTIA_GAS_PRICE: "1e-5",
     });
-    expect(cfg1.writeUrl).toBe("http://127.0.0.1:26658");
-    expect(cfg1.readUrls).toEqual(["http://127.0.0.1:26658"]);
-    expect(cfg1.authToken).toBe("secret-v1");
-    expect(cfg1.readAuthToken).toBe("secret-v1");
-    expect(cfg1.timeoutMs).toBe(15_000);
-    expect(cfg1.gasPrice).toBe(1e-5);
-    expect(cfg1.cacheKey).not.toContain("secret-v1");
-
-    // Rotating token file contents produces a distinct cacheKey
-    writeFileSync(tokenPath, "secret-v2\n", { mode: 0o600 });
-    chmodSync(tokenPath, 0o600);
-    const cfg2 = resolveCelestiaEnvConfig({
-      CELESTIA_RPC_URL: "http://127.0.0.1:26658",
-      CELESTIA_AUTH_TOKEN_FILE: tokenPath,
-      CELESTIA_RPC_TIMEOUT_MS: "15000",
-      CELESTIA_GAS_PRICE: "1e-5",
+    expect(cfg1).toEqual({
+      writeUrl: "http://127.0.0.1:26658",
+      readUrls: ["http://127.0.0.1:26658"],
+      authToken: "secret-v1",
+      readAuthToken: "secret-v1",
+      timeoutMs: 15_000,
+      gasPrice: 1e-5,
     });
-    expect(cfg2.authToken).toBe("secret-v2");
-    expect(cfg2.cacheKey).not.toBe(cfg1.cacheKey);
+
+    // Empty programmatic overrides fall through cleanly to env/token-file values
+    const fallthrough = resolveCelestiaEnvConfig(
+      {
+        CELESTIA_RPC_URL: "http://127.0.0.1:26658",
+        CELESTIA_AUTH_TOKEN_FILE: tokenPath,
+      },
+      { role: "publish", celestiaRpcUrl: "  ", celestiaAuthToken: "" },
+    );
+    expect(fallthrough.writeUrl).toBe("http://127.0.0.1:26658");
+    expect(fallthrough.authToken).toBe("secret-v1");
 
     // role: "read" with CELESTIA_READ_URLS ignores write-side CELESTIA_AUTH_TOKEN_FILE
     const readOnly = resolveCelestiaEnvConfig(
@@ -406,9 +349,7 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
     const writeTokenPath = join(dir, "write-token");
     const readTokenPath = join(dir, "read-token");
     writeFileSync(writeTokenPath, "write-only-jwt\n", { mode: 0o600 });
-    chmodSync(writeTokenPath, 0o600);
     writeFileSync(readTokenPath, "read-only-jwt\n", { mode: 0o600 });
-    chmodSync(readTokenPath, 0o600);
 
     const writeServer = track(
       new MockCelestiaServer({
@@ -429,18 +370,16 @@ describe("CelestiaDaBackend multi-endpoint readRpcs failover and env config", ()
     const publicReadUrl = await publicReadServer.start();
     const authReadUrl = await authReadServer.start();
 
-    const { headerHash, envelope } = await makeRealEnvelope();
-    // Seed both read servers with the same blob at height 21
-    for (const [url, token] of [
+    const { headerHash, envelopeCbor: envelope } = await makeSampleEnvelope(2, {
+      mode: "identity",
+    });
+    for (const [url, authToken] of [
       [publicReadUrl, undefined],
       [authReadUrl, "read-only-jwt"],
     ] as const) {
       const seeder = new CelestiaDaBackend({
         ...BASE_BACKEND,
-        rpc: new HttpCelestiaRpcAdapter({
-          url,
-          ...(token === undefined ? {} : { authToken: token }),
-        }),
+        rpc: new HttpCelestiaRpcAdapter({ url, authToken }),
       });
       await seeder.publish({ headerHash, payloadEnvelopeCbor: envelope });
     }

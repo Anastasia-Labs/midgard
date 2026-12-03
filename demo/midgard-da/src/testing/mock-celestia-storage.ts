@@ -7,6 +7,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  truncateSync,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import { join } from "node:path";
 import { sharesForBlob } from "../engine/celestia-commitment.js";
 import type { DecodedSubmitBlob } from "./mock-celestia-validation.js";
 
-export type StoredBlobMetadata = {
+type StoredBlobMetadata = {
   readonly height: bigint;
   readonly index: number;
   readonly namespaceBase64: string;
@@ -36,14 +37,8 @@ type FileBlobEntry = {
 
 export type StoredBlobEntry = MemoryBlobEntry | FileBlobEntry;
 
-type PersistedBlobEntry = {
-  readonly index: number;
-  readonly namespaceBase64: string;
-  readonly shareVersion: 0 | 1;
-  readonly commitmentBase64: string;
-  readonly signerBase64?: string;
+type PersistedBlobEntry = Omit<StoredBlobMetadata, "height"> & {
   readonly offset: number;
-  readonly byteLength: number;
 };
 
 type PersistedHeightLine = {
@@ -54,20 +49,26 @@ type PersistedHeightLine = {
 const PAYLOADS_FILENAME = "blobs.bin";
 const INDEX_FILENAME = "index.jsonl";
 
+export const mockBlobKey = (
+  height: bigint,
+  namespaceBase64: string,
+  commitmentBase64: string,
+): string => `${height.toString()}:${namespaceBase64}:${commitmentBase64}`;
+
 const isFileEntry = (entry: StoredBlobEntry): entry is FileBlobEntry =>
   "offset" in entry;
 
 /**
  * Storage engine for `MockCelestiaServer`.
  * - In-memory by default (`dataDir === undefined`).
- * - When `dataDir` is set, raw blob payloads live in an append-only `blobs.bin`
- *   file (only metadata + file offsets stay in RAM) and committed heights are
- *   journaled to `index.jsonl`, so restarts preserve previously committed blobs.
+ * - When `dataDir` is set, raw blob payloads live in `blobs.bin` (only metadata
+ *   + file offsets stay in RAM) and committed heights are journaled to
+ *   `index.jsonl`, with truncated-tail recovery on restart.
  */
 export class MockCelestiaBlobStore {
   private readonly dataDir?: string;
-  private readonly initialHeight: bigint;
   private readonly heights = new Map<bigint, StoredBlobEntry[]>();
+  private readonly byKey = new Map<string, StoredBlobEntry>();
   private payloadsFd: number | null = null;
   private indexFd: number | null = null;
   private nextOffset = 0;
@@ -81,7 +82,6 @@ export class MockCelestiaBlobStore {
     readonly initialHeight: bigint;
     readonly dataDir?: string;
   }) {
-    this.initialHeight = options.initialHeight;
     this._headHeight = options.initialHeight;
     this.dataDir = options.dataDir;
   }
@@ -134,7 +134,8 @@ export class MockCelestiaBlobStore {
   appendHeight(blobs: readonly DecodedSubmitBlob[]): bigint {
     const height = this._headHeight + 1n;
     const entries: StoredBlobEntry[] = [];
-    const persisted: PersistedBlobEntry[] = [];
+    const persisted =
+      this.indexFd !== null ? ([] as PersistedBlobEntry[]) : undefined;
     let shareOffset = 0;
 
     for (const blob of blobs) {
@@ -154,28 +155,32 @@ export class MockCelestiaBlobStore {
         blob.signerBase64 !== undefined,
       );
 
+      let entry: StoredBlobEntry;
       if (this.payloadsFd !== null) {
         const offset = this.nextOffset;
         writeAll(this.payloadsFd, blob.data, offset);
         this.nextOffset += blob.data.length;
-        entries.push({ meta, offset });
-        persisted.push({
-          index: meta.index,
-          namespaceBase64: meta.namespaceBase64,
-          shareVersion: meta.shareVersion,
-          commitmentBase64: meta.commitmentBase64,
-          ...(meta.signerBase64 !== undefined
-            ? { signerBase64: meta.signerBase64 }
-            : {}),
-          offset,
-          byteLength: meta.byteLength,
-        });
+        entry = { meta, offset };
+        if (persisted !== undefined) {
+          const { height: _ignoredHeight, ...rest } = meta;
+          persisted.push({ ...rest, offset });
+        }
       } else {
-        entries.push({ meta, data: Buffer.from(blob.data) });
+        entry = { meta, data: blob.data };
       }
+
+      entries.push(entry);
+      const key = mockBlobKey(
+        height,
+        meta.namespaceBase64,
+        meta.commitmentBase64,
+      );
+      if (!this.byKey.has(key)) this.byKey.set(key, entry);
+      this._blobCount += 1;
+      this._totalBytes += meta.byteLength;
     }
 
-    if (this.indexFd !== null) {
+    if (this.indexFd !== null && persisted !== undefined) {
       const line: PersistedHeightLine = {
         height: height.toString(),
         blobs: persisted,
@@ -185,12 +190,12 @@ export class MockCelestiaBlobStore {
 
     this._headHeight = height;
     this.heights.set(height, entries);
-    for (const entry of entries) {
-      this._blobCount += 1;
-      this._totalBytes += entry.meta.byteLength;
-    }
     this._submitCount += 1;
     return height;
+  }
+
+  getBlob(key: string): StoredBlobEntry | undefined {
+    return this.byKey.get(key);
   }
 
   getBlobsAtHeight(height: bigint): readonly StoredBlobEntry[] | undefined {
@@ -223,15 +228,26 @@ export class MockCelestiaBlobStore {
   }
 
   private replayIndex(indexPath: string, payloadFileSize: number): void {
-    const raw = readFileSync(indexPath, "utf8");
-    const lines = raw.split("\n");
-    for (const line of lines) {
-      if (line.trim() === "") continue;
+    const raw = readFileSync(indexPath);
+    let cursor = 0;
+    let validBytes = 0;
+
+    while (cursor < raw.length) {
+      const nl = raw.indexOf(0x0a, cursor);
+      const lineEnd = nl === -1 ? raw.length : nl;
+      const nextCursor = nl === -1 ? raw.length : nl + 1;
+      const line = raw.subarray(cursor, lineEnd).toString("utf8");
+      if (line.trim() === "") {
+        cursor = nextCursor;
+        validBytes = nextCursor;
+        continue;
+      }
+
       let rawParsed: unknown;
       try {
         rawParsed = JSON.parse(line);
       } catch {
-        // Ignore a truncated trailing line left by an abrupt process kill.
+        // Truncated trailing line left by an abrupt process kill.
         break;
       }
       if (
@@ -249,6 +265,7 @@ export class MockCelestiaBlobStore {
       ) {
         break;
       }
+
       const height = BigInt(parsed.height);
       const entries: FileBlobEntry[] = [];
       let valid = true;
@@ -288,16 +305,27 @@ export class MockCelestiaBlobStore {
         });
       }
       if (!valid) break;
+
       this.heights.set(height, entries);
       if (height > this._headHeight) this._headHeight = height;
       for (const entry of entries) {
+        const key = mockBlobKey(
+          height,
+          entry.meta.namespaceBase64,
+          entry.meta.commitmentBase64,
+        );
+        if (!this.byKey.has(key)) this.byKey.set(key, entry);
         this._blobCount += 1;
         this._totalBytes += entry.meta.byteLength;
       }
       this._submitCount += 1;
+      cursor = nextCursor;
+      validBytes = nextCursor;
     }
-    if (this._headHeight < this.initialHeight) {
-      this._headHeight = this.initialHeight;
+
+    // Truncate any discarded partial/malformed tail so future appends stay newline-aligned.
+    if (validBytes < raw.length) {
+      truncateSync(indexPath, validBytes);
     }
   }
 }
