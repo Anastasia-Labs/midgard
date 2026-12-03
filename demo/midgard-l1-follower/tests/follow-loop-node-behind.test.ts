@@ -6,6 +6,7 @@ import {
   FOLLOWER_NODE_BEHIND,
   type FollowStatus,
   openSqliteFactStore,
+  slotTimeOnceRead,
 } from "../src/index.js";
 import {
   buildForkSteps,
@@ -33,6 +34,7 @@ const openStore = (): FactStore =>
 
 describe("followChain: a node behind wall-clock time", () => {
   /** Slot time in ms: slot N starts at N seconds. */
+  const slotConfig = { zeroTime: 0, zeroSlot: 0, slotLength: 1_000 };
   const slotTime = (slot: number) => slot * 1_000;
   const tip = lastTip(short).point;
   const tipSlot = tip.kind === "point" ? Number(tip.slot) : 0;
@@ -85,35 +87,35 @@ describe("followChain: a node behind wall-clock time", () => {
     }
   });
 
-  it("never waits on a slot time still being read: the lag is unknown and not ready, then judged when it lands", async () => {
+  it("never waits on a slot configuration it does not have: the lag is unknown and not ready, then judged as soon as the role has it", async () => {
     const store = openStore();
     try {
       const s = script(behind(short));
-      // The slot configuration is read from the node, queued behind a
-      // ledger read that has not answered.
-      let land!: (ms: number) => void;
-      const slotConfig = new Promise<number>((resolve) => {
-        land = resolve;
+      // The role is still reading the slot configuration from the node.
+      let answer!: (config: typeof slotConfig) => void;
+      const read = new Promise<typeof slotConfig>((resolve) => {
+        answer = resolve;
       });
-      let landed = false;
+      let answered = false;
       const { statuses } = await follow({
         store,
         script: s,
         nodeBehind: {
-          slotTime: (slot) =>
-            landed ? slotTime(slot) : slotConfig.then(() => slotTime(slot)),
+          slotTime: slotTimeOnceRead(() => read),
           now: () => tipMs + 299_000,
         },
         until: (status) => {
-          if (!landed && appliedAll(s)(status) && behindReason(status)) {
-            landed = true;
-            land(0);
+          if (!answered && appliedAll(s)(status) && behindReason(status)) {
+            // Every event is applied and the timer is 10 s away: only the
+            // answer can have it judged now.
+            answered = true;
+            answer(slotConfig);
             return false;
           }
-          return landed && status.nodeBehind === null;
+          return answered && status.nodeBehind === null;
         },
       });
-      // Every event was applied while the slot time was outstanding.
+      // Every event was applied while the slot configuration was unknown.
       const unknown = statuses.filter(behindReason).at(-1)!;
       expect(unknown.events).toBe(short.length);
       expect(unknown.nodeBehind).toEqual({
@@ -124,14 +126,14 @@ describe("followChain: a node behind wall-clock time", () => {
       expect(behindReason(unknown)?.detail).toBe(
         `node tip slot ${tipSlot}: lag behind wall-clock time unknown, waiting on the node for the slot configuration (bound 300 s)`,
       );
-      // Judged once the slot time landed: within the bound.
+      // Judged once it was known: within the bound.
       expect(behindReason(statuses.at(-1)!)).toBeUndefined();
     } finally {
       await store.close();
     }
   });
 
-  it("lets the last judged result stand when the slot time read fails", async () => {
+  it("skips the check when the slot configuration read fails: never judged, so not behind", async () => {
     const store = openStore();
     try {
       const s = script(behind(short));
@@ -139,7 +141,9 @@ describe("followChain: a node behind wall-clock time", () => {
         store,
         script: s,
         nodeBehind: {
-          slotTime: () => Promise.reject(new Error("era history unreadable")),
+          slotTime: slotTimeOnceRead(() =>
+            Promise.reject(new Error("era history unreadable")),
+          ),
           now: () => tipMs + 301_000,
         },
         until: (status) => appliedAll(s)(status) && status.nodeBehind === null,
@@ -147,6 +151,42 @@ describe("followChain: a node behind wall-clock time", () => {
       expect(statuses.at(-1)!.events).toBe(short.length);
       expect(behindReason(statuses.at(-1)!)).toBeUndefined();
       expect(log).toContain("node-behind check failed: era history unreadable");
+    } finally {
+      await store.close();
+    }
+  });
+
+  it("lets the last judged result stand when the slot time throws", async () => {
+    const store = openStore();
+    try {
+      const s = script(behind(short));
+      let throws = 0;
+      let failing = false;
+      const { statuses, log } = await follow({
+        store,
+        script: s,
+        nodeBehind: {
+          slotTime: (slot) => {
+            if (!failing) return slotTime(slot);
+            throws += 1;
+            throw new Error("clock unreadable");
+          },
+          now: () => tipMs + 301_000,
+          checkEveryMs: 5,
+        },
+        until: (status) => {
+          // Judged behind with every event applied: the timer's next
+          // check is the one that throws.
+          if (appliedAll(s)(status) && behindReason(status)) failing = true;
+          return throws > 0;
+        },
+      });
+      expect(statuses.at(-1)!.nodeBehind).toEqual({
+        tipSlot,
+        lagMs: 301_000,
+        boundMs: 300_000,
+      });
+      expect(log).toContain("node-behind check failed: clock unreadable");
     } finally {
       await store.close();
     }
@@ -174,5 +214,52 @@ describe("followChain: a node behind wall-clock time", () => {
         await store.close();
       }
     }
+  });
+});
+
+describe("slotTimeOnceRead", () => {
+  const config = { zeroTime: 1_000, zeroSlot: 10, slotLength: 1_000 };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("is unknown until the one read answers, then the slot's start", async () => {
+    let reads = 0;
+    let ended = 0;
+    let answer!: (read: typeof config) => void;
+    const slotTime = slotTimeOnceRead(
+      () =>
+        new Promise((resolve) => {
+          reads += 1;
+          answer = resolve;
+        }),
+    );
+    const ask = () => slotTime(12, () => (ended += 1));
+    expect(ask()).toBeUndefined();
+    expect(ask()).toBeUndefined();
+    expect(reads).toBe(1);
+    answer(config);
+    await settled();
+    // The caller that started the read is told once.
+    expect(ended).toBe(1);
+    expect(ask()).toBe(3_000);
+    expect(reads).toBe(1);
+  });
+
+  it("throws a failed read to the next call, once, then reads again", async () => {
+    let reads = 0;
+    let ended = 0;
+    const slotTime = slotTimeOnceRead(() =>
+      (reads += 1) === 1
+        ? Promise.reject(new Error("era history unreadable"))
+        : Promise.resolve(config),
+    );
+    const ask = () => slotTime(12, () => (ended += 1));
+    expect(ask()).toBeUndefined();
+    await settled();
+    expect(ended).toBe(1);
+    expect(ask).toThrow("era history unreadable");
+    expect(ask()).toBeUndefined();
+    await settled();
+    expect(ask()).toBe(3_000);
+    expect(reads).toBe(2);
   });
 });

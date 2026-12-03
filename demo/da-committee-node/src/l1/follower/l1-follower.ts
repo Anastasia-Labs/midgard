@@ -14,6 +14,7 @@ import {
   openPostgresFactStore,
   type PointStatus,
   projectionStoreOptions,
+  slotTimeOnceRead,
   WALLET_SEED_PENDING,
   type WalletSeeder,
   type WriterLease,
@@ -31,7 +32,7 @@ import {
   lucidNetwork,
   ownWallets,
 } from "./committee-follower-config.js";
-import { type SignedHeader, type SlotTime, slotTimeMs } from "./obligations.js";
+import type { SignedHeader, SlotTime } from "./obligations.js";
 import {
   committeeProjection,
   type CommitteeView,
@@ -405,7 +406,6 @@ export const startCommitteeL1Follower = async (
   retention.bind("records", records);
   let status: FollowStatus | null = null;
   const abort = new AbortController();
-  let slotConfig: SlotTime | undefined;
   const running = followChain({
     store: pruneAfterPins(store, retention),
     transport: parts.transport,
@@ -413,18 +413,12 @@ export const startCommitteeL1Follower = async (
     signal: abort.signal,
     log: (line) => log(`L1 follower: ${line}`),
     // `l1_node_behind` at the follower's default bound: the tick holds
-    // while it is set, and it clears when the node catches up.
-    // Answered at once when the slot configuration is known; until then a
-    // promise, and the check reports the lag unknown without waiting on it
-    // (the read queues behind any ledger read, a wallet seed's included).
+    // while it is set, and it clears when the node catches up. The slot
+    // configuration's read queues behind any ledger read, a wallet seed's
+    // included, so the slot time is unknown (not ready) until it answers
+    // and the loop never waits on it.
     nodeBehind: {
-      slotTime: (slot) =>
-        slotConfig === undefined
-          ? parts.slotTime().then((config) => {
-              slotConfig = config;
-              return slotTimeMs(slot, config);
-            })
-          : slotTimeMs(slot, slotConfig),
+      slotTime: slotTimeOnceRead(parts.slotTime),
     },
     onStatus: (next) => {
       status = next;
