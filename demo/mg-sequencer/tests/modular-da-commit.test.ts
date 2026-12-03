@@ -7,7 +7,10 @@ import * as SDKQueue from "@al-ft/midgard-sdk/state-queue";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { resolveSequencerDaPublisher } from "../src/da/da-backend.js";
+import {
+  resolveCelestiaDaReader,
+  resolveSequencerDaPublisher,
+} from "../src/da/da-backend.js";
 import { buildRealDaVerifierValidator } from "../src/services/midgard-contracts.build-real-hub-oracle-validator.js";
 import { TEST_AVAILABILITY_PARAMETERS } from "./helpers/availability-challenge.js";
 
@@ -193,6 +196,50 @@ describe("modular DA backend (celestia-v1) in mg-sequencer", () => {
       expect(fetched.payloadEnvelopeCbor.equals(envelope)).toBe(true);
       expect(fetched.payloadInnerCbor.equals(innerBytes)).toBe(true);
       expect(fetched.daCommitment.equals(proof.daCommitment)).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("does not serve a stale cached Celestia DaReader when CELESTIA_AUTH_TOKEN changes", async () => {
+    const server = new MockCelestiaServer({ authToken: "expected-secret" });
+    await server.start();
+    try {
+      const namespaceHex = userNamespaceV0(Buffer.from("midgard2")).toString(
+        "hex",
+      );
+      const deploymentIdentity = {
+        kind: "manifest" as const,
+        hubOraclePolicyId: "44".repeat(28),
+        manifest: {
+          da: {
+            scheme: "celestia-v1" as const,
+            namespaceHex,
+            maxBlobBytes: 1_800_000,
+            envelopeEncoding: "zstd" as const,
+            zstdLevel: 3,
+          },
+          availabilityChallenge: null,
+          contracts: {
+            daVerifierWithdraw: { scriptHash: "55".repeat(28) },
+          },
+        },
+      };
+
+      const badReader = resolveCelestiaDaReader(deploymentIdentity as never, {
+        CELESTIA_RPC_URL: server.url,
+        CELESTIA_AUTH_TOKEN: "wrong-secret",
+      });
+      expect(badReader).toBeDefined();
+      expect((await badReader!.preflight()).ok).toBe(false);
+
+      const goodReader = resolveCelestiaDaReader(deploymentIdentity as never, {
+        CELESTIA_RPC_URL: server.url,
+        CELESTIA_AUTH_TOKEN: "expected-secret",
+      });
+      expect(goodReader).toBeDefined();
+      expect(goodReader).not.toBe(badReader);
+      expect((await goodReader!.preflight()).ok).toBe(true);
     } finally {
       await server.close();
     }

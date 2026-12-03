@@ -1,4 +1,5 @@
 import { runDaZstdStartupSelfTest } from "@al-ft/midgard-core/da-compression";
+import { resolveCelestiaEnvConfig } from "@al-ft/midgard-da";
 import { Effect } from "effect";
 
 import { DatabaseInitializationError } from "../services/database.js";
@@ -106,15 +107,17 @@ export const prepareDaHardeningStartup = Effect.gen(function* () {
   }
   const contractIdentity = yield* ContractDeploymentIdentity;
   if (contractIdentity.manifest?.da.scheme === "celestia-v1") {
-    if (!process.env.CELESTIA_RPC_URL?.trim()) {
-      return yield* Effect.fail(
+    yield* Effect.try({
+      try: () => resolveCelestiaEnvConfig(process.env, { role: "publish" }),
+      catch: (cause) =>
         new DatabaseInitializationError({
           message:
-            "CELESTIA_RPC_URL is required for celestia-v1 DA startup preflight",
-          cause: "missing CELESTIA_RPC_URL",
+            cause instanceof Error
+              ? cause.message
+              : "Invalid celestia-v1 DA configuration during startup preflight",
+          cause,
         }),
-      );
-    }
+    });
     return {
       scheme: "celestia-v1",
       envelopeMode,

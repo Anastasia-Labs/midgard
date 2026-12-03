@@ -4,6 +4,14 @@ export {
   DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES,
 } from "./adapters/celestia.js";
 export {
+  type CelestiaEnvConfig,
+  type CelestiaEnvRole,
+  createCelestiaDaBackendFromEnv,
+  type CreateCelestiaDaBackendFromEnvInput,
+  resolveCelestiaEnvConfig,
+  type ResolveCelestiaEnvOptions,
+} from "./adapters/celestia-env.js";
+export {
   DEFAULT_CELESTIA_RPC_TIMEOUT_MS,
   HttpCelestiaRpcAdapter,
   type HttpCelestiaRpcConfig,

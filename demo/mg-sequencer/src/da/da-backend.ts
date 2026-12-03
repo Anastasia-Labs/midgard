@@ -12,15 +12,15 @@ import {
   encodeDaPayloadSubmitRequestCbor,
 } from "@al-ft/midgard-core/da-transport";
 import {
-  CelestiaDaBackend,
   CommitteeDaBackend,
   type CommitteeL1ReadPort,
   type CommitteeLibp2pPort,
+  createCelestiaDaBackendFromEnv,
   type DaCommitProof,
   type DaPublisher,
   type DaReader,
-  HttpCelestiaRpcAdapter,
   InMemoryDaBackend,
+  resolveCelestiaEnvConfig,
 } from "@al-ft/midgard-da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import * as SDKDa from "@al-ft/midgard-sdk/da";
@@ -43,25 +43,6 @@ export const setSequencerDaPublisherOverride = (
   publisher: DaPublisher | undefined,
 ): void => {
   publisherOverride = publisher;
-};
-
-const parseCelestiaRpcTimeoutMs = (
-  raw: string | undefined,
-): number | undefined => {
-  const trimmed = raw?.trim();
-  if (trimmed === undefined || trimmed.length === 0) return undefined;
-  if (!/^[1-9][0-9]*$/u.test(trimmed)) {
-    throw new Error(
-      `CELESTIA_RPC_TIMEOUT_MS must be a positive safe integer, got "${trimmed}"`,
-    );
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new Error(
-      `CELESTIA_RPC_TIMEOUT_MS must be a positive safe integer, got "${trimmed}"`,
-    );
-  }
-  return parsed;
 };
 
 const makeCommitteeLibp2pPort = (
@@ -264,36 +245,6 @@ const makeCommitteeL1ReadPort = (
   },
 });
 
-const makeCelestiaBackendFromEnv = (input: {
-  readonly deploymentIdentity: string;
-  readonly verifierScriptHash: string;
-  readonly namespaceHex: string;
-  readonly maxBlobBytes: number;
-  readonly env: NodeJS.ProcessEnv;
-}): CelestiaDaBackend => {
-  const url = input.env.CELESTIA_RPC_URL?.trim();
-  if (!url) {
-    throw new Error(
-      "CELESTIA_RPC_URL is required for celestia-v1 DA deployments",
-    );
-  }
-  const authToken = input.env.CELESTIA_AUTH_TOKEN?.trim() || undefined;
-  const timeoutMs = parseCelestiaRpcTimeoutMs(
-    input.env.CELESTIA_RPC_TIMEOUT_MS,
-  );
-  return new CelestiaDaBackend({
-    deploymentIdentity: input.deploymentIdentity,
-    verifierScriptHash: input.verifierScriptHash,
-    namespace: Buffer.from(input.namespaceHex, "hex"),
-    maxEnvelopeBytes: input.maxBlobBytes,
-    rpc: new HttpCelestiaRpcAdapter({
-      url,
-      ...(authToken === undefined ? {} : { authToken }),
-      ...(timeoutMs === undefined ? {} : { timeoutMs }),
-    }),
-  });
-};
-
 const createSequencerDaPublisherUncached = async (input: {
   readonly contracts: Pick<
     SDK.MidgardValidators,
@@ -321,12 +272,13 @@ const createSequencerDaPublisherUncached = async (input: {
   }
 
   if (manifest.da.scheme === "celestia-v1") {
-    return makeCelestiaBackendFromEnv({
+    return createCelestiaDaBackendFromEnv({
       deploymentIdentity,
       verifierScriptHash,
-      namespaceHex: manifest.da.namespaceHex,
-      maxBlobBytes: manifest.da.maxBlobBytes,
+      namespace: Buffer.from(manifest.da.namespaceHex, "hex"),
+      maxEnvelopeBytes: manifest.da.maxBlobBytes,
       env,
+      role: "publish",
     });
   }
 
@@ -431,18 +383,19 @@ export const resolveCelestiaDaReader = (
   if (manifest?.da.scheme !== "celestia-v1") return undefined;
   const deploymentIdentity = identity.hubOraclePolicyId ?? "00".repeat(28);
   const verifierScriptHash = manifest.contracts.daVerifierWithdraw.scriptHash;
-  const cacheKey = `${deploymentIdentity}:${verifierScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}:${env.CELESTIA_RPC_URL ?? ""}:${env.CELESTIA_RPC_AUTH_TOKEN ?? ""}:${env.CELESTIA_RPC_TIMEOUT_MS ?? ""}`;
+  const resolvedConfig = resolveCelestiaEnvConfig(env, { role: "read" });
+  const cacheKey = `${deploymentIdentity}:${verifierScriptHash}:${manifest.da.namespaceHex}:${manifest.da.maxBlobBytes.toString()}:${resolvedConfig.cacheKey}`;
   const cached = celestiaReaderCache.get(cacheKey);
   if (cached !== undefined) return cached;
-  const created = makeCelestiaBackendFromEnv({
+  const backend = createCelestiaDaBackendFromEnv({
     deploymentIdentity,
     verifierScriptHash,
-    namespaceHex: manifest.da.namespaceHex,
-    maxBlobBytes: manifest.da.maxBlobBytes,
-    env,
+    namespace: Buffer.from(manifest.da.namespaceHex, "hex"),
+    maxEnvelopeBytes: manifest.da.maxBlobBytes,
+    resolvedConfig,
   });
-  celestiaReaderCache.set(cacheKey, created);
-  return created;
+  celestiaReaderCache.set(cacheKey, backend);
+  return backend;
 };
 
 /** Build a fallback structural `DaCommitProof` for explicit/emulator callers without a payload envelope. */
