@@ -397,7 +397,7 @@ describe("fault-proof emulator integration", () => {
           threadOutRef: outRefLabel(thirdStepUtxo),
           tx1SpendInputCbors: parseSpendInputCbors(
             transactionInclusion.tx1SpendInputCbors,
-            "--tx1-inputs",
+            "tx1 spend inputs",
           ),
           nativeTxCompactCbor: parseSubmitStep01TxInclusion(
             transactionInclusion.tx1.inclusion,

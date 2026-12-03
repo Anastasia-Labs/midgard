@@ -26,7 +26,6 @@ import {
 } from "./support/committed-inclusions.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { submitMintStep04Raw } from "./support/mint-item-non-canonical-emulator.js";
 import {
@@ -176,8 +175,6 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
       },
     });
     const certificateReference = await registered.publishReferences();
-    const measured = async <T>(action: () => Promise<T>) =>
-      (await captureEmulatorSubmission(harness.emulator, action)).result;
     let fraudulentHeaderHash = "";
     for (const [i, shape] of shapes.entries()) {
       const inclusion = committed.inclusions[i]!;
@@ -192,12 +189,11 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
         nativeTxCompactCbor: inclusion.nativeTxCompactCbor,
         witnessSetCompactCbor: witnessSetCborOf(txs[i]!),
       };
-      const init = await measured(() =>
-        registered.init(setup.fraudulentBlockOutRef),
-      );
+      const init = await registered.init(setup.fraudulentBlockOutRef);
       fraudulentHeaderHash = init.result.fraudulentHeaderHash;
-      const bound = await measured(async () =>
-        buildAndSubmit(buildMintItemNonCanonicalStep01Accepted, {
+      const bound = await buildAndSubmit(
+        buildMintItemNonCanonicalStep01Accepted,
+        {
           lucid: harness.proverLucid,
           blueprint: harness.realBlueprint,
           network: "Custom",
@@ -216,7 +212,7 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
           txInclusion: inclusion,
           referenceScriptUtxo: references[0]!,
           witnessReferenceScripts: harness.witnessReferenceScripts,
-        }),
+        },
       );
       // Step 02 walks the field to the item, then step 03 scans it.
       let threadOutRef = bound.nextThreadOutRef;
@@ -224,38 +220,32 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
         | SubmittedStep<typeof buildMintItemNonCanonicalStep02>
         | undefined;
       for (;;) {
-        const opened = await measured(() =>
-          submitTurns(buildMintItemNonCanonicalStep02, {
-            ...common(threadOutRef, 1),
-            ...source,
-            publishCarriage: true,
-            publishedCarriageUtxos: carriage?.publishedCarriageUtxos,
-            certificateUtxo: carriage?.certificateUtxo,
-            certificateReferenceScriptUtxo: certificateReference,
-          }),
-        );
+        const opened = await submitTurns(buildMintItemNonCanonicalStep02, {
+          ...common(threadOutRef, 1),
+          ...source,
+          publishCarriage: true,
+          publishedCarriageUtxos: carriage?.publishedCarriageUtxos,
+          certificateUtxo: carriage?.certificateUtxo,
+          certificateReferenceScriptUtxo: certificateReference,
+        });
         carriage ??= opened;
         threadOutRef = opened.nextThreadOutRef;
         if (opened.terminal) break;
       }
       for (;;) {
-        const scanned = await measured(() =>
-          buildAndSubmit(buildMintItemNonCanonicalStep03, {
-            ...common(threadOutRef, 2),
-            evidence,
-          }),
-        );
+        const scanned = await buildAndSubmit(buildMintItemNonCanonicalStep03, {
+          ...common(threadOutRef, 2),
+          evidence,
+        });
         threadOutRef = scanned.nextThreadOutRef;
         if (scanned.terminal) break;
       }
       if (shape.repeated) {
-        const minted = await measured(() =>
-          buildAndSubmit(buildMintItemNonCanonicalStep04, {
-            ...common(threadOutRef, 3),
-            evidence,
-            witnessReferenceScripts: harness.witnessReferenceScripts,
-          }),
-        );
+        const minted = await buildAndSubmit(buildMintItemNonCanonicalStep04, {
+          ...common(threadOutRef, 3),
+          evidence,
+          witnessReferenceScripts: harness.witnessReferenceScripts,
+        });
         expect(minted.fraudProofUnit, shape.label).toBeTruthy();
       } else {
         await expectOnchainRefusal(
@@ -271,9 +261,7 @@ describe("mintItemNonCanonical over a mint that repeats a key", () => {
         );
       }
     }
-    const removed = await measured(() =>
-      registered.removal(fraudulentHeaderHash),
-    );
+    const removed = await registered.removal(fraudulentHeaderHash);
     expect(removed.result.fraudCategoryId).toBe("00000036");
     const [txHash, outputIndex] = setup.fraudulentBlockOutRef.split("#");
     expect(

@@ -3,7 +3,7 @@ import type { WatcherConfig } from "mg-challenger";
 
 /**
  * The devnet stack's native chain-sync records: the events its supervisor
- * reads from the local node (`native-chain-sync.ts`), their exact-record
+ * reads from the local node (`native-chain-sync.start-native-supervisor.ts`), their exact-record
  * parsers and the receipts that bind them to one live supervisor. The watcher
  * itself follows L1 through its chain follower and reads none of these.
  */

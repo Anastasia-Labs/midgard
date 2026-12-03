@@ -160,7 +160,7 @@ fn fact_is_well_formed(stage: Int, fact: Option<ByteArray>) -> Bool {
 }
 
 pub fn control_is_well_formed(control: LedgerOutputProofControlV1) -> Bool {
-  let scan_terminal = ledger_output_scan_v1.terminal_is_exact_v1(
+  let scan_terminal = ledger_output_scan_v1.terminal_is_exact_well_formed_v1(
     control.output_scan,
     control.total_length,
   )

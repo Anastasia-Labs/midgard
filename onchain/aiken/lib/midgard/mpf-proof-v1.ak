@@ -15,11 +15,6 @@ const digest_byte_count: Int = 32
 
 const path_nibble_count: Int = 64
 
-/// A Midgard V1 MPF path is 64 nibbles, so a well-formed proof can never carry
-/// more than one step per nibble. This is the protocol-wide ceiling on the
-/// number of steps any single proof may contain, however it is carried.
-pub const maximum_proof_step_count: Int = 64
-
 // A byte is a nibble exactly when its four high bits are zero. The contextual
 // Fork bound below caps this allocation at 62 bytes on every admitted route.
 // Bulk builtins preserve the same predicate without one CEK closure per byte.

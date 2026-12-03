@@ -71,7 +71,7 @@ describe("receive-purpose-language genuine-Init rows under a later recorded reas
     ],
   ] as const)(
     "reaches a fraud-proof token through the first forbidden execution under a recorded %s",
-    async (label, shape, verdict) => {
+    async (_label, shape, verdict) => {
       const harness = await makeDirectWalkHarness(
         RECEIVE_PURPOSE_LANGUAGE_DIRECT_WALK,
       );
@@ -80,7 +80,7 @@ describe("receive-purpose-language genuine-Init rows under a later recorded reas
         shape,
         source: { kind: "forced", verdict },
       });
-      const { run } = await convictAndCheck(harness, scenario, label);
+      const { run } = await convictAndCheck(harness, scenario);
       expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
       expect(factCoordinate(run.prepared.final.claim)).toStrictEqual(
         receiveCoordinate(0n),

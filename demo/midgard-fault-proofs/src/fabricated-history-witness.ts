@@ -14,7 +14,6 @@ import {
 } from "@al-ft/midgard-sdk/fraud-proof";
 import {
   captureEventHistoryWitness,
-  countHistoryDataNodesCbor,
   type EventHistoryPayloadBounds,
   type EventHistoryWitness,
   fetchEventHistoryWitness,
@@ -54,8 +53,7 @@ const deployment = (
 ) => {
   if (
     witness.history.inlineLimitBytes <= 0n ||
-    witness.history.maxPayloadBytes < witness.history.inlineLimitBytes ||
-    witness.history.maxPayloadNodes <= 0n
+    witness.history.maxPayloadBytes < witness.history.inlineLimitBytes
   )
     throw new Error("History proof requires valid explicit payload bounds");
   const hubAddress = credentialToAddress(
@@ -96,7 +94,6 @@ const capture = (
   if (witness.kind === "Absent") return undefined;
   if (BigInt(witness.payloadCbor.length / 2) > history.maxPayloadBytes)
     throw new Error("History proof payload exceeds its applied byte bound");
-  countHistoryDataNodesCbor(witness.payloadCbor, history.maxPayloadNodes);
   return captureEventHistoryWitness(witness, policyId, kind);
 };
 

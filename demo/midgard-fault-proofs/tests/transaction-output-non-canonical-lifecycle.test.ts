@@ -180,8 +180,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     const bindAccepted = async (inclusion: Inclusion, evidence: Evidence) => {
       const init = await registered.init(setup.fraudulentBlockOutRef);
       const threadUtxo = await registered.threadUtxoOf(
-        init.result.txHash,
-        init.result.firstStepOutputIndex,
+        init.txHash,
+        init.firstStepOutputIndex,
       );
       const bound = await captureEmulatorSubmission(harness.emulator, () =>
         submitTransactionOutputNonCanonicalStep01Accepted({
@@ -193,8 +193,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
           finding: evidence,
           threadUtxo,
           threadToken: {
-            unit: init.result.computationThreadUnit,
-            fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+            unit: init.computationThreadUnit,
+            fraudulentHeaderHash: init.fraudulentHeaderHash,
           },
           stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
           txInclusion: inclusion,
@@ -211,8 +211,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     ) => {
       const init = await registered.init(setup.fraudulentBlockOutRef);
       const threadUtxo = await registered.threadUtxoOf(
-        init.result.txHash,
-        init.result.firstStepOutputIndex,
+        init.txHash,
+        init.firstStepOutputIndex,
       );
       await expectOnchainRefusal(
         async () =>
@@ -225,8 +225,8 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
             finding: evidence,
             threadUtxo,
             threadToken: {
-              unit: init.result.computationThreadUnit,
-              fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+              unit: init.computationThreadUnit,
+              fraudulentHeaderHash: init.fraudulentHeaderHash,
             },
             stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
             txInclusion: inclusion,
@@ -310,7 +310,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     // ## Cancel from every physical step.
     for (const targetStep of [0, 1, 2, 4] as const) {
       const init = await registered.init(setup.fraudulentBlockOutRef);
-      let thread = `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`;
+      let thread = `${init.txHash}#${init.firstStepOutputIndex.toString()}`;
       if (targetStep >= 1) {
         thread = (
           await submitTransactionOutputNonCanonicalStep01Accepted({
@@ -321,12 +321,12 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
             signer: harness.proverSigner,
             finding: malformedEvidence,
             threadUtxo: await registered.threadUtxoOf(
-              init.result.txHash,
-              init.result.firstStepOutputIndex,
+              init.txHash,
+              init.firstStepOutputIndex,
             ),
             threadToken: {
-              unit: init.result.computationThreadUnit,
-              fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+              unit: init.computationThreadUnit,
+              fraudulentHeaderHash: init.fraudulentHeaderHash,
             },
             stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
             txInclusion: malformedInclusion,
@@ -639,7 +639,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
     const initThread = async () => {
       const init = await registered.init(setup.fraudulentBlockOutRef);
       return {
-        threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+        threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       };
     };
 
@@ -784,7 +784,7 @@ describe("transactionOutputNonCanonical registered-chain lifecycle", () => {
       contracts,
       categoryId: category.categoryId,
       signer: harness.proverSigner,
-      threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+      threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       finding: evidence,
       forcedSource: {
         header: forced.header,

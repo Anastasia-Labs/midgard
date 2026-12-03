@@ -111,10 +111,6 @@ fn valid_datum(
   max_committee_size: Int,
   max_owner_count: Int,
 ) -> Bool {
-  expect max_committee_size > 0
-  expect max_committee_size <= max_indexed_signer_count
-  expect max_owner_count > 0
-
   let committee_len = sorted_unique_packed_len_at_most(
     datum.committee,
     max_committee_size,
@@ -124,7 +120,6 @@ fn valid_datum(
   expect datum.da_threshold >= governed_threshold_floor(committee_len)
   expect datum.da_threshold <= committee_len
 
-  // An empty owner set is refused by sorted_unique_len_at_most's opening expect; see da_params_governor_rejects_empty_owner_set.
   let owner_len = sorted_unique_len_at_most(
     datum.owners,
     max_owner_count,
@@ -168,7 +163,7 @@ fn valid_params_output(
   output: Output,
   max_committee_size: Int,
   max_owner_count: Int,
-) -> (Address, DaParamsDatum) {
+) -> Address {
   expect
       Output {
         address,
@@ -179,7 +174,7 @@ fn valid_params_output(
     = output
   expect datum: DaParamsDatum = datum_data
   expect valid_datum(datum, max_committee_size, max_owner_count)
-  (address, datum)
+  address
 }
 
 fn value_not_drained(input_value: Value, output_value: Value) -> Bool {
@@ -524,7 +519,7 @@ validator da_params_governor(
 
     expect list.any(tx.inputs, fn(input) { input.output_reference == init_ref })
 
-    let (address, _) = tx.outputs
+    let address = tx.outputs
       |> only_output_with_nft(policy_id, None)
       |> valid_params_output(max_committee_size, max_owner_count)
     expect Script(output_script_hash) = address.payment_credential
@@ -540,7 +535,6 @@ validator da_params_governor(
     tx: Transaction,
   ) {
     expect Some(input_datum) = datum
-    expect valid_datum(input_datum, max_committee_size, max_owner_count)
 
     expect Some(own_input) = find_input(tx.inputs, own_ref)
     expect
@@ -564,7 +558,7 @@ validator da_params_governor(
 
     let continued_output = tx.outputs |> only_output_with_nft(policy_id, None)
 
-    let (continued_address, _) = continued_output
+    let continued_address = continued_output
       |> valid_params_output(max_committee_size, max_owner_count)
     expect continued_address == input_address
     expect value_not_drained(input_value, continued_output.value)

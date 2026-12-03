@@ -17,7 +17,6 @@ pub type Parameters {
   retention_address: Address,
   inline_limit: Int,
   max_payload_bytes: Int,
-  max_payload_nodes: Int,
 }
 
 pub fn absence(

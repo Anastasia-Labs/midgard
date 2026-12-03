@@ -77,7 +77,7 @@ describe("missing-script-source genuine-Init verticals", () => {
       },
       source: { kind: "normal" },
     });
-    const { run, outcome } = await convictAndCheck(harness, scenario, "A-N");
+    const { run, outcome } = await convictAndCheck(harness, scenario);
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(run.prepared.final.context.observed?.authenticated.source).toBe(
       null,
@@ -123,7 +123,7 @@ describe("missing-script-source genuine-Init verticals", () => {
     expect(scenario.material.bound.subject.source_kind).toBe(
       SDK.PROOF_THREAD_SOURCE_KIND_FORCED,
     );
-    const { run } = await convictAndCheck(harness, scenario, "A-F");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(run.prepared.final.claim).toBe("NotRequired");
     expect(
       run.prepared.final.context.observed?.authenticated.selection.coordinate,
@@ -141,7 +141,7 @@ describe("missing-script-source genuine-Init verticals", () => {
       shape,
       source: { kind: "forced", verdict: scriptSourceMissingVerdict(2n, 0n) },
     });
-    const { run } = await convictAndCheck(harness, scenario, "R-F false");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(run.prepared.final.context.observed).toBe(null);
     expect(run.prepared.final.claim).toHaveProperty("SourcePresent");
   }, 1_200_000);

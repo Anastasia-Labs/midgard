@@ -143,9 +143,9 @@ const capacityFull = {
 } as const satisfies IngressReservation;
 
 /**
- * Public requests in flight other than `/submit`: reads (which take database
- * connections), evaluations and peer requests. Health and admin requests do
- * not count here.
+ * Public requests in flight other than `/submit`: `/pipeline-status` (which
+ * takes a database connection) and `/protocol-info`. Health and admin
+ * requests do not count here.
  */
 const PUBLIC_ACTIVE_MAX = 64;
 /**
@@ -306,9 +306,9 @@ export type HttpIngressDecision =
     };
 
 /**
- * The checks every installed route passes before its body is read, database
- * work or evaluation: client identity, target, route, declared length, media
- * type, then the rate and in-flight reservation. A plain function, so the
+ * The checks every installed route passes before its body is read or database
+ * work starts: client identity, target, route, declared length, media type,
+ * then the rate and in-flight reservation. A plain function, so the
  * raw `/submit` handler and the Effect router run the same code.
  */
 export const admitHttpRequest = (
@@ -413,7 +413,7 @@ export const admitHttpRequest = (
   };
 };
 
-/** All installed routes pass here before body reads, database work or evaluation. */
+/** All installed routes pass here before body reads or database work. */
 export const withHttpIngress = <E, R>(
   handler: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
   controller?: ReturnType<typeof createHttpIngress>,

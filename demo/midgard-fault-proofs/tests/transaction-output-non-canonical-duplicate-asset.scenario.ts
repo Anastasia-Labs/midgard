@@ -27,7 +27,6 @@ import {
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { nodeForcedVerdict } from "./support/emulator/node-forced-verdict.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -53,15 +52,6 @@ const harnessOptions = {
   },
 } as const;
 
-const measured = async <T>(
-  registered: Registered,
-  operation: () => Promise<T>,
-): Promise<T> =>
-  (await captureEmulatorSubmission(registered.harness.emulator, operation))
-    .result;
-
-type Measured = typeof measured;
-
 /** Step 04 against a terminal the subject does not contradict: refused. */
 const expectStep04Refused = async (
   registered: Registered,
@@ -84,35 +74,31 @@ const expectStep04Refused = async (
  * reference-script auth window, which a long scan outlasts; the returned
  * removal uses them once the block is convicted, and checks it is gone.
  */
-const prepareRemoval = async (registered: Registered, measured: Measured) => {
+const prepareRemoval = async (registered: Registered) => {
   const { harness } = registered;
-  const removalReferences = await measured(registered, () =>
-    publishRemovalReferenceScripts({
-      lucid: harness.proverLucid,
-      contracts: harness.contracts,
-    }),
-  );
+  const removalReferences = await publishRemovalReferenceScripts({
+    lucid: harness.proverLucid,
+    contracts: harness.contracts,
+  });
   return async (fraudulentBlockOutRef: string, headerHash: string) => {
     const now = BigInt(harness.emulator.now());
-    const removed = await measured(registered, () =>
-      submitRemoveFraudulentBlock({
-        lucid: harness.proverLucid,
-        blueprint: harness.realBlueprint,
-        deploymentInfo: buildRemovalDeploymentInfo(
-          harness.contracts,
-          harness.catalogue,
-          { removalReferenceScripts: removalReferences.published },
-        ),
-        network,
-        signer: harness.proverSigner,
-        fraudCategory: "transactionOutputNonCanonical",
-        fraudulentHeaderHash: headerHash,
-        awaitConfirmation: true,
-        requireReferenceScripts: true,
-        validFrom: now > 120_000n ? now - 120_000n : 0n,
-        validTo: now + 300_000n,
-      }),
-    );
+    const removed = await submitRemoveFraudulentBlock({
+      lucid: harness.proverLucid,
+      blueprint: harness.realBlueprint,
+      deploymentInfo: buildRemovalDeploymentInfo(
+        harness.contracts,
+        harness.catalogue,
+        { removalReferenceScripts: removalReferences.published },
+      ),
+      network,
+      signer: harness.proverSigner,
+      fraudCategory: "transactionOutputNonCanonical",
+      fraudulentHeaderHash: headerHash,
+      awaitConfirmation: true,
+      requireReferenceScripts: true,
+      validFrom: now > 120_000n ? now - 120_000n : 0n,
+      validTo: now + 300_000n,
+    });
     expect(removed.fraudCategoryId).toBe(registered.category.categoryId);
     const [txHash, outputIndex] = fraudulentBlockOutRef.split("#");
     expect(
@@ -131,7 +117,6 @@ const openAndScan = async ({
   nativeTxCompactCbor,
   witnessSetCompactCbor,
   certificateReference,
-  measured,
 }: {
   readonly registered: Registered;
   readonly threadOutRef: string;
@@ -141,7 +126,6 @@ const openAndScan = async ({
   readonly certificateReference: Awaited<
     ReturnType<Registered["publishReferences"]>
   >;
-  readonly measured: Measured;
 }) => {
   const { harness, contracts, category, references } = registered;
   const step = {
@@ -150,8 +134,9 @@ const openAndScan = async ({
     categoryId: category.categoryId,
     signer: harness.proverSigner,
   };
-  const authenticated = await measured(registered, () =>
-    submitTurns(buildTransactionOutputNonCanonicalStep02, {
+  const authenticated = await submitTurns(
+    buildTransactionOutputNonCanonicalStep02,
+    {
       ...step,
       threadOutRef,
       evidence,
@@ -159,20 +144,21 @@ const openAndScan = async ({
       witnessSetCompactCbor,
       referenceScriptUtxo: references[1]!,
       certificateReferenceScriptUtxo: certificateReference,
-    }),
+    },
   );
   let current = authenticated.nextThreadOutRef;
   let scans = 0;
   for (;;) {
-    const scanned = await measured(registered, () =>
-      buildAndSubmit(buildTransactionOutputNonCanonicalStep03, {
+    const scanned = await buildAndSubmit(
+      buildTransactionOutputNonCanonicalStep03,
+      {
         ...step,
         threadOutRef: current,
         evidence,
         nativeTxCompactCbor,
         witnessSetCompactCbor,
         referenceScriptUtxo: references[2]!,
-      }),
+      },
     );
     scans += 1;
     current = scanned.nextThreadOutRef;
@@ -223,7 +209,7 @@ export const runAcceptedBlock = async (
     },
   });
   const certificateReference = await registered.publishReferences();
-  const removeBlock = await prepareRemoval(registered, measured);
+  const removeBlock = await prepareRemoval(registered);
   let fraudulentHeaderHash = "";
   for (const [index, { label, output, repeated }] of shapes.entries()) {
     const inclusion = committed.inclusions[index]!;
@@ -234,12 +220,11 @@ export const runAcceptedBlock = async (
     );
     expect(evidence.itemLength, label).toBe(output.length);
     expect(evidence.canonical, label).toBe(!repeated);
-    const init = await measured(registered, () =>
-      registered.init(setup.fraudulentBlockOutRef),
-    );
-    fraudulentHeaderHash = init.result.fraudulentHeaderHash;
-    const bound = await measured(registered, async () =>
-      buildAndSubmit(buildTransactionOutputNonCanonicalStep01Accepted, {
+    const init = await registered.init(setup.fraudulentBlockOutRef);
+    fraudulentHeaderHash = init.fraudulentHeaderHash;
+    const bound = await buildAndSubmit(
+      buildTransactionOutputNonCanonicalStep01Accepted,
+      {
         lucid: harness.proverLucid,
         blueprint: harness.realBlueprint,
         network,
@@ -247,18 +232,18 @@ export const runAcceptedBlock = async (
         signer: harness.proverSigner,
         finding: evidence,
         threadUtxo: await registered.threadUtxoOf(
-          init.result.txHash,
-          init.result.firstStepOutputIndex,
+          init.txHash,
+          init.firstStepOutputIndex,
         ),
         threadToken: {
-          unit: init.result.computationThreadUnit,
-          fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+          unit: init.computationThreadUnit,
+          fraudulentHeaderHash: init.fraudulentHeaderHash,
         },
         stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
         txInclusion: inclusion,
         referenceScriptUtxo: registered.references[0]!,
         witnessReferenceScripts: harness.witnessReferenceScripts,
-      }),
+      },
     );
     const terminal = await openAndScan({
       registered,
@@ -267,17 +252,17 @@ export const runAcceptedBlock = async (
       nativeTxCompactCbor: inclusion.nativeTxCompactCbor,
       witnessSetCompactCbor: witnessSetCborOf(txs[index]!),
       certificateReference,
-      measured,
     });
     if (repeated) {
-      const minted = await measured(registered, () =>
-        buildAndSubmit(buildTransactionOutputNonCanonicalStep04, {
+      const minted = await buildAndSubmit(
+        buildTransactionOutputNonCanonicalStep04,
+        {
           ...terminal.step,
           threadOutRef: terminal.threadOutRef,
           evidence,
           referenceScriptUtxo: registered.references[4]!,
           witnessReferenceScripts: harness.witnessReferenceScripts,
-        }),
+        },
       );
       expect(minted.fraudProofUnit, label).toBeTruthy();
     } else {
@@ -352,9 +337,7 @@ export const runForcedLeaf = async ({
     header: fixture.header,
   });
   const certificateReference = await registered.publishReferences();
-  const removeBlock = accepted
-    ? await prepareRemoval(registered, measured)
-    : undefined;
+  const removeBlock = accepted ? await prepareRemoval(registered) : undefined;
   const membership = await buildForcedTransactionLeafMembershipProof({
     reconstruction: fixture.reconstruction,
     eventKey: fixture.eventKey,
@@ -369,20 +352,19 @@ export const runForcedLeaf = async ({
     0,
   );
   expect(evidence.canonical).toBe(false);
-  const init = await measured(registered, () =>
-    registered.init(setup.fraudulentBlockOutRef),
-  );
-  const bound = await measured(registered, () =>
-    buildAndSubmit(buildTransactionOutputNonCanonicalStep01Forced, {
+  const init = await registered.init(setup.fraudulentBlockOutRef);
+  const bound = await buildAndSubmit(
+    buildTransactionOutputNonCanonicalStep01Forced,
+    {
       lucid: harness.proverLucid,
       contracts: registered.contracts,
       categoryId: registered.category.categoryId,
       signer: harness.proverSigner,
-      threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+      threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       finding: evidence,
       forcedSource: { header: fixture.header, membership },
       referenceScriptUtxo: registered.references[0]!,
-    }),
+    },
   );
   const terminal = await openAndScan({
     registered,
@@ -392,20 +374,20 @@ export const runForcedLeaf = async ({
     witnessSetCompactCbor:
       fixture.transaction.submitted_source.witness_set_compact_cbor,
     certificateReference,
-    measured,
   });
   if (removeBlock === undefined) {
     await expectStep04Refused(registered, terminal.threadOutRef);
     return;
   }
-  const minted = await measured(registered, () =>
-    buildAndSubmit(buildTransactionOutputNonCanonicalStep04, {
+  const minted = await buildAndSubmit(
+    buildTransactionOutputNonCanonicalStep04,
+    {
       ...terminal.step,
       threadOutRef: terminal.threadOutRef,
       evidence,
       referenceScriptUtxo: registered.references[4]!,
       witnessReferenceScripts: harness.witnessReferenceScripts,
-    }),
+    },
   );
   expect(minted.fraudProofUnit).toBeTruthy();
   await removeBlock(setup.fraudulentBlockOutRef, setup.headerHash);

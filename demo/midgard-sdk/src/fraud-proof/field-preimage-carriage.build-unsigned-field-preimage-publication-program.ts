@@ -122,7 +122,7 @@ export const stabilizedMinimumLovelace = ({
 /**
  * §8.5. Raw carriage is published as a **nothing-but-bytes inline datum** — a
  * Plutus Data byte string and nothing else, which is exactly what the on-chain
- * `raw_chunk_bytes` reads back through `un_b_data`. Any wrapper at all, however
+ * `raw_carriage_bytes` reads back through `un_b_data`. Any wrapper at all, however
  * harmless it looked, would make the datum undecodable to every consumer.
  */
 export const fieldPreimagePublicationDatumCbor = (bytes: Uint8Array): string =>

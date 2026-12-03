@@ -1,7 +1,7 @@
 /**
  * The checks every transaction passes before admission, whoever sent
- * it: a user through `/submit` or another operator through `/peer/txs`. Both
- * routes run exactly these. Phase A runs here, once per tx: its candidate
+ * it: a user through `/submit` or another operator through peer gossip. Both
+ * paths run exactly these. Phase A runs here, once per tx: its candidate
  * travels with the admitted bytes, inside the tx's commit material, and the
  * tx-queue processor judges it against this node's own ledger.
  */

@@ -23,7 +23,6 @@ import {
 } from "./support/committed-inclusions.js";
 import { densePlutusData } from "./support/dense-plutus-data.js";
 import { expectOnchainRefusal } from "./support/emulator/expect-onchain-refusal.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { nodeForcedVerdict } from "./support/emulator/node-forced-verdict.js";
 import { setupFraudulentBlock } from "./support/submit-init/removal.js";
@@ -275,16 +274,17 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
       evidence,
     });
     expect(verdict.datumSteps).toBe(plan.steps.length);
-    const minted = await captureEmulatorSubmission(s.harness.emulator, () =>
-      buildAndSubmit(buildTransactionOutputNonCanonicalStep04, {
+    const minted = await buildAndSubmit(
+      buildTransactionOutputNonCanonicalStep04,
+      {
         ...stepCommon(registered),
         threadOutRef: verdict.threadOutRef,
         evidence,
         referenceScriptUtxo: registered.references[4]!,
         witnessReferenceScripts: s.harness.witnessReferenceScripts,
-      }),
+      },
     );
-    expect(minted.result.fraudProofUnit).toBeTruthy();
+    expect(minted.fraudProofUnit).toBeTruthy();
     coverage.reason("OutputNonCanonical", "forced_rejection_wrong");
     await registered.removal(s.setup.headerHash);
   }, 900_000);
@@ -331,12 +331,12 @@ describe("transactionOutputNonCanonical inline-datum verdict", () => {
         signer: harness.proverSigner,
         finding: evidence,
         threadUtxo: await registered.threadUtxoOf(
-          init.result.txHash,
-          init.result.firstStepOutputIndex,
+          init.txHash,
+          init.firstStepOutputIndex,
         ),
         threadToken: {
-          unit: init.result.computationThreadUnit,
-          fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+          unit: init.computationThreadUnit,
+          fraudulentHeaderHash: init.fraudulentHeaderHash,
         },
         stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
         txInclusion: inclusion,

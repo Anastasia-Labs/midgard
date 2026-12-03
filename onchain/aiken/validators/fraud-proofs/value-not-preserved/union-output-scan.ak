@@ -53,7 +53,6 @@ validator main(
         expect Some(state) = input_state
         expect scan: OutputScan = state.continuation
         expect args.budget > 0 && args.budget <= 4
-        expect ledger_output_scan_v1.control_is_well_formed(scan.control)
         let view = chunks.open(
           args.carriage,
           tx.reference_inputs,

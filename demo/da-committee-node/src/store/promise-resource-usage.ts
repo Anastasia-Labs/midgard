@@ -57,14 +57,10 @@ export const postgresPromiseStoreResourceUsage = (
     !/^\d+$/u.test(row.bytes)
   )
     throw new Error("Retained store resource count is unavailable");
-  const storeRecords = Number(row.records),
-    storeEncodedBytes = Number(row.bytes);
-  if (
-    !Number.isSafeInteger(storeRecords) ||
-    !Number.isSafeInteger(storeEncodedBytes)
-  )
-    throw new Error("Retained store resource usage is out of range");
-  return { storeRecords, storeEncodedBytes };
+  return {
+    storeRecords: Number(row.records),
+    storeEncodedBytes: Number(row.bytes),
+  };
 };
 
 export const postgresPromiseResources =

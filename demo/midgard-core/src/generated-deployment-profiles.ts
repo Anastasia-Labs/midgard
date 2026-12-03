@@ -686,7 +686,7 @@ export const VERIFIER_SCRIPT_HASHES = Object.freeze({
   plutarch_pexcludes_validator_hash:
     "60ce41a9820b69f3acf91abaf3e18d3552b09edd28c47778fcd6d563",
   mpf_chunked_verify_validator_hash:
-    "6df33af5dd319d4cd42f0dd954c65397ba0be8a8e74da4f4ca60badf",
+    "efbc0e412896b95f4b982a09bc976a7f5e5a83ee7501a1b7fd5fc8d5",
 } as const);
 
 export const SELECTED_DEPLOYMENT_PROFILE =

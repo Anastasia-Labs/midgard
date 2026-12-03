@@ -86,9 +86,6 @@ shared plumbing in `demo/midgard-core/scripts/golden-channel.mjs`).
   `midgard-validation` `ordered-collection-boundary-aiken`,
   `nested-boundary-aiken`, `cek-core-step-v1`,
   `validation-auxiliary-witness-v1`; `mg-sequencer` `transition-trace-abi`.
-- **Blind spot:** `lucid-midgard fixtures:native-compact:check` and
-  `mg-sequencer fixtures:transaction-root-v1:check` exist but no workflow runs
-  them.
 
 ## 4. lucid-evolution emulator scenario
 

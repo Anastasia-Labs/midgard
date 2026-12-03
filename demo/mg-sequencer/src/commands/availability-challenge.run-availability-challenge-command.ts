@@ -12,7 +12,6 @@ import {
 } from "@lucid-evolution/lucid";
 import { createScalusEvaluator } from "@lucid-evolution/scalus-uplc";
 
-import type { KupmiosAccess } from "../l1-external/kupmios-access.js";
 import { resolveNetwork } from "./address-from-seed.js";
 import { buildAvailabilityCommandTransaction } from "./availability-challenge.build-availability-command-transaction.js";
 import {
@@ -31,6 +30,7 @@ import { readDeploymentManifestFile } from "./contract-deployment-info.build-dep
 import {
   commandLucid,
   selectToolL1Access,
+  type ToolL1Access,
   withCommandL1Access,
 } from "./l1-command-access.js";
 import { assertCommandPayerIsDedicated } from "./operational-wallet-refusal.js";
@@ -82,16 +82,8 @@ export const runAvailabilityChallengeCommand = async (
     network,
     env,
   });
-  // The guard above refused every kind but kupmios, from this same env.
   return withCommandL1Access({ network, env }, (access) =>
-    runAvailabilityOnAccess(
-      action,
-      options,
-      seed,
-      manifest,
-      network,
-      access as KupmiosAccess,
-    ),
+    runAvailabilityOnAccess(action, options, seed, manifest, network, access),
   );
 };
 
@@ -106,7 +98,7 @@ const runAvailabilityOnAccess = async (
   seed: string,
   manifest: ReturnType<typeof readDeploymentManifestFile>,
   network: Network,
-  access: KupmiosAccess,
+  access: ToolL1Access,
 ): Promise<unknown> => {
   const lucid = await commandLucid(access, network, {
     evaluator: createScalusEvaluator(),

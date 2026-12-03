@@ -9,11 +9,11 @@ import { screenMidgardForcedTxAdmission } from "@al-ft/midgard-core";
 import { describe, expect, it } from "vitest";
 
 import { UNUSED_REDEEMER_DIRECT_WALK } from "../src/unused-redeemer/index.js";
-import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   inputsOf,
   replayOverPredecessor,
-} from "./support/direct-walk-installed-lifecycle-cases.js";
+} from "./support/direct-walk-conviction.js";
+import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   buildMissingRedeemerSubject,
   honestForcedObserverShape,

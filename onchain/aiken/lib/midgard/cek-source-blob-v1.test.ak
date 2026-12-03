@@ -13,11 +13,7 @@ fn finish_trace(
   if control.stage == cek_source_blob_v1.stage_terminal {
     control
   } else {
-    expect
-      cek_source_blob_v1.prevalidated_next_source_span(control) == cek_source_blob_v1.next_source_span_v1(
-        control,
-      )
-    when cek_source_blob_v1.next_source_span_v1(control) is {
+    when cek_source_blob_v1.prevalidated_next_source_span(control) is {
       None -> {
         expect Some(next) = cek_source_blob_v1.step_v1(control, None)
         finish_trace(next, source)
@@ -41,7 +37,9 @@ fn finish_trace(
 test streams_an_authenticated_source_span_into_the_canonical_blob_root() {
   let source = builtin.replicate_byte(64, 106)
   let initial = cek_source_blob_v1.initial_control_v1(73, 64)
-  expect Some(first_span) = cek_source_blob_v1.next_source_span_v1(initial)
+  expect Some(first_span) = cek_source_blob_v1.prevalidated_next_source_span(
+    initial,
+  )
   let terminal = finish_trace(initial, source)
   and {
     first_span.absolute_start == 73,

@@ -958,7 +958,6 @@ fn certified_chunks(
   let chunk_digests = certificate.chunk_digests
   let chunk_count = list.length(chunk_digests)
   expect chunk_count == expected_chunk_count(total_length)
-  expect chunk_count <= max_tier3_chunk_count
   expect list.length(chunk_ref_input_indices) == chunk_count
   let chunks = list.map(
     chunk_ref_input_indices,
@@ -1271,12 +1270,12 @@ pub fn expected_chunk_count(total_length: Int) -> Int {
 /// The §8.4 split's shape on the consumer side: every chunk but the last is
 /// exactly `K`, the last accounts for whatever remains.
 ///
-/// `certified_view`'s three guards (`total_length > K`, `chunk_count ==
+/// Each caller's three guards (`total_length > K`, `chunk_count ==
 /// expected_chunk_count(total_length)` and a chunk list of exactly
 /// `chunk_count` elements) are load-bearing for this function: they make the
 /// empty case unreachable and put the last remainder in (0, K]. Do not reorder
 /// them below this call or relax them.
-fn chunk_lengths_match(chunks: List<ByteArray>, total_length: Int) -> Bool {
+pub fn chunk_lengths_match(chunks: List<ByteArray>, total_length: Int) -> Bool {
   when chunks is {
     [] -> total_length == 0
     [chunk] -> bytearray.length(chunk) == total_length
@@ -1320,7 +1319,10 @@ fn count_from_total_length(stride: Int, total_length: Int) -> Int {
 /// §8.5: raw carriage is unauthenticated data published as a nothing-but-bytes
 /// inline datum. Nothing here trusts provenance — content is verified by hash
 /// at consumption, so wrong bytes simply fail.
-fn raw_carriage_bytes(reference_inputs: List<Input>, index: Int) -> ByteArray {
+pub fn raw_carriage_bytes(
+  reference_inputs: List<Input>,
+  index: Int,
+) -> ByteArray {
   expect Some(input) = list.at(reference_inputs, index)
   expect InlineDatum(datum) = input.output.datum
   builtin.un_b_data(datum)

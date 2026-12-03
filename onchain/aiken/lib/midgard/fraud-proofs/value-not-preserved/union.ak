@@ -59,7 +59,6 @@ pub fn apply_contribution(
 ) -> ByteArray {
   expect bytearray.length(unit) >= 28 && bytearray.length(unit) <= 60
   expect quantity != 0
-  expect mpf_proof_v1.proof_has_at_most_steps(proof, 64)
   let next_delta = old_delta + quantity
   expect Some(next_root) = if old_delta == 0 {
     mpf_proof_v1.insert_root(root, unit, cbor.serialise(quantity), proof)

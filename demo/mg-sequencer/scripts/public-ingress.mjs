@@ -33,9 +33,9 @@ const UNIX_SOCKET_PATH = /^\/[A-Za-z0-9._/-]{1,99}$/u;
 /**
  * Renders the nginx configuration. `socketPath` is the node's socket as
  * mounted in the ingress container; `submitBodyBytes` is the node's largest
- * `/submit` and `/tx/evaluate` body (one submission envelope);
- * `clientActiveMax` is the node's per-client cap on requests in flight
- * (`CLIENT_ACTIVE_MAX`), which the caller passes from the node's source.
+ * `/submit` body (one submission envelope); `clientActiveMax` is the node's
+ * per-client cap on requests in flight (`CLIENT_ACTIVE_MAX`), which the
+ * caller passes from the node's source.
  *
  * The node's own limiter sets the request rates, so nginx refuses no submit
  * or read request for rate. nginx caps concurrent requests per address at
@@ -44,12 +44,11 @@ const UNIX_SOCKET_PATH = /^\/[A-Za-z0-9._/-]{1,99}$/u;
  * nginx makes itself answer in the node's JSON shape with Retry-After;
  * responses from the node pass through untouched.
  *
- * nginx reads a whole request body before it opens the request to the node
- * on the body routes (`/submit`, `/tx/evaluate`, `/peer/*`): a slow upload
- * holds an nginx buffer (a temp file past `client_body_buffer_size`), never
- * a node ingress or check slot, and the node always sees the body's
- * Content-Length. A body over the route cap gets 413 from nginx and never
- * reaches the node.
+ * nginx reads a whole `/submit` body before it opens the request to the
+ * node: a slow upload holds an nginx buffer (a temp file past
+ * `client_body_buffer_size`), never a node ingress or check slot, and the
+ * node always sees the body's Content-Length. A body over the route cap gets
+ * 413 from nginx and never reaches the node.
  */
 export const renderPublicIngress = (
   env,
@@ -100,8 +99,8 @@ http {
   uwsgi_temp_path /tmp/uwsgi;
   scgi_temp_path /tmp/scgi;
   map $request_method $log_method { default other; GET GET; POST POST; OPTIONS OPTIONS; }
-  map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /tx/evaluate evaluate; /tx tx; /tx-status tx-status; /utxos utxos; /txs txs; /block block; /blocks blocks; /init init; /commit commit; /peer/txs peer-txs; /peer/inventory peer-inventory; }
-  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /tx "*"; /tx-status "*"; /deposit-status "*"; /txs "*"; /utxo "*"; /utxos "*"; /block "*"; /blocks "*"; /submit "*"; /tx/evaluate "*"; }
+  map $uri $log_route { default unknown; /healthz healthz; /readyz readyz; /submit submit; /init init; /commit commit; }
+  map $uri $cors_origin { default ""; /healthz "*"; /readyz "*"; /pipeline-status "*"; /protocol-info "*"; /submit "*"; }
   map $cors_origin $cors_expose { default ""; "*" "Retry-After"; }
   log_format public escape=json '{"method":"$log_method","route":"$log_route","status":$status,"bytes":$body_bytes_sent,"seconds":$request_time}';
   access_log /dev/stdout public;
@@ -157,10 +156,7 @@ http {
     proxy_read_timeout 30s;
     proxy_send_timeout 10s;
     location = /submit { client_max_body_size ${submitBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
-    location = /tx/evaluate { client_max_body_size ${submitBodyBytes.toString()}; proxy_request_buffering on; proxy_pass http://midgard_node; }
-    location = /peer/txs { client_max_body_size 1m; proxy_request_buffering on; proxy_pass http://midgard_node; }
-    location = /peer/inventory { client_max_body_size 1m; proxy_request_buffering on; proxy_pass http://midgard_node; }
-    location ~ ^/(healthz|readyz|init|commit|merge|stateQueue|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }
+    location ~ ^/(healthz|readyz|init|commit|stateQueue|logGlobals|operator/status|admin/session)$ { limit_req zone=liveness_ip burst=30 nodelay; proxy_pass http://midgard_node; }
     location / { proxy_pass http://midgard_node; }
     location @busy { default_type application/json; add_header Retry-After 5 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 503 '${busy}'; }
     location @limited { default_type application/json; add_header Retry-After 1 always; add_header Access-Control-Allow-Origin $cors_origin always; add_header Access-Control-Expose-Headers $cors_expose always; return 429 '${limited}'; }

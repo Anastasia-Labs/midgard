@@ -30,7 +30,6 @@ pub fn parameters() -> proof_evidence.Parameters {
     ),
     inline_limit: 512,
     max_payload_bytes: 5000,
-    max_payload_nodes: 512,
   }
 }
 

@@ -138,7 +138,7 @@ describe("receive-purpose-language consensus-maximum receive shape", () => {
       source: { kind: "normal" },
     });
     const last = receiveCoordinate(BigInt(dimensions.count - 1));
-    const { run } = await convictAndCheck(harness, scenario, "max-shape", last);
+    const { run } = await convictAndCheck(harness, scenario, last);
     expect(run.prepared.final.claim).toHaveProperty("RedeemerPresent");
   }, 3_600_000);
 

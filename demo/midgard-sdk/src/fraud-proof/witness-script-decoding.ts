@@ -13,7 +13,6 @@ import { NativeScriptFrameSchema } from "./validation-auxiliary-witness.js";
 
 export const WITNESS_SCRIPT_DECODING_CATEGORY =
   "witnessScriptDecoding" as const;
-export const WITNESS_SCRIPT_DECODING_PROPOSED_ID = "00000022" as const;
 
 export const WitnessScriptDecodingVerdictSubjectSchema = VerdictSubjectSchema;
 

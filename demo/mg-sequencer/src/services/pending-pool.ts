@@ -1,6 +1,6 @@
 /**
  * The pending pool: every transaction this node acknowledged and has not
- * judged yet, held in memory. `/submit` and `/peer/txs` admit into it and
+ * judged yet, held in memory. `/submit` and peer gossip admit into it and
  * answer at once; the tx-queue processor takes batches from it oldest first,
  * validates them, and settles each tx once its verdict is stored (an
  * accepted tx as a `mempool` row, a rejected one as a `tx_rejections` row).

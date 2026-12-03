@@ -177,7 +177,7 @@ describe("prepare-zero-input", () => {
         transactions,
         expectedTransactionsRoot: roots.transactionsPhasRoot,
       }),
-    ).rejects.toThrow("does not match --expected-transactions-root");
+    ).rejects.toThrow("does not match expectedTransactionsRoot");
   });
 
   it("rejects a transactions root that is not committed by the block header", async () => {

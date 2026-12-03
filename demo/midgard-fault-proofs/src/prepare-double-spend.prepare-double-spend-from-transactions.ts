@@ -130,7 +130,7 @@ export const prepareDoubleSpendFromTransactions = async ({
   const normalizedExpectedRoot =
     expectedTransactionsRoot === undefined
       ? undefined
-      : parseHex(expectedTransactionsRoot, "--expected-transactions-root", 32);
+      : parseHex(expectedTransactionsRoot, "expectedTransactionsRoot", 32);
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );

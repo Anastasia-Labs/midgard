@@ -124,7 +124,7 @@ describe("prepare-min-fee", () => {
         minFeeA: -1n,
         minFeeB: 0n,
       }),
-    ).rejects.toThrow(/--min-fee-a must be non-negative/u);
+    ).rejects.toThrow(/minFeeA must be non-negative/u);
     expect(() =>
       SDKFraudProof.hasMinFeeViolation({
         fee: -1n,

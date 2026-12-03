@@ -170,7 +170,7 @@ const setupForcedThread = async ({
   const bound = await captureEmulatorSubmission(harness.emulator, () =>
     buildAndSubmit(buildTransactionOutputNonCanonicalStep01Forced, {
       ...step,
-      threadOutRef: `${init.result.txHash}#${init.result.firstStepOutputIndex.toString()}`,
+      threadOutRef: `${init.txHash}#${init.firstStepOutputIndex.toString()}`,
       finding: evidence,
       forcedSource: {
         header: forced.header,

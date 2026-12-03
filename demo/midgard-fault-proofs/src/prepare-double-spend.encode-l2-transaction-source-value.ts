@@ -2,7 +2,6 @@ import {
   computeMidgardNativeTxId,
   decodeMidgardNativeTxFullFromCanonicalCbor,
   deriveMidgardNativeTxProofSource,
-  encodeMidgardSpendInputItem,
   type MidgardNativeTxFull,
   type MidgardNativeTxProofSource,
   verifyMidgardNativeTxProofSource,
@@ -123,17 +122,3 @@ export type TrieView = {
 
 export const bytesHex = (bytes: Uint8Array): string =>
   Buffer.from(bytes).toString("hex");
-
-/**
- * The §5.3 field-0/1 item encoding — `82 ‖ 58 20 tx_id(32) ‖ 19 index_be16`,
- * a fixed 38 bytes — matching on-chain `ledger_outref_key` /
- * `encode_midgard_tx_input`, not CML's minimal-index `TransactionInput` CBOR.
- */
-export const transactionInputCbor = (
-  txHash: string,
-  outputIndex: bigint,
-): Buffer =>
-  encodeMidgardSpendInputItem({
-    txId: Buffer.from(txHash, "hex"),
-    outputIndex: Number(outputIndex),
-  });

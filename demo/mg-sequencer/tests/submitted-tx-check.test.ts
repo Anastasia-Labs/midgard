@@ -1,4 +1,4 @@
-// The checks `/submit` and `/peer/txs` run on a tx before it enters the
+// The checks `/submit` and peer gossip run on a tx before it enters the
 // pending pool (`checkSubmittedTransaction`): the refusal for every path in
 // front of the pool, and the facts an admitted tx carries so no later stage
 // decodes it.

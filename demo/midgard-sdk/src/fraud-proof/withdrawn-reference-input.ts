@@ -54,16 +54,6 @@ export const WithdrawnReferenceInputStep01SpendRedeemer =
     WithdrawnReferenceInputStep01SpendRedeemerSchema,
   );
 
-export const WithdrawnReferenceInputStep01DatumSchema =
-  faultProofStepDatumSchema(Data.Any());
-export type WithdrawnReferenceInputStep01Datum = Data.Static<
-  typeof WithdrawnReferenceInputStep01DatumSchema
->;
-export const WithdrawnReferenceInputStep01Datum =
-  asDataType<WithdrawnReferenceInputStep01Datum>(
-    WithdrawnReferenceInputStep01DatumSchema,
-  );
-
 // ## Step 02 — open the reference-inputs preimage and select the bad input
 
 /**

@@ -35,7 +35,6 @@ import {
 } from "../src/spend-input-signer-missing/contracts.js";
 import { prepareSpendInputSignerMissingEvidence as prepareSpendEvidence } from "../src/spend-input-signer-missing/spend-input-signer-missing.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import {
   expectRegisteredChainParity,
@@ -104,12 +103,6 @@ export const coverage = createLifecycleCoverageRecorder();
 export type Harness = Awaited<ReturnType<typeof makeFaultProofEmulatorHarness>>;
 
 export type Family = Awaited<ReturnType<typeof registeredContracts>>;
-
-/** Submits operation on harness's emulator and returns its result. */
-export const measuredOn =
-  (harness: Harness) =>
-  async <T>(operation: () => Promise<T>): Promise<T> =>
-    (await captureEmulatorSubmission(harness.emulator, operation)).result;
 
 export const ed25519Keypair = (seedByte: number) => {
   const privateKey = createPrivateKey({

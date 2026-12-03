@@ -49,11 +49,11 @@ export const prepareInputNoIdxFromTransactions = async ({
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
   const normalizedExpectedRoot = parseHex(
     expectedTransactionsRoot,
-    "--expected-transactions-root",
+    "expectedTransactionsRoot",
     32,
   );
   const normalizedBadTxId =
-    badTxId === undefined ? undefined : parseHex(badTxId, "--bad-tx-id", 32);
+    badTxId === undefined ? undefined : parseHex(badTxId, "badTxId", 32);
   const normalizedBadInputsIndex = parseIndex(badInputsIndex);
 
   const decoded = await Promise.all(

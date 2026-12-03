@@ -191,7 +191,11 @@ fn parse_value(data: Data) -> Option<MidgardValue> {
   }
 }
 
-fn parse_address_bytes(bytes: ByteArray) -> Option<MidgardAddress> {
+/// Canonical address decoder shared by the compact ledger-output descriptor.
+/// It is deliberately independent of the whole-output proof envelope.
+pub fn decode_canonical_address_bytes(
+  bytes: ByteArray,
+) -> Option<MidgardAddress> {
   let length = bytearray.length(bytes)
   if or {
     length == 29,
@@ -260,16 +264,8 @@ fn parse_address_bytes(bytes: ByteArray) -> Option<MidgardAddress> {
 fn parse_address(data: Data) -> Option<MidgardAddress> {
   when bytes_data(data) is {
     None -> None
-    Some(bytes) -> parse_address_bytes(bytes)
+    Some(bytes) -> decode_canonical_address_bytes(bytes)
   }
-}
-
-/// Canonical address decoder shared by the compact ledger-output descriptor.
-/// It is deliberately independent of the whole-output proof envelope.
-pub fn decode_canonical_address_bytes(
-  address_bytes: ByteArray,
-) -> Option<MidgardAddress> {
-  parse_address_bytes(address_bytes)
 }
 
 fn parse_script_ref(data: Data) -> Option<MidgardVersionedScript> {

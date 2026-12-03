@@ -237,7 +237,7 @@ export const runDoubleSpendCardinalityJourney = async (
       threadOutRef: outRefLabel(thirdStepUtxo),
       tx1SpendInputCbors: parseSpendInputCbors(
         fixture.tx1SpendInputCbors,
-        "--tx1-inputs",
+        "tx1 spend inputs",
       ),
       nativeTxCompactCbor: parseSubmitStep01TxInclusion(fixture.tx1.inclusion)
         .nativeTxCompactCbor,

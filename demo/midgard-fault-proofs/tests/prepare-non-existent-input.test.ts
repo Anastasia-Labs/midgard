@@ -160,7 +160,7 @@ describe("prepare-non-existent-input", () => {
     expect(output.txsNonMembershipProofCbor.length).toBeGreaterThan(0);
   });
 
-  it("defaults to the sole transaction when --bad-tx-id is omitted", async () => {
+  it("defaults to the sole transaction when badTxId is omitted", async () => {
     const output = await prepareNonExistentInputFromTransactions({
       headerHash: h28(0xbb),
       transactions: [badTxPayload],
@@ -169,16 +169,16 @@ describe("prepare-non-existent-input", () => {
     expect(output.missingInput.tx_id).toBe(PHANTOM_TX_ID);
   });
 
-  it("requires --bad-tx-id when the block has multiple transactions", async () => {
+  it("requires badTxId when the block has multiple transactions", async () => {
     await expect(
       prepareNonExistentInputFromTransactions({
         headerHash: h28(0xcc),
         transactions: [badTxPayload, otherTxPayload],
       }),
-    ).rejects.toThrow("specify --bad-tx-id");
+    ).rejects.toThrow("specify badTxId");
   });
 
-  it("rejects a --bad-input-index out of bounds", async () => {
+  it("rejects a badInputIndex out of bounds", async () => {
     await expect(
       prepareNonExistentInputFromTransactions({
         headerHash: h28(0xdd),
@@ -195,7 +195,7 @@ describe("prepare-non-existent-input", () => {
         transactions: [badTxPayload],
         expectedTransactionsRoot: h32(0x00),
       }),
-    ).rejects.toThrow("does not match --expected-transactions-root");
+    ).rejects.toThrow("does not match expectedTransactionsRoot");
   });
 
   it("accepts the counted transactions root committed by the block header", async () => {

@@ -162,7 +162,7 @@ describe("validation-trace dispute one-step resolution through a CEK script sele
       const before = (await place())!.utxo;
       // Fees rise until the selection's hop is priced over the per-move cap.
       const parameters = h.emulator.protocolParameters;
-      h.emulator.protocolParameters = { ...parameters, minFeeA: 50 };
+      h.emulator.protocolParameters = { ...parameters, minFeeA: 60 };
       try {
         await topUpProver(h as never, 100n * ADA);
         await drainProver(h as never, dispute.walletMoveReserve());

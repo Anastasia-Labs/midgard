@@ -23,7 +23,6 @@ test canonical_v1_version_tuple_matches_typescript_profile() {
     ledger_state.transition_step_schema_version_v1 == 1,
     native_types.native_tx_version_v1 == 1,
     validation_trace_v1.machine_version == 1,
-    validation_trace_v1.descriptor_version == 1,
     validation_claim_v1.claim_version == 1,
     validation_resolution_v1.resolution_version == 1,
     validation_resolution_v1.prepared_resolution_version == 1,

@@ -6,8 +6,6 @@ import { encodeCbor } from "@al-ft/midgard-core";
 
 import { hash32 } from "../bytes.js";
 
-export const ZERO_32 = Buffer.alloc(32);
-
 const INPUT_RESOLUTION_SCHEDULE_DOMAIN = Buffer.from(
   "MidgardInputResolutionScheduleV1",
   "ascii",

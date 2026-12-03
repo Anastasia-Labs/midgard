@@ -206,11 +206,7 @@ pub fn verify_root_non_membership_with_key_bytes(
       witness.phas_root,
       witness.count,
     ),
-    canonical_mpf.does_not_have(
-      mpf.root(mpf_from_midgard_root(witness.phas_root)),
-      key_bytes,
-      witness.proof,
-    ),
+    canonical_mpf.does_not_have(witness.phas_root, key_bytes, witness.proof),
   }
 }
 

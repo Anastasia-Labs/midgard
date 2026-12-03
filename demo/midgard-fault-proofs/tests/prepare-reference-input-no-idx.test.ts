@@ -210,7 +210,7 @@ describe("prepare-reference-input-no-idx", () => {
         badTxId: badTxPayload.nodeTxId,
         expectedTransactionsRoot: h32(0x00),
       }),
-    ).rejects.toThrow("does not match --expected-transactions-root");
+    ).rejects.toThrow("does not match expectedTransactionsRoot");
   });
 
   it("accepts the counted transactions root committed by the block header", async () => {

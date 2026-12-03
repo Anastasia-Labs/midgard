@@ -90,7 +90,7 @@ the source change that caused it.
 - **`:check` compares, `:sync` writes.** `:check` regenerates into a temporary
   copy and fails on any byte difference, without writing the committed files
   (`goldenChannelEmitter` in `demo/midgard-core/scripts/golden-channel.mjs`). `:sync`
-  (and bare `fixtures:<name>` for the midgard-node and lucid-midgard channels)
+  (and bare `fixtures:<name>` for the mg-sequencer and lucid-midgard channels)
   overwrites the committed files. A check that exits 0 prints nothing for some
   channels (`fixtures:transition-trace-abi:check`, measured 2026-09-25) [review].
 - **A generator's Aiken text is code that must compile.** Generators emit

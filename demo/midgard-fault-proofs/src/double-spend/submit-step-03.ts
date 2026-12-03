@@ -234,7 +234,7 @@ export const buildStep03 = async ({
   }
   const tx1SpendInputsWitness = spendInputsWitnessFromCbors(
     tx1SpendInputCbors,
-    "--tx1-inputs",
+    "tx1 spend inputs",
   );
   const doubleSpentInputCbor =
     tx1SpendInputCbors[Number(doubleSpentInputIndex)]!;

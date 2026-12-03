@@ -364,13 +364,6 @@ for (const kind of ["Deposit", "Withdrawal"] as const) {
     );
     await expect(
       authenticateFabricatedHistoryWitness(
-        { ...present, history: { ...present.history, maxPayloadNodes: 1n } },
-        kind,
-        id,
-      ),
-    ).rejects.toThrow(/Data-node bound/);
-    await expect(
-      authenticateFabricatedHistoryWitness(
         { ...present, history: { ...present.history, inlineLimitBytes: 0n } },
         kind,
         id,

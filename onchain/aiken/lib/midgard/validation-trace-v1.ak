@@ -6,8 +6,6 @@ use midgard/rejection_reason_v1.{RejectionReasonV1}
 
 pub const machine_version: Int = 1
 
-pub const descriptor_version: Int = 1
-
 pub const max_machine_step_count: Int = 4_294_967_295
 
 const state_hash_domain =

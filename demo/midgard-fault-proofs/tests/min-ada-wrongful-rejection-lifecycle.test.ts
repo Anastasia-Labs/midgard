@@ -49,15 +49,13 @@ describe("minimum-Ada forced rejection", () => {
       const reopened = await admitMinAdaForcedArtifact(
         JSON.parse(JSON.stringify(workflowArtifact)),
       );
-      const bound = await f.capture(() =>
-        buildAndSubmit(buildMinAdaStep01Forced, {
-          ...f.common,
-          threadOutRef: f.threadOutRef,
-          state: reopened.evidence.state,
-          forcedSource: reopened.forcedSource,
-          referenceScriptUtxo: f.refs[0]!,
-        }),
-      );
+      const bound = await buildAndSubmit(buildMinAdaStep01Forced, {
+        ...f.common,
+        threadOutRef: f.threadOutRef,
+        state: reopened.evidence.state,
+        forcedSource: reopened.forcedSource,
+        referenceScriptUtxo: f.refs[0]!,
+      });
       const planned = planFaultProofFieldOpening({
         anchorSourceKind: 1n,
         fieldIndex: 2,
@@ -70,156 +68,127 @@ describe("minimum-Ada forced rejection", () => {
         publish: true,
         label: "min-ada outputs",
       });
-      const carriage = await f.capture(() =>
-        publishFieldCarriage({
-          lucid: f.h.proverLucid,
-          signer: f.h.proverSigner,
-          planned,
-          publisherAddress: f.h.proverSigner.proofMaterialsAddress,
-          label: "min-ada outputs",
-        }),
-      );
+      const carriage = await publishFieldCarriage({
+        lucid: f.h.proverLucid,
+        signer: f.h.proverSigner,
+        planned,
+        publisherAddress: f.h.proverSigner.proofMaterialsAddress,
+        label: "min-ada outputs",
+      });
       let certificateUtxo: import("@lucid-evolution/lucid").UTxO | undefined;
       if (planned.plan.tier === "Certified") {
-        const ref = await f.capture(() =>
-          publishPlainReferenceScriptUtxo({
-            lucid: f.h.funderLucid,
-            script: f.h.contracts.fieldPreimageCertificate.mintingScript,
-            label: "min-ada field certificate",
-          }),
-        );
-        const certified = await f.capture(() =>
-          certifyFieldCarriage({
-            lucid: f.h.proverLucid,
-            network,
-            signer: f.h.proverSigner,
-            planned,
-            certificatePolicyId:
-              f.h.contracts.fieldPreimageCertificate.policyId,
-            certificateMintingScript:
-              f.h.contracts.fieldPreimageCertificate.mintingScript,
-            certificateReferenceScriptUtxo: ref.utxo,
-            chunkUtxos: carriage,
-            compactCbor: f.prepared.nativeTxCompactCbor,
-            witnessSetCompactCbor:
-              f.source.membership.value.submitted_source
-                .witness_set_compact_cbor,
-          }),
-        );
+        const ref = await publishPlainReferenceScriptUtxo({
+          lucid: f.h.funderLucid,
+          script: f.h.contracts.fieldPreimageCertificate.mintingScript,
+          label: "min-ada field certificate",
+        });
+        const certified = await certifyFieldCarriage({
+          lucid: f.h.proverLucid,
+          network,
+          signer: f.h.proverSigner,
+          planned,
+          certificatePolicyId: f.h.contracts.fieldPreimageCertificate.policyId,
+          certificateMintingScript:
+            f.h.contracts.fieldPreimageCertificate.mintingScript,
+          certificateReferenceScriptUtxo: ref.utxo,
+          chunkUtxos: carriage,
+          compactCbor: f.prepared.nativeTxCompactCbor,
+          witnessSetCompactCbor:
+            f.source.membership.value.submitted_source.witness_set_compact_cbor,
+        });
         certificateUtxo = certified.certificateUtxo;
       }
-      const opened = await f.capture(() =>
-        submitTurns(buildMinAdaTxStep02, {
-          ...f.common,
-          threadOutRef: bound.nextThreadOutRef,
-          prepared: f.prepared,
-          publishedCarriageUtxos: carriage,
-          certificateUtxo,
-          referenceScriptUtxo: f.refs[1]!,
-          yieldReferenceScriptUtxo:
-            f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
-        }),
-      );
+      const opened = await submitTurns(buildMinAdaTxStep02, {
+        ...f.common,
+        threadOutRef: bound.nextThreadOutRef,
+        prepared: f.prepared,
+        publishedCarriageUtxos: carriage,
+        certificateUtxo,
+        referenceScriptUtxo: f.refs[1]!,
+        yieldReferenceScriptUtxo: f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
+      });
       let predicateThread = opened.nextThreadOutRef;
       if (options.cancelAt === "opened" || options.cancelAt === "scan") {
         if (options.cancelAt === "scan") {
           // Only the first scan checkpoint is submitted before the restart.
-          await f.capture(async () => {
-            const scan = await buildMinAdaStep03({
-              ...f.common,
-              threadOutRef: predicateThread,
-              outputItemCbors: f.prepared.outputItemCbors,
-              referenceScriptUtxo: f.refs[2]!,
-            });
-            if (!isContinuationTurn(scan))
-              throw new Error("min-ada step 03 built no scan checkpoint");
-            await f.h.proverLucid.awaitTx(
-              await scan.transaction.signed.submit(),
-            );
+          const scan = await buildMinAdaStep03({
+            ...f.common,
+            threadOutRef: predicateThread,
+            outputItemCbors: f.prepared.outputItemCbors,
+            referenceScriptUtxo: f.refs[2]!,
           });
+          if (!isContinuationTurn(scan))
+            throw new Error("min-ada step 03 built no scan checkpoint");
+          await f.h.proverLucid.awaitTx(await scan.transaction.signed.submit());
           const live = await f.h.proverLucid.utxosAt(
             f.h.family.steps[2].spendingScriptAddress,
           );
           expect(live).toHaveLength(1);
           predicateThread = `${live[0]!.txHash}#${live[0]!.outputIndex}`;
         }
-        await f.capture(() =>
-          submitFamilyCancel("min-ada", {
-            ...f.common,
-            threadOutRef: predicateThread,
-            referenceScriptUtxo: f.refs[2]!,
-            witnessReferenceScripts: f.h.witnessReferenceScripts,
-          }),
-        );
+        await submitFamilyCancel("min-ada", {
+          ...f.common,
+          threadOutRef: predicateThread,
+          referenceScriptUtxo: f.refs[2]!,
+          witnessReferenceScripts: f.h.witnessReferenceScripts,
+        });
         const restart = await f.initialize();
         const retained = await admitMinAdaForcedArtifact(
           JSON.parse(JSON.stringify(f.artifact)),
         );
-        const rebound = await f.capture(() =>
-          buildAndSubmit(buildMinAdaStep01Forced, {
-            ...f.common,
-            threadOutRef: `${restart.txHash}#${restart.firstStepOutputIndex}`,
-            state: retained.evidence.state,
-            forcedSource: retained.forcedSource,
-            referenceScriptUtxo: f.refs[0]!,
-          }),
-        );
-        const reopened = await f.capture(() =>
-          submitTurns(buildMinAdaTxStep02, {
-            ...f.common,
-            threadOutRef: rebound.nextThreadOutRef,
-            prepared: retained.evidence,
-            publishedCarriageUtxos: carriage,
-            certificateUtxo,
-            referenceScriptUtxo: f.refs[1]!,
-            yieldReferenceScriptUtxo:
-              f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
-          }),
-        );
+        const rebound = await buildAndSubmit(buildMinAdaStep01Forced, {
+          ...f.common,
+          threadOutRef: `${restart.txHash}#${restart.firstStepOutputIndex}`,
+          state: retained.evidence.state,
+          forcedSource: retained.forcedSource,
+          referenceScriptUtxo: f.refs[0]!,
+        });
+        const reopened = await submitTurns(buildMinAdaTxStep02, {
+          ...f.common,
+          threadOutRef: rebound.nextThreadOutRef,
+          prepared: retained.evidence,
+          publishedCarriageUtxos: carriage,
+          certificateUtxo,
+          referenceScriptUtxo: f.refs[1]!,
+          yieldReferenceScriptUtxo:
+            f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
+        });
         predicateThread = reopened.nextThreadOutRef;
       }
-      const checked = await f.capture(() =>
-        submitTurns(buildMinAdaStep03, {
-          ...f.common,
-          threadOutRef: predicateThread,
-          outputItemCbors: f.prepared.outputItemCbors,
-          referenceScriptUtxo: f.refs[2]!,
-        }),
-      );
-      const proof = await f.capture(() =>
-        buildAndSubmit(buildMinAdaStep04, {
-          ...f.common,
-          threadOutRef: checked.nextThreadOutRef,
-          referenceScriptUtxo: f.refs[3]!,
-          witnessReferenceScripts: f.h.witnessReferenceScripts,
-        }),
-      );
+      const checked = await submitTurns(buildMinAdaStep03, {
+        ...f.common,
+        threadOutRef: predicateThread,
+        outputItemCbors: f.prepared.outputItemCbors,
+        referenceScriptUtxo: f.refs[2]!,
+      });
+      const proof = await buildAndSubmit(buildMinAdaStep04, {
+        ...f.common,
+        threadOutRef: checked.nextThreadOutRef,
+        referenceScriptUtxo: f.refs[3]!,
+        witnessReferenceScripts: f.h.witnessReferenceScripts,
+      });
       expect(proof.txHash).toHaveLength(64);
-      const removal = await f.capture(() =>
-        publishRemovalReferenceScripts({
-          lucid: f.h.proverLucid,
-          contracts: f.h.contracts,
-        }),
-      );
+      const removal = await publishRemovalReferenceScripts({
+        lucid: f.h.proverLucid,
+        contracts: f.h.contracts,
+      });
       const now = BigInt(f.h.emulator.now());
-      await f.capture(() =>
-        submitRemoveFraudulentBlock({
-          lucid: f.h.proverLucid,
-          blueprint: f.h.realBlueprint,
-          deploymentInfo: buildRemovalDeploymentInfo(
-            f.h.contracts,
-            f.h.catalogue,
-            { removalReferenceScripts: removal.published },
-          ),
-          network,
-          signer: f.h.proverSigner,
-          fraudCategory: "minAda",
-          fraudulentHeaderHash: f.seeded.headerHash,
-          requireReferenceScripts: true,
-          validFrom: now > 120000n ? now - 120000n : 0n,
-          validTo: now + 300000n,
-        }),
-      );
+      await submitRemoveFraudulentBlock({
+        lucid: f.h.proverLucid,
+        blueprint: f.h.realBlueprint,
+        deploymentInfo: buildRemovalDeploymentInfo(
+          f.h.contracts,
+          f.h.catalogue,
+          { removalReferenceScripts: removal.published },
+        ),
+        network,
+        signer: f.h.proverSigner,
+        fraudCategory: "minAda",
+        fraudulentHeaderHash: f.seeded.headerHash,
+        requireReferenceScripts: true,
+        validFrom: now > 120000n ? now - 120000n : 0n,
+        validTo: now + 300000n,
+      });
       expect(
         await f.h.proverLucid.utxosAtWithUnit(
           f.h.contracts.stateQueue.spendingScriptAddress,
@@ -282,66 +251,53 @@ describe("minimum-Ada forced rejection", () => {
         ),
       ).toBe(0n);
       expect(reopened.evidence.subject).toStrictEqual(f.prepared.subject);
-      const bound = await f.capture(() =>
-        buildAndSubmit(buildMinAdaStep01Forced, {
-          ...f.common,
-          threadOutRef: f.threadOutRef,
-          state: reopened.evidence.state,
-          forcedSource: reopened.forcedSource,
-          referenceScriptUtxo: f.refs[0]!,
-        }),
-      );
-      const opened = await f.capture(() =>
-        submitTurns(buildMinAdaTxStep02, {
-          ...f.common,
-          threadOutRef: bound.nextThreadOutRef,
-          prepared: reopened.evidence,
-          referenceScriptUtxo: f.refs[1]!,
-          yieldReferenceScriptUtxo:
-            f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
-        }),
-      );
-      const checked = await f.capture(() =>
-        submitTurns(buildMinAdaStep03, {
-          ...f.common,
-          threadOutRef: opened.nextThreadOutRef,
-          outputItemCbors: f.prepared.outputItemCbors,
-          referenceScriptUtxo: f.refs[2]!,
-        }),
-      );
-      const proof = await f.capture(() =>
-        buildAndSubmit(buildMinAdaStep04, {
-          ...f.common,
-          threadOutRef: checked.nextThreadOutRef,
-          referenceScriptUtxo: f.refs[3]!,
-          witnessReferenceScripts: f.h.witnessReferenceScripts,
-        }),
-      );
-      const removal = await f.capture(() =>
-        publishRemovalReferenceScripts({
-          lucid: f.h.proverLucid,
-          contracts: f.h.contracts,
-        }),
-      );
+      const bound = await buildAndSubmit(buildMinAdaStep01Forced, {
+        ...f.common,
+        threadOutRef: f.threadOutRef,
+        state: reopened.evidence.state,
+        forcedSource: reopened.forcedSource,
+        referenceScriptUtxo: f.refs[0]!,
+      });
+      const opened = await submitTurns(buildMinAdaTxStep02, {
+        ...f.common,
+        threadOutRef: bound.nextThreadOutRef,
+        prepared: reopened.evidence,
+        referenceScriptUtxo: f.refs[1]!,
+        yieldReferenceScriptUtxo: f.seeded.minAdaYieldReferenceScripts!.tx.utxo,
+      });
+      const checked = await submitTurns(buildMinAdaStep03, {
+        ...f.common,
+        threadOutRef: opened.nextThreadOutRef,
+        outputItemCbors: f.prepared.outputItemCbors,
+        referenceScriptUtxo: f.refs[2]!,
+      });
+      const proof = await buildAndSubmit(buildMinAdaStep04, {
+        ...f.common,
+        threadOutRef: checked.nextThreadOutRef,
+        referenceScriptUtxo: f.refs[3]!,
+        witnessReferenceScripts: f.h.witnessReferenceScripts,
+      });
+      const removal = await publishRemovalReferenceScripts({
+        lucid: f.h.proverLucid,
+        contracts: f.h.contracts,
+      });
       const now = BigInt(f.h.emulator.now());
-      await f.capture(() =>
-        submitRemoveFraudulentBlock({
-          lucid: f.h.proverLucid,
-          blueprint: f.h.realBlueprint,
-          deploymentInfo: buildRemovalDeploymentInfo(
-            f.h.contracts,
-            f.h.catalogue,
-            { removalReferenceScripts: removal.published },
-          ),
-          network,
-          signer: f.h.proverSigner,
-          fraudCategory: "minAda",
-          fraudulentHeaderHash: f.seeded.headerHash,
-          requireReferenceScripts: true,
-          validFrom: now > 120000n ? now - 120000n : 0n,
-          validTo: now + 300000n,
-        }),
-      );
+      await submitRemoveFraudulentBlock({
+        lucid: f.h.proverLucid,
+        blueprint: f.h.realBlueprint,
+        deploymentInfo: buildRemovalDeploymentInfo(
+          f.h.contracts,
+          f.h.catalogue,
+          { removalReferenceScripts: removal.published },
+        ),
+        network,
+        signer: f.h.proverSigner,
+        fraudCategory: "minAda",
+        fraudulentHeaderHash: f.seeded.headerHash,
+        requireReferenceScripts: true,
+        validFrom: now > 120000n ? now - 120000n : 0n,
+        validTo: now + 300000n,
+      });
       expect(
         await f.h.proverLucid.utxosAtWithUnit(
           f.h.contracts.stateQueue.spendingScriptAddress,

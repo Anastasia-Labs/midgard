@@ -26,8 +26,6 @@
  * or output of a tx whose bytes count against `PENDING_POOL_MAX_BYTES` (an
  * input or an output costs a tx more than 32 bytes).
  */
-import type { MidgardLedgerTx } from "@al-ft/midgard-validation/ledger-tx/types";
-import { midgardOutRefToCborHex } from "@al-ft/midgard-validation/validation-candidate";
 import { Data } from "effect";
 
 /**
@@ -67,16 +65,6 @@ export type InputClaimRequest = {
   readonly check: boolean;
   readonly spendable: SpendableView;
 };
-
-/** The outrefs (hex) a native tx spends and produces: its input claims. */
-export const nativeTxClaimOutRefs = (
-  ledgerTx: MidgardLedgerTx,
-): Pick<InputClaimRequest, "spentOutRefs" | "producedOutRefs"> => ({
-  spentOutRefs: ledgerTx.spendInputs.map(midgardOutRefToCborHex),
-  producedOutRefs: ledgerTx.outputs.map((_, index) =>
-    midgardOutRefToCborHex({ txId: ledgerTx.txId, index: BigInt(index) }),
-  ),
-});
 
 export type InputClaimOutcome =
   /** The claims were taken now. */

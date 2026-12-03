@@ -77,12 +77,7 @@ describe("unused-redeemer consensus-maximum redeemer shape", () => {
       source: { kind: "normal" },
     });
     expect(scenario.material.fields[8]).toHaveLength(count);
-    const { run } = await convictAndCheck(
-      harness,
-      scenario,
-      "max-shape",
-      BigInt(count - 1),
-    );
+    const { run } = await convictAndCheck(harness, scenario, BigInt(count - 1));
     expect(run.prepared.final.claim).toStrictEqual({
       ImpossiblePurpose: { coordinate: { kind: 2n, index: BigInt(count - 1) } },
     });

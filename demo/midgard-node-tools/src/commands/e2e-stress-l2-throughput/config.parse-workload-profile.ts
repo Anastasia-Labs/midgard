@@ -35,14 +35,13 @@ const parseEnvBigInt = (
   if (raw === undefined || raw.length === 0) {
     return defaultValue;
   }
+  const message = `${label} must be a ${minimum === 1n ? "positive" : "non-negative"} integer.`;
   if (!/^\d+$/.test(raw)) {
-    throw new Error(
-      `${label} must be a ${minimum === 1n ? "positive" : "non-negative"} integer.`,
-    );
+    throw new Error(message);
   }
   const parsed = BigInt(raw);
   if (parsed < minimum) {
-    throw new Error(`${label} must be greater than zero.`);
+    throw new Error(message);
   }
   return parsed;
 };

@@ -127,8 +127,8 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
       });
       const init = await registered.init(setup.fraudulentBlockOutRef);
       const threadUtxo = await registered.threadUtxoOf(
-        init.result.txHash,
-        init.result.firstStepOutputIndex,
+        init.txHash,
+        init.firstStepOutputIndex,
       );
       const bound = await captureEmulatorSubmission(harness.emulator, () =>
         buildAndSubmit(buildTransactionOutputNonCanonicalStep01Accepted, {
@@ -140,8 +140,8 @@ describe("transactionOutputNonCanonical at the 5,000-byte Cardano value cap", ()
           finding: evidence,
           threadUtxo,
           threadToken: {
-            unit: init.result.computationThreadUnit,
-            fraudulentHeaderHash: init.result.fraudulentHeaderHash,
+            unit: init.computationThreadUnit,
+            fraudulentHeaderHash: init.fraudulentHeaderHash,
           },
           stateQueueBlockOutRef: setup.fraudulentBlockOutRef,
           txInclusion: inclusion,

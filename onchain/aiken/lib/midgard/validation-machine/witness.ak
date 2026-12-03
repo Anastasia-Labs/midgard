@@ -686,7 +686,6 @@ pub fn canonical_decode_control_is_bound(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
   control: CanonicalDecodeControlV1,
-  _verified: VerifiedTxSourceView,
 ) -> Bool {
   let exact_witness = encode_transaction_field_scan_witness(
     control.compact_cbor,
@@ -991,7 +990,6 @@ pub fn phase_a_native_control_is_bound(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
   control: PhaseANativeScriptsControlV1,
-  _verified: VerifiedTxSourceView,
   witness_set: NativeTxWitnessSetCompact,
 ) -> Bool {
   let scripts_are_empty = witness_set.script_tx_wits_hash == native_tx_field_access_v1.empty_field_commitment
@@ -1125,7 +1123,6 @@ pub fn phase_a_native_control_is_bound_carried(
   pre: validation_trace_v1.ValidationMachineStateV1,
   witness: ValidationOneStepWitnessV1,
   control: PhaseANativeScriptsControlV1,
-  _verified: VerifiedTxSourceView,
   witness_set: NativeTxWitnessSetCompact,
 ) -> Bool {
   let scripts_are_empty = witness_set.script_tx_wits_hash == native_tx_field_access_v1.empty_field_commitment

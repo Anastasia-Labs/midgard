@@ -1,4 +1,4 @@
-export const COMPLETE_LIFECYCLE_BASE_SCENARIOS = Object.freeze([
+const COMPLETE_LIFECYCLE_BASE_SCENARIOS = Object.freeze([
   "wrongful_acceptance_success",
   "wrongful_forced_rejection_success",
   "honest_accepted_block_refusal",
@@ -8,10 +8,10 @@ export const COMPLETE_LIFECYCLE_BASE_SCENARIOS = Object.freeze([
   "maximum_supported_evidence",
 ] as const);
 
-export type CompleteLifecycleBaseScenario =
+type CompleteLifecycleBaseScenario =
   (typeof COMPLETE_LIFECYCLE_BASE_SCENARIOS)[number];
 
-export type CompleteLifecycleCoverage = {
+type CompleteLifecycleCoverage = {
   readonly reasonArms: readonly string[];
   readonly successfulDirectionByReason: Readonly<
     Record<string, readonly ("accepted_invalid" | "forced_rejection_wrong")[]>

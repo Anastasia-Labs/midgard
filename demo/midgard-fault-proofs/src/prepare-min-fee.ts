@@ -173,13 +173,13 @@ export const prepareMinFeeFromTransactions = async ({
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
   const normalizedRoot = parseHex(
     expectedTransactionsRoot,
-    "--expected-transactions-root",
+    "expectedTransactionsRoot",
     32,
   );
   const normalizedTxId =
-    txId === undefined ? undefined : parseHex(txId, "--tx-id", 32);
-  const feeA = nonNegative(minFeeA, "--min-fee-a");
-  const feeB = nonNegative(minFeeB, "--min-fee-b");
+    txId === undefined ? undefined : parseHex(txId, "txId", 32);
+  const feeA = nonNegative(minFeeA, "minFeeA");
+  const feeB = nonNegative(minFeeB, "minFeeB");
   const decoded = await Promise.all(
     transactions.map(decodeTransactionMaterial),
   );
@@ -207,10 +207,10 @@ export const prepareMinFeeFromTransactions = async ({
       );
       if (exact !== undefined) {
         throw new Error(
-          `Requested --tx-id ${normalizedTxId} pays ${exact.material.nativeTx.body.fee.toString()}, satisfying exact minimum ${exact.boundary.minimumFee.toString()}.`,
+          `Requested txId ${normalizedTxId} pays ${exact.material.nativeTx.body.fee.toString()}, satisfying exact minimum ${exact.boundary.minimumFee.toString()}.`,
         );
       }
-      throw new Error(`Requested --tx-id ${normalizedTxId} was not found.`);
+      throw new Error(`Requested txId ${normalizedTxId} was not found.`);
     }
     throw new Error("No min-fee violation found in the selected block.");
   }

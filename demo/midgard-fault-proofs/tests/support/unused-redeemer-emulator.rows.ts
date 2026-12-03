@@ -8,7 +8,6 @@ import {
   type DirectWalkHarness,
   expectWithinBounds,
   publishDirectWalkRoles,
-  stepTable,
 } from "./direct-walk-emulator.js";
 import { expectSingleUtxoWithUnit } from "./emulator/emulator-context.js";
 import { expectOnchainRefusal } from "./emulator/expect-onchain-refusal.js";
@@ -19,7 +18,6 @@ import { driveUnusedRedeemerThread } from "./unused-redeemer-emulator.js";
 export const convictAndCheck = async (
   harness: DirectWalkHarness,
   scenario: MissingRedeemerScenario,
-  label: string,
   /** The redeemer to walk; the first convicting one otherwise. */
   redeemerIndex?: bigint,
 ) => {
@@ -35,7 +33,6 @@ export const convictAndCheck = async (
   });
   expect(run.prepared.convicts).toBe(true);
   const outcome = await run.terminal();
-  console.log(`UR ${label} steps`, JSON.stringify(stepTable(run.steps)));
   expectWithinBounds(run.steps);
   expect(outcome.fraudulentHeaderHash).toBe(scenario.setup.headerHash);
   await expectSingleUtxoWithUnit(

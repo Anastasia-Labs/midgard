@@ -1,5 +1,5 @@
 /**
- * The submit check pool: `worker_threads` that run `/submit` and `/peer/txs`
+ * The submit check pool: `worker_threads` that run `/submit` and peer gossip
  * stateless checks off the main thread, separate from the block-validation pool.
  * Requests reserve bounded slot/byte capacity; bodies transfer in coalesced
  * groups (byte- and idle-worker-aware) and failing workers respawn with backoff.
@@ -56,7 +56,7 @@ export type SubmitCheckPool = {
   /** A slot for a body of `bytes` bytes; `undefined` when the pool is full. */
   readonly reserve: (bytes: number) => SubmitCheckTicket | undefined;
   /**
-   * Checks bare transactions, as `/peer/txs` carries them, and resolves
+   * Checks bare transactions, as peer gossip carries them, and resolves
    * their outcomes in order. Takes no slot and copies the bytes.
    */
   readonly checkTransactions: (

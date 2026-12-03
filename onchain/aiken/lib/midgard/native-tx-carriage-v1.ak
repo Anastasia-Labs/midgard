@@ -11,18 +11,12 @@
 //// Deliberate copies of door logic, each pinned by test:
 ////   * `field_commitment_at` (door: `field_commitment_at`), pinned by
 ////     `certification_binds_each_field_to_its_positional_commitment`.
-////   * `raw_chunk_bytes` (door: `raw_carriage_bytes`), pinned by
-////     `field_preimage_certificate_handler_mint_rejects_a_negative_chunk_index`.
-////   * `chunk_shape_matches` (door: `chunk_lengths_match`); both lean on the
-////     same caller guards, pinned by `certification_rejects_a_lopsided_split`.
 ////   * `chunk_slice` (door: its own slicing helper), pinned by
 ////     `split_agrees_with_an_independent_derivation`.
 
-use aiken/builtin
 use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash, blake2b_256}
 use aiken/primitive/bytearray
-use cardano/transaction.{InlineDatum, Input}
 use midgard/fraud_proofs/native_tx/compact.{
   decode_native_tx_witness_set_compact, validation_source_kind_v1,
   verify_tx_compact_cbor_v1,
@@ -31,8 +25,9 @@ use midgard/fraud_proofs/native_tx/types.{
   NativeTxBodyCompact, NativeTxWitnessSetCompact, TxCompactView,
 }
 use midgard/native_tx_field_access_v1.{
-  FieldPreimageCertificateV1, chunk_bytes_k, expected_chunk_count,
-  field_commitment, field_count, max_transaction_aggregate_field_bytes,
+  FieldPreimageCertificateV1, chunk_bytes_k, chunk_lengths_match,
+  expected_chunk_count, field_commitment, field_count,
+  max_transaction_aggregate_field_bytes,
 }
 
 // ---------------------------------------------------------------------------
@@ -195,16 +190,6 @@ fn field_commitment_at(
 // §8.6 certification
 // ---------------------------------------------------------------------------
 
-/// §8.5: raw carriage is unauthenticated data published as a nothing-but-bytes
-/// inline datum. Nothing here trusts provenance — the bytes are verified by
-/// hash below, so wrong bytes simply fail and a chunk UTxO may sit at any
-/// address, under any key, published by anyone.
-pub fn raw_chunk_bytes(reference_inputs: List<Input>, index: Int) -> ByteArray {
-  expect Some(input) = list.at(reference_inputs, index)
-  expect InlineDatum(datum) = input.output.datum
-  builtin.un_b_data(datum)
-}
-
 /// Everything §8.6 requires of a certificate before a token may exist for it.
 ///
 /// The tx-id binding is checked before any carriage byte is looked at. The
@@ -250,24 +235,10 @@ pub fn verify_field_preimage_certificate_v1(
   let chunk_count = list.length(chunk_digests)
   expect chunk_count == expected_chunk_count(total_length)
   expect list.length(chunks) == chunk_count
-  expect chunk_shape_matches(chunks, total_length)
+  expect chunk_lengths_match(chunks, total_length)
   expect list.map(chunks, blake2b_256) == chunk_digests
 
   field_commitment(concat_chunks(chunks)) == expected_hash
-}
-
-/// The §8.4 shape: every chunk but the last is exactly `K`, the last takes the
-/// remainder. The caller's `total_length > K`, chunk-count and list-length
-/// guards make the empty case unreachable and put the last remainder in (0, K].
-fn chunk_shape_matches(chunks: List<ByteArray>, remaining: Int) -> Bool {
-  when chunks is {
-    [] -> False
-    [last] -> bytearray.length(last) == remaining
-    [chunk, ..rest] -> and {
-        bytearray.length(chunk) == chunk_bytes_k,
-        chunk_shape_matches(rest, remaining - chunk_bytes_k),
-      }
-  }
 }
 
 fn concat_chunks(chunks: List<ByteArray>) -> ByteArray {

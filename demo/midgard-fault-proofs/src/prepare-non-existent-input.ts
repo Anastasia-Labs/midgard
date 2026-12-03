@@ -138,7 +138,7 @@ const parseBadInputIndex = (value: string | number | undefined): number => {
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isInteger(parsed) || parsed < 0) {
     throw new Error(
-      `--bad-input-index must be a non-negative integer, got "${String(value)}".`,
+      `badInputIndex must be a non-negative integer, got "${String(value)}".`,
     );
   }
   return parsed;
@@ -172,11 +172,7 @@ export const prepareNonExistentInputFromTransactions = async ({
   readonly outputDir?: string;
 }): Promise<PreparedNonExistentInputOutput> => {
   const normalizedHeaderHash = parseHex(headerHash, "--header-hash", 28);
-  const normalizedPrevUtxosRoot = parseHex(
-    prevUtxosRoot,
-    "--prev-utxos-root",
-    32,
-  );
+  const normalizedPrevUtxosRoot = parseHex(prevUtxosRoot, "prevUtxosRoot", 32);
   const decoded = transactions.map(decodeTx);
   if (decoded.length === 0) {
     throw new Error("The selected block contains no transactions.");
@@ -188,16 +184,14 @@ export const prepareNonExistentInputFromTransactions = async ({
         ? decoded[0]!
         : (() => {
             throw new Error(
-              "The block has multiple transactions; specify --bad-tx-id.",
+              "The block has multiple transactions; specify badTxId.",
             );
           })()
       : (() => {
-          const normalized = parseHex(badTxId, "--bad-tx-id", 32);
+          const normalized = parseHex(badTxId, "badTxId", 32);
           const found = decoded.find((tx) => tx.nodeTxId === normalized);
           if (found === undefined) {
-            throw new Error(
-              `--bad-tx-id ${normalized} not found in the block.`,
-            );
+            throw new Error(`badTxId ${normalized} not found in the block.`);
           }
           return found;
         })();
@@ -205,7 +199,7 @@ export const prepareNonExistentInputFromTransactions = async ({
   const resolvedBadInputIndex = parseBadInputIndex(badInputIndex);
   if (resolvedBadInputIndex >= bad.inputs.length) {
     throw new Error(
-      `--bad-input-index ${resolvedBadInputIndex.toString()} is out of bounds for ${bad.inputs.length.toString()} inputs.`,
+      `badInputIndex ${resolvedBadInputIndex.toString()} is out of bounds for ${bad.inputs.length.toString()} inputs.`,
     );
   }
   const missingInput = bad.inputs[resolvedBadInputIndex]!;
@@ -250,14 +244,14 @@ export const prepareNonExistentInputFromTransactions = async ({
       : (() => {
           const value = parseHex(
             expectedTransactionsRoot,
-            "--expected-transactions-root",
+            "expectedTransactionsRoot",
             32,
           );
           return { value, matches: value === committedTransactionsRoot };
         })();
   if (expectedCheck !== undefined && !expectedCheck.matches) {
     throw new Error(
-      `Reconstructed raw transactions root ${transactionsRoot} commits to counted root ${committedTransactionsRoot}, which does not match --expected-transactions-root ${expectedCheck.value}. The prepared proofs would not verify against this block.`,
+      `Reconstructed raw transactions root ${transactionsRoot} commits to counted root ${committedTransactionsRoot}, which does not match expectedTransactionsRoot ${expectedCheck.value}. The prepared proofs would not verify against this block.`,
     );
   }
 

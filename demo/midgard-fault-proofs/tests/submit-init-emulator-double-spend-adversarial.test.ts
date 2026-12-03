@@ -414,7 +414,7 @@ describe("double-spend steps refuse a party other than the thread's prover", () 
       threadOutRef: outRefLabel(thread),
       tx1SpendInputCbors: parseSpendInputCbors(
         s.inclusion.tx1SpendInputCbors,
-        "--tx1-inputs",
+        "tx1 spend inputs",
       ),
       nativeTxCompactCbor: parseSubmitStep01TxInclusion(
         s.inclusion.tx1.inclusion,

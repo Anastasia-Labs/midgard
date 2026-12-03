@@ -40,9 +40,7 @@ use midgard/mpf_proof_v1
 use midgard/native_tx_field_access_v1.{FieldViewV1, field_read_range}
 use midgard/native_tx_machine_walk_v1 as walk
 
-/// Source language tags (`script_proof_v1.language_tag`).
-pub const native_language_tag: Int = 0
-
+/// Source language tag (`script_proof_v1.language_tag`).
 pub const plutus_v3_language_tag: Int = 3
 
 pub const midgard_v1_language_tag: Int = 128

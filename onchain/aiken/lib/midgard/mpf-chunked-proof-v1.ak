@@ -41,10 +41,9 @@
 ////   rounds to 2,304. That is ~14% of the 16,384-byte envelope (measured
 ////   usable inline-datum payload: 16,173 bytes), so a publication transaction
 ////   can carry up to six full chunks and still fit.
-//// - `maximum_total_proof_step_count` is the protocol-wide 64 (an MPF path is
-////   64 nibbles, so no well-formed proof can be deeper). 64 steps therefore
-////   need at most 4 chunks; the depth-32 proof a 2^128 adversary can grind
-////   needs 2.
+//// - An MPF path is 64 nibbles, so no well-formed proof is deeper than 64
+////   steps. 64 steps need at most 4 chunks; the depth-32 proof a 2^128
+////   adversary can grind needs 2.
 //// - `maximum_chunk_count = 8` keeps the finalizing transaction's
 ////   reference-input list small while tolerating partially packed chunks.
 
@@ -72,10 +71,6 @@ pub const maximum_chunk_proof_step_count: Int = 16
 
 /// Maximum serialised size of a single publication UTxO's inline datum.
 pub const maximum_chunk_datum_byte_count: Int = 2_304
-
-/// Protocol-wide ceiling on the steps of one proof, however it is carried.
-pub const maximum_total_proof_step_count: Int =
-  mpf_proof_v1.maximum_proof_step_count
 
 /// Maximum number of publication UTxOs one finalizing transaction may consume.
 pub const maximum_chunk_count: Int = 8

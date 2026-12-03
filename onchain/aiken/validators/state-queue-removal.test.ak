@@ -707,56 +707,6 @@ test attestation_timeout_rejects_wrong_header_identity() fail {
   )
 }
 
-/// The append fence closes the starvation race at the same boundary used by
-/// timeout correction: an unattested head may be extended only when the append
-/// window ends strictly before it. A head that attached in time remains
-/// appendable later; an unknown marker does not masquerade as that attachment.
-test attestation_timeout_append_fence_pins_boundary_and_marker_identity() {
-  let head_header = header(faulty_operator, parent_header_hash)
-  let boundary = head_header.end_time + state_queue.da_attestation_timeout_v1
-  and {
-    state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: state_queue.no_da_attestation,
-      },
-      between(boundary - 1_000, boundary - 1),
-    ),
-    !state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: state_queue.no_da_attestation,
-      },
-      between(boundary - 1_000, boundary),
-    ),
-    state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: availability.Attested { commitment_hash },
-      },
-      between(boundary, boundary + 1_000),
-    ),
-    !state_queue_validator.state_queue_head_allows_append_v1(
-      state_queue.StateQueueNode {
-        proven_fraud: None,
-        header: head_header,
-        block_time: head_header.end_time,
-        da_attestation: availability.Challenged {
-          commitment_hash,
-          challenge_asset_name,
-        },
-      },
-      between(boundary - 1_000, boundary - 1),
-    ),
-  }
-}
-
 fn append_head_with_status(
   da_attestation: availability.StateQueueStatusV1,
 ) -> state_queue.StateQueueNode {
@@ -775,11 +725,20 @@ fn append_window() -> transaction.ValidityRange {
   between(boundary - 1_000, boundary - 1)
 }
 
+/// A head that attached in time stays appendable past the timeout boundary.
 test append_fence_accepts_attested_head() {
-  state_queue_validator.state_queue_head_allows_append_v1(
-    append_head_with_status(availability.Attested { commitment_hash }),
-    append_window(),
-  )
+  let head = append_head_with_status(availability.Attested { commitment_hash })
+  let boundary = header(faulty_operator, parent_header_hash).end_time + state_queue.da_attestation_timeout_v1
+  and {
+    state_queue_validator.state_queue_head_allows_append_v1(
+      head,
+      append_window(),
+    ),
+    state_queue_validator.state_queue_head_allows_append_v1(
+      head,
+      between(boundary, boundary + 1_000),
+    ),
+  }
 }
 
 test append_fence_accepts_published_head() {

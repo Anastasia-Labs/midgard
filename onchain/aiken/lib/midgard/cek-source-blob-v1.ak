@@ -276,18 +276,8 @@ fn expected_block_length(
   )
 }
 
-pub fn next_source_span_v1(
-  control: CekSourceBlobControlV1,
-) -> Option<CekSourceBlobSpanV1> {
-  if control_is_well_formed(control) {
-    prevalidated_next_source_span(control)
-  } else {
-    None
-  }
-}
-
-/// Same span selection after an earlier gate authenticated the complete
-/// canonical control, including every nested scalar/blob/hash state.
+/// Span selection after an earlier gate authenticated the complete canonical
+/// control, including every nested scalar/blob/hash state.
 pub fn prevalidated_next_source_span(
   control: CekSourceBlobControlV1,
 ) -> Option<CekSourceBlobSpanV1> {

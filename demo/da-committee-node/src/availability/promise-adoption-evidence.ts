@@ -12,23 +12,24 @@ export const loadTrustedPromiseEvidence = async (
   path: string,
   expectedDigest: string,
 ): Promise<unknown> => {
-  const maxBytes = PROMISE_ADOPTION_EVIDENCE_MAX_BYTES;
   const file = await open(path, "r");
   let bytes: Buffer;
   try {
-    if ((await file.stat()).size > maxBytes)
+    if ((await file.stat()).size > PROMISE_ADOPTION_EVIDENCE_MAX_BYTES)
       throw new Error("Promise adoption evidence exceeds its byte limit");
     const chunks: Buffer[] = [];
     let total = 0;
     while (true) {
-      const chunk = Buffer.alloc(Math.min(65536, maxBytes - total + 1));
+      const chunk = Buffer.alloc(
+        Math.min(65536, PROMISE_ADOPTION_EVIDENCE_MAX_BYTES - total + 1),
+      );
       const { bytesRead } = await file.read(chunk, 0, chunk.byteLength, null);
       if (!bytesRead) {
         bytes = Buffer.concat(chunks, total);
         break;
       }
       total += bytesRead;
-      if (total > maxBytes)
+      if (total > PROMISE_ADOPTION_EVIDENCE_MAX_BYTES)
         throw new Error("Promise adoption evidence grew beyond its byte limit");
       chunks.push(chunk.subarray(0, bytesRead));
     }

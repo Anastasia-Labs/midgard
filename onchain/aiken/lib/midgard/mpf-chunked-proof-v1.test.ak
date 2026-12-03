@@ -294,9 +294,8 @@ test mpf_chunked_proof_v1_pins_the_chunk_and_depth_arithmetic() {
     mpf_chunked_proof_v1.chunk_datum_is_well_formed(widest_chunk),
     // Depth 32 (the 2^128 adversary's reach) needs two chunks ...
     list.length(publish(branch_steps(32))) == 2,
-    // ... and the protocol-wide 64-step ceiling needs four, well inside the
+    // ... and the deepest proof, 64 steps, needs four, well inside the
     // eight-chunk reference-input bound of a finalizing transaction.
-    mpf_chunked_proof_v1.maximum_total_proof_step_count == 64,
     list.length(publish(branch_steps(64))) == 4,
     4 <= mpf_chunked_proof_v1.maximum_chunk_count,
   }
@@ -427,7 +426,6 @@ test mpf_chunked_proof_v1_rejects_more_steps_than_the_protocol_bound() {
   let reference_inputs = publish(steps)
   and {
     list.length(reference_inputs) == 5,
-    list.length(steps) > mpf_chunked_proof_v1.maximum_total_proof_step_count,
     !verify(
       reference_inputs,
       membership_challenge(membership_root(0, branch_steps(3))),

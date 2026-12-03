@@ -31,7 +31,6 @@ import { eventKeyFingerprint } from "../src/transition-trace/reconstruct.transit
 import { MIN_ADA_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.resolved-output-non-canonical-complete-canonical-replay.js";
 import { network } from "./support/emulator/blueprints.js";
 import { alignUnixTimeToEmulatorSlotBoundary } from "./support/emulator/emulator-context.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { buildRemovalDeploymentInfo } from "./support/emulator/removal-deployment.build-removal-deployment-info.js";
 import { submitSetupTx } from "./support/emulator/setup-tx.submit-setup-tx.js";
@@ -282,20 +281,16 @@ export const setup = async ({
     categoryId: h.category.categoryId,
     signer: h.proverSigner,
   };
-  const capture = async <T>(operation: () => Promise<T>) =>
-    (await captureEmulatorSubmission(h.emulator, operation)).result;
   const initialize = () =>
-    capture(() =>
-      buildAndSubmit(buildMinAdaInit, {
-        lucid: h.proverLucid,
-        blueprint: h.realBlueprint,
-        deploymentInfo: buildRemovalDeploymentInfo(h.contracts, h.catalogue),
-        network,
-        signer: h.proverSigner,
-        fraudulentBlockOutRef: seeded.fraudulentBlockOutRef,
-        witnessReferenceScripts: h.witnessReferenceScripts,
-      }),
-    );
+    buildAndSubmit(buildMinAdaInit, {
+      lucid: h.proverLucid,
+      blueprint: h.realBlueprint,
+      deploymentInfo: buildRemovalDeploymentInfo(h.contracts, h.catalogue),
+      network,
+      signer: h.proverSigner,
+      fraudulentBlockOutRef: seeded.fraudulentBlockOutRef,
+      witnessReferenceScripts: h.witnessReferenceScripts,
+    });
   const init = await initialize();
   const prepareArtifact = async () => {
     const entry = {
@@ -346,7 +341,6 @@ export const setup = async ({
   return {
     h,
     common,
-    capture,
     initialize,
     prepareArtifact,
     artifact,

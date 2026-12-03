@@ -208,7 +208,7 @@ fn verify_phase_a_native_advance_scan(
   witness: ValidationOneStepWitnessV1,
   control: PhaseANativeScriptsControlV1,
 ) -> Bool {
-  let Pair(verified, witness_set) = verify_tx_proof_source_v1(
+  let Pair(_, witness_set) = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -216,13 +216,7 @@ fn verify_phase_a_native_advance_scan(
     control.field_preimage_lengths_cbor,
   )
   and {
-    phase_a_native_control_is_bound(
-      pre,
-      witness,
-      control,
-      verified,
-      witness_set,
-    ),
+    phase_a_native_control_is_bound(pre, witness, control, witness_set),
     control.stage == 0,
     control.script_count == 0,
     phase_a_native_to_preconditions_is_exact(
@@ -276,13 +270,7 @@ fn verify_phase_a_native_item_scan(
     item_length,
   )
   and {
-    phase_a_native_control_is_bound(
-      pre,
-      witness,
-      control,
-      verified,
-      witness_set,
-    ),
+    phase_a_native_control_is_bound(pre, witness, control, witness_set),
     control.stage == 0,
     control.script_count != 0,
     control.script_count == -1 || control.script_count == item_count,
@@ -336,7 +324,7 @@ pub fn verify_phase_a_native_item_dispatch_v1(
   item_index: Int,
 ) -> Bool {
   let control = phase_a_native_control_from_witness(witness.work_witness_cbor)
-  let Pair(verified, witness_set) = verify_tx_proof_source_v1(
+  let Pair(_, witness_set) = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -344,13 +332,7 @@ pub fn verify_phase_a_native_item_dispatch_v1(
     control.field_preimage_lengths_cbor,
   )
   and {
-    phase_a_native_control_is_bound(
-      pre,
-      witness,
-      control,
-      verified,
-      witness_set,
-    ),
+    phase_a_native_control_is_bound(pre, witness, control, witness_set),
     control.stage == 0,
     control.script_count != 0,
     field_index == 6,
@@ -601,7 +583,7 @@ fn verify_phase_a_native_frame_scan(
   control: PhaseANativeScriptsControlV1,
   frame: native_script_scan_v1.NativeScriptFrameV1,
 ) -> Bool {
-  let Pair(verified, witness_set) = verify_tx_proof_source_v1(
+  let Pair(_, witness_set) = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -609,13 +591,7 @@ fn verify_phase_a_native_frame_scan(
     control.field_preimage_lengths_cbor,
   )
   and {
-    phase_a_native_control_is_bound(
-      pre,
-      witness,
-      control,
-      verified,
-      witness_set,
-    ),
+    phase_a_native_control_is_bound(pre, witness, control, witness_set),
     control.stage == 2,
     bytearray.length(control.stack_root) == 32,
     control.stack_depth > 0,
@@ -657,7 +633,7 @@ fn verify_phase_a_native_finalize_scan(
   witness: ValidationOneStepWitnessV1,
   control: PhaseANativeScriptsControlV1,
 ) -> Bool {
-  let Pair(verified, witness_set) = verify_tx_proof_source_v1(
+  let Pair(_, witness_set) = verify_tx_proof_source_v1(
     pre.source_kind,
     pre.transaction_id,
     control.compact_cbor,
@@ -665,13 +641,7 @@ fn verify_phase_a_native_finalize_scan(
     control.field_preimage_lengths_cbor,
   )
   and {
-    phase_a_native_control_is_bound(
-      pre,
-      witness,
-      control,
-      verified,
-      witness_set,
-    ),
+    phase_a_native_control_is_bound(pre, witness, control, witness_set),
     control.stage == 2,
     control.stack_root == #"",
     control.stack_depth == 0,
@@ -878,13 +848,7 @@ fn authenticated_phase_a_native_window_v1(
     control.witness_set_compact_cbor,
     control.field_preimage_lengths_cbor,
   )
-  if phase_a_native_control_is_bound_carried(
-    pre,
-    witness,
-    control,
-    verified,
-    witness_set,
-  ) {
+  if phase_a_native_control_is_bound_carried(pre, witness, control, witness_set) {
     when
       phase_a_native_chunk_window(control, chunk_proof, next_chunk_proof)
     is {

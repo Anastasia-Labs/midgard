@@ -37,13 +37,13 @@ import { SCRIPT_INTEGRITY_HASH_MISMATCH_DIRECT_WALK } from "../src/script-integr
 import { UNUSED_REDEEMER_DIRECT_WALK } from "../src/unused-redeemer/index.js";
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
 import { deepSourceInputs } from "./support/direct-purpose-deep-source.js";
+import { inputsOf } from "./support/direct-walk-conviction.js";
 import {
   type DirectWalkCategory,
   type DirectWalkHarness,
   makeDirectWalkHarness,
   publishDirectWalkRoles,
 } from "./support/direct-walk-emulator.js";
-import { inputsOf } from "./support/direct-walk-installed-lifecycle-cases.js";
 import {
   type DirectWalkScene,
   type DirectWalkSceneFamily,

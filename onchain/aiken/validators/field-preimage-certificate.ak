@@ -44,12 +44,12 @@ use cardano/assets.{PolicyId}
 use cardano/transaction.{InlineDatum, Output, OutputReference, Transaction}
 use midgard/common/utils
 use midgard/native_tx_carriage_v1.{
-  Certify, FieldPreimageCertificateMintRedeemerV1, Retire, raw_chunk_bytes,
+  Certify, FieldPreimageCertificateMintRedeemerV1, Retire,
   verify_field_preimage_certificate_v1,
 }
 use midgard/native_tx_field_access_v1.{
   FieldPreimageCertificateV1, field_preimage_certificate_asset_name,
-  max_tier3_chunk_count,
+  raw_carriage_bytes,
 }
 
 validator field_preimage_certificate {
@@ -91,7 +91,7 @@ validator field_preimage_certificate {
         // 6. §8.6's constant name (branding, not identity: the certificate's
         //    identity is in the datum, which carries the mint-welded
         //    `field_hash`). The `field_index` and tx-id bounds ride the
-        //    content check: step 10 re-derives the tx-id (32 bytes by
+        //    content check: step 9 re-derives the tx-id (32 bytes by
         //    construction) and reads the commitment positionally, which
         //    refuses a `field_index` outside 0..8.
         let asset_name = field_preimage_certificate_asset_name
@@ -115,17 +115,13 @@ validator field_preimage_certificate {
           |> dict.to_pairs
         expect carried_tokens == [Pair(asset_name, 1)]
 
-        // 9. §8.3 bounds the ladder at three chunks; refusing a longer index
-        //    list up front keeps a redeemer from making the policy resolve
-        //    reference inputs it could never legally need.
-        expect list.length(chunk_ref_input_indices) <= max_tier3_chunk_count
         let chunks = list.map(
           chunk_ref_input_indices,
-          fn(index) { raw_chunk_bytes(tx.reference_inputs, index) },
+          fn(index) { raw_carriage_bytes(tx.reference_inputs, index) },
         )
-        // 10. Everything §8.6 requires of the certificate's content — the tx-id
-        //     binding, the split shape, the digest vector, the reconstruction
-        //     against the positionally-extracted field commitment.
+        // 9. Everything §8.6 requires of the certificate's content — the tx-id
+        //    binding, the split shape, the digest vector, the reconstruction
+        //    against the positionally-extracted field commitment.
         verify_field_preimage_certificate_v1(
           source_kind,
           certificate,

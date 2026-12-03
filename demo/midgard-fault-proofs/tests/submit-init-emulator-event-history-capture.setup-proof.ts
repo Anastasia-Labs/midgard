@@ -117,7 +117,6 @@ export const setupProof = async (
         ),
         512n,
         5000n,
-        512n,
       ],
     ),
   };

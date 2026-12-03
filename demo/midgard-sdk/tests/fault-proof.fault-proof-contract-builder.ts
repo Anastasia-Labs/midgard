@@ -657,7 +657,6 @@ describe("fault-proof contract builder", () => {
           ...historyRetentionData,
           512n,
           5000n,
-          512n,
         ],
       ),
     );

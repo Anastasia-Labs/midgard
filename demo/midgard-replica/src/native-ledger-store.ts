@@ -26,8 +26,6 @@ export type OpenReplicaLedgerStoreOptions = Readonly<{
   nativeBinarySha256?: string;
   /** Child node cache budget in bytes (defaults to 256 MiB). */
   nodeCacheBytes?: number;
-  /** Force pure-JS MPF instead of spawning `architecture-g-owner`. */
-  disableNative?: boolean;
 }>;
 
 export type ReplicaLedgerStore = Readonly<{
@@ -52,7 +50,7 @@ export const openReplicaLedgerStore = (
   let ownedEngine: NativeMpfBatchEngine | undefined;
   let activeEngine: LedgerApplyEngine | undefined = options.engine;
 
-  if (activeEngine === undefined && options.disableNative !== true) {
+  if (activeEngine === undefined) {
     const envBinaryPath = process.env.MPF_NATIVE_OWNER_BINARY_PATH?.trim();
     const explicitBinaryPath =
       options.nativeBinaryPath ??

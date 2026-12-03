@@ -27,10 +27,10 @@ pub fn next_observer(
   let next = when opening is {
     EmptyObservers | FinishedObservers -> {
       expect
-        if opening == EmptyObservers {
-          observer_context_is_pristine(context)
-        } else {
-          context.observer_count > 0 && context.observer_items.length == context.observer_count
+        when opening is {
+          EmptyObservers -> observer_context_is_pristine(context)
+          _ ->
+            context.observer_count > 0 && context.observer_items.length == context.observer_count
         }
       CekContextControlV1 {
         ..context,

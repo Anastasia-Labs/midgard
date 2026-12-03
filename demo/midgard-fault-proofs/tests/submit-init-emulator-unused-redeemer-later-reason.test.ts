@@ -69,14 +69,14 @@ describe("unused-redeemer genuine-Init rows under a later recorded reason", () =
     ],
   ] as const)(
     "reaches a fraud-proof token through the first unused redeemer under a recorded %s",
-    async (label, shape, verdict) => {
+    async (_label, shape, verdict) => {
       const harness = await makeDirectWalkHarness(UNUSED_REDEEMER_DIRECT_WALK);
       const scenario = await setupMissingRedeemerScenario({
         harness,
         shape,
         source: { kind: "forced", verdict },
       });
-      const { run } = await convictAndCheck(harness, scenario, label);
+      const { run } = await convictAndCheck(harness, scenario);
       expect(run.prepared.redeemerIndex).toBe(0n);
       expect(run.prepared.final.claim).toStrictEqual(FIRST_UNUSED);
     },

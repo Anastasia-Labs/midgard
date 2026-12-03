@@ -629,15 +629,11 @@ test semantic_handoff_accepts_exact_prepared_phase_a_evidence() {
   )
   let group = phase_a_script_precondition_resolvers()
   let input_script_hash = resolver_at(group, 0)
-  let evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
-    transition,
-    auxiliary,
-  }
   and {
     vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
       pre,
-      evidence.transition,
-      evidence.auxiliary,
+      transition,
+      auxiliary,
       inline_field_door(),
     ),
     validation_semantic_v1.continue_winning(
@@ -652,8 +648,8 @@ test semantic_handoff_accepts_exact_prepared_phase_a_evidence() {
       fn(_) {
         vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
           pre,
-          evidence.transition,
-          evidence.auxiliary,
+          transition,
+          auxiliary,
           inline_field_door(),
         )
       },
@@ -677,19 +673,11 @@ test semantic_handoff_rejects_script_sources_auxiliary_substitution() {
     phase_a_script_precondition_resolvers(),
     0,
   )
-  let committed_evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
-    transition,
-    auxiliary: committed_auxiliary,
-  }
-  let cross_family_evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
-    transition,
-    auxiliary: script_sources_auxiliary(),
-  }
   and {
     vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
       pre,
-      committed_evidence.transition,
-      committed_evidence.auxiliary,
+      transition,
+      committed_auxiliary,
       inline_field_door(),
     ),
     !validation_semantic_v1.continue_winning(
@@ -704,8 +692,8 @@ test semantic_handoff_rejects_script_sources_auxiliary_substitution() {
       fn(_) {
         vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
           pre,
-          cross_family_evidence.transition,
-          cross_family_evidence.auxiliary,
+          transition,
+          script_sources_auxiliary(),
           inline_field_door(),
         )
       },
@@ -742,19 +730,11 @@ test semantic_handoff_rejects_cross_family_action_substitution() {
     phase_a_script_precondition_resolvers(),
     0,
   )
-  let committed_evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
-    transition: committed_transition,
-    auxiliary: committed_auxiliary,
-  }
-  let cross_family_evidence = vm_machine_types.ValidationOneStepEvidenceV1 {
-    transition: cross_family_transition,
-    auxiliary: committed_auxiliary,
-  }
   and {
     vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
       pre,
-      committed_evidence.transition,
-      committed_evidence.auxiliary,
+      committed_transition,
+      committed_auxiliary,
       inline_field_door(),
     ),
     !validation_semantic_v1.continue_winning(
@@ -769,8 +749,8 @@ test semantic_handoff_rejects_cross_family_action_substitution() {
       fn(_) {
         vm_phase_a_script_preconditions.verify_phase_a_script_preconditions(
           pre,
-          cross_family_evidence.transition,
-          cross_family_evidence.auxiliary,
+          cross_family_transition,
+          committed_auxiliary,
           inline_field_door(),
         )
       },

@@ -100,7 +100,8 @@ acknowledged and had not judged; a client that needs certainty resubmits until
 `/tx-status` on mg-node reports the transaction. A graceful stop answers `503`
 with `The node is stopping; submit to it again later`, keeps judging what the
 pool holds for up to ten seconds, and logs the id of every transaction it
-lost. A pending transaction reads as `queued` on `/tx-status`.
+lost. mg-node's `/tx-status` answers `404` `not_found` for a transaction
+still pending.
 
 A duplicate of a pending or recently judged transaction answers `200`
 without a database read; its `status` is the one the pool knows, so read
@@ -139,14 +140,14 @@ is running, get `503` with `Submit check is unavailable; retry later`.
 
 The same workers check every peer gossip transaction, and each node checks
 every transaction of the cluster once, so size the pool for the cluster's TPS.
-One worker checks about 4,400 txs a second of 1 input and 2 outputs (0.19 ms
-each), 2,100 of 4/4 (0.44 ms) or 650 of 16/16 (1.52 ms). The default of 4
-covers about 8,400 4/4 txs a second; give the pool one more worker than
+One worker checks about 2,600 txs a second of 1 input and 2 outputs (0.38 ms
+each), 1,400 of 4/4 (0.72 ms) or 430 of 16/16 (2.32 ms). The default of 4
+covers about 5,600 4/4 txs a second; give the pool one more worker than
 cluster TPS divided by the per-worker rate.
 The pending pool
 is bounded by transactions (`PENDING_POOL_MAX_TXS`, default 300,000, which is
 60 s at 5,000 TPS) and by payload bytes (`PENDING_POOL_MAX_BYTES`,
-default 300,000 KiB). Both defaults are provisional until the node's
+default 1,200,000 KiB: 4 KiB per transaction). Both defaults are provisional until the node's
 throughput gate has measured them. `/submit` sheds first: it answers `503`
 once the pool reaches 80 % of either bound, and its body's `maxBacklog` or
 `maxBacklogBytes` names that 80 % share. Peer gossip admits up to the full
@@ -195,9 +196,10 @@ wrongly refused only when saturated clients share both of its cells.
 
 Health and admin routes have no global bucket and keep their clients in a
 small table of their own, which drops its least recently used idle client when
-it reaches 8,192. They also have their own concurrency budget, and `/readyz` and the admin database reads
-use a database connection of their own. Neither a flood of public requests nor
-slow public requests holding every public slot can refuse them.
+it reaches 8,192. They also have their own concurrency budget, so neither a
+flood of public requests nor slow public requests holding every public slot can
+refuse them at the ingress; their database reads share the node's connection
+pool.
 
 `/submit` requests are capped at `SUBMIT_INGRESS_WORKER_QUEUE` in flight
 (default 256, the check pool's queue) and the other public requests at 64,

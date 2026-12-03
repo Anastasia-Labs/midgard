@@ -248,8 +248,7 @@ Every contract item merges before the validator freeze.
   `/tx/evaluate`, and prove the bounds with a load test. The app limits every
   route per client (an IPv4 address or IPv6 /56) in fixed-memory hashed
   buckets, `/submit` per transaction and per /24 or /48 as well, and the other
-  public routes globally, with stricter classes for `/tx/evaluate` and batch
-  status and separate health and admin classes (`9b6994157`, `10fcf75c8`). The
+  public routes globally, with separate health and admin classes (`9b6994157`, `10fcf75c8`). The
   submit load harness is in the tree; a load-test result on the release
   revision is open.
 - **Log redaction.** Open. Public routes never log raw CBOR or request bodies.

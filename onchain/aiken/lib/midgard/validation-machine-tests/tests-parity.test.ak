@@ -1176,7 +1176,7 @@ test phase_a_payload_binding_matches_full_binding(
     work_witness_cbor,
     claimed_successor: pre,
   }
-  let Pair(verified, witness_set) = verify_forced_tx_proof_source_v1(
+  let Pair(_, witness_set) = verify_forced_tx_proof_source_v1(
     pre.transaction_id,
     control.compact_cbor,
     control.witness_set_compact_cbor,
@@ -1194,7 +1194,6 @@ test phase_a_payload_binding_matches_full_binding(
       pre,
       witness,
       control,
-      verified,
       witness_set,
     ),
     !vm_witness.phase_a_native_payload_control_is_bound(

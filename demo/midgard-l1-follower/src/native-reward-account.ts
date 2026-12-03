@@ -48,11 +48,6 @@ export type NativeLedgerAuthority = Readonly<{
   timeoutMs: number;
 }>;
 
-export type NativeRewardCredential = Readonly<{
-  type: "Key" | "Script";
-  hash: string;
-}>;
-
 const MAX_IDENTITY_FILE_BYTES = 4 * 1024 * 1024;
 const AUTHORITY_ID = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/u;
 const hexOf = (value: unknown, size: number): value is string =>

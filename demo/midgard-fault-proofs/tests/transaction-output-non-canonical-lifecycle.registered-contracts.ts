@@ -15,7 +15,6 @@ import {
 import { TransactionOutputScanControlSchema } from "../src/transaction-output-non-canonical/schemas.js";
 import { prepareTransactionOutputEvidence } from "../src/transaction-output-non-canonical/transaction-output-non-canonical.js";
 import { makeFaultProofEmulatorHarness } from "./support/emulator/harness.js";
-import { captureEmulatorSubmission } from "./support/emulator/measurement.js";
 import { makeNativeTx } from "./support/emulator/native-tx.js";
 import { publishPlainReferenceScriptUtxo } from "./support/emulator/reference-scripts.js";
 import { publishRemovalReferenceScripts } from "./support/emulator/reference-scripts.publish-fault-proof-witness-reference-scripts.js";
@@ -38,7 +37,7 @@ export const MAXIMUM_OUTPUT_BYTES = 16_384;
 export const coverage = createLifecycleCoverageRecorder();
 
 /** Physical step positions: step 01, 02, 03, the datum step, step 04. */
-export type StepIndex = 0 | 1 | 2 | 3 | 4;
+type StepIndex = 0 | 1 | 2 | 3 | 4;
 
 /** A physical step's name in labels and coverage. */
 export const stepLabel = (stepIndex: StepIndex): string =>
@@ -122,24 +121,22 @@ export const registeredContracts = async (harness: Harness) => {
     referenceScriptUtxo: references[stepIndex]!,
   });
   const init = async (fraudulentBlockOutRef: string) =>
-    await captureEmulatorSubmission(harness.emulator, () =>
-      buildAndSubmit(buildCommittedFieldShapeInit, {
-        lucid: harness.proverLucid,
-        blueprint: harness.realBlueprint,
-        network,
-        contracts: contracts as never,
-        category,
-        catalogue: {
-          policyId: harness.contracts.fraudProofCatalogue.policyId,
-          spendingScriptAddress:
-            harness.contracts.fraudProofCatalogue.spendingScriptAddress,
-          root: harness.catalogue.root,
-        },
-        signer: harness.proverSigner,
-        fraudulentBlockOutRef,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-      }),
-    );
+    await buildAndSubmit(buildCommittedFieldShapeInit, {
+      lucid: harness.proverLucid,
+      blueprint: harness.realBlueprint,
+      network,
+      contracts: contracts as never,
+      category,
+      catalogue: {
+        policyId: harness.contracts.fraudProofCatalogue.policyId,
+        spendingScriptAddress:
+          harness.contracts.fraudProofCatalogue.spendingScriptAddress,
+        root: harness.catalogue.root,
+      },
+      signer: harness.proverSigner,
+      fraudulentBlockOutRef,
+      witnessReferenceScripts: harness.witnessReferenceScripts,
+    });
   const threadUtxoOf = async (
     txHash: string,
     outputIndex: number,
@@ -151,17 +148,15 @@ export const registeredContracts = async (harness: Harness) => {
     return utxo;
   };
   const cancel = async (threadOutRef: string, stepIndex: StepIndex) =>
-    await captureEmulatorSubmission(harness.emulator, () =>
-      submitFamilyCancel("transaction-output-non-canonical", {
-        lucid: harness.proverLucid,
-        contracts,
-        categoryId: category.categoryId,
-        signer: harness.proverSigner,
-        threadOutRef,
-        referenceScriptUtxo: references[stepIndex]!,
-        witnessReferenceScripts: harness.witnessReferenceScripts,
-      }),
-    );
+    await submitFamilyCancel("transaction-output-non-canonical", {
+      lucid: harness.proverLucid,
+      contracts,
+      categoryId: category.categoryId,
+      signer: harness.proverSigner,
+      threadOutRef,
+      referenceScriptUtxo: references[stepIndex]!,
+      witnessReferenceScripts: harness.witnessReferenceScripts,
+    });
   const removal = async (fraudulentHeaderHash: string) => {
     const removalReferences = await publishRemovalReferenceScripts({
       lucid: harness.proverLucid,
@@ -176,23 +171,20 @@ export const registeredContracts = async (harness: Harness) => {
       { removalReferenceScripts: removalReferences.published },
     );
     const now = BigInt(harness.emulator.now());
-    const removed = await captureEmulatorSubmission(harness.emulator, () =>
-      submitRemoveFraudulentBlock({
-        lucid: harness.proverLucid,
-        blueprint: harness.realBlueprint,
-        deploymentInfo,
-        network,
-        signer: harness.proverSigner,
-        fraudCategory: "transactionOutputNonCanonical",
-        fraudulentHeaderHash,
-        awaitConfirmation: true,
-        requireReferenceScripts: true,
-        validFrom: now > 120_000n ? now - 120_000n : 0n,
-        validTo: now + 300_000n,
-      }),
-    );
-    expect(removed.result.fraudCategoryId).toBe(CATEGORY_ID);
-    return removed;
+    const removed = await submitRemoveFraudulentBlock({
+      lucid: harness.proverLucid,
+      blueprint: harness.realBlueprint,
+      deploymentInfo,
+      network,
+      signer: harness.proverSigner,
+      fraudCategory: "transactionOutputNonCanonical",
+      fraudulentHeaderHash,
+      awaitConfirmation: true,
+      requireReferenceScripts: true,
+      validFrom: now > 120_000n ? now - 120_000n : 0n,
+      validTo: now + 300_000n,
+    });
+    expect(removed.fraudCategoryId).toBe(CATEGORY_ID);
   };
   return {
     harness,

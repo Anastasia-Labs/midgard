@@ -7,8 +7,6 @@ pub const version: Int = blake2b_trace_v1.version
 
 pub const stage_ready: Int = blake2b_trace_v1.stage_ready
 
-pub const stage_round: Int = blake2b_trace_v1.stage_round
-
 pub const stage_terminal: Int = blake2b_trace_v1.stage_terminal
 
 pub const block_bytes: Int = blake2b_trace_v1.block_bytes

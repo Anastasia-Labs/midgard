@@ -234,11 +234,7 @@ export const startMgNodePeerServer = async (
     const cached = chunkCache.get(headerHashHex, payloadHashHex);
     const expectedChunks = Math.ceil(row.payloadCbor.length / maxChunkBytes);
     let chunkManifest: DaPayloadChunkManifest;
-    if (
-      cached !== undefined &&
-      cached.chunkHashes.length === expectedChunks &&
-      cached.chunkHashes.every((h) => h !== undefined)
-    ) {
+    if (cached !== undefined && cached.chunkHashes.length === expectedChunks) {
       chunkManifest = {
         payloadHash: row.payloadSha256,
         totalBytes: row.payloadCbor.length,

@@ -409,7 +409,7 @@ test field_preimage_certificate_handler_mint_rejects_a_quantity_other_than_one()
 /// nothing wrong. This transaction is balanced (two minted, two carried) and
 /// every other conjunct holds — `output_index` names the honest certificate at
 /// index 0, so steps 1–6 read the honest datum, step 8 sees exactly one token
-/// in that output, and step 10's content proof passes against the real
+/// in that output, and step 9's content proof passes against the real
 /// carriage. The second unit lands at index 1, at this same script address, on
 /// a datum whose `field_hash` and `owner` the policy never examined; nothing
 /// but the quantity check refuses it.
@@ -443,8 +443,7 @@ test field_preimage_certificate_handler_mint_rejects_a_second_token_of_the_polic
 }
 
 /// The §8.3 ladder is at most three chunks. A longer index vector cannot
-/// describe a legal preimage, so it is refused before any reference input is
-/// resolved.
+/// describe a legal preimage, so the chunk-count check refuses it.
 test field_preimage_certificate_handler_mint_rejects_more_chunk_indices_than_the_ladder_allows() fail {
   run_mint(certify_redeemer([0, 1, 0, 1], 0), honest_certification_tx())
 }
@@ -532,7 +531,7 @@ test field_preimage_certificate_handler_mint_rejects_a_second_asset_name_in_the_
   )
 }
 
-/// The chunk indices are positional too, and `raw_chunk_bytes` refuses one
+/// The chunk indices are positional too, and `raw_carriage_bytes` refuses one
 /// `list.at` cannot resolve. Negative first.
 test field_preimage_certificate_handler_mint_rejects_a_negative_chunk_index() fail {
   run_mint(certify_redeemer([-1, 1], 0), honest_certification_tx())

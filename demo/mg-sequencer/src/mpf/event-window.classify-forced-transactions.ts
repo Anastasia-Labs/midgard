@@ -11,7 +11,6 @@ import type { ForcedRejectionStopped } from "@al-ft/midgard-fault-proofs/workflo
 import type * as SDK from "@al-ft/midgard-sdk/core";
 import {
   applyValidationLedgerMutations,
-  buildCanonicalTransitionEffect,
   canonicalTransitionEffectFromStatePatch,
   midgardOutRefToCborHex,
   runPhaseAValidation,
@@ -127,7 +126,6 @@ export const classifyForcedTransactions = ({
       let verdict: SDK.OperatorVerdict;
       let ledgerOps: readonly MpfBatchOp[] = [];
       let rawLedgerOps: readonly MpfBatchOp[] = [];
-      let transitionEffect = buildCanonicalTransitionEffect([]);
       let ledgerWitnessEntries: readonly ValidationMachineLedgerEntry[] = [];
       let ledgerMutationSteps: readonly ValidationMachineLedgerMutationStep[] =
         [];
@@ -202,7 +200,7 @@ export const classifyForcedTransactions = ({
             },
             inputOutRefHexes,
           );
-          transitionEffect = yield* Effect.try({
+          const transitionEffect = yield* Effect.try({
             try: () =>
               canonicalTransitionEffectFromStatePatch(phaseB.statePatch),
             catch: (cause) =>
@@ -269,7 +267,6 @@ export const classifyForcedTransactions = ({
           ...entry,
           [ForcedTransactionsDB.Columns.FORCED_INCLUSION_VALUE]: encoded.value,
         },
-        transitionEffect,
         ledgerOps,
         rawLedgerOps,
         ledgerWitnessEntries,

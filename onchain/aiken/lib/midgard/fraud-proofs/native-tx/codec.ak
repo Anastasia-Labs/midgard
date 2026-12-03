@@ -1,4 +1,3 @@
-use aiken/cbor
 use aiken/primitive/bytearray
 use midgard/fraud_proofs/native_tx/types.{
   MidgardTxValidity, TxIsInvalid, TxIsValid,
@@ -351,9 +350,4 @@ pub fn encode_definite_bytes(bytes: ByteArray) -> ByteArray {
       |> bytearray.concat(bytearray.from_int_big_endian(length, 4))
       |> bytearray.concat(bytes)
   }
-}
-
-pub fn expect_deserialise(bytes: ByteArray) -> Data {
-  expect Some(data) = cbor.deserialise(bytes)
-  data
 }

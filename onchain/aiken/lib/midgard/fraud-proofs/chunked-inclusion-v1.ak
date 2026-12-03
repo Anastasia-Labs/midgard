@@ -145,8 +145,8 @@ pub fn delegated_chunk_non_membership(
 /// Reassembles the published proof, or fails closed.
 ///
 /// Every bound the publication mechanism names is applied here and nowhere
-/// else: a bounded index count; a strictly decoded, well formed chunk datum per
-/// index; and the protocol-wide 64-step ceiling on the concatenation.
+/// else: a bounded index count and a strictly decoded, well formed chunk datum
+/// per index.
 fn published_proof(
   reference_inputs: List<Input>,
   carriage: PublishedProofCarriage,
@@ -154,23 +154,7 @@ fn published_proof(
   let PublishedProofCarriage { ordered_chunk_reference_input_indices: indices }
     = carriage
   if mpf_chunked_proof_v1.chunk_indices_are_well_formed(indices) {
-    when
-      mpf_chunked_proof_v1.concatenate_published_steps(
-        reference_inputs,
-        indices,
-      )
-    is {
-      None -> None
-      Some(proof) ->
-        if mpf_proof_v1.proof_has_at_most_steps(
-          proof,
-          mpf_chunked_proof_v1.maximum_total_proof_step_count,
-        ) {
-          Some(proof)
-        } else {
-          None
-        }
-    }
+    mpf_chunked_proof_v1.concatenate_published_steps(reference_inputs, indices)
   } else {
     None
   }

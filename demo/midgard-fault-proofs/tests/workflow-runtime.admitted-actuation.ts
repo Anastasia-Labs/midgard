@@ -1,5 +1,4 @@
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { CML } from "@lucid-evolution/lucid";
 
 import { createWorkflowActuationPermitController } from "../src/workflow/actuation-permit.create-workflow-reconciliation-permit-controller.js";
 import { DOUBLE_SPEND_COMPLETE_CANONICAL_REPLAY } from "../src/workflow/complete-replay.detect-double-withdraws.js";
@@ -88,14 +87,3 @@ export const admittedActuation = async () => {
     revoke: controller.revoke,
   });
 };
-
-export const fundingKey = CML.PrivateKey.from_normal_bytes(
-  Buffer.alloc(32, 0x51),
-);
-
-export const fundingAddress = CML.EnterpriseAddress.new(
-  0,
-  CML.Credential.new_pub_key(fundingKey.to_public().hash()),
-)
-  .to_address()
-  .to_bech32();

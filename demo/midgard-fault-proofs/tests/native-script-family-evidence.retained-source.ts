@@ -119,16 +119,3 @@ export const canonicalEvidence = async (tx: ReturnType<typeof nativeTx>) => {
     }),
   };
 };
-
-export const evidenceFromFixture = async (
-  fixture: Awaited<ReturnType<typeof buildCanonicalBlockFixture>>,
-) =>
-  await canonicalBlockEvidenceFromVerifiedPayload({
-    observation: authenticatedHeaderObservation(fixture),
-    payloadEnvelopeCbor: fixture.payloadEnvelopeCbor,
-    daProvenance: {
-      trustClass: "public_or_permissionless_da",
-      sourceId: "libp2p/native-script-family-test",
-      grade: "security",
-    },
-  });

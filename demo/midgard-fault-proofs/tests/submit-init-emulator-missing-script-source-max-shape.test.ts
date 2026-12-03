@@ -163,7 +163,7 @@ describe("missing-script-source consensus-maximum observer shape", () => {
       shape: shapeOf(dimensions),
       source: { kind: "normal" },
     });
-    const { run } = await convictAndCheck(harness, scenario, "max-shape");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(
       run.prepared.final.context.observed?.authenticated.selection.coordinate,
     ).toStrictEqual({ kind: 2n, index: BigInt(dimensions.count - 1) });

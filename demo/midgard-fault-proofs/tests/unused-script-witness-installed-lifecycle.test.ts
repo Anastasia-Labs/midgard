@@ -7,11 +7,11 @@
 import { describe, expect, it } from "vitest";
 
 import { UNUSED_SCRIPT_WITNESS_DIRECT_WALK } from "../src/unused-script-witness/workflow.js";
-import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   inputsOf,
   replayOverPredecessor,
-} from "./support/direct-walk-installed-lifecycle-cases.js";
+} from "./support/direct-walk-conviction.js";
+import { makeDirectWalkHarness } from "./support/direct-walk-emulator.js";
 import {
   machineForcedVerdict,
   setupIntegrityScenario,

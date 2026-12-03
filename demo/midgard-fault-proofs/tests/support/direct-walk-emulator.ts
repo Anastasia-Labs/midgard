@@ -436,27 +436,3 @@ export const expectWithinBounds = (steps: readonly StepMeasurement[]): void => {
     ).toBeLessThanOrEqual(DIRECT_WALK_STEP_BOUNDS.bytes);
   }
 };
-
-export const stepTable = (steps: readonly StepMeasurement[]) =>
-  steps.map(({ label, measurement }) => ({
-    label,
-    bytes: measurement.completeSignedBytes,
-    memory: measurement.executionMemory.toString(),
-    cpu: measurement.executionSteps.toString(),
-  }));
-
-/** The transaction count and the rows with the most memory, cpu and bytes. */
-export const stepSummary = (steps: readonly StepMeasurement[]) => {
-  const table = stepTable(steps);
-  const max = (key: "memory" | "cpu") =>
-    table.reduce(
-      (best, row) => (BigInt(row[key]) > BigInt(best[key]) ? row : best),
-      table[0]!,
-    );
-  return {
-    transactions: table.length,
-    maxMemory: max("memory"),
-    maxCpu: max("cpu"),
-    maxBytes: Math.max(...table.map((row) => row.bytes)),
-  };
-};

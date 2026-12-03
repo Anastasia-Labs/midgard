@@ -71,7 +71,7 @@ test one_round_successor_is_bounded() {
   expect Some(begun) = blake2b_224_trace_v1.step_v1(initial, Some(message))
   expect Some(after_one_round) = blake2b_224_trace_v1.step_v1(begun, None)
   and {
-    after_one_round.stage == blake2b_224_trace_v1.stage_round,
+    after_one_round.stage == blake2b_trace_v1.stage_round,
     after_one_round.round == 1,
     after_one_round.cursor == 0,
     bytearray.length(after_one_round.active_block) == 128,
@@ -98,7 +98,7 @@ test decodes_the_typescript_active_state_with_chunked_byte_strings() {
   let control_cbor = cross_language_active_control_cbor()
   let control = blake2b_224_trace_v1.decode_control_v1(control_cbor)
   and {
-    control.stage == blake2b_224_trace_v1.stage_round,
+    control.stage == blake2b_trace_v1.stage_round,
     control.cursor == 0,
     control.total_length == 129,
     control.active_block_length == 128,

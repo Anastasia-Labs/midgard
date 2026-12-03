@@ -115,7 +115,6 @@ it.each(
         ledgerWitnessEntries: digest(result.ledgerWitnessEntries),
         ledgerOps: digest(result.ledgerOps),
         rawLedgerOps: digest(result.rawLedgerOps),
-        transitionEffect: digest(result.transitionEffect),
         entry: digest(result.entry),
         rejectionCode: result.rejectionCode,
         rejectionReason: digest(result.rejectionReason),

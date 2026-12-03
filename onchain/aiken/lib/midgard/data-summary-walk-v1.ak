@@ -102,7 +102,7 @@ pub fn byte_at(bytes: ByteArray, at: Int, end: Int) -> Int {
   }
 }
 
-pub fn argument(bytes: ByteArray, at: Int, size: Int, end: Int) -> Int {
+fn argument(bytes: ByteArray, at: Int, size: Int, end: Int) -> Int {
   if at + size <= end {
     bytearray.to_int_big_endian(builtin.slice_bytearray(at, size, bytes))
   } else {
@@ -245,7 +245,7 @@ pub fn integer_memory(major: Int, argument: Int) -> Int {
 // a blake2b_256 digest, so the encoders' uint32/uint64/hash-width checks hold
 // by construction.
 
-pub fn node_root(domain: ByteArray, fields: List<Data>, count: Int) -> ByteArray {
+fn node_root(domain: ByteArray, fields: List<Data>, count: Int) -> ByteArray {
   let items = builtin.serialise_data(builtin.list_data(fields))
   builtin.blake2b_256(
     builtin.append_bytearray(
@@ -356,7 +356,7 @@ pub fn composite(
 /// A list or map node over `heads`, the summaries of one item or one
 /// key/value pair, whose CBOR lengths and memories sum to `cbor_length` and
 /// `memory`.
-pub fn prepend(
+fn prepend(
   domain: ByteArray,
   count: Int,
   heads: List<Data>,
@@ -387,7 +387,7 @@ pub fn prepend(
   }
 }
 
-pub fn summary_fields(summary: DataSummaryV1) -> List<Data> {
+fn summary_fields(summary: DataSummaryV1) -> List<Data> {
   [
     builtin.b_data(summary.root),
     builtin.i_data(summary.cbor_length),

@@ -44,7 +44,7 @@ import {
   rawNormalLeavesFromVerifiedPayload,
 } from "./l2-tx-mistag-raw-evidence.js";
 
-export const FRAUD_PROOF_EVIDENCE_ROUTE =
+const FRAUD_PROOF_EVIDENCE_ROUTE =
   "midgard-production-fraud-proof-evidence-route-v1" as const;
 
 export type FraudProofEvidence =

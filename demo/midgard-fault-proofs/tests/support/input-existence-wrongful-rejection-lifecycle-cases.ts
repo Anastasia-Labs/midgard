@@ -16,7 +16,6 @@ import { describe, expect, it } from "vitest";
 import { inputExistenceForcedArtifacts } from "../../src/input-existence/forced-artifact.js";
 import { inputExistenceForcedSteps } from "../../src/input-existence/forced-step.js";
 import type { InputExistenceKind } from "../../src/input-existence/kind.js";
-import { forcedInputExistenceMaterial } from "../../src/input-existence/reopen-forced.js";
 import {
   inputExistenceWrongfulRejection,
   type PreparedInputExistenceWrongfulRejection,
@@ -41,7 +40,7 @@ import { submitSetupTx } from "./emulator/setup-tx.js";
 import { deepProofChunks } from "./input-existence-deep-chunks.js";
 import { submitFamilyCancel } from "./linear-fault-cancel.js";
 import { makeReferenceNativeTx } from "./no-reference-input-native.js";
-import { submitRawInputExistenceStep } from "./raw-input-existence-step.js";
+import { submitRawForcedInputExistenceStep } from "./raw-input-existence-step.js";
 import { pinStepTranscript } from "./step-transcript.js";
 import { buildInvalidForcedTransitionTraceFixture } from "./submit-init/forced-transitions.js";
 import {
@@ -142,13 +141,11 @@ export const registerInputExistenceWrongfulRejectionLifecycle = (
           }),
         );
         const native = materializeMidgardForcedTxFromCanonical(
-          reference
-            ? makeReferenceNativeTx({
-                spendInputCbors: [],
-                referenceInputCbors: inputs,
-                fee: 0n,
-              })
-            : makeReferenceNativeTx({ spendInputCbors: inputs, fee: 0n }),
+          makeReferenceNativeTx({
+            spendInputCbors: reference ? [] : inputs,
+            referenceInputCbors: reference ? inputs : undefined,
+            fee: 0n,
+          }),
         );
         const source = deriveMidgardForcedTxProofSource(native);
         const leaf = {
@@ -440,16 +437,13 @@ export const registerInputExistenceWrongfulRejectionLifecycle = (
           evidence: PreparedInputExistenceWrongfulRejection,
           stepIndex: 0 | 1 | 2 | 3,
         ) =>
-          submitRawInputExistenceStep({
+          submitRawForcedInputExistenceStep({
             ...common,
             threadOutRef,
             stepIndex,
             referenceScripts,
-            prepared: forcedInputExistenceMaterial(
-              evidence,
-              family.fieldIndex,
-              harness.proverSigner.paymentKeyHash,
-            ),
+            prepared: evidence,
+            field: family.fieldIndex,
           });
         const init = async (label: string) => {
           const result = await captures(label, () =>

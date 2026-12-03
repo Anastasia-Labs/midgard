@@ -64,11 +64,7 @@ describe("unused-redeemer genuine-Init verticals", () => {
       shape: { ...CONSUMED, paddingRedeemers: [DATA] },
       source: { kind: "normal" },
     });
-    const { run, outcome } = await convictAndCheck(
-      harness,
-      scenario,
-      "A-N purposeless",
-    );
+    const { run, outcome } = await convictAndCheck(harness, scenario);
     expect(run.prepared.redeemerIndex).toBe(1n);
     expect(run.prepared.final.claim).toStrictEqual({
       ImpossiblePurpose: { coordinate: { kind: 2n, index: 1n } },
@@ -99,7 +95,7 @@ describe("unused-redeemer genuine-Init verticals", () => {
       shape: { observers: [{ script: nativeScript(5n), redeemer: true }] },
       source: { kind: "normal" },
     });
-    const { run } = await convictAndCheck(harness, scenario, "A-N native");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(run.prepared.redeemerIndex).toBe(0n);
     expect(run.prepared.final.claim).toHaveProperty("NativeSource");
   }, 1_200_000);
@@ -120,7 +116,7 @@ describe("unused-redeemer genuine-Init verticals", () => {
       },
       source: { kind: "normal" },
     });
-    const { run } = await convictAndCheck(harness, scenario, "A-N repeated");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(run.prepared.redeemerIndex).toBe(1n);
     expect(run.prepared.final.claim).toBe("RedeemerRepeated");
     // No claim custody: the walk hands its result straight to the terminal.
@@ -139,7 +135,7 @@ describe("unused-redeemer genuine-Init verticals", () => {
     expect(scenario.material.bound.subject.source_kind).toBe(
       SDK.PROOF_THREAD_SOURCE_KIND_FORCED,
     );
-    const { run } = await convictAndCheck(harness, scenario, "R-F false");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(run.prepared.final.claim).toBe("RedeemerOutOfRange");
   }, 1_200_000);
 
@@ -223,7 +219,7 @@ describe("unused-redeemer genuine-Init verticals", () => {
       },
       source: { kind: "normal" },
     });
-    const { run } = await convictAndCheck(harness, scenario, "A-N key spend");
+    const { run } = await convictAndCheck(harness, scenario);
     expect(run.prepared.redeemerIndex).toBe(0n);
     expect(run.prepared.transitions.map(({ role }) => role)).toContain(
       "claimSpendScan",

@@ -130,7 +130,7 @@ fn verify_canonical_decode_empty(
     control.field_index,
   )
   and {
-    canonical_decode_control_is_bound(pre, witness, control, verified),
+    canonical_decode_control_is_bound(pre, witness, control),
     expected_field_commitment == native_tx_field_access_v1.empty_field_commitment,
     control.item_index == 0,
     control.chunk_index == 0,
