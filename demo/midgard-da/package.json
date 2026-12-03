@@ -63,7 +63,8 @@
             "src/testing/mock-celestia-cli.ts",
             "--format",
             "esm",
-            "--dts"
+            "--dts",
+            "--clean"
           ]
         }
       ],
