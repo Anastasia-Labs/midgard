@@ -321,11 +321,14 @@ emits a rate-limited explanatory warning. Empty sets, zero thresholds,
 thresholds above their set size, and malformed or unsorted set encodings
 reject.
 
+<!-- doc-links:historical -->
 The on-chain authority is
 `onchain/aiken/validators/da-params-governor.ak`; its off-chain twin is
 `demo/midgard-sdk/src/da-attestation.ts`. Focused parity and rotation coverage
-lives in `demo/midgard-sdk/tests/da-governor-safety.test.ts` and
-`demo/midgard-sdk/tests/da-attestation-rotation.test.ts`.
+lived in `demo/midgard-sdk/tests/da-governor-safety.test.ts` and the superseded
+`demo/midgard-sdk/tests/da-attestation-rotation.test.ts` (replaced by pre-commit
+`da-verifier.ak` and `demo/midgard-sdk/tests/da-verifier.test.ts`; see
+`docs/midgard/decisions/modular-da-backend.md`).
 
 ## 5. Resource ceilings and hardware floors
 

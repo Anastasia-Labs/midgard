@@ -1,15 +1,14 @@
 # Data-availability invariants: committee, attestation and challenge
 
-Scope: `onchain/aiken/validators/da-params-governor.ak`, `da-attestation.ak`,
+Scope: `onchain/aiken/validators/da-params-governor.ak`, `validators/da-verifier.ak`,
 `availability-challenge.ak`, `onchain/aiken/lib/midgard/availability-challenge*.ak`
 and the SDK availability builders.
 
 Status and citation conventions are as in
-[invariants-state-queue.md](invariants-state-queue.md). This file is shallower
-than the state-queue and fraud-proof files: it covers the governor, the
-attestation apply and rescue paths, the pooled committee bond at apply and at
-timeout, the commitment binding a challenge record carries, and the timeout's
-separation from the operator directories.
+[invariants-state-queue.md](invariants-state-queue.md). This file covers the
+governor, the pre-commit DA verifier (`validators/da-verifier.ak`), the pooled
+committee bond at commit and at timeout, the commitment binding a challenge
+record carries, and the timeout's separation from the operator directories.
 
 ## DA1. Governed thresholds never drop below two thirds
 
@@ -28,35 +27,29 @@ fail).
 Review action: a test of a private predicate does not prove the handler
 calls it; the tests above drive the real spend and mint handlers.
 
-## DA2. An attestation applies only under the parameters that signed it
+## DA2. A committee commit proof verifies only under the current governed parameters
 
 Status: VERIFIED.
 
-Rule: applying an attestation requires its committee hash and threshold to
-equal the current governed parameters, read from an authentic reference
-input, and its count to meet that threshold.
+Rule: `da_verifier.committee.withdraw` reads the authentic governed `DaParams`
+reference input and verifies strictly sorted, distinct committee Ed25519
+witnesses meeting `da_threshold` over `attestation_message_v1(commitment)` for
+the committed header hash and `da_commitment = commitment_hash_v1(commitment)`.
 
-Enforced: `validators/da-attestation.ak`
-`[aiken-test: da-attestation/]` (`da_attestation_apply_rejects_rotated_committee`, `da_attestation_apply_rejects_governed_threshold_change`,
-`da_attestation_apply_rejects_stale_params_reference_input`,
-`da_attestation_apply_rejects_old_committee_quorum`; all fail).
+Enforced: `validators/da-verifier.ak`
+`[aiken-test: da-verifier.test/]` (positive quorum checks and negative checks
+for rotated committee, stale/forged params, duplicate/out-of-order signers, and
+insufficient signatures).
 
-## DA3. A stranded attestation can always be rescued
+## DA3. No stranded multi-tx attestation UTxOs exist
 
-Status: VERIFIED.
+Status: VERIFIED (superseded by pre-commit inline verification).
 
-Rule: an attestation left behind by a committee rotation or threshold change
-can be closed with a full refund to its beneficiary, and only when the
-parameters really changed.
+Rule: pre-commit committee DA verifies inline 65-byte Ed25519 witnesses inside
+the `CommitBlockHeader` transaction via `validators/da-verifier.ak`, removing
+the multi-tx `DAAT` UTxO lifecycle and stranded-attestation rescue path.
 
-Enforced: `RescueStrandedAttestation` (`validators/da-attestation.ak`)
-`[aiken-test: da-attestation/]`
-(`da_attestation_rescue_rejects_unrotated_committee_attestation`,
-`da_attestation_rescue_rejects_replayed_mint_binding`,
-`da_attestation_rescue_control_threshold_change_refunds_quorum_attestation`, `da_attestation_rescue_rejects_refund_short_of_attestation_value`, `da_attestation_rescue_rejects_redirected_beneficiary`).
-
-Rotation without a rescue path strands funds, so DA2 and DA3 change
-together.
+Decision: [modular DA backend decision](../../../../docs/midgard/decisions/modular-da-backend.md).
 
 ## DA4. Availability-challenge fees are capped
 
@@ -76,44 +69,37 @@ close and timeout: `tx.fee > 0`, `0 <= c <= max_timeout_fee_lovelace`)
 `timeout_rejects_challenger_fee_one_above_the_cap`,
 `..._on_an_empty_pool`, `timeout_rejects_zero_fee_on_an_empty_pool`; all fail).
 
-## DA5. An attestation applies only while the pooled bond backs it, and its value returns to its beneficiary
+## DA5. A committee block commits only while the pooled bond backs it
 
-Status: VERIFIED (code and tests re-read at the cited lines as of
-2026-09-28).
+Status: VERIFIED.
 
-Rule: `ApplyToStateQueue` reads the authentic DA bond pool (payment credential
-`Script(da_bond_pool_policy_id)`, NFT quantity 1, inline datum) and requires
-`Bonded` with `lovelace_backing >= da_bond_lovelace`, where the backing excludes
-the pool floor. The attestation's whole value, less the burnt token, goes to
-`rescue_beneficiary` at `refund_output_index`, which differs from the node
-output. Whoever submits the apply takes nothing.
+Rule: `da_verifier.committee.withdraw` reads the authentic DA bond pool
+reference input (payment credential `Script(da_bond_pool_policy_id)`, NFT
+quantity 1, inline datum) and requires `Bonded` with
+`lovelace_backing >= da_bond_lovelace`, where the backing excludes the pool
+floor.
 
-Enforced: `validators/da-attestation.ak`
-`[aiken-test: da-attestation/]`
-(`da_attestation_apply_control_exact_pool_backing_and_exact_refund`
-passes at exactly one bond; `..._rejects_pool_backing_below_one_bond`,
-`..._rejects_withdrawing_pool`, `..._rejects_pool_nft_at_foreign_credential`,
-`..._rejects_pool_datum_hash`, `..._rejects_short_refund` and
-`..._rejects_refund_to_foreign_address`; all fail).
-The two index-distinctness checks are implied by the token and datum shapes
-and cannot fail alone; they are defence in depth.
+Enforced: `validators/da-verifier.ak`
+`[aiken-test: da-verifier.test/]` (accepts exact bond backing; refuses
+under-backed, withdrawing, counterfeit, or datum-hashed pools).
 
-Decision: the [DA bond pool decision](../../../../docs/midgard/decisions/da-committee-bond-pool.md).
+Decision: the [DA bond pool decision](../../../../docs/midgard/decisions/da-committee-bond-pool.md)
+and [modular DA backend decision](../../../../docs/midgard/decisions/modular-da-backend.md).
 
-## DA6. A node's DA status binds one commitment, and every challenge step presents its preimage
+## DA6. A node's immutable `da_commitment` binds one commitment, and every challenge step presents its preimage
 
-Status: VERIFIED (code and tests re-read at the cited lines as of
-2026-09-28).
+Status: VERIFIED.
 
-Rule: apply writes `Attested{commitment_hash_v1(burned commitment)}`, with the
-commitment canonical and naming this deployment and header. An open decodes
-the commitment from its record output and requires the node's input status to
-be `Attested{commitment_hash_v1(record.commitment)}`; close and the correction
-lock's timeout path compare the node against both
-`Challenged{commitment_hash_v1(record.commitment), record.challenge_asset_name}`.
-Only the status may change across these transitions: the node's value,
-address, link, header and fraud marker are carried exactly, and the node
-output carries no reference script (SQ10 in
+Rule: `CommitBlockHeader` writes the immutable `da_commitment` verified by
+`da_verifier` with `availability_challenge: None`. An open decodes the
+commitment from its record output and requires `input_block.da_commitment ==
+commitment_hash_v1(record.commitment)` and `availability_challenge == None`;
+close and the correction lock's timeout path compare the node against both
+`da_commitment == commitment_hash_v1(record.commitment)` and
+`availability_challenge == Some(Challenged{challenge_asset_name})`.
+Only `availability_challenge` may change across challenge transitions: the
+node's value, address, link, header, `da_commitment`, and fraud marker are
+carried exactly, and the node output carries no reference script (SQ10 in
 [invariants-state-queue.md](invariants-state-queue.md)).
 
 Enforced: `commitment_hash_v1` (`lib/midgard/availability-challenge.ak`,
@@ -122,19 +108,14 @@ the one copy); the shared node core `da_availability_status_transition`
 pin); the timeout node match `timeout_node_status_matches`
 (`lib/midgard/availability-challenge-validation.ak`)
 `[aiken-test: availability-challenge.test/]`
-(`da_attestation_apply_rejects_node_attested_to_another_commitment` in
-`validators/da-attestation.ak`;
-`availability_open_rejects_record_preimage_of_another_attested_hash`,
+(`availability_open_rejects_record_preimage_of_another_attested_hash`,
 `close_rejects_node_challenged_under_another_commitment` and
 `..._under_another_challenge`,
 `timeout_rejects_node_challenged_under_another_commitment` and
 `..._under_another_challenge`; all fail). The reference-script pin is
-refused through each user: Apply
-(`da_attestation_apply_rejects_node_output_reference_script` in
-`validators/da-attestation.ak`, beside its control), Open
+refused through Open
 (`availability_open_rejects_state_queue_output_with_reference_script`, control `open_accepts_exact_distinct_inputs_outputs_and_signer`), Close (`close_rejects_state_queue_output_with_reference_script`, control `close_accepts_exact_distinct_terminal_outputs`),
-and at the core (`da_core_apply_rejects_node_output_reference_script`,
-`da_core_open_...` and `da_core_close_...` in
+and at the core (`da_core_open_...` and `da_core_close_...` in
 `lib/midgard/state-queue.test.ak`, beside their control); all fail.
 
 Decision: the [DA bond pool decision](../../../../docs/midgard/decisions/da-committee-bond-pool.md).

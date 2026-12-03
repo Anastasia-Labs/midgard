@@ -21,14 +21,13 @@ in the state queue.
   must be `Idle` (`:205`). The remaining branches are TopUp, which anyone can
   submit, and Begin/Cancel/CompleteWithdraw, which need the owner quorum.
   None of them reads a committee signature.
-- **Attestations exist per landed header.** The attestation asset is
-  `"DAAT" ++ header_hash` (`onchain/aiken/validators/da-attestation.ak:30-33`).
-  `Init` (`:390`) needs a state-queue node that is already on chain and still
-  `no_da_attestation` (`:413`). The output must carry that node's header hash
-  (`:128-129`). `verify_indexed_signatures` (`:154`) checks each signature
-  against one message (`:181`). That message is `attestation_message_v1` over
-  this attestation's own commitment (`:366`). `ApplyToStateQueue` requires
-  `commitment.header_hash == attestation_datum.header_hash` (`:503`).
+<!-- doc-links:historical -->
+- **Attestations exist per header.** Historically the attestation asset was
+  `"DAAT" ++ header_hash` (`onchain/aiken/validators/da-attestation.ak:30-33`),
+  checking `attestation_message_v1` per header before `ApplyToStateQueue`.
+  Under the pre-commit DA verifier (`onchain/aiken/validators/da-verifier.ak`),
+  inline quorum witnesses are likewise verified strictly against the single
+  committed header's `attestation_message_v1` during `CommitBlockHeader`.
 - **Challenges target landed, attested headers.** `TimeoutChallenge`
   (`onchain/aiken/lib/midgard/availability-challenge.ak:123`) is keyed by
   header hash. `validate_open_challenge`
