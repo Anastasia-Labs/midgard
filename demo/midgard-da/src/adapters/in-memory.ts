@@ -19,7 +19,7 @@ import {
   normalizeHeaderHash,
   verifyCandidateEnvelope,
 } from "../engine/envelope.js";
-import { asAbortError, DaError } from "../errors.js";
+import { asAbortError, DaError, resolveOperationSignal } from "../errors.js";
 import type {
   AvailabilityChallengeCapability,
   DaAvailabilityCommitmentData,
@@ -164,7 +164,7 @@ export class InMemoryDaBackend implements DaPublisher {
     input: DaPublishInput,
     opts?: DaPublishOptions,
   ): Promise<DaCommitProof> {
-    const aborted = asAbortError(opts?.signal);
+    const aborted = asAbortError(resolveOperationSignal(opts));
     if (aborted !== null) throw aborted;
 
     const verified = await verifyCandidateEnvelope({
@@ -239,7 +239,7 @@ export class InMemoryDaBackend implements DaPublisher {
     ref: DaBlockRef,
     opts?: DaFetchOptions,
   ): Promise<VerifiedDaBlock> {
-    const aborted = asAbortError(opts?.signal);
+    const aborted = asAbortError(resolveOperationSignal(opts));
     if (aborted !== null) throw aborted;
 
     const headerHash = normalizeHeaderHash(ref.headerHash);
@@ -274,7 +274,26 @@ export class InMemoryDaBackend implements DaPublisher {
       this.corrupted.get(headerHash) ?? entry.payloadEnvelopeCbor;
 
     if (this.scheme === "celestia-v1") {
-      const { shareCommitment } = decodeCelestiaDaCommitment(ref.daCommitment);
+      const { height, shareCommitment } = decodeCelestiaDaCommitment(
+        ref.daCommitment,
+      );
+      const stored = decodeCelestiaDaCommitment(entry.daCommitment);
+      if (height !== stored.height) {
+        throw new DaError(
+          "not_found",
+          `InMemoryDaBackend has no Celestia blob for ${headerHash} at height ${height.toString()}`,
+          {
+            retryable: true,
+            attempts: [
+              {
+                source: "in-memory",
+                outcome: "not_found",
+                detail: `stored at height ${stored.height.toString()}, requested ${height.toString()}`,
+              },
+            ],
+          },
+        );
+      }
       const recomputed = shareCommitmentV0(
         this.celestiaNamespace,
         candidateBytes,

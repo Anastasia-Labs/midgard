@@ -54,8 +54,6 @@ export const deploymentDaRetentionDays = (
     ? profile.da_transport.retention_days
     : DA_TRANSPORT_LIMITS.minimumRetentionDays;
 
-export const DA_ON_CHAIN_ATTESTATION_DOMAIN = "MidgardDAAttestationV1";
-
 export type DaTransportTimingOptions = {
   readonly monotonicNow?: () => number;
   readonly onStageTiming?: (

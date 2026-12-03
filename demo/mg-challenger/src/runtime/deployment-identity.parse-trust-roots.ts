@@ -2,7 +2,9 @@ import { createHash, createPublicKey, timingSafeEqual } from "node:crypto";
 
 import {
   computeDeploymentManifestJsonDigest,
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
+  DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   type DeploymentManifest,
   type DeploymentManifestAvailabilityChallenge,
   type DeploymentManifestEventHistoryRecipe,
@@ -90,12 +92,22 @@ export const parseTrustRoots = (
   return roots;
 };
 
+const COMMITTEE_ONLY_SET = new Set<string>(
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+);
+
 const mapManifestContracts = (
   manifest: DeploymentManifest,
 ): Readonly<Record<string, string>> => {
+  const isCelestia = manifest.da.scheme === "celestia-v1";
   const hashes: Record<string, string> = {};
   for (const contractName of DEPLOYMENT_MANIFEST_CONTRACT_NAMES) {
-    hashes[contractName] = manifest.contracts[contractName].scriptHash;
+    if (isCelestia && COMMITTEE_ONLY_SET.has(contractName)) continue;
+    const entry = manifest.contracts[contractName];
+    if (entry === undefined) {
+      fail("mismatched_identity", `$.manifest.contracts.${contractName}`);
+    }
+    hashes[contractName] = entry.scriptHash;
   }
   return hashes;
 };
@@ -104,10 +116,22 @@ const assertReferenceScripts = (
   manifest: DeploymentManifest,
   expected: Readonly<Record<string, WatcherReferenceScriptIdentity>>,
 ): void => {
+  const isCelestia = manifest.da.scheme === "celestia-v1";
   const scripts = manifest.referenceScripts;
   for (const role of REFERENCE_SCRIPT_ROLES) {
+    const contractName =
+      DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE[
+        role as keyof typeof DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE
+      ];
+    if (isCelestia && COMMITTEE_ONLY_SET.has(contractName)) {
+      if (expected[role] !== undefined || scripts[role] !== undefined) {
+        fail("mismatched_identity", `$.manifest.referenceScripts.${role}`);
+      }
+      continue;
+    }
     const entry = scripts[role];
     if (
+      entry === undefined ||
       entry.scriptHash !== expected[role]?.scriptHash ||
       entry.outRef !== expected[role]?.outRef
     ) {

@@ -1,5 +1,4 @@
 export {
-  committeeSizeFromParamsDatum,
   DaAttestationBuildError,
   type DaAttestationBuildFailureReason,
   type DaAttestationSignatureWitness,

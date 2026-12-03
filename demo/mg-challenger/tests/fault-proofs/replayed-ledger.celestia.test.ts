@@ -11,6 +11,7 @@ import {
 } from "@al-ft/midgard-fault-proofs/ledger-store";
 import { memoryVerifiedHead } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { replayedLedgerChain } from "@al-ft/midgard-fault-proofs/test-support/replayed-ledger-chain";
+import { createWatcherDaReaderFromManifest } from "@al-ft/midgard-replica/da";
 import * as SDK from "@al-ft/midgard-sdk/core";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
@@ -19,7 +20,43 @@ import { createWatcherReplayedLedger } from "../../src/fault-proofs/replayed-led
 import { observation } from "./fault-decision-bridge.observation.js";
 
 describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
-  it("advances and persists a confirmed block via CelestiaDaBackend with availability challenges disabled", async () => {
+  it("validates CELESTIA_RPC_TIMEOUT_MS strictly in createWatcherDaReaderFromManifest", () => {
+    const namespaceHex = userNamespaceV0(Buffer.from("midgard1")).toString(
+      "hex",
+    );
+    const da = {
+      scheme: "celestia-v1" as const,
+      namespaceHex,
+      maxBlobBytes: 1_800_000,
+      envelopeEncoding: "zstd" as const,
+      zstdLevel: 3,
+    };
+    for (const bad of ["0", "-5", "abc", "1.5"]) {
+      expect(() =>
+        createWatcherDaReaderFromManifest({
+          da,
+          deploymentIdentity: "c7".repeat(28),
+          verifierScriptHash: "aa".repeat(28),
+          env: {
+            CELESTIA_RPC_URL: "http://127.0.0.1:26658",
+            CELESTIA_RPC_TIMEOUT_MS: bad,
+          },
+        }),
+      ).toThrow(/CELESTIA_RPC_TIMEOUT_MS/u);
+    }
+    const reader = createWatcherDaReaderFromManifest({
+      da,
+      deploymentIdentity: "c7".repeat(28),
+      verifierScriptHash: "aa".repeat(28),
+      env: {
+        CELESTIA_RPC_URL: "http://127.0.0.1:26658",
+        CELESTIA_RPC_TIMEOUT_MS: "15000",
+      },
+    });
+    expect(reader?.scheme).toBe("celestia-v1");
+  });
+
+  it("advances and persists a confirmed block via CelestiaDaBackend, rejects commitment mismatch, and treats RPC outage as pending", async () => {
     const server = new MockCelestiaServer();
     await server.start();
     try {
@@ -41,49 +78,80 @@ describe("mg-challenger replayed ledger over modular celestia-v1 DA", () => {
       expect(proof.daCommitment.length).toBe(40);
       expect(celestia.availabilityChallenge).toBeUndefined();
 
-      const keeper = createWatcherReplayedLedger({
-        verifiedHead: memoryVerifiedHead(),
-        daReader: celestia,
-        follower: {
-          epoch: () => 0,
-          headerAt: async (headerHash) =>
-            headerHash === block.headerHash ? block.header : undefined,
-          ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
-          confirmed: async () => ({
-            state: {
-              ...SDK.makeGenesisConfirmedState(1000n),
-              headerHash: block.headerHash,
-              utxoRoot: block.header.utxosRoot,
+      let returnedCommitment = proof.daCommitment.toString("hex");
+      const makeKeeper = (
+        reader: CelestiaDaBackend,
+        ledgerStore: ReturnType<typeof createLedgerStore>,
+      ) =>
+        createWatcherReplayedLedger({
+          verifiedHead: memoryVerifiedHead(),
+          daReader: reader,
+          follower: {
+            epoch: () => 0,
+            headerAt: async (headerHash) =>
+              headerHash === block.headerHash ? block.header : undefined,
+            ledgerWindow: async () => ({ blocks: [], newestRoot: undefined }),
+            confirmed: async () => ({
+              state: {
+                ...SDK.makeGenesisConfirmedState(1000n),
+                headerHash: block.headerHash,
+                utxoRoot: block.header.utxosRoot,
+              },
+              current: () => true,
+            }),
+            materialFor: async (payload) => ({
+              blockTimeMs: Number(payload.block_body.header.endTime),
+              replayUserEvent: () => Effect.die("the block has no user event"),
+              verifyForcedSource: () =>
+                Effect.die("the block has no forced order"),
+            }),
+            daBinding: async (headerHash) => {
+              if (headerHash !== block.headerHash) {
+                throw new Error(`unexpected headerHash ${headerHash}`);
+              }
+              return {
+                daCommitment: returnedCommitment,
+                availabilityChallenge: null,
+              };
             },
-            current: () => true,
-          }),
-          materialFor: async (payload) => ({
-            blockTimeMs: Number(payload.block_body.header.endTime),
-            replayUserEvent: () => Effect.die("the block has no user event"),
-            verifyForcedSource: () =>
-              Effect.die("the block has no forced order"),
-          }),
-          daBinding: async (headerHash) => {
-            if (headerHash !== block.headerHash) {
-              throw new Error(`unexpected headerHash ${headerHash}`);
-            }
-            return {
-              daCommitment: proof.daCommitment.toString("hex"),
-              availabilityChallenge: null,
-            };
+            checkpointDurable: () => undefined,
+            close: () => undefined,
           },
-          checkpointDurable: () => undefined,
-          close: () => undefined,
-        },
-        l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        store,
-      });
+          l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
+          store: ledgerStore,
+        });
 
-      // Zero committee libp2p sources, zero availabilityAuthority: CelestiaDaBackend drives replay cleanly.
+      // 1. Happy path: advances and persists with zero committee sources.
+      const keeper = makeKeeper(celestia, store);
       const readiness = await keeper.advance(observation([]), []);
       expect(readiness).toEqual([]);
       const persisted = await store.at(block.header.utxosRoot);
       expect(persisted.root).toBe(block.header.utxosRoot);
+
+      // 2. Wrong share commitment on-chain does not persist ledger (fails closed as pending/not_found).
+      const store2 = createLedgerStore(createMemoryLedgerStorage());
+      await store2.admit(chain.base, chain.baseRoot);
+      const tamperedCommitment = Buffer.from(proof.daCommitment);
+      tamperedCommitment[39]! ^= 0xff;
+      returnedCommitment = tamperedCommitment.toString("hex");
+      const keeper2 = makeKeeper(celestia, store2);
+      const readiness2 = await keeper2.advance(observation([]), []);
+      expect(readiness2.length).toBeGreaterThan(0);
+
+      // 3. Transient Celestia RPC failure surfaces as pending readiness, never crashes.
+      returnedCommitment = proof.daCommitment.toString("hex");
+      const failingCelestia = new CelestiaDaBackend({
+        deploymentIdentity: "c7".repeat(28),
+        verifierScriptHash: "aa".repeat(28),
+        namespace: userNamespaceV0(Buffer.from("midgard1")),
+        rpc: new HttpCelestiaRpcAdapter({
+          url: "http://127.0.0.1:26658",
+          fetchImpl: async () => new Response("unavailable", { status: 503 }),
+        }),
+      });
+      const keeper3 = makeKeeper(failingCelestia, store2);
+      const readiness3 = await keeper3.advance(observation([]), []);
+      expect(readiness3.length).toBeGreaterThan(0);
     } finally {
       await server.close();
     }

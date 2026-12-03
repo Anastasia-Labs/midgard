@@ -240,7 +240,6 @@ export const buildDeterministicCommitTxBuilder = ({
       )) satisfies BuildTxWithRedeemer;
     const daVerifierRedeemer = ((ctx) =>
       daCommitProof.encodeVerifierRedeemer({
-        newBlockOutputIndex: Number(layoutFromContext(ctx).newBlockOutputIndex),
         refInputIndexOf: (outRef) =>
           Number(
             requireContextReferenceInputIndex(

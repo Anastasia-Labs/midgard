@@ -9,12 +9,13 @@
  * not touched: the commitment covers the bytes, not the replay.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
 import {
   type ForeignDaBinding,
+  type ForeignDaCommitmentAuthority,
   foreignRetainedDaInsert,
+  verifyForeignDaCommitmentBinding,
 } from "../da/foreign-retained-da.js";
 import { DaPayloadsDB } from "../database/index.js";
 import type { LandedStateQueue } from "../l1-state-queue/index.js";
@@ -62,19 +63,19 @@ export const bindRetainedForeignPayloads = (deps: {
   const bindOne = (
     headerHash: string,
     node: SDK.StateQueueNode,
-    authority: SDKDa.DaPayloadAvailabilityAuthority,
+    authority: ForeignDaCommitmentAuthority,
   ) =>
     Effect.gen(function* () {
       const daCommitment = node.da_commitment;
       const availabilityChallenge = node.availability_challenge;
       const binds = (payload: Uint8Array) =>
-        SDKDa.daPayloadAvailabilityBinding({
+        verifyForeignDaCommitmentBinding({
           daCommitment,
           availabilityChallenge,
           authority,
           headerHash,
           payload,
-        }) === "bound";
+        });
       const key = Buffer.from(headerHash, "hex");
       const stored = yield* DaPayloadsDB.retrieveByHeaderHash(key);
       if (

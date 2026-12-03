@@ -3,7 +3,7 @@ import { DA_TRANSPORT_LIMITS } from "@al-ft/midgard-core/da-transport";
 
 import {
   buildCommitteeCommitment,
-  committeeCommitmentHash,
+  committeeCommitmentHashFromCbor,
   encodeCommitteeCommitmentCbor,
   encodeCommitteeDaVerifierRedeemerHex,
   verifyAndPackCommitteeWitnesses,
@@ -14,7 +14,12 @@ import {
   normalizeHeaderHash,
   verifyCandidateEnvelope,
 } from "../engine/envelope.js";
-import { asAbortError, type DaAttemptRecord, DaError } from "../errors.js";
+import {
+  asAbortError,
+  type DaAttemptRecord,
+  DaError,
+  resolveOperationSignal,
+} from "../errors.js";
 import type {
   CommitteeL1ReadPort,
   CommitteeLibp2pPort,
@@ -108,7 +113,8 @@ export class CommitteeDaBackend implements DaPublisher {
     input: DaPublishInput,
     opts?: DaPublishOptions,
   ): Promise<DaCommitProof> {
-    const aborted = asAbortError(opts?.signal);
+    const signal = resolveOperationSignal(opts);
+    const aborted = asAbortError(signal);
     if (aborted !== null) throw aborted;
 
     if (this.l1Read === undefined) {
@@ -125,7 +131,9 @@ export class CommitteeDaBackend implements DaPublisher {
       verifyEmbeddedHeader: this.verifyEmbeddedHeader,
     });
 
-    const context = await this.l1Read.readCommitContext(opts?.signal);
+    const context = await this.l1Read.readCommitContext(signal);
+    const afterContextAbort = asAbortError(signal);
+    if (afterContextAbort !== null) throw afterContextAbort;
     if (context.poolStatus !== "Bonded") {
       throw new DaError(
         "pool_under_backed",
@@ -149,10 +157,13 @@ export class CommitteeDaBackend implements DaPublisher {
       responseGeometry: this.responseGeometry,
     });
     const commitmentCbor = encodeCommitteeCommitmentCbor(commitment);
-    const daCommitment = committeeCommitmentHash(commitment);
+    const daCommitment = committeeCommitmentHashFromCbor(commitmentCbor);
 
     const attempts: DaAttemptRecord[] = [];
-    const rawWitnesses: Buffer[] = [];
+    const acceptedEntries: {
+      readonly peerId: string;
+      readonly witness: Buffer;
+    }[] = [];
     const peers = this.libp2p.peers;
     if (peers.length === 0) {
       throw new DaError(
@@ -173,7 +184,7 @@ export class CommitteeDaBackend implements DaPublisher {
               availabilityCommitment: commitment,
               availabilityCommitmentCbor: commitmentCbor,
             },
-            opts?.signal,
+            signal,
           );
           return { peer, outcome };
         } catch (cause) {
@@ -189,6 +200,9 @@ export class CommitteeDaBackend implements DaPublisher {
       }),
     );
 
+    const afterSubmitAbort = asAbortError(signal);
+    if (afterSubmitAbort !== null) throw afterSubmitAbort;
+
     for (const { peer, outcome } of settled) {
       if (outcome.accepted) {
         if (
@@ -202,7 +216,10 @@ export class CommitteeDaBackend implements DaPublisher {
           });
           continue;
         }
-        rawWitnesses.push(outcome.signatureWitness);
+        acceptedEntries.push({
+          peerId: peer.peerId,
+          witness: outcome.signatureWitness,
+        });
       } else {
         attempts.push({
           source: `committee:${peer.peerId}`,
@@ -212,12 +229,22 @@ export class CommitteeDaBackend implements DaPublisher {
       }
     }
 
-    const { packedWitnesses, validCount } =
+    const { packedWitnesses, validCount, rejected } =
       await verifyAndPackCommitteeWitnesses({
         commitment,
+        commitmentCbor,
         committeeVkeysHex: context.committeeVkeysHex,
-        witnesses: rawWitnesses,
+        witnesses: acceptedEntries.map((entry) => entry.witness),
       });
+
+    for (const entry of rejected) {
+      const peerId = acceptedEntries[entry.index]?.peerId ?? "unknown";
+      attempts.push({
+        source: `committee:${peerId}`,
+        outcome: "rejected",
+        detail: entry.reason,
+      });
+    }
 
     if (validCount < context.daThreshold) {
       throw new DaError(
@@ -257,6 +284,17 @@ export class CommitteeDaBackend implements DaPublisher {
     rawBytes: Buffer,
     attempts: DaAttemptRecord[],
   ): Promise<VerifiedDaBlock | null> {
+    if (rawBytes.length === 0 || rawBytes.length > this.maxEnvelopeBytes) {
+      attempts.push({
+        source,
+        outcome: "rejected",
+        detail:
+          rawBytes.length === 0
+            ? "Payload envelope is empty"
+            : `Payload envelope (${rawBytes.length.toString()} bytes) exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`,
+      });
+      return null;
+    }
     if (
       !verifyCommitteePayloadBinding({
         deploymentIdentity: this.deploymentIdentity,
@@ -302,7 +340,8 @@ export class CommitteeDaBackend implements DaPublisher {
     ref: DaBlockRef,
     opts?: DaFetchOptions,
   ): Promise<VerifiedDaBlock> {
-    const aborted = asAbortError(opts?.signal);
+    const signal = resolveOperationSignal(opts);
+    const aborted = asAbortError(signal);
     if (aborted !== null) throw aborted;
 
     const headerHash = normalizeHeaderHash(ref.headerHash);
@@ -317,14 +356,14 @@ export class CommitteeDaBackend implements DaPublisher {
     const peers: readonly CommitteePeerDescriptor[] = this.libp2p.peers;
 
     for (const peer of peers) {
-      const abortErr = asAbortError(opts?.signal);
+      const abortErr = asAbortError(signal);
       if (abortErr !== null) throw abortErr;
       const source = `committee:${peer.peerId}`;
       let raw: Buffer | null;
       try {
-        raw = await this.libp2p.fetchPayload(peer, headerHash, opts?.signal);
+        raw = await this.libp2p.fetchPayload(peer, headerHash, signal);
       } catch (cause) {
-        const innerAbort = asAbortError(opts?.signal);
+        const innerAbort = asAbortError(signal);
         if (innerAbort !== null) throw innerAbort;
         attempts.push({
           source,
@@ -356,11 +395,13 @@ export class CommitteeDaBackend implements DaPublisher {
       ref.challengeStatus?.kind === "Published" &&
       this.l1Read?.readPublishedPayload !== undefined
     ) {
+      const abortBeforeL1 = asAbortError(signal);
+      if (abortBeforeL1 !== null) throw abortBeforeL1;
       const source = "committee:l1-published-carriers";
       try {
         const reconstructed = await this.l1Read.readPublishedPayload(
           ref,
-          opts?.signal,
+          signal,
         );
         if (reconstructed !== null) {
           const verified = await this.tryValidateCandidate(
@@ -379,6 +420,8 @@ export class CommitteeDaBackend implements DaPublisher {
           });
         }
       } catch (cause) {
+        const l1Abort = asAbortError(signal);
+        if (l1Abort !== null) throw l1Abort;
         attempts.push({
           source,
           outcome: "error",
@@ -388,10 +431,14 @@ export class CommitteeDaBackend implements DaPublisher {
     }
 
     const hadMismatch = attempts.some((a) => a.outcome === "rejected");
+    const hadTransient = attempts.some(
+      (a) => a.outcome === "error" || a.outcome === "not_found",
+    );
+    const allRejected = hadMismatch && !hadTransient;
     throw new DaError(
-      hadMismatch ? "commitment_mismatch" : "not_found",
+      allRejected ? "commitment_mismatch" : "not_found",
       `Failed to fetch verified committee DA payload for ${headerHash} across ${attempts.length.toString()} source(s)`,
-      { retryable: !hadMismatch, attempts },
+      { retryable: !allRejected, attempts },
     );
   }
 

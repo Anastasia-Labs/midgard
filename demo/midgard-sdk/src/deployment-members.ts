@@ -1,12 +1,15 @@
 import { isDeepStrictEqual } from "node:util";
 
 import {
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   DEPLOYMENT_MANIFEST_MEMBERS,
   DEPLOYMENT_MEMBERS,
   DEPLOYMENT_PUBLICATION_MEMBERS,
   type DeploymentContract,
+  type DeploymentManifestDaScheme,
   type DeploymentMember,
   deploymentMembersForFamily,
+  deploymentMemberValidatorTitles,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
   applyDoubleCborEncoding,
@@ -97,18 +100,45 @@ export const verifyDeploymentScriptBindings = (
     script: DeploymentScriptValue["script"];
     scriptHash: string;
   }>[],
+  options?: Readonly<{ daScheme?: DeploymentManifestDaScheme }>,
 ): void => {
-  const expected = new Set<string>(DEPLOYMENT_MANIFEST_MEMBERS);
+  const committeeOnly = new Set<string>(
+    DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+  );
   const titles = new Set(
     blueprint.validators.map((validator) => validator.title),
   );
-  for (const member of Object.values(DEPLOYMENT_MEMBERS)) {
-    if (member.validatorTitle !== null && !titles.has(member.validatorTitle))
+  const applications = blueprintApplicationRecords(blueprint);
+  const daVerifierEntry = scripts.find(
+    (entry) => entry.contract === "daVerifierWithdraw",
+  );
+  const inferredCelestia =
+    options?.daScheme === "celestia-v1" ||
+    (options?.daScheme === undefined &&
+      daVerifierEntry !== undefined &&
+      daVerifierEntry.script.type !== "Native" &&
+      applications.some(
+        (record) =>
+          record.validatorTitle === "da_verifier.celestia.withdraw" &&
+          record.appliedScriptCborHex ===
+            applyDoubleCborEncoding(daVerifierEntry.script.script),
+      ));
+  const expected = new Set<string>(
+    inferredCelestia
+      ? DEPLOYMENT_MANIFEST_MEMBERS.filter((name) => !committeeOnly.has(name))
+      : DEPLOYMENT_MANIFEST_MEMBERS,
+  );
+  for (const contract of expected) {
+    const member = DEPLOYMENT_MEMBERS[contract as DeploymentContract];
+    const allowedTitles = deploymentMemberValidatorTitles(member);
+    if (
+      allowedTitles.length > 0 &&
+      !allowedTitles.some((title) => titles.has(title))
+    )
       throw new Error(
-        `Deployment validator absent from blueprint: ${member.validatorTitle}`,
+        `Deployment validator absent from blueprint: ${allowedTitles.join(" | ")}`,
       );
   }
-  const applications = blueprintApplicationRecords(blueprint);
   for (const entry of scripts) {
     if (!expected.delete(entry.contract))
       throw new Error(
@@ -129,11 +159,12 @@ export const verifyDeploymentScriptBindings = (
         );
       continue;
     }
+    const allowedTitles = deploymentMemberValidatorTitles(member);
     const bytes = applyDoubleCborEncoding(entry.script.script);
     if (
       !applications.some(
         (record) =>
-          record.validatorTitle === member.validatorTitle &&
+          allowedTitles.includes(record.validatorTitle) &&
           record.appliedScriptCborHex === bytes,
       )
     )

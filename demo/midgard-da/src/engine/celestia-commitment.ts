@@ -127,35 +127,39 @@ export const subtreeWidth = (shareCount: number): number => {
   return Math.min(s, minSquareSize(shareCount));
 };
 
-const nmtNode = (namespace: Uint8Array, digest: Uint8Array): Buffer => {
-  const node = Buffer.alloc(NMT_NODE_SIZE);
-  Buffer.from(namespace).copy(node, 0);
-  Buffer.from(namespace).copy(node, CELESTIA_NAMESPACE_SIZE);
-  Buffer.from(digest).copy(node, 2 * CELESTIA_NAMESPACE_SIZE);
+const nmtNode = (nsBuf: Buffer, digest: Buffer): Buffer => {
+  const node = Buffer.allocUnsafe(NMT_NODE_SIZE);
+  nsBuf.copy(node, 0);
+  nsBuf.copy(node, CELESTIA_NAMESPACE_SIZE);
+  digest.copy(node, 2 * CELESTIA_NAMESPACE_SIZE);
   return node;
 };
 
 const nmtDigest = (
-  namespace: Uint8Array,
+  nsBuf: Buffer,
   leaves: readonly Buffer[],
+  start: number,
+  end: number,
 ): Buffer => {
-  if (leaves.length === 1) return leaves[0]!;
-  const mid = leaves.length / 2;
-  const left = nmtDigest(namespace, leaves.slice(0, mid));
-  const right = nmtDigest(namespace, leaves.slice(mid));
-  return sha256(
-    INNER_PREFIX,
-    nmtNode(namespace, left),
-    nmtNode(namespace, right),
-  );
+  const len = end - start;
+  if (len === 1) return leaves[start]!;
+  const mid = start + (len >> 1);
+  const left = nmtDigest(nsBuf, leaves, start, mid);
+  const right = nmtDigest(nsBuf, leaves, mid, end);
+  return sha256(INNER_PREFIX, nmtNode(nsBuf, left), nmtNode(nsBuf, right));
 };
 
-const rfc6962Root = (items: readonly Buffer[]): Buffer => {
-  if (items.length === 0) return sha256();
-  if (items.length === 1) return sha256(LEAF_PREFIX, items[0]!);
-  const k = roundDownPow2(items.length - 1);
-  const left = rfc6962Root(items.slice(0, k));
-  const right = rfc6962Root(items.slice(k));
+const rfc6962Root = (
+  items: readonly Buffer[],
+  start = 0,
+  end = items.length,
+): Buffer => {
+  const len = end - start;
+  if (len === 0) return sha256();
+  if (len === 1) return sha256(LEAF_PREFIX, items[start]!);
+  const k = roundDownPow2(len - 1);
+  const left = rfc6962Root(items, start, start + k);
+  const right = rfc6962Root(items, start + k, end);
   return sha256(INNER_PREFIX, left, right);
 };
 
@@ -203,8 +207,18 @@ export const shareCommitment = (
   const shareCount = sharesForBlob(data.length, signer !== undefined);
   const leaves: Buffer[] = [];
   const share = Buffer.alloc(CELESTIA_SHARE_SIZE);
-  const nsBuf = Buffer.from(namespace);
-  const dataBuf = Buffer.from(data);
+  const nsBuf = Buffer.isBuffer(namespace)
+    ? namespace
+    : Buffer.from(namespace.buffer, namespace.byteOffset, namespace.byteLength);
+  const dataBuf = Buffer.isBuffer(data)
+    ? data
+    : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  const signerBuf =
+    signer === undefined
+      ? undefined
+      : Buffer.isBuffer(signer)
+        ? signer
+        : Buffer.from(signer.buffer, signer.byteOffset, signer.byteLength);
   let dataOffset = 0;
 
   for (let i = 0; i < shareCount; i++) {
@@ -216,8 +230,8 @@ export const shareCommitment = (
     if (isFirst) {
       share.writeUInt32BE(dataBuf.length, pos);
       pos += SEQUENCE_LEN_BYTES;
-      if (signer !== undefined) {
-        Buffer.from(signer).copy(share, pos);
+      if (signerBuf !== undefined) {
+        signerBuf.copy(share, pos);
         pos += CELESTIA_SIGNER_SIZE;
       }
     }
@@ -236,7 +250,7 @@ export const shareCommitment = (
   while (cursor < leaves.length) {
     const remaining = leaves.length - cursor;
     const size = remaining >= width ? width : roundDownPow2(remaining);
-    const digest = nmtDigest(nsBuf, leaves.slice(cursor, cursor + size));
+    const digest = nmtDigest(nsBuf, leaves, cursor, cursor + size);
     subtreeRoots.push(nmtNode(nsBuf, digest));
     cursor += size;
   }

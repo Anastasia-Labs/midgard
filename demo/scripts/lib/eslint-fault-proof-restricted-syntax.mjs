@@ -27,7 +27,6 @@ const presetWalletInputsRestriction = {
 const presetWalletInputsOwners = [
   "midgard-fault-proofs/src/funding/**",
   "midgard-fault-proofs/src/validation-trace-dispute/**",
-  "midgard-fault-proofs/src/remove-unattested-block*",
 ];
 
 // `submitOutsideWorkflow` sends a transaction no workflow's in-flight set
@@ -207,16 +206,6 @@ export const faultProofRestrictedSyntaxConfigs = [
         ...removalDriverRestrictions,
         ...turnSubmissionRestrictions,
       ],
-    },
-  },
-  {
-    // The one CLI module among the preset owners: the unattested-block
-    // timeout correction's.
-    files: [
-      "midgard-fault-proofs/src/remove-unattested-block.submit-unattested-timeout-correction-from-files.ts",
-    ],
-    rules: {
-      "no-restricted-syntax": ["error", ...removalDriverRestrictions],
     },
   },
   {

@@ -122,3 +122,182 @@ export const serialisePlutusData = (value: PlutusData): Buffer => {
 };
 
 export const hexBytes = (hex: string): Buffer => Buffer.from(hex, "hex");
+
+const readCborHead = (
+  bytes: Uint8Array,
+  offset: number,
+): {
+  readonly major: number;
+  readonly ai: number;
+  readonly value: number;
+  readonly next: number;
+} => {
+  if (offset >= bytes.length) {
+    throw new RangeError("Unexpected end of CBOR input");
+  }
+  const head = bytes[offset]!;
+  const major = head >> 5;
+  const ai = head & 0x1f;
+  if (ai < 24) return { major, ai, value: ai, next: offset + 1 };
+  if (ai === 24) {
+    if (offset + 2 > bytes.length) throw new RangeError("Truncated CBOR uint8");
+    return { major, ai, value: bytes[offset + 1]!, next: offset + 2 };
+  }
+  if (ai === 25) {
+    if (offset + 3 > bytes.length) {
+      throw new RangeError("Truncated CBOR uint16");
+    }
+    return {
+      major,
+      ai,
+      value: (bytes[offset + 1]! << 8) | bytes[offset + 2]!,
+      next: offset + 3,
+    };
+  }
+  if (ai === 26) {
+    if (offset + 5 > bytes.length) {
+      throw new RangeError("Truncated CBOR uint32");
+    }
+    const v =
+      (bytes[offset + 1]! * 0x100_0000 +
+        ((bytes[offset + 2]! << 16) |
+          (bytes[offset + 3]! << 8) |
+          bytes[offset + 4]!)) >>>
+      0;
+    return { major, ai, value: v, next: offset + 5 };
+  }
+  if (ai === 27) {
+    if (offset + 9 > bytes.length) {
+      throw new RangeError("Truncated CBOR uint64");
+    }
+    const hi =
+      (bytes[offset + 1]! * 0x100_0000 +
+        ((bytes[offset + 2]! << 16) |
+          (bytes[offset + 3]! << 8) |
+          bytes[offset + 4]!)) >>>
+      0;
+    const lo =
+      (bytes[offset + 5]! * 0x100_0000 +
+        ((bytes[offset + 6]! << 16) |
+          (bytes[offset + 7]! << 8) |
+          bytes[offset + 8]!)) >>>
+      0;
+    const v = hi * 0x1_0000_0000 + lo;
+    if (!Number.isSafeInteger(v)) {
+      throw new RangeError("CBOR uint64 exceeds safe integer");
+    }
+    return { major, ai, value: v, next: offset + 9 };
+  }
+  if (ai === 31) return { major, ai, value: -1, next: offset + 1 };
+  throw new RangeError(`Unsupported CBOR additional info ${ai.toString()}`);
+};
+
+/** Skip one complete CBOR item starting at `offset` and return the byte offset after it. */
+export const skipCborItem = (bytes: Uint8Array, offset: number): number => {
+  const { major, ai, value, next } = readCborHead(bytes, offset);
+  if (major === 0 || major === 1) {
+    if (ai === 31) throw new RangeError("Indefinite integer is invalid CBOR");
+    return next;
+  }
+  if (major === 2 || major === 3) {
+    if (ai === 31) {
+      let cur = next;
+      while (cur < bytes.length && bytes[cur] !== 0xff) {
+        const chunk = readCborHead(bytes, cur);
+        if (chunk.major !== major || chunk.ai === 31) {
+          throw new RangeError("Invalid indefinite byte/text string chunk");
+        }
+        cur = chunk.next + chunk.value;
+        if (cur > bytes.length) throw new RangeError("Truncated CBOR chunk");
+      }
+      if (cur >= bytes.length) {
+        throw new RangeError("Unterminated indefinite byte/text string");
+      }
+      return cur + 1;
+    }
+    const end = next + value;
+    if (end > bytes.length) throw new RangeError("Truncated CBOR byte/text");
+    return end;
+  }
+  if (major === 4) {
+    let cur = next;
+    if (ai === 31) {
+      while (cur < bytes.length && bytes[cur] !== 0xff) {
+        cur = skipCborItem(bytes, cur);
+      }
+      if (cur >= bytes.length) {
+        throw new RangeError("Unterminated indefinite CBOR array");
+      }
+      return cur + 1;
+    }
+    for (let i = 0; i < value; i++) cur = skipCborItem(bytes, cur);
+    return cur;
+  }
+  if (major === 5) {
+    let cur = next;
+    if (ai === 31) {
+      while (cur < bytes.length && bytes[cur] !== 0xff) {
+        cur = skipCborItem(bytes, cur);
+        cur = skipCborItem(bytes, cur);
+      }
+      if (cur >= bytes.length) {
+        throw new RangeError("Unterminated indefinite CBOR map");
+      }
+      return cur + 1;
+    }
+    for (let i = 0; i < value; i++) {
+      cur = skipCborItem(bytes, cur);
+      cur = skipCborItem(bytes, cur);
+    }
+    return cur;
+  }
+  if (major === 6) {
+    if (ai === 31) throw new RangeError("Indefinite tag is invalid CBOR");
+    return skipCborItem(bytes, next);
+  }
+  if (major === 7) {
+    if (ai === 31) throw new RangeError("Unexpected CBOR break byte");
+    return next;
+  }
+  throw new RangeError(`Unknown CBOR major type ${major.toString()}`);
+};
+
+/**
+ * Enter a Plutus `Constr(0, [...])` at `offset` and return the byte offset of
+ * its first field (plus whether the field list is indefinite or its fixed length).
+ */
+export const enterPlutusConstr0 = (
+  bytes: Uint8Array,
+  offset: number,
+): { readonly fieldsOffset: number; readonly length: number | null } => {
+  const tag = readCborHead(bytes, offset);
+  if (tag.major !== 6 || tag.ai === 31) {
+    throw new RangeError("Expected Plutus Constr CBOR tag");
+  }
+  let listOffset: number;
+  if (tag.value === 121) {
+    listOffset = tag.next;
+  } else if (tag.value === 102) {
+    const pair = readCborHead(bytes, tag.next);
+    if (pair.major !== 4 || pair.value !== 2) {
+      throw new RangeError("Invalid general Plutus Constr tag 102 wrapper");
+    }
+    const index = readCborHead(bytes, pair.next);
+    if (index.major !== 0 || index.value !== 0) {
+      throw new RangeError("Expected Plutus Constr index 0");
+    }
+    listOffset = index.next;
+  } else {
+    throw new RangeError(
+      `Expected Plutus Constr(0) tag 121, got tag ${tag.value.toString()}`,
+    );
+  }
+  const arr = readCborHead(bytes, listOffset);
+  if (arr.major !== 4) {
+    throw new RangeError("Expected CBOR array for Plutus Constr fields");
+  }
+  return {
+    fieldsOffset: arr.next,
+    length: arr.ai === 31 ? null : arr.value,
+  };
+};

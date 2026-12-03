@@ -145,19 +145,28 @@ export const buildAvailabilityCommandTransaction = async (
       throw new Error(
         "Availability open requires an unchallenged committed queue node",
       );
-    const { daChallengeWindowMs, fetchTransactionCbor } = context;
+    const { daChallengeWindowMs, fetchTransactionCbor, resolveUnitMintTx } =
+      context;
     // The validator requires the inclusive upper bound, validTo - 1, to fall
     // before the window's end.
     const { validFrom, validTo } = await validityWindow({
       upperLimitMs: node.block_time + daChallengeWindowMs,
     });
+    const mintTx =
+      resolveUnitMintTx !== undefined
+        ? await resolveUnitMintTx({
+            policyId: deployment.contracts.stateQueue.policyId,
+            assetName: `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${options.headerHash}`,
+          })
+        : undefined;
     const commitment = await recoverAvailabilityOpenCommitment({
-      commitTxHash: queueEntry.utxo.txHash,
+      commitTxHash: mintTx?.txHash ?? queueEntry.utxo.txHash,
       daVerifierScriptHash: required(
         context.daVerifierScriptHash,
         "the deployment's DA verifier withdrawal script hash",
       ),
-      fetchTransactionCbor,
+      fetchTransactionCbor:
+        mintTx !== undefined ? async () => mintTx.cbor : fetchTransactionCbor,
       headerHash: options.headerHash,
       commitmentHash: node.da_commitment,
     });

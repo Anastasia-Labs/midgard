@@ -8,10 +8,10 @@ import {
   maxDaPayloadInnerBytes,
   zstdCompressBound,
 } from "@al-ft/midgard-core/da-payload-sizing";
-import { plutusConstrFieldCbor } from "@al-ft/midgard-core/plutus-data-cbor";
 import { blake2b } from "@noble/hashes/blake2.js";
 
 import { DaError } from "../errors.js";
+import { enterPlutusConstr0, skipCborItem } from "./plutus-data.js";
 
 const HASH_28_HEX = /^[0-9a-f]{56}$/u;
 
@@ -30,30 +30,62 @@ export const normalizeHeaderHash = (headerHash: string): string => {
  * Extract the blake2b-224 header hash directly from canonical inner `DaPayloadV1`
  * Plutus Data CBOR (`Constr(0, [version=1, Constr(0, [header_hash, header, ...])])`),
  * verifying that `block_body.header_hash` matches `blake2b-224(block_body.header)`
- * with zero Lucid dependency and without decoding block events.
+ * with zero Lucid dependency, zero hex round-trips, and O(header size) work.
  */
 export const extractEmbeddedHeaderHash = (innerBytes: Uint8Array): string => {
-  const innerHex = Buffer.from(innerBytes).toString("hex");
-  const versionField = plutusConstrFieldCbor(innerHex, [0]);
-  if (versionField !== "01") {
+  let declaredHashBytes: Uint8Array;
+  let headerSlice: Uint8Array;
+  try {
+    const outer = enterPlutusConstr0(innerBytes, 0);
+    if (outer.length !== null && outer.length < 2) {
+      throw new RangeError("DaPayloadV1 has fewer than 2 fields");
+    }
+    const versionEnd = skipCborItem(innerBytes, outer.fieldsOffset);
+    if (
+      versionEnd !== outer.fieldsOffset + 1 ||
+      innerBytes[outer.fieldsOffset] !== 0x01
+    ) {
+      throw new DaError(
+        "envelope_invalid",
+        `Unsupported DaPayload inner schema version field`,
+      );
+    }
+    const body = enterPlutusConstr0(innerBytes, versionEnd);
+    if (body.length !== null && body.length < 2) {
+      throw new RangeError("DaPayloadV1 block_body has fewer than 2 fields");
+    }
+    const hashStart = body.fieldsOffset;
+    const hashEnd = skipCborItem(innerBytes, hashStart);
+    if (
+      hashEnd - hashStart !== 30 ||
+      innerBytes[hashStart] !== 0x58 ||
+      innerBytes[hashStart + 1] !== 0x1c
+    ) {
+      throw new DaError(
+        "envelope_invalid",
+        "DaPayload block_body.header_hash is not a 28-byte CBOR byte string",
+      );
+    }
+    declaredHashBytes = innerBytes.subarray(hashStart + 2, hashEnd);
+    const headerStart = hashEnd;
+    const headerEnd = skipCborItem(innerBytes, headerStart);
+    headerSlice = innerBytes.subarray(headerStart, headerEnd);
+  } catch (cause) {
+    if (cause instanceof DaError) throw cause;
     throw new DaError(
       "envelope_invalid",
-      `Unsupported DaPayload inner schema version field: ${versionField}`,
+      `Malformed DaPayloadV1 inner Plutus Data CBOR: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
     );
   }
-  const declaredHashCbor = plutusConstrFieldCbor(innerHex, [1, 0]);
-  const headerHex = plutusConstrFieldCbor(innerHex, [1, 1]);
-  const headerBytes = Buffer.from(headerHex, "hex");
-  const computedHash = Buffer.from(
-    blake2b(headerBytes, { dkLen: 28 }),
-  ).toString("hex");
-  if (declaredHashCbor !== `581c${computedHash}`) {
+  const computedHash = Buffer.from(blake2b(headerSlice, { dkLen: 28 }));
+  if (!computedHash.equals(declaredHashBytes)) {
     throw new DaError(
       "envelope_invalid",
-      `DaPayload block_body.header_hash (${declaredHashCbor}) does not match blake2b-224(block_body.header) (${computedHash})`,
+      `DaPayload block_body.header_hash (${Buffer.from(declaredHashBytes).toString("hex")}) does not match blake2b-224(block_body.header) (${computedHash.toString("hex")})`,
     );
   }
-  return computedHash;
+  return computedHash.toString("hex");
 };
 
 export type VerifiedEnvelope = {

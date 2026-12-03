@@ -55,7 +55,10 @@ import {
   watcherDaBondPoolReadFailureReporter,
   watcherDaBondPoolReporter,
 } from "./operations-observability.js";
-import { refusePermanently } from "./permanent-refusal.js";
+import {
+  refusePermanently,
+  WatcherPermanentRefusalError,
+} from "./permanent-refusal.js";
 import type { WatcherProcessConfig } from "./process-config.js";
 import type { WatcherStartupOperations } from "./startup-operations.js";
 import type { WatcherStartup } from "./startup-progress.js";
@@ -228,7 +231,9 @@ export const startWatcherRuntime = async (
       walletAddresses: [
         proverWalletAddress,
         proofMaterialsAddressOfFundingAddress(proverWalletAddress),
-        availabilityWalletAddress,
+        ...(availabilityWalletAddress === undefined
+          ? []
+          : [availabilityWalletAddress]),
       ],
       eventProjection: userEventScripts.eventProjection,
       replayPruneFloor: replayHost.retention.floor,
@@ -327,10 +332,20 @@ export const startWatcherRuntime = async (
     const headerSource = createWatcherQueueHeaderSource(store, {
       releaseDepth,
     });
-    const activeAvailability: WatcherAvailabilityRuntime =
+    const hasAvailabilityChallenge =
       watcherDeploymentAvailabilityChallengeAuthorityOptional(
         deploymentIdentity,
-      ) === undefined
+      ) !== undefined;
+    if (hasAvailabilityChallenge && input.config.availability === undefined) {
+      throw new WatcherPermanentRefusalError(
+        "availability_configuration",
+        new Error(
+          "committee-v1 deployments require availability actor configuration in watcher process config",
+        ),
+      );
+    }
+    const activeAvailability: WatcherAvailabilityRuntime =
+      !hasAvailabilityChallenge
         ? Object.freeze({
             reconcile: async () => undefined,
             pendingAvailabilityHeaders: async () => new Set<string>(),
@@ -340,7 +355,10 @@ export const startWatcherRuntime = async (
             close: async () => undefined,
           })
         : await createWatcherAvailabilityRuntime({
-            config: input.config,
+            config: {
+              ...input.config,
+              availability: input.config.availability!,
+            },
             identity: deploymentIdentity,
             l1: {
               reads: rawReads,

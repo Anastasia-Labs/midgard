@@ -101,8 +101,6 @@ describe("daRetentionPruneDecisionV1", () => {
   it("prunes past both horizons for every non-removed status, including unobserved", () => {
     const now = BLOCK_END + 15 * RETENTION_MS_PER_DAY + 1;
     for (const status of [
-      "unattested",
-      "attesting",
       "attested",
       "merged",
       "conflicted",
@@ -155,8 +153,6 @@ describe("daRetentionPruneDecisionV1", () => {
       return (seed >>> 0) / 0x1_0000_0000;
     };
     const statuses: readonly unknown[] = [
-      "unattested",
-      "attesting",
       "attested",
       "merged",
       "removed",

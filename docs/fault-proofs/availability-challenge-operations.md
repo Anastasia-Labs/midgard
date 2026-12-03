@@ -22,17 +22,16 @@ quorum's two-step withdrawal through the offline multi-signer flow, and the
 watcher alerts and committee readiness reasons raised while the pool is short
 or withdrawing.
 
-A withheld block can be timed out only once it is the queue head. Its Timeout
-slashes the pool once, removes that head and prunes every descendant without a
-further slash, so the committee's liability is one DA bond per withholding
-episode, not one per withheld block. Every Apply needs a full bond of backing,
-so no block applied before a slash meets the slashed pool; a Timeout meets a
-partly funded pool only when it lands late, after the owners' CompleteWithdraw.
-While the queue head is `Challenged`, the state queue refuses every Append, as
-it does while the head is `Unattested` past its attestation timeout. Block
-production therefore stalls until the head's challenge is closed or times out,
-which is why the responder answers promptly and the watcher times out
-unanswered challenges as soon as they are due.
+Under pre-commit DA (`committee-v1`), `CommitBlockHeader` verifies the
+committee quorum and DA bond pool backing inline via `da_verifier.committee.withdraw`.
+A withheld challenged block anywhere in the queue can be timed out via
+`RemoveUnavailableBlockAfterTimeout` once its response deadline passes: its
+Timeout slashes the DA bond pool, removes the timed-out block, and prunes every
+descendant. While the queue head is `Challenged`, `MergeToConfirmedStateV1`
+refuses to merge it until the challenge is closed or timed out, which is why
+the responder answers promptly and the watcher times out unanswered challenges
+as soon as they are due. For `celestia-v1` deployments, on-chain availability
+challenges are disabled (`availabilityChallenge = null`).
 
 The journal distinguishes canonical inclusion from finality so response chains
 can advance without waiting the finality depth after every chunk. It preserves

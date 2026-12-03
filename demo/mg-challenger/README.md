@@ -341,17 +341,13 @@ actions; rollback revokes actuation immediately and re-derives from the fork
 point. A confirmed intent the new chain contradicts is rewound and its identical
 signed bytes rebroadcast; no replacement is signed while it can still land.
 
-A withheld header can be timed out only once it is the queue head. Its Timeout
-slashes the DA bond pool once, removes that head and prunes every descendant
-without a further slash, so the committee's liability is one DA bond per
-withholding episode, not one per withheld block. A descendant the watcher had
-also challenged is pruned with its challenge, which strands that challenge's
-record and challenger bond; the watcher still opens it, because if the
-ancestor's challenge is answered instead, the descendant would otherwise merge
-unchallenged. While the queue head is `Challenged`, the state queue refuses
-every Append, as it does while the head is `Unattested` past its attestation
-timeout, so block production stalls until the head's challenge is closed or
-times out.
+Under `committee-v1`, a withheld challenged header anywhere in the queue can be
+timed out via `RemoveUnavailableBlockAfterTimeout` once its response deadline
+passes. Its Timeout slashes the DA bond pool, prunes any descendants, and
+removes the timed-out header. While the queue head is `Challenged`, it cannot
+merge to confirmed state until its challenge is closed or timed out. Under
+`celestia-v1`, the watcher runs with a no-op availability runtime and requires
+no availability wallet.
 
 Timeout is permissionless, so several watchers can race the same header. When
 another transaction consumes a pending intent's inputs first, reconciliation

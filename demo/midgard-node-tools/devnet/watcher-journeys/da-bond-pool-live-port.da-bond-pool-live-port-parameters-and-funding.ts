@@ -283,7 +283,7 @@ describe("DA bond pool live port: Apply refusals", () => {
 
   it("does not turn any other failure into a refusal", async () => {
     const other = await Effect.runPromise(
-      Effect.fail(poolError("threshold_not_reached")),
+      Effect.fail(poolError("invalid_signer_index")),
     ).catch((error: unknown) => error);
     expect(daBondPoolApplyRefusal(other)).toBeUndefined();
     expect(attestRefusalResult(new Error("pool-under-backed"))).toBeUndefined();

@@ -28,9 +28,6 @@ import type {
 } from "./transition-trace/fetch.admit-retained-da-provenance.js";
 import { fetchRetainedDaPayloadByHeaderHash } from "./transition-trace/fetch.fetch-retained-da-payload-by-header-hash.js";
 
-/** Retained for compatibility with callers passing a release map. */
-export type RetainedPayloadReleases = Map<string, Set<string>>;
-
 export type RetainedPayloadDaBinding = Readonly<{
   readonly daCommitment: string;
   readonly availabilityChallenge: SDKCore.DaAvailabilityChallengeStatus | null;
@@ -41,8 +38,6 @@ export type RetainedPayloadAvailability = Readonly<{
   binding: (headerHash: string) => Promise<RetainedPayloadDaBinding>;
   /** The deployment's commitment authority (required for `committee-v1` source verification). */
   authority?: () => SDK.DaPayloadAvailabilityAuthority;
-  /** Retained for caller shape compatibility (unused under pre-commit DA). */
-  releases?: RetainedPayloadReleases;
 }>;
 
 const refuse = (reason: string) => ({ ok: false as const, reason });
@@ -101,15 +96,13 @@ export const retainedPayloadReplaySource = ({
   readonly payloadAt: (headerHash: string) => Promise<SDK.DaPayload>;
   /** Exact wire-format DA payload envelope bytes captured by the last `payloadAt` for `headerHash`. */
   readonly envelopeAt: (headerHash: string) => Buffer | undefined;
-  /** Compatibility hook: pre-commit DA blocks are always bound on L1. */
-  readonly binding: Readonly<{
-    unbound: (headerHash: string) => boolean;
-    release: (headerHash: string) => void;
-  }>;
 } => {
   const captured = new Map<
     string,
-    RetainedDaPayloadFetchResult & { readonly payloadEnvelopeCbor: Buffer }
+    RetainedDaPayloadFetchResult & {
+      readonly payloadEnvelopeCbor: Buffer;
+      readonly payloadInnerCbor?: Buffer;
+    }
   >();
   const daSnapshot =
     daReader === undefined ? undefined : createDaReadSnapshot(daReader);
@@ -160,7 +153,8 @@ export const retainedPayloadReplaySource = ({
             },
             sourceId: verified.source,
             sourcePeerId: verified.source,
-            payloadEnvelopeCbor: Buffer.from(verified.payloadEnvelopeCbor),
+            payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+            payloadInnerCbor: verified.payloadInnerCbor,
             attempts: [],
           };
         } else {
@@ -199,19 +193,17 @@ export const retainedPayloadReplaySource = ({
       const fetched = await source.fetchPayloadByHeaderHash(headerHash);
       if (!fetched.ok)
         throw new Error("verified retained snapshot refused its own payload");
+      const entry = captured.get(headerHash);
+      if (entry?.payloadInnerCbor !== undefined) {
+        return SDK.decodeDaPayload(entry.payloadInnerCbor);
+      }
       const maxPayloadBytes =
         daReader?.maxEnvelopeBytes ?? DA_TRANSPORT_LIMITS.maxPayloadBytes;
       const payload = await unwrapDaPayload(fetched.payloadEnvelopeCbor, {
         maxPayloadBytes,
       });
-      return SDK.decodeDaPayload(Buffer.from(payload.innerBytes));
+      return SDK.decodeDaPayload(payload.innerBytes);
     },
     envelopeAt: (headerHash) => captured.get(headerHash)?.payloadEnvelopeCbor,
-    binding: {
-      unbound: () => false,
-      release: (headerHash) => {
-        captured.delete(headerHash);
-      },
-    },
   };
 };

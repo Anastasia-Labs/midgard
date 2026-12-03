@@ -13,13 +13,13 @@ import {
   normalizeHeaderHash,
   verifyCandidateEnvelope,
 } from "../engine/envelope.js";
-import { asAbortError, type DaAttemptRecord, DaError } from "../errors.js";
-import type {
-  CelestiaGetBlobRequest,
-  CelestiaGetBlobResponse,
-  CelestiaRpcPort,
-  CelestiaSubmitBlobRequest,
-} from "../ports.js";
+import {
+  asAbortError,
+  type DaAttemptRecord,
+  DaError,
+  resolveOperationSignal,
+} from "../errors.js";
+import type { CelestiaRpcPort } from "../ports.js";
 import type {
   DaBlockRef,
   DaCommitProof,
@@ -31,233 +31,14 @@ import type {
   VerifiedDaBlock,
 } from "../types.js";
 
+export {
+  DEFAULT_CELESTIA_RPC_TIMEOUT_MS,
+  HttpCelestiaRpcAdapter,
+  type HttpCelestiaRpcConfig,
+} from "./celestia-http-rpc.js";
+
 /** Default Celestia single-blob max envelope bytes (1.8 MiB conservative Celestia square limit). */
 export const DEFAULT_CELESTIA_MAX_ENVELOPE_BYTES = 1_800_000;
-/** Default Celestia JSON-RPC timeout (blob.Submit blocks until inclusion). */
-export const DEFAULT_CELESTIA_RPC_TIMEOUT_MS = 60_000;
-
-export type HttpCelestiaRpcConfig = {
-  readonly url: string;
-  readonly authToken?: string;
-  readonly timeoutMs?: number;
-  readonly fetchImpl?: typeof globalThis.fetch;
-};
-
-type JsonRpcResponse = {
-  readonly jsonrpc?: string;
-  readonly id?: unknown;
-  readonly result?: unknown;
-  readonly error?: { readonly code?: number; readonly message?: string };
-};
-
-const combineSignal = (
-  signal: AbortSignal | undefined,
-  timeoutMs: number,
-): AbortSignal => {
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  return signal === undefined
-    ? timeoutSignal
-    : AbortSignal.any([signal, timeoutSignal]);
-};
-
-const isNotFoundRpcMessage = (message: string): boolean =>
-  /not\s*found|blob:\s*not\s*found|datastore:\s*key\s*not\s*found/iu.test(
-    message,
-  );
-
-/**
- * Native Node `fetch` JSON-RPC 2.0 client for `celestia-node` OpenRPC v0.34.4
- * (`blob.Submit`, `blob.Get`, `header.NetworkHead`).
- */
-export class HttpCelestiaRpcAdapter implements CelestiaRpcPort {
-  private readonly url: string;
-  private readonly authToken?: string;
-  private readonly defaultTimeoutMs: number;
-  private readonly fetchImpl: typeof globalThis.fetch;
-  private nextId = 1;
-
-  constructor(config: HttpCelestiaRpcConfig) {
-    if (
-      !config.url.startsWith("http://") &&
-      !config.url.startsWith("https://")
-    ) {
-      throw new DaError(
-        "config",
-        `Celestia RPC url must start with http:// or https://, got "${config.url}"`,
-      );
-    }
-    this.url = config.url;
-    this.authToken = config.authToken;
-    this.defaultTimeoutMs = config.timeoutMs ?? DEFAULT_CELESTIA_RPC_TIMEOUT_MS;
-    this.fetchImpl = config.fetchImpl ?? globalThis.fetch;
-  }
-
-  private async rpcCall(
-    method: string,
-    params: readonly unknown[],
-    signal?: AbortSignal,
-  ): Promise<unknown> {
-    const aborted = asAbortError(signal);
-    if (aborted !== null) throw aborted;
-    const id = this.nextId++;
-    const headers: Record<string, string> = {
-      "content-type": "application/json",
-    };
-    if (this.authToken !== undefined && this.authToken.length > 0) {
-      headers.authorization = `Bearer ${this.authToken}`;
-    }
-    let response: Response;
-    try {
-      response = await this.fetchImpl(this.url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-        signal: combineSignal(signal, this.defaultTimeoutMs),
-      });
-    } catch (cause) {
-      const abortErr = asAbortError(signal);
-      if (abortErr !== null) throw abortErr;
-      const isTimeout = cause instanceof Error && cause.name === "TimeoutError";
-      throw new DaError(
-        isTimeout ? "timeout" : "transport",
-        `Celestia JSON-RPC ${method} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
-        { retryable: true, cause },
-      );
-    }
-    if (!response.ok) {
-      const bodyText = await response.text().catch(() => "");
-      throw new DaError(
-        "transport",
-        `Celestia JSON-RPC ${method} returned HTTP ${response.status.toString()}: ${bodyText}`,
-        { retryable: response.status >= 500 || response.status === 429 },
-      );
-    }
-    let parsed: JsonRpcResponse;
-    try {
-      parsed = (await response.json()) as JsonRpcResponse;
-    } catch (cause) {
-      throw new DaError(
-        "transport",
-        `Celestia JSON-RPC ${method} returned invalid JSON`,
-        { retryable: true, cause },
-      );
-    }
-    if (parsed.error !== undefined) {
-      const msg = parsed.error.message ?? "unknown JSON-RPC error";
-      throw new DaError(
-        isNotFoundRpcMessage(msg) ? "not_found" : "transport",
-        `Celestia JSON-RPC ${method} error (${String(parsed.error.code ?? "none")}): ${msg}`,
-        { retryable: !isNotFoundRpcMessage(msg) },
-      );
-    }
-    return parsed.result;
-  }
-
-  async submitBlob(
-    request: CelestiaSubmitBlobRequest,
-    signal?: AbortSignal,
-  ): Promise<bigint> {
-    const options =
-      request.gasPrice !== undefined
-        ? { gas_price: request.gasPrice, is_gas_price_set: true }
-        : {};
-    const result = await this.rpcCall(
-      "blob.Submit",
-      [
-        [
-          {
-            namespace: request.namespaceBase64,
-            data: request.dataBase64,
-            share_version: request.shareVersion,
-            commitment: request.commitmentBase64,
-            index: -1,
-          },
-        ],
-        options,
-      ],
-      signal,
-    );
-    const height =
-      typeof result === "number" && Number.isSafeInteger(result)
-        ? BigInt(result)
-        : typeof result === "string" && /^\d+$/u.test(result)
-          ? BigInt(result)
-          : undefined;
-    if (height === undefined || height <= 0n) {
-      throw new DaError(
-        "transport",
-        `Celestia blob.Submit returned invalid height: ${JSON.stringify(result)}`,
-      );
-    }
-    return height;
-  }
-
-  async getBlob(
-    request: CelestiaGetBlobRequest,
-    signal?: AbortSignal,
-  ): Promise<CelestiaGetBlobResponse | null> {
-    let result: unknown;
-    try {
-      result = await this.rpcCall(
-        "blob.Get",
-        [
-          Number(request.height),
-          request.namespaceBase64,
-          request.commitmentBase64,
-        ],
-        signal,
-      );
-    } catch (error) {
-      if (error instanceof DaError && error.code === "not_found") return null;
-      throw error;
-    }
-    if (result === null || result === undefined || typeof result !== "object") {
-      return null;
-    }
-    const obj = result as Record<string, unknown>;
-    if (typeof obj.data !== "string") {
-      throw new DaError(
-        "transport",
-        "Celestia blob.Get response missing base64 data field",
-      );
-    }
-    return {
-      dataBase64: obj.data,
-      namespaceBase64:
-        typeof obj.namespace === "string" ? obj.namespace : undefined,
-      commitmentBase64:
-        typeof obj.commitment === "string" ? obj.commitment : undefined,
-      shareVersion:
-        typeof obj.share_version === "number" ? obj.share_version : undefined,
-    };
-  }
-
-  async getNetworkHeadHeight(signal?: AbortSignal): Promise<bigint> {
-    const result = await this.rpcCall("header.NetworkHead", [], signal);
-    const headerObj =
-      result !== null &&
-      typeof result === "object" &&
-      "header" in result &&
-      (result as { header?: unknown }).header !== null &&
-      typeof (result as { header?: unknown }).header === "object"
-        ? (result as { header: Record<string, unknown> }).header
-        : undefined;
-    const rawHeight = headerObj?.height;
-    const height =
-      typeof rawHeight === "string" && /^\d+$/u.test(rawHeight)
-        ? BigInt(rawHeight)
-        : typeof rawHeight === "number" && Number.isSafeInteger(rawHeight)
-          ? BigInt(rawHeight)
-          : undefined;
-    if (height === undefined || height < 0n) {
-      throw new DaError(
-        "transport",
-        `Celestia header.NetworkHead returned invalid height: ${JSON.stringify(result)}`,
-      );
-    }
-    return height;
-  }
-}
 
 export type CelestiaDaBackendConfig = {
   readonly deploymentIdentity: string;
@@ -338,7 +119,8 @@ export class CelestiaDaBackend implements DaPublisher {
     input: DaPublishInput,
     opts?: DaPublishOptions,
   ): Promise<DaCommitProof> {
-    const aborted = asAbortError(opts?.signal);
+    const signal = resolveOperationSignal(opts);
+    const aborted = asAbortError(signal);
     if (aborted !== null) throw aborted;
 
     const verified = await verifyCandidateEnvelope({
@@ -360,7 +142,7 @@ export class CelestiaDaBackend implements DaPublisher {
         commitmentBase64: shareCommitment.toString("base64"),
         ...(this.gasPrice !== undefined ? { gasPrice: this.gasPrice } : {}),
       },
-      opts?.signal,
+      signal,
     );
     const daCommitment = encodeCelestiaDaCommitment(height, shareCommitment);
     const verifierScriptHash = this.verifierScriptHash;
@@ -379,7 +161,8 @@ export class CelestiaDaBackend implements DaPublisher {
     ref: DaBlockRef,
     opts?: DaFetchOptions,
   ): Promise<VerifiedDaBlock> {
-    const aborted = asAbortError(opts?.signal);
+    const signal = resolveOperationSignal(opts);
+    const aborted = asAbortError(signal);
     if (aborted !== null) throw aborted;
 
     const headerHash = normalizeHeaderHash(ref.headerHash);
@@ -395,7 +178,7 @@ export class CelestiaDaBackend implements DaPublisher {
         namespaceBase64: this.namespaceBase64,
         commitmentBase64: shareCommitment.toString("base64"),
       },
-      opts?.signal,
+      signal,
     );
     if (blob === null) {
       attempts.push({
@@ -411,6 +194,30 @@ export class CelestiaDaBackend implements DaPublisher {
     }
 
     const rawBytes = Buffer.from(blob.dataBase64, "base64");
+    if (rawBytes.length === 0) {
+      attempts.push({
+        source,
+        outcome: "rejected",
+        detail: "Celestia RPC returned an empty blob payload",
+      });
+      throw new DaError(
+        "envelope_invalid",
+        `Celestia blob for header ${headerHash} is empty`,
+        { retryable: false, attempts },
+      );
+    }
+    if (rawBytes.length > this.maxEnvelopeBytes) {
+      attempts.push({
+        source,
+        outcome: "rejected",
+        detail: `Celestia blob (${rawBytes.length.toString()} bytes) exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`,
+      });
+      throw new DaError(
+        "payload_too_large",
+        `Celestia blob for header ${headerHash} exceeds maxEnvelopeBytes (${this.maxEnvelopeBytes.toString()})`,
+        { retryable: false, attempts },
+      );
+    }
     const recomputed = shareCommitmentV0(this.namespace, rawBytes);
     if (!recomputed.equals(shareCommitment)) {
       attempts.push({

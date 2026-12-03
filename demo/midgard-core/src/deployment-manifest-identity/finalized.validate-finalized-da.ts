@@ -51,10 +51,16 @@ export const validateFinalizedDa = (
       "da",
     );
     const namespaceHex = requireHex(da.namespaceHex, 29, "da.namespaceHex");
-    // Celestia v0 namespace: 1 byte version (0x00) + 18 zero bytes + 10-byte namespace ID.
+    // Celestia v0 user namespace: 1B version (0x00) + 18 zero bytes + 10B user ID,
+    // outside the primary reserved range (0x00..0000 - 0x00..00ff).
     if (!namespaceHex.startsWith("00".repeat(19))) {
       throw new Error(
         "Deployment manifest da.namespaceHex must be a valid Celestia v0 namespace (19 leading zero bytes)",
+      );
+    }
+    if (namespaceHex.startsWith("00".repeat(28))) {
+      throw new Error(
+        "Deployment manifest da.namespaceHex falls in the primary reserved Celestia namespace range",
       );
     }
     const maxBlobBytes = requireInteger(da.maxBlobBytes, "da.maxBlobBytes", 1);

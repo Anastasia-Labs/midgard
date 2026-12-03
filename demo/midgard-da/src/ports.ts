@@ -64,9 +64,6 @@ export type CelestiaGetBlobRequest = {
 
 export type CelestiaGetBlobResponse = {
   readonly dataBase64: string;
-  readonly namespaceBase64?: string;
-  readonly commitmentBase64?: string;
-  readonly shareVersion?: number;
 };
 
 /** Internal I/O port 2: Celestia JSON-RPC transport (HTTP fetch or mock/fake). */

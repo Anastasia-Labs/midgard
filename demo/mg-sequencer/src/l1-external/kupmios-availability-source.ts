@@ -229,5 +229,62 @@ export const availabilityKupmiosSource = (
         }),
     }),
     unitHistory: kupoUnitHistory(input),
+    resolveUnitMintTx: async (unit) => {
+      const url = joinUrl(
+        normalizeKupoHttpUrl(input.kupoUrl),
+        `/matches/${unit.policyId}.${unit.assetName === "" ? "*" : unit.assetName}`,
+      );
+      const body = await fetchJsonWithTimeout(
+        input.fetchImpl ?? fetch,
+        url,
+        DEFAULT_L1_READ_TIMEOUT_MS,
+      );
+      if (!Array.isArray(body) || body.length === 0) return undefined;
+      let earliest:
+        | {
+            readonly txHash: string;
+            readonly slot: number;
+            readonly headerHash: string;
+          }
+        | undefined;
+      for (const raw of body) {
+        const match = raw as {
+          transaction_id?: unknown;
+          created_at?: { slot_no?: unknown; header_hash?: unknown };
+        };
+        if (
+          typeof match.transaction_id !== "string" ||
+          typeof match.created_at?.slot_no !== "number" ||
+          typeof match.created_at?.header_hash !== "string"
+        ) {
+          continue;
+        }
+        if (
+          earliest === undefined ||
+          match.created_at.slot_no < earliest.slot
+        ) {
+          earliest = {
+            txHash: match.transaction_id.toLowerCase(),
+            slot: match.created_at.slot_no,
+            headerHash: match.created_at.header_hash.toLowerCase(),
+          };
+        }
+      }
+      if (earliest === undefined) return undefined;
+      const intersection = await fetchKupoAncestorPoint({
+        kupoUrl: input.kupoUrl,
+        slot: earliest.slot,
+        ...http,
+      });
+      const tx = await readOgmiosBlockTransaction({
+        ogmiosUrl: input.ogmiosUrl,
+        intersection,
+        blockPoint: { slot: earliest.slot, headerHash: earliest.headerHash },
+        txHash: earliest.txHash,
+        ...ws,
+      });
+      if (tx.transactionCbor === undefined) return undefined;
+      return { txHash: tx.txHash, cbor: tx.transactionCbor };
+    },
   };
 };

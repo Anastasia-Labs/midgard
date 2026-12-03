@@ -4,7 +4,6 @@ import { decodeSingleCbor, encodeCbor } from "../src/codec/cbor.js";
 import {
   computeDaSha256Hash,
   DA_GOSSIP_SIGNATURE_LENGTH,
-  DA_ON_CHAIN_ATTESTATION_DOMAIN,
   DA_TRANSPORT_LIMITS,
   DA_TRANSPORT_PROTOCOL_VERSION,
   type DaAttestationGossip,
@@ -64,7 +63,6 @@ import {
   decodeDaTraceStepByIndexRequestCbor,
   decodeDaTraceStepByIndexResponseCbor,
   encodeDaAttestationGossipCbor,
-  encodeDaAttestationPreimage,
   encodeDaAttestationsByHeaderRequestCbor,
   encodeDaAttestationsByHeaderResponseCbor,
   encodeDaCapabilitiesRequestCbor,
@@ -625,11 +623,6 @@ describe("DA transport full message vectors", () => {
   });
 
   it("freezes hash lengths and V1 helper preimages", () => {
-    expect(encodeDaAttestationPreimage(headerHash).toString("hex")).toBe(
-      `${Buffer.from(DA_ON_CHAIN_ATTESTATION_DOMAIN, "utf8").toString(
-        "hex",
-      )}${h("02", 28)}`,
-    );
     expect(computeDaSha256Hash(Buffer.from("payload")).toString("hex")).toBe(
       "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e5",
     );

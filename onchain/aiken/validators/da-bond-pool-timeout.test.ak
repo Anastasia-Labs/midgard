@@ -17,11 +17,11 @@
 ////   Withdraw(availability timeout)    -> availability_challenge_yields.timeout
 ////   Withdraw(state-queue unavailable) -> state_queue_yields.remove_unavailable
 ////
-//// Both removal approaches are covered. `PruneTimedOutBlockDescendant` keeps
-//// the challenged head (A) as the anchor, burns its descendant (B) and moves
-//// the lock Idle -> Locked. `RemoveTimedOutHead` spends the confirmed-state
-//// root (A) as the anchor, burns the challenged head (B) and keeps the lock
-//// Idle -> Idle.
+//// Both removal approaches are covered. `PruneUnavailableBlockDescendant` keeps
+//// the challenged node (A) as the anchor, burns its descendant (B) and moves
+//// the lock Idle -> Locked. `RemoveLastUnavailableBlock` spends the
+//// predecessor (confirmed-state root or earlier queued node A) as the anchor,
+//// burns the challenged node (B) and keeps the lock Idle -> Idle.
 ////
 //// The negatives keep every other script accepting (a non-`fail` control
 //// runs every redeemer except the refusing one) and show the refusing script

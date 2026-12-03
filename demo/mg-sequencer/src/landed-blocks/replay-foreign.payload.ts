@@ -8,13 +8,13 @@
  * must rebuild it.
  */
 import * as SDK from "@al-ft/midgard-sdk/core";
-import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Effect, Option } from "effect";
 
 import {
   type ForeignDaBinding,
   type foreignDaFetchMemo,
   foreignRetainedDaInsert,
+  verifyForeignDaCommitmentBinding,
 } from "../da/foreign-retained-da.js";
 import { decodeStoredPayload } from "../da/stored-payload.js";
 import { DaPayloadsDB } from "../database/index.js";
@@ -180,7 +180,7 @@ export const payloadOf = (
     const bound = binding !== undefined && binding.daCommitment.length > 0;
     if (
       bound &&
-      SDKDa.daPayloadAvailabilityBinding({
+      !verifyForeignDaCommitmentBinding({
         daCommitment: binding.daCommitment,
         availabilityChallenge: binding.availabilityChallenge,
         authority: yield* Effect.try({
@@ -188,12 +188,12 @@ export const payloadOf = (
           catch: (cause) =>
             new Verdict(
               "missing",
-              `the deployment's availability parameters are unavailable: ${String(cause)}`,
+              `the deployment's DA commitment authority is unavailable: ${String(cause)}`,
             ),
         }),
         headerHash,
         payload: row[DaPayloadsDB.Columns.PAYLOAD_CBOR],
-      }) !== "bound"
+      })
     )
       return yield* corrupt("it differs from the attested payload commitment");
     return {

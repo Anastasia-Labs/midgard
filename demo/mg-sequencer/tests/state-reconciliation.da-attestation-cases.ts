@@ -40,7 +40,7 @@ export const registerDaAttestationReconciliationCases = () => {
       const check = daCheck(
         evaluateStateReconciliation(tipWith("Challenged", NOW)),
       );
-      expect(check.status).toBe("WARN");
+      expect(check.status).toBe("PASS");
       expect(check.notes.join("\n")).toContain(`header ${TIP}`);
     });
   });

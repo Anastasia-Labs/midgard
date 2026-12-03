@@ -187,7 +187,6 @@ export const timeoutRemoval = (decoded: StateQueueRedeemerType) => {
           target: timeout.unavailable_header_hash,
           name: "PruneUnavailableBlockDescendant" as const,
           prune: true,
-          headOnly: false,
           anchor:
             approach.PruneUnavailableBlockDescendant
               .unavailable_node_input_outref,
@@ -199,7 +198,6 @@ export const timeoutRemoval = (decoded: StateQueueRedeemerType) => {
           target: timeout.unavailable_header_hash,
           name: "RemoveLastUnavailableBlock" as const,
           prune: false,
-          headOnly: false,
           anchor: approach.RemoveLastUnavailableBlock.predecessor_input_outref,
           outputIndex:
             approach.RemoveLastUnavailableBlock.predecessor_output_index,

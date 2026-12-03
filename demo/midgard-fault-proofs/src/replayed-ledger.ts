@@ -59,7 +59,6 @@ import {
   authenticHeader,
   authenticPayload,
   replayBlock,
-  unboundWait,
 } from "./replayed-ledger.replay-block.js";
 
 export {
@@ -93,17 +92,6 @@ export type ReplayedLedgerSource = {
     payload: SDKDa.DaPayload,
   ) => Promise<BlockReplayMaterial>;
   readonly l1SlotConfig: L1SlotConfig;
-  /**
-   * Which served payloads no attested availability commitment binds yet (the
-   * block's node is Unattested), and their release. Such a payload's replay
-   * refusal or root mismatch is not the block's: the copy is released and
-   * the read waits (`RetainedDaPayloadUnavailableError`). Without it every
-   * payload is taken as bound.
-   */
-  readonly binding?: Readonly<{
-    unbound: (headerHash: string) => boolean;
-    release: (headerHash: string) => void;
-  }>;
 };
 
 /** A block whose ledger could not be derived or does not open its root. */
@@ -269,7 +257,6 @@ export const createReplayedLedger = ({
           header.utxosRoot,
           ledger.root,
         );
-        unboundWait(source, headerHash, message);
         refuse({ headerHash, kind: "root-mismatch", detail: message });
         release();
         return target ? { kind: "mismatch", ledger } : { kind: "refused" };

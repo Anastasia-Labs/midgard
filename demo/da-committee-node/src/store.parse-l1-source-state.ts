@@ -5,8 +5,6 @@ import type {
 import { isCanonicalIsoTimestamp } from "./store.parse-decision-outbox-record.js";
 
 const STATE_QUEUE_STATUSES: ReadonlySet<unknown> = new Set([
-  "unattested",
-  "attesting",
   "attested",
   "merged",
   "removed",

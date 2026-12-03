@@ -49,7 +49,6 @@ import {
 import {
   fetchExpectedStateQueueTailLocal,
   fetchLatestCommittedBlockLocal,
-  resolveCommitAppendFenceEndTimeCapLocal,
   resolveCommitAppendFenceReferencesLocal,
 } from "../src/workers/commit-block-header/state-queue.js";
 import { withoutFollowerJournal } from "./helpers/intent-journal.js";
@@ -228,9 +227,6 @@ describe("the planner fibers' state-queue reads", () => {
             tail,
           ),
         ).toHaveProperty("confirmedStateRefInput");
-        expect(
-          yield* resolveCommitAppendFenceEndTimeCapLocal(lucid, fetchConfig),
-        ).toBeTypeOf("number");
 
         // Merge.
         const readiness = yield* fetchCanonicalMergeCandidateReadiness(

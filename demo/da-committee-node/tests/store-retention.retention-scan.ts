@@ -19,8 +19,6 @@ import {
 } from "./store-retention.header-record.js";
 
 const STATUSES: readonly StateQueueHeaderStatus[] = [
-  "unattested",
-  "attesting",
   "attested",
   "merged",
   "removed",

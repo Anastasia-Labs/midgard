@@ -1,7 +1,6 @@
 import { MIDGARD_RETENTION_WINDOW } from "@al-ft/midgard-core";
 import { MIDGARD_CONSENSUS_PROFILE } from "@al-ft/midgard-core/consensus-profile";
 import { DEPLOYMENT_MANIFEST_L1_FINALITY } from "@al-ft/midgard-core/deployment-manifest-identity";
-import { SELECTED_DEPLOYMENT_PROFILE } from "@al-ft/midgard-core/deployment-profile";
 import { heightAtDepth } from "@al-ft/midgard-l1-follower/heads";
 import { SqlClient } from "@effect/sql";
 import { Effect, Exit, Ref, Schedule } from "effect";
@@ -325,15 +324,12 @@ describe("L1_VIEW_FATAL_MS configuration", () => {
     vi.unstubAllEnvs();
   });
 
-  it("defaults to the DA attestation timeout, valid at the default sweep interval", async () => {
+  it("defaults to 600s fatal deadline and 150s sweep interval", async () => {
     vi.stubEnv("L1_VIEW_FATAL_MS", undefined);
     vi.stubEnv("WAIT_BETWEEN_RETENTION_SWEEPS", undefined);
-    const timeoutMs =
-      SELECTED_DEPLOYMENT_PROFILE.timing.da_attestation_timeout_ms;
-    const sweepMs = Math.min(900_000, Math.floor(timeoutMs / 4));
     await expect(loadNodeConfig()).resolves.toMatchObject({
-      WAIT_BETWEEN_RETENTION_SWEEPS: sweepMs,
-      L1_VIEW_FATAL_MS: timeoutMs,
+      WAIT_BETWEEN_RETENTION_SWEEPS: 150_000,
+      L1_VIEW_FATAL_MS: 600_000,
     });
   });
 

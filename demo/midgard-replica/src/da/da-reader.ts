@@ -33,10 +33,21 @@ export const createWatcherDaReaderFromManifest = (input: {
   const authToken =
     (input.celestiaAuthToken ?? env.CELESTIA_AUTH_TOKEN)?.trim() || undefined;
   const timeoutRaw = env.CELESTIA_RPC_TIMEOUT_MS?.trim();
-  const timeoutMs =
-    timeoutRaw !== undefined && timeoutRaw.length > 0
-      ? Number(timeoutRaw)
-      : undefined;
+  let timeoutMs: number | undefined;
+  if (timeoutRaw !== undefined && timeoutRaw.length > 0) {
+    if (!/^[1-9][0-9]*$/u.test(timeoutRaw)) {
+      throw new Error(
+        `CELESTIA_RPC_TIMEOUT_MS must be a positive safe integer, got "${timeoutRaw}"`,
+      );
+    }
+    const parsed = Number(timeoutRaw);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      throw new Error(
+        `CELESTIA_RPC_TIMEOUT_MS must be a positive safe integer, got "${timeoutRaw}"`,
+      );
+    }
+    timeoutMs = parsed;
+  }
   return new CelestiaDaBackend({
     deploymentIdentity: input.deploymentIdentity,
     verifierScriptHash: input.verifierScriptHash,
@@ -45,9 +56,7 @@ export const createWatcherDaReaderFromManifest = (input: {
     rpc: new HttpCelestiaRpcAdapter({
       url,
       ...(authToken === undefined ? {} : { authToken }),
-      ...(timeoutMs !== undefined && Number.isFinite(timeoutMs)
-        ? { timeoutMs }
-        : {}),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
     }),
   });
 };

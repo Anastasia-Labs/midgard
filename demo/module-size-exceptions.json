@@ -80,11 +80,6 @@
     "reason": "Hoisted or module-scoped Vitest mocks own this test file’s import/evaluation boundary. Moving registrations between modules changes mock timing; retain the suite with its mocks and local fixtures."
   },
   {
-    "file": "da-committee-node/tests/tx-builders.da-attestation-init-output.ts",
-    "max": 518,
-    "reason": "Test registration “DA attestation init output” (173 lines): callbacks share suite-local fixtures, hooks or mocks. Independent top-level fixture helpers live outside it; dividing the registration changes fixture lifetime or requires a separate harness refactor."
-  },
-  {
     "file": "lucid-midgard/src/builder.complete-tx.ts",
     "max": 938,
     "reason": "The transaction builder, trusted completion factories and validation callbacks form a mutually dependent ownership group. They share branded construction and transaction lifecycle invariants; separating the group requires redesigning those boundaries rather than moving independent declarations."

@@ -95,7 +95,7 @@ export const stateQueueRecord = ({
     providerSource: "fixture",
   },
   finalized: true,
-  status: "unattested",
+  status: "attested",
   validationErrors: [],
   updatedAt: new Date().toISOString(),
 });

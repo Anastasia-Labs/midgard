@@ -18,13 +18,14 @@ export type WatcherAvailabilityOpenWindow = Readonly<{
   daChallengeWindowMs: bigint;
 }>;
 
-/** The DA commitment and challenge status the queue node carries, decoded from its authenticated datum. */
+/** The DA commitment, challenge status, and block time the queue node carries, decoded once from its authenticated datum. */
 export const watcherAvailabilityNodeBinding = (
   snapshot: SDKDa.DaAvailabilityChallengeSnapshot,
 ):
   | Readonly<{
       daCommitment: string;
       availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
+      blockTime: bigint;
     }>
   | undefined => {
   if (snapshot.queue === undefined) return undefined;
@@ -32,8 +33,15 @@ export const watcherAvailabilityNodeBinding = (
   return {
     daCommitment: node.da_commitment,
     availabilityChallenge: node.availability_challenge,
+    blockTime: node.block_time,
   };
 };
+
+const openDeadlinePassedAt = (
+  blockTime: bigint,
+  window: WatcherAvailabilityOpenWindow,
+): boolean =>
+  window.inclusiveValidityUpper >= blockTime + window.daChallengeWindowMs;
 
 /**
  * True when an Open with the given inclusive upper bound is past the header's
@@ -43,11 +51,9 @@ export const watcherAvailabilityOpenDeadlinePassed = (
   snapshot: SDKDa.DaAvailabilityChallengeSnapshot,
   window: WatcherAvailabilityOpenWindow,
 ): boolean => {
-  if (snapshot.queue === undefined) return false;
-  const node = Data.castFrom(snapshot.queue.datum.data, SDK.StateQueueNode);
+  const binding = watcherAvailabilityNodeBinding(snapshot);
   return (
-    window.inclusiveValidityUpper >=
-    node.block_time + window.daChallengeWindowMs
+    binding !== undefined && openDeadlinePassedAt(binding.blockTime, window)
   );
 };
 
@@ -96,8 +102,7 @@ export const selectWatcherAvailabilityAction = (
       );
     if (publiclyAvailable) return null;
     // Past the deadline no Open can land; the header merges unchallenged.
-    if (watcherAvailabilityOpenDeadlinePassed(snapshot, openWindow))
-      return null;
+    if (openDeadlinePassedAt(binding.blockTime, openWindow)) return null;
     return { action: "open" };
   }
   const record = snapshot.recordDatum;
@@ -187,7 +192,7 @@ export const watcherAvailabilityOpenDeadlineMissed = (
     binding.availabilityChallenge === null &&
     Data.from(snapshot.correctionLock.datum, SDK.CorrectionLockDatum) ===
       "Idle" &&
-    watcherAvailabilityOpenDeadlinePassed(snapshot, openWindow)
+    openDeadlinePassedAt(binding.blockTime, openWindow)
   );
 };
 
@@ -203,16 +208,24 @@ export const orderWatcherAvailabilityActions = <
 >(
   selected: readonly T[],
 ): readonly T[] => {
-  const endTime = (snapshot: SDKDa.DaAvailabilityChallengeSnapshot): bigint =>
-    Data.castFrom(snapshot.queue!.datum.data, SDK.StateQueueNode).block_time;
   const opens = selected
-    .map((entry, index) => ({ entry, index }))
+    .map((entry, index) => ({
+      entry,
+      index,
+      blockTime:
+        entry.action.action === "open"
+          ? Data.castFrom(entry.snapshot.queue!.datum.data, SDK.StateQueueNode)
+              .block_time
+          : 0n,
+    }))
     .filter(({ entry }) => entry.action.action === "open")
-    .sort((left, right) => {
-      const a = endTime(left.entry.snapshot);
-      const b = endTime(right.entry.snapshot);
-      return a === b ? left.index - right.index : a < b ? -1 : 1;
-    })
+    .sort((left, right) =>
+      left.blockTime === right.blockTime
+        ? left.index - right.index
+        : left.blockTime < right.blockTime
+          ? -1
+          : 1,
+    )
     .map(({ entry }) => entry);
   return [
     ...opens,

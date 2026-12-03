@@ -48,6 +48,8 @@ export type DeploymentMember = Readonly<{
   commands: readonly DeploymentScriptCommandName[];
   /** Null only for the native reference-script authorization policy. */
   validatorTitle: string | null;
+  /** Additional compiler titles valid for this slot under alternate deployment modes (e.g. `celestia-v1`). */
+  alternateValidatorTitles?: readonly string[];
   /**
    * Public SDK family aliases, relative to fraudProofContracts[family]. The
    * first path is the one the SDK deployment recipe reads the script from.

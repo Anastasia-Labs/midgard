@@ -265,16 +265,14 @@ export const selectAvailabilityResponderWallet = async (
   const actor = paymentCredentialOf(await lucid.wallet().address());
   if (actor.type !== "Key")
     throw new Error("Availability responder requires a payment-key wallet");
-  if (config.l1SubmitterKeySource === undefined)
-    throw new Error(
-      "Availability responder requires the attestation wallet identity for isolation checks",
+  if (config.l1SubmitterKeySource !== undefined) {
+    const attestation = paymentCredentialOf(
+      await ownWalletAddress(config.l1SubmitterKeySource, config.network),
     );
-  const attestation = paymentCredentialOf(
-    await ownWalletAddress(config.l1SubmitterKeySource, config.network),
-  );
-  if (attestation.hash === actor.hash)
-    throw new Error(
-      "Availability responder and attestation submitter must use different payment credentials",
-    );
+    if (attestation.hash === actor.hash)
+      throw new Error(
+        "Availability responder and attestation submitter must use different payment credentials",
+      );
+  }
   return actor.hash;
 };

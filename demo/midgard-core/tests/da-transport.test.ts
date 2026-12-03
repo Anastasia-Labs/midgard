@@ -8,7 +8,6 @@ import {
   encodeCborUnsigned,
 } from "../src/codec/cbor.js";
 import {
-  DA_ON_CHAIN_ATTESTATION_DOMAIN,
   DA_TRANSPORT_LIMITS,
   DA_TRANSPORT_PROTOCOL_VERSION,
   type DaAttestationGossip,
@@ -67,8 +66,7 @@ describe("DA libp2p transport protocol freeze", () => {
     );
   });
 
-  it("freezes the attestation domain, enum codes and fingerprint normalization", () => {
-    expect(DA_ON_CHAIN_ATTESTATION_DOMAIN).toBe("MidgardDAAttestationV1");
+  it("freezes enum codes and fingerprint normalization", () => {
     expect(DaPayloadSubmitMode).toEqual({ inline: 0, chunked: 1 });
     expect(DaPayloadByHeaderStatus).toEqual({
       found_inline: 0,

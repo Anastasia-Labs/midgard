@@ -271,7 +271,6 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       .readFrom([daParamsUtxo!, backedPoolUtxo])
       .withdraw(verifierRewardAddress, 0n, (ctx) =>
         validProof.encodeVerifierRedeemer({
-          newBlockOutputIndex: 0,
           refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
         }),
       )
@@ -306,13 +305,12 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
         .readFrom([daParamsUtxo!, backedPoolUtxo])
         .withdraw(verifierRewardAddress, 0n, (ctx) =>
           belowThresholdProof.encodeVerifierRedeemer({
-            newBlockOutputIndex: 0,
             refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
           }),
         )
         .attach.Script(committeeVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
 
     // Negative 2: under-backed bond pool is rejected by Plutus V3 evaluator.
     const underBackedProof = makeCommitteeDaCommitProof({
@@ -334,13 +332,46 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
         .readFrom([daParamsUtxo!, underBackedPoolUtxo])
         .withdraw(verifierRewardAddress, 0n, (ctx) =>
           underBackedProof.encodeVerifierRedeemer({
-            newBlockOutputIndex: 0,
             refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
           }),
         )
         .attach.Script(committeeVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+
+    // Negative 3: forged Ed25519 signature is rejected by Plutus V3 evaluator.
+    const forgedSig2 = `${(parseInt(sig2.slice(0, 2), 16) ^ 0xff).toString(16).padStart(2, "0")}${sig2.slice(2)}`;
+    const forgedWitnessesHex = await Effect.runPromise(
+      encodeDaAttestationSignatureWitnesses([
+        { signerIndex: 0, signatureHex: sig0 },
+        { signerIndex: 2, signatureHex: forgedSig2 },
+      ]),
+    );
+    const forgedProof = makeCommitteeDaCommitProof({
+      verifierScriptHash: committeeVerifier.withdrawalScriptHash,
+      availabilityCommitment: commitment,
+      daParamsOutRef: {
+        txHash: daParamsUtxo!.txHash,
+        outputIndex: daParamsUtxo!.outputIndex,
+      },
+      poolOutRef: {
+        txHash: backedPoolUtxo.txHash,
+        outputIndex: backedPoolUtxo.outputIndex,
+      },
+      signaturesHex: forgedWitnessesHex,
+    });
+    await expect(
+      lucid
+        .newTx()
+        .readFrom([daParamsUtxo!, backedPoolUtxo])
+        .withdraw(verifierRewardAddress, 0n, (ctx) =>
+          forgedProof.encodeVerifierRedeemer({
+            refInputIndexOf: (outRef) => refIndex(ctx.referenceInputs, outRef),
+          }),
+        )
+        .attach.Script(committeeVerifier.withdrawalScript)
+        .complete({ localUPLCEval: true }),
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
   }, 60_000);
 
   it("accepts valid 40-byte celestia commitment and rejects malformed length or height 0", async () => {
@@ -373,7 +404,6 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
       .newTx()
       .withdraw(rewardAddress, 0n, () =>
         validProof.encodeVerifierRedeemer({
-          newBlockOutputIndex: 0,
           refInputIndexOf: () => 0,
         }),
       )
@@ -397,7 +427,7 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
         .withdraw(rewardAddress, 0n, zeroHeightRedeemer)
         .attach.Script(celestiaVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
 
     // Negative: wrong length (32B instead of 40B) is rejected.
     const wrongLenRedeemer = Data.to(
@@ -409,6 +439,22 @@ describe("da_verifier real Plutus V3 UPLC emulator evaluation", () => {
         .withdraw(rewardAddress, 0n, wrongLenRedeemer)
         .attach.Script(celestiaVerifier.withdrawalScript)
         .complete({ localUPLCEval: true }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
+
+    // Negative: invalid header_hash length (32B instead of 28B) is rejected.
+    const badHeaderLenRedeemer = Data.to(
+      new Constr(0, [
+        "33".repeat(32),
+        `${"00".repeat(7)}2a${"ab".repeat(32)}`,
+        0n,
+      ]),
+    );
+    await expect(
+      lucid
+        .newTx()
+        .withdraw(rewardAddress, 0n, badHeaderLenRedeemer)
+        .attach.Script(celestiaVerifier.withdrawalScript)
+        .complete({ localUPLCEval: true }),
+    ).rejects.toThrow(/EvalError|validator|script|UPLC|failed/iu);
   }, 60_000);
 });

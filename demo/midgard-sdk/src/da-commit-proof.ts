@@ -30,7 +30,6 @@ export type DaOutRef = {
 
 /** Final transaction layout passed to `DaCommitProof.encodeVerifierRedeemer`. */
 export type DaCommitTxLayout = {
-  readonly newBlockOutputIndex: number;
   refInputIndexOf(outRef: DaOutRef): number;
 };
 

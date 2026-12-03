@@ -111,22 +111,22 @@ export const createWatcherAvailabilityRuntime = async (input: {
     evaluator: createScalusEvaluator(),
     slotConfig: input.config.watcherConfig.customNetwork?.slotConfig,
   });
-  const secret = await loadWatcherSecretText(
-    input.config.availability.keySource,
-  );
+  const availabilityConfig = input.config.availability;
+  if (availabilityConfig === undefined)
+    throw new Error(
+      "Watcher availability runtime requires availability configuration",
+    );
+  const secret = await loadWatcherSecretText(availabilityConfig.keySource);
   if (secret.startsWith("ed25519_sk"))
     lucid.selectWallet.fromPrivateKey(secret);
   else lucid.selectWallet.fromSeed(secret, { addressType: "Enterprise" });
   const walletAddress = await lucid.wallet().address();
-  if (
-    paymentCredentialOf(walletAddress).hash ===
-    paymentCredentialOf(input.proverWalletAddress).hash
-  ) {
+  const actor = paymentCredentialOf(walletAddress).hash;
+  if (actor === paymentCredentialOf(input.proverWalletAddress).hash) {
     throw new Error(
       "Availability and fault-proof actors must use independent payment keys",
     );
   }
-  const actor = paymentCredentialOf(walletAddress).hash;
   const deployment = await createWatcherAvailabilityDeployment(
     lucid,
     input.identity,
@@ -144,9 +144,7 @@ export const createWatcherAvailabilityRuntime = async (input: {
   });
   let journal: ReturnType<typeof openAvailabilityOperationJournal>;
   try {
-    journal = openAvailabilityOperationJournal(
-      input.config.availability.journalPath,
-    );
+    journal = openAvailabilityOperationJournal(availabilityConfig.journalPath);
   } catch (error) {
     await publicDa.close();
     throw error;

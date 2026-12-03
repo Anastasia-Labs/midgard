@@ -24,8 +24,6 @@ export type ObservedStateQueueNode = {
 };
 
 export type StateQueueHeaderStatus =
-  | "unattested"
-  | "attesting"
   | "attested"
   | "merged"
   | "removed"

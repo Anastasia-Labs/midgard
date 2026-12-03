@@ -57,6 +57,7 @@ export const protocolAuthorityMembers = defineDeploymentFamily("protocol", {
     reference: { role: "da-verifier withdrawal", token: "DaVerifierWithdraw" },
     commands: ["protocol-init", "da"],
     validatorTitle: "da_verifier.committee.withdraw",
+    alternateValidatorTitles: ["da_verifier.celestia.withdraw"],
     familyPaths: [],
   },
   stateQueueSpend: {

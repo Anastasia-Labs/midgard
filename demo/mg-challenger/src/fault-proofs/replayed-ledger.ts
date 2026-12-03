@@ -12,10 +12,7 @@ import {
   type ReplayedLedgerUnverified,
   type ReplayedLedgerVerifiedHead,
 } from "@al-ft/midgard-fault-proofs/replayed-ledger";
-import {
-  type RetainedPayloadReleases,
-  retainedPayloadReplaySource,
-} from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
+import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import {
   isRetainedDaPayloadUnavailableError,
   type RetainedDaPayloadSource,
@@ -165,18 +162,21 @@ export const createWatcherReplayedLedger = (
     bootstrap: (utxosRoot) =>
       bootstrap(snapshotPeers.getStore() ?? [], utxosRoot),
   });
-  // Unbound copies a replay refused, kept across operations so a later fetch
-  // asks past the peers that served them.
-  const releases: RetainedPayloadReleases = new Map();
   const localFaults = replayLocalFaultHolds(input.nowMs);
   const source = (
     sources: readonly RetainedDaPayloadSource[],
     retries?: number,
   ): ReplayedLedgerSource => {
-    // Each payload is checked against the availability commitment its
-    // block's node carries; one no commitment binds yet only waits.
+    // Reuse an already-bound DaReadSnapshot source (e.g. from classifyWatcherReplayedHeader)
+    // instead of creating a second independent snapshot for the same classification pass.
+    const alreadyBoundDaReader =
+      input.daReader !== undefined &&
+      sources.length === 1 &&
+      sources[0]!.sourceId === `da-reader:${input.daReader.scheme}`;
     const retained = retainedPayloadReplaySource({
-      ...(input.daReader === undefined ? {} : { daReader: input.daReader }),
+      ...(input.daReader === undefined || alreadyBoundDaReader
+        ? {}
+        : { daReader: input.daReader }),
       sources,
       ...(retries === undefined ? {} : { retries }),
       availability: {
@@ -184,7 +184,6 @@ export const createWatcherReplayedLedger = (
         ...(input.availabilityAuthority === undefined
           ? {}
           : { authority: input.availabilityAuthority }),
-        releases,
       },
     });
     return {
@@ -195,7 +194,6 @@ export const createWatcherReplayedLedger = (
       },
       materialFor: follower.materialFor,
       l1SlotConfig: input.l1SlotConfig,
-      binding: retained.binding,
     };
   };
   /** Keeps the window's ledgers and lets go of headers the follower no

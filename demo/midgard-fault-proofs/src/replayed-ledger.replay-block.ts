@@ -15,7 +15,6 @@ import type {
   ReplayedLedgerRefusal,
   ReplayedLedgerSource,
 } from "./replayed-ledger.js";
-import { RetainedDaPayloadUnavailableError } from "./transition-trace/fetch.retained-da-payload-unavailable.js";
 
 /** Whether `error` is a script run left without a verdict
  * (`ScriptEvaluationIndeterminateError`), matched by its tag. */
@@ -23,24 +22,6 @@ const isScriptEvaluationIndeterminate = (error: unknown): error is Error =>
   error instanceof Error &&
   (error as { readonly _tag?: unknown })._tag ===
     "ScriptEvaluationIndeterminate";
-
-/**
- * A payload no commitment binds yet that does not replay says nothing of
- * its block: the copy is released and the read waits for another.
- */
-export const unboundWait = (
-  source: ReplayedLedgerSource,
-  headerHash: string,
-  detail: string,
-) => {
-  if (source.binding?.unbound(headerHash) !== true) return;
-  source.binding.release(headerHash);
-  throw new RetainedDaPayloadUnavailableError(
-    headerHash,
-    `the payload of ${headerHash} is not bound to an attested commitment yet, and this copy does not replay: ${detail}`,
-    "unreachable",
-  );
-};
 
 const hashOf = (header: SDK.Header) =>
   Effect.runPromise(SDK.hashBlockHeader(header));
@@ -114,7 +95,6 @@ export const replayBlock = async (input: {
       cause: noVerdict,
     });
   const detail = String(exit.cause);
-  unboundWait(source, headerHash, detail);
   input.refuse({ headerHash, kind: "replay-refused", detail });
   return undefined;
 };

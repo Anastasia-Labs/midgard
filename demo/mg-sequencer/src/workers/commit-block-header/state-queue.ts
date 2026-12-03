@@ -127,23 +127,6 @@ export type CommitAppendFenceReferences = {
 };
 
 /**
- * With publish-before-L1-commit, every queued node already carries its
- * `da_commitment`, so there is no unattested append-fence deadline cap.
- */
-export const resolveCommitAppendFenceEndTimeCapLocal = (
-  _lucid: LucidEvolution,
-  fetchConfig: SDKStateQueue.StateQueueFetchConfig,
-): Effect.Effect<
-  number | undefined,
-  SDKStateQueue.StateQueueError,
-  SqlClient.SqlClient
-> =>
-  landedStateQueueUTxOs(
-    stateQueueContractOf(fetchConfig),
-    "the commit append fence",
-  ).pipe(Effect.as(undefined));
-
-/**
  * Resolves the exact singleton root/current-head reference inputs required by
  * The append fence. The landed queue is read again immediately before the
  * transaction is built; if the expected tail changed, this attempt aborts and

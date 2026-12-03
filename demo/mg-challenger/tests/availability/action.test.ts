@@ -178,7 +178,7 @@ describe("watcher availability lifecycle action selection", () => {
     ).toThrow("next unsettled tranche");
   });
 
-  it("waits for earlier queue headers before starting timeout removal", () => {
+  it("starts timeout removal for non-head queue headers without waiting for earlier headers", () => {
     const { challenged } = fixture();
     const later = {
       ...challenged,

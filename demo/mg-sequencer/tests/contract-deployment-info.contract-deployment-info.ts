@@ -251,7 +251,7 @@ describe("contract deployment info", () => {
           txHash: stateQueueMintRef.txHash,
           outputIndex: stateQueueMintRef.outputIndex,
         });
-        expect(manifest.contracts.daAttestationMint.refScriptUTxO).toBeNull();
+        expect(manifest.contracts.daVerifierWithdraw.refScriptUTxO).toBeNull();
       }).pipe(Effect.provide(AlwaysSucceedsContract.Default)),
   );
 

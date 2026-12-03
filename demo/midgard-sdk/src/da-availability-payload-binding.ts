@@ -1,8 +1,14 @@
-import { daAvailabilityCommitmentHash } from "./availability-challenge.assert-canonical-da-availability-commitment.js";
-import { daAvailabilityPublishedTerminalCommitment } from "./availability-challenge.assert-canonical-da-availability-publication-datum.js";
+import { fromHex, toHex } from "@lucid-evolution/lucid";
+import { blake2b } from "@noble/hashes/blake2.js";
+
+import { encodeDaAvailabilityCommitment } from "./availability-challenge.assert-canonical-da-availability-commitment.js";
 import { buildDaAvailabilityCommitment } from "./availability-challenge.build-da-availability-commitment.js";
 import type { DaAvailabilityResponseGeometry } from "./availability-challenge.da-availability-tranche-datum-schema.js";
 import type { DaAvailabilityChallengeStatus } from "./da-availability-state.js";
+
+const PUBLISHED_TERMINAL_DOMAIN = new TextEncoder().encode(
+  "MidgardDaAvailabilityPublishedV1",
+);
 
 /** The deployment inputs a committee availability commitment is built from. */
 export type DaPayloadAvailabilityAuthority = Readonly<{
@@ -34,7 +40,8 @@ export const daPayloadAvailabilityBinding = (input: {
       payload: input.payload,
       responseGeometry: input.authority.responseGeometry,
     });
-    const actualCommitmentHash = daAvailabilityCommitmentHash(rebuilt);
+    const commitmentBytes = fromHex(encodeDaAvailabilityCommitment(rebuilt));
+    const actualCommitmentHash = toHex(blake2b(commitmentBytes, { dkLen: 32 }));
     if (
       actualCommitmentHash.toLowerCase() !== input.daCommitment.toLowerCase()
     ) {
@@ -42,7 +49,12 @@ export const daPayloadAvailabilityBinding = (input: {
     }
     const challenge = input.availabilityChallenge ?? null;
     if (challenge !== null && "Published" in challenge) {
-      const actualTerminal = daAvailabilityPublishedTerminalCommitment(rebuilt);
+      const preimage = new Uint8Array(
+        PUBLISHED_TERMINAL_DOMAIN.length + commitmentBytes.length,
+      );
+      preimage.set(PUBLISHED_TERMINAL_DOMAIN, 0);
+      preimage.set(commitmentBytes, PUBLISHED_TERMINAL_DOMAIN.length);
+      const actualTerminal = toHex(blake2b(preimage, { dkLen: 32 }));
       if (
         actualTerminal.toLowerCase() !==
         challenge.Published.terminal_commitment.toLowerCase()

@@ -6,7 +6,6 @@ export {
   DA_DEPLOYMENT_FINGERPRINT_LENGTH,
   DA_GOSSIP_SIGNATURE_LENGTH,
   DA_HEADER_HASH_LENGTH,
-  DA_ON_CHAIN_ATTESTATION_DOMAIN,
   DA_ON_CHAIN_WITNESS_LENGTH,
   DA_PUBLIC_RETAINED_DA_ACCESS_POLICY,
   DA_PUBLIC_RETAINED_DA_PROFILE,
@@ -123,7 +122,6 @@ export {
   computeDaSha256Hash,
   daGossipTopic,
   daRequestResponseProtocolId,
-  encodeDaAttestationPreimage,
   parseDaLibp2pRuntimeManifest,
 } from "./da-transport.parse-public-retained-da-profile.js";
 export {

@@ -59,7 +59,7 @@ export const registerL1FinalityGateTests = () => {
           outputs: [
             queueOutput(
               `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${orphan.headerHash}`,
-              nodeDatum(orphan.header, "Unattested", null),
+              nodeDatum(orphan.header, "aa".repeat(32), null),
             ),
           ],
           nonce: h.chain.nonce(),

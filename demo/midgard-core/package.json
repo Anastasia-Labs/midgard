@@ -136,6 +136,12 @@
       "import": "./dist/validation-trace.js",
       "require": "./dist/validation-trace.cjs"
     },
+    "./validation-merkle": {
+      "midgard-source": "./src/validation-merkle.ts",
+      "types": "./dist/validation-merkle.d.ts",
+      "import": "./dist/validation-merkle.js",
+      "require": "./dist/validation-merkle.cjs"
+    },
     "./validation-dispute": {
       "midgard-source": "./src/validation-dispute.ts",
       "types": "./dist/validation-dispute.d.ts",
@@ -581,6 +587,16 @@
         "require": {
           "types": "./dist/validation-trace.d.cts",
           "default": "./dist/validation-trace.cjs"
+        }
+      },
+      "./validation-merkle": {
+        "import": {
+          "types": "./dist/validation-merkle.d.ts",
+          "default": "./dist/validation-merkle.js"
+        },
+        "require": {
+          "types": "./dist/validation-merkle.d.cts",
+          "default": "./dist/validation-merkle.cjs"
         }
       },
       "./validation-dispute": {

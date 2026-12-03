@@ -199,7 +199,8 @@ export const containsHash = (
   target: Buffer,
 ): boolean => hashes.some((hash) => hash.equals(target));
 
-export const optionalHash = (value: string): Buffer | null => {
+export const optionalHash = (value: string | undefined): Buffer | null => {
+  if (value === undefined || value.length === 0) return null;
   try {
     return hexToBytes(value, "payload hash", 32);
   } catch {
@@ -207,7 +208,8 @@ export const optionalHash = (value: string): Buffer | null => {
   }
 };
 
-export const normalizeHashOrEmpty = (value: string): string => {
+export const normalizeHashOrEmpty = (value: string | undefined): string => {
+  if (value === undefined || value.length === 0) return "";
   try {
     return normalizeHex(value, { fieldName: "payload hash", byteLength: 32 });
   } catch {

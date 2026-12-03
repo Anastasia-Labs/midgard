@@ -93,11 +93,7 @@ export class PeerSignatureCoordinator implements AttestationCoordinator {
     const stateQueueHeader = await this.deps.store.getStateQueueHeader(
       record.headerHash,
     );
-    return (
-      stateQueueHeader === undefined ||
-      stateQueueHeader.status === "unattested" ||
-      stateQueueHeader.status === "attesting"
-    );
+    return stateQueueHeader === undefined;
   }
 
   lastPublishError(

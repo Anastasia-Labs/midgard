@@ -7,9 +7,9 @@
  */
 import type { FactStore, OriginConfig, View } from "@al-ft/midgard-l1-follower";
 import type { EventProjectionConfig } from "@al-ft/midgard-l1-follower/events";
-import type * as SDK from "@al-ft/midgard-sdk/da";
 import { Effect, Ref } from "effect";
 
+import type { ForeignDaCommitmentAuthority } from "../da/foreign-retained-da.js";
 import { followerViewValid } from "../database/follower-schema.js";
 import type { ForcedOrderConfig } from "../forced-orders/index.js";
 import type { DriverHold } from "../l1-events/driver.js";
@@ -69,7 +69,7 @@ export const nodeLandedBlockPorts = (
     readonly origin?: Pick<OriginConfig, "hubOracleOneShot">;
   },
   rebase: (reason: string) => Effect.Effect<DriverHold | undefined>,
-  availability: () => SDK.DaPayloadAvailabilityAuthority,
+  availability: () => ForeignDaCommitmentAuthority,
   globals: Pick<Globals, "NATIVE_MPF_OWNER">,
 ) => {
   const replayer = foreignBlockReplayer({

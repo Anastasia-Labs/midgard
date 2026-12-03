@@ -712,7 +712,6 @@ export const buildMinimalFaultProofContracts = async (
           ...isolated,
           yields: {
             commit: yieldValidator,
-            unattestedTimeout: yieldValidator,
             unavailableTimeout: yieldValidator,
             fraudRemoval: yieldValidator,
             merge: yieldValidator,

@@ -11,7 +11,10 @@
 import type * as SDK from "@al-ft/midgard-sdk/da";
 import type { LucidEvolution } from "@lucid-evolution/lucid";
 
-import type { AvailabilityUnitHistory } from "./availability-challenge.plan-availability-command-action.js";
+import type {
+  AvailabilityUnitHistory,
+  AvailabilityUnitMintTxResolver,
+} from "./availability-challenge.plan-availability-command-action.js";
 import type { ToolL1Access } from "./l1-command-access.js";
 
 export type CanonicalBoundary = Readonly<{
@@ -30,6 +33,8 @@ export type AvailabilityCanonicalSource = Readonly<{
   observe: SDK.DaAvailabilityOperationContext["observe"];
   /** The datums of every output that held a unit, live or spent. */
   unitHistory: AvailabilityUnitHistory;
+  /** Locates the transaction that first minted a unit and returns its CBOR hex. */
+  resolveUnitMintTx: AvailabilityUnitMintTxResolver;
 }>;
 
 /** The chosen L1 access cannot serve a read the availability command needs. */

@@ -176,7 +176,7 @@ export class QueueChain {
         relinked,
         queueOutput(
           `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${hash}`,
-          nodeDatum(header, "Unattested", null),
+          nodeDatum(header, "aa".repeat(32), null),
         ),
       ],
       nonce,

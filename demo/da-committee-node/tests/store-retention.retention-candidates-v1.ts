@@ -337,8 +337,6 @@ describe("pruneExpiredDaPayloadsV1", () => {
   it("bounds the retained set by the head, the live queue, and the horizon", async () => {
     const store = await openStore();
     const statuses: readonly StateQueueHeaderStatus[] = [
-      "unattested",
-      "attesting",
       "attested",
       "merged",
       "removed",

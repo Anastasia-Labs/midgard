@@ -249,7 +249,7 @@ export const harness = async () => {
         ),
         queueOutput(
           `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${headerHash}`,
-          nodeDatum(header, "Unattested", null),
+          nodeDatum(header, "aa".repeat(32), null),
         ),
       ],
       nonce: 0,

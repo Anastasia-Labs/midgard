@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 
 import {
   computeDeploymentManifestJsonDigest,
+  DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
   DEPLOYMENT_MANIFEST_CONTRACT_NAMES,
   DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE,
   type DeploymentManifest,
@@ -89,18 +90,25 @@ const identityPolicy = (
     manifest.contracts.fraudProofCatalogueMint?.fraudProofCatalogue;
   if (catalogue === undefined)
     throw new Error("the deployment has no fraud-proof catalogue");
+  const isCelestia = manifest.da.scheme === "celestia-v1";
+  const committeeOnly = new Set<string>(
+    DEPLOYMENT_MANIFEST_COMMITTEE_ONLY_CONTRACTS,
+  );
   return {
     network: manifest.network,
     hubOracleOneShotOutRef: manifest.hubOracleOneShot.outRef,
     appliedScriptHashes: Object.fromEntries(
-      DEPLOYMENT_MANIFEST_CONTRACT_NAMES.map((name) => [
-        name,
-        manifest.contracts[name]!.scriptHash,
-      ]),
+      DEPLOYMENT_MANIFEST_CONTRACT_NAMES.filter(
+        (name) => !(isCelestia && committeeOnly.has(name)),
+      ).map((name) => [name, manifest.contracts[name]!.scriptHash]),
     ),
     referenceScripts: Object.fromEntries(
-      Object.keys(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE).map(
-        (role) => {
+      Object.entries(DEPLOYMENT_MANIFEST_REFERENCE_SCRIPT_CONTRACT_BY_ROLE)
+        .filter(
+          ([, contractName]) =>
+            !(isCelestia && committeeOnly.has(contractName)),
+        )
+        .map(([role]) => {
           const reference =
             manifest.referenceScripts[
               role as keyof typeof manifest.referenceScripts
@@ -109,8 +117,7 @@ const identityPolicy = (
             role,
             { scriptHash: reference.scriptHash, outRef: reference.outRef },
           ];
-        },
-      ),
+        }),
     ),
     fraudProofCatalogue: {
       root: catalogue.root,

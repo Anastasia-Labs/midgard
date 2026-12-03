@@ -227,15 +227,23 @@ const followL1 = <R>(
       recompute.rebaseIfDue,
       // The commitment a foreign block's payload is checked against is the
       // committee's: over the hub oracle policy and the response geometry.
-      () => ({
-        deploymentIdentity: plan.hubOraclePolicyId,
-        responseGeometry: (identity.manifest === undefined
-          ? availabilityParametersFromExplicitEnvironment()
-          : availabilityParametersFromManifest(
-              identity.manifest.availabilityChallenge,
-            )
-        ).response_geometry,
-      }),
+      () =>
+        identity.manifest?.da.scheme === "celestia-v1"
+          ? {
+              celestiaNamespace: Buffer.from(
+                identity.manifest.da.namespaceHex,
+                "hex",
+              ),
+            }
+          : {
+              deploymentIdentity: plan.hubOraclePolicyId,
+              responseGeometry: (identity.manifest === undefined
+                ? availabilityParametersFromExplicitEnvironment()
+                : availabilityParametersFromManifest(
+                    identity.manifest.availabilityChallenge,
+                  )
+              ).response_geometry,
+            },
       globals,
     );
     const admissionDivergences = forcedAdmissionDivergences();

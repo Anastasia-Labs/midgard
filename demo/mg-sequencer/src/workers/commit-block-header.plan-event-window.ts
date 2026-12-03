@@ -4,9 +4,7 @@ import { PendingBlockFinalizationsDB } from "../database/index.js";
 import { HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS } from "../services/history-commit-window.js";
 import { Lucid } from "../services/lucid.js";
 import type { ContractDeploymentIdentityValue } from "../services/midgard-contracts.load-reference-script-auth-validator.js";
-import { MidgardContracts } from "../services/midgard-contracts.make-midgard-contract-runtime.js";
 import { pendingCommitEventInstants } from "./commit-block-header.pending-event-instants.js";
-import { resolveCommitAppendFenceEndTimeCapLocal } from "./commit-block-header/state-queue.js";
 import {
   type CommitEventLimits,
   planCommitEventWindow,
@@ -34,16 +32,8 @@ export const planHistoryCommitEventWindow = (input: {
 }) =>
   Effect.gen(function* () {
     const lucid = yield* Lucid;
-    const contracts = yield* MidgardContracts;
     const submitSlot = yield* lucid.submitSlotSnapshot();
     yield* PendingBlockFinalizationsDB.assertNoUnreconciledSignedSubmission;
-    const appendFenceEndTimeMs = yield* resolveCommitAppendFenceEndTimeCapLocal(
-      lucid.api,
-      {
-        stateQueueAddress: contracts.stateQueue.spendingScriptAddress,
-        stateQueuePolicyId: contracts.stateQueue.policyId,
-      },
-    );
     const clockFit = resolveHistoryCommitBlockTime({
       lucid: lucid.api,
       currentSlot: submitSlot.currentSlot,
@@ -52,7 +42,7 @@ export const planHistoryCommitEventWindow = (input: {
       minimumFutureBufferMs: HISTORY_COMMIT_MINIMUM_FUTURE_BUFFER_MS,
       schedulerWindowStartTimeMs: input.schedulerWindowStartTimeMs,
       schedulerWindowEndTimeMs: input.schedulerWindowEndTimeMs,
-      appendFenceEndTimeMs,
+      appendFenceEndTimeMs: undefined,
       coverageHorizonMs: input.horizonMs,
     });
     if (clockFit.status !== "fits")

@@ -14,8 +14,6 @@ export const RETENTION_MS_PER_DAY = 24 * 60 * 60 * 1000;
  * queue references, challengeability and promised history retention.
  */
 export const RETENTION_KNOWN_HEADER_STATUSES = Object.freeze([
-  "unattested",
-  "attesting",
   "attested",
   "merged",
   "removed",

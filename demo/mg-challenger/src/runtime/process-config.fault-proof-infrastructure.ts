@@ -126,6 +126,12 @@ export const assertDistinctSources = (
   }
 };
 
+export type WatcherProcessAvailabilityConfig = Readonly<{
+  keySource: WatcherWalletKeySource;
+  journalPath: string;
+  minimumFundingLovelace: string;
+}>;
+
 export type WatcherProcessConfig = Readonly<{
   schemaVersion: typeof WATCHER_PROCESS_CONFIG_SCHEMA_VERSION;
   watcherConfig: WatcherConfig;
@@ -136,11 +142,8 @@ export type WatcherProcessConfig = Readonly<{
   l1NodeTransportBinaryPath: string;
   operationsEndpoint: string;
   decisionJournalDirectory: string;
-  availability: Readonly<{
-    keySource: WatcherWalletKeySource;
-    journalPath: string;
-    minimumFundingLovelace: string;
-  }>;
+  /** Optional for `celestia-v1` deployments without on-chain availability challenges; required for `committee-v1`. */
+  availability?: WatcherProcessAvailabilityConfig;
   faultProofInfrastructure: Readonly<{
     manifestPath: string;
     blueprintPath: string;

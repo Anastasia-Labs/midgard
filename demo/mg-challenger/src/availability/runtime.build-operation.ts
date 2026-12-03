@@ -141,7 +141,7 @@ export const buildWatcherAvailabilityOperation = async (
     BigInt(liveQueue?.length ?? observation.finalizedHeaders.length + 1) *
       parameters.max_timeout_fee_lovelace +
     minChange;
-  const configured = BigInt(config.availability.minimumFundingLovelace);
+  const configured = BigInt(config.availability?.minimumFundingLovelace ?? "0");
   const requiredWorking =
     action.action === "open"
       ? openingLovelace + removalReserve + parameters.max_open_fee_lovelace

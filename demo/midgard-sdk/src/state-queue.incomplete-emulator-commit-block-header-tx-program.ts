@@ -194,18 +194,6 @@ export const incompleteEmulatorCommitBlockHeaderTxProgram = (
     ]);
     const daVerifierRedeemer = ((ctx) =>
       params.daCommitProof.encodeVerifierRedeemer({
-        newBlockOutputIndex: Number(
-          requireUniqueOutputIndex(
-            ctx.outputs,
-            (output) =>
-              output.address === config.stateQueueAddress &&
-              outputDatumCborMatches(output, newBlockDatumCbor) &&
-              (output.assets[
-                toUnit(config.stateQueuePolicyId, newBlockAssetName)
-              ] ?? 0n) === 1n,
-            "emulator state-queue commit new block",
-          ),
-        ),
         refInputIndexOf: (outRef) =>
           Number(
             requireReferenceInputIndex(

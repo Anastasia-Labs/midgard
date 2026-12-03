@@ -81,24 +81,47 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
   const poolDatum = pool ? authenticPool(d, pool) : undefined;
   let predecessor: StateQueueUTxO | undefined;
   let descendant: StateQueueUTxO | undefined;
-  if (queue) {
+  const queueNode =
+    queue === undefined
+      ? undefined
+      : Data.castFrom(queue.datum.data, StateQueueNode);
+  if (queue && queueNode) {
     if (root.datum.next !== "Empty" && root.datum.next.Key.key === headerHash) {
       predecessor = root;
     } else {
-      for (const candidate of utxos.stateQueueUtxos) {
+      const hint = byUnit(
+        utxos.stateQueueUtxos,
+        d.contracts.stateQueue.policyId +
+          STATE_QUEUE_NODE_ASSET_NAME_PREFIX +
+          queueNode.header.prevHeaderHash,
+      );
+      if (hint !== undefined) {
+        const parsedHint = await state(hint, d).catch(() => undefined);
         if (
-          candidate.address !== d.contracts.stateQueue.spendingScriptAddress ||
-          candidate.scriptRef != null
-        )
-          continue;
-        const parsed = await state(candidate, d).catch(() => undefined);
-        if (
-          parsed &&
-          parsed.datum.next !== "Empty" &&
-          parsed.datum.next.Key.key === headerHash
+          parsedHint &&
+          parsedHint.datum.next !== "Empty" &&
+          parsedHint.datum.next.Key.key === headerHash
         ) {
-          predecessor = parsed;
-          break;
+          predecessor = parsedHint;
+        }
+      }
+      if (predecessor === undefined) {
+        for (const candidate of utxos.stateQueueUtxos) {
+          if (
+            candidate.address !==
+              d.contracts.stateQueue.spendingScriptAddress ||
+            candidate.scriptRef != null
+          )
+            continue;
+          const parsed = await state(candidate, d).catch(() => undefined);
+          if (
+            parsed &&
+            parsed.datum.next !== "Empty" &&
+            parsed.datum.next.Key.key === headerHash
+          ) {
+            predecessor = parsed;
+            break;
+          }
         }
       }
     }
@@ -118,9 +141,8 @@ export const daAvailabilityChallengeSnapshotFromUtxos = async (
     terminal: UTxO | undefined,
     td: Availability.DaAvailabilityTerminalAccumulatorDatum | undefined;
   const tranches: DaAvailabilityChallengeSnapshot["tranches"][number][] = [];
-  if (queue) {
-    const node = Data.castFrom(queue.datum.data, StateQueueNode),
-      status = node.availability_challenge;
+  if (queue && queueNode) {
+    const status = queueNode.availability_challenge;
     // Only a Challenged node has a record; an unchallenged one has nothing to read.
     if (status !== null && "Challenged" in status) {
       const name = status.Challenged.challenge_asset_name;

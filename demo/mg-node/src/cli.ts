@@ -114,6 +114,24 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     import("./runtime.js"),
   ]);
 
+  // Validate and construct the Celestia DA reader before opening follower SQLite
+  // or libp2p handles so missing/invalid Celestia config fails cleanly without leaks.
+  const daReader =
+    cfg.da === undefined
+      ? undefined
+      : createWatcherDaReaderFromManifest({
+          da: cfg.da,
+          deploymentIdentity: cfg.deployment.hubOracleMint,
+          verifierScriptHash:
+            cfg.observationAuthority.protocolScriptHashes.daVerifierWithdraw,
+          ...(cfg.celestiaRpcUrl === undefined
+            ? {}
+            : { celestiaRpcUrl: cfg.celestiaRpcUrl }),
+          ...(cfg.celestiaAuthToken === undefined
+            ? {}
+            : { celestiaAuthToken: cfg.celestiaAuthToken }),
+        });
+
   const followedScripts = [
     ...new Set([
       ...(cfg.deployment.followedScripts ?? []),
@@ -233,10 +251,19 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
           admission: daAdmission,
         })
       : [];
-  const responseGeometry = SDKDa.availabilityResponseGeometry(
-    cfg.daResponseGeometry ??
-      SDKDa.DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
-  );
+  const availabilityAuthority =
+    daReader !== undefined
+      ? undefined
+      : (() => {
+          const responseGeometry = SDKDa.availabilityResponseGeometry(
+            cfg.daResponseGeometry ??
+              SDKDa.DA_AVAILABILITY_RESPONSE_GEOMETRY_MEASUREMENT_CANDIDATE,
+          );
+          return () => ({
+            deploymentIdentity: cfg.deployment.hubOracleMint,
+            responseGeometry,
+          });
+        })();
 
   const identity = {
     hubOraclePolicyId: cfg.deployment.hubOracleMint,
@@ -272,22 +299,6 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     observationAuthority: cfg.observationAuthority,
   });
 
-  const daReader =
-    cfg.da === undefined
-      ? undefined
-      : createWatcherDaReaderFromManifest({
-          da: cfg.da,
-          deploymentIdentity: cfg.deployment.hubOracleMint,
-          verifierScriptHash:
-            cfg.observationAuthority.protocolScriptHashes.daVerifierWithdraw,
-          ...(cfg.celestiaRpcUrl === undefined
-            ? {}
-            : { celestiaRpcUrl: cfg.celestiaRpcUrl }),
-          ...(cfg.celestiaAuthToken === undefined
-            ? {}
-            : { celestiaAuthToken: cfg.celestiaAuthToken }),
-        });
-
   const source = createFollowerReplicaChainSource({
     store: follower.store,
     replaySource,
@@ -296,10 +307,7 @@ const runCli = async (argv: readonly string[]): Promise<void> => {
     securityParameter: cfg.automaticRecoveryMaxDepth,
     ...(daReader === undefined ? {} : { daReader }),
     daSources: () => retainedDaSources,
-    availabilityAuthority: () => ({
-      deploymentIdentity: cfg.deployment.hubOracleMint,
-      responseGeometry,
-    }),
+    ...(availabilityAuthority === undefined ? {} : { availabilityAuthority }),
     ...(snapshotPeerSources.length > 0
       ? { snapshotPeers: () => snapshotPeerSources }
       : {}),

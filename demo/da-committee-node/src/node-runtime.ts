@@ -240,7 +240,9 @@ export const openCommitteeNodeRuntime = async (
         process.stderr.write(`${JSON.stringify(event)}\n`);
       },
     });
-    if (config.l1SubmissionEnabled)
+    const availabilityResponderEnabled =
+      config.availabilitySubmitterKeySource !== undefined;
+    if (config.l1SubmissionEnabled || availabilityResponderEnabled)
       await untilCommitteeL1SourceSeeded(follower.source, {
         ...(onL1Held === undefined ? {} : { onHeld: onL1Held }),
       });
@@ -310,7 +312,7 @@ export const openCommitteeNodeRuntime = async (
         );
     }
     const adopted =
-      config.l1SubmissionEnabled &&
+      availabilityResponderEnabled &&
       config.availabilityPromiseAdoption !== undefined
         ? await availabilityResponderFromConfig(config, store, follower)
         : undefined;
@@ -342,7 +344,7 @@ export const openCommitteeNodeRuntime = async (
       });
     }
     const deferred =
-      config.l1SubmissionEnabled && adopted === undefined
+      availabilityResponderEnabled && adopted === undefined
         ? deferredAvailabilityResponder(follower.source, () =>
             availabilityResponderFromConfig(config, store, follower),
           )

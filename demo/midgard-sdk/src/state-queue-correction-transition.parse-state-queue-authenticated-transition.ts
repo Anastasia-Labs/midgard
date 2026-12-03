@@ -286,7 +286,6 @@ export const parseStateQueueAuthenticatedTransition = (
       outerNestedIdentityMatches &&
       approachMatches &&
       targetIndex > 0 &&
-      (!timeout.headOnly || targetIndex === 1) &&
       removedIndex < canonical.previousQueue.length &&
       (timeout.prune || targetIndex === canonical.previousQueue.length - 1) &&
       nested.removedHeaderHashes[0] ===

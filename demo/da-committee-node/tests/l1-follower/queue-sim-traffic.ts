@@ -250,7 +250,7 @@ const relinked = (element: Element, link: string | null): SimOutput => {
     );
   return queueOutput(
     element.assetName,
-    nodeDatum(element.header, element.status ?? "Unattested", link),
+    nodeDatum(element.header, element.status ?? commitmentHash(0), link),
   );
 };
 
@@ -303,7 +303,7 @@ export const queueTraffic = (
           outputs: [
             queueOutput(
               `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${hash}`,
-              nodeDatum(header, "Unattested", null),
+              nodeDatum(header, commitmentHash(nonce), null),
             ),
           ],
           nonce,
@@ -330,7 +330,7 @@ export const queueTraffic = (
           relinked(tail, hash),
           queueOutput(
             `${SDK.STATE_QUEUE_NODE_ASSET_NAME_PREFIX}${hash}`,
-            nodeDatum(header, "Unattested", null),
+            nodeDatum(header, commitmentHash(nonce), null),
           ),
         ],
         invalidAfter,

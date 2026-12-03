@@ -15,7 +15,6 @@ import {
 import type {
   BlockReplayMaterial,
   ReplayedLedgerRefusal,
-  ReplayedLedgerSource,
 } from "@al-ft/midgard-fault-proofs/replayed-ledger";
 import { isRetainedDaPayloadUnavailableError } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import { isFraudProofL1WaitError } from "@al-ft/midgard-fault-proofs/workflow/l1-source";
@@ -73,8 +72,6 @@ export type ReplicaChainSource = Readonly<{
   /** Authenticated L1 material for replaying `payload`. */
   materialFor(payload: SDKDa.DaPayload): Promise<BlockReplayMaterial>;
   l1SlotConfig: L1SlotConfig;
-  /** Optional unbound-payload tracking for Unattested state-queue headers. */
-  binding?: ReplayedLedgerSource["binding"];
   /** Optional snapshot peers used when cold-starting past DA retention. */
   snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
 }>;
@@ -328,10 +325,6 @@ export const replayCanonicalBlock = async (
         cause: noVerdict,
       });
     }
-    if (source.binding?.unbound(block.headerHash) === true) {
-      source.binding.release(block.headerHash);
-      return { kind: "pending" };
-    }
     return {
       kind: "refused",
       refusal: {
@@ -344,10 +337,6 @@ export const replayCanonicalBlock = async (
   const postLedger = exit.value;
   if (postLedger.root !== block.header.utxosRoot) {
     const detail = `replayed ledger after ${block.headerHash} opens ${postLedger.root}, header commits ${block.header.utxosRoot}`;
-    if (source.binding?.unbound(block.headerHash) === true) {
-      source.binding.release(block.headerHash);
-      return { kind: "pending" };
-    }
     return {
       kind: "refused",
       refusal: {

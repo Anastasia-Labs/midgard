@@ -68,7 +68,7 @@ describe("a state-queue node output whose NFT does not name its header", () => {
       const node = rowOf(
         "a#0",
         assetName,
-        nodeDatum(header, "Unattested", null),
+        nodeDatum(header, "aa".repeat(32), null),
       );
       expect(node).toMatchObject({
         kind: "node",
@@ -91,7 +91,7 @@ describe("a state-queue node output whose NFT does not name its header", () => {
           outRef: "a#0",
           headerHash,
           problems,
-          status: problems.length === 0 ? "unattested" : "conflicted",
+          status: problems.length === 0 ? "attested" : "conflicted",
         },
       ]);
     },

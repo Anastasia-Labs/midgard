@@ -33,12 +33,35 @@ import { loadDaProducerPublicationManifestFromEnv } from "./libp2p-producer.pars
 import { getPublicationTransport } from "./libp2p-producer.publication-transport.js";
 
 let publisherOverride: DaPublisher | undefined;
+const cachedPublishersByLucid = new WeakMap<
+  LucidEvolution,
+  Map<string, Promise<DaPublisher>>
+>();
 
 /** Test / runtime override hook for injecting a concrete `DaPublisher` (e.g. MockCelestiaServer). */
 export const setSequencerDaPublisherOverride = (
   publisher: DaPublisher | undefined,
 ): void => {
   publisherOverride = publisher;
+};
+
+const parseCelestiaRpcTimeoutMs = (
+  raw: string | undefined,
+): number | undefined => {
+  const trimmed = raw?.trim();
+  if (trimmed === undefined || trimmed.length === 0) return undefined;
+  if (!/^[1-9][0-9]*$/u.test(trimmed)) {
+    throw new Error(
+      `CELESTIA_RPC_TIMEOUT_MS must be a positive safe integer, got "${trimmed}"`,
+    );
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(
+      `CELESTIA_RPC_TIMEOUT_MS must be a positive safe integer, got "${trimmed}"`,
+    );
+  }
+  return parsed;
 };
 
 const makeCommitteeLibp2pPort = (
@@ -52,6 +75,10 @@ const makeCommitteeLibp2pPort = (
     manifest.committeePeers.map((peer) => [peer.peerId, peer]),
   );
   const fpBytes = Buffer.from(deploymentFingerprint, "hex");
+  const encodedSubmitByEnvelope = new WeakMap<
+    Buffer,
+    { readonly headerHash: string; readonly requestCbor: Buffer }
+  >();
 
   const resolvePeer = (peerId: string) => {
     const peer = peerById.get(peerId);
@@ -70,24 +97,31 @@ const makeCommitteeLibp2pPort = (
     })),
     submitPayload: async (peerDesc, req) => {
       const peer = resolvePeer(peerDesc.peerId);
-      const headerHashBuf = Buffer.from(req.headerHash, "hex");
-      const payloadHashBuf = computeDaSha256Hash(req.payloadEnvelopeCbor);
-      const requestCbor = encodeDaPayloadSubmitRequestCbor({
-        deploymentFingerprint: fpBytes,
-        headerHash: headerHashBuf,
-        payloadSchemaVersion: 1,
-        mode: "inline",
-        payloadHash: payloadHashBuf,
-        payloadBytes: req.payloadEnvelopeCbor,
-        chunkManifest: null,
-      });
+      let cached = encodedSubmitByEnvelope.get(req.payloadEnvelopeCbor);
+      if (cached === undefined || cached.headerHash !== req.headerHash) {
+        const headerHashBuf = Buffer.from(req.headerHash, "hex");
+        const payloadHashBuf = computeDaSha256Hash(req.payloadEnvelopeCbor);
+        cached = {
+          headerHash: req.headerHash,
+          requestCbor: encodeDaPayloadSubmitRequestCbor({
+            deploymentFingerprint: fpBytes,
+            headerHash: headerHashBuf,
+            payloadSchemaVersion: 1,
+            mode: "inline",
+            payloadHash: payloadHashBuf,
+            payloadBytes: req.payloadEnvelopeCbor,
+            chunkManifest: null,
+          }),
+        };
+        encodedSubmitByEnvelope.set(req.payloadEnvelopeCbor, cached);
+      }
       const responseCbor = await transport.request(
         peer,
         daRequestResponseProtocolId(
           deploymentFingerprint,
           DaRequestResponseProtocol.payloadSubmit,
         ),
-        requestCbor,
+        cached.requestCbor,
         manifest.requestTimeoutMs,
       );
       const decoded = decodeDaPayloadSubmitResponseCbor(responseCbor);
@@ -244,11 +278,9 @@ const makeCelestiaBackendFromEnv = (input: {
     );
   }
   const authToken = input.env.CELESTIA_AUTH_TOKEN?.trim() || undefined;
-  const timeoutRaw = input.env.CELESTIA_RPC_TIMEOUT_MS?.trim();
-  const timeoutMs =
-    timeoutRaw !== undefined && timeoutRaw !== ""
-      ? Number(timeoutRaw)
-      : undefined;
+  const timeoutMs = parseCelestiaRpcTimeoutMs(
+    input.env.CELESTIA_RPC_TIMEOUT_MS,
+  );
   return new CelestiaDaBackend({
     deploymentIdentity: input.deploymentIdentity,
     verifierScriptHash: input.verifierScriptHash,
@@ -257,21 +289,12 @@ const makeCelestiaBackendFromEnv = (input: {
     rpc: new HttpCelestiaRpcAdapter({
       url,
       ...(authToken === undefined ? {} : { authToken }),
-      ...(timeoutMs !== undefined && Number.isFinite(timeoutMs)
-        ? { timeoutMs }
-        : {}),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
     }),
   });
 };
 
-/**
- * Resolves the active `@al-ft/midgard-da` `DaPublisher` for the deployment:
- * - explicit override (tests / custom wiring),
- * - `celestia-v1` native `CelestiaDaBackend` (via `CELESTIA_RPC_URL`),
- * - `committee-v1` `CommitteeDaBackend` (via libp2p + L1 read ports),
- * - fallback `InMemoryDaBackend` when running in non-manifest emulator mode.
- */
-export const resolveSequencerDaPublisher = async (input: {
+const createSequencerDaPublisherUncached = async (input: {
   readonly contracts: Pick<
     SDK.MidgardValidators,
     "daParamsGovernor" | "daBondPool" | "daVerifier"
@@ -279,10 +302,9 @@ export const resolveSequencerDaPublisher = async (input: {
   readonly deploymentIdentity?: ContractDeploymentIdentityValue;
   readonly hubOraclePolicyId?: string;
   readonly lucid: LucidEvolution;
-  readonly env?: NodeJS.ProcessEnv;
+  readonly env: NodeJS.ProcessEnv;
 }): Promise<DaPublisher> => {
-  if (publisherOverride !== undefined) return publisherOverride;
-  const env = input.env ?? process.env;
+  const { env } = input;
   const manifest = input.deploymentIdentity?.manifest;
   const deploymentIdentity =
     input.deploymentIdentity?.hubOraclePolicyId ??
@@ -348,6 +370,50 @@ export const resolveSequencerDaPublisher = async (input: {
       availabilityParameters,
     ),
   });
+};
+
+/**
+ * Resolves and caches the active `@al-ft/midgard-da` `DaPublisher` for the
+ * deployment (per `lucid` + deployment identity + scheme, avoiding per-block
+ * manifest disk reads and adapter re-allocation).
+ */
+export const resolveSequencerDaPublisher = async (input: {
+  readonly contracts: Pick<
+    SDK.MidgardValidators,
+    "daParamsGovernor" | "daBondPool" | "daVerifier"
+  >;
+  readonly deploymentIdentity?: ContractDeploymentIdentityValue;
+  readonly hubOraclePolicyId?: string;
+  readonly lucid: LucidEvolution;
+  readonly env?: NodeJS.ProcessEnv;
+}): Promise<DaPublisher> => {
+  if (publisherOverride !== undefined) return publisherOverride;
+  const env = input.env ?? process.env;
+  // Bypass cache when an explicit custom env object is passed (e.g. tests).
+  if (input.env !== undefined) {
+    return createSequencerDaPublisherUncached({ ...input, env });
+  }
+  const scheme = input.deploymentIdentity?.manifest?.da.scheme ?? "in-memory";
+  const deploymentId =
+    input.deploymentIdentity?.hubOraclePolicyId ??
+    input.hubOraclePolicyId ??
+    "00".repeat(28);
+  const cacheKey = `${scheme}:${deploymentId}:${input.contracts.daVerifier.withdrawalScriptHash}`;
+  let byKey = cachedPublishersByLucid.get(input.lucid);
+  if (byKey === undefined) {
+    byKey = new Map();
+    cachedPublishersByLucid.set(input.lucid, byKey);
+  }
+  const existing = byKey.get(cacheKey);
+  if (existing !== undefined) return existing;
+  const created = createSequencerDaPublisherUncached({ ...input, env }).catch(
+    (error: unknown) => {
+      byKey.delete(cacheKey);
+      throw error;
+    },
+  );
+  byKey.set(cacheKey, created);
+  return created;
 };
 
 /**

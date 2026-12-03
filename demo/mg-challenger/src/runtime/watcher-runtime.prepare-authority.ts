@@ -58,7 +58,9 @@ export const loadWatcherRollbackAuthenticationKey = async (
     [
       config.watcherConfig.storage.rollbackAuthorityKeySource,
       config.watcherConfig.proverWallet.keySource,
-      config.availability.keySource,
+      ...(config.availability === undefined
+        ? []
+        : [config.availability.keySource]),
     ].map(async (source) => await loadWatcherSecretText(source)),
   );
   return await refusePermanently("secret_distinctness", () => {
@@ -152,13 +154,16 @@ export const resolveWatcherRuntimeWalletAddress = (
  */
 export const resolveWatcherRuntimeWalletAddresses = async (
   input: Readonly<{ config: WatcherProcessConfig }>,
-): Promise<Readonly<{ prover: string; availability: string }>> => {
+): Promise<Readonly<{ prover: string; availability?: string }>> => {
   const prover = resolveWatcherRuntimeWalletAddress(
     input,
     await loadWatcherSecretText(
       input.config.watcherConfig.proverWallet.keySource,
     ),
   );
+  if (input.config.availability === undefined) {
+    return { prover };
+  }
   const availability = resolveWatcherRuntimeWalletAddress(
     input,
     await loadWatcherSecretText(input.config.availability.keySource),

@@ -162,7 +162,6 @@ export const findStateQueueYieldReferenceScript = async ({
 }): Promise<UTxO> => {
   const roleByArm = {
     commit: "state-queue commit withdrawal",
-    unattestedTimeout: "state-queue unattested-timeout withdrawal",
     unavailableTimeout: "state-queue unavailable-timeout withdrawal",
     fraudRemoval: "state-queue fraud-removal withdrawal",
     merge: "state-queue merge withdrawal",

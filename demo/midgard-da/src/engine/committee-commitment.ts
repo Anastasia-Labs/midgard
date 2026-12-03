@@ -1,11 +1,11 @@
 import {
-  buildMidgardValidationMerkleMembershipIndex,
-  commitMidgardValidationMerkleFrontier,
-} from "@al-ft/midgard-core";
-import {
   ledgerEd25519SignatureReady,
   verifyLedgerEd25519Signature,
 } from "@al-ft/midgard-core/ed25519-ledger-signature";
+import {
+  buildMidgardValidationMerkleMembershipIndex,
+  commitMidgardValidationMerkleFrontier,
+} from "@al-ft/midgard-core/validation-merkle";
 import { blake2b } from "@noble/hashes/blake2.js";
 
 import { DaError } from "../errors.js";
@@ -92,7 +92,8 @@ const trancheStepAccumulator = (input: {
   readonly headerHash: Buffer;
   readonly trancheIndex: number;
   readonly chunkOffset: number;
-  readonly chunk: Uint8Array;
+  readonly chunkByteLength: number;
+  readonly chunkHash: Buffer;
   readonly previousAccumulator: Buffer;
 }): Buffer =>
   hashDomain(
@@ -104,8 +105,8 @@ const trancheStepAccumulator = (input: {
         input.headerHash,
         BigInt(input.trancheIndex),
         BigInt(input.chunkOffset),
-        BigInt(input.chunk.length),
-        Buffer.from(blake2b(input.chunk, { dkLen: 32 })),
+        BigInt(input.chunkByteLength),
+        input.chunkHash,
         input.previousAccumulator,
       ]),
     ),
@@ -189,7 +190,8 @@ export const buildCommitteeCommitment = (input: {
         headerHash: headerBuf,
         trancheIndex,
         chunkOffset,
-        chunk,
+        chunkByteLength: chunk.length,
+        chunkHash,
         previousAccumulator: accumulator,
       });
       chunkIndex += 1;
@@ -251,19 +253,29 @@ export const encodeCommitteeCommitmentCbor = (
   commitment: DaAvailabilityCommitmentData,
 ): Buffer => serialisePlutusData(commitmentToPlutusData(commitment));
 
+/** Untagged blake2b-256 of canonical `CommitmentV1` Plutus Data bytes (`commitment_hash_v1`). */
+export const committeeCommitmentHashFromCbor = (
+  commitmentCbor: Uint8Array,
+): Buffer => Buffer.from(blake2b(commitmentCbor, { dkLen: 32 }));
+
 /** Untagged blake2b-256 of canonical `CommitmentV1` Plutus Data (`commitment_hash_v1`). */
 export const committeeCommitmentHash = (
   commitment: DaAvailabilityCommitmentData,
 ): Buffer =>
-  Buffer.from(
-    blake2b(encodeCommitteeCommitmentCbor(commitment), { dkLen: 32 }),
-  );
+  committeeCommitmentHashFromCbor(encodeCommitteeCommitmentCbor(commitment));
+
+/** Domain-tagged blake2b-256 message signed by Ed25519 committee members from canonical CBOR. */
+export const committeeAttestationMessageFromCbor = (
+  commitmentCbor: Buffer,
+): Buffer => hashDomain(ATTESTATION_DOMAIN, commitmentCbor);
 
 /** Domain-tagged blake2b-256 message signed by Ed25519 committee members (`attestation_message_v1`). */
 export const committeeAttestationMessage = (
   commitment: DaAvailabilityCommitmentData,
 ): Buffer =>
-  hashDomain(ATTESTATION_DOMAIN, encodeCommitteeCommitmentCbor(commitment));
+  committeeAttestationMessageFromCbor(
+    encodeCommitteeCommitmentCbor(commitment),
+  );
 
 /** Terminal commitment hash for a `Published` availability challenge (`published_terminal_commitment_v1`). */
 export const committeePublishedTerminalCommitment = (
@@ -284,27 +296,37 @@ export const verifyCommitteePayloadBinding = (input: {
   readonly payload: Uint8Array;
 }): boolean => {
   if (input.daCommitment.length !== 32) return false;
-  let commitment: DaAvailabilityCommitmentData;
+  let commitmentCbor: Buffer;
   try {
-    commitment = buildCommitteeCommitment({
-      deploymentIdentity: input.deploymentIdentity,
-      headerHash: input.headerHash,
-      payload: input.payload,
-      responseGeometry: input.responseGeometry,
-    });
+    commitmentCbor = encodeCommitteeCommitmentCbor(
+      buildCommitteeCommitment({
+        deploymentIdentity: input.deploymentIdentity,
+        headerHash: input.headerHash,
+        payload: input.payload,
+        responseGeometry: input.responseGeometry,
+      }),
+    );
   } catch {
     return false;
   }
-  const actualHash = committeeCommitmentHash(commitment);
+  const actualHash = committeeCommitmentHashFromCbor(commitmentCbor);
   if (!actualHash.equals(Buffer.from(input.daCommitment))) return false;
   if (input.challengeStatus?.kind === "Published") {
     const expectedTerminal =
       input.challengeStatus.terminalCommitment.toLowerCase();
     if (!HASH_32.test(expectedTerminal)) return false;
-    const actualTerminal = committeePublishedTerminalCommitment(commitment);
+    const actualTerminal = hashDomain(
+      PUBLISHED_TERMINAL_DOMAIN,
+      commitmentCbor,
+    );
     if (!actualTerminal.equals(hexBytes(expectedTerminal))) return false;
   }
   return true;
+};
+
+export type RejectedCommitteeWitness = {
+  readonly index: number;
+  readonly reason: string;
 };
 
 /**
@@ -314,11 +336,13 @@ export const verifyCommitteePayloadBinding = (input: {
  */
 export const verifyAndPackCommitteeWitnesses = async (input: {
   readonly commitment: DaAvailabilityCommitmentData;
+  readonly commitmentCbor?: Buffer;
   readonly committeeVkeysHex: string;
   readonly witnesses: readonly Buffer[];
 }): Promise<{
   readonly packedWitnesses: Buffer;
   readonly validCount: number;
+  readonly rejected: readonly RejectedCommitteeWitness[];
 }> => {
   await ledgerEd25519SignatureReady();
   const committeeBuf = hexBytes(input.committeeVkeysHex);
@@ -329,14 +353,37 @@ export const verifyAndPackCommitteeWitnesses = async (input: {
     );
   }
   const committeeSize = committeeBuf.length / 32;
-  const message = committeeAttestationMessage(input.commitment);
+  const message =
+    input.commitmentCbor !== undefined
+      ? committeeAttestationMessageFromCbor(input.commitmentCbor)
+      : committeeAttestationMessage(input.commitment);
   const acceptedByIndex = new Map<number, Buffer>();
+  const rejected: RejectedCommitteeWitness[] = [];
 
-  for (const witness of input.witnesses) {
-    if (witness.length !== 65) continue;
+  for (let index = 0; index < input.witnesses.length; index++) {
+    const witness = input.witnesses[index]!;
+    if (witness.length !== 65) {
+      rejected.push({
+        index,
+        reason: `invalid witness length (${witness.length.toString()} bytes, expected 65)`,
+      });
+      continue;
+    }
     const signerIndex = witness[0]!;
-    if (signerIndex >= committeeSize) continue;
-    if (acceptedByIndex.has(signerIndex)) continue;
+    if (signerIndex >= committeeSize) {
+      rejected.push({
+        index,
+        reason: `signer index ${signerIndex.toString()} out of committee range [0, ${committeeSize.toString()})`,
+      });
+      continue;
+    }
+    if (acceptedByIndex.has(signerIndex)) {
+      rejected.push({
+        index,
+        reason: `duplicate signer index ${signerIndex.toString()}`,
+      });
+      continue;
+    }
     const sig = witness.subarray(1, 65);
     const vkey = committeeBuf.subarray(
       signerIndex * 32,
@@ -344,6 +391,11 @@ export const verifyAndPackCommitteeWitnesses = async (input: {
     );
     if (verifyLedgerEd25519Signature(vkey, message, sig)) {
       acceptedByIndex.set(signerIndex, Buffer.from(witness));
+    } else {
+      rejected.push({
+        index,
+        reason: `invalid Ed25519 signature for signer index ${signerIndex.toString()}`,
+      });
     }
   }
 
@@ -353,6 +405,7 @@ export const verifyAndPackCommitteeWitnesses = async (input: {
       sortedIndexes.map((idx) => acceptedByIndex.get(idx)!),
     ),
     validCount: sortedIndexes.length,
+    rejected,
   };
 };
 

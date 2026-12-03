@@ -101,29 +101,37 @@ export const verifyDaPayloadAgainstHeader = async (
     );
   }
   const storedPayloadBuffer = asBufferView(storedPayloadCbor);
-  const hashStartedAt = readMonotonicNow(options.timing);
-  const payloadSha256 = bytesToHex(sha256(storedPayloadBuffer));
-  recordTiming(options.timing, "stored_hash", hashStartedAt);
+  const pre = options.preDecoded;
+  let payloadSha256: string;
   let payloadBuffer: Buffer;
-  try {
-    payloadBuffer = (
-      await unwrapDaPayload(storedPayloadBuffer, {
-        maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
-        timing: options.timing,
-      })
-    ).innerBytes;
-  } catch (cause) {
-    throw new DaPayloadValidationError(
-      "malformed_da",
-      "failed to unwrap versioned DA payload bytes",
-      { cause },
-    );
+  if (pre !== undefined) {
+    payloadSha256 = pre.payloadSha256;
+    payloadBuffer = pre.innerBytes;
+  } else {
+    const hashStartedAt = readMonotonicNow(options.timing);
+    payloadSha256 = bytesToHex(sha256(storedPayloadBuffer));
+    recordTiming(options.timing, "stored_hash", hashStartedAt);
+    try {
+      payloadBuffer = (
+        await unwrapDaPayload(storedPayloadBuffer, {
+          maxPayloadBytes: DA_TRANSPORT_LIMITS.maxPayloadBytes,
+          timing: options.timing,
+        })
+      ).innerBytes;
+    } catch (cause) {
+      throw new DaPayloadValidationError(
+        "malformed_da",
+        "failed to unwrap versioned DA payload bytes",
+        { cause },
+      );
+    }
   }
   const normalizedHeaderHash = normalizeHex(expectedHeaderHash, {
     fieldName: "expected header hash",
     byteLength: 28,
   });
-  const payload = decodeDaPayloadStrict(payloadBuffer, options.timing);
+  const payload =
+    pre?.payload ?? decodeDaPayloadStrict(payloadBuffer, options.timing);
   const semanticStartedAt = readMonotonicNow(options.timing);
   try {
     if (payload.block_body.header_hash !== normalizedHeaderHash) {
@@ -138,7 +146,10 @@ export const verifyDaPayloadAgainstHeader = async (
         `L1 V1 header body does not hash to expected header_hash ${normalizedHeaderHash}`,
       );
     }
-    if (headerCborHex(payload.block_body.header) !== headerCborHex(header)) {
+    if (
+      !pre?.skipHeaderComparison &&
+      headerCborHex(payload.block_body.header) !== headerCborHex(header)
+    ) {
       throw new DaPayloadValidationError(
         "header_mismatch",
         "payload embedded V1 header does not match the L1 header",

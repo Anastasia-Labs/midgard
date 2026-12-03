@@ -59,3 +59,26 @@ export const asAbortError = (signal?: AbortSignal): DaError | null => {
     { retryable: isTimeout, cause: reason },
   );
 };
+
+export const resolveOperationSignal = (opts?: {
+  readonly signal?: AbortSignal;
+  readonly timeoutMs?: number;
+}): AbortSignal | undefined => {
+  if (opts?.timeoutMs !== undefined) {
+    if (
+      !Number.isFinite(opts.timeoutMs) ||
+      !Number.isSafeInteger(opts.timeoutMs) ||
+      opts.timeoutMs <= 0
+    ) {
+      throw new DaError(
+        "config",
+        `DA timeoutMs must be a positive safe integer, got ${String(opts.timeoutMs)}`,
+      );
+    }
+    const timeoutSignal = AbortSignal.timeout(opts.timeoutMs);
+    return opts.signal !== undefined
+      ? AbortSignal.any([opts.signal, timeoutSignal])
+      : timeoutSignal;
+  }
+  return opts?.signal;
+};

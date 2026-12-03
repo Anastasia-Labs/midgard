@@ -164,3 +164,14 @@ export const deploymentValidatorTitle = <Contract extends DeploymentContract>(
   contract: Contract,
 ): (typeof DEPLOYMENT_MEMBERS)[Contract]["validatorTitle"] =>
   DEPLOYMENT_MEMBERS[contract].validatorTitle;
+
+/** All compiler titles accepted for a member across supported deployment modes. */
+export const deploymentMemberValidatorTitles = (
+  member: DeploymentMember,
+): readonly string[] => {
+  if (member.validatorTitle === null) return [];
+  const alternates = member.alternateValidatorTitles ?? [];
+  return alternates.length === 0
+    ? [member.validatorTitle]
+    : [member.validatorTitle, ...alternates];
+};

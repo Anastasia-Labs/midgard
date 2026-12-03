@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  sharesForBlob,
+  subtreeWidth,
+} from "../src/engine/celestia-commitment.js";
+import {
   decodeCelestiaDaCommitment,
   encodeCelestiaDaCommitment,
   shareCommitment,
   shareCommitmentV0,
-  sharesForBlob,
-  subtreeWidth,
   userNamespaceV0,
   validateUserNamespace,
 } from "../src/index.js";
@@ -27,6 +29,7 @@ describe("Celestia v0 namespace and sparse share geometry", () => {
     expect(subtreeWidth(64)).toBe(1);
     expect(subtreeWidth(65)).toBe(2);
     expect(subtreeWidth(129)).toBe(4);
+    expect(subtreeWidth(8193)).toBe(128);
   });
 
   it("validates v0 user namespaces and refuses reserved/malformed ones", () => {

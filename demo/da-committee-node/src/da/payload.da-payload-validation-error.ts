@@ -17,6 +17,13 @@ export type PayloadVerificationOptions = {
   readonly payloadSchemaVersion: 1;
   readonly stateQueueOutRef: string;
   readonly timing?: DaPayloadVerificationTimingOptions;
+  /** Optional already-hashed / unwrapped / strictly decoded payload (e.g. pre-commit submit hot path). */
+  readonly preDecoded?: Readonly<{
+    readonly payloadSha256: string;
+    readonly innerBytes: Buffer;
+    readonly payload: SDKDa.DaPayload;
+    readonly skipHeaderComparison?: boolean;
+  }>;
 };
 
 export type DaPayloadVerificationTimingStage =

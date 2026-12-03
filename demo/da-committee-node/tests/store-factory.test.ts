@@ -90,7 +90,7 @@ describe("openCommitteeStore", () => {
         {
           headerHash: "84".repeat(28),
           stateQueueOutRef: `${"85".repeat(32)}#1`,
-          stateQueueStatus: "unattested" as const,
+          stateQueueStatus: "attested" as const,
           slot: 90,
           blockHash: "86".repeat(32),
           finalized: true,
@@ -110,7 +110,7 @@ describe("openCommitteeStore", () => {
           {
             headerHash: "not-a-hash",
             stateQueueOutRef: "not-an-out-ref",
-            stateQueueStatus: "unattested",
+            stateQueueStatus: "attested",
             finalized: true,
             hasPersistedDecision: true,
           },
@@ -257,7 +257,7 @@ describe("openCommitteeStore", () => {
           {
             headerHash: signature.headerHash,
             stateQueueOutRef,
-            stateQueueStatus: "unattested",
+            stateQueueStatus: "attested",
             slot: 1,
             blockHash: "66".repeat(32),
             finalized: true,
@@ -405,7 +405,7 @@ describe("openCommitteeStore", () => {
             {
               headerHash: signature.headerHash,
               stateQueueOutRef,
-              stateQueueStatus: "unattested" as const,
+              stateQueueStatus: "attested" as const,
               slot: signature.l1ChainPoint.slot,
               blockHash: signature.l1ChainPoint.blockHash,
               finalized: true,

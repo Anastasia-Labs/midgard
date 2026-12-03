@@ -21,7 +21,5 @@ export const shouldRepublishSignatureForHeader = (
   status: import("./domain.js").StateQueueHeaderRecord["status"],
 ): boolean =>
   shouldRepublishSignature(coordinator, record) &&
-  (status === "unattested" ||
-    status === "attesting" ||
-    (status === "attested" &&
-      coordinator?.retryPublishedSignaturesForAttestedHeaders === true));
+  status === "attested" &&
+  coordinator?.retryPublishedSignaturesForAttestedHeaders === true;

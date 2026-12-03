@@ -9,18 +9,21 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   buildCommitteeCommitment,
-  CelestiaDaBackend,
   committeeAttestationMessage,
   committeeCommitmentHash,
-  CommitteeDaBackend,
-  type CommitteeLibp2pPort,
   committeePublishedTerminalCommitment,
-  createDaReadSnapshot,
-  DaError,
-  decodeCelestiaDaCommitment,
   encodeCelestiaDaVerifierRedeemerHex,
   encodeCommitteeCommitmentCbor,
   encodeCommitteeDaVerifierRedeemerHex,
+} from "../src/engine/committee-commitment.js";
+import {
+  CelestiaDaBackend,
+  CommitteeDaBackend,
+  type CommitteeLibp2pPort,
+  createDaReadSnapshot,
+  DaError,
+  decodeCelestiaDaCommitment,
+  encodeCelestiaDaCommitment,
   HttpCelestiaRpcAdapter,
   InMemoryDaBackend,
 } from "../src/index.js";
@@ -364,7 +367,6 @@ describe("CommitteeDaBackend over internal ports", () => {
     expect(proof.daCommitment.length).toBe(32);
     expect(proof.extraRefInputs).toEqual([daParamsOutRef, poolOutRef]);
     const redeemerHex = proof.encodeVerifierRedeemer({
-      newBlockOutputIndex: 0,
       refInputIndexOf: (ref) => (ref.txHash === daParamsOutRef.txHash ? 0 : 1),
     });
     expect(redeemerHex.length).toBeGreaterThan(200);
@@ -456,6 +458,19 @@ describe("InMemoryDaBackend + createDaReadSnapshot", () => {
       await expect(
         backend.fetch({ headerHash, daCommitment: proof.daCommitment }),
       ).rejects.toMatchObject({ code: "commitment_mismatch" });
+
+      // Wrong Celestia height is rejected as not_found.
+      if (scheme === "celestia-v1") {
+        backend.restore(headerHash);
+        const decoded = decodeCelestiaDaCommitment(proof.daCommitment);
+        const wrongHeight = encodeCelestiaDaCommitment(
+          decoded.height + 99n,
+          decoded.shareCommitment,
+        );
+        await expect(
+          backend.fetch({ headerHash, daCommitment: wrongHeight }),
+        ).rejects.toMatchObject({ code: "not_found", retryable: true });
+      }
 
       // Embedded header mismatch rejected on publish.
       const wrongHash = Buffer.from(

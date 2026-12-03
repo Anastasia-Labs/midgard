@@ -1,6 +1,7 @@
 import {
   DEPLOYMENT_MEMBERS,
   type DeploymentContract,
+  deploymentMemberValidatorTitles,
 } from "@al-ft/midgard-core/deployment-manifest-identity";
 import {
   applyDoubleCborEncoding,
@@ -123,13 +124,15 @@ export const buildBlueprintDeploymentRegistry = (
     )
       ? DEPLOYMENT_MEMBERS[entry.contract as DeploymentContract]
       : undefined;
+    const allowedTitles =
+      member === undefined ? [] : deploymentMemberValidatorTitles(member);
     const matched =
       member === undefined ||
-      member.validatorTitle === null ||
+      allowedTitles.length === 0 ||
       member.purpose !== entry.purpose
         ? samePurpose
-        : sameBytes.filter(
-            (record) => record.validatorTitle === member.validatorTitle,
+        : sameBytes.filter((record) =>
+            allowedTitles.includes(record.validatorTitle),
           );
     if (matched.length !== 1)
       throw new Error(

@@ -30,7 +30,6 @@ import {
   exactRecord,
   exactString,
   fail,
-  HEX_28,
   HEX_32,
   HEX_64,
   WATCHER_DEPLOYMENT_AVAILABILITY_CHALLENGE_AUTHORITY_SCHEMA_VERSION,
@@ -207,24 +206,6 @@ export const verifyWatcherDeploymentIdentity = (input: {
     verified,
     Object.freeze({ ...policy.appliedScriptHashes }),
   );
-  if (
-    Object.values(protocolScriptHashes).some(
-      (hash) => typeof hash !== "string" || !HEX_28.test(hash),
-    ) ||
-    (manifest.da.scheme === "committee-v1" &&
-      (protocolScriptHashes.availabilityChallengeSpend === undefined ||
-        protocolScriptHashes.availabilityChallengeMint === undefined ||
-        protocolScriptHashes.daBondPoolSpend === undefined ||
-        protocolScriptHashes.daBondPoolMint === undefined ||
-        protocolScriptHashes.availabilityChallengeOpenWithdraw === undefined ||
-        protocolScriptHashes.availabilityChallengeSettleWithdraw ===
-          undefined ||
-        protocolScriptHashes.availabilityChallengeCloseWithdraw === undefined ||
-        protocolScriptHashes.availabilityChallengeTimeoutWithdraw ===
-          undefined))
-  ) {
-    fail("mismatched_identity", "$.policy.appliedScriptHashes");
-  }
   const referenceScripts = Object.freeze(
     Object.fromEntries(
       Object.entries(policy.referenceScripts)

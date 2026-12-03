@@ -25,21 +25,26 @@ import {
 export const parseWatcherProcessConfig = (
   value: unknown,
 ): WatcherProcessConfig => {
+  const requiredKeys = [
+    "schemaVersion",
+    "watcherConfig",
+    "watcherRuntimeConfigPath",
+    "deploymentAuthorityPath",
+    "ruleBundlePath",
+    "fundingProfileBundlePath",
+    "l1NodeTransportBinaryPath",
+    "operationsEndpoint",
+    "decisionJournalDirectory",
+    "faultProofInfrastructure",
+  ];
+  const hasAvailability =
+    typeof value === "object" &&
+    value !== null &&
+    Object.prototype.hasOwnProperty.call(value, "availability") &&
+    (value as Record<string, unknown>).availability !== undefined;
   const input = exactRecord(
     value,
-    [
-      "schemaVersion",
-      "watcherConfig",
-      "watcherRuntimeConfigPath",
-      "deploymentAuthorityPath",
-      "ruleBundlePath",
-      "fundingProfileBundlePath",
-      "l1NodeTransportBinaryPath",
-      "operationsEndpoint",
-      "decisionJournalDirectory",
-      "availability",
-      "faultProofInfrastructure",
-    ],
+    hasAvailability ? [...requiredKeys, "availability"] : requiredKeys,
     "watcher production process config",
   );
   if (input.schemaVersion !== WATCHER_PROCESS_CONFIG_SCHEMA_VERSION) {
@@ -66,34 +71,37 @@ export const parseWatcherProcessConfig = (
   const infrastructure = faultProofInfrastructure(
     input.faultProofInfrastructure,
   );
-  const availabilityInput = exactRecord(
-    input.availability,
-    ["keySource", "journalPath", "minimumFundingLovelace"],
-    "watcher availability actor",
-  );
-  if (
-    typeof availabilityInput.minimumFundingLovelace !== "string" ||
-    !/^[1-9][0-9]*$/u.test(availabilityInput.minimumFundingLovelace)
-  ) {
-    throw new Error(
-      "watcher availability minimum funding must be positive lovelace",
+  let availability: WatcherProcessConfig["availability"];
+  if (hasAvailability) {
+    const availabilityInput = exactRecord(
+      input.availability,
+      ["keySource", "journalPath", "minimumFundingLovelace"],
+      "watcher availability actor",
     );
+    if (
+      typeof availabilityInput.minimumFundingLovelace !== "string" ||
+      !/^[1-9][0-9]*$/u.test(availabilityInput.minimumFundingLovelace)
+    ) {
+      throw new Error(
+        "watcher availability minimum funding must be positive lovelace",
+      );
+    }
+    availability = Object.freeze({
+      keySource: secretSource(
+        availabilityInput.keySource,
+        "watcher availability wallet",
+      ),
+      journalPath: canonicalPath(
+        availabilityInput.journalPath,
+        "watcher availability journal",
+      ),
+      minimumFundingLovelace: availabilityInput.minimumFundingLovelace,
+    });
   }
-  const availability = Object.freeze({
-    keySource: secretSource(
-      availabilityInput.keySource,
-      "watcher availability wallet",
-    ),
-    journalPath: canonicalPath(
-      availabilityInput.journalPath,
-      "watcher availability journal",
-    ),
-    minimumFundingLovelace: availabilityInput.minimumFundingLovelace,
-  });
   assertDistinctSources([
     watcherConfig.storage.rollbackAuthorityKeySource,
     watcherConfig.proverWallet.keySource,
-    availability.keySource,
+    ...(availability === undefined ? [] : [availability.keySource]),
   ]);
   const operationsEndpoint = loopbackEndpoint(
     input.operationsEndpoint,
@@ -128,7 +136,7 @@ export const parseWatcherProcessConfig = (
       "workflow journal directory",
     ),
     faultProofInfrastructure: infrastructure,
-    availability,
+    ...(availability === undefined ? {} : { availability }),
   });
 };
 

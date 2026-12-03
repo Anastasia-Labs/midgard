@@ -125,16 +125,13 @@ export const terminalRecordOf = (
  * - `waiting`: the output is not at a safe depth, or its status is outside
  *   the submitter's scope; nothing is submitted against it.
  */
-export type ReconcileStanding = "owed" | "attested" | "final" | "waiting";
+export type ReconcileStanding = "attested" | "final" | "waiting";
 
 export const reconcileStandingOf = (
   record: StateQueueHeaderRecord,
   parameters: Pick<DepthParameters, "securityParameter">,
 ): ReconcileStanding => {
-  if (!record.finalized) return "waiting";
-  if (record.status === "unattested" || record.status === "attesting")
-    return "owed";
-  if (record.status !== "attested") return "waiting";
+  if (!record.finalized || record.status !== "attested") return "waiting";
   return isFinal(record.observedChainPoint.depth ?? 0, parameters)
     ? "final"
     : "attested";

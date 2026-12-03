@@ -92,7 +92,6 @@ export const deriveStateQueueCorrectionTransition = (
   const continuedIdentity = continuedQueueOutRefs[0];
   const exactTopology =
     targetIndex > 0 &&
-    (!timeout.headOnly || targetIndex === 1) &&
     removedIndex < input.previousQueue.length &&
     (timeout.prune || targetIndex === input.previousQueue.length - 1) &&
     changed.length === 2 &&

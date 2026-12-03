@@ -1,9 +1,6 @@
 import { type L1SlotConfig } from "@al-ft/midgard-core/l1-slot-config";
-import type { DaReader } from "@al-ft/midgard-da";
-import {
-  type RetainedPayloadReleases,
-  retainedPayloadReplaySource,
-} from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
+import type { DaChallengeStatus, DaReader } from "@al-ft/midgard-da";
+import { retainedPayloadReplaySource } from "@al-ft/midgard-fault-proofs/retained-payload-replay-source";
 import type { RetainedDaPayloadSource } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
 import {
   depth as blockDepth,
@@ -12,7 +9,7 @@ import {
   isSafe as isSafeDepth,
 } from "@al-ft/midgard-l1-follower";
 import * as SDK from "@al-ft/midgard-sdk/core";
-import type * as SDKDa from "@al-ft/midgard-sdk/da";
+import * as SDKDa from "@al-ft/midgard-sdk/da";
 import { Data } from "@lucid-evolution/lucid";
 
 import type { WatcherLedgerSnapshotPeer } from "./da/ledger-snapshot-fetch.js";
@@ -45,29 +42,57 @@ export const createFollowerReplicaChainSource = (
     snapshotPeers?: () => readonly WatcherLedgerSnapshotPeer[];
   }>,
 ): ReplicaChainSource => {
-  const releases: RetainedPayloadReleases = new Map();
-  let activeBinding:
-    | Readonly<{
-        headerHash: string;
-        binding: ReturnType<typeof retainedPayloadReplaySource>["binding"];
-        envelopeAt: ReturnType<
-          typeof retainedPayloadReplaySource
-        >["envelopeAt"];
-      }>
+  let lastEnvelope:
+    | Readonly<{ headerHash: string; payloadEnvelopeCbor: Buffer }>
     | undefined;
 
-  const makeRetained = () =>
-    retainedPayloadReplaySource({
-      ...(input.daReader === undefined ? {} : { daReader: input.daReader }),
+  const toChallengeStatus = (
+    status: SDK.DaAvailabilityChallengeStatus | null,
+  ): DaChallengeStatus | null => {
+    if (status === null) return null;
+    if ("Challenged" in status) {
+      return {
+        kind: "Challenged",
+        challengeAssetName: status.Challenged.challenge_asset_name,
+      };
+    }
+    return {
+      kind: "Published",
+      terminalCommitment: status.Published.terminal_commitment,
+    };
+  };
+
+  const fetchPayload = async (headerHash: string): Promise<SDKDa.DaPayload> => {
+    if (input.daReader !== undefined) {
+      const { daCommitment, availabilityChallenge } =
+        await input.replaySource.daBinding(headerHash);
+      const verified = await input.daReader.fetch({
+        headerHash,
+        daCommitment: Buffer.from(daCommitment, "hex"),
+        challengeStatus: toChallengeStatus(availabilityChallenge),
+      });
+      lastEnvelope = {
+        headerHash,
+        payloadEnvelopeCbor: verified.payloadEnvelopeCbor,
+      };
+      return SDKDa.decodeDaPayload(verified.payloadInnerCbor);
+    }
+    const retained = retainedPayloadReplaySource({
       sources: input.daSources?.() ?? [],
       availability: {
         binding: input.replaySource.daBinding,
         ...(input.availabilityAuthority === undefined
           ? {}
           : { authority: input.availabilityAuthority }),
-        releases,
       },
     });
+    const payload = await retained.payloadAt(headerHash);
+    const envelope = retained.envelopeAt(headerHash);
+    if (envelope !== undefined) {
+      lastEnvelope = { headerHash, payloadEnvelopeCbor: envelope };
+    }
+    return payload;
+  };
 
   const readCanonicalState = async (): Promise<
     ReplicaCanonicalChainState | undefined
@@ -136,34 +161,15 @@ export const createFollowerReplicaChainSource = (
     epoch: input.replaySource.epoch,
     readCanonicalState,
     headerAt: input.replaySource.headerAt,
-    payloadAt: (headerHash) => {
-      const retained = makeRetained();
-      activeBinding = {
-        headerHash,
-        binding: retained.binding,
-        envelopeAt: retained.envelopeAt,
-      };
-      return retained.payloadAt(headerHash);
-    },
+    payloadAt: fetchPayload,
     takePayloadEnvelope: (headerHash) => {
-      if (activeBinding?.headerHash !== headerHash) return undefined;
-      const envelope = activeBinding.envelopeAt(headerHash);
-      activeBinding = undefined;
+      if (lastEnvelope?.headerHash !== headerHash) return undefined;
+      const envelope = lastEnvelope.payloadEnvelopeCbor;
+      lastEnvelope = undefined;
       return envelope;
     },
     materialFor: input.replaySource.materialFor,
     l1SlotConfig: input.l1SlotConfig,
-    binding: {
-      unbound: (headerHash) =>
-        activeBinding?.headerHash === headerHash &&
-        activeBinding.binding.unbound(headerHash),
-      release: (headerHash) => {
-        if (activeBinding?.headerHash === headerHash) {
-          activeBinding.binding.release(headerHash);
-          activeBinding = undefined;
-        }
-      },
-    },
     ...(input.snapshotPeers === undefined
       ? {}
       : { snapshotPeers: input.snapshotPeers }),

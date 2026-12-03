@@ -200,7 +200,8 @@ export const classifyStackDaRemoval = async (input: {
   );
   const timedOutAt = node.block_time + input.attestationTimeoutMs;
   if (
-    node.availability_challenge !== null ||
+    node.availability_challenge === null ||
+    !("Challenged" in node.availability_challenge) ||
     removal.validFromSlot === undefined ||
     BigInt(input.slotToUnixTime(Number(removal.validFromSlot))) < timedOutAt
   )

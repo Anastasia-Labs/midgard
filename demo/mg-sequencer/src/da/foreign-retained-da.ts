@@ -1,6 +1,10 @@
 import { MIDGARD_CONSENSUS_PROFILE_ID } from "@al-ft/midgard-core/consensus-profile";
 import { daRequestResponseProtocolId } from "@al-ft/midgard-core/da-transport";
 import {
+  decodeCelestiaDaCommitment,
+  shareCommitmentV0,
+} from "@al-ft/midgard-da";
+import {
   DaLibp2pRetainedDaSource,
   fetchRetainedDaPayloadByHeaderHash,
 } from "@al-ft/midgard-fault-proofs/transition-trace/fetch";
@@ -64,15 +68,52 @@ export const foreignRetainedDaInsert = (
   block_time: new Date(Number(blockTime)),
 });
 
+/** Commitment verification authority: either committee-v1 geometry or celestia-v1 namespace. */
+export type ForeignDaCommitmentAuthority =
+  | SDKDa.DaPayloadAvailabilityAuthority
+  | Readonly<{ readonly celestiaNamespace: Buffer }>;
+
 /**
- * The block's state-queue availability status, and the deployment authority
- * its commitment is rebuilt with (read only when the status carries one).
+ * The block's state-queue DA commitment and optional availability challenge,
+ * together with the deployment authority its commitment is verified against.
  */
 export type ForeignDaBinding = Readonly<{
   daCommitment: string;
   availabilityChallenge: SDK.DaAvailabilityChallengeStatus | null;
-  authority: () => SDKDa.DaPayloadAvailabilityAuthority;
+  authority: () => ForeignDaCommitmentAuthority;
 }>;
+
+/** Verifies candidate envelope bytes against the block's on-chain `da_commitment` for either DA scheme. */
+export const verifyForeignDaCommitmentBinding = (input: {
+  readonly daCommitment: string;
+  readonly availabilityChallenge?: SDK.DaAvailabilityChallengeStatus | null;
+  readonly authority: ForeignDaCommitmentAuthority;
+  readonly headerHash: string;
+  readonly payload: Uint8Array;
+}): boolean => {
+  if ("celestiaNamespace" in input.authority) {
+    try {
+      const { shareCommitment } = decodeCelestiaDaCommitment(
+        Buffer.from(input.daCommitment, "hex"),
+      );
+      return shareCommitmentV0(
+        input.authority.celestiaNamespace,
+        input.payload,
+      ).equals(shareCommitment);
+    } catch {
+      return false;
+    }
+  }
+  return (
+    SDKDa.daPayloadAvailabilityBinding({
+      daCommitment: input.daCommitment,
+      availabilityChallenge: input.availabilityChallenge,
+      authority: input.authority,
+      headerHash: input.headerHash,
+      payload: input.payload,
+    }) === "bound"
+  );
+};
 
 /** Acquire untrusted public bytes through the existing authenticated libp2p
  * transport. Peer metadata and signatures confer no block validity. A peer's
@@ -106,7 +147,7 @@ export const fetchForeignRetainedDa = (
     const verifyDecodedPayload = (
       payloadBytes: Buffer,
       maxBytes: number,
-      authority: SDKDa.DaPayloadAvailabilityAuthority | undefined,
+      authority: ForeignDaCommitmentAuthority | undefined,
       peerIndex: number,
     ) =>
       Effect.gen(function* () {
@@ -165,13 +206,13 @@ export const fetchForeignRetainedDa = (
         }
         if (
           authority !== undefined &&
-          SDKDa.daPayloadAvailabilityBinding({
+          !verifyForeignDaCommitmentBinding({
             daCommitment,
             availabilityChallenge,
             authority,
             headerHash,
             payload: payloadBytes,
-          }) !== "bound"
+          })
         )
           return yield* Effect.fail(
             missing(

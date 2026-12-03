@@ -1,22 +1,15 @@
 import { Data as EffectData, Effect } from "effect";
 
 import { type GenericErrorFields } from "./common.js";
-import {
-  type DaParamsDatum,
-  SIGNATURE_HEX_LENGTH,
-  VERIFICATION_KEY_HEX_LENGTH,
-} from "./da-attestation.da-attestation-is-stranded.js";
+import { SIGNATURE_HEX_LENGTH } from "./da-attestation.da-attestation-is-stranded.js";
 
 /**
- * Why a DA signature witness encoding or committee check refused.
+ * Why a DA signature witness encoding check refused.
  */
 export type DaAttestationBuildFailureReason =
   | "duplicate_signature_witness"
-  | "invalid_committee_bytes"
   | "invalid_signature_hex"
-  | "invalid_signer_index"
-  | "signer_outside_committee"
-  | "threshold_not_reached";
+  | "invalid_signer_index";
 
 export class DaAttestationBuildError extends EffectData.TaggedError(
   "DaAttestationBuildError",
@@ -27,7 +20,7 @@ export type DaAttestationSignatureWitness = {
   readonly signatureHex: string;
 };
 
-export const failBuild = (
+const failBuild = (
   reason: DaAttestationBuildFailureReason,
   message: string,
   cause: unknown,
@@ -58,28 +51,6 @@ const validateSignatureHex = (
         "Invalid DA signature witness",
         `expected_hex_chars=${SIGNATURE_HEX_LENGTH.toString()},actual_hex_chars=${signatureHex.length.toString()}`,
       );
-
-export const committeeSizeFromParamsDatum = (
-  daParamsDatum: DaParamsDatum,
-): Effect.Effect<number, DaAttestationBuildError> => {
-  if (!/^[0-9a-fA-F]*$/.test(daParamsDatum.committee)) {
-    return failBuild(
-      "invalid_committee_bytes",
-      "Invalid DA committee bytes",
-      "committee is not hex",
-    );
-  }
-  if (daParamsDatum.committee.length % VERIFICATION_KEY_HEX_LENGTH !== 0) {
-    return failBuild(
-      "invalid_committee_bytes",
-      "Invalid DA committee bytes",
-      `hex_chars=${daParamsDatum.committee.length.toString()}`,
-    );
-  }
-  return Effect.succeed(
-    daParamsDatum.committee.length / VERIFICATION_KEY_HEX_LENGTH,
-  );
-};
 
 /**
  * Pack Ed25519 committee signature witnesses as strictly ascending 65-byte

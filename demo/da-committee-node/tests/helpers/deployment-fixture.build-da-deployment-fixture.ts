@@ -317,6 +317,7 @@ export const buildDaDeploymentFixture = async (
     contracts,
     referenceScripts,
     da: {
+      scheme: "committee-v1",
       committeeVkeys: [committeeVkey],
       committeeSignersHash: bytesToHex(
         blake2b(hexToBytes(committeeVkey), { dkLen: 32 }),

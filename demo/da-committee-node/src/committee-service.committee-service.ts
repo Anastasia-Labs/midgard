@@ -19,7 +19,6 @@ import {
   type CoordinatorPublishResult,
   createDaConflictEvidenceGossipHandler,
   payloadFetchObservation,
-  type SignedHeaderResult,
 } from "./committee-service.ingest-da-conflict-evidence.js";
 import {
   daParamsMismatch,
@@ -36,7 +35,6 @@ import {
   terminalRecordOf,
 } from "./committee-service.l1-tick.js";
 import { signPreCommitCommitteePayload } from "./committee-service.sign-pre-commit-payload.js";
-import { signVerifiedCommitteePayload } from "./committee-service.sign-verified-payload.js";
 import { l1SourceAuthorityDigest } from "./config.js";
 import {
   type DaBondPoolCheck,
@@ -532,7 +530,7 @@ export class CommitteeService {
     }
     const errors: string[] = [];
     const payloadFetches: CommitteePayloadFetchObservation[] = [];
-    let signedHeaders = 0;
+    const signedHeaders = 0;
     let reconciledHeaders = 0;
     let skippedHeaders = 0;
     const reconcileAndSkip = async (
@@ -561,10 +559,7 @@ export class CommitteeService {
       const localRows = allSignatures.filter(
         (candidate) => candidate.signerIndex === this.deps.config.signerIndex,
       );
-      if (
-        localRows.length === 0 &&
-        (record.status !== "unattested" || !record.finalized)
-      ) {
+      if (localRows.length === 0) {
         await reconcileAndSkip(record);
         continue;
       }
@@ -691,49 +686,9 @@ export class CommitteeService {
         await reconcileAndSkip(record);
         continue;
       }
-      if (record.status !== "unattested" || !record.finalized) {
-        await reconcileAndSkip(record);
-        continue;
-      }
-      try {
-        const signed = await this.fetchVerifyAndSign(record, payloadFetches);
-        if (signed === undefined) {
-          skippedHeaders += 1;
-          continue;
-        }
-        const { signature: localSignature } = signed;
-        this.rememberVerifiedCommitment(record.headerHash, {
-          payloadSha256: localSignature.payloadHash,
-          commitmentCbor: localSignature.availabilityCommitmentCbor,
-          commitmentDigest: localSignature.availabilityCommitmentDigest,
-        });
-        const published =
-          this.deps.coordinator === undefined
-            ? undefined
-            : await this.publishSignatureWithOutbox(record, localSignature);
-        if (published === "deferred") {
-          skippedHeaders += 1;
-          continue;
-        }
-        const signature =
-          published === undefined
-            ? localSignature
-            : {
-                ...localSignature,
-                broadcastStatus: published.broadcastStatus,
-              };
-        if (published === undefined)
-          await this.deps.store.saveDaSignature(signature);
-        signedHeaders += 1;
-        if (signature.broadcastStatus === "post_failed")
-          errors.push(
-            published?.error ?? this.coordinatorPostFailedMessage(signature),
-          );
-        if (await this.reconcileHeader(record, errors)) reconciledHeaders += 1;
-      } catch (error) {
-        skippedHeaders += 1;
-        errors.push(error instanceof Error ? error.message : String(error));
-      }
+      // Under pre-commit DA, committee signing happens during handlePayloadSubmit
+      // before CommitBlockHeader rather than on post-commit L1 queue scans.
+      await reconcileAndSkip(record);
     }
     const settled = new Set(terminal.map(({ headerHash }) => headerHash));
     const unsettled = new Set(
@@ -890,25 +845,6 @@ export class CommitteeService {
       finalized: record.finalized,
       hasPersistedDecision,
     };
-  }
-
-  private async fetchVerifyAndSign(
-    record: StateQueueHeaderRecord,
-    payloadFetches: CommitteePayloadFetchObservation[],
-  ): Promise<SignedHeaderResult | undefined> {
-    const verified = await this.fetchVerifyPayload(record, payloadFetches);
-    if (verified === undefined) {
-      return undefined;
-    }
-    return signVerifiedCommitteePayload(
-      this.deps,
-      record,
-      verified,
-      (decision) => {
-        this.promiseAdmission = decision;
-        this.writeEvent({ event: "da_promise_admission", ...decision });
-      },
-    );
   }
 
   private async fetchVerifyPayload(
@@ -1194,11 +1130,8 @@ export class CommitteeService {
     return standing === "attested" || standing === "final";
   }
 
-  private isSubmitterHeaderScope(record: StateQueueHeaderRecord): boolean {
-    return (
-      record.finalized &&
-      (record.status === "unattested" || record.status === "attesting")
-    );
+  private isSubmitterHeaderScope(_record: StateQueueHeaderRecord): boolean {
+    return false;
   }
 
   private async publishSignature(

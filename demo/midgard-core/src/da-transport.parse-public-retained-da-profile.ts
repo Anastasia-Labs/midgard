@@ -3,7 +3,6 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { asArray, asBytes } from "./codec/cbor.js";
 import { MidgardTxCodecErrorCodes } from "./codec/errors.js";
 import {
-  DA_ON_CHAIN_ATTESTATION_DOMAIN,
   DA_PUBLIC_RETAINED_DA_ACCESS_POLICY,
   DA_PUBLIC_RETAINED_DA_PROFILE,
   DA_PUBLIC_RETAINED_DA_PROTOCOLS,
@@ -232,12 +231,6 @@ export const parseDaLibp2pRuntimeManifest = (
 
 export const computeDaSha256Hash = (value: Uint8Array): Buffer =>
   Buffer.from(sha256(value));
-
-export const encodeDaAttestationPreimage = (headerHash: Uint8Array): Buffer =>
-  Buffer.concat([
-    Buffer.from(DA_ON_CHAIN_ATTESTATION_DOMAIN, "utf8"),
-    ensureDaHeaderHash(headerHash),
-  ]);
 
 export const daGossipTopic = (
   deploymentFingerprint: string | Uint8Array,

@@ -87,7 +87,7 @@ describe("fault decision bridge behind an L1 removal", () => {
     ]);
     expect(records(observability)[0]).toMatchObject({
       removalTransactionHash: REMOVAL_TX,
-      removalKind: "RemoveUnattestedBlockAfterTimeout",
+      removalKind: "RemoveUnavailableBlockAfterTimeout",
     });
     expect(records(observability)[0]).not.toHaveProperty(
       "mergeTransactionHash",
@@ -97,7 +97,7 @@ describe("fault decision bridge behind an L1 removal", () => {
         event: "unverified_removed",
         headerHash: removed!.headerHash,
         transactionHash: REMOVAL_TX,
-        removalKind: "RemoveUnattestedBlockAfterTimeout",
+        removalKind: "RemoveUnavailableBlockAfterTimeout",
         lockedCorrectionTarget: false,
       },
       {

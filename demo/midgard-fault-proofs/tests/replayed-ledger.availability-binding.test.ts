@@ -193,7 +193,6 @@ const setup = async (
         verifyForcedSource: () => Effect.die("the block has no forced order"),
       }),
       l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-      binding: retained.binding,
     })(headerHash);
   };
   return { node, read, sources, requests, refusals };
@@ -354,7 +353,6 @@ describe("a retained payload against its node's availability commitment", () => 
           verifyForcedSource: () => Effect.die("the block has no forced order"),
         }),
         l1SlotConfig: NAMED_NETWORK_L1_SLOT_CONFIGS.Preprod,
-        binding: retained.binding,
       })(b.headerHash);
       expect(await rootOf(Promise.resolve(replayed))).toBe(b.header.utxosRoot);
       expect(refusals).toEqual([]);

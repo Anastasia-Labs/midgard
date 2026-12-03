@@ -162,8 +162,8 @@ describe("production fault decision bridge", () => {
           if (change === "availability" && index === 1)
             return {
               ...header,
-              daAvailability: {
-                Attested: { commitment_hash: "ee".repeat(32) },
+              availabilityChallenge: {
+                Published: { terminal_commitment: "ee".repeat(32) },
               },
             };
           return header;
@@ -716,7 +716,7 @@ describe("production fault decision bridge", () => {
       ...initial,
       finalizedHeaders: initial.finalizedHeaders.map((row) => ({
         ...row,
-        daAvailability: { Attested: { commitment_hash: "44".repeat(32) } },
+        daCommitment: "44".repeat(32),
       })),
     };
     let pending = new Set<string>();

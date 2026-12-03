@@ -1,9 +1,6 @@
 import {
   type ChainLevel,
-  depth,
   type DepthParameters,
-  isSafe,
-  levelAtDepth,
   type LinkedQueueEntry,
   type LinkedQueueUnhealthyReason,
   type SqlRow,
@@ -120,7 +117,7 @@ export const readQueueHeaderHashesAt = async (
     .map((row) => String(row.header_hash))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
-export type QueueNodeStatus = "unattested" | "attested" | "conflicted";
+export type QueueNodeStatus = "attested" | "conflicted";
 
 export type LandedQueueNode = Readonly<{
   outRef: string;
@@ -158,11 +155,7 @@ export type LandedQueue = Readonly<{
 }>;
 
 const nodeStatus = (row: QueueRow): QueueNodeStatus =>
-  row.problems.length > 0
-    ? "conflicted"
-    : row.daStatus === "Unattested"
-      ? "unattested"
-      : "attested";
+  row.problems.length > 0 ? "conflicted" : "attested";
 
 const toNode = (row: QueueRow): LandedQueueNode => ({
   outRef: row.outRef,
@@ -243,26 +236,11 @@ export type AwaitingHeader = Readonly<{
 }>;
 
 /**
- * Headers awaiting attestation: the landed queue's unattested nodes with
- * their depth and level under the tip at `tipHeight`. A pure function of
- * the landed queue and the tip.
+ * Pre-commit DA commits every state-queue node already carrying `da_commitment`,
+ * so no landed queue node awaits post-commit attestation.
  */
 export const headersAwaitingAttestation = (
-  queue: LandedQueue,
-  tipHeight: number,
-  parameters: DepthParameters,
-): AwaitingHeader[] =>
-  queue.nodes
-    .filter((node) => node.status === "unattested")
-    .map((node) => {
-      const atDepth = depth(tipHeight, node.createdHeight);
-      return {
-        headerHash: node.headerHash,
-        outRef: node.outRef,
-        endTimeMs: node.endTimeMs,
-        blockTimeMs: node.blockTimeMs,
-        depth: atDepth,
-        level: levelAtDepth(atDepth, parameters),
-        signable: queue.healthy && isSafe(atDepth, parameters),
-      };
-    });
+  _queue: LandedQueue,
+  _tipHeight: number,
+  _parameters: DepthParameters,
+): AwaitingHeader[] => [];

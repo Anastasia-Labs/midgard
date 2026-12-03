@@ -40,12 +40,13 @@ export const signPreCommitCommitteePayload = async (
   ) {
     return { ok: false, reasonCode: "signer_not_configured" };
   }
-  let decodedHeader: SDK.Header;
+  let decodedPayload: ReturnType<typeof decodeDaPayloadStrict>;
   try {
-    decodedHeader = decodeDaPayloadStrict(input.innerBytes).block_body.header;
+    decodedPayload = decodeDaPayloadStrict(input.innerBytes);
   } catch {
     return { ok: false, reasonCode: "malformed_da" };
   }
+  const decodedHeader: SDK.Header = decodedPayload.block_body.header;
   let verified: Awaited<ReturnType<typeof verifyDaPayloadAgainstHeader>>;
   try {
     verified = await verifyDaPayloadAgainstHeader(
@@ -55,6 +56,12 @@ export const signPreCommitCommitteePayload = async (
       {
         payloadSchemaVersion: 1,
         stateQueueOutRef: "pre-commit#0",
+        preDecoded: {
+          payloadSha256: input.payloadSha256,
+          innerBytes: input.innerBytes,
+          payload: decodedPayload,
+          skipHeaderComparison: true,
+        },
       },
     );
   } catch (cause) {
@@ -117,7 +124,7 @@ export const signPreCommitCommitteePayload = async (
     headerHash: input.headerHash,
     payloadSchemaVersion: 1,
     payloadCbor: verified.storedPayloadCbor,
-    payloadCborHex: verified.storedPayloadCbor.toString("hex"),
+    payloadCborHex: "",
     payloadSha256: verified.payloadSha256,
     sourcePeerId: "libp2p-submit",
     fetchedAt: now,

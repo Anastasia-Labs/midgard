@@ -138,8 +138,7 @@ const landOwn = async (
 };
 
 /**
- * The block's derived status, its DA payload, publication outbox rows and
- * withdrawal as stored.
+ * The block's derived status, its DA payload, and withdrawal as stored.
  */
 const shownOwn = (globals: Globals) =>
   run(
@@ -149,17 +148,9 @@ const shownOwn = (globals: Globals) =>
       const withdrawal = Option.getOrThrow(
         yield* WithdrawalsDB.retrieveByEventId(WITHDRAWAL_ID),
       );
-      const sql = yield* SqlClient.SqlClient;
-      const [outbox] = yield* sql<{ peers: number; announcements: number }>`
-        SELECT
-          (SELECT COUNT(*)::int FROM da_payload_publications
-            WHERE header_hash = ${HEADER}) AS peers,
-          (SELECT COUNT(*)::int FROM da_payload_announcements
-            WHERE header_hash = ${HEADER}) AS announcements`;
       return {
         status,
         da: Option.isSome(yield* DaPayloadsDB.retrieveByHeaderHash(HEADER)),
-        outbox,
         withdrawal: {
           status: withdrawal[WithdrawalsDB.Columns.STATUS],
           header:
@@ -175,7 +166,6 @@ const shownOwn = (globals: Globals) =>
 const appliedOwn = () => ({
   status: Journals.OwnBlockStatus.Applied,
   da: true,
-  outbox: { peers: 0, announcements: 0 },
   withdrawal: { status: WithdrawalsDB.Status.Projected, header: OWN },
 });
 

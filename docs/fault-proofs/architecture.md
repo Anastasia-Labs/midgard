@@ -171,26 +171,28 @@ a 900 ADA required bond, 500 ADA slash penalty, 400 ADA prover reward, and
 10,000 ADA respectively. Independent parameter review, exact live balance
 conservation, and duplicate-claim idempotency remain release gates.
 
-An unattested commitment anywhere in the pending queue has a separate no-slash
-correction path once the transaction's inclusive lower bound reaches the
-queue node's block time plus `da_attestation_timeout_v1`. Its immediate predecessor may be the
-confirmed root or an immature queued commitment. Both the target and its queue
-links are authenticated by the state-queue policy.
+Under pre-commit DA (`docs/midgard/decisions/modular-da-backend.md`), every
+committed `StateQueueNode` carries an immutable `da_commitment` validated at
+commit time via the deployment's withdraw-zero `da_verifier` script, so there
+is no `Unattested` queue state or separate attestation-timeout correction path.
+
+For `committee-v1` deployments, any `Challenged` commitment anywhere in the
+pending queue whose availability challenge times out can be removed via
+`RemoveUnavailableBlockAfterTimeout` (slashing the DA bond pool and pruning
+its suffix). Its immediate predecessor may be the confirmed root or an immature
+queued commitment. Both the target and its queue links are authenticated by the
+state-queue policy.
 
 The first removal consumes the correction lock, preventing appends and merges
 from extending or moving the queue during correction. Each pruning transaction
-removes the target's immediate descendant and retains the lock for that target.
-Once the target has no descendants, terminal removal preserves its predecessor's
+(`PruneUnavailableBlockDescendant`) removes the target's immediate descendant
+and retains the lock for that target. Once the target has no descendants,
+terminal removal (`RemoveLastUnavailableBlock`) preserves its predecessor's
 data and value, clears that predecessor's next link, and releases the lock. A
 terminal target can be removed in one transaction with the lock returning to
 Idle. The earlier prefix remains intact; maturity is not a prerequisite for
-discarding the suffix. Attested targets and premature removal reject.
-
-The operator node scans all pending commitments and drives this permissionless,
-resumable action; the watcher observes and alerts. Each tick reads the queue
-and correction lock from L1 and builds the next step.
-Availability-challenge timeout removal retains its separate head-only rules.
-This DA/liveness remedy does not prove fraud or slash the operator.
+discarding the suffix. For `celestia-v1` deployments, on-chain availability
+challenges are omitted (`availability_challenge = None`).
 
 ## Off-chain workflow runtime
 

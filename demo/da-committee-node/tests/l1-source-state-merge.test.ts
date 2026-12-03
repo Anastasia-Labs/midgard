@@ -10,7 +10,7 @@ import {
 const decided: L1ObservedDecision = {
   headerHash: "11".repeat(28),
   stateQueueOutRef: `${"11".repeat(32)}#0`,
-  stateQueueStatus: "unattested",
+  stateQueueStatus: "attested",
   slot: 100,
   blockHash: "22".repeat(32),
   finalized: true,
@@ -19,7 +19,7 @@ const decided: L1ObservedDecision = {
 const undecided: L1ObservedDecision = {
   headerHash: "33".repeat(28),
   stateQueueOutRef: `${"33".repeat(32)}#0`,
-  stateQueueStatus: "unattested",
+  stateQueueStatus: "attested",
   finalized: false,
   hasPersistedDecision: false,
 };

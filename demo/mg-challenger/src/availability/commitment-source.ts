@@ -35,10 +35,23 @@ const mintsUnit = (
   assetName: string,
 ): boolean => {
   const body = CML.TransactionBody.from_cbor_hex(raw.bodyCbor);
+  let mint: ReturnType<typeof body.mint> | undefined;
+  let scriptHash: CML.ScriptHash | undefined;
+  let tokens: ReturnType<NonNullable<typeof mint>["get_assets"]> | undefined;
+  let assetNameObj: CML.AssetName | undefined;
   try {
-    const tokens = body.mint()?.get_assets(CML.ScriptHash.from_hex(policyId));
-    return tokens?.get(CML.AssetName.from_hex(assetName)) === 1n;
+    mint = body.mint();
+    if (mint === undefined) return false;
+    scriptHash = CML.ScriptHash.from_hex(policyId);
+    tokens = mint.get_assets(scriptHash);
+    if (tokens === undefined) return false;
+    assetNameObj = CML.AssetName.from_hex(assetName);
+    return tokens.get(assetNameObj) === 1n;
   } finally {
+    assetNameObj?.free();
+    tokens?.free();
+    scriptHash?.free();
+    mint?.free();
     body.free();
   }
 };

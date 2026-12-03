@@ -872,7 +872,7 @@ describe("loadCommitteeConfig", () => {
     const deploymentInfoPath = join(dir, "deployment.json");
     const incompleteDeployment = await readDaDeploymentFixture();
     delete (incompleteDeployment.contracts as Record<string, unknown>)
-      .daAttestationMint;
+      .daVerifierWithdraw;
     const manifest = libp2pManifest(member, ["committee", "coordinator"]);
     await writeFile(manifestPath, JSON.stringify(manifest));
     await writeFile(deploymentInfoPath, JSON.stringify(incompleteDeployment));
@@ -884,7 +884,7 @@ describe("loadCommitteeConfig", () => {
         L1_SUBMITTER_KEY_SOURCE: "private-key:ed25519_sk_test",
         DA_L1_SUBMISSION_ENABLED: "true",
       }),
-    ).rejects.toThrow(/contracts\.daAttestationMint is required/);
+    ).rejects.toThrow(/contracts\.daVerifierWithdraw is required/);
   });
 
   it("accepts real Midgard deployment info for self-submitting coordinator mode", async () => {
@@ -1063,7 +1063,7 @@ describe("loadCommitteeConfig", () => {
     const deploymentInfoPath = join(dir, "deployment.json");
     const deploymentInfo = await readDaDeploymentFixture();
     delete (deploymentInfo.contracts as Record<string, unknown>)
-      .daAttestationMint;
+      .daVerifierWithdraw;
     const manifest = libp2pManifest("01".repeat(32), ["committee"]);
     await writeFile(manifestPath, JSON.stringify(manifest));
     await writeFile(deploymentInfoPath, JSON.stringify(deploymentInfo));
@@ -1073,7 +1073,7 @@ describe("loadCommitteeConfig", () => {
         DA_SIGNER_INDEX: "0",
         DA_SIGNER_KEY_SOURCE: "hex:" + "00".repeat(32),
       }),
-    ).rejects.toThrow(/contracts\.daAttestationMint is required/);
+    ).rejects.toThrow(/contracts\.daVerifierWithdraw is required/);
   });
 
   it("rejects a manifest that omits a non-DA V1 contract", async () => {
